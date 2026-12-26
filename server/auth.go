@@ -65,7 +65,9 @@ type login struct {
 	state, nonce, verifier string
 	challenge              string // from the app; binds the final code to the phone that asked
 	web                    bool   // started in a browser, which ends with a cookie instead of a code
-	user                   *user  // set once the provider has confirmed who this is
+	email, emailCode       string // sign-in by email: where the code went, and the code
+	guesses                int
+	user                   *user // set once the provider has confirmed who this is
 	expires                time.Time
 }
 
@@ -74,10 +76,11 @@ type auth struct {
 	logins   map[string]*login // by cookie
 	codes    map[string]*login // by one-time code, after MFA
 	failures map[int64][]time.Time
+	mails    map[string][]time.Time // codes sent, by member's address
 }
 
 func newAuth() *auth {
-	return &auth{logins: map[string]*login{}, codes: map[string]*login{}, failures: map[int64][]time.Time{}}
+	return &auth{logins: map[string]*login{}, codes: map[string]*login{}, failures: map[int64][]time.Time{}, mails: map[string][]time.Time{}}
 }
 
 func (a *auth) add(m map[string]*login, l *login) string {
@@ -110,13 +113,24 @@ func (a *auth) find(m map[string]*login, key string, take bool) *login {
 func (a *auth) tryCode(userID int64) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	recent := slices.DeleteFunc(a.failures[userID], func(t time.Time) bool { return time.Since(t) > failureWindow })
-	if len(recent) >= maxCodeFailures {
-		a.failures[userID] = recent
-		return false
+	return allow(a.failures, userID, maxCodeFailures)
+}
+
+func (a *auth) mayMail(to string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return allow(a.mails, to, maxMails)
+}
+
+// allow counts one more try and reports false once max were made within failureWindow.
+func allow[K comparable](tries map[K][]time.Time, key K, max int) bool {
+	recent := slices.DeleteFunc(tries[key], func(t time.Time) bool { return time.Since(t) > failureWindow })
+	ok := len(recent) < max
+	if ok {
+		recent = append(recent, time.Now())
 	}
-	a.failures[userID] = append(recent, time.Now())
-	return true
+	tries[key] = recent
+	return ok
 }
 
 func (a *auth) codeAccepted(userID int64) {
@@ -151,16 +165,23 @@ func (a *app) startLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := a.providers[i]
-	_, cfg, err := p.connect(r.Context())
-	if err != nil {
-		slog.Error("identity provider unreachable", "provider", p.ID, "err", err)
-		loginPage(w, http.StatusBadGateway, page{Error: "Máy chủ chưa kết nối được tới " + p.Name + ". Hãy thử lại sau."})
-		return
+	var cfg *oauth2.Config
+	if p.ID != "email" {
+		var err error
+		if _, cfg, err = p.connect(r.Context()); err != nil {
+			slog.Error("identity provider unreachable", "provider", p.ID, "err", err)
+			loginPage(w, http.StatusBadGateway, page{Error: "Máy chủ chưa kết nối được tới " + p.Name + ". Hãy thử lại sau."})
+			return
+		}
 	}
 	l := &login{provider: p, state: rand.Text(), nonce: rand.Text(), verifier: oauth2.GenerateVerifier(),
 		challenge: challenge, web: web, expires: time.Now().Add(loginTTL)}
 	http.SetCookie(w, &http.Cookie{Name: loginCookie, Value: a.auth.add(a.auth.logins, l), Path: "/", Secure: true,
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(loginTTL.Seconds())})
+	if cfg == nil {
+		loginPage(w, http.StatusOK, page{AskEmail: true})
+		return
+	}
 	http.Redirect(w, r, cfg.AuthCodeURL(l.state, oidc.Nonce(l.nonce), oauth2.S256ChallengeOption(l.verifier),
 		oauth2.SetAuthURLParam("prompt", "select_account")), http.StatusFound)
 }
@@ -356,7 +377,8 @@ func totp(secret []byte, step int64) string {
 type page struct {
 	Error, Principal, Secret string
 	Link, QR                 template.URL
-	AskCode                  bool
+	AskCode, AskEmail        bool
+	MailedTo                 string // asks for the code sent there
 }
 
 func codePage(u user, message string, web bool) page {
@@ -382,11 +404,13 @@ h1{font-size:1.5rem;line-height:1.2}
 code{display:block;font:1.1rem/1.6 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all;padding:.75rem;border:1px solid GrayText;border-radius:.6rem}
 input,button,.button{box-sizing:border-box;width:100%;font:inherit;padding:.8rem;border-radius:.7rem;border:1px solid GrayText}
 input{font-size:1.5rem;letter-spacing:.3em;text-align:center}
-button,.button{display:block;margin-top:1rem;background:#2f538f;color:#fff;border:0;font-weight:600;text-align:center;text-decoration:none}
+input[type=email]{font-size:1.1rem;letter-spacing:0;text-align:left}
+button,.button{display:block;margin-top:1rem;background:#3b63a5;color:#fff;border:0;font-weight:600;text-align:center;text-decoration:none}
+.quiet{background:none;color:inherit;border:1px solid GrayText}
 img{display:block;width:13rem;margin:1rem auto;image-rendering:pixelated;border-radius:.6rem}
 [role=alert]{border-left:4px solid #c5221f;padding-left:.75rem}
 </style>
-<h1>{{if .Secret}}Thiết lập xác thực hai lớp{{else if .AskCode}}Nhập mã xác thực{{else}}Không đăng nhập được{{end}}</h1>
+<h1>{{if .Secret}}Thiết lập xác thực hai lớp{{else if .AskCode}}Nhập mã xác thực{{else if .AskEmail}}Đăng nhập bằng email{{else if .MailedTo}}Nhập mã trong email{{else}}Không đăng nhập được{{end}}</h1>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
 {{with .Principal}}<code>{{.}}</code>{{end}}
 {{if .QR}}<p>Mở Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự trên điện thoại rồi quét mã này.</p>
@@ -396,6 +420,14 @@ img{display:block;width:13rem;margin:1rem auto;image-rendering:pixelated;border-
 {{if .AskCode}}<form method="post" action="/auth/code"><p><label for="code">Mã 6 số trong ứng dụng xác thực</label></p>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
 <button>Xác nhận</button></form>{{end}}
+{{if .AskEmail}}<form method="post" action="/auth/email/send"><p><label for="email">Địa chỉ email của bạn</label></p>
+<input id="email" name="email" type="email" autocomplete="email" required autofocus>
+<button>Gửi mã</button></form>{{end}}
+{{if .MailedTo}}<p>Nếu {{.MailedTo}} đã được cấp quyền, bạn sẽ nhận một mã trong khoảng một phút. Nhớ xem cả thư rác.</p>
+<form method="post" action="/auth/email/code"><p><label for="code">Mã 6 số trong email</label></p>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
+<button>Tiếp tục</button></form>
+<form method="post" action="/auth/email/send"><input type="hidden" name="email" value="{{.MailedTo}}"><button class="quiet">Gửi lại mã</button></form>{{end}}
 </html>`))
 
 func loginPage(w http.ResponseWriter, status int, p page) {

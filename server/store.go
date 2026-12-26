@@ -26,8 +26,8 @@ CREATE TABLE IF NOT EXISTS cameras (
 ) STRICT;
 CREATE TABLE IF NOT EXISTS users (
   id             INTEGER PRIMARY KEY,
-  provider       TEXT NOT NULL CHECK (provider IN ('google', 'entra')),
-  principal      TEXT NOT NULL, -- Google: lower-case email. Entra: object ID
+  provider       TEXT NOT NULL CHECK (provider IN ('google', 'entra', 'email')),
+  principal      TEXT NOT NULL, -- Google and email: lower-case address. Entra: object ID
   role           TEXT NOT NULL CHECK (role IN ('admin', 'operator', 'viewer')),
   name           TEXT NOT NULL,
   subject        TEXT, -- the provider's account ID, bound at the first sign-in
@@ -295,6 +295,11 @@ func (s *store) signIn(provider, principal, subject, name string) (user, error) 
 		WHERE provider = ? AND principal = ? AND (subject IS NULL OR subject = ?)
 		RETURNING id, provider, principal, role, name, totp_enc, totp_last_step`,
 		subject, name, s.seal(secret), provider, principal, subject))
+}
+
+func (s *store) isMember(provider, principal string) (yes bool, err error) {
+	err = s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE provider = ? AND principal = ?)`, provider, principal).Scan(&yes)
+	return yes, err
 }
 
 // useTOTPStep marks a time step as used and reports false if it, or a later one, already was.

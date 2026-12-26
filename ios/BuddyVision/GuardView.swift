@@ -27,7 +27,7 @@ struct AlertCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(taken ? AnyShapeStyle(Color.card) : AnyShapeStyle(Color(light: 0xF9EBCF, dark: 0x40351F)), in: .rect(cornerRadius: 18))
+        .background(taken ? AnyShapeStyle(Color.card) : AnyShapeStyle(Color(light: 0xFBF2E0, dark: 0x3B3529)), in: .rect(cornerRadius: 18))
     }
 
     @ViewBuilder
@@ -140,6 +140,8 @@ struct GuardView: View {
         } footer: {
             if permission == .authorized, session.pushReady == false {
                 Text("Máy chủ chưa cài đặt thông báo đẩy, nên cảnh báo chỉ hiện khi bạn mở ứng dụng.")
+            } else {
+                Text("iPhone báo khi có việc cần xem, khi camera mất kết nối quá 2 phút và khi camera hoạt động lại.")
             }
         }
     }

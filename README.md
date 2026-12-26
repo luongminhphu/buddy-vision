@@ -25,6 +25,10 @@ Bạn cần một tên miền thật có HTTPS, ví dụ `camera.example.com`. G
 
 **Entra ID**: tạo App registration loại Web, với redirect URI `https://<tên miền>/auth/entra/callback`, rồi tạo client secret. Trong *Token configuration*, thêm optional claim `amr` cho ID token để máy chủ biết người dùng đã qua MFA của Microsoft.
 
+**Mã qua email**: đặt `BV_SMTP_HOST`, `BV_SMTP_USER` và `BV_SMTP_PASSWORD` để máy chủ gửi được thư. Với Gmail, dùng `smtp.gmail.com:587` và một mật khẩu ứng dụng. Người dùng nhập email, nhận mã 6 số dùng được trong 10 phút, rồi nhập thêm mã từ ứng dụng xác thực. Chỉ email đã được quản trị viên thêm mới nhận được mã.
+
+Bạn chỉ cần cài một trong ba cách trên.
+
 **MFA**: Google không cho ứng dụng biết người dùng đã qua MFA hay chưa. Vì vậy máy chủ luôn hỏi thêm mã 6 số từ ứng dụng xác thực. Tài khoản Entra chỉ được bỏ qua bước này khi token xác nhận đã qua MFA.
 
 ## 2. Cài máy chủ
@@ -75,7 +79,7 @@ Giữ nhà dùng cùng dịch vụ này. Trong khoảng giờ bạn đặt, mỗ
 
 **Thông báo trên iPhone đang khoá** cần tài khoản Apple Developer. Tạo một khoá Apple Push Notifications service (tệp `.p8`) rồi đặt `BV_APNS_KEY`, `BV_APNS_KEY_ID` và `BV_APNS_TEAM_ID`. Nếu đổi bundle ID, đặt thêm `BV_APNS_TOPIC`. Khi chưa có khoá, cảnh báo vẫn hiện trong ứng dụng và trên web.
 
-**Ảnh sự kiện**: khi camera báo có người, xe hay chuyển động, máy chủ lưu một ảnh lúc đó. Máy chủ giữ 5000 ảnh mới nhất, khoảng 200 MB, và tự xoá ảnh cũ hơn. Máy chủ cũng kiểm tra kết nối tới từng camera mỗi 30 giây và báo khi camera mất kết nối hoặc không gửi được sự kiện.
+**Ảnh sự kiện**: khi camera báo có người, xe hay chuyển động, máy chủ lưu một ảnh lúc đó. Máy chủ giữ 5000 ảnh mới nhất, khoảng 200 MB, và tự xoá ảnh cũ hơn. Máy chủ cũng kiểm tra kết nối tới từng camera mỗi 30 giây và báo trong ứng dụng khi camera mất kết nối hoặc không gửi được sự kiện. Nếu đã cài thông báo đẩy, mọi iPhone nhận tin khi camera mất kết nối khoảng 2 phút và khi camera hoạt động lại, nhiều nhất mỗi giờ một lần cho một camera. Khi mạng internet hoặc điện của chính máy chủ bị mất, máy chủ không gửi thông báo được.
 
 ## 4. Ứng dụng iOS
 

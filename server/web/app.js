@@ -117,6 +117,9 @@ const WATCHES = {
 const ACCENTS = { blue: 'Xanh lam', green: 'Xanh lục', purple: 'Tím', pink: 'Hồng', graphite: 'Than chì' };
 const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidden: [], cameras: [], tile: 'large', theme: 'system', accent: 'blue' };
 
+/** The person's own logo, or the app's. */
+const logo = (size, own = state.layout.logo) => h('img', { className: 'logo', src: own ? `data:image/png;base64,${own}` : 'icon.png', alt: '', width: size, height: size });
+
 const state = { user: null, layout: INITIAL, cameras: [], events: [], questions: { enabled: false, questions: [] }, map: { surfaces: [], pins: [] }, alerts: [], updated: 0, offline: false };
 const app = document.getElementById('app');
 const can = role => ['viewer', 'operator', 'admin'].indexOf(state.user?.role) >= ['viewer', 'operator', 'admin'].indexOf(role);
@@ -174,7 +177,7 @@ function drawNav() {
   const here = location.hash.split('/')[1] || tabs()[0];
   const waiting = standing().filter(a => !a.takenBy).length;
   const link = (id, [text, name]) => h('a', { href: `#/${id}`, 'aria-current': (here === id || id === 'cameras' && here === 'camera') ? 'page' : undefined }, icon(name), h('span', {}, text), id === tabs()[0] && h('b', { className: 'count', hidden: !waiting, 'aria-label': `${waiting} việc cần xem` }, waiting));
-  nav.replaceChildren(h('a', { href: '#/', className: 'brand' }, h('img', { src: 'icon.png', alt: '', width: 32, height: 32 }), h('span', {}, 'Buddy Vision')),
+  nav.replaceChildren(h('a', { href: '#/', className: 'brand' }, logo(36), h('span', {}, 'Buddy Vision')),
     ...tabs().map(t => link(t, SCREENS[t])), h('div', { className: 'gap' }), link('settings', ['Cài đặt', 'settings']));
 }
 
@@ -215,7 +218,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => view
 const heading = (title, ...actions) => h('header', { className: 'top' }, h('h1', {}, title), h('div', { className: 'row' }, actions));
 
 async function login() {
-  const box = h('div', { className: 'login' }, h('img', { src: 'icon.png', alt: '', width: 72, height: 72 }), h('h1', {}, 'Buddy Vision'), h('p', {}, 'Mọi camera trong nhà, trên một bản đồ.'));
+  const box = h('div', { className: 'login' }, logo(80, ''), h('h1', {}, 'Buddy Vision'), h('p', {}, 'Mọi camera trong nhà, trên một bản đồ.'));
   app.replaceChildren(box);
   try {
     const { providers } = await api('GET', '/api/info');
@@ -379,7 +382,7 @@ function home() {
   const make = {
     map() {
       const box = h('div', { className: 'house' }), reset = iconButton('rotate-ccw', 'Về góc nhìn ban đầu', () => house.home(), { hidden: true, className: 'square' });
-      const tools = h('div', { className: 'corner row' }, reset, can('admin') && button('pencil', 'Sửa bản đồ', editMap));
+      const tools = h('div', { className: 'corner row' }, reset, can('admin') && button('pencil', 'Sửa bản đồ', editMap, { className: 'icon-only', title: 'Sửa bản đồ' }));
       const el = h('section', { className: 'card map', 'aria-label': 'Bản đồ nhà' }, box);
       if (!state.map.surfaces.length) {
         box.append(empty('box', 'Chưa có bản đồ nhà', can('admin') ? 'Quét nhà bằng iPhone có LiDAR trong ứng dụng, hoặc nhập kích thước từng phòng ở đây.' : 'Quản trị viên chưa dựng bản đồ.',
@@ -419,7 +422,7 @@ function home() {
   // One column keeps the person's own order, two put the pictures on the left.
   const wide = sections.filter(s => narrow.matches || s === 'map' || s === 'cameras'), side = sections.filter(s => !wide.includes(s));
   main.className = 'home';
-  main.replaceChildren(h('header', { className: 'top' }, h('div', {}, title, note), h('div', { className: 'row' }, button('layout-dashboard', 'Cá nhân hoá', () => dialog('Cá nhân hoá', arranger(), route), { className: 'icon-only', title: 'Cá nhân hoá' }))), alerts,
+  main.replaceChildren(h('header', { className: 'top' }, logo(44), h('div', {}, title, note), h('div', { className: 'row' }, button('layout-dashboard', 'Cá nhân hoá', () => dialog('Cá nhân hoá', arranger(), route), { className: 'icon-only', title: 'Cá nhân hoá' }))), alerts,
     h('div', { className: 'columns' + (wide.length && side.length ? '' : ' single') },
       wide.length > 0 && h('div', {}, wide.map(s => make[s]())), side.length > 0 && h('div', {}, side.map(s => make[s]()))));
   const tick = () => {
@@ -849,6 +852,16 @@ function events() {
 
 /* ---------- settings ---------- */
 
+/** Fits any picture inside 256 pixels, so it stays sharp and light. */
+async function smallLogo(file) {
+  const picture = new Image(), canvas = h('canvas', { width: 256, height: 256 });
+  picture.src = URL.createObjectURL(file);
+  try { await picture.decode(); } finally { URL.revokeObjectURL(picture.src); }
+  const width = picture.naturalWidth || 256, height = picture.naturalHeight || 256, scale = 256 / Math.max(width, height);
+  canvas.getContext('2d').drawImage(picture, (256 - width * scale) / 2, (256 - height * scale) / 2, width * scale, height * scale);
+  return canvas.toDataURL('image/png').split(',')[1];
+}
+
 /** What is shown, in which order and how it looks. The same for this person on every device. */
 function arranger() {
   const el = h('div', { className: 'stack' });
@@ -863,12 +876,19 @@ function arranger() {
     } }, icon(name), h('span', {}, text), iconButton('chevron-up', `Đưa ${text} lên`, () => move(i - 1), { disabled: i === 0 }), iconButton('chevron-down', `Đưa ${text} xuống`, () => move(i + 1), { disabled: i === items.length - 1 }),
     toggle && iconButton(visible ? 'eye' : 'eye-off', `${visible ? 'Ẩn' : 'Hiện'} ${text}`, () => change(l => { const k = `${toggle}:${id}`; l.hidden = visible ? [...l.hidden, k] : l.hidden.filter(x => x !== k); }), { disabled: last }));
   }));
+  const pick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
+    const file = pick.files[0];
+    pick.value = '';
+    if (!file) return;
+    try { const own = await smallLogo(file); await change(l => { l.logo = own; }); } catch { toast('Không đọc được ảnh này. Hãy thử ảnh PNG hoặc JPEG.'); }
+  } });
   function draw() {
     const l = state.layout;
     el.replaceChildren(
       h('section', {}, h('h3', {}, 'Màn hình Nhà'), h('p', { className: 'muted' }, 'Kéo để đổi thứ tự, bấm con mắt để ẩn. Trên màn hình rộng, bản đồ và camera nằm bên trái, phần còn lại bên phải.'), list('home', l.home, id => SECTIONS[id], 'home')),
       h('section', {}, h('h3', {}, 'Thanh điều hướng'), h('p', { className: 'muted' }, 'Mục đầu tiên mở khi bạn vào ứng dụng.'), list('tabs', l.tabs, id => SCREENS[id], 'tab')),
-      h('section', {}, h('h3', {}, 'Giao diện'), h('label', { className: 'line' }, h('span', {}, 'Sáng tối'), select([['system', 'Theo máy'], ['light', 'Sáng'], ['dark', 'Tối']], l.theme, v => change(x => { x.theme = v; }))),
+      h('section', {}, h('h3', {}, 'Giao diện'), h('div', { className: 'line' }, h('span', {}, 'Logo'), h('div', { className: 'row' }, logo(44), pick, button('', 'Chọn ảnh', () => pick.click()), l.logo && button('', 'Dùng logo gốc', () => change(x => { delete x.logo; }), { className: 'plain' }))),
+        h('label', { className: 'line' }, h('span', {}, 'Sáng tối'), select([['system', 'Theo máy'], ['light', 'Sáng'], ['dark', 'Tối']], l.theme, v => change(x => { x.theme = v; }))),
         h('label', { className: 'line' }, h('span', {}, 'Ô camera'), select([['large', 'Lớn'], ['compact', 'Nhỏ']], l.tile, v => change(x => { x.tile = v; }))),
         h('div', { className: 'line' }, h('span', {}, 'Màu nhấn'), h('div', { className: 'row' }, Object.entries(ACCENTS).map(([id, label]) => h('button', { type: 'button', className: 'swatch', 'data-accent': id, 'aria-label': label, title: label, 'aria-pressed': String(l.accent === id), onclick: () => change(x => { x.accent = id; }) }, l.accent === id && icon('check')))))),
       state.cameras.length > 1 && h('section', {}, h('h3', {}, 'Thứ tự camera'), list('cameras', sortedCameras().map(c => c.id), id => [names()[id], 'cctv'])),
@@ -904,11 +924,11 @@ function settings() {
 
 const users = box => section(box, 'Người dùng', () => api('GET', '/api/users'), list => {
   const roles = Object.entries(ROLES).map(([id, [text]]) => [id, text]), path = u => `/api/users/${u.id}`;
-  const provider = select([['google', 'Google'], ['entra', 'Microsoft']], 'google', v => { hint.textContent = v === 'google' ? 'Địa chỉ email Google' : 'Mã người dùng Microsoft (Object ID), quản trị viên Entra ID xem được ở trang người dùng'; });
+  const provider = select([['google', 'Google'], ['entra', 'Microsoft'], ['email', 'Mã gửi qua email']], 'google', v => { hint.textContent = v === 'google' ? 'Địa chỉ email Google' : v === 'email' ? 'Địa chỉ email' : 'Mã người dùng Microsoft (Object ID), quản trị viên Entra ID xem được ở trang người dùng'; });
   const hint = h('span', {}, 'Địa chỉ email Google'), who = h('input', { type: 'text', required: true, autocomplete: 'off', spellcheck: false }), role = select(roles, 'viewer', () => {}), add = h('button', { className: 'primary' }, 'Thêm người');
   box.replaceChildren(h('h2', {}, 'Người dùng'), h('ul', { className: 'people' }, list.map(u => {
     const pick = select(roles, u.role, async v => { await run(pick, () => api('PUT', path(u), { role: v }), `${u.name}: ${ROLES[v][0]}`); users(box); }, { 'aria-label': `Vai trò của ${u.name}` });
-    return h('li', {}, h('div', {}, h('strong', {}, u.name), h('small', {}, u.protected ? 'Quản trị viên, đặt trong cấu hình máy chủ' : u.provider === 'google' ? 'Google' : 'Microsoft')),
+    return h('li', {}, h('div', {}, h('strong', {}, u.name), h('small', {}, u.protected ? 'Quản trị viên, đặt trong cấu hình máy chủ' : { google: 'Google', entra: 'Microsoft', email: 'Mã gửi qua email' }[u.provider])),
       !u.protected && [pick, iconButton('key-round', `Đặt lại mã đăng nhập cho ${u.name}`, async e => { const c = e.currentTarget; if (await confirm(`Đặt lại mã đăng nhập cho ${u.name}? Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực.`, 'Đặt lại mã')) run(c, () => api('POST', `${path(u)}/reset-mfa`), 'Đã đặt lại mã đăng nhập'); }),
         iconButton('trash-2', `Xoá ${u.name}`, async e => { const c = e.currentTarget; if (await confirm(`Xoá ${u.name}? Người này bị đăng xuất ngay.`, 'Xoá người dùng')) { await run(c, () => api('DELETE', path(u)), 'Đã xoá người dùng'); users(box); } })]);
   })), h('form', { onsubmit: e => {

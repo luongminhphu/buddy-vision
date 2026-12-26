@@ -1,6 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"image"
+	"image/png"
 	"net/http"
 	"reflect"
 	"strings"
@@ -57,6 +61,18 @@ func TestBrowserSession(t *testing.T) {
 		Cameras: []string{}, Tile: "large", Theme: "dark", Accent: "blue"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("layout\n got %+v\nwant %+v", got, want)
+	}
+
+	for _, c := range []struct{ size, status int }{{256, 200}, {513, 400}} {
+		var pic bytes.Buffer
+		png.Encode(&pic, image.NewGray(image.Rect(0, 0, c.size, 8)))
+		body, _ := json.Marshal(layout{Logo: pic.Bytes()})
+		if resp, text := call("PUT", "/api/layout", "same-origin", string(body)); resp.StatusCode != c.status {
+			t.Errorf("logo %d px wide: %d %s", c.size, resp.StatusCode, text)
+		}
+	}
+	if got, _ := a.store.layout(1); len(got.Logo) == 0 {
+		t.Error("the logo was not kept")
 	}
 
 	if resp, _ := call("DELETE", "/api/session", "same-origin", ""); resp.StatusCode != 204 {

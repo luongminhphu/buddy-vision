@@ -3,6 +3,8 @@ import SwiftUI
 struct SettingsView: View {
     let api: API
     @Environment(Session.self) private var session
+    @Environment(AppLock.self) private var lock
+    @State private var error: Error?
 
     var body: some View {
         NavigationStack {
@@ -14,6 +16,13 @@ struct SettingsView: View {
                 } footer: {
                     Text(session.role.detail)
                 }
+                Section {
+                    Toggle("Mở khoá bằng \(lock.method)", isOn: Binding(get: { lock.isOn }, set: { on in
+                        Task { do { try await lock.set(on) } catch let error as APIError { self.error = error } catch {} } // cancelled: the switch stays
+                    }))
+                } footer: {
+                    Text("Hỏi mỗi khi bạn mở lại ứng dụng trên iPhone này. Bạn vẫn đăng nhập như cũ.")
+                }
                 NavigationLink("Giữ nhà") { GuardView(api: api) }
                 NavigationLink("Cá nhân hoá") { ArrangeView(api: api) }
                 if session.role == .admin {
@@ -23,6 +32,7 @@ struct SettingsView: View {
                 Button(session.isDemo ? "Thoát nhà mẫu" : "Đăng xuất", role: .destructive) { Task { await session.signOut() } }
             }
             .navigationTitle("Cài đặt")
+            .errorAlert($error)
         }
     }
 }
@@ -41,7 +51,7 @@ struct UsersView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(user.name).font(.headline)
-                        Text(user.provider == "google" ? "Google" : "Microsoft").font(.subheadline).foregroundStyle(Color.muted)
+                        Text(["google": "Google", "entra": "Microsoft"][user.provider] ?? "Mã gửi qua email").font(.subheadline).foregroundStyle(Color.muted)
                     }
                     Spacer()
                     if !user.protected {
@@ -105,11 +115,12 @@ struct AddUserView: View {
                 Picker("Đăng nhập bằng", selection: $provider) {
                     Text("Google").tag("google")
                     Text("Microsoft").tag("entra")
+                    Text("Mã gửi qua email").tag("email")
                 }
                 Section {
-                    TextField(provider == "google" ? "ten@gmail.com" : "Object ID", text: $principal)
+                    TextField(provider == "entra" ? "Object ID" : "ten@gmail.com", text: $principal)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .keyboardType(provider == "google" ? .emailAddress : .asciiCapable)
+                        .keyboardType(provider == "entra" ? .asciiCapable : .emailAddress)
                 } footer: {
                     if provider == "entra" { Text("Object ID nằm trong trang người dùng của Entra admin center. Người đó cũng thấy mã này khi thử đăng nhập.") }
                 }
@@ -144,7 +155,7 @@ struct AddUserView: View {
 
 struct HelpView: View {
     private let topics: [(String, String)] = [
-        ("Camera báo không kết nối được", "Kiểm tra camera có điện và cùng mạng với máy chủ. Vào Camera, mở camera đó, chọn Quản lý camera rồi Sửa kết nối để kiểm tra địa chỉ và mật khẩu."),
+        ("Camera báo không kết nối được", "Kiểm tra camera có điện và cùng mạng với máy chủ. Vào Camera, mở camera đó, chọn Quản lý camera rồi Sửa kết nối để kiểm tra địa chỉ và mật khẩu. Muốn iPhone báo khi camera mất kết nối, vào Giữ nhà và chọn Bật thông báo."),
         ("Camera không báo sự kiện", "Máy chủ xem được hình nhưng không nhận được tin khi có người. Thường do sai mật khẩu, hoặc tài khoản camera chưa có quyền dùng ONVIF. Mở camera đó, chọn Sửa kết nối. Vài camera không có tính năng này, khi đó bạn vẫn xem trực tiếp được."),
         ("Thêm camera của hãng khác nhau", "Vào Camera, bấm dấu cộng. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera."),
         ("Sắp xếp ứng dụng theo ý mình", "Vào Cài đặt, Cá nhân hoá. Kéo để đổi thứ tự, tắt mục không dùng, chọn màu và kiểu sáng tối. Cách sắp xếp đi theo tài khoản của bạn, trên cả iPhone và trình duyệt."),

@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// Lets each person arrange the app: what is on the home screen, the tabs, the cameras, the look.
@@ -5,6 +6,7 @@ struct ArrangeView: View {
     let api: API
     @Environment(Session.self) private var session
     @State private var cameras: [Camera] = []
+    @State private var photo: PhotosPickerItem?
     @State private var error: Error?
 
     private static let sections = ["map": ("Bản đồ nhà", "cube.transparent"), "assistant": ("Trợ lý Nhà", "bubble.left.and.text.bubble.right"),
@@ -30,6 +32,14 @@ struct ArrangeView: View {
                 Text("Mục đầu tiên mở khi bạn vào ứng dụng.")
             }
             Section("Giao diện") {
+                HStack(spacing: 14) {
+                    LogoView(own: session.layout.logo, size: 52)
+                    VStack(alignment: .leading) {
+                        PhotosPicker("Chọn logo", selection: $photo, matching: .images)
+                        if session.layout.logo != nil { Button("Dùng logo gốc") { save { $0.logo = nil } } }
+                    }
+                    .buttonStyle(.borderless).frame(minHeight: 44)
+                }
                 Picker("Sáng tối", selection: binding(\.theme)) {
                     Text("Theo máy").tag("system")
                     Text("Sáng").tag("light")
@@ -65,13 +75,36 @@ struct ArrangeView: View {
                         }
                 }
             }
-            Button("Về cách sắp xếp ban đầu") { save { $0 = Layout() } }.disabled(session.layout == Layout())
+            Button("Về cách sắp xếp ban đầu") { save { [logo = session.layout.logo] in $0 = Layout(logo: logo) } }.disabled(session.layout == Layout(logo: session.layout.logo))
         }
         .environment(\.editMode, .constant(.active)) // shows the drag handles at once
         .navigationTitle("Cá nhân hoá")
         .navigationBarTitleDisplayMode(.inline)
         .task { cameras = (try? await api.get("/api/cameras")) ?? [] }
+        .onChange(of: photo) { _, picked in
+            guard let picked else { return }
+            photo = nil
+            Task {
+                guard let data = try? await picked.loadTransferable(type: Data.self), let small = Self.smallLogo(data) else {
+                    error = APIError(code: "logo", message: "Không đọc được ảnh này. Hãy chọn ảnh khác.")
+                    return
+                }
+                save { $0.logo = small }
+            }
+        }
         .errorAlert($error)
+    }
+
+    /// Fits any picture inside 256 pixels, so it stays sharp and light.
+    private static func smallLogo(_ data: Data) -> Data? {
+        guard let picture = UIImage(data: data), picture.size.width > 0, picture.size.height > 0 else { return nil }
+        let scale = 256 / max(picture.size.width, picture.size.height)
+        let size = CGSize(width: picture.size.width * scale, height: picture.size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256), format: format).pngData { _ in
+            picture.draw(in: CGRect(origin: CGPoint(x: (256 - size.width) / 2, y: (256 - size.height) / 2), size: size))
+        }
     }
 
     private func row(_ key: String, _ item: (String, String)?, locked: Bool = false) -> some View {

@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
 	"encoding/json"
+	"image/png"
 	"io/fs"
 	"net"
 	"net/http"
@@ -64,6 +66,7 @@ type layout struct {
 	Tile    string   `json:"tile"`
 	Theme   string   `json:"theme"`
 	Accent  string   `json:"accent"`
+	Logo    []byte   `json:"logo,omitempty"` // a small PNG shown in place of the app's own
 }
 
 var defaultLayout = layout{Home: []string{"map", "assistant", "cameras", "events"}, Tabs: []string{"home", "cameras", "events"},
@@ -119,6 +122,9 @@ func (a *app) putLayout(w http.ResponseWriter, r *request) error {
 	var l layout
 	if !readJSON(w, r.Request, &l) {
 		return nil
+	}
+	if size, err := png.DecodeConfig(bytes.NewReader(l.Logo)); len(l.Logo) > 0 && (err != nil || size.Width > 512 || size.Height > 512) {
+		return apiError{http.StatusBadRequest, "logo", "Logo phải là ảnh PNG không quá 512 điểm ảnh mỗi cạnh."}
 	}
 	l = l.clean()
 	raw, err := json.Marshal(l)

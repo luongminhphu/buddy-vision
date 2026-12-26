@@ -61,6 +61,15 @@ func start() error {
 	if a.providers, err = providersFromEnv(public); err != nil {
 		return err
 	}
+	if m, err := mailerFromEnv(); err != nil {
+		return err
+	} else if m != nil {
+		a.sendMail = m.send
+		a.providers = append(a.providers, &provider{ID: "email", Name: "email"})
+	}
+	if len(a.providers) == 0 {
+		return errors.New("set GOOGLE_CLIENT_ID, ENTRA_CLIENT_ID or BV_SMTP_HOST")
+	}
 	if a.push, err = pusherFromEnv(); err != nil {
 		return err
 	}
@@ -68,7 +77,7 @@ func start() error {
 		provider, principal, _ := strings.Cut(entry, ":")
 		principal, err := checkPrincipal(provider, principal)
 		if err != nil {
-			return fmt.Errorf("BV_ADMINS entry %q must be google:<email> or entra:<object ID>", entry)
+			return fmt.Errorf("BV_ADMINS entry %q must be google:<email>, email:<email> or entra:<object ID>", entry)
 		}
 		if err := st.putUser(provider, principal, admin); err != nil {
 			return err
@@ -124,9 +133,6 @@ func providersFromEnv(public string) ([]*provider, error) {
 			return nil, errors.New("ENTRA_TENANT_ID must be the tenant's ID, not common or a domain")
 		}
 		add("entra", "Microsoft", "https://login.microsoftonline.com/"+tenant+"/v2.0", id, os.Getenv("ENTRA_CLIENT_SECRET"))
-	}
-	if len(list) == 0 {
-		return nil, errors.New("set GOOGLE_CLIENT_ID or ENTRA_CLIENT_ID")
 	}
 	return list, nil
 }

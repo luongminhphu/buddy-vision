@@ -4,6 +4,9 @@ import SwiftUI
 struct BuddyVisionApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var session = Session()
+    @State private var lock = AppLock()
+    @State private var starting = true
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
@@ -15,6 +18,11 @@ struct BuddyVisionApp: App {
                 }
             }
             .environment(session)
+            .environment(lock)
+            .onChange(of: phase, initial: true) {
+                lock.follow(phase, session: session, starting: starting)
+                starting = false
+            }
             .onAppear { delegate.onToken = { token in Task { await session.register(token) } } }
             .tint(session.accent)
             .preferredColorScheme(session.layout.theme == "dark" ? .dark : session.layout.theme == "light" ? .light : nil)

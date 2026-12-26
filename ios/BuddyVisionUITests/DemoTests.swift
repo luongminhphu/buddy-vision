@@ -89,6 +89,8 @@ final class DemoTests: XCTestCase {
         app.buttons["Xong"].firstMatch.tap()
 
         app.tabBars.buttons["Cài đặt"].tap()
+        sleep(1)
+        shot("22-settings")
         app.buttons["Người dùng"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["An"].waitForExistence(timeout: 5))
         shot("10-users")
@@ -121,6 +123,16 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Trợ lý Nhà"].waitForExistence(timeout: 20))
         sleep(3)
         shot("13-home-large-text")
+    }
+
+    @MainActor
+    func testLockHidesTheHome() {
+        let app = launch("-demo", "-lock", "YES")
+        let unlock = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Mở khoá'")).firstMatch
+        XCTAssertTrue(unlock.waitForExistence(timeout: 20))
+        shot("21-lock")
+        app.buttons["Đăng xuất"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Xem nhà mẫu"].waitForExistence(timeout: 5))
     }
 
     @MainActor

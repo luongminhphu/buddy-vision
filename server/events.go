@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/url"
 	"strings"
@@ -136,6 +138,7 @@ func (a *app) picture(ctx context.Context, cameraID string, event int64) {
 // watchHealth finds cameras that lost power or network, so that silence is not taken for calm.
 // It only opens a connection: signing in every time could lock the account.
 func (a *app) watchHealth(ctx context.Context) {
+	losses := lossNews{out: map[string]bool{}, told: map[string]time.Time{}}
 	for {
 		list, err := a.store.cameras()
 		if err != nil {
@@ -146,10 +149,56 @@ func (a *app) watchHealth(ctx context.Context) {
 			wg.Go(func() { a.checkHealth(ctx, c) })
 		}
 		wg.Wait()
+		a.mu.Lock()
+		missed := maps.Clone(a.missed)
+		a.mu.Unlock()
+		for _, news := range losses.next(list, missed, time.Now()) {
+			a.push.send(a.store, news.title, news.body, 0)
+		}
 		if !sleep(ctx, 30*time.Second) {
 			return
 		}
 	}
+}
+
+const (
+	lostAfter = 4         // failed checks, about two minutes: a camera that restarts is no news
+	lostEvery = time.Hour // so that a camera on weak Wi-Fi does not ring all day
+)
+
+// lossNews remembers which cameras the phones were told about.
+type lossNews struct {
+	out  map[string]bool
+	told map[string]time.Time
+}
+
+type news struct{ title, body string }
+
+// next returns at most two messages, however many cameras a power cut takes: one for those lost, one for those back.
+func (l lossNews) next(list []camera, missed map[string]int, now time.Time) []news {
+	var lost, back []string
+	for _, c := range list {
+		switch {
+		case missed[c.ID] >= lostAfter && !l.out[c.ID] && now.Sub(l.told[c.ID]) >= lostEvery:
+			l.out[c.ID], l.told[c.ID] = true, now
+			lost = append(lost, c.Name)
+		case missed[c.ID] == 0 && l.out[c.ID]:
+			delete(l.out, c.ID)
+			back = append(back, c.Name)
+		}
+	}
+	var out []news
+	if len(lost) == 1 {
+		out = append(out, news{lost[0] + " mất kết nối", "Kiểm tra camera còn điện và còn mạng không."})
+	} else if len(lost) > 1 {
+		out = append(out, news{fmt.Sprintf("%d camera mất kết nối", len(lost)), strings.Join(lost, ", ") + ". Kiểm tra điện và mạng trong nhà."})
+	}
+	if len(back) == 1 {
+		out = append(out, news{back[0] + " đã kết nối lại", "Camera hoạt động bình thường."})
+	} else if len(back) > 1 {
+		out = append(out, news{fmt.Sprintf("%d camera đã kết nối lại", len(back)), strings.Join(back, ", ") + "."})
+	}
+	return out
 }
 
 func (a *app) checkHealth(ctx context.Context, c camera) {

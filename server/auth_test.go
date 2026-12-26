@@ -353,3 +353,73 @@ func TestCameraSecretsStayHidden(t *testing.T) {
 		t.Errorf("operator sees %s", s)
 	}
 }
+
+func TestEmailSignIn(t *testing.T) {
+	a := testApp(t)
+	a.providers = []*provider{{ID: "email", Name: "email"}}
+	sent := make(chan string, 10)
+	a.sendMail = func(to, code string) error { sent <- to + " " + code; return nil }
+	a.store.putUser("email", "an@example.com", viewer)
+	p := newPhone(t, a)
+	post := func(path, field, value string) (*http.Response, string) {
+		req, _ := http.NewRequest("POST", p.srv.URL+path, strings.NewReader(url.Values{field: {value}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return p.do(req)
+	}
+	start := func() {
+		sum := sha256.Sum256([]byte(p.verifier))
+		req, _ := http.NewRequest("GET", p.srv.URL+"/auth/email/start?challenge="+base64.RawURLEncoding.EncodeToString(sum[:]), nil)
+		if resp, body := p.do(req); resp.StatusCode != 200 || !strings.Contains(body, `type="email"`) {
+			t.Fatalf("start: %d %s", resp.StatusCode, body)
+		}
+	}
+	if resp, _ := post("/auth/email/send", "email", "an@example.com"); resp.StatusCode != 400 {
+		t.Errorf("a code without a sign-in: %d", resp.StatusCode)
+	}
+
+	start()
+	_, stranger := post("/auth/email/send", "email", "la@example.com")
+	_, member := post("/auth/email/send", "email", " An@Example.com ")
+	if strings.ReplaceAll(stranger, "la@", "an@") != member {
+		t.Error("the page tells strangers and members apart")
+	}
+	mail := <-sent
+	code, ok := strings.CutPrefix(mail, "an@example.com ")
+	if !ok || len(sent) > 0 {
+		t.Fatalf("mail went to %q", mail)
+	}
+	if resp, _ := p.sendCode(code); resp.StatusCode != 400 {
+		t.Errorf("the mailed code passed for the authenticator: %d", resp.StatusCode)
+	}
+	if resp, _ := post("/auth/email/code", "code", code+"0"); resp.StatusCode != 401 {
+		t.Errorf("wrong code: %d", resp.StatusCode)
+	}
+	if resp, body := post("/auth/email/code", "code", code); resp.StatusCode != 200 || !strings.Contains(body, "otpauth://totp/") {
+		t.Fatalf("expected MFA enrolment, got %d %s", resp.StatusCode, body)
+	}
+	u, err := a.store.signIn("email", "an@example.com", "an@example.com", "an@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, _ := p.sendCode(totp(u.TOTPSecret, time.Now().Unix()/30))
+	if status, token := p.redeem(resp); status != 201 || token == "" {
+		t.Errorf("no session: %d", status)
+	}
+
+	start()
+	post("/auth/email/send", "email", "an@example.com")
+	code = strings.TrimPrefix(<-sent, "an@example.com ")
+	for range maxMailGuesses {
+		post("/auth/email/code", "code", "x")
+	}
+	if resp, _ := post("/auth/email/code", "code", code); resp.StatusCode != 429 {
+		t.Errorf("right code after too many guesses: %d", resp.StatusCode)
+	}
+	for range 2 * maxMails {
+		post("/auth/email/send", "email", "an@example.com")
+	}
+	time.Sleep(50 * time.Millisecond)
+	if len(sent) != maxMails-2 {
+		t.Errorf("%d more mails, want %d", len(sent), maxMails-2)
+	}
+}

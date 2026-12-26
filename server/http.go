@@ -29,10 +29,11 @@ type app struct {
 
 	shrinking chan struct{} // limits how many ffmpeg run at once
 
-	mu     sync.Mutex
-	conns  map[string]cachedConn
-	missed map[string]int    // failed health checks in a row, by camera
-	silent map[string]string // why a camera reports no events, by camera
+	mu       sync.Mutex
+	conns    map[string]cachedConn
+	sendMail func(to, code string) error // nil without sign-in by email
+	missed   map[string]int              // failed health checks in a row, by camera
+	silent   map[string]string           // why a camera reports no events, by camera
 }
 
 type cachedConn struct {
@@ -61,6 +62,8 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /auth/{provider}/start", a.startLogin)
 	mux.HandleFunc("GET /auth/{provider}/callback", a.finishProvider)
 	mux.HandleFunc("POST /auth/code", a.checkCode)
+	mux.HandleFunc("POST /auth/email/send", a.sendEmailCode)
+	mux.HandleFunc("POST /auth/email/code", a.checkEmailCode)
 	mux.HandleFunc("POST /api/session", a.createSession)
 	mux.HandleFunc("GET /live/{ticket}/{file}", a.serveLive) // the ticket is the permission
 	mux.Handle("GET /", webUI())
@@ -239,7 +242,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(v); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512<<10)).Decode(v); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid", "Dữ liệu gửi lên không hợp lệ.")
 		return false
 	}
@@ -612,9 +615,9 @@ var objectID = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 func checkPrincipal(provider, principal string) (string, error) {
 	principal = strings.ToLower(strings.TrimSpace(principal))
 	switch provider {
-	case "google":
+	case "google", "email":
 		if parsed, err := mail.ParseAddress(principal); err != nil || parsed.Address != principal {
-			return "", badRequest("Hãy nhập đúng địa chỉ email Google.")
+			return "", badRequest("Hãy nhập đúng địa chỉ email.")
 		}
 	case "entra":
 		if !objectID.MatchString(principal) {

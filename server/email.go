@@ -1,0 +1,181 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/big"
+	"mime"
+	"net"
+	"net/http"
+	"net/mail"
+	"net/smtp"
+	"os"
+	"strings"
+	"time"
+)
+
+// Sign-in with a code sent by email. The code proves the mailbox, as Google proves an account,
+// so the code from the authenticator app still follows.
+
+const (
+	maxMails       = 5 // per address in failureWindow
+	maxMailGuesses = 5 // per code
+)
+
+type mailer struct{ addr, host, user, password, from string }
+
+func mailerFromEnv() (*mailer, error) {
+	addr := os.Getenv("BV_SMTP_HOST")
+	if addr == "" {
+		return nil, nil
+	}
+	if !strings.Contains(addr, ":") {
+		addr += ":587"
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, errors.New("BV_SMTP_HOST must be a server such as smtp.gmail.com:587")
+	}
+	m := &mailer{addr: addr, host: host, user: os.Getenv("BV_SMTP_USER"), password: os.Getenv("BV_SMTP_PASSWORD")}
+	m.from = firstNonEmpty(os.Getenv("BV_SMTP_FROM"), m.user)
+	if parsed, err := mail.ParseAddress(m.from); err != nil || parsed.Address != m.from {
+		return nil, errors.New("BV_SMTP_FROM must be the address that codes are sent from")
+	}
+	return m, nil
+}
+
+// send delivers one code. It never sends one unencrypted.
+func (m *mailer) send(to, code string) error {
+	conn, err := net.DialTimeout("tcp", m.addr, 15*time.Second)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(time.Minute))
+	secure := &tls.Config{ServerName: m.host}
+	direct := strings.HasSuffix(m.addr, ":465") // encrypted from the first byte
+	if direct {
+		conn = tls.Client(conn, secure)
+	}
+	c, err := smtp.NewClient(conn, m.host)
+	if err != nil {
+		return err
+	}
+	if !direct {
+		if err := c.StartTLS(secure); err != nil {
+			return fmt.Errorf("mail server refused encryption: %w", err)
+		}
+	}
+	if m.user != "" {
+		if err := c.Auth(smtp.PlainAuth("", m.user, m.password, m.host)); err != nil {
+			return err
+		}
+	}
+	if err := c.Mail(m.from); err != nil {
+		return err
+	}
+	if err := c.Rcpt(to); err != nil {
+		return err
+	}
+	w, err := c.Data()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "From: Buddy Vision <%s>\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\n"+
+		"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n"+
+		"Mã đăng nhập Buddy Vision của bạn là %s.\r\n\r\nMã dùng được trong 10 phút. Đừng gửi mã này cho ai.\r\nNếu bạn không đăng nhập, hãy bỏ qua thư này.\r\n",
+		m.from, to, mime.QEncoding.Encode("utf-8", code+" là mã đăng nhập Buddy Vision"), time.Now().Format(time.RFC1123Z), rand.Text(), m.host, code)
+	if err := w.Close(); err != nil {
+		return err
+	}
+	return c.Quit()
+}
+
+// emailLogin finds the sign-in this browser started with email and has not finished.
+func (a *app) emailLogin(w http.ResponseWriter, r *http.Request) *login {
+	l, _ := a.loginFromCookie(r)
+	a.auth.mu.Lock()
+	defer a.auth.mu.Unlock()
+	if l == nil || l.provider.ID != "email" || l.user != nil {
+		loginPage(w, http.StatusBadRequest, page{Error: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại."})
+		return nil
+	}
+	return l
+}
+
+func (a *app) sendEmailCode(w http.ResponseWriter, r *http.Request) {
+	l := a.emailLogin(w, r)
+	if l == nil {
+		return
+	}
+	to, err := checkPrincipal("email", r.FormValue("email"))
+	if err != nil {
+		loginPage(w, http.StatusBadRequest, page{Error: err.Error(), AskEmail: true})
+		return
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		slog.Error("no random code", "err", err)
+		loginPage(w, http.StatusInternalServerError, page{Error: "Máy chủ gặp lỗi. Hãy thử lại sau.", AskEmail: true})
+		return
+	}
+	code := fmt.Sprintf("%06d", n)
+	member, err := a.store.isMember("email", to)
+	if err != nil {
+		slog.Error("sign-in failed", "err", err)
+	}
+	a.auth.mu.Lock()
+	l.email, l.emailCode, l.guesses = to, code, 0
+	a.auth.mu.Unlock()
+	// The page is the same for a stranger, so nobody can learn who lives here.
+	if !member {
+		slog.Warn("no code sent: not a member", "provider", "email")
+	} else if !a.auth.mayMail(to) {
+		slog.Warn("no code sent: too many in a short time", "provider", "email")
+	} else {
+		go func() {
+			if err := a.sendMail(to, code); err != nil {
+				slog.Error("sign-in code not sent", "err", err)
+			}
+		}()
+	}
+	loginPage(w, http.StatusOK, page{MailedTo: to})
+}
+
+func (a *app) checkEmailCode(w http.ResponseWriter, r *http.Request) {
+	l := a.emailLogin(w, r)
+	if l == nil {
+		return
+	}
+	a.auth.mu.Lock()
+	to := l.email
+	l.guesses++
+	spent := l.guesses > maxMailGuesses
+	right := !spent && l.emailCode != "" && subtle.ConstantTimeCompare([]byte(l.emailCode), []byte(strings.ReplaceAll(r.FormValue("code"), " ", ""))) == 1
+	if right || spent {
+		l.emailCode = "" // works once
+	}
+	a.auth.mu.Unlock()
+	if spent {
+		loginPage(w, http.StatusTooManyRequests, page{Error: "Bạn đã nhập sai quá nhiều lần. Hãy xin mã mới.", AskEmail: true})
+		return
+	}
+	if !right {
+		loginPage(w, http.StatusUnauthorized, page{Error: "Mã chưa đúng. Hãy nhập mã trong thư mới nhất.", MailedTo: to})
+		return
+	}
+	u, err := a.store.signIn("email", to, to, to)
+	if err != nil {
+		slog.Warn("sign-in refused", "provider", "email", "err", err)
+		loginPage(w, http.StatusForbidden, page{Error: "Quyền truy cập đã thay đổi. Hãy hỏi quản trị viên."})
+		return
+	}
+	a.auth.mu.Lock()
+	l.user = &u
+	a.auth.mu.Unlock()
+	loginPage(w, http.StatusOK, codePage(u, "", l.web))
+}

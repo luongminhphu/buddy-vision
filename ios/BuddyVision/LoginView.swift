@@ -14,8 +14,7 @@ struct LoginView: View {
         NavigationStack {
             Form {
                 HStack(spacing: 14) {
-                    Image(systemName: "house.fill").font(.title2).foregroundStyle(Color.onAccent)
-                        .frame(width: 72, height: 72).background(.tint, in: Diamond()).accessibilityHidden(true)
+                    LogoView(size: 68)
                     Text("Mọi camera trong nhà, trên một bản đồ.").font(.headline)
                 }
                 Section {

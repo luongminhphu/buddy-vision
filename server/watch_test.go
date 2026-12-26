@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -233,6 +234,31 @@ func TestCameraHealth(t *testing.T) {
 	if off, _ := a.health("c1"); !off {
 		t.Error("an unreachable camera is not reported")
 	}
+}
+
+func TestLossNews(t *testing.T) {
+	l := lossNews{out: map[string]bool{}, told: map[string]time.Time{}}
+	list := []camera{{ID: "a", Name: "Cổng"}, {ID: "b", Name: "Sân"}}
+	now := time.Now()
+	step := func(name string, a, b int, after time.Duration, want ...string) {
+		t.Helper()
+		now = now.Add(after)
+		var got []string
+		for _, n := range l.next(list, map[string]int{"a": a, "b": b}, now) {
+			got = append(got, n.title)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+	step("a restart", 3, 0, 0)
+	step("one lost", 4, 0, time.Minute, "Cổng mất kết nối")
+	step("still lost", 5, 0, time.Minute)
+	step("back", 0, 0, time.Minute, "Cổng đã kết nối lại")
+	step("weak Wi-Fi", 4, 0, time.Minute)
+	step("weak Wi-Fi, back unannounced", 0, 0, time.Minute)
+	step("lost again and still gone after an hour", 90, 4, time.Hour, "2 camera mất kết nối")
+	step("both back", 0, 0, time.Minute, "2 camera đã kết nối lại")
 }
 
 func TestSilentCamera(t *testing.T) {
