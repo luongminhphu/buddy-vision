@@ -95,7 +95,7 @@ func (p *applePusher) bearer() (string, error) {
 }
 
 // send reaches every signed-in phone and browser except those of one person, without holding the caller up.
-func (p *pusher) send(st *store, except int64, write func(scope) (title, body string)) {
+func (p *pusher) send(st *store, except int64, write func(scope) message) {
 	if p == nil {
 		return
 	}
@@ -111,11 +111,11 @@ func (p *pusher) send(st *store, except int64, write func(scope) (title, body st
 				slog.Error("push scope", "err", err)
 				continue
 			}
-			title, body := write(sees)
-			if title == "" {
+			m := write(sees)
+			if m.title == "" {
 				continue
 			}
-			gone, err := p.deliver(d, inLanguage(d.user.Language, title), inLanguage(d.user.Language, body))
+			gone, err := p.deliver(d, m.in(d.user.Language))
 			if gone {
 				err = st.removeDevice(d.token)
 			}
@@ -126,6 +126,25 @@ func (p *pusher) send(st *store, except int64, write func(scope) (title, body st
 	}()
 }
 
+// message is one piece of news. An empty title means that it isn't for this person.
+type message struct{ title, body, camera, from string } // camera: opened by a tap; from: where someone came from, for a route
+
+func (m message) in(language string) message {
+	m.title, m.body = inLanguage(language, m.title), inLanguage(language, m.body)
+	return m
+}
+
+// data is what a tap needs, without empty fields.
+func (m message) data(fields map[string]any) map[string]any {
+	if m.camera != "" {
+		fields["camera"] = m.camera
+	}
+	if m.from != "" {
+		fields["from"] = m.from
+	}
+	return fields
+}
+
 type device struct {
 	token   string // the browser's push address, or Apple's push token
 	keys    string // to encrypt for a browser
@@ -134,32 +153,32 @@ type device struct {
 }
 
 // about is for news that concerns these cameras and is the same for everyone who may see them.
-func about(title, body string, cameraIDs ...string) func(scope) (string, string) {
-	return func(s scope) (string, string) {
+func about(title, body string, cameraIDs ...string) func(scope) message {
+	return func(s scope) message {
 		if !s.sees(slices.DeleteFunc(slices.Clone(cameraIDs), func(id string) bool { return id == "" })...) {
-			return "", ""
+			return message{}
 		}
-		return title, body
+		return message{title: title, body: body, camera: cameraIDs[0]}
 	}
 }
 
-func (p *pusher) deliver(d device, title, body string) (gone bool, err error) {
+func (p *pusher) deliver(d device, m message) (gone bool, err error) {
 	if d.keys != "" {
-		return p.web.deliver(d, title, body)
+		return p.web.deliver(d, m)
 	}
 	if p.apple == nil {
 		return false, nil
 	}
-	return p.apple.deliver(d, title, body)
+	return p.apple.deliver(d, m)
 }
 
-func (p *applePusher) deliver(d device, title, body string) (gone bool, err error) {
+func (p *applePusher) deliver(d device, m message) (gone bool, err error) {
 	token, err := p.bearer()
 	if err != nil {
 		return false, err
 	}
-	payload, err := json.Marshal(map[string]any{"aps": map[string]any{
-		"alert": map[string]string{"title": title, "body": body}, "sound": "default", "interruption-level": "time-sensitive"}})
+	payload, err := json.Marshal(m.data(map[string]any{"aps": map[string]any{
+		"alert": map[string]string{"title": m.title, "body": m.body}, "sound": "default", "interruption-level": "time-sensitive"}}))
 	if err != nil {
 		return false, err
 	}

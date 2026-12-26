@@ -245,7 +245,7 @@ func TestLossNews(t *testing.T) {
 		now = now.Add(after)
 		var got []string
 		for _, n := range l.next(list, map[string]int{"a": a, "b": b}, now) {
-			title, _ := n.text(scope{all: true})
+			title := n.text(scope{all: true}).title
 			got = append(got, title)
 		}
 		if !slices.Equal(got, want) {

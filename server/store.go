@@ -144,6 +144,19 @@ CREATE TABLE IF NOT EXISTS ai ( -- set in the app instead of the environment
   key_enc BYTEA, -- NULL: only the model was chosen here
   model   TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS channels ( -- where alerts go besides phones and browsers
+  kind       TEXT PRIMARY KEY CHECK (kind IN ('email', 'teams', 'discord')),
+  target_enc BYTEA NOT NULL,
+  is_on      BOOLEAN NOT NULL,
+  language   TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mailbox ( -- set in the app instead of the environment
+  id           BIGINT PRIMARY KEY CHECK (id = 1),
+  server       TEXT NOT NULL,
+  username     TEXT NOT NULL,
+  password_enc BYTEA NOT NULL,
+  sender       TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS address ( -- the domain follows the home's public address
   id         BIGINT PRIMARY KEY CHECK (id = 1),
   is_on      BOOLEAN NOT NULL,

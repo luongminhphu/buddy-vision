@@ -183,13 +183,14 @@ func (a *app) startLogin(w http.ResponseWriter, r *http.Request) {
 			rec.language = lang
 		}
 	}
-	i := slices.IndexFunc(a.providers, func(p *provider) bool { return p.ID == r.PathValue("provider") })
+	ways := a.signIns()
+	i := slices.IndexFunc(ways, func(p *provider) bool { return p.ID == r.PathValue("provider") })
 	challenge, web := r.URL.Query().Get("challenge"), r.URL.Query().Has("web")
 	if raw, err := base64.RawURLEncoding.DecodeString(challenge); i < 0 || !web && (err != nil || len(raw) != sha256.Size) {
 		loginPage(w, http.StatusBadRequest, page{Error: "Yêu cầu đăng nhập không hợp lệ. Hãy mở lại."})
 		return
 	}
-	p := a.providers[i]
+	p := ways[i]
 	var cfg *oauth2.Config
 	if p.ID != "email" {
 		var err error

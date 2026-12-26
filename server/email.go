@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,13 +27,18 @@ const (
 	maxMailGuesses = 5 // per code
 )
 
+var mailRoots *x509.CertPool // nil: the system's; tests set their own
+
 type mailer struct{ addr, host, user, password, from string }
 
 func mailerFromEnv() (*mailer, error) {
-	addr := os.Getenv("BV_SMTP_HOST")
-	if addr == "" {
+	if os.Getenv("BV_SMTP_HOST") == "" {
 		return nil, nil
 	}
+	return newMailer(os.Getenv("BV_SMTP_HOST"), os.Getenv("BV_SMTP_USER"), os.Getenv("BV_SMTP_PASSWORD"), os.Getenv("BV_SMTP_FROM"))
+}
+
+func newMailer(addr, user, password, from string) (*mailer, error) {
 	if !strings.Contains(addr, ":") {
 		addr += ":587"
 	}
@@ -40,23 +46,28 @@ func mailerFromEnv() (*mailer, error) {
 	if err != nil {
 		return nil, errors.New("BV_SMTP_HOST must be a server such as smtp.gmail.com:587")
 	}
-	m := &mailer{addr: addr, host: host, user: os.Getenv("BV_SMTP_USER"), password: os.Getenv("BV_SMTP_PASSWORD")}
-	m.from = firstNonEmpty(os.Getenv("BV_SMTP_FROM"), m.user)
+	m := &mailer{addr: addr, host: host, user: user, password: password, from: firstNonEmpty(from, user)}
 	if parsed, err := mail.ParseAddress(m.from); err != nil || parsed.Address != m.from {
 		return nil, errors.New("BV_SMTP_FROM must be the address that codes are sent from")
 	}
 	return m, nil
 }
 
-// send delivers one code. It never sends one unencrypted.
+// send delivers one code.
 func (m *mailer) send(to, code, language string) error {
+	return m.write(to, inLanguage(language, code+" là mã đăng nhập Buddy Vision"), inLanguage(language, "Mã đăng nhập Buddy Vision của bạn là "+code+"."), "",
+		inLanguage(language, "Mã dùng được trong 10 phút. Đừng gửi mã này cho ai."), inLanguage(language, "Nếu bạn không đăng nhập, hãy bỏ qua thư này."))
+}
+
+// write sends one mail. It never sends one unencrypted.
+func (m *mailer) write(to, subject string, lines ...string) error {
 	conn, err := net.DialTimeout("tcp", m.addr, 15*time.Second)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(time.Minute))
-	secure := &tls.Config{ServerName: m.host}
+	secure := &tls.Config{ServerName: m.host, RootCAs: mailRoots}
 	direct := strings.HasSuffix(m.addr, ":465") // encrypted from the first byte
 	if direct {
 		conn = tls.Client(conn, secure)
@@ -87,10 +98,8 @@ func (m *mailer) send(to, code, language string) error {
 	}
 	fmt.Fprintf(w, "From: Buddy Vision <%s>\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\n"+
 		"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n"+
-		"%s\r\n\r\n%s\r\n%s\r\n",
-		m.from, to, mime.QEncoding.Encode("utf-8", inLanguage(language, code+" là mã đăng nhập Buddy Vision")), time.Now().Format(time.RFC1123Z), rand.Text(), m.host,
-		inLanguage(language, "Mã đăng nhập Buddy Vision của bạn là "+code+"."), inLanguage(language, "Mã dùng được trong 10 phút. Đừng gửi mã này cho ai."),
-		inLanguage(language, "Nếu bạn không đăng nhập, hãy bỏ qua thư này."))
+		"%s\r\n",
+		m.from, to, mime.QEncoding.Encode("utf-8", subject), time.Now().Format(time.RFC1123Z), rand.Text(), m.host, strings.Join(lines, "\r\n"))
 	if err := w.Close(); err != nil {
 		return err
 	}

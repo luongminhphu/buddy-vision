@@ -141,7 +141,7 @@ func (a *app) mayAskAboutRain(w watch, s *rainWatch) bool {
 	if s.asked == rainAskLimit+1 {
 		text := "Hôm nay đã ngừng canh mưa cho " + w.Name
 		slog.Warn("rain watch reached its daily limit", "watch", w.ID)
-		a.push.send(a.store, 0, about(text, "Đã hết số lần hỏi AI trong ngày. Ngày mai sẽ canh lại.", w.CameraID, w.FromCameraID))
+		a.tell(0, about(text, "Đã hết số lần hỏi AI trong ngày. Ngày mai sẽ canh lại.", w.CameraID, w.FromCameraID))
 	}
 	return s.asked <= rainAskLimit
 }

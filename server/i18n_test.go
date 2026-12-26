@@ -67,13 +67,13 @@ func TestEnglishIsComplete(t *testing.T) {
 
 func TestEnglish(t *testing.T) {
 	noon := time.Date(2026, 12, 26, 12, 0, 0, 0, time.Local)
-	lost, _ := news{lost: true, cameras: []camera{{ID: "a", Name: "Cổng"}, {ID: "b", Name: "Sân"}}}.text(scope{all: true})
+	lost := news{lost: true, cameras: []camera{{ID: "a", Name: "Cổng"}, {ID: "b", Name: "Sân"}}}.text(scope{all: true})
 	for vietnamese, want := range map[string]string{
 		watch{Name: "Cổng", Kind: "door", Minutes: 5}.overdue(6 * time.Minute): "Cổng has been open for over 6 min",
 		watch{Name: "Đèn sân", Kind: "light"}.overdue(0):                       "Đèn sân is on",
 		"Có vẻ cùng một người đi từ Cổng tới Sân, sau khoảng 2 phút":           "It looks like the same person went from Cổng to Sân, about 2 min later",
 		"Có người ở Bếp": "Someone at Bếp",
-		lost:             "2 cameras are offline",
+		lost.title:       "2 cameras are offline",
 		sunText([]sunHours{{11 * 60, 14 * 60}}, sunDays, "sun", noon): "Sun for about 2 more h",
 		"Camera báo lỗi: login: mã lỗi 7":                             "The camera reported a problem: login: error code 7",
 		"Front ${p0}":                                                 "Front ${p0}",

@@ -87,7 +87,7 @@ func TestBrowserNotifications(t *testing.T) {
 		t.Error("still on after turning off")
 	}
 	status = http.StatusGone
-	if gone, err := a.push.deliver(device{token: good, keys: base64.RawURLEncoding.EncodeToString(browser.PublicKey().Bytes()) + "." + base64.RawURLEncoding.EncodeToString(make([]byte, 16))}, "a", "b"); !gone || err == nil {
+	if gone, err := a.push.deliver(device{token: good, keys: base64.RawURLEncoding.EncodeToString(browser.PublicKey().Bytes()) + "." + base64.RawURLEncoding.EncodeToString(make([]byte, 16))}, message{title: "a", body: "b"}); !gone || err == nil {
 		t.Error("a browser that is gone is kept")
 	}
 }

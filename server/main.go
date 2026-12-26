@@ -60,18 +60,16 @@ func start() error {
 	if !strings.HasPrefix(public, "https://") {
 		return errors.New("BV_PUBLIC_URL must be the https:// address the app uses")
 	}
-	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, silent: map[string]string{}, shots: map[string]*shot{}, rain: map[int64]*rainWatch{}, shrinking: make(chan struct{}, 2), learning: make(chan struct{}, 1), learned: map[string]sunView{}}
+	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, channelNews: map[string]channelNews{}, silent: map[string]string{}, shots: map[string]*shot{}, rain: map[int64]*rainWatch{}, shrinking: make(chan struct{}, 2), learning: make(chan struct{}, 1), learned: map[string]sunView{}}
 	a.loadAI()
 	if a.providers, err = providersFromEnv(public); err != nil {
 		return err
 	}
-	if m, err := mailerFromEnv(); err != nil {
+	if err := a.loadMail(); err != nil {
 		return err
-	} else if m != nil {
-		a.sendMail = m.send
-		a.providers = append(a.providers, &provider{ID: "email", Name: "email"})
 	}
-	if len(a.providers) == 0 {
+	a.sendMail, a.public = a.sendCode, public
+	if len(a.signIns()) == 0 {
 		return errors.New("set GOOGLE_CLIENT_ID, ENTRA_CLIENT_ID or BV_SMTP_HOST")
 	}
 	a.push = &pusher{}

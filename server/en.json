@@ -265,5 +265,22 @@
 "Token Cloudflare không thấy tên miền này. Token cần quyền Zone:Read và DNS:Edit cho tên miền này.": "The Cloudflare token can't see this domain. It needs Zone:Read and DNS:Edit for it.",
 "Tên miền cần có đúng một bản ghi A trên Cloudflare. Hãy kiểm tra lại, tên miền được giữ nguyên.": "The domain needs exactly one A record at Cloudflare. Please check it. The domain was left as it is.",
 "Tên miền đang trỏ tới một địa chỉ trong nhà hoặc Tailscale, nên được giữ nguyên.": "The domain points to a home or Tailscale address, so it was left as it is.",
-"Máy chủ chưa có token Cloudflare trong cấu hình.": "The server has no Cloudflare token in its configuration."
+"Máy chủ chưa có token Cloudflare trong cấu hình.": "The server has no Cloudflare token in its configuration.",
+"Chưa có hộp thư gửi. Hãy thiết lập hộp thư gửi trước.": "There is no mailbox to send from. Set one up first.",
+"Địa chỉ webhook không hợp lệ. Hãy sao chép lại.": "The webhook address isn't valid. Copy it again.",
+"Không kết nối được tới địa chỉ webhook này.": "Couldn't connect to this webhook address.",
+"Dịch vụ nhận tin đang bận. Hãy thử lại sau ít phút.": "The receiving service is busy. Try again in a few minutes.",
+"Kênh này từ chối tin. Hãy tạo webhook mới rồi dán lại.": "The channel refused the message. Create a new webhook and paste it again.",
+"Máy chủ thư không nhận tên đăng nhập hoặc mật khẩu. Gmail cần mật khẩu ứng dụng.": "The mail server refused the user name or password. Gmail needs an app password.",
+"Máy chủ thư từ chối gửi. Hãy kiểm tra địa chỉ gửi và địa chỉ nhận.": "The mail server refused to send. Check the sender and recipient addresses.",
+"Không kết nối được tới máy chủ thư. Hãy kiểm tra tên máy chủ và cổng.": "Couldn't connect to the mail server. Check its name and port.",
+"Hãy nhập từ 1 đến 10 địa chỉ email.": "Enter 1 to 10 email addresses.",
+"Đây không phải địa chỉ webhook của Discord.": "This isn't a Discord webhook address.",
+"Buddy Vision gửi thử": "Test from Buddy Vision",
+"Kênh này sẽ nhận cảnh báo của cả nhà.": "This channel will receive the home's alerts.",
+"Hãy nhập máy chủ thư dạng smtp.gmail.com:587 và địa chỉ gửi đúng.": "Enter a mail server such as smtp.gmail.com:587 and a valid sender address.",
+"Máy chủ thư dùng cổng 587 hoặc 465.": "The mail server uses port 587 or 465.",
+"Hộp thư này gửi được cảnh báo và mã đăng nhập.": "This mailbox can send alerts and sign-in codes.",
+"Bạn đang đăng nhập bằng mã gửi từ hộp thư này, nên chưa xoá được.": "You sign in with codes from this mailbox, so it can't be deleted yet.",
+"Mở Buddy Vision": "Open Buddy Vision"
 }

@@ -170,7 +170,13 @@ func (a *app) raise(w watch, text string, now time.Time) {
 		return
 	}
 	if created {
-		a.push.send(a.store, 0, about(text, "Mở Buddy Vision để xem camera.", w.CameraID, w.FromCameraID))
+		a.tell(0, func(s scope) message {
+			m := about(text, "Mở Buddy Vision để xem camera.", w.CameraID, w.FromCameraID)(s)
+			if w.Kind == "route" && m.title != "" {
+				m.from = w.FromCameraID
+			}
+			return m
+		})
 	}
 }
 
@@ -390,7 +396,7 @@ func (a *app) takeAlert(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	got.Mine = true
-	a.push.send(a.store, r.user.ID, about(got.TakenBy+" đang lo việc này", got.Text, got.CameraID, got.FromCameraID))
+	a.tell(r.user.ID, about(got.TakenBy+" đang lo việc này", got.Text, got.CameraID, got.FromCameraID))
 	got.Text = said(w, got.Text)
 	writeJSON(w, http.StatusOK, got)
 	return nil
@@ -406,7 +412,7 @@ func (a *app) releaseAlert(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	if got.EndedAt == 0 {
-		a.push.send(a.store, r.user.ID, about("Việc này chưa có ai lo", got.Text, got.CameraID, got.FromCameraID))
+		a.tell(r.user.ID, about("Việc này chưa có ai lo", got.Text, got.CameraID, got.FromCameraID))
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil

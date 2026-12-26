@@ -106,8 +106,8 @@ func seal(keys string, text, salt []byte, mine *ecdh.PrivateKey) ([]byte, error)
 	return gcm.Seal(head, nonce, append(bytes.Clone(text), 2), nil), nil
 }
 
-func (p *webPusher) deliver(d device, title, body string) (gone bool, err error) {
-	text, err := json.Marshal(map[string]string{"title": title, "body": body})
+func (p *webPusher) deliver(d device, m message) (gone bool, err error) {
+	text, err := json.Marshal(m.data(map[string]any{"title": m.title, "body": m.body}))
 	if err != nil {
 		return false, err
 	}
@@ -183,7 +183,7 @@ func (a *app) addBrowser(w http.ResponseWriter, r *request) error {
 		return badRequest("Trình duyệt này chưa hỗ trợ thông báo. Hãy thử Chrome, Edge, Firefox hoặc Safari.")
 	}
 	if in.Try {
-		if _, err := a.push.web.deliver(d, said(w, "Đã bật thông báo"), said(w, "Buddy Vision sẽ báo trên thiết bị này.")); err != nil {
+		if _, err := a.push.web.deliver(d, message{title: said(w, "Đã bật thông báo"), body: said(w, "Buddy Vision sẽ báo trên thiết bị này.")}); err != nil {
 			return apiError{http.StatusBadGateway, "push", "Máy chủ chưa gửi được thông báo. Hãy kiểm tra máy chủ có Internet."}
 		}
 	}

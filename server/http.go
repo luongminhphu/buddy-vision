@@ -24,23 +24,27 @@ type app struct {
 	auth      *auth
 	live      *liveManager
 	providers []*provider
-	asker     atomic.Pointer[asker] // nil when no AI is set up; an admin can change it while others use it
-	push      *pusher               // nil only in tests
-	admins    []string              // "provider:principal" from BV_ADMINS
+	asker     atomic.Pointer[asker]  // nil when no AI is set up; an admin can change it while others use it
+	push      *pusher                // nil only in tests
+	mail      atomic.Pointer[mailer] // where alerts and sign-in codes are sent from; nil for none
+	envMail   *mailer                // the one in the environment
+	public    string                 // the address of the app
+	admins    []string               // "provider:principal" from BV_ADMINS
 
 	shrinking chan struct{} // limits how many ffmpeg run at once
 	learning  chan struct{} // held by whoever works out sun hours, and guards learned
 	learned   map[string]sunView
 
-	mu        sync.Mutex
-	conns     map[string]cachedConn
-	address   homeAddress                           // has its own locks
-	sendMail  func(to, code, language string) error // nil without sign-in by email
-	missed    map[string]int                        // failed health checks in a row, by camera
-	lookbacks lookbacks
-	rain      map[int64]*rainWatch // washing left outside, by watch
-	silent    map[string]string    // why a camera reports no events, by camera
-	shots     map[string]*shot     // latest picture, by camera and size
+	mu          sync.Mutex
+	conns       map[string]cachedConn
+	address     homeAddress // has its own locks
+	sendMail    func(to, code, language string) error
+	channelNews map[string]channelNews // the last message to each alert channel
+	missed      map[string]int         // failed health checks in a row, by camera
+	lookbacks   lookbacks
+	rain        map[int64]*rainWatch // washing left outside, by watch
+	silent      map[string]string    // why a camera reports no events, by camera
+	shots       map[string]*shot     // latest picture, by camera and size
 }
 
 type cachedConn struct {
@@ -65,7 +69,7 @@ func (a *app) routes() http.Handler {
 		}
 	})
 	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"providers": a.providers})
+		writeJSON(w, http.StatusOK, map[string]any{"providers": a.signIns()})
 	})
 	mux.HandleFunc("GET /auth/{provider}/start", a.startLogin)
 	mux.HandleFunc("GET /auth/{provider}/callback", a.finishProvider)
@@ -142,6 +146,12 @@ func (a *app) routes() http.Handler {
 		{"GET /api/ai", admin, a.getAISetup},
 		{"PUT /api/ai", admin, a.putAISetup},
 		{"DELETE /api/ai", admin, a.removeAISetup},
+		{"GET /api/channels", admin, a.getChannels},
+		{"PUT /api/channels/{kind}", admin, a.putChannel},
+		{"POST /api/channels/{kind}/test", admin, a.tryChannel},
+		{"DELETE /api/channels/{kind}", admin, a.removeChannel},
+		{"PUT /api/mail", admin, a.putMail},
+		{"DELETE /api/mail", admin, a.removeMail},
 		{"GET /api/address", admin, a.getAddress},
 		{"PUT /api/address", admin, a.putAddress},
 		{"GET /api/brands", admin, a.listBrands},
@@ -204,7 +214,7 @@ func (a *app) require(min role, h handler) http.HandlerFunc {
 			return
 		}
 		limit := 30 * time.Second
-		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/questions") || r.URL.Path == "/api/ai" || r.URL.Path == "/api/address" {
+		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/questions") || r.URL.Path == "/api/ai" || r.URL.Path == "/api/address" || r.URL.Path == "/api/mail" || strings.HasPrefix(r.URL.Path, "/api/channels") {
 			limit = askTimeout
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), limit)

@@ -111,10 +111,10 @@ func TestLimitedPersonSeesOnlyTheirCameras(t *testing.T) {
 	u, _ := a.store.userByID(2)
 	sees, _ := a.store.scopeOf(u)
 	lost := news{true, []camera{{ID: "bedroom", Name: "Ngủ"}, {ID: "gate", Name: "Cổng"}}}
-	if title, body := lost.text(sees); title != "Cổng mất kết nối" || strings.Contains(body, "Ngủ") {
-		t.Errorf("push tells too much: %s, %s", title, body)
+	if m := lost.text(sees); m.title != "Cổng mất kết nối" || m.camera != "gate" || strings.Contains(m.body, "Ngủ") {
+		t.Errorf("push tells too much: %s, %s", m.title, m.body)
 	}
-	if title, _ := about("x", "y", "gate", "bedroom")(sees); title != "" {
+	if m := about("x", "y", "gate", "bedroom")(sees); m.title != "" {
 		t.Error("push about a walk that starts at a hidden camera")
 	}
 

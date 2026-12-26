@@ -161,7 +161,7 @@ func (a *app) watchHealth(ctx context.Context) {
 		missed = maps.Clone(a.missed)
 		a.mu.Unlock()
 		for _, news := range losses.next(list, missed, time.Now()) {
-			a.push.send(a.store, 0, news.text)
+			a.tell(0, news.text)
 		}
 		if !sleep(ctx, 30*time.Second) {
 			return
@@ -186,24 +186,25 @@ type news struct {
 }
 
 // text tells one person about the cameras they may see.
-func (n news) text(sees scope) (title, body string) {
+func (n news) text(sees scope) message {
 	var names []string
+	camera := "" // only news about one camera opens it
 	for _, c := range n.cameras {
 		if sees.sees(c.ID) {
-			names = append(names, c.Name)
+			names, camera = append(names, c.Name), c.ID
 		}
 	}
 	switch {
 	case len(names) == 0:
-		return "", ""
+		return message{}
 	case len(names) == 1 && n.lost:
-		return names[0] + " mất kết nối", "Kiểm tra camera còn điện và còn mạng không."
+		return message{title: names[0] + " mất kết nối", body: "Kiểm tra camera còn điện và còn mạng không.", camera: camera}
 	case len(names) == 1:
-		return names[0] + " đã kết nối lại", "Camera hoạt động bình thường."
+		return message{title: names[0] + " đã kết nối lại", body: "Camera hoạt động bình thường.", camera: camera}
 	case n.lost:
-		return fmt.Sprintf("%d camera mất kết nối", len(names)), strings.Join(names, ", ") + ". Kiểm tra điện và mạng trong nhà."
+		return message{title: fmt.Sprintf("%d camera mất kết nối", len(names)), body: strings.Join(names, ", ") + ". Kiểm tra điện và mạng trong nhà."}
 	}
-	return fmt.Sprintf("%d camera đã kết nối lại", len(names)), strings.Join(names, ", ") + "."
+	return message{title: fmt.Sprintf("%d camera đã kết nối lại", len(names)), body: strings.Join(names, ", ") + "."}
 }
 
 // next returns at most two messages, however many cameras a power cut takes: one for those lost, one for those back.
