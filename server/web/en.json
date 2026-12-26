@@ -760,9 +760,6 @@
 "Đã tắt {0}": "{0} is off",
 "Đã gửi thử tới {0}. Hãy mở xem tin đã tới chưa.": "Test sent to {0}. Open it to see whether it arrived.",
 "Lần gửi {0} không tới nơi. {1}": "The message sent {0} didn't arrive. {1}",
-"Đang tắt.": "Off.",
-"Đang bật. Gửi gần nhất {0}.": "On. Last sent {0}.",
-"Đang bật.": "On.",
 "Gửi thử": "Send a test",
 "Tìm tên": "Find a name",
 "Sửa": "Edit",
@@ -1109,5 +1106,11 @@
 "Chưa thiết lập": "Not set up",
 "Dịch vụ khác": "Another service",
 "Dịch vụ thư": "Mail service",
-"Thêm {0} làm quản trị viên?": "Add {0} as an administrator?"
+"Thêm {0} làm quản trị viên?": "Add {0} as an administrator?",
+"Gửi gần nhất": "Last sent",
+"Chưa gửi": "Nothing sent yet",
+"Không đọc được": "Cannot be read",
+"Đã kết nối": "Connected",
+"Đang nhận dữ liệu": "Receiving data",
+"Đang chờ router gửi": "Waiting for the router"
 }

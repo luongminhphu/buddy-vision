@@ -18,6 +18,7 @@ type firmwareCamera struct {
 	version string
 	next    string // what it runs after the update
 	away    int    // requests left unanswered while it restarts
+	dies    bool   // it never comes back from a restart
 	writing int    // looks at the progress until it is written
 	refuse  string // a subStatusCode
 	online  string // the version its maker offers
@@ -34,7 +35,12 @@ func newFirmwareCamera(t *testing.T, manufacturer string) *firmwareCamera {
 	return c
 }
 
-func (c *firmwareCamera) restart() { c.away, c.version = 3, c.next }
+func (c *firmwareCamera) restart() {
+	c.away, c.version = 3, c.next
+	if c.dies {
+		c.away = 1 << 30
+	}
+}
 
 func (c *firmwareCamera) answer(w http.ResponseWriter, r *http.Request, body string) bool {
 	if c.away > 0 {
@@ -266,12 +272,9 @@ func TestFirmwareThroughOnvif(t *testing.T) {
 	}
 	// One that never comes back.
 	c.mu.Lock()
-	c.version = "1.0"
+	c.version, c.dies = "1.0", true
 	c.mu.Unlock()
 	b.send(admin, "1.0", "a.bin", firmwareImage)
-	c.mu.Lock()
-	c.away = 1 << 30
-	c.mu.Unlock()
 	if u := b.wait(); u.State != "failed" {
 		t.Errorf("upgrade = %+v", u)
 	}
