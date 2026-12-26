@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -17,7 +16,6 @@ import (
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
-	aioption "github.com/anthropics/anthropic-sdk-go/v2/option"
 )
 
 // question is something the household wants to know, answered from camera pictures.
@@ -42,7 +40,7 @@ const (
 	askTimeout      = 2 * time.Minute
 )
 
-var errNoAI = apiError{http.StatusUnprocessableEntity, "no_ai", "Máy chủ chưa bật AI. Quản trị viên cần đặt ANTHROPIC_API_KEY hoặc máy chủ AI nội bộ."}
+var errNoAI = apiError{http.StatusUnprocessableEntity, "no_ai", "Máy chủ chưa bật AI. Quản trị viên cần nhập API key trong Cài đặt."}
 
 type picture struct {
 	camera string
@@ -56,12 +54,10 @@ type asker struct {
 	model  string
 }
 
-func askerFromEnv() *asker {
-	if os.Getenv("ANTHROPIC_API_KEY") == "" && os.Getenv("ANTHROPIC_AUTH_TOKEN") == "" {
-		return nil
-	}
-	return &asker{anthropic.NewClient(aioption.WithRequestTimeout(askTimeout)), firstNonEmpty(os.Getenv("BV_AI_MODEL"), "claude-opus-5-6")}
-}
+// aiStatus is a refusal by the service. The library's own error repeats the request, so it is not kept.
+type aiStatus int
+
+func (s aiStatus) Error() string { return fmt.Sprintf("AI answered HTTP %d", int(s)) }
 
 const askSystem = `You answer a household's question about their own home from still pictures of their security cameras.
 Reply in the language of the question, in one short plain sentence that states the answer first.
@@ -71,6 +67,9 @@ Do not name or identify people; describe them only by what the question needs.
 Return only a JSON object with "answer" (the sentence) and "state": "yes" or "no" for a yes/no question, otherwise "unknown" if you could not tell and "yes" if you could.`
 
 func (k *asker) ask(ctx context.Context, system, text string, now time.Time, pictures []picture) (answer, error) {
+	if k == nil { // switched off since the caller looked
+		return answer{}, errNoAI
+	}
 	blocks := []anthropic.ContentBlockParamUnion{}
 	for _, p := range pictures {
 		blocks = append(blocks, anthropic.NewTextBlock("Camera: "+p.camera),
@@ -98,7 +97,7 @@ func (k *asker) ask(ctx context.Context, system, text string, now time.Time, pic
 	if err != nil {
 		var status *anthropic.Error
 		if errors.As(err, &status) {
-			return answer{}, fmt.Errorf("AI answered HTTP %d", status.StatusCode) // the full error repeats the request
+			return answer{}, aiStatus(status.StatusCode)
 		}
 		return answer{}, err
 	}
@@ -140,7 +139,7 @@ func shrink(ctx context.Context, picture []byte, width int) ([]byte, error) {
 }
 
 func (a *app) answer(ctx context.Context, text, cameraID string, sees scope) (answer, error) {
-	if a.asker == nil {
+	if a.asker.Load() == nil {
 		return answer{}, errNoAI
 	}
 	cameras, err := a.store.cameras()
@@ -174,7 +173,7 @@ func (a *app) answer(ctx context.Context, text, cameraID string, sees scope) (an
 	if len(pictures) == 0 {
 		return answer{}, lastErr
 	}
-	got, err := a.asker.ask(ctx, askSystem, text, time.Now(), pictures)
+	got, err := a.asker.Load().ask(ctx, askSystem, text, time.Now(), pictures)
 	if err != nil {
 		slog.Error("AI question failed", "err", err)
 		return answer{}, apiError{http.StatusBadGateway, "ai_failed", "AI chưa trả lời được. Hãy thử lại sau."}
@@ -197,9 +196,6 @@ func (a *app) answerSaved(ctx context.Context, q question) (question, error) {
 
 // watchQuestions answers saved questions on their schedule, one at a time.
 func (a *app) watchQuestions(ctx context.Context) {
-	if a.asker == nil {
-		return
-	}
 	for sleep(ctx, 20*time.Second) {
 		list, err := a.store.questions()
 		if err != nil {
@@ -237,7 +233,7 @@ func (a *app) listQuestions(w http.ResponseWriter, r *request) error {
 			list[i].Answer = said(w, list[i].Answer)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"enabled": a.asker != nil, "questions": list})
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": a.asker.Load() != nil, "questions": list})
 	return nil
 }
 
@@ -266,7 +262,7 @@ func (a *app) addQuestion(w http.ResponseWriter, r *request) error {
 			return err
 		}
 	}
-	if a.asker != nil {
+	if a.asker.Load() != nil {
 		if err := a.consented(r); err != nil {
 			return err
 		}

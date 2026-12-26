@@ -20,7 +20,7 @@ func receiver() string {
 }
 
 func (a *app) consented(r *request) error {
-	if a.asker == nil {
+	if a.asker.Load() == nil {
 		return errNoAI
 	}
 	if !r.user.AIAllowed {
@@ -39,7 +39,7 @@ func (a *app) useAI(r *request) error {
 
 // mayLook is for what the server asks by itself.
 func (a *app) mayLook() bool {
-	if a.asker == nil {
+	if a.asker.Load() == nil {
 		return false
 	}
 	ok, err := a.store.adminAllowsAI()

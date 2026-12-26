@@ -194,7 +194,7 @@ func TestLookbackBelongsToItsOwner(t *testing.T) {
 	if status, body := p.api("POST", "/api/cameras/cam/lookback", anToken, area); status != 422 || !strings.Contains(body, "no_ai") {
 		t.Errorf("without AI: %d %s", status, body)
 	}
-	a.asker = &asker{}
+	a.asker.Store(&asker{})
 	a.store.db.Exec(`UPDATE users SET ai_allowed = TRUE`)
 	if status, _ := p.api("POST", "/api/cameras/cam/lookback", chiToken, area); status != 403 {
 		t.Errorf("a viewer started a search: %d", status)

@@ -457,7 +457,7 @@ func (a *app) runLookback(ctx context.Context, conn *onvifConn, l *lookback, sp 
 			return nil, spotUnclear, nil
 		}
 		failed = 0
-		verdict, err := a.asker.compareSpot(ctx, reference, picture, at)
+		verdict, err := a.asker.Load().compareSpot(ctx, reference, picture, at)
 		if err != nil {
 			slog.Error("lookback AI", "err", err)
 			return nil, "", apiError{http.StatusBadGateway, "ai_failed", "AI chưa trả lời được. Hãy thử lại sau."}

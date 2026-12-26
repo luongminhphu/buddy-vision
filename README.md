@@ -125,7 +125,7 @@ kubectl -n buddy-vision exec deploy/buddy-vision -- buddy-vision reset-mfa you@g
 
 ## 3. Trợ lý nhà và Giữ nhà
 
-Đặt `ANTHROPIC_API_KEY` để bật. Mỗi lần hỏi, máy chủ gửi một ảnh từ camera tới dịch vụ đó. `BV_AI_MODEL` chọn mô hình rẻ hơn. Để ảnh không rời khỏi nhà, hãy trỏ `ANTHROPIC_BASE_URL` tới Ollama với một mô hình đọc được ảnh. AI có thể nhầm, nên đừng dùng thay cho báo động.
+Quản trị viên nhập API key và chọn model trong Cài đặt. Cách khác là đặt `ANTHROPIC_API_KEY` trong `.env`. Mỗi lần hỏi, máy chủ gửi một ảnh từ camera tới dịch vụ đó. `BV_AI_MODEL` chọn mô hình rẻ hơn. Để ảnh không rời khỏi nhà, hãy trỏ `ANTHROPIC_BASE_URL` tới Ollama với một mô hình đọc được ảnh. AI có thể nhầm, nên đừng dùng thay cho báo động.
 
 Giữ nhà dùng cùng dịch vụ này. Trong khoảng giờ bạn đặt, mỗi cửa hoặc đèn tốn 12 lần hỏi mỗi giờ, nên hãy đặt khoảng giờ ngắn hoặc chọn mô hình rẻ. Lời nhắc giao hàng chỉ hỏi khi camera thấy chuyển động, nhiều nhất 3 phút một lần. Lời nhắc "Có người" dùng tính năng của camera và không cần AI. Khoảng giờ theo `TZ` của máy chủ.
 

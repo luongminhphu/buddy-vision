@@ -242,7 +242,7 @@ func (a *app) suggest(ctx context.Context, e event) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, askTimeout)
 	defer cancel()
-	got, err := a.asker.ask(ctx, labelSystem, "Which reference matches the new picture?", time.Now(), append(pictures, picture{"New picture", seen}))
+	got, err := a.asker.Load().ask(ctx, labelSystem, "Which reference matches the new picture?", time.Now(), append(pictures, picture{"New picture", seen}))
 	if err != nil {
 		slog.Info("no name suggested", "event", e.ID, "err", err)
 		return
@@ -284,7 +284,7 @@ func (a *app) saveSubject(w http.ResponseWriter, r *request) error {
 	} else if !slices.Contains(subjectKinds, in.Kind) {
 		return badRequest("Loại đối tượng không hợp lệ.")
 	}
-	if in.Auto && a.asker != nil {
+	if in.Auto && a.asker.Load() != nil {
 		if err := a.consented(r); err != nil {
 			return err
 		}

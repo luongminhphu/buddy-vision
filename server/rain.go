@@ -131,7 +131,7 @@ func (a *app) raining(ctx context.Context, cameraID string, s *rainWatch, now ti
 		pictures = append(pictures, picture{title, shot.data})
 	}
 	s.earlier = pictures[len(pictures)-1].jpeg
-	got, err := a.asker.ask(ctx, askSystem, rainQuestion, now, pictures)
+	got, err := a.asker.Load().ask(ctx, askSystem, rainQuestion, now, pictures)
 	return got.State == "yes", err
 }
 

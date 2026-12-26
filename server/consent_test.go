@@ -22,7 +22,7 @@ func allowAI(t *testing.T, a *app) {
 
 func TestConsentAndLeaving(t *testing.T) {
 	a := testApp(t)
-	a.asker = &asker{}
+	a.asker.Store(&asker{})
 	a.admins = []string{"google:boss@example.com"}
 	srv := httptest.NewServer(a.routes())
 	defer srv.Close()

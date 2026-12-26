@@ -31,7 +31,7 @@ func TestRainOnWashing(t *testing.T) {
 	defer ai.Close()
 	f, a := newFakeCamera(t, "Generic"), testApp(t)
 	f.snapshot = paint(true)
-	a.asker = &asker{anthropic.NewClient(aioption.WithBaseURL(ai.URL), aioption.WithAPIKey("k"), aioption.WithMaxRetries(0)), "m"}
+	a.asker.Store(&asker{anthropic.NewClient(aioption.WithBaseURL(ai.URL), aioption.WithAPIKey("k"), aioption.WithMaxRetries(0)), "m"})
 	allowAI(t, a)
 	a.store.saveCamera(f.camera())
 	if err := a.store.saveWatch(watch{Kind: "laundry", Name: "Dây phơi", CameraID: "cam", From: "08:00", To: "18:00", Enabled: true}); err != nil {

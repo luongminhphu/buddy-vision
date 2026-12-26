@@ -135,7 +135,7 @@ func TestSavedQuestionSendsASmallPicture(t *testing.T) {
 
 	f, a := newFakeCamera(t, "Generic"), testApp(t)
 	f.snapshot = big
-	a.asker = &asker{anthropic.NewClient(aioption.WithBaseURL(ai.URL), aioption.WithAPIKey("k"), aioption.WithMaxRetries(0)), "m"}
+	a.asker.Store(&asker{anthropic.NewClient(aioption.WithBaseURL(ai.URL), aioption.WithAPIKey("k"), aioption.WithMaxRetries(0)), "m"})
 	allowAI(t, a)
 	a.store.saveCamera(f.camera())
 	if err := a.store.addQuestion(question{Text: "Cổng đóng chưa?", CameraID: "cam"}); err != nil {

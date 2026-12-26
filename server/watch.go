@@ -271,7 +271,7 @@ func (a *app) samePerson(ctx context.Context, first event, w watch) (string, err
 	if s.err != nil {
 		return "", s.err
 	}
-	got, err := a.asker.ask(ctx, askSystem, sameQuestion, time.Now(), []picture{{"first", before}, {"second", s.data}})
+	got, err := a.asker.Load().ask(ctx, askSystem, sameQuestion, time.Now(), []picture{{"first", before}, {"second", s.data}})
 	return got.State, err
 }
 

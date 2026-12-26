@@ -1,5 +1,4 @@
 {
-"Máy chủ chưa bật AI. Quản trị viên cần đặt ANTHROPIC_API_KEY hoặc máy chủ AI nội bộ.": "AI is off on the server. An admin needs to set ANTHROPIC_API_KEY or a local AI server.",
 "AI chưa trả lời được. Hãy thử lại sau.": "The AI couldn't answer. Try again later.",
 "Chưa trả lời được": "No answer",
 "Câu hỏi cần có từ 1 đến 300 ký tự.": "A question needs 1 to 300 characters.",
@@ -249,5 +248,14 @@
 "Đã bật thông báo": "Notifications are on",
 "Buddy Vision sẽ báo trên thiết bị này.": "Buddy Vision will alert you on this device.",
 "Máy chủ chưa gửi được thông báo. Hãy kiểm tra máy chủ có Internet.": "The server couldn't send the notification. Check that it has Internet access.",
-"Thường có nắng từ khoảng {0}:{1}": "Usually sunny from about {0}:{1}"
+"Thường có nắng từ khoảng {0}:{1}": "Usually sunny from about {0}:{1}",
+"Máy chủ chưa bật AI. Quản trị viên cần nhập API key trong Cài đặt.": "AI is off on the server. An admin needs to enter an API key in Settings.",
+"API key hoặc tên model không hợp lệ. Hãy sao chép lại API key.": "The API key or model name is not valid. Copy the API key again.",
+"Không đọc được API key đã lưu. Hãy nhập lại.": "The saved API key can't be read. Enter it again.",
+"Hãy nhập API key.": "Enter an API key.",
+"Dịch vụ AI chưa trả lời được yêu cầu thử. Hãy kiểm tra Internet của máy chủ rồi thử lại.": "The AI service didn't answer the test. Check the server's internet and try again.",
+"Dịch vụ AI không nhận API key này. Hãy kiểm tra lại API key.": "The AI service doesn't accept this API key. Check the key.",
+"API key này không dùng được model đã chọn. Hãy chọn model khác.": "This API key can't use the chosen model. Choose another one.",
+"Dịch vụ AI từ chối yêu cầu thử. Hãy kiểm tra số dư tài khoản hoặc chọn model khác.": "The AI service refused the test. Check your account balance or choose another model.",
+"Dịch vụ AI đang bận. Hãy thử lại sau ít phút.": "The AI service is busy. Try again in a few minutes."
 }

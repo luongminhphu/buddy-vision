@@ -575,7 +575,7 @@ function home() {
       return el;
     },
     assistant() {
-      if (!state.questions.enabled) return can('admin') && h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Trợ lý nhà')), h('p', { className: 'muted' }, tr('Đang tắt. Hãy đặt khoá dịch vụ AI trong cấu hình máy chủ để bật.')));
+      if (!state.questions.enabled) return can('admin') && h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Trợ lý nhà')), h('p', { className: 'muted' }, tr('Đang tắt. Hãy nhập API key để bật.')), h('a', { className: 'button', href: '#/settings' }, tr('Mở Cài đặt')));
       const answers = h('ul', { className: 'answers' });
       parts.push(() => refresh(answers, state.questions.questions, () => state.questions.questions.map(answerRow)));
       return h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Trợ lý nhà')), can('operator') && askForm(), answers);
@@ -1839,17 +1839,17 @@ const HELP = [
 ];
 
 function settings() {
-  const watch = h('section', { className: 'card' }), people = h('section', { className: 'card' });
+  const watch = h('section', { className: 'card' }), people = h('section', { className: 'card' }), model = h('section', { className: 'card' });
   main.className = 'settings';
   main.replaceChildren(heading(tr('Cài đặt')), h('div', { className: 'columns even' },
     h('div', {}, thisDevice(), h('section', { className: 'card' }, h('h2', {}, tr('Cá nhân hoá')), arranger())),
     h('div', {}, h('section', { className: 'card' }, h('h2', {}, tr('Tài khoản')), h('dl', {}, h('dt', {}, tr('Tên')), h('dd', {}, state.user.name), h('dt', {}, tr('Vai trò')), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
       button('log-out', tr('Đăng xuất'), e => run(e.currentTarget, async () => { await (await subscription())?.unsubscribe(); await api('DELETE', '/api/session'); location.hash = ''; start(); })),
       button('user-x', tr('Xoá tài khoản của tôi'), async e => { const c = e.currentTarget; if (await confirm(tr('Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.'), tr('Xoá tài khoản'))) await run(c, async () => { await api('DELETE', '/api/me'); location.hash = ''; start(); }, tr('Đã xoá tài khoản')); }, { className: 'plain' })),
-    state.ai && consent(),
+    state.ai && consent(), can('admin') && model,
     watch, can('admin') && people, h('section', { className: 'card' }, h('h2', {}, tr('Trợ giúp')), HELP.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a)))))));
   guard(watch);
-  if (can('admin')) users(people);
+  if (can('admin')) { users(people); aiSetup(model); }
   return { leave: () => { main.className = ''; } };
 }
 
@@ -1862,6 +1862,30 @@ function consent() {
   return h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Dịch vụ AI')), h('label', { className: 'line' }, h('span', {}, tr`Cho phép gửi hình tới ${state.ai}`), on),
     h('p', { className: 'muted' }, tr('Dùng cho Trợ lý nhà, Rewind và các lời nhắc cần nhìn hình. Lời nhắc tự chạy khi có ít nhất một quản trị viên đồng ý.')));
 }
+
+const aiSetup = box => section(box, tr('Model và API key'), () => api('GET', '/api/ai'), ai => {
+  const models = [['claude-opus-5-6', tr('Claude Opus 5.6, kỹ nhất')], ['claude-sonnet-5-6', tr('Claude Sonnet 5.6, cân bằng')], ['claude-haiku-5-5', tr('Claude Haiku 5.5, nhanh và rẻ nhất')]];
+  if (!models.some(([id]) => id === ai.model)) models.unshift([ai.model, ai.model]);
+  const model = select(models, ai.model, () => {}), key = h('input', { type: 'password', autocomplete: 'off', spellcheck: false, required: !ai.source, placeholder: ai.ending ? `••••${ai.ending}` : '' }), save = h('button', { className: 'primary' }, tr('Thử và lưu'));
+  const reload = async () => {
+    ({ ai: state.ai } = await api('GET', '/api/session'));
+    state.questions = await api('GET', '/api/questions');
+    route();
+  };
+  box.replaceChildren(h('h2', {}, tr('Model và API key')), h('p', { className: 'muted' }, ai.source === 'app' ? tr('AI đang bật bằng API key đã lưu ở đây.') : ai.source ? tr('AI đang bật bằng API key trong cấu hình máy chủ.') : tr('AI đang tắt vì chưa có API key.')),
+    h('form', { className: 'stack', onsubmit: e => {
+      e.preventDefault();
+      run(save, async () => {
+        await api('PUT', '/api/ai', { model: model.value, key: key.value });
+        await reload();
+      }, state.user.aiAllowed ? tr('Đã lưu. AI trả lời được.') : tr('Đã lưu. Hãy bật Cho phép gửi hình để dùng AI.'));
+    } }, field(tr('Model AI'), model), field('API key', key, ai.source ? tr('Để trống nếu chỉ đổi model.') : ''),
+      h('p', { className: 'muted' }, tr('Dùng API key của Claude. Chi phí tính vào tài khoản của bạn. Máy chủ lưu key ở dạng mã hoá và không hiện lại.'), ' ', h('a', { href: 'https://platform.claude.com/settings/keys', target: '_blank', rel: 'noopener' }, tr('Lấy API key'))),
+      h('div', { className: 'row end' }, ai.source === 'app' && button('', tr('Xoá key đã lưu'), async e => {
+        const c = e.currentTarget;
+        if (await confirm(tr('Xoá API key đã lưu? AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.'), tr('Xoá key đã lưu'))) await run(c, async () => { await api('DELETE', '/api/ai'); await reload(); }, tr('Đã xoá API key'));
+      }, { className: 'plain' }), save)));
+});
 
 const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/users'), list => {
   const roles = Object.entries(ROLES).map(([id, [text]]) => [id, text]), path = u => `/api/users/${u.id}`;

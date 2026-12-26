@@ -60,7 +60,8 @@ func start() error {
 	if !strings.HasPrefix(public, "https://") {
 		return errors.New("BV_PUBLIC_URL must be the https:// address the app uses")
 	}
-	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, silent: map[string]string{}, shots: map[string]*shot{}, rain: map[int64]*rainWatch{}, shrinking: make(chan struct{}, 2), learning: make(chan struct{}, 1), learned: map[string]sunView{}, asker: askerFromEnv()}
+	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, silent: map[string]string{}, shots: map[string]*shot{}, rain: map[int64]*rainWatch{}, shrinking: make(chan struct{}, 2), learning: make(chan struct{}, 1), learned: map[string]sunView{}}
+	a.loadAI()
 	if a.providers, err = providersFromEnv(public); err != nil {
 		return err
 	}

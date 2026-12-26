@@ -137,6 +137,11 @@ CREATE TABLE IF NOT EXISTS scans ( -- 3D models that the map places
   model      BYTEA NOT NULL,
   created_at BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ai ( -- set in the app instead of the environment
+  id      BIGINT PRIMARY KEY CHECK (id = 1),
+  key_enc BYTEA, -- NULL: only the model was chosen here
+  model   TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS questions (
   id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   text          TEXT NOT NULL CHECK (text <> ''),

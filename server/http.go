@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,9 +24,9 @@ type app struct {
 	auth      *auth
 	live      *liveManager
 	providers []*provider
-	asker     *asker   // nil when no AI is set up
-	push      *pusher  // nil only in tests
-	admins    []string // "provider:principal" from BV_ADMINS
+	asker     atomic.Pointer[asker] // nil when no AI is set up; an admin can change it while others use it
+	push      *pusher               // nil only in tests
+	admins    []string              // "provider:principal" from BV_ADMINS
 
 	shrinking chan struct{} // limits how many ffmpeg run at once
 	learning  chan struct{} // held by whoever works out sun hours, and guards learned
@@ -137,6 +138,9 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/places/{id}", admin, a.removePlace},
 		{"PUT /api/users/{id}/access", admin, a.putAccess},
 		{"POST /api/discover", admin, a.discover},
+		{"GET /api/ai", admin, a.getAISetup},
+		{"PUT /api/ai", admin, a.putAISetup},
+		{"DELETE /api/ai", admin, a.removeAISetup},
 		{"GET /api/brands", admin, a.listBrands},
 		{"PUT /api/map", admin, a.putMap},
 		{"POST /api/scans", admin, a.addScan},
@@ -197,7 +201,7 @@ func (a *app) require(min role, h handler) http.HandlerFunc {
 			return
 		}
 		limit := 30 * time.Second
-		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/questions") {
+		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/questions") || r.URL.Path == "/api/ai" {
 			limit = askTimeout
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), limit)
@@ -303,7 +307,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 
 func (a *app) getSession(w http.ResponseWriter, r *request) error {
 	ai := ""
-	if a.asker != nil {
+	if a.asker.Load() != nil {
 		ai = receiver()
 	}
 	key := ""
