@@ -166,6 +166,16 @@ CREATE TABLE IF NOT EXISTS passkeys (
   used_at    BIGINT NOT NULL DEFAULT 0 -- 0: never yet
 );
 CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys(user_id);
+CREATE TABLE IF NOT EXISTS activity ( -- what people did, for admins; kept 90 days
+  id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  what     TEXT NOT NULL, -- a key of deeds
+  about    TEXT NOT NULL, -- the camera, person or device by name
+  at       BIGINT NOT NULL,
+  ended_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS activity_user ON activity(user_id, id);
+CREATE INDEX IF NOT EXISTS activity_at ON activity(at);
 CREATE TABLE IF NOT EXISTS address ( -- the domain follows the home's public address
   id         BIGINT PRIMARY KEY CHECK (id = 1),
   is_on      BOOLEAN NOT NULL,

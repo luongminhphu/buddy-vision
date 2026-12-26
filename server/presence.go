@@ -24,15 +24,11 @@ type presence struct {
 	Watching []watched `json:"watching"`
 }
 
-// getPresence tells admins who is signed in and what they watch now. It is worked out when asked and never stored.
+// getPresence tells admins who is signed in and what they watch now. Their history is listActivity.
 func (a *app) getPresence(w http.ResponseWriter, r *request) error {
-	cameras, err := a.store.cameras()
+	names, err := a.store.cameraNames()
 	if err != nil {
 		return err
-	}
-	names := map[string]string{}
-	for _, c := range cameras {
-		names[c.ID] = c.Name
 	}
 	now := time.Now()
 	playing := map[string][]watched{}

@@ -1947,7 +1947,7 @@ const HELP = [
   ]],
   [tr('Người dùng và đăng nhập'), 'users', [
     ['roles', tr('Ba vai trò khác nhau ra sao'), tr('Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh, đặt tên trong sự kiện và hỏi Trợ lý nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng.')],
-    ['watching', tr('Ai đang xem camera nào'), tr('Quản trị viên xem được ở Cài đặt, mục Người dùng: ai đang đăng nhập và đang xem camera nào ngay lúc đó. Trang đó chỉ cho thấy lúc hiện tại, không có lịch sử. Mỗi người đều thấy điều này được ghi trong mục Tài khoản của mình.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
+    ['watching', tr('Ai đang xem camera nào'), tr('Quản trị viên xem được ở Cài đặt, mục Hoạt động: ai đang đăng nhập, đang xem camera nào, và lịch sử đăng nhập, xem camera, thay đổi của từng người trong 90 ngày. Lịch sử không ghi mật khẩu, mã, khoá hay câu hỏi gửi Trợ lý nhà. Xoá một người thì lịch sử của người đó cũng bị xoá.'), can => can('admin') && [tr('Mở Hoạt động'), '#/settings/activity']],
     ['access', tr('Chỉ cho một người xem vài camera'), tr('Trong Cài đặt, mục Người dùng, bấm Chọn camera ở dòng của người đó. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
     ['passkey', tr('Đăng nhập bằng khuôn mặt hoặc vân tay'), tr('Đăng nhập như thường một lần, rồi vào Cài đặt, Tài khoản, bấm Thêm passkey. Từ lần sau, máy đó hỏi khuôn mặt, vân tay hoặc mã PIN thay cho cả hai bước đăng nhập. Trên Windows, hãy bật Windows Hello trong Cài đặt của Windows trước. Khuôn mặt và vân tay không rời khỏi máy.'), () => [tr('Mở Tài khoản'), '#/settings/account']],
     ['lost-phone', tr('Mất điện thoại hoặc ứng dụng tạo mã đăng nhập'), tr('Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm Đặt lại mã ở dòng của bạn.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
@@ -1995,6 +1995,7 @@ const SETTINGS = [
     ['ai', tr('Dịch vụ AI'), 'sparkles', tr('Quyền gửi hình, model và API key'), () => state.ai || can('admin')],
     ['domain', tr('Tên miền và IP public'), 'globe', tr('Tự cập nhật khi IP đổi'), () => can('admin') && state.domain],
     ['users', tr('Người dùng'), 'users', tr('Thêm người, vai trò, camera được xem'), () => can('admin')],
+    ['activity', tr('Hoạt động'), 'activity', tr('Ai đang xem, lịch sử 90 ngày'), () => can('admin')],
   ]],
 ];
 
@@ -2021,7 +2022,8 @@ function settings(id) {
     channels: () => [channels()],
     ai: () => [state.ai && consent(), can('admin') && filled(aiSetup)],
     domain: () => [filled(address)],
-    users: () => [presence(), filled(users)],
+    activity: () => [presence(), history()],
+    users: () => [filled(users)],
   }[here[0]]().filter(Boolean));
   main.replaceChildren(...phone.matches
     ? [h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/settings', 'aria-label': tr('Về Cài đặt'), title: tr('Về Cài đặt') }, icon('arrow-left')), h('h1', {}, here[1]))), body]
@@ -2030,7 +2032,7 @@ function settings(id) {
 }
 
 const account = () => h('section', { className: 'card' }, h('h2', {}, tr('Tài khoản')), h('dl', {}, h('dt', {}, tr('Tên')), h('dd', {}, state.user.name), h('dt', {}, tr('Vai trò')), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
-  h('p', { className: 'muted' }, tr('Quản trị viên thấy được ai đang đăng nhập và đang xem camera nào.')),
+  h('p', { className: 'muted' }, tr('Admin có thể xem được lịch sử đăng nhập và hoạt động của người dùng')),
   h('div', { className: 'row wrap between' }, button('log-out', tr('Đăng xuất'), e => run(e.currentTarget, async () => { await (await subscription())?.unsubscribe(); await api('DELETE', '/api/session'); location.hash = ''; start(); })),
     button('user-x', tr('Xoá tài khoản của tôi'), async e => { const c = e.currentTarget; if (await confirm(tr('Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.'), tr('Xoá tài khoản'))) await run(c, async () => { await api('DELETE', '/api/me'); location.hash = ''; start(); }, tr('Đã xoá tài khoản')); }, { className: 'plain risky' })));
 
@@ -2172,6 +2174,25 @@ function presence() {
   load();
   const timer = setInterval(() => { if (!el.isConnected) clearInterval(timer); else if (!document.hidden) load(); }, 5000);
   return el;
+}
+
+/** What people did in the last 90 days, newest first. */
+function history() {
+  let list = [], who = '', turn = 0;
+  const box = h('div', { className: 'stack' }), pick = h('div'), more = button('', tr('Xem cũ hơn'), e => run(e.currentTarget, () => load(true)), { hidden: true });
+  const load = async older => {
+    const mine = older ? turn : ++turn, got = await api('GET', `/api/activity?${new URLSearchParams({ ...who && { user: who }, ...older && { before: list.at(-1).id } })}`);
+    if (mine !== turn) return;
+    list = older ? [...list, ...got] : got;
+    more.hidden = got.length < 50;
+    const long = x => { const m = Math.round((x.endedAt - x.at) / 60); return ['watch', 'replay'].includes(x.kind) && m > 0 ? tr`, ${m} phút` : ''; };
+    box.replaceChildren(...(list.length ? Object.values(Object.groupBy(list, x => day(x.at))).map(items => h('section', {}, h('h3', {}, dayName(items[0].at)), h('ul', { className: 'people' }, items.map(x => h('li', {},
+      icon({ signin: 'key-round', watch: 'eye', replay: 'history' }[x.kind] ?? 'pencil'), h('div', {}, h('strong', {}, `${x.text}${x.about ? `: ${x.about}` : ''}`), h('small', {}, `${x.name}${long(x)}`)), h('time', {}, clock(x.at))))))) : [h('p', { className: 'muted' }, tr('Chưa có hoạt động nào.'))]));
+  };
+  const first = () => run(null, load);
+  api('GET', '/api/users').then(people => pick.replaceChildren(select([['', tr('Mọi người')], ...people.map(u => [String(u.id), u.name])], '', v => { who = v; first(); }, { 'aria-label': tr('Lọc theo người') })), () => {});
+  first();
+  return h('section', { className: 'card' }, h('div', { className: 'row wrap between' }, h('h2', {}, tr('Lịch sử hoạt động')), pick), box, more);
 }
 
 const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/users'), list => {

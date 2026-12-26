@@ -1,0 +1,206 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// What people did, for admins: sign-ins, cameras watched and changes. Never what they typed: no password, code, key or question.
+
+const (
+	activityRetention = 90 * 24 * time.Hour
+	sameActivity      = time.Minute // the same thing again within this continues one entry
+	watchTick         = 10 * time.Second
+	activityPage      = 50
+)
+
+// deeds names every change that is kept. TestDeeds asks for a decision about each new route.
+var deeds = map[string]string{
+	"DELETE /api/session":                      "Đăng xuất",
+	"POST /api/me/passkeys":                    "Thêm passkey",
+	"DELETE /api/me/passkeys/{id}":             "Gỡ passkey",
+	"PUT /api/ai-consent":                      "Đổi lựa chọn dùng dịch vụ AI",
+	"PUT /api/cameras/{id}/sun":                "Sửa vùng nắng",
+	"POST /api/alerts/{id}/take":               "Nhận lo một cảnh báo",
+	"DELETE /api/alerts/{id}/take":             "Thôi lo một cảnh báo",
+	"POST /api/cameras/{id}/move":              "Quay camera",
+	"POST /api/cameras/{id}/presets/goto":      "Quay camera",
+	"PUT /api/cameras/{id}/options":            "Đổi tuỳ chọn camera",
+	"POST /api/subjects":                       "Thêm tên người hoặc vật",
+	"PUT /api/subjects/{id}":                   "Sửa tên người hoặc vật",
+	"DELETE /api/subjects/{id}":                "Xoá tên người hoặc vật",
+	"PUT /api/events/{id}/labels/{subject}":    "Gắn tên vào sự kiện",
+	"DELETE /api/events/{id}/labels/{subject}": "Gỡ tên khỏi sự kiện",
+	"POST /api/cameras/{id}/lookback":          "Tìm bằng Rewind",
+	"POST /api/cameras":                        "Thêm camera",
+	"PUT /api/cameras/{id}":                    "Sửa kết nối camera",
+	"DELETE /api/cameras/{id}":                 "Xoá camera",
+	"PUT /api/cameras/{id}/place":              "Đổi khu vực của camera",
+	"POST /api/places":                         "Thêm khu vực",
+	"PUT /api/places/{id}":                     "Sửa khu vực",
+	"DELETE /api/places/{id}":                  "Xoá khu vực",
+	"PUT /api/map":                             "Sửa bản đồ nhà",
+	"POST /api/scans":                          "Thêm mô hình 3D",
+	"POST /api/questions":                      "Thêm câu hỏi cho Trợ lý nhà",
+	"DELETE /api/questions/{id}":               "Xoá câu hỏi của Trợ lý nhà",
+	"POST /api/watches":                        "Thêm lời nhắc",
+	"PUT /api/watches/{id}":                    "Sửa lời nhắc",
+	"DELETE /api/watches/{id}":                 "Xoá lời nhắc",
+	"PUT /api/ai":                              "Đổi dịch vụ AI",
+	"DELETE /api/ai":                           "Gỡ dịch vụ AI",
+	"PUT /api/channels/{kind}":                 "Đổi kênh cảnh báo",
+	"DELETE /api/channels/{kind}":              "Gỡ kênh cảnh báo",
+	"PUT /api/mail":                            "Đổi hộp thư gửi",
+	"DELETE /api/mail":                         "Gỡ hộp thư gửi",
+	"PUT /api/address":                         "Đổi cập nhật tên miền",
+	"POST /api/users":                          "Thêm người dùng",
+	"PUT /api/users/{id}":                      "Đổi vai trò",
+	"DELETE /api/users/{id}":                   "Xoá người dùng",
+	"PUT /api/users/{id}/access":               "Đổi camera được xem",
+	"POST /api/users/{id}/reset-mfa":           "Đặt lại mã đăng nhập",
+	"signin":                                   "Đăng nhập",
+	"watch":                                    "Xem camera",
+	"replay":                                   "Xem bản ghi",
+}
+
+type activity struct {
+	ID      int64  `json:"id"`
+	UserID  int64  `json:"userId"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"` // signin, watch, replay or change
+	Text    string `json:"text"`
+	About   string `json:"about"` // the camera, person or device
+	At      int64  `json:"at"`
+	EndedAt int64  `json:"endedAt"` // of watching; otherwise the last time within the same minute
+}
+
+// did keeps what somebody did. It never stands in the way of doing it.
+func (s *store) did(userID int64, what, about string, now time.Time) {
+	res, err := s.db.Exec(`UPDATE activity SET ended_at = $1 WHERE user_id = $2 AND what = $3 AND about = $4 AND ended_at > $5`,
+		now.Unix(), userID, what, about, now.Add(-sameActivity).Unix())
+	if err == nil {
+		if n, _ := res.RowsAffected(); n > 0 {
+			return
+		}
+		_, err = s.db.Exec(`INSERT INTO activity (user_id, what, about, at, ended_at) SELECT id, $2, $3, $4, $4 FROM users WHERE id = $1`,
+			userID, what, about, now.Unix())
+	}
+	if err != nil {
+		slog.Error("activity not kept", "user", userID, "what", what, "err", err)
+	}
+}
+
+// aboutOf names the camera or person that a route changes. It is asked first, since the change may be to delete them.
+func (a *app) aboutOf(r *http.Request) string {
+	name, table := "", ""
+	if strings.Contains(r.Pattern, " /api/cameras/{id}") {
+		table = "cameras"
+	} else if strings.Contains(r.Pattern, " /api/users/{id}") {
+		table = "users"
+	}
+	if table != "" {
+		a.store.db.QueryRow(`SELECT name FROM `+table+` WHERE id::text = $1`, r.PathValue("id")).Scan(&name)
+	}
+	return name
+}
+
+// deviceOf is the kind of device, from what a browser or the app says about itself.
+func deviceOf(r *http.Request) string {
+	agent := r.UserAgent()
+	for _, d := range [][2]string{{"iPhone", "iPhone"}, {"iPad", "iPad"}, {"Darwin", "iPhone"}, {"Android", "Android"}, {"Windows", "Windows"}, {"Mac OS", "Mac"}, {"Linux", "Linux"}} {
+		if strings.Contains(agent, d[0]) {
+			return d[1]
+		}
+	}
+	return ""
+}
+
+func (a *app) signedIn(l *login, r *http.Request) {
+	about := l.provider.Name
+	if device := deviceOf(r); device != "" {
+		about += ", " + device
+	}
+	a.store.did(l.user.ID, "signin", about, time.Now())
+}
+
+// watchActivity notes who watches what, and forgets what is too old.
+func (a *app) watchActivity(ctx context.Context) {
+	tick := time.NewTicker(watchTick)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-tick.C:
+			a.noteWatching(now)
+		}
+	}
+}
+
+func (a *app) noteWatching(now time.Time) {
+	if _, err := a.store.db.Exec(`DELETE FROM activity WHERE at < $1`, now.Add(-activityRetention).Unix()); err != nil {
+		slog.Error("old activity not deleted", "err", err)
+	}
+	playing := a.live.watching(now)
+	if len(playing) == 0 {
+		return
+	}
+	names, err := a.store.cameraNames()
+	if err != nil {
+		slog.Error("activity not kept", "err", err)
+		return
+	}
+	for _, x := range playing {
+		if u, err := a.store.sessionUser(x.session); err == nil {
+			what := "watch"
+			if x.recording {
+				what = "replay"
+			}
+			a.store.did(u.ID, what, names[x.camera], now)
+		}
+	}
+}
+
+func (s *store) cameraNames() (map[string]string, error) {
+	list, err := s.cameras()
+	names := map[string]string{}
+	for _, c := range list {
+		names[c.ID] = c.Name
+	}
+	return names, err
+}
+
+// listActivity answers an admin with the newest entries, or those before one, of one person or everybody.
+func (a *app) listActivity(w http.ResponseWriter, r *request) error {
+	number := func(name string) int64 { n, _ := strconv.ParseInt(r.URL.Query().Get(name), 10, 64); return n }
+	rows, err := a.store.db.QueryContext(r.Context(), `SELECT x.id, x.user_id, u.name, x.what, x.about, x.at, x.ended_at
+		FROM activity x JOIN users u ON u.id = x.user_id
+		WHERE ($1 = 0 OR x.user_id = $1) AND ($2 = 0 OR x.id < $2) ORDER BY x.id DESC LIMIT $3`, number("user"), number("before"), activityPage)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	list := []activity{}
+	for rows.Next() {
+		var x activity
+		var what string
+		if err := rows.Scan(&x.ID, &x.UserID, &x.Name, &what, &x.About, &x.At, &x.EndedAt); err != nil {
+			return err
+		}
+		x.Kind = what
+		if strings.Contains(what, " ") {
+			x.Kind = "change"
+		}
+		x.Text = said(w, firstNonEmpty(deeds[what], "Thay đổi khác"))
+		list = append(list, x)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, list)
+	return nil
+}

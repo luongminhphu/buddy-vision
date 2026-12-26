@@ -173,6 +173,7 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/watches/{id}", admin, a.removeWatch},
 		{"GET /api/users", admin, a.listUsers},
 		{"GET /api/presence", admin, a.getPresence},
+		{"GET /api/activity", admin, a.listActivity},
 		{"POST /api/users", admin, a.addUser},
 		{"PUT /api/users/{id}", admin, a.changeUser},
 		{"DELETE /api/users/{id}", admin, a.changeUser},
@@ -230,9 +231,16 @@ func (a *app) require(min role, h handler) http.HandlerFunc {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), limit)
 		defer cancel()
+		kept, about := deeds[r.Pattern] != "", ""
+		if kept {
+			about = a.aboutOf(r)
+		}
 		if err := h(w, &request{r.WithContext(ctx), u, session, sees}); err != nil {
 			fail(w, r, err)
 			return
+		}
+		if kept {
+			a.store.did(u.ID, r.Pattern, about, time.Now())
 		}
 		if r.Method != http.MethodGet {
 			slog.Info("audit", "user", u.ID, "role", u.Role, "method", r.Method, "path", r.URL.Path)

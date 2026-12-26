@@ -361,6 +361,7 @@ func (a *app) finishLogin(w http.ResponseWriter, r *http.Request, l *login, key 
 			return
 		}
 		slog.Info("signed in", "user", l.user.ID, "provider", l.provider.ID, "web", true)
+		a.signedIn(l, r)
 		// The language chosen before signing in wins; a new browser gets the one this person uses elsewhere.
 		if _, err := r.Cookie(languageCookie); err == nil {
 			if err := a.store.setLanguage(l.user.ID, languageOf(r)); err != nil {
@@ -393,6 +394,7 @@ func (a *app) createSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slog.Info("signed in", "user", l.user.ID, "provider", l.provider.ID)
+	a.signedIn(l, r)
 	writeJSON(w, http.StatusCreated, map[string]any{"token": token, "user": l.user})
 }
 
