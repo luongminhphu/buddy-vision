@@ -382,7 +382,7 @@ h1{font-size:1.5rem;line-height:1.2}
 code{display:block;font:1.1rem/1.6 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all;padding:.75rem;border:1px solid GrayText;border-radius:.6rem}
 input,button,.button{box-sizing:border-box;width:100%;font:inherit;padding:.8rem;border-radius:.7rem;border:1px solid GrayText}
 input{font-size:1.5rem;letter-spacing:.3em;text-align:center}
-button,.button{display:block;margin-top:1rem;background:#0e6b61;color:#fff;border:0;font-weight:600;text-align:center;text-decoration:none}
+button,.button{display:block;margin-top:1rem;background:#2f538f;color:#fff;border:0;font-weight:600;text-align:center;text-decoration:none}
 img{display:block;width:13rem;margin:1rem auto;image-rendering:pixelated;border-radius:.6rem}
 [role=alert]{border-left:4px solid #c5221f;padding-left:.75rem}
 </style>

@@ -124,6 +124,7 @@ struct EventDetail: View {
                 }
                 .padding()
             }
+            .background(Color.page)
             .navigationTitle("Sự kiện")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Xong") { dismiss() } }

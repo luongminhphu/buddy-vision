@@ -12,7 +12,7 @@ struct ArrangeView: View {
     private static let tabs = ["home": ("Nhà", "house"), "cameras": ("Camera", "web.camera"), "events": ("Sự kiện", "clock")]
 
     var body: some View {
-        List {
+        SoftList {
             Section {
                 ForEach(session.layout.home, id: \.self) { row("home:\($0)", Self.sections[$0]) }
                     .onMove { from, to in save { $0.home.move(fromOffsets: from, toOffset: to) } }
@@ -44,7 +44,7 @@ struct ArrangeView: View {
                     HStack {
                         ForEach(Accent.allCases) { accent in
                             Button { save { $0.accent = accent.rawValue } } label: {
-                                Circle().fill(accent.color).frame(width: 34, height: 34)
+                                Diamond().fill(accent.color).frame(width: 44, height: 44)
                                     .overlay { if session.layout.accent == accent.rawValue { Image(systemName: "checkmark").font(.headline).foregroundStyle(Color.onAccent) } }
                                     .frame(width: 48, height: 48)
                             }

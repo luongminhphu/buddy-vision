@@ -21,7 +21,7 @@ struct EventsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            SoftList {
                 ForEach(days, id: \.0) { day, list in
                     Section(day.formatted(.dateTime.weekday(.wide).day().month())) {
                         ForEach(list.grouped, id: \.[0].id) { group in EventRow(api: api, group: group) { opened = $0 } }

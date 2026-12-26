@@ -114,8 +114,8 @@ const SECTIONS = { map: ['Bản đồ nhà', 'box'], assistant: ['Trợ lý Nhà
 const WATCHES = {
   door: ['Cửa, cổng', 'door-open'], shutter: ['Cửa cuốn', 'warehouse'], light: ['Đèn', 'lightbulb'], delivery: ['Giao hàng', 'package'], person: ['Có người', 'person-standing'],
 };
-const ACCENTS = { green: 'Xanh lục', blue: 'Xanh dương', purple: 'Tím', pink: 'Hồng', graphite: 'Than chì' };
-const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidden: [], cameras: [], tile: 'large', theme: 'system', accent: 'green' };
+const ACCENTS = { blue: 'Xanh lam', green: 'Xanh lục', purple: 'Tím', pink: 'Hồng', graphite: 'Than chì' };
+const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidden: [], cameras: [], tile: 'large', theme: 'system', accent: 'blue' };
 
 const state = { user: null, layout: INITIAL, cameras: [], events: [], questions: { enabled: false, questions: [] }, map: { surfaces: [], pins: [] }, alerts: [], updated: 0, offline: false };
 const app = document.getElementById('app');

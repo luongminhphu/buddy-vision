@@ -14,8 +14,8 @@ struct LoginView: View {
         NavigationStack {
             Form {
                 HStack(spacing: 14) {
-                    Image(systemName: "house.fill").font(.title).foregroundStyle(Color.onAccent)
-                        .frame(width: 60, height: 60).background(.tint, in: .rect(cornerRadius: 16)).accessibilityHidden(true)
+                    Image(systemName: "house.fill").font(.title2).foregroundStyle(Color.onAccent)
+                        .frame(width: 72, height: 72).background(.tint, in: Diamond()).accessibilityHidden(true)
                     Text("Mọi camera trong nhà, trên một bản đồ.").font(.headline)
                 }
                 Section {
@@ -49,6 +49,9 @@ struct LoginView: View {
                     Text("Thử mọi tính năng với dữ liệu mẫu, không cần máy chủ.")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background { SoftDiamonds().ignoresSafeArea() }
+            .background(Color.page)
             .navigationTitle("Buddy Vision")
             .overlay { if busy { ProgressView() } }
             .errorAlert($error)

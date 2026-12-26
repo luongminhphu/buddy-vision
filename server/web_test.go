@@ -54,7 +54,7 @@ func TestBrowserSession(t *testing.T) {
 	}
 	got, _ := a.store.layout(1)
 	want := layout{Home: []string{"events", "map", "assistant", "cameras"}, Tabs: defaultLayout.Tabs, Hidden: []string{"home:map", "tab:events"},
-		Cameras: []string{}, Tile: "large", Theme: "dark", Accent: "green"}
+		Cameras: []string{}, Tile: "large", Theme: "dark", Accent: "blue"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("layout\n got %+v\nwant %+v", got, want)
 	}

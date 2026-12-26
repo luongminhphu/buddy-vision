@@ -103,9 +103,11 @@ struct HouseScene: View {
         group.position = [pin.x, 0, pin.z]
         group.orientation = simd_quatf(angle: pin.heading * .pi / 180, axis: [0, 1, 0])
 
-        let body = ModelEntity(mesh: .generateSphere(radius: selected == pin.cameraId ? 0.3 : 0.2),
+        let body = ModelEntity(mesh: .generateBox(size: selected == pin.cameraId ? 0.48 : 0.32, cornerRadius: 0.07),
                                materials: [paint(color)])
         body.position.y = pin.y
+        // A cube on its corner: the diamond of the app's mark.
+        body.orientation = simd_quatf(angle: atan(Float(0.5).squareRoot()), axis: [1, 0, 0]) * simd_quatf(angle: .pi / 4, axis: [0, 0, 1])
         // A finger is much wider than the marker once the home is scaled down.
         body.components.set(CollisionComponent(shapes: [.generateSphere(radius: 0.6)]))
         body.components.set(InputTargetComponent())
@@ -131,7 +133,8 @@ struct HouseScene: View {
         for (from, to) in zip(stops, stops.dropFirst()) {
             let steps = max(1, (simd_distance(from, to) / 0.45).rounded())
             for step in stride(from: 0, through: steps, by: 1) {
-                let dot = ModelEntity(mesh: .generateSphere(radius: 0.09), materials: [paint(UIColor(Color.alert))])
+                let dot = ModelEntity(mesh: .generateBox(size: [0.17, 0.05, 0.17], cornerRadius: 0.02), materials: [paint(UIColor(Color.alert))])
+                dot.orientation = simd_quatf(angle: .pi / 4, axis: [0, 1, 0])
                 dot.position = simd_mix(from, to, .init(repeating: step / steps))
                 root.addChild(dot)
             }

@@ -244,7 +244,7 @@ nonisolated struct Layout: Codable, Equatable {
     var cameras: [String] = []
     var tile = "large"
     var theme = "system"
-    var accent = "green"
+    var accent = "blue"
 
     var shownHome: [String] { home.filter { !hidden.contains("home:\($0)") } }
     var shownTabs: [String] { tabs.filter { !hidden.contains("tab:\($0)") } }

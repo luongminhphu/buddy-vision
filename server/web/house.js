@@ -123,7 +123,9 @@ export class House {
       const hot = active(pin.cameraId), paint = color(hot ? '--alert' : lost.includes(pin.cameraId) ? '--control' : '--accent'), g = new T.Group();
       g.position.set(pin.x, 0, pin.z);
       g.rotation.y = pin.heading * rad;
-      const ball = new T.Mesh(new T.SphereGeometry(selected === pin.cameraId ? 0.26 : 0.17, 24, 16), solid(paint));
+      const ball = new T.Mesh(new T.BoxGeometry(1, 1, 1), solid(paint)); // a cube on its corner: the app's diamond
+      ball.scale.setScalar(selected === pin.cameraId ? 0.42 : 0.28);
+      ball.rotation.set(Math.atan(Math.SQRT1_2), 0, Math.PI / 4, 'XZY');
       ball.position.y = pin.y;
       const pole = new T.Mesh(new T.BoxGeometry(0.03, pin.y, 0.03), glass(paint, 0.5));
       pole.position.y = pin.y / 2;
@@ -153,11 +155,12 @@ export class House {
       last = e.cameraId;
       stops.push(new T.Vector3(pin.x - Math.sin(pin.heading * rad) * pin.range * 0.6, 0.15, pin.z - Math.cos(pin.heading * rad) * pin.range * 0.6));
     }
-    const path = stops.slice(-4), dot = new T.SphereGeometry(0.08, 12, 8), ink = new T.MeshBasicMaterial({ color: paint });
+    const path = stops.slice(-4), dot = new T.BoxGeometry(0.15, 0.05, 0.15), ink = new T.MeshBasicMaterial({ color: paint });
     for (let i = 1; i < path.length; i++) {
       const steps = Math.max(1, Math.round(path[i - 1].distanceTo(path[i]) / 0.45));
       for (let n = 0; n <= steps; n++) {
         const step = new T.Mesh(dot, ink);
+        step.rotation.y = Math.PI / 4;
         step.position.lerpVectors(path[i - 1], path[i], n / steps);
         this.root.add(step);
       }

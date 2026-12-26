@@ -39,6 +39,7 @@ struct CamerasView: View {
                     }
                 }
             }
+            .background(Color.page)
             .navigationTitle("Camera")
             .navigationDestination(for: Camera.self) { CameraView(api: api, camera: $0) }
             .toolbar {
@@ -119,7 +120,7 @@ struct Snapshot: View {
     @State private var problem: String?
 
     var body: some View {
-        Color(.secondarySystemBackground)
+        Color(.tertiarySystemFill)
             .aspectRatio(16 / 9, contentMode: .fit)
             .overlay {
                 if let image {

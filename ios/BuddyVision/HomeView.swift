@@ -34,6 +34,7 @@ struct HomeView: View {
                 }
                 .padding(.bottom, 24)
             }
+            .background(Color.page)
             .navigationTitle("Nhà")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -54,7 +55,8 @@ struct HomeView: View {
                         turning = false
                         opened = cameras.first { $0.id == id }
                     }
-                    .background(Color(.secondarySystemBackground))
+                    .background { SoftDiamonds() }
+                    .background(Color.card)
                     .overlay(alignment: .bottom) {
                         Text("Kéo để xoay, chụm để phóng. Chạm vào camera để xem.").font(.subheadline).foregroundStyle(Color.muted).multilineTextAlignment(.center).padding()
                     }
@@ -91,7 +93,8 @@ struct HomeView: View {
                 }
             }
             .containerRelativeFrame(.vertical) { height, _ in max(320, height * 0.44) }
-            .background(Color(.secondarySystemBackground))
+            .background { SoftDiamonds() }
+            .background(Color.card)
             .clipShape(.rect(cornerRadius: 24))
             .padding(.horizontal)
         case "assistant":
@@ -127,7 +130,7 @@ struct HomeView: View {
                     if events.isEmpty { Text("Chưa có sự kiện nào.").foregroundStyle(Color.muted).frame(minHeight: 48) }
                 }
                 .padding(.horizontal, 14)
-                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 18))
+                .background(Color.card, in: .rect(cornerRadius: 18))
                 .padding(.horizontal)
             }
         }
@@ -217,7 +220,7 @@ struct HomeView: View {
             .accessibilityLabel("Mô hình 3D của nhà với \(map.pins.count) camera")
             .overlay(alignment: .topTrailing) {
                 Button { turning = true } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 44, height: 44).background(Color(.systemBackground), in: .circle)
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 44, height: 44).background(Color.page, in: .circle)
                 }
                 .buttonStyle(.plain).padding(12).accessibilityLabel("Mở bản đồ lớn để xoay")
             }
@@ -233,7 +236,7 @@ struct HomeView: View {
                                     .padding(.horizontal, 14)
                                     .frame(minHeight: 44)
                                     .foregroundStyle(active == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.black))
-                                    .background(active == nil ? AnyShapeStyle(Color(.systemBackground)) : AnyShapeStyle(Color.alert), in: .capsule)
+                                    .background(active == nil ? AnyShapeStyle(Color.page) : AnyShapeStyle(Color.alert), in: .capsule)
                             }
                             .buttonStyle(.plain)
                         }
@@ -306,16 +309,16 @@ struct AnswerCard: View {
         .frame(width: 230, alignment: .topLeading)
         .frame(minHeight: 72, alignment: .topLeading)
         .padding(14)
-        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 18))
+        .background(Color.card, in: .rect(cornerRadius: 18))
         .accessibilityElement(children: .combine)
     }
 
     private var symbol: String {
         switch question.state {
-        case "yes": "checkmark.circle.fill"
-        case "no": "xmark.circle.fill"
+        case "yes": "checkmark.diamond.fill"
+        case "no": "xmark.diamond.fill"
         case "error": "exclamationmark.triangle.fill"
-        default: "questionmark.circle.fill"
+        default: "questionmark.diamond.fill"
         }
     }
 
@@ -343,7 +346,7 @@ struct AskView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SoftForm {
                 Section {
                     TextField("Cổng đã đóng chưa?", text: $text, axis: .vertical).lineLimit(1 ... 4)
                     if text.isEmpty {

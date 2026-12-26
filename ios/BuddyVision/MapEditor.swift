@@ -79,7 +79,7 @@ struct MapEditor: View {
     }
 
     private var controls: some View {
-        Form {
+        SoftForm {
             Picker("Camera", selection: $selected) {
                 Text("Chọn camera").tag(String?.none)
                 ForEach(cameras) { Text($0.name).tag(Optional($0.id)) }

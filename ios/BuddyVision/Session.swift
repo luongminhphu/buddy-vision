@@ -142,13 +142,13 @@ enum Keychain {
 
 /// Accent colours that keep text readable in both themes.
 enum Accent: String, CaseIterable, Identifiable {
-    case green, blue, purple, pink, graphite
+    case blue, green, purple, pink, graphite
 
     var id: Self { self }
     var label: String {
         switch self {
         case .green: "Xanh lục"
-        case .blue: "Xanh dương"
+        case .blue: "Xanh lam"
         case .purple: "Tím"
         case .pink: "Hồng"
         case .graphite: "Than chì"
@@ -157,7 +157,7 @@ enum Accent: String, CaseIterable, Identifiable {
     var color: Color {
         let (light, dark) = switch self {
         case .green: (0x0E6B61, 0x4FC2B0)
-        case .blue: (0x1D5FA8, 0x7DB7F0)
+        case .blue: (0x2F538F, 0x9DBAEE)
         case .purple: (0x6B4BB0, 0xB9A2F0)
         case .pink: (0xA83268, 0xF09CC0)
         case .graphite: (0x3F4E57, 0xB4C2CA)
@@ -175,11 +175,57 @@ extension Color {
     }
 
     /// Supporting text. The system's secondary colour stays under 4.5:1 on white.
-    static let muted = Color(light: 0x565E66, dark: 0xAEB6BD)
+    static let muted = Color(light: 0x55617A, dark: 0xA7B3CA)
     /// Something is happening now.
-    static let alert = Color(light: 0xF08A24, dark: 0xFFB347)
+    static let alert = Color(light: 0xDBA445, dark: 0xEABF6D)
+    /// The soft page behind the cards, and the cards.
+    static let page = Color(light: 0xF4F6FA, dark: 0x0E1421)
+    static let card = Color(light: 0xFFFFFF, dark: 0x182133)
     /// Text on an accent or alert fill.
-    static let onAccent = Color(light: 0xFFFFFF, dark: 0x0B1513)
+    static let onAccent = Color(light: 0xFFFFFF, dark: 0x0E1626)
+}
+
+/// The rounded diamond of the app's mark, as wide as its frame.
+struct Diamond: InsettableShape {
+    var inset: CGFloat = 0
+
+    func inset(by amount: CGFloat) -> Diamond { Diamond(inset: inset + amount) }
+    func path(in rect: CGRect) -> Path {
+        // Rounded corners do not reach the tips, so the square is a little larger than a sharp one.
+        let side = min(rect.width, rect.height) * 0.81 - inset * 2
+        let square = CGRect(x: -side / 2, y: -side / 2, width: side, height: side)
+        return Path(roundedRect: square, cornerRadius: side * 0.28)
+            .applying(CGAffineTransform(translationX: rect.midX, y: rect.midY).rotated(by: .pi / 4))
+    }
+}
+
+/// Two large, faint diamonds behind the home and the sign-in page.
+struct SoftDiamonds: View {
+    var body: some View {
+        GeometryReader { frame in
+            let size = min(frame.size.width, frame.size.height)
+            Diamond().fill(.tint.opacity(0.08)).frame(width: size * 1.1, height: size * 1.1).position(x: frame.size.width * 0.95, y: size * 0.12)
+            Diamond().strokeBorder(Color.alert.opacity(0.14), lineWidth: size * 0.09).frame(width: size * 0.6, height: size * 0.6).position(x: size * 0.06, y: frame.size.height * 0.92)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// The system's form and list on the app's own soft page and cards.
+struct SoftForm<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Form { Group { content }.listRowBackground(Color.card) }.scrollContentBackground(.hidden).background(Color.page)
+    }
+}
+
+struct SoftList<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        List { Group { content }.listRowBackground(Color.card) }.scrollContentBackground(.hidden).background(Color.page)
+    }
 }
 
 extension View {

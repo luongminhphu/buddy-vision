@@ -19,7 +19,7 @@ struct AddCamerasView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SoftForm {
                 Section {
                     if let found {
                         ForEach(found) { row($0) }

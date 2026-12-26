@@ -50,7 +50,7 @@ struct CameraView: View {
     }
 
     private var basic: some View {
-        List {
+        SoftList {
             if detail?.ptz == true, session.role != .viewer {
                 Section("Quay quét") { MovePad(api: api, camera: camera) }
             }
@@ -115,7 +115,7 @@ struct LivePlayer: View {
         .aspectRatio(16 / 9, contentMode: .fit)
         .overlay(alignment: .topLeading) {
             if isLive, problem == nil {
-                HStack(spacing: 6) { Circle().fill(.red).frame(width: 8, height: 8); Text("Trực tiếp") }
+                HStack(spacing: 6) { Diamond().fill(.red).frame(width: 11, height: 11); Text("Trực tiếp") }
                     .font(.footnote.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule).padding(8)
             }
@@ -273,7 +273,7 @@ struct AdvancedView: View {
     }
 
     var body: some View {
-        List {
+        SoftList {
             ForEach(groups, id: \.self) { group in
                 Section(group) {
                     ForEach((options ?? []).filter { $0.group == group }) { row($0) }
@@ -377,7 +377,7 @@ struct EditCameraView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SoftForm {
                 TextField("Tên", text: $camera.name)
                 TextField("Địa chỉ", text: $camera.url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("Tên đăng nhập", text: $camera.username).textInputAutocapitalization(.never).autocorrectionDisabled()

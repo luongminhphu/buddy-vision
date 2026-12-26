@@ -6,7 +6,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SoftForm {
                 Section {
                     LabeledContent("Tài khoản", value: session.user?.name ?? "")
                     LabeledContent("Vai trò", value: session.role.label)
@@ -36,7 +36,7 @@ struct UsersView: View {
     @State private var error: Error?
 
     var body: some View {
-        List(users) { user in
+        SoftList { ForEach(users) { user in
             VStack(alignment: .leading) {
                 HStack {
                     VStack(alignment: .leading) {
@@ -63,7 +63,7 @@ struct UsersView: View {
                     }
                 }
             }
-        }
+        } }
         .navigationTitle("Người dùng")
         .toolbar { Button("Thêm người", systemImage: "plus") { adding = true } }
         .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) { AddUserView(api: api) }
@@ -101,7 +101,7 @@ struct AddUserView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SoftForm {
                 Picker("Đăng nhập bằng", selection: $provider) {
                     Text("Google").tag("google")
                     Text("Microsoft").tag("entra")
@@ -156,9 +156,9 @@ struct HelpView: View {
     ]
 
     var body: some View {
-        List(topics, id: \.0) { topic in
+        SoftList { ForEach(topics, id: \.0) { topic in
             DisclosureGroup(topic.0) { Text(topic.1).foregroundStyle(Color.muted) }
-        }
+        } }
         .navigationTitle("Trợ giúp")
     }
 }

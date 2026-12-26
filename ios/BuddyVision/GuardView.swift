@@ -27,7 +27,7 @@ struct AlertCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(taken ? AnyShapeStyle(Color(.secondarySystemBackground)) : AnyShapeStyle(Color(light: 0xFFE6CF, dark: 0x4A3216)), in: .rect(cornerRadius: 18))
+        .background(taken ? AnyShapeStyle(Color.card) : AnyShapeStyle(Color(light: 0xF9EBCF, dark: 0x40351F)), in: .rect(cornerRadius: 18))
     }
 
     @ViewBuilder
@@ -59,7 +59,7 @@ struct GuardView: View {
     @State private var error: Error?
 
     var body: some View {
-        List {
+        SoftList {
             Section {
                 if let watches {
                     ForEach(watches) { row($0) }
@@ -174,7 +174,7 @@ struct WatchForm: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            SoftForm {
                 Section {
                     Picker("Trông chừng", selection: $watch.kind) {
                         ForEach(Watch.kinds, id: \.self) { Label(Watch.label($0), systemImage: Watch.symbol($0)).tag($0) }
