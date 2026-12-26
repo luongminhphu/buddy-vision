@@ -146,7 +146,6 @@ struct SunEditor: View {
                     .coordinateSpace(.named("sun"))
                 }
                 .clipShape(.rect(cornerRadius: 14))
-                .frame(maxHeight: 360)
         } else {
             RoundedRectangle(cornerRadius: 14).fill(Color(.tertiarySystemFill)).aspectRatio(16 / 9, contentMode: .fit)
                 .overlay { if error == nil { ProgressView() } else { Label("Chưa lấy được hình từ camera", systemImage: "wifi.slash").foregroundStyle(Color.muted) } }

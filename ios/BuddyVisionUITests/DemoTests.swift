@@ -135,7 +135,11 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Sân trước"].firstMatch.waitForExistence(timeout: 10))
         app.staticTexts["Sân trước"].firstMatch.tap()
         let edit = app.buttons["Vẽ vùng"]
-        for _ in 0 ..< 4 where !(edit.exists && edit.isHittable) { app.swipeUp() }
+        // Short drags, so that the hours are not scrolled past.
+        let list = app.collectionViews.firstMatch
+        for _ in 0 ..< 8 where !(edit.exists && edit.isHittable) {
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
         XCTAssertTrue(app.staticTexts["Còn nắng khoảng 2 giờ 30 phút"].exists)
         shot("40-sun")
         edit.tap()
