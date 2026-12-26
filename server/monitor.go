@@ -24,6 +24,7 @@ type monitor struct {
 	mu      sync.Mutex
 	cameras map[string]*vitals
 	router  routerState
+	flows   flowState
 }
 
 type vitals struct {
@@ -80,6 +81,11 @@ func (s *store) forgetSamples(now time.Time) {
 	if _, err := s.db.Exec(`DELETE FROM camera_samples WHERE at < $1`, now.Add(-sampleRetention).Unix()); err != nil {
 		slog.Error("old measurements not deleted", "err", err)
 	}
+	for _, table := range []string{"flows", "flow_hours"} {
+		if _, err := s.db.Exec(`DELETE FROM `+table+` WHERE hour < $1`, now.Add(-sampleRetention).Unix()/3600); err != nil {
+			slog.Error("old reports not deleted", "err", err)
+		}
+	}
 }
 
 func rate(bytes int64, over time.Duration) *int64 {
@@ -116,6 +122,9 @@ type monitored struct {
 	Signal   *int64    `json:"signal"` // of the Wi-Fi in dBm; null by cable or while unknown
 	SNMP     *snmpView `json:"snmp"`   // null while off
 	Points   []point   `json:"points"`
+	// Where it sends to on the internet, as far as the router told. Empty is not the same as nowhere: see flowsView.
+	Destinations []destination `json:"destinations"`
+	Tracked      bool          `json:"tracked"` // recognised well enough to match it with the router's reports
 }
 
 // getMonitor answers with every camera: this is for admins, who see them all.
@@ -137,12 +146,27 @@ func (a *app) getMonitor(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	since := now.Add(-period)
+	flows, err := a.flowsView(r.Context(), w, since, now)
+	if err != nil {
+		return err
+	}
+	destinations := map[string][]destination{}
+	if flows != nil {
+		if destinations, err = a.store.destinations(r.Context(), since, flows.Country); err != nil {
+			return err
+		}
+	}
 	out := []monitored{}
 	for _, c := range list {
 		m := monitored{ID: c.ID, Name: c.Name, Host: hostOf(c.URL), Points: points[c.ID], Reasons: []string{}}
 		if m.Points == nil {
 			m.Points = []point{}
 		}
+		if m.Destinations = destinations[c.ID]; m.Destinations == nil {
+			m.Destinations = []destination{}
+		}
+		m.Tracked = c.MAC != ""
 		if share, ok := up[c.ID]; ok {
 			m.Up = &share
 		}
@@ -206,7 +230,7 @@ func (a *app) getMonitor(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"router": router, "from": now.Add(-period).Unix(), "until": now.Unix(), "cameras": out})
+	writeJSON(w, http.StatusOK, map[string]any{"router": router, "flows": flows, "from": since.Unix(), "until": now.Unix(), "cameras": out})
 	return nil
 }
 

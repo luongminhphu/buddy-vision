@@ -444,5 +444,16 @@
 "Chỉ kết nối tới UniFi bằng địa chỉ trong mạng nhà, như 192.168.0.1.": "Connect to UniFi only by an address on the home network, such as 192.168.0.1.",
 "Địa chỉ này không trả lời như UniFi. Hãy nhập địa chỉ bạn dùng để mở trang UniFi trong mạng nhà.": "This address does not answer like UniFi. Enter the address you use to open UniFi on the home network.",
 "Chưa kết nối được tới UniFi. Hãy kiểm tra địa chỉ và mạng của máy chủ.": "Couldn't connect to UniFi. Check the address and the server's network.",
-"Hãy nhập API key, hoặc tên và mật khẩu của tài khoản chỉ xem.": "Enter an API key, or the name and password of a view-only account."
+"Hãy nhập API key, hoặc tên và mật khẩu của tài khoản chỉ xem.": "Enter an API key, or the name and password of a view-only account.",
+"Bật nhận dữ liệu từ router": "Started receiving data from the router",
+"Tắt nhận dữ liệu từ router": "Stopped receiving data from the router",
+"Máy chủ chưa mở được cổng này để nhận dữ liệu. Có thể một chương trình khác đang dùng cổng, hãy chọn cổng khác.": "The server couldn't open this port to receive data. Another program may be using it; choose another port.",
+"Router đang gửi NetFlow phiên bản cũ. Hãy chọn phiên bản 9 hoặc 10 (IPFIX) trong router.": "The router is sending an old version of NetFlow. Choose version 9 or 10 (IPFIX) in the router.",
+"Dữ liệu router gửi tới không đọc được. Hãy chọn NetFlow 9, IPFIX hoặc sFlow 5 trong router.": "The data from the router can't be read. Choose NetFlow 9, IPFIX or sFlow 5 in the router.",
+"Một thiết bị khác đang dùng địa chỉ của router, nên dữ liệu từ đó bị bỏ qua. Nếu bạn vừa thay router, hãy lưu lại kết nối này.": "Another device is using the router's address, so its data is ignored. If you have just replaced the router, save this connection again.",
+"Có dữ liệu gửi tới từ %s, không phải từ địa chỉ đã nhập. Nếu đó là router của bạn, hãy nhập địa chỉ này.": "Data arrives from %s, not from the address you entered. If that is your router, enter this address.",
+"Router đã ngừng gửi dữ liệu. Hãy kiểm tra cài đặt trong router.": "The router has stopped sending data. Check the settings in the router.",
+"Router có gửi dữ liệu nhưng chưa có kết nối nào của thiết bị trong nhà. Nếu vẫn vậy sau vài phút, hãy bật cho đúng mạng có camera.": "The router sends data, but no connection of a device at home yet. If that is still so after a few minutes, turn it on for the network with the cameras.",
+"Hãy nhập địa chỉ IP của router trong mạng nhà, như 192.168.0.1.": "Enter the router's IP address on the home network, such as 192.168.0.1.",
+"Hãy chọn cổng từ 1024 tới 65535.": "Choose a port from 1024 to 65535."
 }

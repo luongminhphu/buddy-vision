@@ -1094,6 +1094,26 @@ function presenceStrip(points, from, until) {
   return h('div', { className: 'answered' }, points.map(p => h('i', { className: p.up === 1 ? '' : p.up > 0 ? 'some' : 'none', style: `left:${(p.at - from) / (until - from) * 100}%;width:calc(${100 / 96}% + .5px)`, title: `${when(p.at)}: ${share(p.up)}` })));
 }
 
+const volume = bytes => bytes >= 1e9 ? `${figure(bytes / 1e9, 1)} GB` : bytes >= 1e6 ? `${figure(bytes / 1e6, 1)} MB` : `${figure(Math.ceil(bytes / 1e3), 0)} KB`;
+const countryNames = new Intl.DisplayNames([locale], { type: 'region' });
+const country = code => code ? countryNames.of(code) : tr('Chưa rõ nước');
+
+/** Where a camera sends to on the internet. Without reports from the router nothing is known, and that is what it says. */
+function whereTo(c, data, open) {
+  const f = data.flows, hours = Math.round((data.until - data.from) / 3600);
+  if (!f) return;
+  const none = !c.tracked ? tr('Chưa nhận ra card mạng của camera này, nên chưa ghép được với dữ liệu của router.')
+    : !f.hours ? tr('Chưa có dữ liệu từ router, nên chưa biết camera này gửi đi đâu.')
+      : tr`Router chưa báo kết nối Internet nào của camera này. Router có gửi dữ liệu trong ${f.hours} trên ${hours} giờ.`;
+  return h('section', { className: 'where' }, h('h3', {}, tr('Kết nối ra Internet')), c.destinations.length ? c.destinations.map(d => {
+    const key = `${c.id} ${d.country}`;
+    return h('details', { open: open.has(key), ontoggle: e => { e.stopPropagation(); e.currentTarget.open ? open.add(key) : open.delete(key); } },
+      h('summary', {}, h('span', {}, h('strong', {}, country(d.country)), d.abroad && h('small', { className: 'abroad' }, tr('Nước ngoài'))), h('small', {}, tr`Gửi ${volume(d.sent)}, nhận ${volume(d.received)}`)),
+      h('ul', {}, d.top.map(x => h('li', {}, h('code', {}, x.ip), h('small', {}, tr`Gửi ${volume(x.sent)}, nhận ${volume(x.received)}, lần cuối ${when(x.last)}`)))),
+      d.addresses > d.top.length && h('small', {}, tr`Và ${d.addresses - d.top.length} địa chỉ khác`));
+  }) : h('p', { className: 'muted' }, none));
+}
+
 function monitor() {
   let data, period = '1', asked = 0, turn = 0;
   const open = new Set(), box = h('div', { className: 'monitor' }, h('p', { className: 'loading' }, tr('Đang tải')));
@@ -1106,6 +1126,7 @@ function monitor() {
       [tr('Địa chỉ'), c.host], [tr('Đo lần cuối'), c.checked ? when(c.checked) : tr('Chưa đo')]];
     const charts = c.points.length > 0 && [h('section', {}, h('div', { className: 'scale' }, h('h3', {}, tr('Kết nối')), h('small', { className: 'series' }, [['up', tr('Có kết nối')], ['none', tr('Bị mất')], ['blank', tr('Không đo')]].map(([key, text]) => h('span', {}, h('i', { className: key }), text)))), presenceStrip(c.points, data.from, data.until), axis(data.from, data.until)),
       c.points.some(p => traffic.some(s => p[s.key] !== null)) && h('section', {}, h('h3', {}, counted ? tr('Lưu lượng của camera') : tr('Hình tới máy chủ')), lines(c.points, data.from, data.until, traffic, speed), axis(data.from, data.until)),
+      whereTo(c, data, open),
       c.points.some(p => p.answer !== null) && h('section', {}, h('h3', {}, tr('Thời gian trả lời')), lines(c.points, data.from, data.until, [{ key: 'answer', name: 'one', text: tr('Trả lời') }], delay), axis(data.from, data.until))];
     return h('details', { className: `card state-${c.state}`, open: open.has(c.id), ontoggle: e => { e.currentTarget.open ? open.add(c.id) : open.delete(c.id); } },
       h('summary', {}, icon(name), h('span', { className: 'who' }, h('strong', {}, c.name), h('small', {}, c.reasons.join(', ') || text)),
@@ -1120,10 +1141,14 @@ function monitor() {
     const order = Object.keys(CONDITIONS), list = data.cameras.toSorted((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || a.name.localeCompare(b.name, locale));
     const count = state => list.filter(c => c.state === state).length, total = list.reduce((sum, c) => sum + (c.video ?? 0), 0);
     const said = [count('lost') && tr`${count('lost')} mất kết nối`, count('trouble') && tr`${count('trouble')} cần xem`, count('unknown') && tr`${count('unknown')} chưa đo`, count('good') && tr`${count('good')} ổn định`].filter(Boolean).join(', ');
-    keepFocus(box, () => box.replaceChildren(...list.length ? [h('p', { className: 'lead' }, tr`${list.length} camera: ${said}. Máy chủ đang nhận ${speed(total)} hình.`), ...list.map(card),
+    const abroad = list.filter(c => c.destinations.some(d => d.abroad)), f = data.flows, settings = text => h('a', { href: '#/settings/router' }, text);
+    keepFocus(box, () => box.replaceChildren(...list.length ? [h('p', { className: 'lead' }, tr`${list.length} camera: ${said}. Máy chủ đang nhận ${speed(total)} hình.`), abroad.length > 0 && h('p', { className: 'lead' }, icon('globe'), h('span', {}, tr`Có kết nối ra nước ngoài: ${abroad.map(c => c.name).join(', ')}.`)), ...list.map(card),
       data.router?.error ? h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, data.router.error, ' ', h('a', { href: '#/settings/router' }, tr('Mở cài đặt router'))))
         : !data.router && h('p', { className: 'muted' }, tr('Nhà dùng UniFi thì biết được lưu lượng của mọi camera, kể cả camera không có SNMP.'), ' ', h('a', { href: '#/settings/router' }, tr('Kết nối UniFi'))),
-      h('p', { className: 'muted' }, tr('Trang này chưa cho biết camera gửi dữ liệu tới IP hay nước nào. Dữ liệu đó đi thẳng qua router, không qua máy chủ này.'))].filter(Boolean) : [noCameras()]));
+      f?.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, f.error, ' ', settings(tr('Mở cài đặt router')))),
+      f ? h('p', { className: 'muted' }, [tr('Kết nối ra Internet do router báo, chỉ tính IPv4. Nước được tra trong máy chủ này theo địa chỉ IP, nên có thể sai với dịch vụ có máy chủ ở nhiều nước.'),
+        f.sampled > 1 && tr`Router chỉ báo khoảng 1 trong ${f.sampled} kết nối, nên có thể sót.`].filter(Boolean).join(' '))
+        : h('p', { className: 'muted' }, tr('Chưa biết camera gửi dữ liệu tới IP hay nước nào, vì dữ liệu đó đi thẳng qua router.'), ' ', settings(tr('Nhận dữ liệu từ router')))].filter(Boolean) : [noCameras()]));
   };
   const load = async () => {
     const mine = ++turn;
@@ -2106,7 +2131,7 @@ const HELP = [
     ['access', tr('Chỉ cho một người xem vài camera'), tr('Trong Cài đặt, mục Người dùng, bấm Chọn camera ở dòng của người đó. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
     ['passkey', tr('Đăng nhập bằng khuôn mặt hoặc vân tay'), tr('Đăng nhập như thường một lần, rồi vào Cài đặt, Tài khoản, bấm Thêm passkey. Từ lần sau, máy đó hỏi khuôn mặt, vân tay hoặc mã PIN thay cho cả hai bước đăng nhập. Trên Windows, hãy bật Windows Hello trong Cài đặt của Windows trước. Khuôn mặt và vân tay không rời khỏi máy.'), () => [tr('Mở Tài khoản'), '#/settings/account']],
     ['lost-phone', tr('Mất điện thoại hoặc ứng dụng tạo mã đăng nhập'), tr('Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm Đặt lại mã ở dòng của bạn.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
-    ['monitor', tr('Giám sát tình trạng và băng thông camera'), tr('Trang Giám sát chỉ quản trị viên mở được. Máy chủ hỏi từng camera khoảng 30 giây một lần, đo thời gian trả lời và lượng hình đang nhận, giữ số liệu 7 ngày. Muốn biết tổng lưu lượng camera gửi và nhận, hãy bật SNMP trên camera (thường ở mục Mạng, Nâng cao trong trang của camera), rồi bấm Thiết lập SNMP. Nhiều camera gia đình không có SNMP. Nhà dùng UniFi thì kết nối ở Cài đặt, mục Router, để biết lưu lượng của mọi camera. Cả hai cách không cho biết dữ liệu đi tới đâu.'), can => can('admin') && [tr('Mở Giám sát'), '#/monitor']],
+    ['monitor', tr('Giám sát tình trạng và băng thông camera'), tr('Trang Giám sát chỉ quản trị viên mở được. Máy chủ hỏi từng camera khoảng 30 giây một lần, đo thời gian trả lời và lượng hình đang nhận, giữ số liệu 7 ngày. Muốn biết tổng lưu lượng camera gửi và nhận, hãy bật SNMP trên camera (thường ở mục Mạng, Nâng cao trong trang của camera), rồi bấm Thiết lập SNMP. Nhiều camera gia đình không có SNMP. Nhà dùng UniFi thì kết nối ở Cài đặt, mục Router, để biết lưu lượng của mọi camera. Muốn biết camera gửi tới IP và nước nào, cũng ở mục Router, bật nhận dữ liệu NetFlow, IPFIX hoặc sFlow từ router.'), can => can('admin') && [tr('Mở Giám sát'), '#/monitor']],
   ]],
 ];
 /** Says that "/" jumps here, where there is a keyboard. */
@@ -2154,7 +2179,7 @@ const SETTINGS = [
     ['firmware', tr('Firmware camera'), 'upload', tr('Phiên bản đang chạy, bản mới, nâng cấp'), () => can('admin')],
     ['reminders', tr('Lời nhắc trong nhà'), 'house', tr('Cửa, đèn, giao hàng, có người, mưa')],
     ['channels', tr('Kênh cảnh báo'), 'send', tr('Email, Teams, Discord'), () => can('admin')],
-    ['router', 'Router', 'router', tr('Lưu lượng của camera qua UniFi'), () => can('admin')],
+    ['router', 'Router', 'router', tr('Lưu lượng, camera gửi tới nước nào'), () => can('admin')],
     ['ai', tr('Dịch vụ AI'), 'sparkles', () => `${state.questions.enabled ? tr('Đang bật') : tr('Đang tắt')}, ${tr('model và API key')}`, () => state.ai || can('admin')],
     ['domain', tr('Tên miền và IP public'), 'globe', tr('Tự cập nhật khi IP đổi'), () => can('admin') && state.domain],
     ['users', tr('Người dùng'), 'users', tr('Thêm người, vai trò, camera được xem'), () => can('admin')],
@@ -2184,7 +2209,7 @@ function settings(id) {
     reminders: () => [filled(guard)],
     channels: () => [channels()],
     ai: () => [state.ai && consent(), can('admin') && filled(aiSetup)],
-    router: () => [filled(router)],
+    router: () => [filled(router), filled(flowSource)],
     domain: () => [filled(address)],
     firmware: () => [firmwares()],
     activity: () => [presence(), pastActivity()],
@@ -2330,11 +2355,43 @@ const router = box => section(box, tr('Kết nối UniFi'), () => api('GET', '/a
       const named = way.value === 'account';
       run(save, async () => { await api('PUT', '/api/router', { kind: 'unifi', address: at.value, username: named ? user.value : '', password: named ? password.value : '', key: named ? '' : key.value }); router(box); }, tr('Đã kết nối UniFi. Lưu lượng sẽ có sau khoảng một phút.'));
     } }, h('div', { className: 'pair' }, field(tr('Địa chỉ UniFi trong mạng nhà'), at), field(tr('Cách đăng nhập'), way)), account, byKey,
-      h('div', { className: 'row end' }, d && button('', tr('Gỡ kết nối'), async e => {
+      h('div', { className: 'row end pairs' }, d && button('', tr('Gỡ kết nối'), async e => {
         const c = e.currentTarget;
         if (await confirm(tr('Gỡ kết nối UniFi? Số liệu đã đo vẫn giữ đủ 7 ngày.'), tr('Gỡ kết nối'))) await run(c, async () => { await api('DELETE', '/api/router'); router(box); }, tr('Đã gỡ kết nối UniFi'));
       }), save)),
     h('p', { className: 'muted' }, tr('Camera cắm vào switch không phải của UniFi thì có thể chỉ đếm được phần đi qua router. Bản này dùng được với UniFi OS như UCG Ultra, Dream Machine và Cloud Key.'))].filter(Boolean));
+});
+
+/** How each brand's equipment is told to report connections, and which lines cannot. */
+const EXPORTERS = (at, port) => [
+  ['UniFi (UCG, Dream Machine)', [tr('Mở Settings, CyberSecure, Traffic Logging và bật NetFlow (IPFIX).'), tr`Chọn mạng có camera, Version 10, Collector Address ${at}, Port ${port}.`, tr('Tắt Sampling, hoặc đặt Sampling Rate là 2. Số lớn làm sót kết nối, số nhỏ làm router tốn CPU hơn một chút.')]],
+  ['TP-Link Omada', [tr('Router như ER605 và ER7206: chưa thấy tài liệu nào của TP-Link nói gửi được NetFlow hay sFlow, nên không dùng được cho việc này.'), tr`Switch dòng SG3000 trở lên có sFlow: mở Maintenance, sFlow, đặt Collector ${at}, cổng ${port}, rồi bật ở cổng cắm camera.`]],
+  ['Aruba', [tr`Switch Aruba CX có sFlow: chạy sflow, rồi sflow collector ${at} port ${port}.`, tr`Gateway dùng ArubaOS 8 có IPFIX: mở Configuration, Services, External Services, đặt Collector ${at}, cổng ${port}.`, tr('Dòng Instant On: chưa thấy tài liệu nào nói gửi được.')]],
+  ['Cisco IOS XE', [tr`Tạo flow exporter với destination ${at}, transport udp ${port}, export-protocol netflow-v9.`, tr('Tạo flow record có địa chỉ IPv4 nguồn, IPv4 đích và counter bytes long.'), tr('Tạo flow monitor dùng record và exporter đó, đặt cache timeout active 60.'), tr('Ở cổng của mạng camera, chạy ip flow monitor cho cả input và output.'), tr('Dòng Cisco Business và switch không có Flexible NetFlow thì không dùng được cách này.')]],
+  ['Meraki MX, Z', [tr('Mở Network-wide, General, Reporting và bật NetFlow traffic reporting.'), tr`Đặt collector ${at}, cổng ${port}.`]],
+];
+
+/** The router's reports of who talks to whom, and where home is. */
+const flowSource = box => section(box, tr('Camera gửi tới nước nào'), () => api('GET', '/api/flows'), ({ flows: d, collector }) => {
+  const at = h('input', { type: 'text', value: d?.address ?? '', required: true, placeholder: '192.168.0.1', spellcheck: false, autocomplete: 'off', 'data-asked': '' }), port = h('input', { type: 'number', min: 1024, max: 65535, required: true, value: d?.port ?? 2055 }), save = h('button', { className: 'primary' }, d ? tr('Lưu') : tr('Bật nhận dữ liệu'));
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], codes = letters.flatMap(x => letters.map(y => x + y)).filter(x => x !== 'ZZ' && countryNames.of(x) !== x).map(x => [x, countryNames.of(x)]).sort((x, y) => x[1].localeCompare(y[1], locale));
+  const home = select(codes, d?.country ?? new Intl.Locale(navigator.language).region ?? 'VN', () => {});
+  box.replaceChildren(...[h('h2', {}, tr('Camera gửi tới nước nào'), helpLink('monitor')),
+    h('p', { className: 'muted' }, tr('Router báo cho máy chủ mỗi camera kết nối tới địa chỉ IP nào trên Internet, bằng NetFlow 9, IPFIX hoặc sFlow. Nước được tra ngay trong máy chủ này, không gửi địa chỉ nào ra ngoài.')),
+    d && h('dl', {}, h('dt', {}, tr('Nhận lần cuối')), h('dd', {}, d.last ? when(d.last) : tr('Chưa nhận được gì')), d.sampled > 1 && [h('dt', {}, tr('Router báo')), h('dd', {}, tr`1 trong ${d.sampled} kết nối`)]),
+    d?.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
+    h('form', { className: 'stack', onsubmit: e => {
+      e.preventDefault();
+      run(save, async () => { await api('PUT', '/api/flows', { address: at.value, port: +port.value, country: home.value }); flowSource(box); }, tr('Đã lưu. Dữ liệu đầu tiên có thể mất vài phút.'));
+    } }, h('div', { className: 'pair' }, field(tr('IP của router trong mạng nhà'), at), field(tr('Cổng nhận'), port), field(tr('Nhà bạn ở'), home, tr('Để biết nước nào là nước ngoài.'))),
+      h('div', { className: 'row end pairs' }, d && button('', tr('Tắt nhận dữ liệu'), async e => {
+        const c = e.currentTarget;
+        if (await confirm(tr('Tắt nhận dữ liệu từ router? Số liệu đã có vẫn giữ đủ 7 ngày.'), tr('Tắt nhận dữ liệu'))) await run(c, async () => { await api('DELETE', '/api/flows'); flowSource(box); }, tr('Đã tắt nhận dữ liệu từ router'));
+      }), save)),
+    h('h3', {}, tr('Cài đặt trong router')),
+    h('p', { className: 'muted' }, tr`Router cần gửi tới ${collector || tr('IP của máy chủ này')}, cổng ${d?.port ?? 2055}. Đừng mở cổng này ra Internet.`),
+    h('div', { className: 'brands' }, EXPORTERS(collector || tr('IP của máy chủ này'), d?.port ?? 2055).map(([name, list]) => h('details', {}, h('summary', {}, name), h('ol', { className: 'steps' }, list.map(x => h('li', {}, x)))))),
+    h('p', { className: 'muted' }, tr('Dữ liệu tra nước:'), ' This site or product includes IP2Location LITE data available from ', h('a', { href: 'https://lite.ip2location.com', target: '_blank', rel: 'noopener' }, 'ip2location.com'), '.')].filter(Boolean));
 });
 
 /** The domain follows the router's public address. Not shown where the server has no way to do it. */
