@@ -50,7 +50,7 @@ docker compose up -d --build
 
 Caddy tự xin chứng chỉ HTTPS. Cách mặc định cần cổng 80 hoặc 443 vào được từ Internet. Nếu không muốn mở máy chủ ra Internet, có hai cách:
 
-- Tên miền nằm trên Cloudflare: bỏ dấu `#` trước ba dòng `COMPOSE_FILE`, `BV_BIND` và `CLOUDFLARE_API_TOKEN` trong `.env`.
+- Tên miền nằm trên Cloudflare: bỏ dấu `#` trước ba dòng `COMPOSE_FILE`, `BV_BIND` và `CLOUDFLARE_API_TOKEN` trong `.env`. Cách này chỉ dùng cổng 443, nên khi mở trang phải gõ đủ `https://`.
 - Có chứng chỉ riêng: đặt vào `deploy/docker/certs/cert.pem` và `key.pem`, rồi bỏ dấu `#` trước dòng `tls` trong `Caddyfile`.
 
 Nếu trang chưa mở được, chạy `docker compose ps` và `docker compose logs server` để xem lý do.

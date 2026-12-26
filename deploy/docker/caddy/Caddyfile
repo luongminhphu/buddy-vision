@@ -1,3 +1,9 @@
+{
+	# Port 80 stays free for other programs on this machine. The certificate does not need it, only the redirect
+	# from http:// did, so the address has to be opened with https://.
+	auto_https disable_redirects
+}
+
 {$BV_DOMAIN} {
 	bind {$BV_BIND}
 	tls {
