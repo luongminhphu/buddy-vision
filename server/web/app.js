@@ -86,6 +86,7 @@ async function run(control, work, done) {
     asked.setAttribute('aria-invalid', 'true');
     asked.setAttribute('aria-describedby', 'told');
     asked.focus();
+    asked.addEventListener('input', () => { note.remove(); asked.removeAttribute('aria-invalid'); }, { once: true });
   } finally { control?.removeAttribute('aria-busy'); }
 }
 for (const type of ['click', 'submit']) {
@@ -109,7 +110,7 @@ function keepFocus(box, draw) {
 /** With { guarded } the person is asked before typed changes are thrown away; a function says if there are any. */
 function dialog(title, content, onclose, { guarded } = {}) {
   let dirty = false;
-  const opener = document.activeElement, name = nameOf(opener);
+  const had = document.activeElement, opener = had.closest('.menu')?.previousElementSibling ?? had, name = nameOf(opener); // a menu is closed by now, its button is not
   const leave = async e => {
     if (e.type === 'cancel' && e.target !== el) return; // a file picker inside was closed, not the dialog
     e.preventDefault();
@@ -120,6 +121,7 @@ function dialog(title, content, onclose, { guarded } = {}) {
     if (el.contains(toastEl)) document.body.append(toastEl);
     el.remove();
     await onclose?.();
+    if (opener !== had && document.activeElement === document.body) opener.focus();
     if (opener !== document.body && main?.isConnected) refocus(main, opener, name);
   } }, h('header', {}, h('h2', {}, title), iconButton('x', tr('Đóng'), leave)), content);
   document.body.append(el);
@@ -127,10 +129,10 @@ function dialog(title, content, onclose, { guarded } = {}) {
   return el;
 }
 
-/** Asks before something. With an explanation it is a request for consent, not a warning. */
-const confirm = (question, action, why) => new Promise(resolve => {
-  const el = dialog(question, h('div', { className: 'stack' }, why && h('p', {}, why), h('div', { className: 'row end' }, button('', why ? tr('Không') : tr('Huỷ'), () => el.close()),
-    button('', action, () => { resolve(true); el.close(); }, { className: why ? 'primary' : 'danger' }))), () => resolve(false));
+/** Asks before something. With an explanation it is a request for consent, not a warning, unless something is lost by it. */
+const confirm = (question, action, why, loses = !why) => new Promise(resolve => {
+  const el = dialog(question, h('div', { className: 'stack' }, why && h('p', {}, why), h('div', { className: 'row end' }, button('', loses ? tr('Huỷ') : tr('Không'), () => el.close()),
+    button('', action, () => { resolve(true); el.close(); }, { className: loses ? 'danger' : 'primary' }))), () => resolve(false));
 });
 
 const clock = seconds => new Date(seconds * 1000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
@@ -203,8 +205,9 @@ async function arrange(change) {
   state.layout = next;
   applyLook();
   drawNav();
-  const saved = await run(null, () => api('PUT', '/api/layout', next));
+  const saved = await run(null, async () => { try { return await api('PUT', '/api/layout', next); } catch (error) { if (error instanceof Refused) error.message = `${tr('Chưa đổi được.')} ${error.message}`; throw error; } });
   if (!saved) { state.layout = before; applyLook(); drawNav(); }
+  return saved;
 }
 
 async function loadAll() {
@@ -523,7 +526,7 @@ function nameEvent(e, done) {
 
 function subjectForm(s, kinds, done, title) {
   const next = { ...s }, ai = state.questions.enabled, save = h('button', { className: 'primary' }, tr('Lưu tên')), body = h('div', { className: 'stack' });
-  const name = h('input', { type: 'text', value: s.name, required: true, maxLength: 60, oninput: () => { next.name = name.value; } });
+  const name = h('input', { type: 'text', value: s.name, required: true, maxLength: 60, autofocus: !s.name, oninput: () => { next.name = name.value; } });
   const note = h('input', { type: 'text', value: s.note, maxLength: 200, oninput: () => { next.note = note.value; } });
   const auto = h('input', { type: 'checkbox', className: 'switch', checked: s.auto, onchange: () => { next.auto = auto.checked; } });
   function draw() {
@@ -560,7 +563,7 @@ function known() {
       h('small', {}, s.samples ? tr`${s.samples} ảnh đã đặt tên${s.seen ? tr`, gần nhất ${when(s.seen)}` : ''}` : tr('Chưa có ảnh. Mở một sự kiện và bấm Đặt tên.'))),
     h('div', { className: 'row' }, h('a', { className: 'button', href: `#/events/${s.id}`, 'aria-label': tr`Xem sự kiện của ${s.name}` }, tr('Sự kiện')),
       can('operator') && rare(s, button('pencil', tr('Sửa'), () => edit(s), { 'aria-label': tr`Sửa ${s.name}` }),
-        can('admin') && button('trash-2', tr('Xoá'), async e => { const c = e.currentTarget; if (await confirm(tr`Xoá ${s.name}? Ảnh đã đặt tên và tên trên các sự kiện cũng bị xoá.`, tr('Xoá'))) run(c, async () => { await api('DELETE', `/api/subjects/${s.id}`); await fresh(); }, tr('Đã xoá')); }, { 'aria-label': tr`Xoá ${s.name}`, className: 'risky' }))),
+        can('admin') && button('trash-2', tr('Xoá'), async e => { const c = e.currentTarget; if (await confirm(tr`Xoá ${s.name}?`, tr('Xoá'), tr('Ảnh đã đặt tên và tên trên các sự kiện cũng bị xoá.'), true)) run(c, async () => { await api('DELETE', `/api/subjects/${s.id}`); await fresh(); }, tr('Đã xoá')); }, { 'aria-label': tr`Xoá ${s.name}`, className: 'risky' }))),
     state.questions.enabled && h('label', { className: 'told-by' }, h('small', {}, tr('AI gợi ý')), auto));
   };
   const add = button('plus', tr('Thêm tên'), create, { className: 'primary' }), find = h('input', { type: 'search', placeholder: slash(tr('Tìm tên')), 'aria-label': tr('Tìm tên'), oninput: () => draw() });
@@ -573,6 +576,7 @@ function known() {
   }
   main.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/events', 'aria-label': tr('Về sự kiện'), title: tr('Về sự kiện') }, icon('arrow-left')), h('h1', {}, tr('Người và vật quen'))),
     h('div', { className: 'row' }, find, add, helpLink('names'))),
+  can('admin') && state.questions.enabled && !state.user.aiAllowed ? h('p', { className: 'muted' }, tr('Bạn chưa cho phép gửi hình, nên AI chỉ gợi ý tên khi một quản trị viên khác đã cho phép.'), ' ', h('a', { href: '#/settings/ai' }, tr('Mở Dịch vụ AI'))) : '',
   out, state.questions.enabled ? h('details', { className: 'card past' }, h('summary', {}, tr('AI gợi ý tên hoạt động thế nào')), h('p', {}, aiNote('person')), h('p', {}, tr('AI chỉ gợi ý khi có ít nhất một quản trị viên cho phép gửi hình.'), can('admin') && !state.user.aiAllowed && [' ', tr('Bạn chưa cho phép.'), ' ', h('a', { href: '#/settings/ai' }, tr('Mở Dịch vụ AI'))])) : h('p', { className: 'muted lead' }, tr('AI đang tắt trên máy chủ, nên tên chỉ do người nhà đặt.')));
   if (state.subjects.length) draw(); else out.replaceChildren(h('p', { className: 'loading' }, tr('Đang tải')));
   first();
@@ -1566,8 +1570,8 @@ function camera(id, params) {
     button('trash-2', tr('Xoá camera'), async e => {
       const control = e.currentTarget;
       menu.hidePopover();
-      if (await confirm(tr`Xoá ${cam.name}? Sự kiện và vị trí trên bản đồ cũng bị xoá.`, tr('Xoá camera'))) run(control, async () => { await api('DELETE', path); await reloadCameras(); location.hash = '#/cameras'; }, tr('Đã xoá camera'));
-    }));
+      if (await confirm(tr`Xoá ${cam.name}?`, tr('Xoá camera'), tr('Sự kiện và vị trí trên bản đồ cũng bị xoá.'), true)) run(control, async () => { await api('DELETE', path); await reloadCameras(); location.hash = '#/cameras'; }, tr('Đã xoá camera'));
+    }, { className: 'risky' }));
   const tools = h('div', { className: 'row tools' }, beside, replay, can('operator') && button('scan-search', 'Rewind', () => rewind(cam), { className: 'labelled', title: tr('Tìm checkpoint: một chỗ trên hình đã thay đổi lúc nào') }),
       button('camera', tr('Chụp ảnh'), e => run(e.currentTarget, async () => {
         const url = URL.createObjectURL(await (await api('GET', `${path}/snapshot`)).blob());
@@ -2023,10 +2027,14 @@ function movePad(path, { panTilt, zoom }) {
 /** Draws whatever this camera says it can do. Nothing here knows about makers. */
 function advanced(path) {
   const el = h('div', { className: 'stack' }, h('p', { className: 'loading' }, tr('Đang hỏi camera có những gì'))), opened = new Set();
+  let options;
   const load = async () => {
-    const options = await run(null, () => api('GET', `${path}/options`));
+    options = await run(null, () => api('GET', `${path}/options`)) || undefined;
     if (!options) return el.replaceChildren(empty('wifi-off', tr('Chưa đọc được tuỳ chọn'), '', again(load)));
     if (!options.length) return el.replaceChildren(empty('settings', tr('Camera không có tuỳ chọn riêng')));
+    draw();
+  };
+  const draw = () => {
     const main = options.find(o => o.id.startsWith('encoder/'));
     // The second stream and what concerns the device itself are rarely wanted: they open on demand and stay open after a change.
     const seldom = o => /^(relay|device|system)\//.test(o.id) || o.id.startsWith('encoder/') && o.group !== main.group;
@@ -2038,6 +2046,7 @@ function advanced(path) {
   const set = async (control, o, value) => {
     const sent = await run(control, () => api('PUT', `${path}/options`, { id: o.id, value }));
     if (sent) toast(tr`Đã gửi tới camera: ${o.label}`, false, o.kind !== 'action' && o.value !== value && [tr('Hoàn tác'), () => set(null, { ...o, value }, o.value)]);
+    if (!sent) return keepFocus(el, draw); // nothing changed: back to what the camera last said
     if (o.id !== 'system/reboot') await load(); // the camera has the last word on its value
   };
   const row = o => {
@@ -2051,7 +2060,7 @@ function advanced(path) {
     if (o.kind === 'toggle') { const t = h('input', { type: 'checkbox', className: 'switch', checked: o.value === 'true', onchange: () => set(t, o, String(t.checked)) }); return h('label', { className: 'line' }, h('span', {}, o.label), t); }
     if (o.kind === 'action') return h('div', { className: 'line' }, h('span', {}, o.label), h('div', { className: 'row wrap' }, (o.choices ?? []).map(c => button('', c.label, async e => {
       const control = e.currentTarget;
-      if (!o.confirm || await confirm({ 'system/reboot': tr('Khởi động lại camera? Hình sẽ mất khoảng 1 đến 2 phút.'), 'ptz/set-home': tr('Đặt hướng đang nhìn làm vị trí gốc? Vị trí gốc cũ bị thay.') }[o.id] ?? `${c.label}?`, c.label, o.id.startsWith('relay/') && tr`${o.label}. Nếu ngõ ra này nối với khoá cửa hoặc còi, nó có tác dụng ngay.`)) set(control, o, c.value);
+      if (!o.confirm || await confirm({ 'system/reboot': tr('Khởi động lại camera?'), 'ptz/set-home': tr('Đặt hướng đang nhìn làm vị trí gốc?') }[o.id] ?? `${c.label}?`, c.label, { 'system/reboot': tr('Hình sẽ mất khoảng 1 đến 2 phút.'), 'ptz/set-home': tr('Vị trí gốc cũ bị thay.') }[o.id] ?? (o.id.startsWith('relay/') && tr`${o.label}. Nếu ngõ ra này nối với khoá cửa hoặc còi, nó có tác dụng ngay.`))) set(control, o, c.value);
     }))));
     if (o.kind === 'note') return h('div', { className: 'info' }, h('strong', {}, o.label), h('p', {}, o.value));
   };
@@ -2145,11 +2154,12 @@ async function smallLogo(file) {
 /** What is shown, in which order and how it looks. The same for this person on every device. */
 function arranger() {
   const looks = h('div', { className: 'stack' }), order = h('div', { className: 'stack' }), parts = () => [...looks.children, ...order.children];
-  const change = async work => {
+  const change = async (work, done) => {
     const controls = box => [...box?.querySelectorAll('button, select') ?? []], had = document.activeElement;
     const part = parts().findIndex(x => x.contains(had)), label = had?.getAttribute('aria-label'), at = controls(parts()[part]).indexOf(had);
-    await arrange(work);
+    const saved = await arrange(work);
     draw();
+    if (saved && done) toast(done);
     if (part < 0) return;
     // The controls are new: the keyboard stays on the same one, or on its row when that one is now off.
     const list = controls(parts()[part]), other = label?.replace(new RegExp(`^(${tr('Ẩn')}|${tr('Hiện')})`), w => (w === tr('Ẩn') ? tr('Hiện') : tr('Ẩn')));
@@ -2157,14 +2167,14 @@ function arranger() {
     (again?.disabled ? again.closest('li').querySelector('button:enabled') : again)?.focus();
   };
   const list = (key, items, info, toggle) => h('ul', { className: 'sort' }, items.map((id, i) => {
-    const move = to => change(l => { const next = [...items]; next.splice(to, 0, next.splice(i, 1)[0]); l[key] = next; });
+    const move = to => change(l => { const next = [...items]; next.splice(to, 0, next.splice(i, 1)[0]); l[key] = next; }, tr`${text}: vị trí ${to + 1} trên ${items.length}`);
     const [text, name] = info(id), visible = !toggle || shown(toggle, id), last = toggle === 'tab' && visible && tabs().length === 1;
     return h('li', { draggable: true, className: visible ? '' : 'off', ondragstart: e => { e.dataTransfer.setData('text/plain', `${key}:${i}`); e.dataTransfer.effectAllowed = 'move'; }, ondragover: e => { e.preventDefault(); e.currentTarget.classList.add('over'); }, ondragleave: e => e.currentTarget.classList.remove('over'), ondrop: e => {
       e.preventDefault();
       const [from, n] = e.dataTransfer.getData('text/plain').split(':');
       if (from === key && +n !== i) change(l => { const next = [...items]; next.splice(i, 0, next.splice(+n, 1)[0]); l[key] = next; });
     } }, icon('grip-vertical'), icon(name), h('span', {}, text), iconButton('chevron-up', tr`Đưa ${text} lên`, () => move(i - 1), { disabled: i === 0 }), iconButton('chevron-down', tr`Đưa ${text} xuống`, () => move(i + 1), { disabled: i === items.length - 1 }),
-    toggle && iconButton(visible ? 'eye' : 'eye-off', `${visible ? tr('Ẩn') : tr('Hiện')} ${text}`, () => change(l => { const k = `${toggle}:${id}`; l.hidden = visible ? [...l.hidden, k] : l.hidden.filter(x => x !== k); }), { disabled: last }));
+    toggle && iconButton(visible ? 'eye' : 'eye-off', `${visible ? tr('Ẩn') : tr('Hiện')} ${text}`, () => change(l => { const k = `${toggle}:${id}`; l.hidden = visible ? [...l.hidden, k] : l.hidden.filter(x => x !== k); }), { disabled: last, ...last && { title: tr('Cần ít nhất một mục') } }));
   }));
   const pick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
     const file = pick.files[0];
@@ -2391,15 +2401,18 @@ function channelCard(c, mail, reload) {
 /** Alerts and sign-in codes leave from this mailbox. What is typed is kept only after a test mail went out. */
 function mailbox(mail, reload) {
   const text = (value, props) => h('input', { type: 'text', value: value ?? '', spellcheck: false, autocomplete: 'off', ...props });
-  const server = text(mail.server, { required: true, placeholder: 'smtp.gmail.com:587', 'data-asked': '' }), user = text(mail.user, { placeholder: 'ten@gmail.com' }), password = h('input', { type: 'password', autocomplete: 'new-password', placeholder: mail.source && mail.user ? '••••••••' : '' });
+  const known = h('datalist', { id: 'mail-servers' }, [['smtp.gmail.com:587', 'Gmail'], ['smtp.mail.me.com:587', 'iCloud'], ['smtp.mail.yahoo.com:587', 'Yahoo']].map(([value, label]) => h('option', { value }, label)));
+  const server = text(mail.server, { required: true, list: 'mail-servers', placeholder: 'smtp.gmail.com:587', 'data-asked': '' }), user = text(mail.user, { placeholder: 'ten@gmail.com' }), password = h('input', { type: 'password', autocomplete: 'new-password', placeholder: mail.source && mail.user ? '••••••••' : '' });
   const from = text(mail.from === mail.user ? '' : mail.from), to = h('input', { type: 'email', required: true, autocomplete: 'email' }), save = h('button', { className: 'primary' }, tr('Gửi thử và lưu'));
   const form = h('form', { onsubmit: e => {
     e.preventDefault();
     run(save, async () => { await api('PUT', '/api/mail', { server: server.value, user: user.value, password: password.value, from: from.value || user.value, to: to.value }); await reload(); }, tr`Đã lưu. Thư thử đã gửi tới ${to.value}.`);
-  } }, h('div', { className: 'pair' }, field(tr('Máy chủ thư và cổng'), server), field(tr('Tên đăng nhập'), user), field(tr('Mật khẩu'), password, mail.source ? tr('Để trống nếu không đổi. Gmail cần mật khẩu ứng dụng.') : tr('Gmail cần mật khẩu ứng dụng, không phải mật khẩu thường.')), field(tr('Địa chỉ gửi (nếu khác tên đăng nhập)'), from)),
-    field(tr('Gửi thư thử tới'), to), h('div', { className: 'row end' }, save));
+  } }, h('div', { className: 'pair' }, field(tr('Máy chủ thư và cổng'), server, tr('Bấm vào ô để chọn Gmail, iCloud hoặc Yahoo.')), field(tr('Tên đăng nhập'), user), field(tr('Mật khẩu'), password, mail.source && mail.user && tr('Để trống nếu không đổi.')), field(tr('Địa chỉ gửi (nếu khác tên đăng nhập)'), from)),
+    h('p', { className: 'muted' }, tr('Gmail: bật Xác minh 2 bước cho tài khoản, tạo mật khẩu ứng dụng rồi dán vào ô Mật khẩu.'), ' ', h('a', { href: 'https://myaccount.google.com/apppasswords', target: '_blank', rel: 'noopener' }, tr('Tạo mật khẩu ứng dụng'))),
+    field(tr('Gửi thư thử tới'), to), known, h('div', { className: 'row end' }, save));
   return h('section', { className: 'card', id: 'mailbox' }, h('h2', {}, icon('send'), tr('Hộp thư gửi')),
     h('p', { className: 'muted' }, mail.source ? tr`Đang gửi từ ${mail.from}${mail.source === 'server' ? tr(', đặt trong cấu hình máy chủ') : ''}. Hộp thư này gửi cả cảnh báo và mã đăng nhập.` : tr('Dùng để gửi cảnh báo qua email. Khi có hộp thư, người đã được thêm vào nhà cũng đăng nhập được bằng mã gửi qua email.')),
+    !mail.source && h('p', { className: 'muted' }, tr('Chưa thiết lập.')),
     h('details', {}, h('summary', {}, mail.source ? tr('Đổi hộp thư') : tr('Thiết lập hộp thư')), form),
     mail.source && h('p', { className: 'muted' }, tr('Hộp thư mới chỉ được lưu khi thư thử gửi đi được, nên mã đăng nhập không bị gián đoạn.')),
     mail.source === 'app' && h('div', {}, button('trash-2', tr('Gỡ hộp thư'), async e => { const b = e.currentTarget; if (await confirm(tr('Gỡ hộp thư đã lưu ở đây? Cảnh báo qua email và mã đăng nhập sẽ dùng hộp thư trong cấu hình máy chủ, nếu có.'), tr('Gỡ hộp thư'))) { await run(b, () => api('DELETE', '/api/mail'), tr('Đã gỡ hộp thư')); reload(); } }, { className: 'plain risky' })));
@@ -2453,7 +2466,7 @@ const router = box => section(box, tr('Kết nối UniFi'), () => api('GET', '/a
     !d && h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, tr('Chưa kết nối'))),
     d && h('dl', {}, h('dt', {}, tr('Đọc lần cuối')), h('dd', {}, d.checked ? when(d.checked) : tr('Chưa đọc')), h('dt', {}, tr('Nhận ra camera')), h('dd', {}, tr`${d.seen} trên ${state.cameras.length}`)),
     d?.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
-    h('details', { open: !!d?.error }, h('summary', {}, d ? tr('Đổi kết nối') : tr('Kết nối UniFi')), h('form', { className: 'stack', onsubmit: e => {
+    h('details', { open: !!d?.error }, h('summary', {}, d ? tr('Đổi kết nối') : tr('Nhập địa chỉ và cách đăng nhập')), h('form', { className: 'stack', onsubmit: e => {
       e.preventDefault();
       const named = way.value === 'account';
       run(save, async () => { await api('PUT', '/api/router', { kind: 'unifi', address: at.value, username: named ? user.value : '', password: named ? password.value : '', key: named ? '' : key.value }); router(box); }, tr('Đã kết nối UniFi. Lưu lượng sẽ có sau khoảng một phút.'));
@@ -2468,8 +2481,8 @@ const router = box => section(box, tr('Kết nối UniFi'), () => api('GET', '/a
 /** How each brand's equipment is told to report connections, and which lines cannot. */
 const EXPORTERS = (at, port) => [
   ['UniFi (UCG, Dream Machine)', [tr('Mở Settings, CyberSecure, Traffic Logging và bật NetFlow (IPFIX).'), tr`Chọn mạng có camera, Version 10, Collector Address ${at}, Port ${port}.`, tr('Tắt Sampling, hoặc đặt Sampling Rate là 2. Số lớn làm sót kết nối, số nhỏ làm router tốn CPU hơn một chút.')]],
-  ['TP-Link Omada', [tr('Router như ER605 và ER7206: chưa thấy tài liệu nào của TP-Link nói gửi được NetFlow hay sFlow, nên không dùng được cho việc này.'), tr`Switch dòng SG3000 trở lên có sFlow: mở Maintenance, sFlow, đặt Collector ${at}, cổng ${port}, rồi bật ở cổng cắm camera.`]],
-  ['Aruba', [tr`Switch Aruba CX có sFlow: chạy sflow, rồi sflow collector ${at} port ${port}.`, tr`Gateway dùng ArubaOS 8 có IPFIX: mở Configuration, Services, External Services, đặt Collector ${at}, cổng ${port}.`, tr('Dòng Instant On: chưa thấy tài liệu nào nói gửi được.')]],
+  ['TP-Link Omada', [tr('Router như ER605 và ER7206: chưa thấy tài liệu nào của TP-Link nói gửi được NetFlow hay sFlow, nên không dùng được cho việc này.'), tr`Switch dòng SG3000 trở lên có sFlow: mở Maintenance, sFlow, đặt Collector ${at}, cổng ${port}, rồi bật ở cổng cắm camera.`], true],
+  ['Aruba', [tr`Switch Aruba CX có sFlow: chạy sflow, rồi sflow collector ${at} port ${port}.`, tr`Gateway dùng ArubaOS 8 có IPFIX: mở Configuration, Services, External Services, đặt Collector ${at}, cổng ${port}.`, tr('Dòng Instant On: chưa thấy tài liệu nào nói gửi được.')], true],
   ['Cisco IOS XE', [tr`Tạo flow exporter với destination ${at}, transport udp ${port}, export-protocol netflow-v9.`, tr('Tạo flow record có địa chỉ IPv4 nguồn, IPv4 đích và counter bytes long.'), tr('Tạo flow monitor dùng record và exporter đó, đặt cache timeout active 60.'), tr('Ở cổng của mạng camera, chạy ip flow monitor cho cả input và output.'), tr('Dòng Cisco Business và switch không có Flexible NetFlow thì không dùng được cách này.')]],
   ['Meraki MX, Z', [tr('Mở Network-wide, General, Reporting và bật NetFlow traffic reporting.'), tr`Đặt collector ${at}, cổng ${port}.`]],
 ];
@@ -2477,6 +2490,10 @@ const EXPORTERS = (at, port) => [
 /** The router's reports of who talks to whom, and where home is. */
 const flowSource = box => section(box, tr('Camera gửi tới nước nào'), () => api('GET', '/api/flows'), ({ flows: d, collector }) => {
   const at = h('input', { type: 'text', value: d?.address ?? '', required: true, placeholder: '192.168.0.1', spellcheck: false, autocomplete: 'off', 'data-asked': '' }), port = h('input', { type: 'number', min: 1024, max: 65535, required: true, value: d?.port ?? 2055 }), save = h('button', { className: 'primary' }, d ? tr('Lưu') : tr('Bật nhận dữ liệu'));
+  const brands = EXPORTERS(collector || tr('IP của máy chủ này'), d?.port ?? 2055), steps = h('div', { 'aria-live': 'polite' });
+  /** One device: steps in order. Several kinds of device: one paragraph each. */
+  const how = i => { const [, list, kinds] = brands[i]; steps.replaceChildren(h(kinds ? 'ul' : 'ol', { className: 'steps' }, list.map(x => h('li', {}, x)))); };
+  how(0);
   const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], codes = letters.flatMap(x => letters.map(y => x + y)).filter(x => x !== 'ZZ' && countryNames.of(x) !== x).map(x => [x, countryNames.of(x)]).sort((x, y) => x[1].localeCompare(y[1], locale));
   const home = select(codes, d?.country ?? new Intl.Locale(navigator.language).region ?? 'VN', () => {});
   box.replaceChildren(...[h('h2', {}, tr('Camera gửi tới nước nào'), helpLink('monitor')),
@@ -2484,7 +2501,7 @@ const flowSource = box => section(box, tr('Camera gửi tới nước nào'), ()
     !d && h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, tr('Chưa nhận dữ liệu'))),
     d && h('dl', {}, h('dt', {}, tr('Nhận lần cuối')), h('dd', {}, d.last ? when(d.last) : tr('Chưa nhận được gì')), d.sampled > 1 && [h('dt', {}, tr('Router báo')), h('dd', {}, tr`1 trong ${d.sampled} kết nối`)]),
     d?.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
-    h('details', { open: !!d?.error }, h('summary', {}, d ? tr('Đổi cách nhận') : tr('Bật nhận dữ liệu')), h('form', { className: 'stack', onsubmit: e => {
+    h('details', { open: !!d?.error }, h('summary', {}, d ? tr('Đổi cách nhận') : tr('Bước 1: bật nhận dữ liệu')), h('form', { className: 'stack', onsubmit: e => {
       e.preventDefault();
       run(save, async () => { await api('PUT', '/api/flows', { address: at.value, port: +port.value, country: home.value }); flowSource(box); }, tr('Đã lưu. Dữ liệu đầu tiên có thể mất vài phút.'));
     } }, h('div', { className: 'pair' }, field(tr('IP của router trong mạng nhà'), at), field(tr('Cổng nhận'), port), field(tr('Nhà bạn ở'), home, tr('Để biết nước nào là nước ngoài.'))),
@@ -2492,11 +2509,11 @@ const flowSource = box => section(box, tr('Camera gửi tới nước nào'), ()
         const c = e.currentTarget;
         if (await confirm(tr('Tắt nhận dữ liệu từ router? Số liệu đã có vẫn giữ đủ 7 ngày.'), tr('Tắt nhận dữ liệu'))) await run(c, async () => { await api('DELETE', '/api/flows'); flowSource(box); }, tr('Đã tắt nhận dữ liệu từ router'));
       }), save))),
-    h('h3', {}, tr('Cài đặt trong router')),
-    h('p', { className: 'muted' }, tr('Chỉ mở đúng hãng router hoặc switch của nhà bạn.'), ' ', tr('Khi được hỏi nơi nhận, điền hai số dưới đây. Đừng mở cổng này ra Internet.')),
+    h('h3', {}, d ? tr('Cài đặt trong router') : tr('Bước 2: cài đặt trong router')),
+    h('p', { className: 'muted' }, tr('Khi được hỏi nơi nhận, điền hai số dưới đây. Đừng mở cổng này ra Internet.')),
     h('dl', {}, h('dt', {}, tr('Địa chỉ nhận')), h('dd', {}, collector || tr('IP của máy chủ này')), h('dt', {}, tr('Cổng nhận')), h('dd', {}, String(d?.port ?? 2055))),
-    collector && h('div', { className: 'row' }, copyButton(tr('Sao chép địa chỉ'), collector)),
-    h('div', { className: 'brands' }, EXPORTERS(collector || tr('IP của máy chủ này'), d?.port ?? 2055).map(([name, list]) => h('details', {}, h('summary', {}, name), h('ol', { className: 'steps' }, list.map(x => h('li', {}, x)))))),
+    h('div', { className: 'even copies' }, collector && copyButton(tr('Sao chép địa chỉ'), collector), copyButton(tr('Sao chép cổng'), String(d?.port ?? 2055))),
+    field(tr('Hãng router hoặc switch của nhà bạn'), select(brands.map(([name], i) => [i, name]), '0', i => how(+i))), steps,
     h('p', { className: 'muted' }, tr('Dữ liệu tra nước:'), ' This site or product includes IP2Location LITE data available from ', h('a', { href: 'https://lite.ip2location.com', target: '_blank', rel: 'noopener' }, 'ip2location.com'), '.')].filter(Boolean));
 });
 
@@ -2663,14 +2680,14 @@ const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/u
   const provider = select([['google', 'Google'], ['entra', 'Microsoft'], ['email', tr('Mã gửi qua email')]], 'google', v => { hint.textContent = v === 'google' ? tr('Địa chỉ email Google') : v === 'email' ? tr('Địa chỉ email') : tr('Mã người dùng Microsoft'); where.hidden = v !== 'entra'; who.inputMode = v === 'entra' ? 'text' : 'email'; });
   const hint = h('span', {}, tr('Địa chỉ email Google')), where = h('small', { hidden: true }, tr('Gọi là Object ID, quản trị viên Microsoft xem được ở trang người dùng của Entra ID.')), who = h('input', { type: 'text', required: true, autocomplete: 'off', spellcheck: false, inputMode: 'email', 'data-asked': '' }), does = h('small', {}, ROLES.viewer[1]), role = select(roles, 'viewer', v => { does.textContent = ROLES[v][1]; }), add = h('button', { className: 'primary' }, tr('Thêm người'));
   box.replaceChildren(h('h2', {}, tr('Người dùng'), helpLink('roles')), h('ul', { className: 'people roomy' }, list.map(u => {
-    const pick = select(roles, u.role, async v => { if (await confirm(tr`Đổi vai trò của ${u.name} thành ${ROLES[v][0]}?`, tr('Đổi vai trò'), `${ROLES[v][1]}.`)) await run(pick, () => api('PUT', path(u), { role: v }), `${u.name}: ${ROLES[v][0]}`); users(box); }, { 'aria-label': tr`Vai trò của ${u.name}` });
+    const pick = select(roles, u.role, async v => { if (!await confirm(tr`Đổi vai trò của ${u.name} thành ${ROLES[v][0]}?`, tr('Đổi vai trò'), `${ROLES[v][1]}.${u.id === state.user.id ? ` ${tr('Bạn sẽ không còn quản lý được camera và người dùng.')}` : ''}`)) return void (pick.value = u.role); await run(pick, () => api('PUT', path(u), { role: v }), `${u.name}: ${ROLES[v][0]}`); users(box); }, { 'aria-label': tr`Vai trò của ${u.name}` });
     return h('li', {}, h('div', {}, h('strong', {}, u.name, u.id === state.user.id && ` ${tr('(bạn)')}`), h('small', {}, u.protected ? tr('Quản trị viên, đặt trong cấu hình máy chủ') : { google: 'Google', entra: 'Microsoft', email: tr('Mã gửi qua email') }[u.provider]), !u.protected && h('small', {}, aboutAccess(u.role === 'admin' ? { limited: false } : u.access))),
-      !u.protected && h('div', { className: 'row wrap' }, u.role !== 'admin' && button('cctv', tr('Chọn camera'), () => editAccess(u, () => users(box)), { 'aria-label': tr`Chọn camera ${u.name} được xem` }), pick, rare(u, button('key-round', tr('Đặt lại mã đăng nhập'), async e => { const c = e.currentTarget; if (await confirm(tr`Đặt lại mã đăng nhập cho ${u.name}? Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực. Passkey của họ cũng bị xoá.`, tr('Đặt lại mã'))) run(c, () => api('POST', `${path(u)}/reset-mfa`), tr('Đã đặt lại mã đăng nhập')); }, { 'aria-label': tr`Đặt lại mã đăng nhập cho ${u.name}` }),
-        u.id !== state.user.id && button('trash-2', tr('Xoá'), async e => { const c = e.currentTarget; if (await confirm(tr`Xoá ${u.name}? Người này bị đăng xuất ngay.`, tr('Xoá người dùng'))) { await run(c, () => api('DELETE', path(u)), tr('Đã xoá người dùng')); users(box); } }, { 'aria-label': tr`Xoá ${u.name}`, className: 'risky' }))));
+      !u.protected && h('div', { className: 'row wrap' }, u.role !== 'admin' && button('cctv', tr('Chọn camera'), () => editAccess(u, () => users(box)), { 'aria-label': tr`Chọn camera ${u.name} được xem` }), pick, rare(u, button('key-round', tr('Đặt lại mã đăng nhập'), async e => { const c = e.currentTarget; if (await confirm(tr`Đặt lại mã đăng nhập cho ${u.name}?`, tr('Đặt lại mã'), tr('Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực. Passkey của họ cũng bị xoá.'), true)) run(c, () => api('POST', `${path(u)}/reset-mfa`), tr('Đã đặt lại mã đăng nhập')); }, { 'aria-label': tr`Đặt lại mã đăng nhập cho ${u.name}` }),
+        u.id !== state.user.id && button('trash-2', tr('Xoá'), async e => { const c = e.currentTarget; if (await confirm(tr`Xoá ${u.name}?`, tr('Xoá người dùng'), tr('Người này bị đăng xuất ngay.'), true)) { await run(c, () => api('DELETE', path(u)), tr('Đã xoá người dùng')); users(box); } }, { 'aria-label': tr`Xoá ${u.name}`, className: 'risky' }))));
   })), h('form', { onsubmit: e => {
     e.preventDefault();
     run(add, async () => { await api('POST', '/api/users', { provider: provider.value, principal: who.value, role: role.value }); await users(box); }, tr('Đã thêm người dùng'));
-  } }, h('h3', {}, tr('Thêm người')), h('div', { className: 'pair' }, field(tr('Đăng nhập bằng'), provider), h('label', { className: 'field' }, hint, who, where), h('div', {}, field(tr('Vai trò'), role), does)), h('div', { className: 'row end' }, add)));
+  } }, h('h3', {}, tr('Thêm người')), h('div', { className: 'pair three' }, field(tr('Đăng nhập bằng'), provider), h('label', { className: 'field' }, hint, who, where), h('div', {}, field(tr('Vai trò'), role), does)), h('div', { className: 'row end' }, add)));
 });
 
 start();
