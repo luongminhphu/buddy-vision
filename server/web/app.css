@@ -243,6 +243,8 @@ main { padding: 1.5rem 2rem 2.5rem; min-width: 0; width: 100% }
 @media (641px <= width <= 1180px) {
   .stage > .tools { flex-wrap: nowrap }
   .stage > .tools > * { flex: 1 1 auto }
+  .stage > .tools > select { min-width: 7.6rem }
+  .stage > .tools > button { min-width: 0; padding-inline: .5rem }
   .stage > .tools :is(select, .button, button) { width: 100% }
 }
 .seen { display: grid; gap: var(--gap); min-width: 0 }
@@ -261,6 +263,9 @@ main { padding: 1.5rem 2rem 2.5rem; min-width: 0; width: 100% }
 .controls option { background: #222; color: #fff }
 .controls button { min-height: 44px; border: 0; border-radius: 99px; background: rgb(0 0 0 / .68); color: #fff }
 .menu { margin: .4rem 0; padding: .4rem; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: inherit; box-shadow: 0 12px 32px rgb(0 0 0 / .18) }
+.rare > button { width: 100% }
+.days + button { display: flex; margin-inline: auto }
+.pair:has(.told) { align-items: start }
 .menu:popover-open { display: grid }
 .menu button { border: 0; background: none; justify-content: flex-start }
 @supports (position-area: bottom) { .menu { inset: auto; position-area: bottom span-left } }
@@ -370,7 +375,7 @@ label.item > span { display: grid; line-height: 1.35 }
 /* settings and help */
 .split { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 1.5rem; align-items: start }
 .split .menu-list { position: sticky; top: 1.5rem }
-@media (641px <= width <= 1000px) { .top > .row:has(> input) { flex: 1 1 100% } .top > .row > input { flex: 1 1 6rem; min-width: 0; width: 6rem } }
+@media (641px <= width <= 1000px) { .top > .row:has(> input:not([hidden])) { flex: 1 1 100% } .top > .row > input { flex: 1 1 6rem; min-width: 0; width: 6rem } }
 @media (max-width: 1000px) { .split { grid-template-columns: 200px minmax(0, 1fr); gap: var(--gap) } }
 .menu-list { display: grid; gap: var(--gap) }
 .group { color: var(--muted); font-size: .9rem; padding: 0 .85rem .25rem }
@@ -423,6 +428,8 @@ h2 > .square { margin-block: -.6rem; font-size: 1rem }
   .people.roomy li { flex-wrap: wrap; justify-content: flex-end }
   .people.roomy li > div:first-of-type { flex-basis: calc(100% - 3rem) }
 }
+.people .plain.square > span { display: none }
+@container (min-width: 820px) { .people .plain.square { width: auto; padding-inline: .6rem } .people .plain.square > span { display: inline } }
 .told-by { display: flex; align-items: center; gap: .5rem; white-space: nowrap }
 .people li > .icon { color: var(--accent); margin-right: .4rem }
 .people li > .row { display: flex; flex: 0 1 auto }
@@ -628,6 +635,7 @@ dialog h2 { font-size: 1.25rem }
 .sure { flex-direction: row-reverse; justify-content: flex-end }
 dialog input[type=file] { padding-block: .55rem }
 .sure input { flex: none; width: 24px; height: 24px; accent-color: var(--accent) }
+@media (max-width: 400px) { .controls .lens .icon { display: none } }
 @media (max-width: 370px) { .top > .row:not(:first-child, #x) { flex-wrap: wrap } .until { flex-wrap: wrap; white-space: normal } h1 { font-size: 1.35rem } }
 .sun .stack > div > button, .sun .row > button { min-width: 11rem }
 .tries button { min-height: 44px; padding-inline: .8rem; font-weight: 500 }
