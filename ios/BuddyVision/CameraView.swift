@@ -84,7 +84,7 @@ struct LivePlayer: View {
     @State private var player: AVPlayer?
     @State private var problem: String?
     @State private var attempt = 0
-    @State private var live = false
+    @State private var isLive = false
 
     var body: some View {
         ZStack {
@@ -106,7 +106,7 @@ struct LivePlayer: View {
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .overlay(alignment: .topLeading) {
-            if live, problem == nil {
+            if isLive, problem == nil {
                 HStack(spacing: 6) { Circle().fill(.red).frame(width: 8, height: 8); Text("Trực tiếp") }
                     .font(.footnote.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule).padding(8)
@@ -132,7 +132,7 @@ struct LivePlayer: View {
     private func play() async {
         guard api.demo == nil else { return }
         player?.pause()
-        (player, problem, live) = (nil, nil, false)
+        (player, problem, isLive) = (nil, nil, false)
         do {
             let live: [String: String] = try await api.send("POST", "/api/cameras/\(camera.id)/live", ["profile": profile])
             guard let path = live["path"], let url = URL(string: path, relativeTo: api.base) else { throw URLError(.badURL) }
@@ -146,7 +146,7 @@ struct LivePlayer: View {
                     problem = "Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại."
                     return
                 }
-                live = player.timeControlStatus == .playing
+                isLive = player.timeControlStatus == .playing
                 try await Task.sleep(for: .seconds(1))
             }
         } catch where !error.isCancellation { problem = error.localizedDescription } catch {}
