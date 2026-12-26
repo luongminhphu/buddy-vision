@@ -27,7 +27,7 @@ jobs:
           cache-dependency-path: server/go.sum
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - working-directory: server
-        run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./... && node --test room.test.mjs i18n.test.mjs
+        run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./... && node --test room.test.mjs i18n.test.mjs globals.test.mjs
       - run: docker build -t ghcr.io/luongminhphu/buddy-vision server
       - name: Start the image the way Compose and Kubernetes do
         run: |

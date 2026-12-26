@@ -2022,7 +2022,7 @@ function settings(id) {
     channels: () => [channels()],
     ai: () => [state.ai && consent(), can('admin') && filled(aiSetup)],
     domain: () => [filled(address)],
-    activity: () => [presence(), history()],
+    activity: () => [presence(), pastActivity()],
     users: () => [filled(users)],
   }[here[0]]().filter(Boolean));
   main.replaceChildren(...phone.matches
@@ -2177,7 +2177,7 @@ function presence() {
 }
 
 /** What people did in the last 90 days, newest first. */
-function history() {
+function pastActivity() {
   let list = [], who = '', turn = 0;
   const box = h('div', { className: 'stack' }), pick = h('div'), more = button('', tr('Xem cũ hơn'), e => run(e.currentTarget, () => load(true)), { hidden: true });
   const load = async older => {
