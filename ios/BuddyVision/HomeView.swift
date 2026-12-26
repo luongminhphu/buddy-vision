@@ -14,6 +14,7 @@ struct HomeView: View {
     @State private var refreshed = Date()
     @State private var offline = false
     @State private var opened: Camera?
+    @State private var beside: Camera? // where a walk began
     @State private var editing = false
     @State private var asking = false
     @State private var turning = false
@@ -26,7 +27,10 @@ struct HomeView: View {
                 VStack(spacing: 24) {
                     status
                     ForEach(alerts) { alert in
-                        AlertCard(alert: alert, open: { opened = cameras.first { $0.id == alert.cameraId } }, take: { await take(alert, $0) }).padding(.horizontal)
+                        AlertCard(alert: alert, open: {
+                            beside = cameras.first { $0.id == alert.fromCameraId }
+                            opened = cameras.first { $0.id == alert.cameraId }
+                        }, take: { await take(alert, $0) }).padding(.horizontal)
                     }
                     ForEach(session.layout.shownHome, id: \.self) { section($0) }
                     Button("Cá nhân hoá", systemImage: "arrow.up.arrow.down") { arranging = true }
@@ -44,12 +48,13 @@ struct HomeView: View {
                 }
             }
             .sheet(isPresented: $arranging) { NavigationStack { ArrangeView(api: api).toolbar { Button("Xong") { arranging = false } } } }
-            .navigationDestination(item: $opened) { CameraView(api: api, camera: $0) }
+            .navigationDestination(item: $opened) { CameraView(api: api, camera: $0, second: beside) }
+            .onChange(of: opened) { if opened == nil { beside = nil } }
             .sheet(isPresented: $asking, onDismiss: { Task { await load() } }) { AskView(api: api, cameras: cameras, saved: questions.questions) }
             .fullScreenCover(isPresented: $editing) {
                 MapEditor(api: api, map: map ?? HouseMap(), cameras: cameras) { map = $0 }
             }
-            .sheet(item: $moment) { event in EventDetail(api: api, events: events, event: event) { id in opened = cameras.first { $0.id == id } } }
+            .sheet(item: $moment) { event in EventDetail(api: api, events: events, event: event, watch: { id in opened = cameras.first { $0.id == id } }) }
             .fullScreenCover(isPresented: $turning) {
                 NavigationStack {
                     HouseScene(map: map ?? HouseMap(), events: events, selected: nil, now: now, lost: lost, turns: true) { id in

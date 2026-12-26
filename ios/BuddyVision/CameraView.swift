@@ -5,8 +5,12 @@ import SwiftUI
 struct CameraView: View {
     let api: API
     @State var camera: Camera
+    @State var second: Camera? = nil // shown small over this one
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @State private var cameras: [Camera] = []
+    @State private var places: [Place] = []
+    @State private var playback = false
     @State private var detail: CameraDetail?
     @State private var advanced = false
     @State private var events: [CameraEvent] = []
@@ -17,17 +21,11 @@ struct CameraView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? [])
-            // Viewers change nothing, so there is nothing under Nâng cao for them to open.
-            if session.role != .viewer {
-                Picker("Chế độ", selection: $advanced) {
-                    Text("Cơ bản").tag(false)
-                    Text("Nâng cao").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .padding()
+            if playback {
+                PlaybackView(api: api, camera: camera) { playback = false }
+            } else {
+                live
             }
-            if advanced { AdvancedView(api: api, camera: camera) } else { basic }
         }
         .navigationTitle(camera.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -39,21 +37,82 @@ struct CameraView: View {
                 }
             }
         }
-        .sheet(item: $moment) { EventDetail(api: api, events: events, event: $0) { _ in } }
+        .sheet(item: $moment) {
+            EventDetail(api: api, events: events, event: $0, changed: { event in
+                if let i = events.firstIndex(where: { $0.id == event.id }) { events[i] = event }
+            }) { _ in }
+        }
         .sheet(isPresented: $editing) { EditCameraView(api: api, camera: camera) { camera = $0; Task { await load() } } }
         .confirmationDialog("Xoá \(camera.name)? Sự kiện và vị trí trên bản đồ cũng bị xoá.", isPresented: $removing, titleVisibility: .visible) {
             Button("Xoá camera", role: .destructive) {
                 Task { do { try await api.perform("DELETE", "/api/cameras/\(camera.id)"); dismiss() } catch { self.error = error } }
             }
         }
-        .task { await load() }
+        .task(id: camera.id) { await load() }
         .errorAlert($error)
+    }
+
+    @ViewBuilder
+    private var live: some View {
+        LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? []).id(camera.id)
+            .overlay(alignment: .bottomTrailing) { if let second { small(second) } }
+        ViewThatFits(in: .horizontal) {
+            HStack { actions }
+            VStack { actions }
+        }
+        .padding([.horizontal, .top])
+        Group {
+            // Viewers change nothing, so there is nothing under Nâng cao for them to open.
+            if session.role != .viewer {
+                Picker("Chế độ", selection: $advanced) {
+                    Text("Cơ bản").tag(false)
+                    Text("Nâng cao").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding()
+            }
+            if advanced { AdvancedView(api: api, camera: camera).id(camera.id) } else { basic }
+        }
+    }
+
+    /// The second camera: a tap makes it the large one.
+    private func small(_ other: Camera) -> some View {
+        Button { (camera, second, detail, events) = (other, camera, nil, []) } label: {
+            LivePlayer(api: api, camera: other, profiles: [], small: true).id(other.id)
+                .overlay(alignment: .bottomLeading) {
+                    Text(other.name).font(.footnote.weight(.semibold)).lineLimit(1).foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 2).background(.black.opacity(0.68), in: .rect(cornerRadius: 6)).padding(4)
+                }
+                .clipShape(.rect(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white, lineWidth: 2) }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(other.name), hình nhỏ")
+        .accessibilityHint("Chạm để đổi thành hình lớn")
+        .containerRelativeFrame(.horizontal) { width, _ in min(260, width * 0.4) }
+        .overlay(alignment: .topTrailing) {
+            Button("Đóng hình nhỏ", systemImage: "xmark.circle.fill") { second = nil }
+                .labelStyle(.iconOnly).font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.68))
+                .buttonStyle(.plain).frame(width: 44, height: 44).contentShape(.rect)
+        }
+        .padding(8)
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        Button { playback = true } label: { Label("Xem lại", systemImage: "clock.arrow.circlepath").frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
+        if cameras.count > 1 {
+            Menu {
+                ForEach(cameras.filter { $0.id != camera.id }) { other in Button(other.name) { second = other } }
+            } label: { Label("Xem thêm camera", systemImage: "pip").frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
+        }
     }
 
     private var basic: some View {
         SoftList {
             if detail?.ptz == true, session.role != .viewer {
-                Section("Quay quét") { MovePad(api: api, camera: camera) }
+                Section("Quay quét") { MovePad(api: api, camera: camera).id(camera.id) }
             }
             if camera.offline != true, camera.events == "failed" {
                 Section {
@@ -70,6 +129,11 @@ struct CameraView: View {
             }
             if let info = detail?.info {
                 Section("Thông tin") {
+                    if session.role == .admin, !places.isEmpty {
+                        PlacePicker(title: "Khu vực", none: "Chưa xếp", places: places, selection: Binding(get: { camera.placeId ?? 0 }, set: { setPlace($0) }))
+                    } else if let id = camera.placeId, id != 0 {
+                        LabeledContent("Khu vực", value: places.path(id))
+                    }
                     LabeledContent("Hãng", value: info.manufacturer)
                     LabeledContent("Mẫu", value: info.model)
                     LabeledContent("Phiên bản", value: info.firmware)
@@ -80,8 +144,23 @@ struct CameraView: View {
     }
 
     private func load() async {
-        events = (try? await api.get("/api/events?camera=\(camera.id)")) ?? []
+        cameras = session.layout.sorted((try? await api.get("/api/cameras")) ?? [])
+        places = (try? await api.get("/api/places")) ?? []
+        let id = camera.id, recent: [CameraEvent] = (try? await api.get("/api/events?camera=\(id)")) ?? []
+        guard camera.id == id else { return } // swapped meanwhile
+        events = recent
         do { detail = try await api.get("/api/cameras/\(camera.id)") } catch where !error.isCancellation { self.error = error } catch {}
+    }
+
+    private func setPlace(_ place: Int) {
+        let before = camera.placeId
+        camera.placeId = place
+        Task {
+            do { try await api.perform("PUT", "/api/cameras/\(camera.id)/place", ["placeId": place]) } catch {
+                camera.placeId = before
+                self.error = error
+            }
+        }
     }
 }
 
@@ -92,6 +171,7 @@ struct LivePlayer: View {
     let api: API
     var camera: Camera
     var profiles: [CameraDetail.Profile]
+    var small = false // the light picture alone, over another camera
     @State private var profile = ""
     @State private var player: AVPlayer?
     @State private var problem: String?
@@ -105,6 +185,8 @@ struct LivePlayer: View {
             Color.black
             if api.demo != nil {
                 Snapshot(api: api, camera: camera, refreshed: .distantPast, corners: 0)
+            } else if problem != nil, small {
+                Label("Không có hình", systemImage: "video.slash").font(.footnote).foregroundStyle(.white)
             } else if let problem {
                 VStack(spacing: 12) {
                     Text(problem).multilineTextAlignment(.center)
@@ -113,16 +195,18 @@ struct LivePlayer: View {
                 .foregroundStyle(.white)
                 .padding()
             } else if let player {
-                VideoPlayer(player: player)
+                if small { PlainVideo(player: player) } else { VideoPlayer(player: player) }
             }
-            if api.demo == nil, problem == nil, !isLive {
+            if small, api.demo == nil, problem == nil, !isLive {
+                ProgressView().tint(.white)
+            } else if api.demo == nil, problem == nil, !isLive {
                 ProgressView(reconnecting ? "Đang kết nối lại" : "Đang mở camera").tint(.white).foregroundStyle(.white)
                     .padding(14).background(.black.opacity(0.68), in: .rect(cornerRadius: 16)).allowsHitTesting(false)
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .overlay(alignment: .topLeading) {
-            if isLive, problem == nil {
+            if isLive, problem == nil, !small {
                 HStack(spacing: 6) { Diamond().fill(.red).frame(width: 11, height: 11); Text(saving ? "Trực tiếp, hình nhẹ" : "Trực tiếp") }
                     .font(.footnote.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule).padding(8)
@@ -151,7 +235,7 @@ struct LivePlayer: View {
     private func play() async {
         guard api.demo == nil else { return }
         (player, problem, isLive, reconnecting) = (nil, nil, false, false)
-        saving = if profile.isEmpty { await onMobileData() } else { false }
+        saving = if small { true } else if profile.isEmpty { await onMobileData() } else { false }
         var retries = 0, slow = 0.0 // seconds without a new frame, lately
         while !Task.isCancelled {
             do {

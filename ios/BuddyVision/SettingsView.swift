@@ -24,8 +24,10 @@ struct SettingsView: View {
                     Text("Hỏi mỗi khi bạn mở lại ứng dụng trên iPhone này. Bạn vẫn đăng nhập như cũ.")
                 }
                 NavigationLink("Giữ nhà") { GuardView(api: api) }
+                NavigationLink("Người và đồ vật quen") { KnownView(api: api) }
                 NavigationLink("Cá nhân hoá") { ArrangeView(api: api) }
                 if session.role == .admin {
+                    NavigationLink("Khu vực") { PlacesView(api: api) }
                     NavigationLink("Người dùng") { UsersView(api: api) }
                 }
                 NavigationLink("Trợ giúp") { HelpView() }
@@ -43,6 +45,7 @@ struct UsersView: View {
     @State private var adding = false
     @State private var removing: User?
     @State private var resetting: User?
+    @State private var limiting: User?
     @State private var error: Error?
 
     var body: some View {
@@ -71,12 +74,20 @@ struct UsersView: View {
                     })) {
                         ForEach(Role.allCases) { Text($0.label).tag($0) }
                     }
+                    if user.role != .admin {
+                        Button { limiting = user } label: {
+                            LabeledContent("Được xem") { HStack { Text(sees(user)); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true) } }
+                                .frame(minHeight: 34).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
         } }
         .navigationTitle("Người dùng")
         .toolbar { Button("Thêm người", systemImage: "plus") { adding = true } }
         .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) { AddUserView(api: api) }
+        .sheet(item: $limiting, onDismiss: { Task { await load() } }) { AccessView(api: api, user: $0) }
         .confirmationDialog("Xoá \(removing?.name ?? "")? Người này bị đăng xuất ngay.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { user in
             Button("Xoá người dùng", role: .destructive) { run { try await api.perform("DELETE", "/api/users/\(user.id)") } }
@@ -87,6 +98,12 @@ struct UsersView: View {
         }
         .task { await load() }
         .errorAlert($error)
+    }
+
+    private func sees(_ user: User) -> String {
+        guard let access = user.access, access.limited else { return "Mọi camera" }
+        let parts = [access.places.isEmpty ? nil : "\(access.places.count) khu vực", access.cameras.isEmpty ? nil : "\(access.cameras.count) camera"].compactMap(\.self)
+        return parts.isEmpty ? "Chưa có camera nào" : parts.joined(separator: ", ")
     }
 
     private func load() async {
@@ -162,6 +179,9 @@ struct HelpView: View {
         ("Bản đồ nhà hoạt động thế nào", "Quản trị viên quét nhà bằng iPhone có LiDAR hoặc nhập kích thước phòng, rồi đặt camera vào mô hình. Vùng màu vàng là nơi camera vừa phát hiện chuyển động. Bấm mũi tên ở góc bản đồ để mở lớn và xoay. Bản đồ cho biết khu vực, không phải vị trí chính xác."),
         ("Trợ lý Nhà nhìn thấy gì", "Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động."),
         ("Nhắc cửa, đèn và giao hàng", "Trong Giữ nhà, quản trị viên chọn camera nhìn rõ cửa hoặc đèn rồi đặt thời gian. Khi có cảnh báo, cả nhà đều thấy. Ai bấm Để tôi lo thì người khác biết để khỏi lo nữa."),
+        ("Xem lại bản ghi", "Mở một camera rồi bấm Xem lại. Bản ghi nằm trên thẻ nhớ của camera hoặc đầu ghi, nên camera cần có thẻ nhớ và đang bật ghi hình. Kéo trên dòng thời gian để tới lúc cần xem, vạch vàng là lúc có sự kiện."),
+        ("Chia camera theo khu vực", "Quản trị viên vào Cài đặt, Khu vực để lập cây gồm địa điểm, toà nhà, tầng, phòng. Trong Người dùng, bấm Được xem để cho một người xem vài khu vực hoặc vài camera."),
+        ("Đặt tên cho người và xe", "Mở một sự kiện có ảnh rồi bấm Đặt tên. Nếu bật AI gợi ý, lần sau Buddy Vision đoán tên và chờ bạn xác nhận. Người chỉ được so theo quần áo và dáng người, không nhận diện khuôn mặt."),
         ("Mất điện thoại hoặc ứng dụng tạo mã đăng nhập", "Nhờ quản trị viên vào Cài đặt, Người dùng, bấm dấu ba chấm cạnh tên bạn và chọn Đặt lại mã đăng nhập."),
         ("Ba vai trò khác nhau ra sao", "Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh và hỏi Trợ lý Nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng."),
     ]

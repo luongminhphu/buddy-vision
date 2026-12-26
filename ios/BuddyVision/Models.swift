@@ -27,6 +27,7 @@ nonisolated struct User: Codable, Identifiable {
     var role: Role
     var name: String
     var protected: Bool
+    var access: Access? // only in the list of people
 }
 
 nonisolated struct Provider: Codable, Identifiable {
@@ -44,6 +45,7 @@ nonisolated struct Camera: Codable, Identifiable, Hashable {
     var username: String
     var offline: Bool?
     var events: String? // "failed" or "none" when the camera reports nothing
+    var placeId: Int? // 0 when it is in no place
 }
 
 nonisolated struct CameraDetail: Codable {
@@ -106,6 +108,7 @@ nonisolated struct CameraEvent: Codable, Identifiable {
     var kind: String
     var at: Int
     var picture: Bool?
+    var labels: [EventLabel]?
 
     static let kinds = ["person", "vehicle", "pet", "face", "line", "intrusion", "tamper", "motion"]
     var date: Date { Date(timeIntervalSince1970: TimeInterval(at)) }
@@ -156,18 +159,20 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
     var kind = "door"
     var name = ""
     var cameraId: String
-    var minutes = 15
+    var fromCameraId: String? // route: where the person was seen first
+    var minutes = 15 // route: the longest walk between the two cameras
     var from = "" // "22:00"; empty means all day
     var to = ""
     var enabled = true
 
-    static let kinds = ["door", "shutter", "light", "delivery", "person"]
+    static let kinds = ["door", "shutter", "light", "delivery", "person", "route"]
     static func label(_ kind: String) -> String {
         switch kind {
         case "door": "Cửa, cổng"
         case "shutter": "Cửa cuốn"
         case "light": "Đèn"
         case "delivery": "Giao hàng"
+        case "route": "Đi từ camera này sang camera khác"
         default: "Có người"
         }
     }
@@ -177,6 +182,7 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
         case "shutter": "door.garage.open"
         case "light": "lightbulb.fill"
         case "delivery": "shippingbox.fill"
+        case "route": "shoeprints.fill"
         default: "figure.stand"
         }
     }
@@ -188,6 +194,7 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
         switch kind {
         case "delivery": return "Báo khi có thể có người giao hàng, \(hours)"
         case "person": return "Báo khi camera thấy người, \(hours)"
+        case "route": return "Báo khi có người đi từ camera này sang camera kia trong \(minutes) phút, \(hours)"
         default: return "Nhắc khi \(kind == "light" ? "bật" : "mở")\(minutes > 0 ? " quá \(minutes) phút" : ""), \(hours)"
         }
     }
@@ -199,6 +206,7 @@ nonisolated struct HouseAlert: Codable, Identifiable {
     var kind: String
     var cameraId: String
     var cameraName: String
+    var fromCameraId: String? // route only
     var at: Int
     var takenBy: String
     var endedAt: Int
@@ -254,5 +262,133 @@ nonisolated struct Layout: Codable, Equatable {
     func sorted(_ list: [Camera]) -> [Camera] {
         let place = Dictionary(cameras.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         return list.enumerated().sorted { (place[$0.element.id] ?? .max, $0.offset) < (place[$1.element.id] ?? .max, $1.offset) }.map(\.element)
+    }
+}
+
+/// One node of the tree of sites, buildings, floors, rooms and open spaces.
+nonisolated struct Place: Codable, Identifiable, Hashable {
+    var id = 0
+    var parentId = 0 // 0 at the top
+    var kind: String
+    var name = ""
+    var address = "" // sites only
+
+    static let kinds = ["site", "building", "floor", "room", "open"]
+    static func label(_ kind: String) -> String {
+        switch kind {
+        case "site": "Địa điểm"
+        case "building": "Toà nhà"
+        case "floor": "Tầng"
+        case "room": "Phòng"
+        default: "Khoảng trống"
+        }
+    }
+    static func symbol(_ kind: String) -> String {
+        switch kind {
+        case "site": "mappin.and.ellipse"
+        case "building": "building.2"
+        case "floor": "square.3.layers.3d"
+        case "room": "door.left.hand.closed"
+        default: "tree"
+        }
+    }
+    /// A place only holds smaller ones. A level may be skipped.
+    static func rank(_ kind: String) -> Int { ["site": 1, "building": 2, "floor": 3][kind] ?? 4 }
+}
+
+nonisolated extension [Place] {
+    /// Each place under the one that holds it, with its depth.
+    var tree: [(Place, Int)] {
+        func below(_ parent: Int, _ depth: Int) -> [(Place, Int)] {
+            filter { $0.parentId == parent }.flatMap { [($0, depth)] + below($0.id, depth + 1) }
+        }
+        return below(0, 0)
+    }
+
+    /// The place and everything in it.
+    func inside(_ id: Int) -> Set<Int> {
+        filter { $0.parentId == id }.reduce(into: [id]) { $0.formUnion(inside($1.id)) }
+    }
+
+    /// "Nhà chính, Tầng 1, Bếp"
+    func path(_ id: Int) -> String {
+        guard let place = first(where: { $0.id == id }) else { return "" }
+        return place.parentId == 0 ? place.name : "\(path(place.parentId)), \(place.name)"
+    }
+}
+
+/// Which cameras one person may see. The server enforces it.
+nonisolated struct Access: Codable, Equatable {
+    var limited = false // false: every camera, those added later included
+    var places: [Int] = [] // with everything inside them
+    var cameras: [String] = []
+}
+
+/// Someone or something the household knows by name.
+nonisolated struct Subject: Codable, Identifiable, Equatable {
+    var id = 0
+    var kind: String
+    var name = ""
+    var note = ""
+    var auto = false
+    var samples = 0
+    var seen = 0 // 0 for never
+
+    static let kinds = ["person", "vehicle", "pet", "object"]
+    static func label(_ kind: String) -> String {
+        switch kind {
+        case "person": "Người"
+        case "vehicle": "Xe"
+        case "pet": "Thú cưng"
+        default: "Đồ vật"
+        }
+    }
+    static func symbol(_ kind: String) -> String {
+        switch kind {
+        case "person": "person.fill"
+        case "vehicle": "car.fill"
+        case "pet": "pawprint.fill"
+        default: "shippingbox.fill"
+        }
+    }
+}
+
+nonisolated struct EventLabel: Codable, Hashable {
+    var subjectId: Int
+    var name: String
+    var kind: String
+    var guess: Bool // the AI's suggestion, which nobody confirmed yet
+}
+
+nonisolated extension CameraEvent {
+    /// What this event can be named as. Movement may be anything.
+    var labelKinds: [String] {
+        switch kind {
+        case "vehicle", "pet": [kind]
+        case "person", "face", "intrusion", "line": ["person"]
+        default: Subject.kinds
+        }
+    }
+    var names: String? {
+        guard let labels, !labels.isEmpty else { return nil }
+        return labels.map { $0.guess ? "Có thể là \($0.name)" : $0.name }.joined(separator: ", ")
+    }
+}
+
+/// A stretch of video on the camera's memory card or the recorder.
+nonisolated struct Recording: Codable, Equatable {
+    var start: Int
+    var end: Int
+    var event: Bool // recorded because something happened
+}
+
+nonisolated struct Recordings: Codable { var recordings: [Recording] }
+nonisolated struct Playback: Codable { var path: String; var at: Int }
+
+nonisolated extension [Recording] {
+    /// The moment to play for a tap at `time`: that moment, the next recording after a gap, or the end of the last one.
+    func nearest(_ time: Int) -> Int? {
+        if let next = first(where: { $0.end > time }) { return Swift.max(next.start, time) }
+        return last.map { Swift.max($0.start, $0.end - 10) }
     }
 }
