@@ -18,7 +18,8 @@ struct CameraView: View {
     @State private var events: [CameraEvent] = []
     @State private var moment: CameraEvent?
     @State private var sun: Sun?
-    @State private var rain: [Watch] = []
+    @State private var rain: [Watch]?
+    @State private var reminder: Watch?
     @Environment(\.verticalSizeClass) private var height
     @State private var editing = false
     @State private var removing = false
@@ -54,7 +55,14 @@ struct CameraView: View {
                 Task { do { try await api.perform("DELETE", "/api/cameras/\(camera.id)"); dismiss() } catch { self.error = error } }
             }
         }
+        .sheet(item: $reminder, onDismiss: { Task { await loadRain() } }) { WatchForm(api: api, cameras: cameras, watch: $0) }
         .task(id: camera.id) { await load() }
+        .task(id: camera.id) { // the server takes a new picture every five minutes
+            let id = camera.id
+            while (try? await Task.sleep(for: .seconds(300))) != nil {
+                if let hours: Sun = try? await api.get("/api/cameras/\(id)/sun"), camera.id == id { sun = hours }
+            }
+        }
         .errorAlert($error)
     }
 
@@ -92,7 +100,7 @@ struct CameraView: View {
 
     /// The second camera: a tap makes it the large one.
     private func small(_ other: Camera) -> some View {
-        Button { (camera, second, detail, events, sun, rain) = (other, camera, nil, [], nil, []) } label: {
+        Button { (camera, second, detail, events, sun, rain) = (other, camera, nil, [], nil, nil) } label: {
             LivePlayer(api: api, camera: other, profiles: [], small: true).id(other.id)
                 .overlay(alignment: .bottomLeading) {
                     Text(other.name).font(.footnote.weight(.semibold)).lineLimit(1).foregroundStyle(.white)
@@ -149,9 +157,9 @@ struct CameraView: View {
                     ForEach(events.grouped.prefix(4), id: \.[0].id) { group in EventRow(api: api, group: group, showsCamera: false) { moment = $0 } }
                 }
             }
-            if let sun, !sun.areas.isEmpty || !rain.isEmpty || session.role == .admin {
-                WeatherSection(api: api, camera: camera, moves: detail?.panTilt == true || detail?.zoom == true, sun: sun, cameras: cameras, rain: rain,
-                               changed: { self.sun = $0 }, reload: { await loadRain() })
+            if let sun, !sun.areas.isEmpty || rain?.isEmpty == false || session.role == .admin {
+                WeatherSection(api: api, camera: camera, moves: detail?.panTilt == true || detail?.zoom == true, sun: sun, rain: rain,
+                               changed: { self.sun = $0 }, edit: { reminder = $0 })
             }
             if let info = detail?.info {
                 Section("Thông tin") {
@@ -183,7 +191,7 @@ struct CameraView: View {
     }
 
     private func loadRain() async {
-        let all: [Watch] = (try? await api.get("/api/watches")) ?? []
+        guard let all: [Watch] = try? await api.get("/api/watches") else { return }
         rain = all.filter { $0.kind == "laundry" && ($0.cameraId == camera.id || $0.fromCameraId == camera.id) }
     }
 

@@ -173,3 +173,53 @@ func BenchmarkLearnSun(b *testing.B) {
 		learnSun(frames, []sunArea{{X: 0.1, Y: 0.1, W: 0.2, H: 0.2}}, time.Now())
 	}
 }
+
+// roof draws a place seen from above: a share of it is shaded all day, the area has sun from 9:00 to 13:00,
+// and rows of sky are on top. A cloud leaves only even light, and makes the sky brighter.
+func roof(at time.Time, cloudy bool, shaded, sky int, rnd *rand.Rand) sunFrame {
+	minute, exposure := at.Hour()*60+at.Minute(), 0.6+0.5*rnd.Float64()
+	f := sunFrame{at: at, grey: make([]byte, sunWide*sunHigh)}
+	for i := range f.grey {
+		v := 0.05 + 0.05*float64(i*7919%101)/100
+		switch x, y := i%sunWide, i/sunWide; {
+		case y < sky:
+			if v = 0.25; cloudy {
+				v = 0.8
+			}
+		case cloudy:
+		case x < 10 && y < 9:
+			if minute >= 9*60 && minute < 13*60 {
+				v *= 5
+			}
+		case i*7919%100 >= shaded:
+			v *= 5
+		}
+		f.grey[i] = byte(255 * math.Pow(min(v*exposure*(0.95+0.1*rnd.Float64()), 1), 1/2.2))
+	}
+	return f
+}
+
+func TestSunNeverGuesses(t *testing.T) {
+	learn := func(shaded, sky int) sunArea {
+		rnd, start := rand.New(rand.NewPCG(1, 2)), time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)
+		var frames []sunFrame
+		for at := start; at.Before(start.AddDate(0, 0, 9)); at = at.Add(sunEvery) {
+			if m := at.Hour()*60 + at.Minute(); m >= sunMinute && m < sunLastMinute {
+				frames = append(frames, roof(at, at.Day()%3 != 1, shaded, sky, rnd))
+			}
+		}
+		list := []sunArea{{X: 0.05, Y: 0.3, W: 0.2, H: 0.15}}
+		learnSun(frames, list, start.AddDate(0, 0, 8).Add(10*time.Hour))
+		return list[0]
+	}
+	if got := learn(3, 0); len(got.Hours) != 0 || got.Text != "Chưa phân biệt được nắng và râm ở chỗ này" {
+		t.Errorf("a roof with hardly any shade: %+v", got)
+	}
+	if got := learn(70, 5); fmt.Sprint(got.Hours) != "[{540 780}]" {
+		t.Errorf("bright clouds in the sky: %+v", got)
+	}
+	noon := time.Date(2026, 12, 1, 12, 0, 0, 0, time.Local)
+	if got := sunText([]sunHours{{540, 780}}, 5, stale, noon); got != "Chưa có hình mới, chưa chắc có nắng" {
+		t.Errorf("camera lost: %q", got)
+	}
+}

@@ -28,6 +28,8 @@ type app struct {
 	admins    []string // "provider:principal" from BV_ADMINS
 
 	shrinking chan struct{} // limits how many ffmpeg run at once
+	learning  chan struct{} // held by whoever works out sun hours, and guards learned
+	learned   map[string]sunView
 
 	mu        sync.Mutex
 	conns     map[string]cachedConn
@@ -727,6 +729,11 @@ func (a *app) setOption(w http.ResponseWriter, r *request) error {
 	slog.Info("camera option set", "user", r.user.ID, "camera", conn.cam.ID, "option", in.ID, "value", in.Value)
 	// The clock, resolution or the whole camera may have changed.
 	a.forget(conn.cam.ID)
+	if in.ID == "ptz/home" {
+		if err := a.store.forgetSun(conn.cam.ID); err != nil {
+			return err
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

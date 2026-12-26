@@ -6,24 +6,22 @@ struct WeatherSection: View {
     var camera: Camera
     var moves: Bool // the camera can turn, which starts the learning again
     var sun: Sun
-    var cameras: [Camera]
-    var rain: [Watch]
+    var rain: [Watch]? // nil until the server has answered
     var changed: (Sun) -> Void
-    var reload: () async -> Void
+    var edit: (Watch) -> Void
     @Environment(Session.self) private var session
     @State private var drawing = false
-    @State private var editing: Watch?
 
     var body: some View {
         Section("Thời tiết hôm nay") {
-            if sun.areas.isEmpty {
+            if sun.areas.isEmpty, session.role == .admin {
                 Text("Vẽ chỗ phơi đồ, chỗ để xe hoặc chậu cây trên hình. Sau vài ngày nắng, Buddy Vision cho biết chỗ đó có nắng lúc nào.").foregroundStyle(Color.muted)
             }
             ForEach(sun.areas.indices, id: \.self) { i in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(sun.areas[i].name).font(.headline)
                     Text(sun.areas[i].text).font(.subheadline).foregroundStyle(Color.muted)
-                    if sun.days >= Sun.needed { SunBar(hours: sun.areas[i].hours, minute: sun.minute) }
+                    if !sun.areas[i].hours.isEmpty { SunBar(hours: sun.areas[i].hours, minute: sun.minute) }
                 }
                 .padding(.vertical, 4)
             }
@@ -31,7 +29,7 @@ struct WeatherSection: View {
                 Button("Vẽ vùng", systemImage: "square.dashed") { drawing = true }
                     .sheet(isPresented: $drawing) { SunEditor(api: api, camera: camera, moves: moves, areas: sun.areas, saved: changed) }
             }
-            ForEach(rain) { watch in
+            ForEach(rain ?? []) { watch in
                 HStack {
                     Image(systemName: Watch.symbol(watch.kind)).foregroundStyle(.tint).frame(width: 32).accessibilityHidden(true)
                     VStack(alignment: .leading) {
@@ -40,19 +38,17 @@ struct WeatherSection: View {
                     }
                     Spacer()
                     if session.role == .admin {
-                        Button("Sửa lời nhắc \(watch.name)", systemImage: "pencil") { editing = watch }
-                            .labelStyle(.iconOnly).buttonStyle(.borderless).frame(minWidth: 44, minHeight: 44)
+                        Button { edit(watch) } label: { Label("Sửa lời nhắc \(watch.name)", systemImage: "pencil").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
+                            .buttonStyle(.borderless)
                     }
                 }
             }
-            if rain.isEmpty, session.role == .admin {
+            if rain?.isEmpty == true, session.role == .admin {
                 Button("Nhắc khi mưa mà đồ còn phơi", systemImage: "cloud.rain") {
-                    editing = Watch(kind: "laundry", cameraId: camera.id, fromCameraId: "", from: "08:00", to: "18:00")
+                    edit(Watch(kind: "laundry", cameraId: camera.id, fromCameraId: "", from: "08:00", to: "18:00"))
                 }
-                .disabled(cameras.isEmpty)
             }
         }
-        .sheet(item: $editing, onDismiss: { Task { await reload() } }) { WatchForm(api: api, cameras: cameras, watch: $0) }
     }
 }
 
@@ -86,7 +82,7 @@ private struct SunBar: View {
             .font(.caption).monospacedDigit().foregroundStyle(Color.muted)
         }
         .accessibilityElement()
-        .accessibilityLabel(hours.isEmpty ? "Không có giờ nắng" : "Thường có nắng " + hours.map { "từ \(clock($0.from)) đến \(clock($0.to))" }.joined(separator: ", "))
+        .accessibilityLabel("Thường có nắng " + hours.map { "từ \(clock($0.from)) đến \(clock($0.to))" }.joined(separator: ", "))
     }
 
     private func share(_ minute: Int) -> CGFloat { min(max(CGFloat(minute - 360) / 720, 0), 1) }
@@ -119,11 +115,11 @@ struct SunEditor: View {
                 board.padding()
                 SoftForm {
                     Section {
-                        ForEach(areas.indices, id: \.self) { i in
+                        ForEach(Array(areas.enumerated()), id: \.offset) { i, area in
                             HStack {
                                 TextField("Tên vùng", text: name(i))
-                                Button("Xoá vùng \(areas[i].name)", systemImage: "trash", role: .destructive) { areas.remove(at: i) }
-                                    .labelStyle(.iconOnly).buttonStyle(.borderless).frame(minWidth: 44, minHeight: 44)
+                                Button(role: .destructive) { areas.remove(at: i) } label: { Label("Xoá vùng \(area.name)", systemImage: "trash").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
+                                    .buttonStyle(.borderless)
                             }
                         }
                         if areas.count < 3 { Button("Thêm vùng", systemImage: "plus") { add() } }
@@ -141,7 +137,7 @@ struct SunEditor: View {
             .navigationTitle("Vẽ vùng nắng")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Lưu") { save() }.disabled(saving || picture == nil || areas.contains { $0.name.trimmingCharacters(in: .whitespaces).isEmpty })
                 }
@@ -166,7 +162,7 @@ struct SunEditor: View {
                 .accessibilityLabel("Ảnh mới nhất từ \(camera.name)")
                 .overlay {
                     GeometryReader { frame in
-                        ForEach(areas.indices, id: \.self) { i in box(i, in: frame.size) }
+                        ForEach(Array(areas.enumerated()), id: \.offset) { i, area in box(i, area, in: frame.size) }
                     }
                     .coordinateSpace(.named("sun"))
                 }
@@ -177,9 +173,8 @@ struct SunEditor: View {
         }
     }
 
-    private func box(_ i: Int, in size: CGSize) -> some View {
-        let area = areas[i]
-        return RoundedRectangle(cornerRadius: 8).fill(Color.alert.opacity(0.35))
+    private func box(_ i: Int, _ area: SunArea, in size: CGSize) -> some View {
+        RoundedRectangle(cornerRadius: 8).fill(Color.alert.opacity(0.35))
             .strokeBorder(.white, lineWidth: 2)
             .overlay(alignment: .topLeading) {
                 Text(area.name).font(.caption.weight(.semibold)).lineLimit(1).foregroundStyle(.white)

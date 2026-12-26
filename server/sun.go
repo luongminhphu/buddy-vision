@@ -34,6 +34,7 @@ const (
 const (
 	light = "sun"
 	shade = "shade"
+	stale = "stale" // no picture lately
 	// "" is unknown: under cloud nobody can tell shade from sun.
 )
 
@@ -108,11 +109,12 @@ func low(list []float64, share float64) float64 {
 // sunExcess says how many times brighter (as a power of two) each part of each picture is than
 // the same part in plain shade. The camera's exposure and the colour of things cancel out:
 // every part is compared with itself on other pictures, and with the shaded parts of the same one.
-func sunExcess(frames []sunFrame) [][]float64 {
+// sky marks the parts far brighter than the rest even in shade: clouds there look like sunshine.
+func sunExcess(frames []sunFrame) (out [][]float64, sky []bool) {
 	const parts = sunWide * sunHigh
-	out := make([][]float64, len(frames))
+	out, sky = make([][]float64, len(frames)), make([]bool, parts)
 	if len(frames) == 0 {
-		return out
+		return out, sky
 	}
 	raw := make([][]float64, len(frames))
 	exposure, plain := make([]float64, len(frames)), make([]float64, parts)
@@ -122,11 +124,14 @@ func sunExcess(frames []sunFrame) [][]float64 {
 			raw[f][i] = math.Log2(max(linear[v], 0.002))
 		}
 	}
-	row, column := make([]float64, parts), make([]float64, len(frames))
+	row, column := make([]float64, 0, parts), make([]float64, len(frames))
 	for range 4 { // each pass sharpens the other half of the estimate
 		for f := range frames {
+			row = row[:0]
 			for i := range parts {
-				row[i] = raw[f][i] - plain[i]
+				if !sky[i] {
+					row = append(row, raw[f][i]-plain[i])
+				}
 			}
 			exposure[f] = low(row, 0.1)
 		}
@@ -136,13 +141,29 @@ func sunExcess(frames []sunFrame) [][]float64 {
 			}
 			plain[i] = low(column, 0.05)
 		}
+		usual := low(slices.Clone(plain), 0.25)
+		for i := range parts {
+			sky[i] = plain[i] > usual+1.5
+		}
 	}
 	for f := range frames {
 		for i := range parts {
 			out[f][i] = raw[f][i] - exposure[f] - plain[i]
 		}
 	}
-	return out
+	return out, sky
+}
+
+// contrast is how much the parts of one picture differ in brightness, without the sky.
+func contrast(grey []byte, sky []bool) float64 {
+	var sum, square, n float64
+	for i, v := range grey {
+		if !sky[i] {
+			x := math.Log2(max(linear[v], 0.002))
+			sum, square, n = sum+x, square+x*x, n+1
+		}
+	}
+	return math.Sqrt(max(0, square/n-sum*sum/n/n))
 }
 
 // parts are the pieces of the small picture inside the area, at least one.
@@ -164,20 +185,31 @@ func (s sunArea) parts() (list []int) {
 
 // learnSun fills in the usual hours and today's sentence of every area, and counts the clear days.
 func learnSun(frames []sunFrame, areas []sunArea, now time.Time) (days int) {
-	excess := sunExcess(frames)
+	excess, sky := sunExcess(frames)
 	shining := make([]bool, len(frames)) // the sun is out somewhere in the picture
 	clear := map[string]int{}
+	var sunny, dull []float64 // contrast of the pictures around noon
 	for f := range frames {
 		bright := 0
-		for _, v := range excess[f] {
-			if v >= 1 {
+		for i, v := range excess[f] {
+			if v >= 1 && !sky[i] {
 				bright++
 			}
 		}
 		if shining[f] = bright >= sunWide*sunHigh/20; shining[f] {
 			clear[frames[f].at.Format(time.DateOnly)]++
 		}
+		if hour := frames[f].at.Hour(); hour >= 9 && hour < 15 {
+			if c := contrast(frames[f].grey, sky); shining[f] {
+				sunny = append(sunny, c)
+			} else {
+				dull = append(dull, c)
+			}
+		}
 	}
+	// Sun and shade make a picture more uneven than cloud does. If not, sunlight was taken for
+	// the plain look of the place, as on a roof with little shade, and everything is the wrong way round.
+	reversed := len(sunny) > 0 && len(dull) > 0 && low(sunny, 0.5) < low(dull, 0.5)
 	for _, n := range clear {
 		if n >= 12 { // an hour of sun
 			days++
@@ -192,16 +224,18 @@ func learnSun(frames []sunFrame, areas []sunArea, now time.Time) (days int) {
 			sun, shade int
 			days       map[string]bool
 		}
-		slots := make([]votes, 24*60/sunSlot)
+		slots, seen, unsure := make([]votes, 24*60/sunSlot), 0, 0
 		for f, frame := range frames {
 			for i, p := range parts {
 				values[i] = excess[f][p]
 			}
-			middle := low(values, 0.5)
+			middle := low(values, 0.25) // most of the area: white washing in the shade is bright too
 			slot, day := &slots[(frame.at.Hour()*60+frame.at.Minute())/sunSlot], frame.at.Format(time.DateOnly)
-			state = ""
+			if state = ""; !shining[f] {
+				continue
+			}
+			seen++
 			switch {
-			case !shining[f]:
 			case middle >= 1:
 				state = light
 				slot.sun++
@@ -212,12 +246,15 @@ func learnSun(frames []sunFrame, areas []sunArea, now time.Time) (days int) {
 			case middle <= 0.5:
 				state = shade
 				slot.shade++
+			default:
+				unsure++
 			}
 		}
 		if len(frames) == 0 || now.Sub(frames[len(frames)-1].at) > 3*sunEvery {
-			state = ""
+			state = stale
 		}
-		if days >= sunDays {
+		vague := reversed || unsure*5 > seen
+		if days >= sunDays && !vague {
 			joined := false // nothing but sun and unknown since the last stretch
 			for i, s := range slots {
 				switch from := i * sunSlot; {
@@ -228,13 +265,21 @@ func learnSun(frames []sunFrame, areas []sunArea, now time.Time) (days int) {
 						a.Hours = append(a.Hours, sunHours{from, from + sunSlot})
 					}
 					joined = true
-				case s.shade >= s.sun && s.shade > 0:
+				case s.shade >= s.sun && s.shade > 0, len(a.Hours) > 0 && from >= a.Hours[len(a.Hours)-1].To+3*sunSlot:
 					joined = false
 				}
 			}
 			a.Hours = slices.DeleteFunc(a.Hours, func(h sunHours) bool { return h.To-h.From < 2*sunSlot })
 		}
-		a.Text = sunText(a.Hours, days, state, now)
+		noon := 0 // times from 9 to 15 o'clock that were seen in the shade: "no sun" needs most of them
+		for _, s := range slots[9*60/sunSlot : 15*60/sunSlot] {
+			if s.shade > 0 {
+				noon++
+			}
+		}
+		if a.Text = sunText(a.Hours, days, state, now); days >= sunDays && (vague || len(a.Hours) == 0 && noon < 3*60/sunSlot) {
+			a.Text = "Chưa phân biệt được nắng và râm ở chỗ này"
+		}
 	}
 	return days
 }
@@ -256,6 +301,8 @@ func sunText(hours []sunHours, days int, state string, now time.Time) string {
 		}
 		cloudy := minute >= sunMinute && state == ""
 		switch {
+		case minute >= max(h.From, sunMinute+15) && state == stale:
+			return "Chưa có hình mới, chưa chắc có nắng"
 		case minute < h.From && cloudy && h.From-minute < 60, minute >= h.From && cloudy:
 			return "Đang nhiều mây, chưa chắc có nắng"
 		case minute < h.From:
@@ -299,7 +346,7 @@ func (a *app) watchSun(ctx context.Context) {
 				continue // the health check already reports a lost camera
 			}
 			if grey, ok := sunGrey(s.data); ok {
-				if err := a.store.addSunFrame(id, sunFrame{now, grey}); err != nil {
+				if err := a.store.addSunFrame(id, sunFrame{time.Now(), grey}); err != nil {
 					slog.Error("sun", "camera", id, "err", err)
 				}
 			}
@@ -307,22 +354,45 @@ func (a *app) watchSun(ctx context.Context) {
 	}
 }
 
-func (a *app) getSun(w http.ResponseWriter, r *request) error {
-	id, now := r.PathValue("id"), time.Now()
+// sunView is what the apps show for one camera.
+type sunView struct {
+	Areas  []sunArea `json:"areas"`
+	Days   int       `json:"days"`
+	Minute int       `json:"minute"`
+	at     time.Time
+}
+
+func (a *app) getSun(w http.ResponseWriter, r *request) error { return a.writeSun(w, r, false) }
+
+func (a *app) writeSun(w http.ResponseWriter, r *request, fresh bool) error {
+	id := r.PathValue("id")
+	// Two weeks take about 0.5 s and 20 MB: one at a time, and once a minute however many people look.
+	select {
+	case a.learning <- struct{}{}:
+		defer func() { <-a.learning }()
+	case <-r.Context().Done():
+		return r.Context().Err()
+	}
+	now := time.Now()
+	if v, ok := a.learned[id]; ok && !fresh && now.Sub(v.at) < time.Minute {
+		writeJSON(w, http.StatusOK, v)
+		return nil
+	}
 	areas, err := a.store.sunAreas(id)
 	if err != nil {
 		return err
 	}
-	days := 0
-	if len(areas) > 0 {
-		// shortcut: worked out on every look, about 0.3 s after two weeks. Keep the result if many people look at once
+	v := sunView{Areas: areas, Minute: now.Hour()*60 + now.Minute(), at: now}
+	delete(a.learned, id)
+	if len(areas) > 0 { // a camera without areas costs nothing, and made-up ids must not fill the memory
 		frames, err := a.store.sunFrames(id, now.Add(-sunKeep))
 		if err != nil {
 			return err
 		}
-		days = learnSun(frames, areas, now)
+		v.Days = learnSun(frames, areas, now)
+		a.learned[id] = v
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"areas": areas, "days": days, "minute": now.Hour()*60 + now.Minute()})
+	writeJSON(w, http.StatusOK, v)
 	return nil
 }
 
@@ -355,7 +425,7 @@ func (a *app) setSun(w http.ResponseWriter, r *request) error {
 			return err
 		}
 	}
-	return a.getSun(w, r)
+	return a.writeSun(w, r, true)
 }
 
 func (s *store) sunCameras() (list []string, err error) {
