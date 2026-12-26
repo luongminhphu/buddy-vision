@@ -8,7 +8,7 @@ services:
     env_file: .env
     environment:
       BV_SECRET_KEY: ${BV_SECRET_KEY:?set BV_SECRET_KEY in .env}
-      BV_PUBLIC_URL: https://${BV_DOMAIN:?set BV_DOMAIN in .env}
+      BV_PUBLIC_URL: ${BV_PUBLIC_URL:-https://${BV_DOMAIN:?set BV_DOMAIN in .env}}
       BV_LISTEN: 127.0.0.1:8080 # only Caddy reaches it
       BV_DATABASE_URL: ${BV_DATABASE_URL:-postgres://buddy@/buddy?host=/var/run/postgresql}
     volumes:
