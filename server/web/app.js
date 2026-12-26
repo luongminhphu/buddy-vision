@@ -1608,11 +1608,11 @@ function settings() {
   const watch = h('section', { className: 'card' }), people = h('section', { className: 'card' });
   main.className = 'settings';
   main.replaceChildren(heading('Cài đặt'), h('div', { className: 'columns even' },
-    h('div', {}, h('section', { className: 'card' }, h('h2', {}, 'Cá nhân hoá'), arranger())),
+    h('div', {}, thisDevice(), h('section', { className: 'card' }, h('h2', {}, 'Cá nhân hoá'), arranger())),
     h('div', {}, h('section', { className: 'card' }, h('h2', {}, 'Tài khoản'), h('dl', {}, h('dt', {}, 'Tên'), h('dd', {}, state.user.name), h('dt', {}, 'Vai trò'), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
       button('log-out', 'Đăng xuất', e => run(e.currentTarget, async () => { await (await subscription())?.unsubscribe(); await api('DELETE', '/api/session'); location.hash = ''; start(); })),
       button('user-x', 'Xoá tài khoản của tôi', async e => { const c = e.currentTarget; if (await confirm('Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.', 'Xoá tài khoản')) await run(c, async () => { await api('DELETE', '/api/me'); location.hash = ''; start(); }, 'Đã xoá tài khoản'); }, { className: 'plain' })),
-    thisDevice(), state.ai && consent(),
+    state.ai && consent(),
     watch, can('admin') && people, h('section', { className: 'card' }, h('h2', {}, 'Trợ giúp'), HELP.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a)))))));
   guard(watch);
   if (can('admin')) users(people);
