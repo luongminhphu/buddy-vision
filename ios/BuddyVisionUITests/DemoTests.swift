@@ -179,6 +179,7 @@ final class DemoTests: XCTestCase {
         app.buttons["Lưu"].tap()
         XCTAssertTrue(app.staticTexts["Gần đây chỗ này không có nắng"].waitForExistence(timeout: 5))
         shot("42-weather")
+        app.swipeUp()
         app.buttons["Sửa lời nhắc Dây phơi"].tap()
         XCTAssertTrue(app.staticTexts["Nhìn mưa từ"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Huỷ"].firstMatch.tap()
