@@ -2270,6 +2270,8 @@ const HELP = [
     ['lost-phone', tr('Mất điện thoại hoặc ứng dụng tạo mã đăng nhập'), tr('Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm Đặt lại mã ở dòng của bạn.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
     ['personal', tr('Đổi giao diện và sắp xếp màn hình'), tr('Trong Cài đặt, mục Giao diện đổi ngôn ngữ, chế độ sáng tối, logo, cỡ ô camera và màu nhấn. Mục Sắp xếp đổi thứ tự trang Nhà, thanh điều hướng và camera. Mỗi người có cách sắp xếp riêng, giống nhau trên mọi thiết bị của người đó.'), [tr('Mở Sắp xếp'), '#/settings/order']],
     ['monitor', tr('Giám sát tình trạng và băng thông camera'), tr('Trang Giám sát chỉ quản trị viên mở được. Máy chủ hỏi từng camera khoảng 30 giây một lần, đo thời gian trả lời và lượng hình đang nhận, giữ số liệu 7 ngày. Muốn biết tổng lưu lượng camera gửi và nhận, hãy bật SNMP trên camera (thường ở mục Mạng, Nâng cao trong trang của camera), rồi bấm Thiết lập SNMP. Nhiều camera gia đình không có SNMP. Nhà dùng UniFi thì kết nối ở Cài đặt, mục Router, để biết lưu lượng của mọi camera. Muốn biết camera gửi tới IP và nước nào, cũng ở mục Router, bật nhận dữ liệu NetFlow, IPFIX hoặc sFlow từ router.'), can => can('admin') && [tr('Mở Giám sát'), '#/monitor']],
+    ['unifi', tr('UniFi không kết nối được'), tr('Nhập địa chỉ bạn dùng để mở trang UniFi trong mạng nhà, ví dụ 192.168.0.1. Dùng một admin riêng chỉ xem, tạo trong UniFi với Restrict to Local Access Only và không bật xác thực hai lớp. Đăng nhập sai nhiều lần thì UniFi chặn tạm, hãy chờ 15 phút. Sửa xong trong UniFi thì bấm Kiểm tra lại. Nếu số camera nhận ra ít hơn số camera của nhà, camera còn thiếu có thể cắm vào switch không phải của UniFi.'), can => can('admin') && [tr('Mở cài đặt router'), '#/settings/router']],
+    ['abroad', tr('Biết camera gửi dữ liệu tới nước nào'), tr('Router báo cho máy chủ mỗi camera nói chuyện với địa chỉ nào, và máy chủ tra nước của địa chỉ đó ngay trong nhà. Trong Cài đặt, mục Router, bật nhận dữ liệu, rồi làm theo các bước cho hãng router của bạn. Chờ vài phút mà chưa thấy gì thì xem lại địa chỉ nhận và cổng trong router, rồi xem tường lửa của máy chủ. Camera gửi ra nước ngoài chưa chắc là có hại: nhiều hãng đặt máy chủ xem từ xa ở nước khác.'), can => can('admin') && [tr('Mở cài đặt router'), '#/settings/router']],
   ]],
   [tr('Xem và tìm lại'), 'history', [
     ['replay', tr('Xem lại hình đã ghi'), tr('Mở camera, bấm Xem lại, chọn ngày rồi bấm vào thanh thời gian. Hình được đọc từ thẻ nhớ của camera hoặc đầu ghi, máy chủ không giữ bản sao.')],
@@ -2446,7 +2448,7 @@ function channelCard(c, mail, reload) {
   const form = h('form', { onsubmit: e => {
     e.preventDefault();
     run(save, async () => { await api('PUT', path, { target: target.value, on: true }); await reload(true); }, tr`Đã gửi thử tới ${name}. Hãy mở xem tin đã tới chưa.`);
-  } }, steps.length > 0 && h('ol', { className: 'steps' }, steps.map(x => h('li', {}, x))), field(label, target), h('div', { className: 'row end' }, save));
+  } }, steps.length > 0 && h('ol', { className: 'steps' }, steps.map(x => h('li', {}, x))), field(label, target), h('div', { className: 'row end' }, c.target && button('', tr('Huỷ'), () => reload(true)), save));
   return h('section', { className: 'card' }, h('h2', {}, icon(sign), name, c.target && on),
     c.target && h('p', { className: 'where-to' }, c.target),
     c.target && [h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, c.on ? tr('Đang bật') : tr('Đang tắt')), h('dt', {}, tr('Gửi gần nhất')), h('dd', {}, c.sentAt ? when(c.sentAt) : tr('Chưa gửi'))),
@@ -2480,7 +2482,7 @@ function mailbox(mail, reload) {
     e.preventDefault();
     run(save, async () => { await api('PUT', '/api/mail', { server: server.value, user: user.value, password: password.value, from: from.value || user.value, to: to.value }); await reload(true); }, tr`Đã lưu. Thư thử đã gửi tới ${to.value}.`);
   } }, field(tr('Dịch vụ thư'), select(known, first, pick)), own, h('div', { className: 'pair' }, field(tr('Tên đăng nhập'), user), field(tr('Mật khẩu'), password, mail.source && mail.user && tr('Để trống nếu không đổi.')), field(tr('Địa chỉ gửi (nếu khác tên đăng nhập)'), from), field(tr('Gửi thư thử tới'), to)),
-    hint, mail.source && h('p', { className: 'muted' }, tr('Hộp thư mới chỉ được lưu khi thư thử gửi đi được, nên mã đăng nhập không bị gián đoạn.')), h('div', { className: 'row end' }, save));
+    hint, mail.source && h('p', { className: 'muted' }, tr('Hộp thư mới chỉ được lưu khi thư thử gửi đi được, nên mã đăng nhập không bị gián đoạn.')), h('div', { className: 'row end' }, mail.source && button('', tr('Huỷ'), () => reload(true)), save));
   return h('section', { className: 'card', id: 'mailbox' }, h('h2', {}, icon('send'), tr('Hộp thư gửi')),
     h('p', { className: 'muted' }, mail.source ? tr`Đang gửi từ ${mail.from}${mail.source === 'server' ? tr(', đặt trong cấu hình máy chủ') : ''}. Hộp thư này gửi cả cảnh báo và mã đăng nhập.` : tr('Dùng để gửi cảnh báo qua email. Khi có hộp thư, người đã được thêm vào nhà cũng đăng nhập được bằng mã gửi qua email.')),
     mail.source ? h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, tr('Đang dùng'))) : unset(),
@@ -2531,12 +2533,17 @@ const router = box => section(box, tr('Kết nối UniFi'), () => api('GET', '/a
   const byKey = h('div', { className: 'stack' }, steps([tr('Đăng nhập UniFi bằng tài khoản chỉ xem, vì API key có đúng quyền của người tạo.'), tr('Mở Settings, Control Plane, Integrations rồi tạo API key.')]), field('API key', key, d && !d.username && keep));
   const show = v => { settle(account); account.hidden = v !== 'account'; byKey.hidden = v === 'account'; user.required = !account.hidden; password.required = user.required && !d?.username; key.required = !byKey.hidden && !(d && !d.username); }, was = d && !d.username ? 'key' : 'account', way = select([['account', tr('Tài khoản chỉ xem')], ['key', 'API key']], was, show);
   show(was);
-  box.replaceChildren(...[h('h2', {}, icon('router'), tr('Kết nối UniFi'), helpLink('monitor')),
+  box.replaceChildren(...[h('h2', {}, icon('router'), tr('Kết nối UniFi'), helpLink('unifi')),
     h('p', { className: 'muted' }, tr('UniFi đếm lưu lượng của từng thiết bị trong nhà, nên trang Giám sát biết mỗi camera gửi và nhận bao nhiêu. Máy chủ chỉ đọc, không đổi gì trong UniFi.')),
     !d && h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, tr('Chưa kết nối'))),
     d && h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', { className: d.error ? 'failed' : '' }, d.error ? tr('Không đọc được') : tr('Đã kết nối')), h('dt', {}, tr('Đọc lần cuối')), h('dd', {}, d.checked ? when(d.checked) : tr('Chưa đọc')), !d.error && [h('dt', {}, tr('Nhận ra camera')), h('dd', {}, tr`${d.seen} trên ${state.cameras.length}`)]),
     d?.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
-    d && h('div', { className: 'row pairs' }, button('trash-2', tr('Gỡ kết nối'), async e => {
+    d && h('div', { className: 'row pairs' }, button('refresh-cw', tr('Kiểm tra lại'), e => run(e.currentTarget, async () => {
+      await api('POST', '/api/router/test');
+      const open = box.querySelector('details[open]');
+      await router(box);
+      if (open) box.querySelector('details').replaceWith(open); // what is typed stays
+    }, tr('Đã hỏi lại UniFi'))), button('trash-2', tr('Gỡ kết nối'), async e => {
     const c = e.currentTarget;
     if (await confirm(tr('Gỡ kết nối UniFi? Số liệu đã đo vẫn giữ đủ 7 ngày.'), tr('Gỡ kết nối'))) await run(c, async () => { await api('DELETE', '/api/router'); router(box); }, tr('Đã gỡ kết nối UniFi'));
   }, { className: 'plain risky' })),
@@ -2545,7 +2552,7 @@ const router = box => section(box, tr('Kết nối UniFi'), () => api('GET', '/a
       const named = way.value === 'account';
       run(save, async () => { await api('PUT', '/api/router', { kind: 'unifi', address: at.value, username: named ? user.value : '', password: named ? password.value : '', key: named ? '' : key.value }); router(box); }, tr('Đã kết nối UniFi. Lưu lượng sẽ có sau khoảng một phút.'));
     } }, h('div', { className: 'pair' }, field(tr('Địa chỉ UniFi trong mạng nhà'), at), field(tr('Cách đăng nhập'), way)), account, byKey,
-      h('div', { className: 'row end' }, save),
+      h('div', { className: 'row end' }, d && button('', tr('Huỷ'), () => router(box)), save),
       h('p', { className: 'muted' }, tr('Camera cắm vào switch không phải của UniFi thì có thể chỉ đếm được phần đi qua router. Bản này dùng được với UniFi OS như UCG Ultra, Dream Machine và Cloud Key.'))))].filter(Boolean));
 });
 
@@ -2570,7 +2577,7 @@ const flowSource = box => section(box, tr('Camera gửi tới nước nào'), as
   how(brand);
   const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], codes = letters.flatMap(x => letters.map(y => x + y)).filter(x => !/^(ZZ|EU|EZ|UN|QO|XA|XB)$/.test(x) && countryNames.of(x) !== x && new Intl.Locale(`und-${x}`).region === x).map(x => [x, countryNames.of(x)]).sort((x, y) => x[1].localeCompare(y[1], locale));
   const home = select(d ? codes : [['', tr('Chọn nước')], ...codes], d ? new Intl.Locale(`und-${d.country}`).region : /Ho_Chi_Minh|Saigon/.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? 'VN' : '', () => {}, { required: true });
-  box.replaceChildren(...[h('h2', {}, icon('map-pin'), tr('Camera gửi tới nước nào'), helpLink('monitor')),
+  box.replaceChildren(...[h('h2', {}, icon('map-pin'), tr('Camera gửi tới nước nào'), helpLink('abroad')),
     h('p', { className: 'muted' }, tr('Xem mỗi camera gửi dữ liệu tới nước nào. Router báo việc này cho máy chủ bằng NetFlow, một tính năng có sẵn trong nhiều router. Nước được tra ngay tại đây, không gửi địa chỉ nào ra ngoài.')),
     !d && h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, tr('Chưa nhận dữ liệu'))),
     d && h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, d.last ? tr('Đang nhận dữ liệu') : tr('Đang chờ router gửi')), h('dt', {}, tr('Nhận lần cuối')), h('dd', {}, d.last ? when(d.last) : tr('Chưa nhận được gì')), d.sampled > 1 && [h('dt', {}, tr('Router báo')), h('dd', {}, tr`1 trong ${d.sampled} kết nối`)]),
@@ -2583,7 +2590,7 @@ const flowSource = box => section(box, tr('Camera gửi tới nước nào'), as
       e.preventDefault();
       run(save, async () => { await api('PUT', '/api/flows', { address: at.value, port: +port.value, country: home.value }); flowSource(box); }, tr('Đã lưu. Dữ liệu đầu tiên có thể mất vài phút.'));
     } }, h('div', { className: 'pair three' }, field(tr('IP của router trong mạng nhà'), at), field(tr('Cổng nhận'), port, tr('Giữ 2055, trừ khi cổng này đã có ứng dụng khác dùng.')), field(tr('Nhà bạn ở'), home, tr('Để biết nước nào là nước ngoài.'))),
-      h('div', { className: 'row end' }, save))),
+      h('div', { className: 'row end' }, d && button('', tr('Huỷ'), () => flowSource(box)), save))),
     h('details', { open: !!d && !d.last }, h('summary', {}, d ? tr('Cài đặt trong router') : tr('Bước 2: cài đặt trong router')), h('div', { className: 'stack' },
     h('p', { className: 'muted' }, tr('Khi được hỏi nơi nhận (router thường gọi là Collector), điền hai số dưới đây. Đừng mở cổng này ra Internet.')),
     h('dl', {}, h('dt', {}, tr('Địa chỉ nhận')), h('dd', { className: 'copied' }, collector || tr('IP của máy chủ này'), collector && copySign(tr('Sao chép địa chỉ'), collector)),

@@ -190,6 +190,7 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/cameras/{id}/snmp", admin, a.removeSNMP},
 		{"GET /api/router", admin, a.getRouter},
 		{"PUT /api/router", admin, a.putRouter},
+		{"POST /api/router/test", admin, a.checkRouter},
 		{"DELETE /api/router", admin, a.removeRouter},
 		{"GET /api/flows", admin, a.getFlows},
 		{"PUT /api/flows", admin, a.putFlows},

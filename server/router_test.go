@@ -175,6 +175,9 @@ func TestRouter(t *testing.T) {
 	if _, body := p.api("GET", "/api/router", tokens[admin], nil); !strings.Contains(body, "Chứng chỉ") {
 		t.Error(body)
 	}
+	if status, _ := p.api("POST", "/api/router/test", tokens[admin], nil); status != 204 || console.sessions != before {
+		t.Errorf("asking again trusted another certificate: %d", status)
+	}
 	console.mu.Lock()
 	console.keyWorks = true
 	console.mu.Unlock()

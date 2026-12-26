@@ -442,6 +442,20 @@ func (a *app) putRouter(w http.ResponseWriter, r *request) error {
 	return nil
 }
 
+// checkRouter asks the controller again now, with what is saved: a changed certificate is still refused.
+func (a *app) checkRouter(w http.ResponseWriter, r *request) error {
+	a.monitor.mu.Lock()
+	if a.monitor.router.failed != routerProblem(errRouterBusy) { // asking more would only prolong that block
+		a.monitor.router.retry = time.Time{}
+	}
+	a.monitor.mu.Unlock()
+	if err := a.readRouter(r.Context(), time.Now()); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
 func (a *app) removeRouter(w http.ResponseWriter, _ *request) error {
 	if _, err := a.store.db.Exec(`DELETE FROM router`); err != nil {
 		return err

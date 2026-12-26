@@ -64,7 +64,8 @@ button:hover, .button:hover { background: var(--sunken) }
 button:active, .button:active { scale: .97 }
 button:disabled { opacity: .5; cursor: default; scale: none }
 [aria-busy=true] { cursor: progress; opacity: .75 }
-form button[aria-busy=true]::before { content: ""; width: .8em; height: .8em; border-radius: 28%; border: 2.5px solid currentColor; animation: spin 1.6s ease-in-out infinite } /* a test at another service takes a while */
+:is(form, .pairs) button[aria-busy=true] > .icon { display: none }
+:is(form, .pairs) button[aria-busy=true]::before { content: ""; width: .8em; height: .8em; border-radius: 28%; border: 2.5px solid currentColor; animation: spin 1.6s ease-in-out infinite } /* a test at another service takes a while */
 .note-above { margin-bottom: var(--gap) }
 .sun h3 + button { width: 12.5rem; padding-inline: .5rem }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
@@ -623,10 +624,10 @@ dialog h2 { font-size: 1.25rem }
 .where .abroad { color: var(--alert-ink) }
 .monitor .where details > ul { list-style: none; max-width: none; margin: 0; padding: 0 0 .75rem }
 .where li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .25rem 0 }
-.pairs { flex-wrap: wrap }
-@media (max-width: 1000px) { .pairs > button { flex: 1 1 12rem } }
+.pairs, .settings form > .row.end { flex-wrap: wrap }
+@media (max-width: 1000px) { :is(.pairs, .settings form > .row.end) > button { flex: 1 1 8rem } }
 dialog .row.end > button { min-width: 8rem }
-@media (min-width: 641px) { .pairs > button, .settings form > .row.end > button { min-width: 12rem } } /* one width for what ends a card or a form */
+@media (min-width: 1001px) { .pairs > button, .settings form > .row.end > button { min-width: 12rem } } /* one width for what ends a card or a form */
 .copied { display: flex; justify-content: flex-end; align-items: center; min-height: 44px }
 dt:has(+ .copied) { align-self: center }
 .copied .square { margin-right: -.75rem }
