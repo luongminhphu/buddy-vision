@@ -191,6 +191,39 @@ CREATE TABLE IF NOT EXISTS questions (
   state         TEXT NOT NULL DEFAULT '',
   answered_at   BIGINT NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS camera_samples ( -- one line for each health check, kept 7 days
+  camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  at        BIGINT NOT NULL,
+  ms        BIGINT, -- to answer; NULL when it did not
+  video     BIGINT, -- bits a second; NULL while unknown, as with the next two
+  sent      BIGINT,
+  received  BIGINT
+);
+CREATE INDEX IF NOT EXISTS camera_samples_camera ON camera_samples(camera_id);
+CREATE INDEX IF NOT EXISTS camera_samples_at ON camera_samples(at);
+CREATE TABLE IF NOT EXISTS snmp (
+  camera_id    TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
+  settings_enc BYTEA NOT NULL
+);
+CREATE TABLE IF NOT EXISTS router (
+  id           BIGINT PRIMARY KEY CHECK (id = 1),
+  settings_enc BYTEA NOT NULL
+);
+CREATE TABLE IF NOT EXISTS flow_source ( -- the router that reports connections
+  id       BIGINT PRIMARY KEY CHECK (id = 1),
+  settings TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS flow_hours (hour BIGINT PRIMARY KEY); -- in which it did, so that silence is not taken for no traffic
+CREATE TABLE IF NOT EXISTS flows (
+  camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  hour      BIGINT NOT NULL, -- since 1970
+  address   TEXT NOT NULL,
+  sent      BIGINT NOT NULL,
+  received  BIGINT NOT NULL,
+  last      BIGINT NOT NULL,
+  PRIMARY KEY (camera_id, hour, address)
+);
+CREATE INDEX IF NOT EXISTS flows_hour ON flows(hour);
 CREATE TABLE IF NOT EXISTS sun_areas (
   camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
   position  BIGINT NOT NULL,

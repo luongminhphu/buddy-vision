@@ -44,7 +44,7 @@ func (s *stream) readCamera(ctx context.Context, addr string) error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("%w: %v", errReader, err)
 	}
-	err = s.serveCamera(ctx, bufio.NewReaderSize(out, 256<<10))
+	err = s.serveCamera(ctx, bufio.NewReaderSize(io.TeeReader(out, s.tally), 256<<10))
 	cancelled := ctx.Err() != nil
 	if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 		cancel() // it still runs, and what it sent was no good

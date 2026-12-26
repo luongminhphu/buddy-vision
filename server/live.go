@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/bluenviron/gohlslib/v2"
@@ -43,6 +44,31 @@ type liveManager struct {
 	streams map[string]*stream
 	tickets map[string]*ticket
 	reader  map[string]reader // streams that need another one than the first
+	tallies map[string]*tally
+}
+
+// tally is what a camera has sent since the server started, for the admins' monitor.
+type tally struct {
+	bytes  atomic.Int64
+	failed time.Time // when live video last broke off by itself
+}
+
+func (t *tally) Write(p []byte) (int, error) { t.bytes.Add(int64(len(p))); return len(p), nil }
+
+// tally finds the one of a stream. The caller holds the lock.
+func (m *liveManager) tally(key string) *tally {
+	camera, _, _ := strings.Cut(key, "/")
+	if m.tallies[camera] == nil {
+		m.tallies[camera] = &tally{}
+	}
+	return m.tallies[camera]
+}
+
+func (m *liveManager) traffic(cameraID string) (bytes int64, failed time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t := m.tally(cameraID)
+	return t.bytes.Load(), t.failed
 }
 
 type ticket struct {
@@ -69,10 +95,11 @@ type stream struct {
 	done     chan struct{}
 	ended    time.Time // set before done is closed
 	lastUsed time.Time
+	tally    *tally
 }
 
 func newLiveManager() *liveManager {
-	m := &liveManager{streams: map[string]*stream{}, tickets: map[string]*ticket{}, reader: map[string]reader{}}
+	m := &liveManager{streams: map[string]*stream{}, tickets: map[string]*ticket{}, reader: map[string]reader{}, tallies: map[string]*tally{}}
 	go func() {
 		for range time.Tick(5 * time.Second) {
 			m.reap(time.Now())
@@ -185,7 +212,7 @@ func (m *liveManager) touch(t *ticket) *stream {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s = &stream{cancel: cancel, ready: make(chan struct{}), done: make(chan struct{}), lastUsed: now}
+	s = &stream{cancel: cancel, ready: make(chan struct{}), done: make(chan struct{}), lastUsed: now, tally: m.tally(t.key)}
 	m.streams[t.key] = s
 	if t.once {
 		t.played = s
@@ -196,6 +223,9 @@ func (m *liveManager) touch(t *ticket) *stream {
 		err := m.pull(ctx, t.key, s, t.source)
 		m.mu.Lock()
 		s.ended = time.Now()
+		if err != nil && ctx.Err() == nil && !t.once {
+			s.tally.failed = s.ended
+		}
 		m.mu.Unlock()
 		if err != nil && ctx.Err() == nil {
 			slog.Warn("live stream ended", "stream", t.key, "err", err)
@@ -316,7 +346,7 @@ func (s *stream) read(ctx context.Context, encode bool, addr string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	err = s.serve(out)
+	err = s.serve(io.TeeReader(out, s.tally))
 	cmd.Process.Kill()
 	cmd.Wait()
 	return fmt.Errorf("%w: %s", err, lastWords(stderr.String(), 500))

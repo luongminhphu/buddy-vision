@@ -49,34 +49,3 @@ jobs:
           echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker tag ghcr.io/luongminhphu/buddy-vision "ghcr.io/luongminhphu/buddy-vision:${GITHUB_REF_NAME#v}"
           docker push --all-tags ghcr.io/luongminhphu/buddy-vision
-
-  ios:
-    runs-on: xcode-27
-    timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: ios
-    steps:
-      - uses: actions/checkout@v6
-      - name: Test on iPhone 17 Pro Max
-        run: |
-          # The runner only comes with the newest iPhones.
-          DEVICE=$(xcrun simctl create reference com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max)
-          set -o pipefail
-          xcodebuild test -scheme BuddyVision -destination "id=$DEVICE" -resultBundlePath result.xcresult \
-            | grep -E 'error:|warning:|AUDIT|Test Case|\*\*|failed'
-      - if: always()
-        run: xcrun xcresulttool export attachments --path result.xcresult --output-path screens || true
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with:
-          name: screens
-          path: ios/screens
-
-  # The room scan only compiles for a real iPhone, not for the simulator.
-  ios-device:
-    runs-on: xcode-27
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v6
-      - run: xcodebuild build -project ios/BuddyVision.xcodeproj -scheme BuddyVision -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO -quiet

@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -152,7 +153,7 @@ func scanNetwork(ctx context.Context, network netip.Prefix) []discovered {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	list := []discovered{}
-	slots := make(chan struct{}, 64)
+	slots := make(chan struct{}, 128) // 512 addresses in about 8 seconds
 	for ip := network.Masked().Addr(); network.Contains(ip); ip = ip.Next() {
 		slots <- struct{}{}
 		wg.Go(func() {
@@ -172,6 +173,21 @@ func scanNetwork(ctx context.Context, network netip.Prefix) []discovered {
 func parseNetwork(s string) (netip.Prefix, bool) {
 	p, err := netip.ParsePrefix(s)
 	return p, err == nil && p.Addr().Is4() && p.Addr().IsPrivate() && p.Bits() >= 22
+}
+
+// networksToScan are the server's own networks at their real size, and the one the person is on when that is another.
+func networksToScan(client string, home []string) []netip.Prefix {
+	var list []netip.Prefix
+	for _, s := range home {
+		if p, ok := parseNetwork(s); ok && !slices.Contains(list, p.Masked()) {
+			list = append(list, p.Masked())
+		}
+	}
+	// Its size is unknown from here, and an address from the internet is no network to scan.
+	if p, ok := parseNetwork(client + "/24"); ok && !slices.ContainsFunc(list, func(own netip.Prefix) bool { return own.Overlaps(p) }) {
+		list = append(list, p.Masked())
+	}
+	return list
 }
 
 // homeNetworks are the private networks the server itself is on. Docker's own are too large to count.

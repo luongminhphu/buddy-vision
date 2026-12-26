@@ -247,7 +247,7 @@ function drawNav() {
   const waiting = standing().filter(a => !a.takenBy).length;
   const link = (id, [text, name]) => h('a', { href: `#/${id}`, 'aria-current': here === id ? 'page' : undefined }, icon(name), h('span', {}, text), id === tabs()[0] && h('b', { className: 'count', hidden: !waiting, 'aria-label': tr`${waiting} việc cần xem` }, waiting));
   nav.replaceChildren(h('a', { href: '#/', className: 'brand' }, logo(36), h('span', {}, 'Buddy Vision')),
-    ...tabs().map(t => link(t, SCREENS[t])), h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
+    ...tabs().map(t => link(t, SCREENS[t])), can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
   document.getElementById('look').replaceChildren(look()); // on a phone it is at the top, the bar below is full
 }
 
@@ -321,7 +321,7 @@ function route() {
   view = {};
   const [where, query] = location.hash.split('?'), [, name, id] = where.split('/');
   drawNav();
-  const screens = { home, cameras, events, settings, help, camera, known };
+  const screens = { home, cameras, events, settings, help, camera, known, ...can('admin') && { monitor } };
   keepFocus(main, () => { view = (name ? Object.hasOwn(screens, name) ? screens[name] : missing : screens[tabs()[0]])(id && decodeURIComponent(id), new URLSearchParams(query)) ?? {}; });
   main.dataset.title = view.title ?? (name && name !== 'home' ? main.querySelector('h1')?.textContent ?? '' : '');
   drawTitle();
@@ -1029,8 +1029,147 @@ function cameras(at = '') {
   main.replaceChildren(...[heading(tr('Camera'), dead, list.length > 6 && find, nodes.length > 0 && area, select([['large', tr('Ô lớn')], ['compact', tr('Ô nhỏ')]], state.layout.tile, async v => { await arrange(l => { l.tile = v; }); route(); }, { 'aria-label': tr('Cỡ ô camera') }),
     can('admin') && list.length > 0 && button('map-pin', tr('Khu vực'), managePlaces),
     can('admin') && button('plus', tr('Thêm camera'), addCameras, { className: 'primary' })),
-  !list.length ? noCameras() : groups.length ? h('div', { className: `areas ${state.layout.tile}` }, groups.map(p => p.el)) : grid(list), none].flat());
+  phone.matches && can('admin') && list.length > 0 && h('a', { className: 'button past to-monitor', href: '#/monitor' }, icon('activity'), tr('Giám sát camera')),
+  !list.length ? noCameras() : groups.length ? h('div', { className: `areas ${state.layout.tile}` }, groups.map(p => p.el)) : grid(list), none].flat().filter(Boolean));
   return { tick: () => { list.forEach(t => t.tick()); filter(); }, leave: () => list.forEach(t => t.stop()) };
+}
+
+/* ---------- how the cameras are doing, for admins ---------- */
+
+const CONDITIONS = { lost: [tr('Mất kết nối'), 'wifi-off'], trouble: [tr('Cần xem'), 'triangle-alert'], unknown: [tr('Chưa đo'), 'ellipsis'], good: [tr('Ổn định'), 'check'] };
+const figure = (n, digits) => n.toLocaleString(locale, { maximumFractionDigits: digits });
+/** Bits a second, as internet plans count them. */
+const speed = bits => bits === null ? tr('Chưa rõ') : bits >= 1e6 ? `${figure(bits / 1e6, 1)} Mbps` : `${figure(bits / 1e3, 0)} kbps`;
+const delay = ms => ms === null ? tr('Chưa rõ') : `${ms < 1 ? '< 1' : figure(ms, 0)} ms`;
+const share = part => part === null ? tr('Chưa rõ') : `${figure(part * 100, 2)}%`;
+
+/** A line for each series over one scale. Where nothing was measured the line stops, so that no data never looks like zero. */
+function lines(points, from, until, series, unit) {
+  const W = 600, H = 120, step = (until - from) / 96, top = Math.max(...points.flatMap(p => series.map(s => p[s.key] ?? 0)), 1);
+  const x = p => (p.at + step / 2 - from) / (until - from) * W, y = v => H - v / top * (H - 4) - 2;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const s of series) {
+    let d = '', before;
+    for (const p of points) {
+      if (p[s.key] === null) { before = undefined; continue; }
+      d += `${before && p.at - before.at < step * 1.5 ? 'L' : 'M'}${x(p).toFixed(1)} ${y(p[s.key]).toFixed(1)}h.01`;
+      before = p;
+    }
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('class', s.name);
+    svg.append(path);
+  }
+  const needle = h('i', { className: 'needle', hidden: true }), tip = h('p', { className: 'tip', hidden: true });
+  const hide = () => { needle.hidden = tip.hidden = true; };
+  const plot = h('div', { className: 'plot', onpointerleave: hide, onpointermove: e => {
+    const box = plot.getBoundingClientRect(), at = from + (e.clientX - box.left) / box.width * (until - from), p = points.find(p => at >= p.at && at < p.at + step);
+    if (!p) return hide();
+    needle.hidden = tip.hidden = false;
+    needle.style.left = `${x(p) / W * 100}%`;
+    tip.style.left = `${Math.min(Math.max(x(p) / W * 100, 18), 82)}%`;
+    tip.replaceChildren(h('strong', {}, when(p.at)), ...series.map(s => h('span', {}, series.length > 1 ? `${s.text}: ${unit(p[s.key])}` : unit(p[s.key]))));
+  } }, svg, needle, tip);
+  return h('div', {}, h('div', { className: 'scale' }, h('small', {}, tr`Cao nhất ${unit(top)}`), series.length > 1 && h('small', { className: 'series' }, series.map(s => h('span', {}, h('i', { className: s.name }), s.text)))), plot);
+}
+
+const axis = (from, until) => h('div', { className: 'ticks', 'aria-hidden': 'true' }, [0, .25, .5, .75, 1].map(part => {
+  const at = new Date((from + part * (until - from)) * 1000), long = until - from > 2 * 86400;
+  return h('span', { style: `left:${part * 100}%` }, long ? at.toLocaleDateString(locale, { day: 'numeric', month: 'numeric' }) : at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }));
+}));
+
+/** When the camera answered, when it did not, and when nobody asked because the server was off. */
+function presenceStrip(points, from, until) {
+  const step = (until - from) / 96;
+  return h('div', { className: 'answered' }, points.map(p => h('i', { className: p.up === 1 ? '' : p.up > 0 ? 'some' : 'none', style: `left:${(p.at - from) / (until - from) * 100}%;width:calc(${100 / 96}% + .5px)`, title: `${when(p.at)}: ${share(p.up)}` })));
+}
+
+const volume = bytes => bytes >= 1e9 ? `${figure(bytes / 1e9, 1)} GB` : bytes >= 1e6 ? `${figure(bytes / 1e6, 1)} MB` : `${figure(Math.ceil(bytes / 1e3), 0)} KB`;
+const countryNames = new Intl.DisplayNames([locale], { type: 'region' });
+const country = code => code ? countryNames.of(code) : tr('Chưa rõ nước');
+
+/** Where a camera sends to on the internet. Without reports from the router nothing is known, and that is what it says. */
+function whereTo(c, data, open) {
+  const f = data.flows, hours = Math.round((data.until - data.from) / 3600);
+  if (!f) return;
+  const none = !c.tracked ? tr('Chưa nhận ra card mạng của camera này, nên chưa ghép được với dữ liệu của router.')
+    : !f.hours ? tr('Chưa có dữ liệu từ router, nên chưa biết camera này gửi đi đâu.')
+      : tr`Router chưa báo kết nối Internet nào của camera này. Router có gửi dữ liệu trong ${f.hours} trên ${hours} giờ.`;
+  return h('section', { className: 'where' }, h('h3', {}, tr('Kết nối ra Internet')), c.destinations.length ? c.destinations.map(d => {
+    const key = `${c.id} ${d.country}`;
+    return h('details', { open: open.has(key), ontoggle: e => { e.stopPropagation(); e.currentTarget.open ? open.add(key) : open.delete(key); } },
+      h('summary', {}, h('span', {}, h('strong', {}, country(d.country)), d.abroad && h('small', { className: 'abroad' }, tr('Nước ngoài'))), h('small', {}, tr`Gửi ${volume(d.sent)}, nhận ${volume(d.received)}`)),
+      h('ul', {}, d.top.map(x => h('li', {}, h('code', {}, x.ip), h('small', {}, tr`Gửi ${volume(x.sent)}, nhận ${volume(x.received)}, lần cuối ${when(x.last)}`)))),
+      d.addresses > d.top.length && h('small', {}, tr`Và ${d.addresses - d.top.length} địa chỉ khác`));
+  }) : h('p', { className: 'muted' }, none));
+}
+
+function monitor() {
+  let data, period = '1', asked = 0, turn = 0;
+  const open = new Set(), box = h('div', { className: 'monitor' }, h('p', { className: 'loading' }, tr('Đang tải')));
+  const pick = select([['1', tr('24 giờ qua')], ['7', tr('7 ngày qua')]], period, v => { period = v; load(); }, { 'aria-label': tr('Khoảng thời gian') });
+  const card = c => {
+    const [text, name] = CONDITIONS[c.state];
+    const counted = c.source || c.points.some(p => p.sent !== null), traffic = counted ? [{ key: 'sent', name: 'one', text: tr('Gửi') }, { key: 'received', name: 'two', text: tr('Nhận') }] : [{ key: 'video', name: 'one', text: tr('Hình tới máy chủ') }];
+    const rows = [[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], [tr('Hình tới máy chủ'), speed(c.video)],
+      ...counted ? [[tr('Camera gửi đi'), speed(c.sent)], [tr('Camera nhận về'), speed(c.received)], ...c.source ? [[tr('Lưu lượng đo bởi'), c.source === 'snmp' ? 'SNMP' : 'UniFi']] : [], ...c.signal ? [[tr('Sóng Wi-Fi'), `${c.signal} dBm`]] : [], ...c.snmp?.uptime ? [[tr('Bật liên tục từ'), when(now() - c.snmp.uptime)]] : []] : [],
+      [tr('Địa chỉ'), c.host], [tr('Đo lần cuối'), c.checked ? when(c.checked) : tr('Chưa đo')]];
+    const charts = c.points.length > 0 && [h('section', {}, h('div', { className: 'scale' }, h('h3', {}, tr('Kết nối')), h('small', { className: 'series' }, [['up', tr('Có kết nối')], ['none', tr('Bị mất')], ['blank', tr('Không đo')]].map(([key, text]) => h('span', {}, h('i', { className: key }), text)))), presenceStrip(c.points, data.from, data.until), axis(data.from, data.until)),
+      c.points.some(p => traffic.some(s => p[s.key] !== null)) && h('section', {}, h('h3', {}, counted ? tr('Lưu lượng của camera') : tr('Hình tới máy chủ')), lines(c.points, data.from, data.until, traffic, speed), axis(data.from, data.until)),
+      whereTo(c, data, open),
+      c.points.some(p => p.answer !== null) && h('section', {}, h('h3', {}, tr('Thời gian trả lời')), lines(c.points, data.from, data.until, [{ key: 'answer', name: 'one', text: tr('Trả lời') }], delay), axis(data.from, data.until))];
+    return h('details', { className: `card state-${c.state}`, open: open.has(c.id), ontoggle: e => { e.currentTarget.open ? open.add(c.id) : open.delete(c.id); } },
+      h('summary', {}, icon(name), h('span', { className: 'who' }, h('strong', {}, c.name), h('small', {}, c.reasons.join(', ') || text)),
+        ...[[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], counted ? [tr('Gửi đi'), speed(c.sent)] : [tr('Hình'), speed(c.video)]].map(([what, value]) => h('span', { className: 'stat' }, h('small', {}, what), h('b', {}, value)))),
+      h('div', { className: 'inside' }, h('div', { className: 'about' }, h('dl', {}, rows.map(([what, value]) => [h('dt', {}, what), h('dd', {}, value)])),
+        c.bridged && h('p', { className: 'muted' }, tr('Camera này đi qua một cầu nối trên máy chủ, nên số liệu kết nối là của cầu nối.')),
+        c.snmp?.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, c.snmp.error)),
+        h('div', { className: 'row wrap even' }, h('a', { className: 'button', href: cameraHref(c.id) }, tr('Mở camera')), !c.bridged && button('', c.snmp ? tr('Sửa SNMP') : tr('Thiết lập SNMP'), () => editSNMP(c, load)))),
+      h('div', { className: 'charts' }, charts || h('p', { className: 'muted' }, tr('Chưa có số liệu. Lần đo đầu tiên có trong vòng một phút.')))));
+  };
+  const draw = () => {
+    const order = Object.keys(CONDITIONS), list = data.cameras.toSorted((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || a.name.localeCompare(b.name, locale));
+    const count = state => list.filter(c => c.state === state).length, total = list.reduce((sum, c) => sum + (c.video ?? 0), 0);
+    const said = [count('lost') && tr`${count('lost')} mất kết nối`, count('trouble') && tr`${count('trouble')} cần xem`, count('unknown') && tr`${count('unknown')} chưa đo`, count('good') && tr`${count('good')} ổn định`].filter(Boolean).join(', ');
+    const abroad = list.filter(c => c.destinations.some(d => d.abroad)), f = data.flows, settings = text => h('a', { href: '#/settings/router' }, text);
+    keepFocus(box, () => box.replaceChildren(...list.length ? [h('p', { className: 'lead' }, tr`${list.length} camera: ${said}. Máy chủ đang nhận ${speed(total)} hình.`), abroad.length > 0 && h('p', { className: 'lead' }, icon('globe'), h('span', {}, tr`Có kết nối ra nước ngoài: ${abroad.map(c => c.name).join(', ')}.`)), ...list.map(card),
+      data.router?.error ? h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, data.router.error, ' ', h('a', { href: '#/settings/router' }, tr('Mở cài đặt router'))))
+        : !data.router && h('p', { className: 'muted' }, tr('Nhà dùng UniFi thì biết được lưu lượng của mọi camera, kể cả camera không có SNMP.'), ' ', h('a', { href: '#/settings/router' }, tr('Kết nối UniFi'))),
+      f?.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, f.error, ' ', settings(tr('Mở cài đặt router')))),
+      f ? h('p', { className: 'muted' }, [tr('Kết nối ra Internet do router báo, chỉ tính IPv4. Nước được tra trong máy chủ này theo địa chỉ IP, nên có thể sai với dịch vụ có máy chủ ở nhiều nước.'),
+        f.sampled > 1 && tr`Router chỉ báo khoảng 1 trong ${f.sampled} kết nối, nên có thể sót.`].filter(Boolean).join(' '))
+        : h('p', { className: 'muted' }, tr('Chưa biết camera gửi dữ liệu tới IP hay nước nào, vì dữ liệu đó đi thẳng qua router.'), ' ', settings(tr('Nhận dữ liệu từ router')))].filter(Boolean) : [noCameras()]));
+  };
+  const load = async () => {
+    const mine = ++turn;
+    asked = now();
+    try { const got = await api('GET', `/api/monitor?days=${period}`); if (mine === turn) { data = got; draw(); } } catch (error) {
+      if (mine === turn && !data) box.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, button('refresh-cw', tr('Thử lại'), load)));
+    }
+  };
+  main.replaceChildren(heading(tr('Giám sát camera'), pick, helpLink('monitor')), box);
+  load();
+  return { tick: () => { if (now() - asked > 29 && !box.querySelector('.tip:not([hidden])')) load(); } };
+}
+
+function editSNMP(c, done) {
+  const old = c.snmp ?? { version: '3', port: 161, username: '', auth: 'SHA', privacy: 'AES' }, path = `/api/cameras/${encodeURIComponent(c.id)}/snmp`;
+  const text = (value, props) => h('input', { type: 'text', value, autocomplete: 'off', spellcheck: false, ...props }), secret = props => h('input', { type: 'password', autocomplete: 'new-password', ...props });
+  const keep = c.snmp && tr('Để trống nếu không đổi'), user = text(old.username, { 'data-asked': '' }), authKey = secret(), privKey = secret(), community = secret(), port = h('input', { type: 'number', min: 1, max: 65535, value: old.port, required: true });
+  const auth = select([['SHA', 'SHA'], ['SHA256', 'SHA-256'], ['MD5', 'MD5']], old.auth || 'SHA', () => {}), privacy = select([['AES', 'AES'], ['DES', 'DES']], old.privacy || 'AES', () => {});
+  const safe = h('div', { className: 'stack' }, field(tr('Tên người dùng SNMP'), user), h('div', { className: 'pair' }, field(tr('Mật khẩu xác thực'), authKey, keep), field(tr('Kiểu xác thực'), auth), field(tr('Mật khẩu mã hoá'), privKey, keep), field(tr('Kiểu mã hoá'), privacy)));
+  const plainly = h('div', { className: 'stack' }, field('Community', community, keep), h('p', { className: 'muted' }, tr('Phiên bản 2c gửi community không mã hoá trong mạng nhà. Chỉ dùng khi camera không có phiên bản 3, và đừng dùng lại mật khẩu khác.')));
+  const show = v => { safe.hidden = v !== '3'; plainly.hidden = v === '3'; }, version = select([['3', tr('SNMP 3, có mã hoá')], ['2c', 'SNMP 2c']], old.version, show), save = h('button', { className: 'primary' }, tr('Thử và lưu'));
+  show(old.version);
+  const el = dialog(tr`SNMP của ${c.name}`, h('form', { className: 'stack', onsubmit: e => {
+    e.preventDefault();
+    run(save, async () => { await api('PUT', path, { version: version.value, port: +port.value, username: user.value.trim(), authKey: authKey.value, auth: auth.value, privKey: privKey.value, privacy: privacy.value, community: community.value }); el.close(); done(); }, tr('Camera đã trả lời. Lưu lượng sẽ có sau khoảng một phút.'));
+  } }, h('p', {}, tr('Hãy bật SNMP trong trang của camera trước, rồi nhập đúng thông tin ở đó. Buddy Vision chỉ đọc, không đổi gì trên camera.')),
+  h('div', { className: 'pair' }, field(tr('Phiên bản'), version), field(tr('Cổng'), port)), safe, plainly,
+  h('div', { className: 'row end' }, c.snmp && button('', tr('Tắt SNMP'), e => run(e.currentTarget, async () => { await api('DELETE', path); el.close(); done(); }, tr('Đã tắt SNMP'))), save)), undefined, { guarded: true });
 }
 
 /* ---------- places and who may see them ---------- */
@@ -1973,6 +2112,7 @@ const HELP = [
     ['access', tr('Chỉ cho một người xem vài camera'), tr('Trong Cài đặt, mục Người dùng, bấm Chọn camera ở dòng của người đó. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
     ['passkey', tr('Đăng nhập bằng khuôn mặt hoặc vân tay'), tr('Đăng nhập như thường một lần, rồi vào Cài đặt, Tài khoản, bấm Thêm passkey. Từ lần sau, máy đó hỏi khuôn mặt, vân tay hoặc mã PIN thay cho cả hai bước đăng nhập. Trên Windows, hãy bật Windows Hello trong Cài đặt của Windows trước. Khuôn mặt và vân tay không rời khỏi máy.'), () => [tr('Mở Tài khoản'), '#/settings/account']],
     ['lost-phone', tr('Mất điện thoại hoặc ứng dụng tạo mã đăng nhập'), tr('Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm Đặt lại mã ở dòng của bạn.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
+    ['monitor', tr('Giám sát tình trạng và băng thông camera'), tr('Trang Giám sát chỉ quản trị viên mở được. Máy chủ hỏi từng camera khoảng 30 giây một lần, đo thời gian trả lời và lượng hình đang nhận, giữ số liệu 7 ngày. Muốn biết tổng lưu lượng camera gửi và nhận, hãy bật SNMP trên camera (thường ở mục Mạng, Nâng cao trong trang của camera), rồi bấm Thiết lập SNMP. Nhiều camera gia đình không có SNMP. Nhà dùng UniFi thì kết nối ở Cài đặt, mục Router, để biết lưu lượng của mọi camera. Muốn biết camera gửi tới IP và nước nào, cũng ở mục Router, bật nhận dữ liệu NetFlow, IPFIX hoặc sFlow từ router.'), can => can('admin') && [tr('Mở Giám sát'), '#/monitor']],
   ]],
 ];
 const helpLink = id => { const [, q] = HELP.flatMap(g => g[2]).find(([x]) => x === id); return h('a', { className: 'button plain square', href: `#/help/${id}`, 'aria-label': tr`Trợ giúp: ${q}`, title: tr`Trợ giúp: ${q}` }, icon('circle-help')); };
@@ -2015,6 +2155,7 @@ const SETTINGS = [
     ['firmware', tr('Firmware camera'), 'upload', tr('Phiên bản đang chạy, bản mới, nâng cấp'), () => can('admin')],
     ['reminders', tr('Lời nhắc trong nhà'), 'house', tr('Cửa, đèn, giao hàng, có người, mưa')],
     ['channels', tr('Kênh cảnh báo'), 'send', tr('Email, Teams, Discord'), () => can('admin')],
+    ['router', 'Router', 'router', tr('Lưu lượng, camera gửi tới nước nào'), () => can('admin')],
     ['ai', tr('Dịch vụ AI'), 'sparkles', tr('Quyền gửi hình, model và API key'), () => state.ai || can('admin')],
     ['domain', tr('Tên miền và IP public'), 'globe', tr('Tự cập nhật khi IP đổi'), () => can('admin') && state.domain],
     ['users', tr('Người dùng'), 'users', tr('Thêm người, vai trò, camera được xem'), () => can('admin')],
@@ -2044,6 +2185,7 @@ function settings(id) {
     reminders: () => [filled(guard)],
     channels: () => [channels()],
     ai: () => [state.ai && consent(), can('admin') && filled(aiSetup)],
+    router: () => [filled(router), filled(flowSource)],
     domain: () => [filled(address)],
     firmware: () => [firmwares()],
     activity: () => [presence(), pastActivity()],
@@ -2169,6 +2311,63 @@ const aiSetup = box => section(box, tr('Model AI và API key'), () => api('GET',
         const c = e.currentTarget;
         if (await confirm(tr('Xoá API key đã lưu? AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.'), tr('Xoá key đã lưu'))) await run(c, async () => { await api('DELETE', '/api/ai'); await reload(); }, tr('Đã xoá API key'));
       }, { className: 'plain' }), save)));
+});
+
+/** Where the home's network equipment is asked how much each camera sends and receives. */
+const router = box => section(box, tr('Kết nối UniFi'), () => api('GET', '/api/router'), ({ router: d }) => {
+  const text = (value, props) => h('input', { type: 'text', value: value ?? '', autocomplete: 'off', spellcheck: false, ...props }), secret = () => h('input', { type: 'password', autocomplete: 'new-password' }), keep = d && tr('Để trống nếu không đổi');
+  const at = text(d?.address, { required: true, placeholder: '192.168.0.1', 'data-asked': '' }), user = text(d?.username), password = secret(), key = secret(), save = h('button', { className: 'primary' }, tr('Thử và lưu'));
+  const steps = list => h('ol', { className: 'steps' }, list.map(x => h('li', {}, x)));
+  const account = h('div', { className: 'stack' }, steps([tr('Trong UniFi, mở Admins & Users và thêm một admin mới.'), tr('Chọn Restrict to Local Access Only, rồi đặt tên và mật khẩu.'), tr('Ở quyền của Network, chọn View Only.')]), h('div', { className: 'pair' }, field(tr('Tên đăng nhập'), user), field(tr('Mật khẩu'), password, d?.username && keep)));
+  const byKey = h('div', { className: 'stack' }, steps([tr('Đăng nhập UniFi bằng tài khoản chỉ xem, vì API key có đúng quyền của người tạo.'), tr('Mở Settings, Control Plane, Integrations rồi tạo API key.')]), field('API key', key, d && !d.username && keep));
+  const show = v => { account.hidden = v !== 'account'; byKey.hidden = v === 'account'; }, was = d && !d.username ? 'key' : 'account', way = select([['account', tr('Tài khoản chỉ xem')], ['key', 'API key']], was, show);
+  show(was);
+  box.replaceChildren(...[h('h2', {}, tr('Kết nối UniFi'), helpLink('monitor')),
+    h('p', { className: 'muted' }, tr('UniFi đếm lưu lượng của từng thiết bị trong nhà, nên trang Giám sát biết mỗi camera gửi và nhận bao nhiêu. Máy chủ chỉ đọc, không đổi gì trong UniFi.')),
+    d && h('dl', {}, h('dt', {}, tr('Đọc lần cuối')), h('dd', {}, d.checked ? when(d.checked) : tr('Chưa đọc')), h('dt', {}, tr('Nhận ra camera')), h('dd', {}, tr`${d.seen} trên ${state.cameras.length}`)),
+    d?.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
+    h('form', { className: 'stack', onsubmit: e => {
+      e.preventDefault();
+      const named = way.value === 'account';
+      run(save, async () => { await api('PUT', '/api/router', { kind: 'unifi', address: at.value, username: named ? user.value : '', password: named ? password.value : '', key: named ? '' : key.value }); router(box); }, tr('Đã kết nối UniFi. Lưu lượng sẽ có sau khoảng một phút.'));
+    } }, h('div', { className: 'pair' }, field(tr('Địa chỉ UniFi trong mạng nhà'), at), field(tr('Cách đăng nhập'), way)), account, byKey,
+      h('div', { className: 'row end pairs' }, d && button('', tr('Gỡ kết nối'), async e => {
+        const c = e.currentTarget;
+        if (await confirm(tr('Gỡ kết nối UniFi? Số liệu đã đo vẫn giữ đủ 7 ngày.'), tr('Gỡ kết nối'))) await run(c, async () => { await api('DELETE', '/api/router'); router(box); }, tr('Đã gỡ kết nối UniFi'));
+      }), save)),
+    h('p', { className: 'muted' }, tr('Camera cắm vào switch không phải của UniFi thì có thể chỉ đếm được phần đi qua router. Bản này dùng được với UniFi OS như UCG Ultra, Dream Machine và Cloud Key.'))].filter(Boolean));
+});
+
+/** How each brand's equipment is told to report connections, and which lines cannot. */
+const EXPORTERS = (at, port) => [
+  ['UniFi (UCG, Dream Machine)', [tr('Mở Settings, CyberSecure, Traffic Logging và bật NetFlow (IPFIX).'), tr`Chọn mạng có camera, Version 10, Collector Address ${at}, Port ${port}.`, tr('Tắt Sampling, hoặc đặt Sampling Rate là 2. Số lớn làm sót kết nối, số nhỏ làm router tốn CPU hơn một chút.')]],
+  ['TP-Link Omada', [tr('Router như ER605 và ER7206: chưa thấy tài liệu nào của TP-Link nói gửi được NetFlow hay sFlow, nên không dùng được cho việc này.'), tr`Switch dòng SG3000 trở lên có sFlow: mở Maintenance, sFlow, đặt Collector ${at}, cổng ${port}, rồi bật ở cổng cắm camera.`]],
+  ['Aruba', [tr`Switch Aruba CX có sFlow: chạy sflow, rồi sflow collector ${at} port ${port}.`, tr`Gateway dùng ArubaOS 8 có IPFIX: mở Configuration, Services, External Services, đặt Collector ${at}, cổng ${port}.`, tr('Dòng Instant On: chưa thấy tài liệu nào nói gửi được.')]],
+  ['Cisco IOS XE', [tr`Tạo flow exporter với destination ${at}, transport udp ${port}, export-protocol netflow-v9.`, tr('Tạo flow record có địa chỉ IPv4 nguồn, IPv4 đích và counter bytes long.'), tr('Tạo flow monitor dùng record và exporter đó, đặt cache timeout active 60.'), tr('Ở cổng của mạng camera, chạy ip flow monitor cho cả input và output.'), tr('Dòng Cisco Business và switch không có Flexible NetFlow thì không dùng được cách này.')]],
+  ['Meraki MX, Z', [tr('Mở Network-wide, General, Reporting và bật NetFlow traffic reporting.'), tr`Đặt collector ${at}, cổng ${port}.`]],
+];
+
+/** The router's reports of who talks to whom, and where home is. */
+const flowSource = box => section(box, tr('Camera gửi tới nước nào'), () => api('GET', '/api/flows'), ({ flows: d, collector }) => {
+  const at = h('input', { type: 'text', value: d?.address ?? '', required: true, placeholder: '192.168.0.1', spellcheck: false, autocomplete: 'off', 'data-asked': '' }), port = h('input', { type: 'number', min: 1024, max: 65535, required: true, value: d?.port ?? 2055 }), save = h('button', { className: 'primary' }, d ? tr('Lưu') : tr('Bật nhận dữ liệu'));
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], codes = letters.flatMap(x => letters.map(y => x + y)).filter(x => x !== 'ZZ' && countryNames.of(x) !== x).map(x => [x, countryNames.of(x)]).sort((x, y) => x[1].localeCompare(y[1], locale));
+  const home = select(codes, d?.country ?? new Intl.Locale(navigator.language).region ?? 'VN', () => {});
+  box.replaceChildren(...[h('h2', {}, tr('Camera gửi tới nước nào'), helpLink('monitor')),
+    h('p', { className: 'muted' }, tr('Router báo cho máy chủ mỗi camera kết nối tới địa chỉ IP nào trên Internet, bằng NetFlow 9, IPFIX hoặc sFlow. Nước được tra ngay trong máy chủ này, không gửi địa chỉ nào ra ngoài.')),
+    d && h('dl', {}, h('dt', {}, tr('Nhận lần cuối')), h('dd', {}, d.last ? when(d.last) : tr('Chưa nhận được gì')), d.sampled > 1 && [h('dt', {}, tr('Router báo')), h('dd', {}, tr`1 trong ${d.sampled} kết nối`)]),
+    d?.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
+    h('form', { className: 'stack', onsubmit: e => {
+      e.preventDefault();
+      run(save, async () => { await api('PUT', '/api/flows', { address: at.value, port: +port.value, country: home.value }); flowSource(box); }, tr('Đã lưu. Dữ liệu đầu tiên có thể mất vài phút.'));
+    } }, h('div', { className: 'pair' }, field(tr('IP của router trong mạng nhà'), at), field(tr('Cổng nhận'), port), field(tr('Nhà bạn ở'), home, tr('Để biết nước nào là nước ngoài.'))),
+      h('div', { className: 'row end pairs' }, d && button('', tr('Tắt nhận dữ liệu'), async e => {
+        const c = e.currentTarget;
+        if (await confirm(tr('Tắt nhận dữ liệu từ router? Số liệu đã có vẫn giữ đủ 7 ngày.'), tr('Tắt nhận dữ liệu'))) await run(c, async () => { await api('DELETE', '/api/flows'); flowSource(box); }, tr('Đã tắt nhận dữ liệu từ router'));
+      }), save)),
+    h('h3', {}, tr('Cài đặt trong router')),
+    h('p', { className: 'muted' }, tr`Router cần gửi tới ${collector || tr('IP của máy chủ này')}, cổng ${d?.port ?? 2055}. Đừng mở cổng này ra Internet.`),
+    h('div', { className: 'brands' }, EXPORTERS(collector || tr('IP của máy chủ này'), d?.port ?? 2055).map(([name, list]) => h('details', {}, h('summary', {}, name), h('ol', { className: 'steps' }, list.map(x => h('li', {}, x)))))),
+    h('p', { className: 'muted' }, tr('Dữ liệu tra nước:'), ' This site or product includes IP2Location LITE data available from ', h('a', { href: 'https://lite.ip2location.com', target: '_blank', rel: 'noopener' }, 'ip2location.com'), '.')].filter(Boolean));
 });
 
 /** The domain follows the router's public address. Not shown where the server has no way to do it. */

@@ -62,6 +62,9 @@ func (c camera) reach(ctx context.Context) error {
 // remember notes the network card of a camera that has just accepted its password.
 func (a *app) remember(c camera) {
 	mac := arpTable()[hostOf(c.URL)]
+	if mac == "" && c.MAC == "" {
+		mac = a.monitor.macAt(hostOf(c.URL))
+	}
 	if mac == "" || mac == c.MAC {
 		return
 	}
@@ -127,7 +130,8 @@ func (a *app) findMoved(ctx context.Context, lost []camera) {
 func whereIs(c camera, all []camera, found []discovered, macs map[string]string) string {
 	hosts := map[string]bool{}
 	for host, mac := range macs {
-		if c.MAC != "" && mac == c.MAC {
+		// It doesn't answer at its old address, which stays in the table for up to a minute.
+		if c.MAC != "" && mac == c.MAC && host != hostOf(c.URL) {
 			hosts[host] = true
 		}
 	}
@@ -229,6 +233,6 @@ func wakeNetwork(ctx context.Context) {
 		}
 	}
 	if sent {
-		sleep(ctx, 2*time.Second)
+		sleep(ctx, 9*time.Second) // an address left behind takes Linux 8 seconds to forget
 	}
 }

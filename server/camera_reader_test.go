@@ -148,6 +148,7 @@ func TestReaderFitsTheCamera(t *testing.T) {
 	pull := func(m *liveManager, from source) (string, error) {
 		os.Remove(log)
 		s := &stream{ready: make(chan struct{})}
+		s.tally = &tally{}
 		err := m.pull(t.Context(), "cam/main", s, from)
 		said, _ := os.ReadFile(log)
 		return string(said), err
