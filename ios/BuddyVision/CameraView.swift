@@ -11,6 +11,8 @@ struct CameraView: View {
     @State private var cameras: [Camera] = []
     @State private var places: [Place] = []
     @State private var playback = false
+    @State private var replayFrom: Int? // the moment Rewind found
+    @State private var rewinding = false
     @State private var detail: CameraDetail?
     @State private var advanced = false
     @State private var events: [CameraEvent] = []
@@ -22,7 +24,7 @@ struct CameraView: View {
     var body: some View {
         VStack(spacing: 0) {
             if playback {
-                PlaybackView(api: api, camera: camera) { playback = false }
+                PlaybackView(api: api, camera: camera, from: replayFrom) { (playback, replayFrom) = (false, nil) }
             } else {
                 live
             }
@@ -42,6 +44,7 @@ struct CameraView: View {
                 if let i = events.firstIndex(where: { $0.id == event.id }) { events[i] = event }
             }) { _ in }
         }
+        .sheet(isPresented: $rewinding) { RewindView(api: api, camera: camera) { (replayFrom, playback) = ($0, true) } }
         .sheet(isPresented: $editing) { EditCameraView(api: api, camera: camera) { camera = $0; Task { await load() } } }
         .confirmationDialog("Xoá \(camera.name)? Sự kiện và vị trí trên bản đồ cũng bị xoá.", isPresented: $removing, titleVisibility: .visible) {
             Button("Xoá camera", role: .destructive) {
@@ -101,11 +104,14 @@ struct CameraView: View {
 
     @ViewBuilder
     private var actions: some View {
-        Button { playback = true } label: { Label("Xem lại", systemImage: "clock.arrow.circlepath").frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
+        Button { playback = true } label: { Label("Xem lại", systemImage: "clock.arrow.circlepath").lineLimit(1).frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
+        if session.role != .viewer {
+            Button { rewinding = true } label: { Label("Rewind", systemImage: "backward.circle").lineLimit(1).frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
+        }
         if cameras.count > 1 {
             Menu {
                 ForEach(cameras.filter { $0.id != camera.id }) { other in Button(other.name) { second = other } }
-            } label: { Label("Xem thêm camera", systemImage: "pip").frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
+            } label: { Label("Hai camera", systemImage: "pip").lineLimit(1).frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
         }
     }
 

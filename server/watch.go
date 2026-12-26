@@ -17,13 +17,13 @@ import (
 // watch is something the house keeps an eye on. Doors, shutters and lights are looked at every
 // few minutes and reported once they stay open or on too long. A delivery is looked for only when
 // the camera sees movement. "person" needs no AI: the camera itself says someone is there.
-// "route" follows someone from one camera to another.
+// "route" follows someone from one camera to another. "laundry" warns when rain starts on washing left outside.
 type watch struct {
 	ID           int64  `json:"id"`
-	Kind         string `json:"kind"` // door | shutter | light | delivery | person | route
+	Kind         string `json:"kind"` // door | shutter | light | delivery | person | route | laundry
 	Name         string `json:"name"` // "Cổng", "Đèn sân"
 	CameraID     string `json:"cameraId"`
-	FromCameraID string `json:"fromCameraId"` // route: where the person was seen first
+	FromCameraID string `json:"fromCameraId"` // route: where the person was seen first; laundry: the camera that sees the rain, if another
 	Minutes      int    `json:"minutes"`      // how long it may stay open or on; route: the longest walk between the cameras
 	From         string `json:"from"`         // "22:00"; empty From and To means all day
 	To           string `json:"to"`
@@ -40,7 +40,7 @@ type alert struct {
 	Kind         string `json:"kind"`
 	CameraID     string `json:"cameraId"`
 	CameraName   string `json:"cameraName"`
-	FromCameraID string `json:"fromCameraId"` // route only
+	FromCameraID string `json:"fromCameraId"` // route and laundry
 	At           int64  `json:"at"`
 	TakenBy      string `json:"takenBy"`
 	Mine         bool   `json:"mine"`    // taken by whoever asked
@@ -110,6 +110,9 @@ func (a *app) watchHouse(ctx context.Context) {
 		for _, w := range list {
 			if w.looks() {
 				a.look(ctx, w, time.Now())
+			}
+			if w.Kind == "laundry" {
+				a.lookForRain(ctx, w, time.Now())
 			}
 		}
 	}
@@ -294,7 +297,7 @@ func (a *app) saveWatch(w http.ResponseWriter, r *request) error {
 	if in.Name == "" || len([]rune(in.Name)) > 60 {
 		return badRequest("Tên cần có từ 1 đến 60 ký tự.")
 	}
-	if !in.looks() && in.Kind != "delivery" && in.Kind != "person" && in.Kind != "route" {
+	if !in.looks() && in.Kind != "delivery" && in.Kind != "person" && in.Kind != "route" && in.Kind != "laundry" {
 		return badRequest("Loại nhắc nhở không hợp lệ.")
 	}
 	if in.Minutes < 0 || in.Minutes > 24*60 {
@@ -303,7 +306,15 @@ func (a *app) saveWatch(w http.ResponseWriter, r *request) error {
 	if (in.From != "" || in.To != "") && (!clockTime.MatchString(in.From) || !clockTime.MatchString(in.To)) {
 		return badRequest("Hãy nhập đủ giờ bắt đầu và giờ kết thúc.")
 	}
-	if in.Kind != "route" {
+	if in.Kind == "laundry" {
+		if in.FromCameraID == in.CameraID {
+			in.FromCameraID = ""
+		} else if in.FromCameraID != "" {
+			if _, err := a.store.camera(in.FromCameraID); err != nil {
+				return err
+			}
+		}
+	} else if in.Kind != "route" {
 		in.FromCameraID = ""
 	} else if in.Minutes < 1 || in.Minutes > 60 {
 		return badRequest("Khoảng thời gian giữa hai camera cần từ 1 đến 60 phút.")
@@ -312,7 +323,7 @@ func (a *app) saveWatch(w http.ResponseWriter, r *request) error {
 	} else if _, err := a.store.camera(in.FromCameraID); err != nil {
 		return err
 	}
-	if a.asker == nil && in.Enabled && (in.looks() || in.Kind == "delivery") {
+	if a.asker == nil && in.Enabled && (in.looks() || in.Kind == "delivery" || in.Kind == "laundry") {
 		return errNoAI
 	}
 	if _, err := a.store.camera(in.CameraID); err != nil {

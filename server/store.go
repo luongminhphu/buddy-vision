@@ -101,10 +101,10 @@ CREATE TABLE IF NOT EXISTS samples ( -- outlives the event, which is deleted aft
 );
 CREATE TABLE IF NOT EXISTS watches (
   id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  kind       TEXT NOT NULL CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person', 'route')),
+  kind       TEXT NOT NULL CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person', 'route', 'laundry')),
   name       TEXT NOT NULL CHECK (name <> ''),
   camera_id  TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
-  from_camera_id TEXT REFERENCES cameras(id) ON DELETE CASCADE, -- route only: where the walk starts
+  from_camera_id TEXT REFERENCES cameras(id) ON DELETE CASCADE, -- route: where the walk starts; laundry: the camera that sees the rain
   minutes    BIGINT NOT NULL CHECK (minutes >= 0),
   from_time  TEXT NOT NULL, -- "22:00", or empty for all day
   to_time    TEXT NOT NULL,

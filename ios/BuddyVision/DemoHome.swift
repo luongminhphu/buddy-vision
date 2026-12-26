@@ -38,6 +38,7 @@ final class DemoHome {
         HouseAlert(id: 3, text: "Có vẻ cùng một người đi từ Cổng tới Sân trước, sau khoảng 2 phút", kind: "route", cameraId: "yard", cameraName: "Sân trước", fromCameraId: "gate", at: DemoHome.ago(640), takenBy: "Bà", endedAt: DemoHome.ago(630)),
     ]
     private var layout = Layout()
+    private var search: Lookback?
     private var options: [String: [CameraOption]] = [:]
     private let started = Date()
 
@@ -94,6 +95,26 @@ final class DemoHome {
                 Recording(start: from + first * 3600, end: min(until, from + last * 3600), event: last - first == 1)
             }
             return try json(Recordings(recordings: parts.filter { $0.end > $0.start }))
+        case ("POST", "cameras", "lookback"):
+            let now = Int(Date().timeIntervalSince1970)
+            search = Lookback(id: UUID().uuidString, state: "running", start: now - 86400, from: now - 86400, until: now)
+            return try json(search)
+        case ("GET", "lookbacks", "pictures"): return picture(parts.last == "after" ? "Sau" : "Trước", of: "gate")
+        case ("GET", "lookbacks", _):
+            // A pot fell six hours ago: hour by hour back, then halving the time in between.
+            guard var next = search else { break }
+            let change = next.start + 18 * 3600
+            next.looked += 1
+            if next.until - next.from == 86400 || next.from == next.start {
+                next.at = next.until - 7200
+                if next.at < change { next.from = next.at } else { next.until = next.at }
+            } else if next.until - next.from > 60 {
+                next.at = (next.from + next.until) / 2
+                if next.at < change { next.from = next.at } else { next.until = next.at }
+            } else { (next.state, next.sure) = ("found", true) }
+            search = next
+            return try json(next)
+        case ("DELETE", "lookbacks", _): search = nil
         case ("GET", "cameras", "options"): return try json(options[id] ?? [])
         case ("PUT", "cameras", "options"):
             if let i = options[id]?.firstIndex(where: { $0.id == fields?.id }), options[id]?[i].kind != "action", let value = fields?.value { options[id]?[i].value = value }

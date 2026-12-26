@@ -120,6 +120,10 @@ final class DemoTests: XCTestCase {
         app.buttons["Thêm lời nhắc"].tap()
         XCTAssertTrue(app.navigationBars["Thêm lời nhắc"].waitForExistence(timeout: 5))
         shot("18-guard-form")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Trông chừng")).firstMatch.tap()
+        app.buttons["Đồ đang phơi gặp mưa"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Nhìn mưa từ"].firstMatch.waitForExistence(timeout: 5))
+        shot("36-guard-rain")
         app.buttons["Huỷ"].firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Cá nhân hoá"].firstMatch.tap()
@@ -134,8 +138,8 @@ final class DemoTests: XCTestCase {
         app.tabBars.buttons["Camera"].tap()
         XCTAssertTrue(app.staticTexts["Cổng"].firstMatch.waitForExistence(timeout: 10))
         app.staticTexts["Cổng"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Xem thêm camera"].waitForExistence(timeout: 5))
-        app.buttons["Xem thêm camera"].tap()
+        XCTAssertTrue(app.buttons["Hai camera"].waitForExistence(timeout: 5))
+        app.buttons["Hai camera"].tap()
         app.buttons["Phòng khách"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Phòng khách, hình nhỏ"].waitForExistence(timeout: 5))
         shot("23-two-cameras")
@@ -173,6 +177,30 @@ final class DemoTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "1 khu vực")).firstMatch.tap()
         XCTAssertTrue(app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Tầng 1")).firstMatch.waitForExistence(timeout: 5))
         shot("28-access")
+    }
+
+    @MainActor
+    func testRewind() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Camera"].tap()
+        XCTAssertTrue(app.staticTexts["Cổng"].firstMatch.waitForExistence(timeout: 10))
+        app.staticTexts["Cổng"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Rewind"].waitForExistence(timeout: 5))
+        app.buttons["Rewind"].tap()
+        let go = app.buttons["Chỗ này đổi từ lúc nào?"]
+        XCTAssertTrue(go.waitForExistence(timeout: 5))
+        app.buttons["Khung lớn hơn"].tap()
+        shot("32-rewind")
+        go.tap()
+        XCTAssertTrue(app.buttons["Dừng"].waitForExistence(timeout: 5))
+        sleep(3)
+        shot("33-rewind-search")
+        let open = app.buttons["Xem đoạn này"]
+        XCTAssertTrue(open.waitForExistence(timeout: 40))
+        shot("34-rewind-found")
+        open.tap()
+        XCTAssertTrue(app.buttons["Tạm dừng"].waitForExistence(timeout: 10))
+        shot("35-rewind-playing")
     }
 
     @MainActor

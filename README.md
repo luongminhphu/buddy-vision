@@ -7,6 +7,7 @@
 - **Giữ nhà**: nhắc cả nhà khi cửa, cửa cuốn mở quá lâu, đèn còn sáng, có người hoặc có thể có người giao hàng. Ai bấm "Để tôi lo" thì người khác biết để khỏi lo nữa.
 - **Cá nhân hoá**: mỗi người tự sắp xếp, ẩn hiện từng mục, chọn màu và kiểu sáng tối. Cách sắp xếp theo tài khoản, giống nhau trên iPhone và web.
 - **Cơ bản**: xem trực tiếp, chụp ảnh, xoay, phóng to, vị trí lưu sẵn. Màn hình này giống nhau cho mọi camera.
+- **Rewind (Tìm checkpoint)**: khoanh một chỗ trên hình, app tìm ngược trong 24 giờ xem chỗ đó đổi từ lúc nào và mở đúng đoạn video. Cần bản ghi trên camera hoặc đầu ghi, và cần AI.
 - **Nâng cao**: tuỳ chọn riêng mà từng camera báo là có. Hikvision, Annke, Dahua và TP-Link VIGI có thêm công tắc cho tính năng AI trên camera.
 
 | Quyền | Người xem | Người vận hành | Quản trị viên |
@@ -110,6 +111,10 @@ Giữ nhà dùng cùng dịch vụ này. Trong khoảng giờ bạn đặt, mỗ
 **Thông báo trên iPhone đang khoá** cần tài khoản Apple Developer. Tạo một khoá Apple Push Notifications service (tệp `.p8`) rồi đặt `BV_APNS_KEY`, `BV_APNS_KEY_ID` và `BV_APNS_TEAM_ID`. Nếu đổi bundle ID, đặt thêm `BV_APNS_TOPIC`. Khi chưa có khoá, cảnh báo vẫn hiện trong ứng dụng và trên web.
 
 **Ảnh sự kiện**: khi camera báo có người, xe hay chuyển động, máy chủ lưu một ảnh lúc đó. Máy chủ giữ 5000 ảnh mới nhất, khoảng 200 MB, và tự xoá ảnh cũ hơn. Máy chủ cũng kiểm tra kết nối tới từng camera mỗi 30 giây và báo trong ứng dụng khi camera mất kết nối hoặc không gửi được sự kiện. Nếu đã cài thông báo đẩy, mọi iPhone nhận tin khi camera mất kết nối khoảng 2 phút và khi camera hoạt động lại, nhiều nhất mỗi giờ một lần cho một camera. Khi mạng internet hoặc điện của chính máy chủ bị mất, máy chủ không gửi thông báo được.
+
+**Đồ đang phơi gặp mưa**: lời nhắc này hỏi AI mỗi 15 phút xem có đồ đang phơi không, và mỗi 3 phút xem có mưa không khi đồ đang ở ngoài, nhiều nhất 250 lần mỗi ngày. Hết lượt thì app báo đã ngừng canh. App chỉ biết khi mưa đã rơi, và có thể không thấy mưa khi trời tối.
+
+**Rewind**: mỗi lần tìm xem nhiều nhất 60 hình đã ghi và dừng sau 5 phút. Máy chủ cắt phần hình quanh chỗ đã khoanh rồi gửi cho AI so sánh, không lưu các hình này xuống đĩa. Người vận hành và quản trị viên dùng được, trên những camera họ được xem.
 
 **Gán tên**: người vận hành đặt tên cho người, xe, vật nuôi hoặc đồ vật ngay trên ảnh sự kiện. Nếu bật gợi ý cho một tên, AI so ảnh sự kiện mới với ảnh đã gán và ghi "Có thể là", rồi chờ người xác nhận. Mỗi sự kiện như vậy tốn một lần hỏi AI. Người chỉ được so theo quần áo và dáng, với ảnh trong 18 giờ gần nhất, không nhận diện khuôn mặt. Ảnh đã gán được giữ tối đa 40 ảnh cho mỗi tên và không bị xoá theo ảnh sự kiện.
 

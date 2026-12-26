@@ -51,7 +51,7 @@ func testStore(t *testing.T) *store {
 func testApp(t *testing.T) *app {
 	t.Helper()
 	st := testStore(t)
-	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, silent: map[string]string{}, shots: map[string]*shot{}, shrinking: make(chan struct{}, 2), live: newLiveManager()}
+	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, silent: map[string]string{}, shots: map[string]*shot{}, rain: map[int64]*rainWatch{}, shrinking: make(chan struct{}, 2), live: newLiveManager()}
 	t.Cleanup(a.live.close)
 	return a
 }
