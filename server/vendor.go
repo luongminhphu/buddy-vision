@@ -13,11 +13,13 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 )
 
-// Makers' own APIs, for the AI features ONVIF has no switch for. Each driver reads what the
+// Makers' own APIs, for the AI features and settings ONVIF has no switch for. Each driver reads what the
 // camera has and leaves out what it does not answer.
 
 const aiGroup = "AI trên camera"
@@ -70,18 +72,25 @@ func toggle(id, label string, on bool, apply func(ctx context.Context, value str
 
 var rtspWebPort = "80" // a variable for the tests
 
-// vendorHTTP calls an API on the camera's own web port.
-func (c *onvifConn) vendorHTTP(ctx context.Context, method, path string, body []byte) (int, []byte, error) {
+func (c *onvifConn) vendorBase() (string, error) {
 	u, err := url.Parse(c.device)
 	if err != nil {
-		return 0, nil, err
+		return "", err
 	}
-	base := u.Scheme + "://" + u.Host
 	if c.rtsp { // known by its stream address alone
 		if u, err = url.Parse(c.cam.URL); err != nil {
-			return 0, nil, err
+			return "", err
 		}
-		base = "http://" + net.JoinHostPort(u.Hostname(), rtspWebPort)
+		return "http://" + net.JoinHostPort(u.Hostname(), rtspWebPort), nil
+	}
+	return u.Scheme + "://" + u.Host, nil
+}
+
+// vendorHTTP calls an API on the camera's own web port.
+func (c *onvifConn) vendorHTTP(ctx context.Context, method, path string, body []byte) (int, []byte, error) {
+	base, err := c.vendorBase()
+	if err != nil {
+		return 0, nil, err
 	}
 	contentType := ""
 	if body != nil {
@@ -108,33 +117,151 @@ var hikvisionFeatures = [][2]string{
 func (c *onvifConn) hikvisionOptions(ctx context.Context) ([]option, error) {
 	var list []option
 	for _, f := range hikvisionFeatures {
-		status, data, err := c.vendorHTTP(ctx, http.MethodGet, f[0], nil)
+		doc, err := c.isapi(ctx, http.MethodGet, f[0])
 		if err != nil {
 			return nil, err
 		}
-		var doc node
-		if status != http.StatusOK || xml.Unmarshal(data, &doc) != nil || doc.get("enabled") == nil {
+		if doc.get("enabled") == nil {
 			continue
 		}
 		list = append(list, toggle("hikvision"+f[0], f[1], doc.text("enabled") == "true", func(ctx context.Context, v string) error {
-			// The whole document goes back, so drawn regions and schedules are kept.
 			doc.get("enabled").Text = v
-			var b strings.Builder
-			b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>`)
-			doc.write(&b, "")
-			status, data, err := c.vendorHTTP(ctx, http.MethodPut, f[0], []byte(b.String()))
-			if err != nil {
-				return err
-			}
-			if status != http.StatusOK {
-				var answer node
-				xml.Unmarshal(data, &answer)
-				return cameraFault{firstNonEmpty(answer.text("subStatusCode"), answer.text("statusString"), fmt.Sprintf("HTTP %d", status))}
-			}
-			return nil
+			return c.isapiPut(ctx, f[0], doc)
 		}))
 	}
+	for _, page := range hikvisionPages {
+		doc, err := c.isapi(ctx, http.MethodGet, page.path)
+		if err != nil {
+			return nil, err
+		}
+		if doc == nil {
+			continue
+		}
+		limits, err := c.isapi(ctx, http.MethodGet, page.path+"/capabilities")
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range page.fields {
+			part, path := doc, page.path
+			if f.part != "" { // a part of the page has an address of its own
+				part, path = doc.get(f.at[0]), page.path+"/"+f.part
+			}
+			field := doc.get(f.at...)
+			o, ok := isapiOption(field, limits.get(f.at...))
+			if !ok {
+				continue
+			}
+			o.ID, o.Group, o.Label = "hikvision"+page.path+"/"+strings.Join(f.at, "/"), f.group, f.label
+			o.apply = func(ctx context.Context, v string) error {
+				field.Text = v
+				return c.isapiPut(ctx, path, part)
+			}
+			list = append(list, o)
+		}
+	}
 	return list, nil
+}
+
+const (
+	lightGroup   = "Đèn hỗ trợ"
+	pictureGroup = "Hình ảnh, thêm từ hãng"
+	textGroup    = "Chữ trên hình"
+	soundGroup   = "Âm thanh"
+	privateGroup = "Riêng tư và ghi hình"
+)
+
+type isapiField struct {
+	part         string // its own address below the page, if it has one
+	at           []string
+	group, label string
+}
+
+// The camera's own capability answer decides which of these it offers, and with what values.
+var hikvisionPages = []struct {
+	path   string
+	fields []isapiField
+}{
+	{"/ISAPI/Image/channels/1", []isapiField{
+		{"SupplementLight", []string{"SupplementLight", "supplementLightMode"}, lightGroup, "Loại đèn"},
+		{"SupplementLight", []string{"SupplementLight", "mixedLightBrightnessRegulatMode"}, lightGroup, "Chỉnh độ sáng đèn"},
+		{"SupplementLight", []string{"SupplementLight", "whiteLightBrightness"}, lightGroup, "Độ sáng đèn trắng"},
+		{"SupplementLight", []string{"SupplementLight", "irLightBrightness"}, lightGroup, "Độ sáng hồng ngoại"},
+		{"ImageFlip", []string{"ImageFlip", "enabled"}, pictureGroup, "Lật hình"},
+		{"ImageFlip", []string{"ImageFlip", "ImageFlipStyle"}, pictureGroup, "Kiểu lật"},
+		{"noiseReduce", []string{"NoiseReduce", "mode"}, pictureGroup, "Giảm nhiễu"},
+		{"noiseReduce", []string{"NoiseReduce", "GeneralMode", "generalLevel"}, pictureGroup, "Giảm nhiễu, mức"},
+		{"powerLineFrequency", []string{"powerLineFrequency", "powerLineFrequencyMode"}, pictureGroup, "Tần số điện lưới"},
+	}},
+	{"/ISAPI/System/Video/inputs/channels/1/overlays", []isapiField{
+		{"", []string{"DateTimeOverlay", "enabled"}, textGroup, "Hiện ngày giờ"},
+		{"", []string{"channelNameOverlay", "enabled"}, textGroup, "Hiện tên camera"},
+	}},
+	{"/ISAPI/System/TwoWayAudio/channels/1", []isapiField{
+		{"", []string{"speakerVolume"}, soundGroup, "Âm lượng loa"},
+		{"", []string{"microphoneVolume"}, soundGroup, "Độ nhạy micro"},
+		{"", []string{"noisereduce"}, soundGroup, "Lọc tiếng ồn"},
+	}},
+}
+
+var isapiLabels = map[string]string{
+	"mixed": "Kết hợp", "whiteLight": "Đèn trắng", "colorVuWhiteLight": "Đèn trắng", "irLight": "Hồng ngoại", "eventIntelligence": "Thông minh", "close": "Tắt",
+	"auto": "Tự động", "manual": "Thủ công", "general": "Thường", "advanced": "Chuyên sâu",
+	"LEFTRIGHT": "Trái phải", "UPDOWN": "Trên dưới", "CENTER": "Xoay 180 độ", "AUTO": "Tự động", "50hz": "50 Hz", "60hz": "60 Hz",
+}
+
+// isapiOption turns a field into a control by what the capability answer says about it.
+func isapiOption(field, limits *node) (option, bool) {
+	value := field.text()
+	if value == "true" || value == "false" {
+		return option{Kind: "toggle", Value: value}, true
+	}
+	if value == "" || len(field.Children) > 0 {
+		return option{}, false
+	}
+	if values := strings.FieldsFunc(limits.attr("opt"), func(r rune) bool { return r == ',' || r == ' ' }); len(values) > 1 {
+		o := option{Kind: "choice", Value: value}
+		for _, v := range values {
+			o.Choices = append(o.Choices, choice{v, firstNonEmpty(isapiLabels[v], v)})
+		}
+		return o, true
+	}
+	lo, err1 := strconv.ParseFloat(limits.attr("min"), 64)
+	hi, err2 := strconv.ParseFloat(limits.attr("max"), 64)
+	return option{Kind: "range", Value: value, Min: lo, Max: hi, Step: 1}, err1 == nil && err2 == nil && lo < hi
+}
+
+// isapi reads a document. It is nil when the camera has no such page.
+func (c *onvifConn) isapi(ctx context.Context, method, path string) (*node, error) {
+	status, data, err := c.vendorHTTP(ctx, method, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	var doc node
+	if status != http.StatusOK || xml.Unmarshal(data, &doc) != nil {
+		return nil, nil
+	}
+	return &doc, nil
+}
+
+// isapiPut sends the whole document back, so drawn regions, schedules and fields this server does not know are kept.
+func (c *onvifConn) isapiPut(ctx context.Context, path string, doc *node) error {
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>`)
+	doc.write(&b, "")
+	status, data, err := c.vendorHTTP(ctx, http.MethodPut, path, []byte(b.String()))
+	if err != nil {
+		return err
+	}
+	return isapiFault(status, data)
+}
+
+func isapiFault(status int, data []byte) error {
+	if status == http.StatusOK {
+		return nil
+	}
+	var answer node
+	xml.Unmarshal(data, &answer)
+	return cameraFault{firstNonEmpty(answer.text("subStatusCode"), answer.text("statusString"), fmt.Sprintf("HTTP %d", status))}
 }
 
 var (
@@ -150,12 +277,23 @@ var (
 		{"SmartMotionDetect[0].ObjectTypes.Human", "Nhận diện người"},
 		{"SmartMotionDetect[0].ObjectTypes.Vehicle", "Nhận diện xe"},
 	}
+	// Offered only when the camera's own table has the field.
+	dahuaMore = []struct{ key, kind, group, label string }{
+		{"VideoInOptions[0].Mirror", "toggle", pictureGroup, "Lật trái phải"},
+		{"VideoInOptions[0].Flip", "toggle", pictureGroup, "Lật trên dưới"},
+		{"VideoWidget[0].TimeTitle.EncodeBlend", "toggle", textGroup, "Hiện ngày giờ"},
+		{"VideoWidget[0].ChannelTitle.EncodeBlend", "toggle", textGroup, "Hiện tên camera"},
+		{"LightGlobal[0].Enable", "toggle", lightGroup, "Đèn báo trên thân camera"},
+		{"LeLensMask[0].Enable", "toggle", privateGroup, "Che ống kính"},
+		{"RecordMode[0].Mode", "choice", privateGroup, "Ghi hình trên camera"},
+	}
+	dahuaRecord = []choice{{"0", "Theo lịch"}, {"1", "Luôn ghi"}, {"2", "Tắt"}}
 )
 
 func (c *onvifConn) dahuaOptions(ctx context.Context) ([]option, error) {
 	config := map[string]string{}
 	var order []string
-	for _, table := range []string{"MotionDetect", "SmartMotionDetect", "VideoAnalyseRule"} {
+	for _, table := range []string{"MotionDetect", "SmartMotionDetect", "VideoAnalyseRule", "VideoInOptions", "VideoWidget", "LightGlobal", "LeLensMask", "RecordMode"} {
 		status, data, err := c.vendorHTTP(ctx, http.MethodGet, "/cgi-bin/configManager.cgi?action=getConfig&name="+table, nil)
 		if err != nil {
 			return nil, err
@@ -169,12 +307,8 @@ func (c *onvifConn) dahuaOptions(ctx context.Context) ([]option, error) {
 		}
 	}
 	var list []option
-	add := func(key, label string) {
-		value := config[key]
-		if value != "true" && value != "false" {
-			return
-		}
-		list = append(list, toggle("dahua/"+key, label, value == "true", func(ctx context.Context, v string) error {
+	set := func(key string) func(context.Context, string) error {
+		return func(ctx context.Context, v string) error {
 			status, data, err := c.vendorHTTP(ctx, http.MethodGet, "/cgi-bin/configManager.cgi?action=setConfig&"+key+"="+v, nil)
 			if err != nil {
 				return err
@@ -184,7 +318,12 @@ func (c *onvifConn) dahuaOptions(ctx context.Context) ([]option, error) {
 				return cameraFault{fmt.Sprintf("HTTP %d %s", status, strings.TrimSpace(string(data[:min(len(data), 100)])))}
 			}
 			return nil
-		}))
+		}
+	}
+	add := func(key, label string) {
+		if value := config[key]; value == "true" || value == "false" {
+			list = append(list, toggle("dahua/"+key, label, value == "true", set(key)))
+		}
 	}
 	for _, f := range dahuaFixed {
 		add(f[0], f[1])
@@ -201,6 +340,15 @@ func (c *onvifConn) dahuaOptions(ctx context.Context) ([]option, error) {
 		}
 		add(key, label)
 	}
+	for _, f := range dahuaMore {
+		o := option{ID: "dahua/" + f.key, Group: f.group, Label: f.label, Kind: f.kind, Value: config[f.key], apply: set(f.key)}
+		if f.kind == "choice" {
+			o.Choices = dahuaRecord
+		}
+		if o.Value == "true" || o.Value == "false" || slices.ContainsFunc(o.Choices, func(ch choice) bool { return ch.Value == o.Value }) {
+			list = append(list, o)
+		}
+	}
 	return list, nil
 }
 
@@ -210,7 +358,19 @@ var vigiFeatures = [][2]string{
 	{"VehicleDetection", "Nhận diện xe"},
 	{"CrosslineDetection", "Vượt hàng rào ảo"},
 	{"InvasionDetection", "Xâm nhập vùng"},
+	{"AreaEntryDetection", "Đi vào vùng"},
+	{"AreaLeaveDetection", "Rời khỏi vùng"},
+	{"LoiterDetection", "Lảng vảng"},
+	{"DropAndTakeDetection", "Vật bị bỏ lại hoặc lấy đi"},
+	{"TamperDetection", "Camera bị che"},
+	{"SceneChangeDetection", "Camera bị xoay hoặc che"},
+	{"AudioAnomalyDetection", "Âm thanh bất thường"},
 }
+
+// What a VIGI camera does by itself when a detection that is on fires.
+var vigiReactions = [][2]string{{"sound_alarm_enabled", "Phát còi khi phát hiện"}, {"light_alarm_enabled", "Nháy đèn khi phát hiện"}}
+
+var vigiVolumes = [][2]string{{"SpeakerVolume", "Âm lượng loa"}, {"MicrophoneVolume", "Độ nhạy micro"}}
 
 // vigiOptions uses VIGI OpenAPI, which the owner turns on in the camera's web page. Tapo has no
 // public API; its AI detections still arrive as ONVIF events.
@@ -229,11 +389,40 @@ func (c *onvifConn) vigiOptions(ctx context.Context) ([]option, error) {
 		if err != nil || !ok {
 			continue
 		}
-		list = append(list, toggle("vigi/"+f[0], f[1], enabled == "on", func(ctx context.Context, v string) error {
-			answer.Result["enabled"] = map[string]string{"true": "on", "false": "off"}[v]
-			_, err := c.vigiCall(ctx, token, "set"+f[0]+"Switch", answer.Result)
-			return err
-		}))
+		set := func(key string) func(context.Context, string) error {
+			return func(ctx context.Context, v string) error {
+				answer.Result[key] = map[string]string{"true": "on", "false": "off"}[v]
+				_, err := c.vigiCall(ctx, token, "set"+f[0]+"Switch", answer.Result)
+				return err
+			}
+		}
+		list = append(list, toggle("vigi/"+f[0], f[1], enabled == "on", set("enabled")))
+		for _, x := range vigiReactions {
+			if now, ok := answer.Result[x[0]].(string); ok && enabled == "on" {
+				o := toggle("vigi/"+f[0]+"/"+x[0], f[1], now == "on", set(x[0]))
+				o.Group = x[1]
+				list = append(list, o)
+			}
+		}
+	}
+	for _, f := range vigiVolumes {
+		answer, err := c.vigiCall(ctx, token, "get"+f[0], nil)
+		if errors.Is(err, errCameraUnreachable) {
+			return nil, err
+		}
+		volume, ok := answer.Result["volume"].(float64)
+		if err != nil || !ok {
+			continue
+		}
+		list = append(list, option{ID: "vigi/" + f[0], Group: soundGroup, Label: f[1], Kind: "range", Value: strconv.Itoa(int(volume)), Max: 100, Step: 1,
+			apply: func(ctx context.Context, v string) error {
+				n, err := strconv.ParseFloat(v, 64)
+				if err != nil {
+					return errInvalidValue
+				}
+				_, err = c.vigiCall(ctx, token, "set"+f[0], map[string]int{"volume": int(n)})
+				return err
+			}})
 	}
 	return list, nil
 }

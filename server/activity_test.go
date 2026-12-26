@@ -62,7 +62,7 @@ func TestActivity(t *testing.T) {
 	}
 
 	// Watching for 40 seconds, then again later, makes two entries.
-	a.live.issue(hashToken(tokens[viewer]), "cam", "main", false, func(context.Context) (string, error) { return "", context.Canceled })
+	a.live.issue(hashToken(tokens[viewer]), "cam", "main", false, source{address: func(context.Context) (string, error) { return "", context.Canceled }})
 	now := time.Now()
 	at := func(d time.Duration) {
 		a.live.mu.Lock()

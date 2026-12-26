@@ -534,3 +534,10 @@ dialog h2 { font-size: 1.25rem }
 .tip { position: absolute; z-index: 1; bottom: calc(100% + 4px); translate: -50%; display: grid; padding: .35rem .7rem; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: .85rem; white-space: nowrap; pointer-events: none }
 @media (max-width: 900px) { .monitor details > .inside { grid-template-columns: minmax(0, 1fr) } }
 @media (max-width: 640px) { .monitor .stat { display: none } .monitor summary { padding-inline: 1rem } }
+/* ---------- firmware ---------- */
+.upgrading { display: grid; gap: .4rem; margin-top: .35rem }
+.upgrading progress { width: 100%; accent-color: var(--accent) }
+.notes { white-space: pre-line; overflow-wrap: anywhere; max-height: 30vh; overflow: auto }
+.sure { flex-direction: row-reverse; justify-content: flex-end }
+dialog input[type=file] { padding-block: .55rem }
+.sure input { flex: none; width: 24px; height: 24px; accent-color: var(--accent) }

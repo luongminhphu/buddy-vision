@@ -39,6 +39,9 @@ func start() error {
 		return fmt.Errorf("open the database: %w", err) // pgx leaves the password out
 	}
 	defer st.db.Close()
+	if err := st.endLostUpgrades(); err != nil {
+		return err
+	}
 
 	if len(os.Args) > 1 {
 		if len(os.Args) != 3 || os.Args[1] != "reset-mfa" {
@@ -100,6 +103,7 @@ func start() error {
 
 	srv := &http.Server{Addr: firstNonEmpty(os.Getenv("BV_LISTEN"), ":8080"), Handler: a.routes(),
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	srv.RegisterOnShutdown(a.live.close) // live viewers would hold up the restart
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go a.watchEvents(ctx)

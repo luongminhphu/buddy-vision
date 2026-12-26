@@ -284,11 +284,11 @@ func TestPlaybackBelongsToOneViewer(t *testing.T) {
 	defer m.close()
 	stopped := make(chan string, 9)
 	play := func(session, name string) string {
-		return m.issue(session, "cam", "playback", true, func(ctx context.Context) (string, error) {
+		return m.issue(session, "cam", "playback", true, source{address: func(ctx context.Context) (string, error) {
 			<-ctx.Done()
 			stopped <- name
 			return "", ctx.Err()
-		})
+		}})
 	}
 	play("s1", "first")
 	other := play("s2", "other")

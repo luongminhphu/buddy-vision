@@ -1490,7 +1490,7 @@ function livePlayer(path, repair, small = false) {
   if (!small) el.append(h('div', { className: 'controls' }, playButton(video), sound, iconButton('maximize', tr('Toàn màn hình'), () => { if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); else video.webkitEnterFullscreen?.(); })));
   const live = text => { mark.textContent = text; mark.classList.toggle('on', text === tr('Trực tiếp')); mark.hidden = !text || small && text === tr('Trực tiếp'); };
   live('');
-  let hls, turn = 0, profile = '', lightest = true, saving = false, retries = 0, retry;
+  let hls, turn = 0, quick = true, silent = true, held = false, profile = '', lightest = true, saving = false, retries = 0, retry;
   let at = 0, end = 0, paused = 0; // recordings: where this stream starts, where the last one ends, when it was paused
   const position = () => (at ? at + video.currentTime : 0);
   let shown = false, last = 0, still = 0, slow = 0; // seconds without a new frame, now and lately
@@ -1513,9 +1513,16 @@ function livePlayer(path, repair, small = false) {
   const lost = tr('Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại.');
   video.addEventListener('playing', () => { shown = true; say(); live(at ? tr('Xem lại') : tr('Trực tiếp')); });
   video.addEventListener('ended', () => { if (at) over(); });
-  video.addEventListener('play', () => { if (at && paused && Date.now() - paused > 10000) replay(position(), end); paused = 0; }); // the server lets go of a stream nobody reads
+  video.addEventListener('volumechange', () => { if (!video.muted && silent && hls?.now) open(); }); // the fast stream carries sound only for those who listen
+  video.addEventListener('play', () => { if (at && paused && Date.now() - paused > 10000) replay(position(), end); else if (held) open(); paused = 0; }); // the server lets go of a stream nobody reads
   video.addEventListener('waiting', () => { if (shown) live(tr('Đang chờ hình')); });
-  video.addEventListener('pause', () => { if (shown) { live(tr('Đã dừng')); paused = Date.now(); } });
+  video.addEventListener('pause', () => { if (!shown) return; live(tr('Đã dừng')); paused = Date.now(); if (hls?.now) { hls.destroy(); hls = undefined; held = true; } });
+  const lighter = () => {
+    if (at || profile || lightest || saving) return false;
+    saving = true;
+    toast(tr('Mạng đang yếu nên hình được giảm nhẹ để xem mượt hơn'));
+    return true;
+  };
   const watch = setInterval(() => {
     if (!shown || video.paused || document.hidden) { still = 0; return; }
     const moved = video.currentTime - last;
@@ -1526,32 +1533,45 @@ function livePlayer(path, repair, small = false) {
     if (still >= 5) { // stopped for good; a picture that keeps stopping is a weak network
       slow = 2;
       failed(lost);
-    } else if (slow >= 5 && !at && !profile && !lightest && !saving) {
-      [saving, slow] = [true, 0];
-      toast(tr('Mạng đang yếu nên hình được giảm nhẹ để xem mượt hơn'));
+    } else if (slow >= 5) {
+      if (!lighter()) { if (!hls?.now) return; quick = false; }
+      slow = 0;
       open();
     }
   }, 1000);
   function play(next = '') {
-    [profile, saving, retries, slow, at] = [next, small, 0, 0, 0];
+    [profile, saving, retries, slow, at, quick] = [next, small, 0, 0, 0, true];
     return open();
   }
   function replay(from, last) {
     [at, end, retries, slow, paused] = [from, last, 0, 0, 0];
     return open();
   }
+  const begin = mine => { video.play().catch(error => { if (error.name === 'NotAllowedError' && mine === turn) say(button('play', tr('Phát hình'), () => video.play(), { className: 'primary' })); }); }; // some browsers wait for a tap
   async function open() {
     const mine = ++turn;
     clearTimeout(retry);
     hls?.destroy();
     hls = undefined;
-    [shown, still] = [false, 0];
+    [shown, still, held, video.onerror] = [false, 0, false, null];
     if (!retries) say(h('p', { className: 'loading' }, small ? tr('Đang mở') : at ? tr('Đang mở bản ghi') : tr('Đang mở camera')));
     try {
-      const [{ path: url, lightest: least, at: start }, { default: Hls }] = await Promise.all([at ? api('POST', `${path}/playback`, { at: Math.floor(at) }) : api('POST', `${path}/live`, { profile, light: saving }), import('./vendor/hls.js')]);
+      const [{ path: url, now: nowUrl, lightest: least, at: start }, { playNow, supported }] = await Promise.all([at ? api('POST', `${path}/playback`, { at: Math.floor(at) }) : api('POST', `${path}/live`, { profile, light: saving }), import('./live.js')]);
       if (mine !== turn) return;
       lightest = least;
       if (at) [at, video.currentTime] = [start, 0];
+      if (nowUrl && quick && supported) {
+        silent = video.muted;
+        hls = playNow(video, nowUrl + (silent ? '' : '?sound'), why => {
+          if (mine !== turn) return;
+          if (why === 'ended' && (shown || retries)) return failed(lost);
+          if (why !== 'slow' || !lighter()) quick = false; // HLS copes with more browsers and weaker networks
+          open();
+        });
+        return begin(mine);
+      }
+      const { default: Hls } = await import('./vendor/hls.js');
+      if (mine !== turn) return;
       if (!Hls.isSupported()) {
         video.src = url;
         video.onerror = () => failed(lost);
@@ -1567,7 +1587,7 @@ function livePlayer(path, repair, small = false) {
       });
       hls.loadSource(url);
       hls.attachMedia(video);
-      video.play().catch(error => { if (error.name === 'NotAllowedError' && mine === turn) say(button('play', tr('Phát hình'), () => video.play(), { className: 'primary' })); }); // some browsers wait for a tap
+      begin(mine);
     } catch (error) { if (mine === turn) retries ? failed(error.message) : broken(error.message); }
   }
   play();
@@ -1883,7 +1903,8 @@ function advanced(path) {
     const options = await run(null, () => api('GET', `${path}/options`));
     if (!options) return el.replaceChildren(empty('wifi-off', tr('Chưa đọc được tuỳ chọn'), '', button('refresh-cw', tr('Thử lại'), load)));
     if (!options.length) return el.replaceChildren(empty('settings', tr('Camera không có tuỳ chọn riêng')));
-    el.replaceChildren(...Object.entries(Object.groupBy(options, o => o.group)).map(([group, list]) => h('section', { className: 'card' }, h('h2', {}, group), list.map(row))));
+    el.replaceChildren(...Object.entries(Object.groupBy(options, o => o.group)).map(([group, list]) => h('section', { className: 'card' }, h('h2', {}, group), list.map(row))),
+      ...(can('admin') ? [h('section', { className: 'card' }, h('h2', {}, 'Firmware'), h('div', { className: 'line' }, h('span', {}, tr('Xem phiên bản và nâng cấp')), h('a', { className: 'button', href: '#/settings/firmware' }, tr('Mở Firmware camera'))))] : []));
   };
   const set = async (control, o, value) => {
     await run(control, () => api('PUT', `${path}/options`, { id: o.id, value }), tr`Đã gửi tới camera: ${o.label}`);
@@ -2041,6 +2062,7 @@ const HELP = [
     ['onvif', tr('ONVIF là gì'), tr('Là tiếng nói chung của camera nhiều hãng. Nhờ nó, Buddy Vision xem, quay và nhận sự kiện từ camera của bạn mà không cần app của từng hãng. Một số camera tắt sẵn ONVIF, cần bật trong phần cài đặt của camera.')],
     ['areas', tr('Chia camera theo khu vực'), tr('Vào Camera, bấm Khu vực để tạo địa điểm, toà nhà, tầng, phòng hoặc sân vườn, rồi chọn nơi đặt từng camera.'), [tr('Mở Camera'), '#/cameras']],
     ['camera-lost', tr('Camera báo không kết nối được'), tr('Kiểm tra camera có điện và cùng mạng với máy chủ. Mở camera đó, chọn Sửa kết nối để kiểm tra địa chỉ và mật khẩu. Khi router cấp địa chỉ mới cho camera, máy chủ thường tự tìm lại trong vài phút.'), [tr('Mở Camera'), '#/cameras']],
+    ['firmware', tr('Nâng cấp firmware camera'), tr('Vào Cài đặt, chọn Firmware camera. Camera nào hỏi được hãng thì hiện bản mới ngay. Với camera khác, mở trang của hãng, tải file đúng model, đúng phiên bản phần cứng và đúng vùng bán, rồi bấm Tải file lên. Chỉ quản trị viên nâng cấp được, và phải xác nhận từng camera.'), can => can('admin') && [tr('Mở Firmware camera'), '#/settings/firmware']],
     ['no-events', tr('Camera không báo sự kiện'), tr('Máy chủ xem được hình nhưng không nhận được tin khi có người. Thường do sai mật khẩu, hoặc tài khoản camera chưa có quyền dùng ONVIF. Mở camera đó, chọn Sửa kết nối. Vài camera không có tính năng này, khi đó bạn vẫn xem trực tiếp được.')],
   ]],
   [tr('Xem và tìm lại'), 'history', [
@@ -2103,6 +2125,7 @@ const SETTINGS = [
     ['account', tr('Tài khoản'), 'key-round', tr('Vai trò, passkey, đăng xuất')],
   ]],
   [tr('Nhà'), [
+    ['firmware', tr('Firmware camera'), 'upload', tr('Phiên bản đang chạy, bản mới, nâng cấp'), () => can('admin')],
     ['reminders', tr('Lời nhắc trong nhà'), 'house', tr('Cửa, đèn, giao hàng, có người, mưa')],
     ['channels', tr('Kênh cảnh báo'), 'send', tr('Email, Teams, Discord'), () => can('admin')],
     ['ai', tr('Dịch vụ AI'), 'sparkles', tr('Quyền gửi hình, model và API key'), () => state.ai || can('admin')],
@@ -2135,6 +2158,7 @@ function settings(id) {
     channels: () => [channels()],
     ai: () => [state.ai && consent(), can('admin') && filled(aiSetup)],
     domain: () => [filled(address)],
+    firmware: () => [firmwares()],
     activity: () => [presence(), pastActivity()],
     users: () => [filled(users)],
   }[here[0]]().filter(Boolean));
@@ -2272,6 +2296,74 @@ const address = box => section(box, tr('Tên miền và IP public'), () => api('
     d.on && d.error && h('p', { className: 'failed', role: 'alert' }, d.error),
     h('p', { className: 'muted' }, tr('Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.'))].filter(Boolean));
 });
+
+/** What each camera runs, and how to update it. Every update is confirmed here by an admin, one camera at a time. */
+function firmwares() {
+  let rows, jobs = [], was = false;
+  const list = h('div', {}, h('p', { className: 'loading' }, tr('Đang hỏi từng camera. Có thể mất nửa phút.')));
+  const again = button('refresh-cw', tr('Kiểm tra lại'), e => run(e.currentTarget, look));
+  const el = h('section', { className: 'card' }, h('div', { className: 'row wrap between' }, h('h2', {}, tr('Firmware camera'), helpLink('firmware')), again),
+    h('p', { className: 'muted' }, tr('App không tự nâng cấp. Quản trị viên xác nhận từng camera, mỗi lần một camera.')), list);
+  const STEPS = { downloading: tr('Camera đang tải firmware từ hãng'), sending: tr('Đang gửi file tới camera'), installing: tr('Camera đang cài firmware'), restarting: tr('Camera đang khởi động lại') };
+  const about = f => [f.manufacturer, f.model, f.hardware && tr`phần cứng ${f.hardware}`].filter(Boolean).join(', ');
+  const running = u => u && !u.endedAt;
+  const draw = () => {
+    if (!rows) return;
+    const busy = jobs.some(running);
+    refresh(list, [rows, jobs, state.cameras.map(c => c.name)], () => (rows.length ? h('ul', { className: 'people roomy' }, rows.map(f => {
+      const cam = state.cameras.find(c => c.id === f.cameraId), u = jobs.find(x => x.cameraId === f.cameraId), on = running(u), name = cam?.name ?? f.cameraId;
+      const byHand = !['new', 'latest'].includes(f.state) || u?.state === 'failed'; // the maker's own answer comes first
+      return h('li', {}, icon({ new: 'upload', latest: 'check', lost: 'wifi-off' }[f.state] ?? 'cctv'),
+        h('div', {}, h('strong', {}, name), about(f) && h('small', {}, about(f)), f.firmware && h('small', {}, tr`Đang chạy ${f.firmware}`),
+          on ? h('div', { className: 'upgrading', role: 'status' }, h('span', {}, `${STEPS[u.state] ?? STEPS.installing}${u.percent ? `, ${u.percent}%` : ''}. ${tr('Đừng tắt nguồn camera.')}`), h('progress', { max: 100, value: u.percent || undefined, 'aria-label': name }))
+            : [f.state === 'new' && h('small', {}, h('strong', {}, tr`Có bản mới ${f.latest}`)), f.state === 'latest' && h('small', {}, tr('Đã là bản mới nhất của hãng')), f.note && h('small', {}, f.note),
+              u?.state === 'done' && h('small', {}, tr`Đã nâng cấp từ ${u.from} lên ${u.to}, ${u.by} xác nhận ${when(u.startedAt)}`), u?.state === 'failed' && h('small', { className: 'failed' }, tr`Lần nâng cấp ${when(u.startedAt)} không xong. ${u.message}`)]),
+        !on && h('div', { className: 'row wrap' }, f.state === 'new' && button('upload', tr('Nâng cấp'), () => upgrade(f, name), { className: 'primary', disabled: busy, 'aria-label': tr`Nâng cấp ${name}` }),
+          byHand && f.upload && button('upload', tr('Tải file lên'), () => upgrade(f, name, true), { disabled: busy, 'aria-label': tr`Tải file firmware lên cho ${name}` }),
+          byHand && f.page && h('a', { className: 'button', href: f.page, target: '_blank', rel: 'noopener noreferrer' }, tr('Trang của hãng')),
+          f.device && h('a', { className: 'button', href: f.device, target: '_blank', rel: 'noopener noreferrer' }, tr('Trang của camera'))));
+    })) : h('p', { className: 'muted' }, tr('Chưa có camera nào.'))));
+  };
+  const look = async () => {
+    const got = await api('GET', '/api/firmware'), before = rows ?? [];
+    rows = got.map(f => (f.state === 'busy' ? { ...before.find(x => x.cameraId === f.cameraId), cameraId: f.cameraId, state: 'busy' } : f));
+    draw();
+  };
+  const poll = async () => {
+    try { jobs = await api('GET', '/api/firmware/upgrades'); } catch { return; } // the next look tells
+    draw();
+    const on = jobs.some(running);
+    if (was && !on) await look().catch(() => {});
+    was = on;
+  };
+  const upgrade = (f, name, byHand) => {
+    const pick = h('input', { type: 'file', required: true, accept: '.zip,.dav,.bin,.img,.pak', 'data-asked': '', onchange: () => {
+      const plainName = x => x.toLowerCase().replace(/[^a-z0-9]/g, ''), file = pick.files[0];
+      odd.hidden = !file || !f.model || plainName(file.name).includes(plainName(f.model));
+    } });
+    const odd = h('p', { className: 'info', role: 'status', hidden: true }, tr`Tên file không có chữ ${f.model}. Hãy chắc chắn file này dành cho camera của bạn.`);
+    const sure = h('input', { type: 'checkbox', required: true }), go = h('button', { className: 'danger' }, tr('Xác nhận nâng cấp'));
+    const box = dialog(tr`Nâng cấp ${name}?`, h('form', { className: 'stack', onsubmit: e => {
+      e.preventDefault();
+      run(go, async () => {
+        const path = `/api/cameras/${encodeURIComponent(f.cameraId)}/firmware`;
+        if (byHand) await api('PUT', `${path}?${new URLSearchParams({ from: f.firmware, name: pick.files[0].name })}`, new Blob([pick.files[0]], { type: 'application/octet-stream' }));
+        else await api('POST', path, { from: f.firmware, to: f.latest });
+        box.close();
+        await poll();
+      });
+    } }, h('dl', {}, h('dt', {}, 'Model'), h('dd', {}, about(f)), h('dt', {}, tr('Đang chạy')), h('dd', {}, f.firmware), !byHand && [h('dt', {}, tr('Bản mới')), h('dd', {}, f.latest)]),
+      !byHand && f.changes && h('details', {}, h('summary', {}, tr('Hãng ghi gì về bản này')), h('p', { className: 'notes' }, f.changes)),
+      byHand && field(tr('File firmware lấy từ hãng'), pick, tr('File .zip, .dav, .bin, .img hoặc .pak, tối đa 128 MB')), byHand && odd,
+      h('p', {}, tr('Camera mất hình vài phút và tự khởi động lại. Đừng tắt nguồn cho tới khi xong. Mất điện giữa chừng hoặc sai file có thể làm hỏng camera.')),
+      h('label', { className: 'line sure' }, h('span', {}, byHand ? tr('Tôi đã đối chiếu model, phiên bản phần cứng và vùng bán của camera với file này') : tr('Tôi đồng ý nâng cấp camera này lên bản mới')), sure),
+      h('div', { className: 'row end' }, button('', tr('Huỷ'), () => box.close()), go)));
+  };
+  run(null, look).then(() => { if (!rows) list.replaceChildren(empty('wifi-off', tr('Chưa đọc được firmware'), '', button('refresh-cw', tr('Thử lại'), e => run(e.currentTarget, look)))); });
+  poll();
+  const timer = setInterval(() => { if (!el.isConnected) clearInterval(timer); else if (!document.hidden) poll(); }, 3000);
+  return el;
+}
 
 /** Who is signed in and what they watch now, kept fresh while it is on the screen. */
 function presence() {

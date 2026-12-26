@@ -147,7 +147,9 @@ func (a *app) watchHealth(ctx context.Context) {
 		}
 		var wg sync.WaitGroup
 		for _, c := range list {
-			wg.Go(func() { a.checkHealth(ctx, c) })
+			if !a.upgrading(c.ID) { // it restarts on purpose
+				wg.Go(func() { a.checkHealth(ctx, c) })
+			}
 		}
 		wg.Wait()
 		a.store.forgetSamples(time.Now())
