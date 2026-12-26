@@ -217,6 +217,60 @@ button[aria-disabled=true] { opacity: .5; cursor: default }
 button[aria-pressed=true]:not(.swatch) { background: var(--ink); color: var(--bg) }
 .days { display: grid; gap: 1.25rem; max-width: 860px; margin-bottom: 1.25rem }
 
+/* places, access and names */
+.area { display: grid; gap: .75rem; align-content: start }
+.areas { display: grid; gap: 1.75rem 1.25rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)) }
+.areas.compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 1.5rem 1rem }
+.area.whole { grid-column: 1 / -1 }
+.area h2 > .icon { color: var(--accent) }
+.area h2 small { font-weight: 400 }
+.where { font-size: .9rem; text-decoration: none }
+.people.tree li, .checks label { padding-left: calc(var(--depth) * 1.5rem) }
+.checks { border: 1px solid var(--line); border-radius: 14px; padding: .25rem 1rem; max-height: 46vh; overflow-y: auto }
+.checks label { display: flex; align-items: center; gap: .75rem; min-height: 44px; cursor: pointer }
+.checks .icon { color: var(--accent) }
+.checks label > small { margin-left: auto }
+.checks strong { font-weight: 600 }
+input[type=radio] { width: 22px; height: 22px; min-height: 0; margin: 0; flex: none; accent-color: var(--accent) }
+label.item { display: flex; align-items: center; gap: .85rem; min-height: 60px; border: 0; cursor: pointer }
+label.item > span { display: grid; line-height: 1.35 }
+.chip { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 .35rem 0 .9rem; border-radius: 12px; background: var(--sunken); font-weight: 600 }
+.chip:not(:has(button)) { padding-right: .9rem }
+.chip.guess { background: color-mix(in oklab, var(--alert) 18%, var(--surface)); font-weight: 500 }
+.chip button { min-height: 36px }
+.chip .square { width: 36px }
+.names:empty { display: none }
+.lead { max-width: 75ch; margin: -.5rem 0 1.25rem }
+
+/* two cameras, looking back */
+.stage { display: grid; gap: 1.25rem }
+.stage > div:first-child { position: relative }
+.mini { position: absolute; top: .75rem; right: .75rem; width: min(34%, 340px); border-radius: 14px; box-shadow: 0 0 0 2px var(--surface), 0 8px 28px rgb(0 0 0 / .4) }
+.mini video { object-fit: cover }
+.mini .live { top: .4rem; left: .4rem; font-size: .75rem }
+.mini .note { padding: .5rem; padding-bottom: 2.2rem; gap: .3rem; font-size: .85rem; line-height: 1.3 }
+.mini .swap { position: absolute; inset: 0; width: 100%; min-height: 0; padding: .4rem .6rem; border: 0; border-radius: inherit; background: linear-gradient(transparent 60%, rgb(0 0 0 / .72)); color: #fff; align-items: flex-end; justify-content: flex-start; font-size: .85rem; scale: none }
+.mini .swap:focus-visible { outline-offset: -4px }
+.mini .note button { position: relative; z-index: 1; min-height: 36px }
+.mini > .square { position: absolute; top: 0; right: 0; color: #fff; background: none }
+.mini > .square .icon { padding: 3px; width: 26px; height: 26px; border-radius: 8px; background: rgb(0 0 0 / .68) }
+.between { justify-content: space-between }
+.replay .loading { margin: 0 }
+.timeline { position: relative; height: 52px; border-radius: 12px; background: var(--sunken); cursor: pointer; touch-action: pan-y; user-select: none }
+.spans { position: absolute; inset: 0; border-radius: inherit; overflow: hidden }
+.spans i { position: absolute; top: 0; bottom: 0; min-width: 2px; background: color-mix(in oklab, var(--accent) 45%, var(--sunken)) }
+.spans i.event { min-width: 3px; background: var(--alert); z-index: 1 }
+.needle { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--surface); pointer-events: none }
+.ticks { position: relative; height: 1.7rem; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums }
+.ticks span { position: absolute; top: .35rem; translate: -50% }
+.ticks span:first-child { translate: 0 }
+.ticks span:last-child { translate: -100% }
+.replay .stack { gap: .75rem }
+.replay output { font-size: 1.15rem; font-weight: 600; min-width: 5.2em; text-align: center }
+.keysof { display: flex; gap: 1rem; color: var(--muted); font-size: .85rem }
+.keysof i { display: inline-block; width: 12px; height: 12px; margin-right: .4rem; border-radius: 28%; vertical-align: -1px; background: color-mix(in oklab, var(--accent) 45%, var(--sunken)) }
+.keysof .event { background: var(--alert) }
+
 /* settings */
 .sort li { display: flex; align-items: center; gap: .6rem; min-height: 50px; border-top: 1px solid var(--line); cursor: grab }
 .sort li > span { flex: 1; font-weight: 550 }
@@ -298,6 +352,10 @@ dialog h2 { font-size: 1.25rem }
   #toast { bottom: 5.5rem }
   .pair { grid-template-columns: 1fr }
   .keys { display: none }
+  .people.roomy li { flex-wrap: wrap; justify-content: flex-end }
+  .people.roomy li > div { flex-basis: calc(100% - 3rem) }
+  .chip.guess { flex-wrap: wrap; padding-bottom: .35rem }
+  .chip.guess > span { flex: 1 1 75%; padding-top: .5rem }
   .alerts li { flex-wrap: wrap }
   .alerts li > div { flex-basis: 75% }
 }
