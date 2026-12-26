@@ -1131,6 +1131,8 @@
 "Dành cho router gửi được NetFlow, như UniFi, Aruba, Cisco IOS XE và Meraki. Router Omada như ER605 thì chưa. Nước được tra ngay tại đây, không gửi địa chỉ nào ra ngoài.": "For routers that can send NetFlow, such as UniFi, Aruba, Cisco IOS XE and Meraki. Omada routers such as the ER605 can't yet. Countries are looked up right here; no address is sent out.",
 "IP của router": "Router IP",
 "Bước 1: đổi cách nhận": "Step 1: change how it is received",
+"Không nhận được": "Not receiving",
+"Xem trợ giúp": "See help",
 "Giữ 2055, trừ khi cổng này đã có ứng dụng khác dùng.": "Keep 2055 unless another app already uses this port.",
 "Khi được hỏi nơi nhận (router thường gọi là Collector), điền hai số dưới đây. Đừng mở cổng này ra Internet.": "When asked where to send (routers often call it Collector), enter the two values below. Don't open this port to the Internet."
 }
