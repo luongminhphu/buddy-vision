@@ -146,15 +146,10 @@ struct HomeView: View {
 
     private func load() async {
         do {
-            async let map: HouseMap = api.get("/api/map")
-            async let cameras: [Camera] = api.get("/api/cameras")
-            async let questions: Questions = api.get("/api/questions")
-            (self.map, self.cameras, self.questions) = try await (map, cameras, questions)
-            await loadEvents()
-        } catch where !error.isCancellation {
-            offline = true
-            self.error = error
-        } catch {}
+            map = try await api.get("/api/map")
+            cameras = try await api.get("/api/cameras")
+        } catch {} // loadEvents tries again and shows the lost connection
+        await loadEvents()
     }
 
     private func loadEvents() async {
@@ -231,6 +226,11 @@ struct AskView: View {
             Form {
                 Section {
                     TextField("Cổng đã đóng chưa?", text: $text, axis: .vertical).lineLimit(1 ... 4)
+                    if text.isEmpty {
+                        ForEach(["Có xe lạ trước nhà không?", "Có ai trong sân không?", "Đèn phòng khách còn bật không?"], id: \.self) { example in
+                            Button(example, systemImage: "text.bubble") { text = example }
+                        }
+                    }
                     Picker("Nhìn từ", selection: $cameraId) {
                         Text("Mọi camera").tag("")
                         ForEach(cameras) { Text($0.name).tag($0.id) }
@@ -262,20 +262,25 @@ struct AskView: View {
                 if !saved.isEmpty {
                     Section("Đã ghim") {
                         ForEach(saved) { question in
-                            VStack(alignment: .leading) {
-                                Text(question.text)
-                                if !question.answer.isEmpty { Text(question.answer).font(.subheadline).foregroundStyle(.secondary) }
-                            }
-                            .swipeActions {
-                                if session.role == .admin {
-                                    Button("Bỏ ghim", role: .destructive) {
-                                        run { try await api.perform("DELETE", "/api/questions/\(question.id)"); try await reload() }
-                                    }
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(question.text)
+                                    if !question.answer.isEmpty { Text(question.answer).font(.subheadline).foregroundStyle(.secondary) }
                                 }
-                            }
-                            .swipeActions(edge: .leading) {
-                                Button("Hỏi lại") {
-                                    run { try await api.perform("POST", "/api/questions/\(question.id)/refresh"); try await reload() }
+                                Spacer()
+                                Menu {
+                                    if session.role != .viewer {
+                                        Button("Hỏi lại", systemImage: "arrow.clockwise") {
+                                            run { try await api.perform("POST", "/api/questions/\(question.id)/refresh"); try await reload() }
+                                        }
+                                    }
+                                    if session.role == .admin {
+                                        Button("Bỏ ghim", systemImage: "pin.slash", role: .destructive) {
+                                            run { try await api.perform("DELETE", "/api/questions/\(question.id)"); try await reload() }
+                                        }
+                                    }
+                                } label: {
+                                    Label("Tuỳ chọn cho \(question.text)", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44)
                                 }
                             }
                         }

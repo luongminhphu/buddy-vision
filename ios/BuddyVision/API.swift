@@ -1,6 +1,6 @@
 import Foundation
 
-struct APIError: LocalizedError, Decodable {
+nonisolated struct APIError: LocalizedError, Decodable {
     var code: String
     var message: String
     var errorDescription: String? { message }

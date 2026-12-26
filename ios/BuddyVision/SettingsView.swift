@@ -30,13 +30,27 @@ struct UsersView: View {
     @State private var users: [User] = []
     @State private var adding = false
     @State private var removing: User?
+    @State private var resetting: User?
     @State private var error: Error?
 
     var body: some View {
         List(users) { user in
             VStack(alignment: .leading) {
-                Text(user.name)
-                Text(user.provider == "google" ? "Google" : "Entra ID").font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(user.name).font(.headline)
+                        Text(user.provider == "google" ? "Google" : "Entra ID").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if !user.protected {
+                        Menu {
+                            Button("Đặt lại MFA", systemImage: "key") { resetting = user }
+                            Button("Xoá người dùng", systemImage: "trash", role: .destructive) { removing = user }
+                        } label: {
+                            Label("Tuỳ chọn cho \(user.name)", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44)
+                        }
+                    }
+                }
                 if user.protected {
                     Text("Quản trị viên, đặt trong cấu hình máy chủ").font(.subheadline).foregroundStyle(.secondary)
                 } else {
@@ -47,18 +61,6 @@ struct UsersView: View {
                     }
                 }
             }
-            .contextMenu {
-                if !user.protected {
-                    Button("Đặt lại MFA", systemImage: "key") { run { try await api.perform("POST", "/api/users/\(user.id)/reset-mfa") } }
-                    Button("Xoá người dùng", systemImage: "trash", role: .destructive) { removing = user }
-                }
-            }
-            .swipeActions {
-                if !user.protected {
-                    Button("Xoá", role: .destructive) { removing = user }
-                    Button("Đặt lại MFA") { run { try await api.perform("POST", "/api/users/\(user.id)/reset-mfa") } }
-                }
-            }
         }
         .navigationTitle("Người dùng")
         .toolbar { Button("Thêm người", systemImage: "plus") { adding = true } }
@@ -66,6 +68,10 @@ struct UsersView: View {
         .confirmationDialog("Xoá \(removing?.name ?? "")? Người này bị đăng xuất ngay.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { user in
             Button("Xoá người dùng", role: .destructive) { run { try await api.perform("DELETE", "/api/users/\(user.id)") } }
+        }
+        .confirmationDialog("Đặt lại MFA cho \(resetting?.name ?? "")? Lần đăng nhập tới, người này phải liên kết lại ứng dụng xác thực.",
+                            isPresented: Binding(get: { resetting != nil }, set: { if !$0 { resetting = nil } }), titleVisibility: .visible, presenting: resetting) { user in
+            Button("Đặt lại MFA") { run { try await api.perform("POST", "/api/users/\(user.id)/reset-mfa") } }
         }
         .task { await load() }
         .errorAlert($error)
@@ -140,7 +146,7 @@ struct HelpView: View {
         ("Thêm camera của hãng khác nhau", "Vào Camera, bấm dấu cộng. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera."),
         ("Bản đồ nhà hoạt động thế nào", "Quản trị viên quét nhà bằng iPhone có LiDAR hoặc nhập kích thước phòng, rồi đặt camera vào mô hình. Vùng màu cam là nơi camera vừa phát hiện chuyển động. Bản đồ cho biết khu vực, không phải vị trí chính xác."),
         ("Trợ lý Nhà nhìn thấy gì", "Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động."),
-        ("Mất điện thoại hoặc ứng dụng xác thực", "Nhờ quản trị viên vào Cài đặt, Người dùng, vuốt tên bạn sang trái và chọn Đặt lại MFA."),
+        ("Mất điện thoại hoặc ứng dụng xác thực", "Nhờ quản trị viên vào Cài đặt, Người dùng, bấm dấu ba chấm cạnh tên bạn và chọn Đặt lại MFA."),
         ("Ba vai trò khác nhau ra sao", "Người xem chỉ xem. Người vận hành quay camera, chỉnh hình ảnh và hỏi Trợ lý Nhà. Quản trị viên quản lý camera, bản đồ và người dùng."),
     ]
 

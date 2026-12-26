@@ -1,6 +1,6 @@
 import Foundation
 
-enum Role: String, Codable, CaseIterable, Identifiable {
+nonisolated enum Role: String, Codable, CaseIterable, Identifiable {
     case viewer, operate = "operator", admin
 
     var id: Self { self }
@@ -20,7 +20,7 @@ enum Role: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct User: Codable, Identifiable {
+nonisolated struct User: Codable, Identifiable {
     var id: Int
     var provider: String
     var principal: String
@@ -29,24 +29,24 @@ struct User: Codable, Identifiable {
     var protected: Bool
 }
 
-struct Provider: Codable, Identifiable {
+nonisolated struct Provider: Codable, Identifiable {
     var id: String
     var name: String
 }
 
-struct ServerInfo: Codable { var providers: [Provider] }
-struct SessionReply: Codable { var token: String?; var user: User }
+nonisolated struct ServerInfo: Codable { var providers: [Provider] }
+nonisolated struct SessionReply: Codable { var token: String?; var user: User }
 
-struct Camera: Codable, Identifiable, Hashable {
+nonisolated struct Camera: Codable, Identifiable, Hashable {
     var id: String
     var name: String
     var url: String
     var username: String
 }
 
-struct CameraDetail: Codable {
-    struct Info: Codable { var manufacturer, model, firmware, serial: String }
-    struct Profile: Codable, Hashable, Identifiable {
+nonisolated struct CameraDetail: Codable {
+    nonisolated struct Info: Codable { var manufacturer, model, firmware, serial: String }
+    nonisolated struct Profile: Codable, Hashable, Identifiable {
         var token: String
         var name: String
         var width: Int
@@ -58,13 +58,13 @@ struct CameraDetail: Codable {
     var ptz: Bool
 }
 
-struct Choice: Codable, Hashable, Identifiable {
+nonisolated struct Choice: Codable, Hashable, Identifiable {
     var value: String
     var label: String
     var id: String { value }
 }
 
-struct CameraOption: Codable, Identifiable {
+nonisolated struct CameraOption: Codable, Identifiable {
     var id: String
     var group: String
     var label: String
@@ -77,7 +77,7 @@ struct CameraOption: Codable, Identifiable {
     var confirm: Bool
 }
 
-struct Found: Codable, Identifiable {
+nonisolated struct Found: Codable, Identifiable {
     var url: String
     var name: String
     var model: String
@@ -89,7 +89,7 @@ struct Found: Codable, Identifiable {
     var title: String { name.isEmpty ? (model.isEmpty ? "Camera \(host)" : model) : name }
 }
 
-struct Brand: Codable, Identifiable {
+nonisolated struct Brand: Codable, Identifiable {
     var id: String
     var name: String
     var account: String
@@ -97,7 +97,7 @@ struct Brand: Codable, Identifiable {
     var extras: String
 }
 
-struct CameraEvent: Codable, Identifiable {
+nonisolated struct CameraEvent: Codable, Identifiable {
     var id: Int
     var cameraId: String
     var cameraName: String
@@ -131,7 +131,7 @@ struct CameraEvent: Codable, Identifiable {
     }
 }
 
-struct Question: Codable, Identifiable {
+nonisolated struct Question: Codable, Identifiable {
     var id = 0
     var text: String
     var cameraId: String
@@ -141,17 +141,17 @@ struct Question: Codable, Identifiable {
     var answeredAt = 0
 }
 
-struct Questions: Codable { var enabled: Bool; var questions: [Question] }
-struct Answer: Codable { var answer: String; var state: String }
+nonisolated struct Questions: Codable { var enabled: Bool; var questions: [Question] }
+nonisolated struct Answer: Codable { var answer: String; var state: String }
 
 /// The scanned home, in metres with Y up, as RoomPlan reports it.
-struct HouseMap: Codable, Equatable {
-    struct Surface: Codable, Equatable {
+nonisolated struct HouseMap: Codable, Equatable {
+    nonisolated struct Surface: Codable, Equatable {
         var kind: String
         var size: [Float]
         var transform: [Float]
     }
-    struct Pin: Codable, Equatable, Identifiable {
+    nonisolated struct Pin: Codable, Equatable, Identifiable {
         var cameraId: String
         var x: Float = 0
         var y: Float = 2.2
