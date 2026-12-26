@@ -31,6 +31,22 @@ final class DemoTests: XCTestCase {
     }
 
     @MainActor
+    private func map(_ n: Int) {
+        let app = launch("-demo", "-maptest", "\(n)")
+        app.buttons["Mở bản đồ lớn để xoay"].firstMatch.tap()
+        sleep(6)
+        shot("9\(n)-map")
+    }
+
+    @MainActor func testMap0() { map(0) }
+    @MainActor func testMap1() { map(1) }
+    @MainActor func testMap2() { map(2) }
+    @MainActor func testMap3() { map(3) }
+    @MainActor func testMap4() { map(4) }
+    @MainActor func testMap5() { map(5) }
+    @MainActor func testMap6() { map(6) }
+
+    @MainActor
     func testMapEditorAlone() {
         let app = launch("-demo")
         XCTAssertTrue(app.buttons["Sửa bản đồ"].waitForExistence(timeout: 20))

@@ -58,13 +58,10 @@ struct HomeView: View {
             .fullScreenCover(isPresented: $turning) {
                 NavigationStack {
                     VStack(spacing: 0) {
-                        HouseScene(map: map ?? HouseMap(), cameras: cameras, events: events, selected: nil, now: now, lost: lost, turns: true) { id in
-                            turning = false
-                            opened = cameras.first { $0.id == id }
-                        }
+                        BigMapTest(map: map ?? HouseMap(), cameras: cameras, events: events, now: now, lost: lost)
                         Text("Kéo để xoay, chụm để phóng. Chạm vào camera để xem.").font(.subheadline).foregroundStyle(Color.muted).multilineTextAlignment(.center).padding()
                     }
-                    .background(Color.card)
+                    .background(UserDefaults.standard.integer(forKey: "maptest") == 6 ? Color.clear : Color.card)
                     .navigationTitle("Bản đồ nhà").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Xong") { turning = false } }
                 }
@@ -438,5 +435,22 @@ struct AskView: View {
             defer { busy = false }
             do { try await work() } catch where !error.isCancellation { self.error = error } catch {}
         }
+    }
+}
+
+struct BigMapTest: View {
+    var map: HouseMap, cameras: [Camera], events: [CameraEvent], now: Date, lost: Set<String>
+    @State private var late = false
+    @State private var selected: String?
+    let v = UserDefaults.standard.integer(forKey: "maptest")
+    var body: some View {
+        Group {
+            if v != 1 || late {
+                HouseScene(map: map, cameras: cameras, events: v == 2 ? [] : events, selected: selected, now: now, lost: lost, turns: v != 4) { _ in }
+                    .frame(height: v == 3 ? 440 : nil)
+            } else { Color.clear }
+        }
+        .task { try? await Task.sleep(for: .seconds(1)); late = true }
+        .onAppear { if v == 5 { selected = cameras.first?.id } }
     }
 }
