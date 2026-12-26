@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-/// Video without the system's controls: the small second camera, and recordings with their own timeline.
+/// Video without the system's controls, which would take the pinch and the drag for themselves.
 struct PlainVideo: UIViewRepresentable {
     var player: AVPlayer
 
@@ -74,9 +74,9 @@ struct PlaybackView: View {
         ZStack {
             Color.black
             if api.demo != nil, start != nil {
-                Snapshot(api: api, camera: camera, refreshed: .distantPast, corners: 0)
+                Snapshot(api: api, camera: camera, refreshed: .distantPast, corners: 0).modifier(Lens())
             } else if let player {
-                PlainVideo(player: player).accessibilityHidden(true)
+                PlainVideo(player: player).modifier(Lens())
             }
             if let problem {
                 VStack(spacing: 12) {

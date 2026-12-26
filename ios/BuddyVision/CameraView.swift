@@ -54,7 +54,7 @@ struct CameraView: View {
 
     @ViewBuilder
     private var live: some View {
-        LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? []).id(camera.id)
+        LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? [], turns: detail?.panTilt == true && session.role != .viewer).id(camera.id)
             .overlay(alignment: .bottomTrailing) { if let second { small(second) } }
         ViewThatFits(in: .horizontal) {
             HStack { actions }
@@ -111,8 +111,8 @@ struct CameraView: View {
 
     private var basic: some View {
         SoftList {
-            if detail?.ptz == true, session.role != .viewer {
-                Section("Quay quét") { MovePad(api: api, camera: camera).id(camera.id) }
+            if let detail, detail.panTilt || detail.zoom, session.role != .viewer {
+                Section(detail.panTilt ? "Quay quét" : "Phóng to, thu nhỏ") { MovePad(api: api, camera: camera, panTilt: detail.panTilt, zoom: detail.zoom).id(camera.id) }
             }
             if camera.offline != true, camera.events == "failed" {
                 Section {
@@ -171,6 +171,7 @@ struct LivePlayer: View {
     let api: API
     var camera: Camera
     var profiles: [CameraDetail.Profile]
+    var turns = false // a drag on the picture turns the camera
     var small = false // the light picture alone, over another camera
     @State private var profile = ""
     @State private var player: AVPlayer?
@@ -178,13 +179,15 @@ struct LivePlayer: View {
     @State private var attempt = 0
     @State private var isLive = false
     @State private var reconnecting = false
+    @State private var muted = true
+    @State private var full = false // the system's player, over the whole screen
     @State private var saving = false // on "Tự động", the lighter profile is in use
 
     var body: some View {
         ZStack {
             Color.black
             if api.demo != nil {
-                Snapshot(api: api, camera: camera, refreshed: .distantPast, corners: 0)
+                Snapshot(api: api, camera: camera, refreshed: .distantPast, corners: 0).modifier(lens)
             } else if problem != nil, small {
                 Label("Không có hình", systemImage: "video.slash").font(.footnote).foregroundStyle(.white)
             } else if let problem {
@@ -195,7 +198,7 @@ struct LivePlayer: View {
                 .foregroundStyle(.white)
                 .padding()
             } else if let player {
-                if small { PlainVideo(player: player) } else { VideoPlayer(player: player) }
+                if small { PlainVideo(player: player) } else if !full { PlainVideo(player: player).modifier(lens) } // two views would fight over one player
             }
             if small, api.demo == nil, problem == nil, !isLive {
                 ProgressView().tint(.white)
@@ -213,21 +216,46 @@ struct LivePlayer: View {
             }
         }
         .overlay(alignment: .topTrailing) {
+            if !small { controls.padding(8) }
+        }
+        .fullScreenCover(isPresented: $full, onDismiss: { muted = player?.isMuted ?? muted; player?.play() }) {
+            ZStack(alignment: .top) {
+                Color.black.ignoresSafeArea()
+                if let player { VideoPlayer(player: player) }
+                Button("Đóng", systemImage: "xmark") { full = false }
+                    .labelStyle(.iconOnly).frame(width: 44, height: 44).background(.regularMaterial, in: .circle).buttonStyle(.plain)
+            }
+        }
+        .task(id: "\(profile)#\(attempt)#\(camera.url)") { await play() }
+        .onDisappear { player?.pause(); player = nil }
+    }
+
+    private var lens: Lens {
+        Lens(turns: turns) { try await api.move(camera, pan: $0, tilt: $1) }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 6) {
+            if let player {
+                Button { muted.toggle(); player.isMuted = muted } label: { round(muted ? "speaker.slash.fill" : "speaker.wave.2.fill") }
+                    .buttonStyle(.plain).accessibilityLabel(muted ? "Bật tiếng" : "Tắt tiếng")
+                Button { full = true } label: { round("arrow.up.left.and.arrow.down.right") }
+                    .buttonStyle(.plain).accessibilityLabel("Toàn màn hình")
+            }
             if profiles.count > 1 {
                 Menu {
                     Picker("Chất lượng", selection: $profile) {
                         Text("Tự động").tag("")
                         ForEach(profiles) { Text("\($0.name) (\($0.width) × \($0.height))").tag($0.token) }
                     }
-                } label: {
-                    Image(systemName: "slider.horizontal.3").padding(10).background(.regularMaterial, in: .circle)
-                }
-                .accessibilityLabel("Chất lượng hình")
-                .padding(8)
+                } label: { round("slider.horizontal.3") }
+                    .accessibilityLabel("Chất lượng hình")
             }
         }
-        .task(id: "\(profile)#\(attempt)#\(camera.url)") { await play() }
-        .onDisappear { player?.pause(); player = nil }
+    }
+
+    private func round(_ symbol: String) -> some View {
+        Image(systemName: symbol).frame(width: 44, height: 44).background(.regularMaterial, in: .circle)
     }
 
     /// Plays until the view goes away. Reconnects when the picture stands still, and on "Tự động" moves to the
@@ -262,7 +290,7 @@ struct LivePlayer: View {
         guard let url = URL(string: live.path, relativeTo: api.base) else { throw URLError(.badURL) }
         let item = AVPlayerItem(url: url.absoluteURL)
         let player = AVPlayer(playerItem: item)
-        player.isMuted = true
+        player.isMuted = muted
         self.player = player
         player.play()
         var last = 0.0, still = 0, started = false
@@ -288,30 +316,215 @@ struct LivePlayer: View {
     }
 }
 
+/// Enlarges the picture by a pinch or a double tap. A drag then looks around, or at 1× turns the camera.
+struct Lens: ViewModifier {
+    var turns = false
+    var move: (Double, Double) async throws -> Void = { _, _ in } // pan, tilt
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var size = CGSize(width: 1, height: 1)
+    @State private var scale: CGFloat = 1
+    @State private var corner = CGPoint.zero // where the picture's top left is, as a share of the frame
+    @State private var pinchedFrom: CGFloat?
+    @State private var draggedFrom: CGPoint?
+    @State private var spent = false // the rest of a drag that became a pinch
+    @State private var heading: Heading?
+    @State private var mover = Mover()
+    @State private var error: Error?
+    // These also fall back when a gesture is cancelled, which onEnded does not tell.
+    @GestureState private var pinching = false
+    @GestureState private var dragging = false
+
+    private enum Heading: String {
+        case up, down, left, right
+
+        var pan: Double { self == .left ? -0.5 : self == .right ? 0.5 : 0 }
+        var tilt: Double { self == .down ? -0.5 : self == .up ? 0.5 : 0 }
+        var edge: Alignment {
+            switch self {
+            case .up: .top
+            case .down: .bottom
+            case .left: .leading
+            case .right: .trailing
+            }
+        }
+    }
+
+    private var text: String { Double(scale).formatted(.number.precision(.fractionLength(0 ... 1))) + "×" }
+
+    func body(content: Content) -> some View {
+        picture(content)
+            .overlay(alignment: .bottomLeading) { chip }
+            .overlay(alignment: heading?.edge ?? .center) { arrow }
+            .onChange(of: pinching) { if !pinching { pinchedFrom = nil } }
+            .onChange(of: dragging) { if !dragging { endDrag() } }
+            .onDisappear { head(nil) }
+            .errorAlert($error)
+    }
+
+    private func picture(_ content: Content) -> some View {
+        content
+            .scaleEffect(scale, anchor: .topLeading)
+            .offset(x: corner.x * size.width, y: corner.y * size.height)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+            .clipped()
+            .contentShape(.rect)
+            .onTapGesture(count: 2) { (point: CGPoint) in
+                let anchor = UnitPoint(x: point.x / size.width, y: point.y / size.height)
+                withAnimation(reduceMotion ? nil : .snappy) { enlarge(to: scale > 1 ? 1 : 2, at: anchor) }
+            }
+            .gesture(drag, isEnabled: turns || scale > 1)
+            .simultaneousGesture(pinch)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Hình camera")
+            .accessibilityValue(text)
+            .accessibilityAddTraits(.isImage)
+            .accessibilityZoomAction { action in
+                enlarge(to: action.direction == .zoomIn ? scale + 1 : scale - 1, at: action.location)
+            }
+    }
+
+    @ViewBuilder
+    private var chip: some View {
+        if scale > 1 {
+            Button { withAnimation(reduceMotion ? nil : .snappy) { enlarge(to: 1) } } label: {
+                Label(text, systemImage: "plus.magnifyingglass").monospacedDigit().font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule)
+                    .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain).padding(.leading, 8)
+            .accessibilityLabel("Phóng hình, đang \(text)").accessibilityHint("Chạm để về 1×")
+        }
+    }
+
+    @ViewBuilder
+    private var arrow: some View {
+        if let heading {
+            Image(systemName: "chevron.\(heading.rawValue)").font(.title2.bold()).foregroundStyle(.white)
+                .frame(width: 44, height: 44).background(.black.opacity(0.68), in: .circle).padding(8)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+
+    private var pinch: some Gesture {
+        MagnifyGesture()
+            .updating($pinching) { _, state, _ in state = true }
+            .onChanged { value in
+                head(nil)
+                let from = pinchedFrom ?? scale
+                pinchedFrom = from
+                enlarge(to: from * value.magnification, at: value.startAnchor)
+            }
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .updating($dragging) { _, state, _ in state = true }
+            .onChanged { value in
+                if pinchedFrom != nil { spent = true }
+                guard !spent, value.startLocation.x >= 30 else { return } // the edge belongs to the swipe back
+                let moved = value.translation
+                if scale > 1 {
+                    let from = draggedFrom ?? corner
+                    draggedFrom = from
+                    place(CGPoint(x: from.x + moved.width / size.width, y: from.y + moved.height / size.height))
+                } else if turns {
+                    if abs(moved.width) > abs(moved.height) { head(moved.width > 0 ? .right : .left) } else { head(moved.height > 0 ? .down : .up) }
+                }
+            }
+            .onEnded { _ in endDrag() }
+    }
+
+    private func endDrag() {
+        (draggedFrom, spent) = (nil, false)
+        head(nil)
+    }
+
+    /// `anchor` is the point that stays put.
+    private func enlarge(to wanted: CGFloat, at anchor: UnitPoint = .center) {
+        let next: CGFloat = wanted < 1.05 ? 1 : min(5, wanted)
+        let grown = next / scale
+        scale = next
+        place(CGPoint(x: anchor.x - (anchor.x - corner.x) * grown, y: anchor.y - (anchor.y - corner.y) * grown))
+    }
+
+    /// Never so far that an empty edge shows.
+    private func place(_ wanted: CGPoint) {
+        corner = CGPoint(x: min(0, max(1 - scale, wanted.x)), y: min(0, max(1 - scale, wanted.y)))
+    }
+
+    private func head(_ to: Heading?) {
+        guard to != heading else { return }
+        heading = to
+        mover.stop()
+        guard let to else { return }
+        mover.start { moving in
+            try await move(moving ? to.pan : 0, moving ? to.tilt : 0)
+        } onError: { error = $0 }
+    }
+}
+
+/// Repeats a move until it is stopped. Commands wait for each other, or a late move could land after the stop.
+@Observable private final class Mover {
+    private(set) var running: Task<Void, Never>?
+    @ObservationIgnored private var last: Task<Void, Never>?
+
+    func start(_ move: @escaping (Bool) async throws -> Void, onError: @escaping (Error) -> Void) {
+        guard running == nil else { return }
+        let before = last
+        let task = Task {
+            await before?.value
+            do {
+                while !Task.isCancelled { // repeated within the server's 5-second limit
+                    try await move(true)
+                    try await Task.sleep(for: .seconds(2))
+                }
+            } catch where !error.isCancellation { onError(error) } catch {}
+            let stopping = Task { // its own task, because this one is cancelled by now
+                do { try await move(false) } catch { onError(error) }
+            }
+            await stopping.value
+        }
+        (running, last) = (task, task)
+    }
+
+    func stop() {
+        running?.cancel()
+        running = nil
+    }
+}
+
 /// Moves while a button is held. The server also stops the camera if this phone goes silent.
 struct MovePad: View {
     let api: API
     var camera: Camera
+    var panTilt: Bool
+    var zoom: Bool
     @State private var presets: [Choice] = []
     @State private var error: Error?
 
     var body: some View {
         VStack(spacing: 14) {
             HStack(spacing: 36) {
-                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-                    GridRow { Color.clear.frame(width: 56, height: 56); hold("Lên", "chevron.up", tilt: 0.5); Color.clear.frame(width: 56, height: 56) }
-                    GridRow {
-                        hold("Trái", "chevron.left", pan: -0.5)
-                        Image(systemName: "web.camera").foregroundStyle(Color.muted)
-                        hold("Phải", "chevron.right", pan: 0.5)
+                if panTilt {
+                    Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                        GridRow { Color.clear.frame(width: 56, height: 56); hold("Lên", "chevron.up", tilt: 0.5); Color.clear.frame(width: 56, height: 56) }
+                        GridRow {
+                            hold("Trái", "chevron.left", pan: -0.5)
+                            Image(systemName: "web.camera").foregroundStyle(Color.muted)
+                            hold("Phải", "chevron.right", pan: 0.5)
+                        }
+                        GridRow { Color.clear.frame(width: 56, height: 56); hold("Xuống", "chevron.down", tilt: -0.5); Color.clear.frame(width: 56, height: 56) }
                     }
-                    GridRow { Color.clear.frame(width: 56, height: 56); hold("Xuống", "chevron.down", tilt: -0.5); Color.clear.frame(width: 56, height: 56) }
                 }
-                VStack(spacing: 8) {
-                    hold("Phóng to", "plus.magnifyingglass", zoom: 0.5)
-                    hold("Thu nhỏ", "minus.magnifyingglass", zoom: -0.5)
+                if zoom {
+                    VStack(spacing: 8) {
+                        hold("Phóng to", "plus.magnifyingglass", zoom: 0.5)
+                        hold("Thu nhỏ", "minus.magnifyingglass", zoom: -0.5)
+                    }
                 }
             }
+            Text(panTilt ? "Giữ nút, hoặc giữ và kéo trên hình về phía muốn xem." : "Giữ nút để phóng bằng ống kính.")
+                .font(.footnote).foregroundStyle(Color.muted)
             if !presets.isEmpty {
                 ScrollView(.horizontal) {
                     HStack {
@@ -331,7 +544,7 @@ struct MovePad: View {
 
     private func hold(_ label: String, _ symbol: String, pan: Double = 0, tilt: Double = 0, zoom: Double = 0) -> some View {
         HoldButton(label: label, symbol: symbol) { moving in
-            try await api.perform("POST", "/api/cameras/\(camera.id)/move", moving ? ["pan": pan, "tilt": tilt, "zoom": zoom] : ["pan": 0, "tilt": 0, "zoom": 0])
+            if moving { try await api.move(camera, pan: pan, tilt: tilt, zoom: zoom) } else { try await api.move(camera) }
         } onError: { error = $0 }
     }
 
@@ -345,45 +558,25 @@ private struct HoldButton: View {
     var symbol: String
     var move: (Bool) async throws -> Void
     var onError: (Error) -> Void
-    @State private var task: Task<Void, Never>?
+    @State private var mover = Mover()
 
     var body: some View {
         Image(systemName: symbol)
             .font(.title3.weight(.semibold))
             .frame(width: 56, height: 56)
-            .background(task == nil ? AnyShapeStyle(Color(.tertiarySystemFill)) : AnyShapeStyle(.tint.opacity(0.35)), in: .rect(cornerRadius: 16))
+            .background(mover.running == nil ? AnyShapeStyle(Color(.tertiarySystemFill)) : AnyShapeStyle(.tint.opacity(0.35)), in: .rect(cornerRadius: 16))
             .contentShape(.rect)
-            .gesture(DragGesture(minimumDistance: 0).onChanged { _ in start() }.onEnded { _ in stop() })
-            .onDisappear(perform: stop)
+            .gesture(DragGesture(minimumDistance: 0).onChanged { _ in start() }.onEnded { _ in mover.stop() })
+            .onDisappear { mover.stop() }
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction {
                 start()
-                Task { try? await Task.sleep(for: .milliseconds(500)); stop() }
+                Task { try? await Task.sleep(for: .milliseconds(500)); mover.stop() }
             }
     }
 
-    private func start() {
-        guard task == nil else { return }
-        task = Task {
-            do {
-                while !Task.isCancelled { // repeated within the server's 5-second limit
-                    try await move(true)
-                    try await Task.sleep(for: .seconds(2))
-                }
-            } catch where !error.isCancellation { onError(error) } catch {}
-        }
-    }
-
-    private func stop() {
-        guard let running = task else { return }
-        running.cancel()
-        task = nil
-        Task {
-            await running.value // or a late move could land after the stop
-            do { try await move(false) } catch { onError(error) }
-        }
-    }
+    private func start() { mover.start(move, onError: onError) }
 }
 
 /// Draws whatever this camera says it can do. Nothing here knows about makers.

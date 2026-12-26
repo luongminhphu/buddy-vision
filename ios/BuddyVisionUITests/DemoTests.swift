@@ -73,6 +73,12 @@ final class DemoTests: XCTestCase {
         app.staticTexts["Phòng khách"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Phóng to"].waitForExistence(timeout: 5))
         shot("07-camera-basic")
+        app.descendants(matching: .any)["Hình camera"].firstMatch.doubleTap()
+        let enlarged = app.buttons["Phóng hình, đang 2×"]
+        XCTAssertTrue(enlarged.waitForExistence(timeout: 5))
+        shot("29-camera-enlarged")
+        enlarged.tap()
+        XCTAssertTrue(enlarged.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         app.staticTexts["Cổng"].firstMatch.tap()
         app.buttons["Nâng cao"].firstMatch.tap()

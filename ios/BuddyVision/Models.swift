@@ -59,7 +59,8 @@ nonisolated struct CameraDetail: Codable {
     }
     var info: Info
     var profiles: [Profile]
-    var ptz: Bool
+    var panTilt: Bool
+    var zoom: Bool // of the lens
 }
 
 nonisolated struct Choice: Codable, Hashable, Identifiable {
