@@ -139,6 +139,19 @@ CREATE TABLE IF NOT EXISTS questions (
   state         TEXT NOT NULL DEFAULT '',
   answered_at   BIGINT NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS sun_areas (
+  camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  position  BIGINT NOT NULL,
+  name      TEXT NOT NULL,
+  x DOUBLE PRECISION NOT NULL, y DOUBLE PRECISION NOT NULL, w DOUBLE PRECISION NOT NULL, h DOUBLE PRECISION NOT NULL,
+  PRIMARY KEY (camera_id, position)
+);
+CREATE TABLE IF NOT EXISTS sun_frames (
+  camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  taken_at  BIGINT NOT NULL,
+  grey      BYTEA NOT NULL,
+  PRIMARY KEY (camera_id, taken_at)
+);
 `
 
 const (

@@ -37,6 +37,8 @@ final class DemoHome {
         HouseAlert(id: 1, text: "Có thể là người giao hàng ở Trước cổng", kind: "delivery", cameraId: "gate", cameraName: "Cổng", at: DemoHome.ago(130), takenBy: "An", endedAt: DemoHome.ago(100)),
         HouseAlert(id: 3, text: "Có vẻ cùng một người đi từ Cổng tới Sân trước, sau khoảng 2 phút", kind: "route", cameraId: "yard", cameraName: "Sân trước", fromCameraId: "gate", at: DemoHome.ago(640), takenBy: "Bà", endedAt: DemoHome.ago(630)),
     ]
+    private var suns = ["yard": [SunArea(name: "Dây phơi", x: 0.08, y: 0.2, w: 0.36, h: 0.3, hours: [.init(from: 540, to: 780)], text: "Còn nắng khoảng 2 giờ 30 phút"),
+                                 SunArea(name: "Chỗ để xe", x: 0.55, y: 0.5, w: 0.35, h: 0.35, hours: [.init(from: 840, to: 960)], text: "Thường có nắng từ khoảng 14:00")]]
     private var layout = Layout()
     private var options: [String: [CameraOption]] = [:]
     private let started = Date()
@@ -85,6 +87,17 @@ final class DemoHome {
             return try json(CameraDetail(info: .init(manufacturer: maker.0, model: maker.1, firmware: "1.0", serial: "DEMO"),
                                          profiles: [.init(token: "main", name: "Chính", width: 1920, height: 1080)], panTilt: id == "living", zoom: id == "living"))
         case ("GET", "cameras", "snapshot"): return picture(cameras.first { $0.id == id }?.name ?? "", of: id)
+        case ("GET", "cameras", "sun"): return try json(Sun(areas: suns[id] ?? [], days: 9, minute: 630))
+        case ("PUT", "cameras", "sun"):
+            // What was there keeps its hours; a new place has nothing learned in this made-up home.
+            let old = suns[id] ?? [], new = try JSONDecoder().decode(SunDraft.self, from: body ?? Data()).areas
+            suns[id] = new.map { area in
+                var area = area
+                let known = old.first { $0.name == area.name }
+                (area.hours, area.text) = (known?.hours ?? [], known?.text ?? "Gần đây chỗ này không có nắng")
+                return area
+            }
+            return try json(Sun(areas: suns[id] ?? [], days: 9, minute: 630))
         case ("GET", "cameras", "presets"): return try json([Choice(value: "1", label: "Cửa chính"), Choice(value: "2", label: "Sofa")])
         case ("PUT", "cameras", "place"): if let i = cameras.firstIndex(where: { $0.id == id }) { cameras[i].placeId = fields?.placeId }
         case ("GET", "cameras", "recordings"):

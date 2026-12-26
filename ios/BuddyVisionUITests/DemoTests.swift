@@ -127,6 +127,31 @@ final class DemoTests: XCTestCase {
         shot("14-arrange")
     }
 
+    /// The sun hours of two places, and drawing a third.
+    @MainActor
+    func testSunHours() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Camera"].tap()
+        XCTAssertTrue(app.staticTexts["Sân trước"].firstMatch.waitForExistence(timeout: 10))
+        app.staticTexts["Sân trước"].firstMatch.tap()
+        let edit = app.buttons["Vẽ vùng"]
+        for _ in 0 ..< 4 where !(edit.exists && edit.isHittable) { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts["Còn nắng khoảng 2 giờ 30 phút"].exists)
+        shot("40-sun")
+        edit.tap()
+        let add = app.buttons["Thêm vùng"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let box = app.descendants(matching: .any)["Vùng Chậu cây"].firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        let before = box.frame
+        box.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.1, thenDragTo: box.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)))
+        XCTAssertGreaterThan(box.frame.minX, before.minX + 10)
+        shot("41-sun-draw")
+        app.buttons["Lưu"].tap()
+        XCTAssertTrue(app.staticTexts["Gần đây chỗ này không có nắng"].waitForExistence(timeout: 5))
+    }
+
     /// Two cameras at once, recordings, names on events, areas, and who may see what.
     @MainActor
     func testAreasNamesAndRecordings() {
