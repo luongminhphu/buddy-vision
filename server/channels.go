@@ -145,7 +145,7 @@ func mailRefusal(err error) error {
 	var refused *textproto.Error
 	if errors.As(err, &refused) {
 		if refused.Code == 534 || refused.Code == 535 {
-			return channelRefusal("Máy chủ thư không nhận tên đăng nhập hoặc mật khẩu. Gmail cần mật khẩu ứng dụng.")
+			return apiError{http.StatusUnprocessableEntity, "account", "Máy chủ thư không nhận tên đăng nhập hoặc mật khẩu. Gmail cần mật khẩu ứng dụng."}
 		}
 		return channelRefusal("Máy chủ thư từ chối gửi. Hãy kiểm tra địa chỉ gửi và địa chỉ nhận.")
 	}

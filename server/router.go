@@ -421,6 +421,9 @@ func (a *app) putRouter(w http.ResponseWriter, r *request) error {
 	got, err := u.clients(r.Context())
 	if err != nil {
 		slog.Info("the router's controller does not answer", "err", err)
+		if errors.Is(err, errRouterKey) || errors.Is(err, errRouterLogin) || errors.Is(err, errRouterMFA) {
+			return apiError{http.StatusBadRequest, "account", routerProblem(err)} // the page points at the password, not at the address
+		}
 		return badRequest(routerProblem(err))
 	}
 	set.Pin = u.pin

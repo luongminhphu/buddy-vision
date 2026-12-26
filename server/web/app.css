@@ -63,7 +63,10 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
 button:hover, .button:hover { background: var(--sunken) }
 button:active, .button:active { scale: .97 }
 button:disabled { opacity: .5; cursor: default; scale: none }
-[aria-busy=true] { cursor: progress; opacity: .6 }
+[aria-busy=true] { cursor: progress; opacity: .75 }
+form button[aria-busy=true]::before { content: ""; width: .8em; height: .8em; border-radius: 28%; border: 2.5px solid currentColor; animation: spin 1.6s ease-in-out infinite } /* a test at another service takes a while */
+.note-above { margin-bottom: var(--gap) }
+.sun h3 + button { width: 12.5rem; padding-inline: .5rem }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
 .primary:hover { background: color-mix(in oklab, var(--accent) 88%, var(--ink)) }
 .danger { background: var(--danger); border-color: var(--danger); color: light-dark(#fff, #2b0906) }
@@ -436,6 +439,10 @@ h2 > .square { margin-block: -.7rem; font-size: 1rem }
   .people.roomy li { flex-wrap: wrap; justify-content: flex-end }
   .people.roomy li > div:first-of-type { flex-basis: calc(100% - 3rem) }
   .people.roomy .rare > button svg { display: none }
+  .people.roomy li:has(> .told-by) { justify-content: flex-start }
+  .people.roomy li > .told-by { margin-left: auto }
+  .people.roomy li:has(> .told-by) > .row { margin-left: 2.15rem }
+  .people.roomy li > .row > .button, .people.roomy li:has(> .told-by) .rare > button { padding-inline: .7rem }
 }
 .people .plain.square > span { display: none }
 @container (min-width: 820px) { .people .plain.square { width: auto; padding-inline: .6rem } .people .plain.square > span { display: inline } }
@@ -615,6 +622,7 @@ dialog h2 { font-size: 1.25rem }
 .where li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .25rem 0 }
 .pairs > button { min-width: 10rem }
 .even.copies { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 13rem)) }
+@media (max-width: 1000px) { .even.copies { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 .settings [data-retry] { justify-self: start }
 .charts section { min-width: 0 }
 @media (min-width: 641px) { .monitor .said { display: none } } /* the row above says it */
