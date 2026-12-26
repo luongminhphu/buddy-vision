@@ -48,6 +48,7 @@ type app struct {
 	rain        map[int64]*rainWatch // washing left outside, by watch
 	silent      map[string]string    // why a camera reports no events, by camera
 	shots       map[string]*shot     // latest picture, by camera and size
+	seen        sync.Map             // when each session last asked for something, for getPresence
 }
 
 type cachedConn struct {
@@ -171,6 +172,7 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/watches/{id}", admin, a.saveWatch},
 		{"DELETE /api/watches/{id}", admin, a.removeWatch},
 		{"GET /api/users", admin, a.listUsers},
+		{"GET /api/presence", admin, a.getPresence},
 		{"POST /api/users", admin, a.addUser},
 		{"PUT /api/users/{id}", admin, a.changeUser},
 		{"DELETE /api/users/{id}", admin, a.changeUser},
@@ -206,6 +208,7 @@ func (a *app) require(min role, h handler) http.HandlerFunc {
 			fail(w, r, err)
 			return
 		}
+		a.seen.Store(session, time.Now())
 		if !u.Role.allows(min) {
 			slog.Warn("forbidden", "user", u.ID, "role", u.Role, "method", r.Method, "path", r.URL.Path)
 			writeError(w, http.StatusForbidden, "forbidden", "Vai trò của bạn không được làm việc này.")

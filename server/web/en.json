@@ -808,5 +808,15 @@
 "Đã gỡ passkey": "Passkey removed",
 "Gỡ passkey {0}": "Remove passkey {0}",
 "Thêm passkey cho máy này": "Add a passkey for this device",
-"Passkey cần một tên miền. Địa chỉ của máy chủ này chưa dùng được.": "Passkeys need a domain name. This server's address can't use them."
+"Passkey cần một tên miền. Địa chỉ của máy chủ này chưa dùng được.": "Passkeys need a domain name. This server's address can't use them.",
+"Quản trị viên thấy được ai đang đăng nhập và đang xem camera nào.": "Admins can see who is signed in and which camera they are watching.",
+"Đang đăng nhập": "Signed in",
+"Đang xem {0}": "Watching {0}",
+"{0} (bản ghi)": "{0} (recording)",
+"Đang mở, không xem camera nào": "Open, not watching a camera",
+"Hoạt động gần nhất {0}": "Last active {0}",
+"1 thiết bị": "1 device",
+"{0} thiết bị": "{0} devices",
+"Ai đang xem camera nào": "Who is watching which camera",
+"Quản trị viên xem được ở Cài đặt, mục Người dùng: ai đang đăng nhập và đang xem camera nào ngay lúc đó. Trang đó chỉ cho thấy lúc hiện tại, không có lịch sử. Mỗi người đều thấy điều này được ghi trong mục Tài khoản của mình.": "Admins can see it in Settings, Users: who is signed in and which camera they are watching at that moment. That page shows only the present moment, no history. Everyone can read this in their own Account section."
 }

@@ -1947,6 +1947,7 @@ const HELP = [
   ]],
   [tr('Người dùng và đăng nhập'), 'users', [
     ['roles', tr('Ba vai trò khác nhau ra sao'), tr('Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh, đặt tên trong sự kiện và hỏi Trợ lý nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng.')],
+    ['watching', tr('Ai đang xem camera nào'), tr('Quản trị viên xem được ở Cài đặt, mục Người dùng: ai đang đăng nhập và đang xem camera nào ngay lúc đó. Trang đó chỉ cho thấy lúc hiện tại, không có lịch sử. Mỗi người đều thấy điều này được ghi trong mục Tài khoản của mình.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
     ['access', tr('Chỉ cho một người xem vài camera'), tr('Trong Cài đặt, mục Người dùng, bấm Chọn camera ở dòng của người đó. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
     ['passkey', tr('Đăng nhập bằng khuôn mặt hoặc vân tay'), tr('Đăng nhập như thường một lần, rồi vào Cài đặt, Tài khoản, bấm Thêm passkey. Từ lần sau, máy đó hỏi khuôn mặt, vân tay hoặc mã PIN thay cho cả hai bước đăng nhập. Trên Windows, hãy bật Windows Hello trong Cài đặt của Windows trước. Khuôn mặt và vân tay không rời khỏi máy.'), () => [tr('Mở Tài khoản'), '#/settings/account']],
     ['lost-phone', tr('Mất điện thoại hoặc ứng dụng tạo mã đăng nhập'), tr('Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm Đặt lại mã ở dòng của bạn.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
@@ -2020,7 +2021,7 @@ function settings(id) {
     channels: () => [channels()],
     ai: () => [state.ai && consent(), can('admin') && filled(aiSetup)],
     domain: () => [filled(address)],
-    users: () => [filled(users)],
+    users: () => [presence(), filled(users)],
   }[here[0]]().filter(Boolean));
   main.replaceChildren(...phone.matches
     ? [h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/settings', 'aria-label': tr('Về Cài đặt'), title: tr('Về Cài đặt') }, icon('arrow-left')), h('h1', {}, here[1]))), body]
@@ -2029,6 +2030,7 @@ function settings(id) {
 }
 
 const account = () => h('section', { className: 'card' }, h('h2', {}, tr('Tài khoản')), h('dl', {}, h('dt', {}, tr('Tên')), h('dd', {}, state.user.name), h('dt', {}, tr('Vai trò')), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
+  h('p', { className: 'muted' }, tr('Quản trị viên thấy được ai đang đăng nhập và đang xem camera nào.')),
   h('div', { className: 'row wrap between' }, button('log-out', tr('Đăng xuất'), e => run(e.currentTarget, async () => { await (await subscription())?.unsubscribe(); await api('DELETE', '/api/session'); location.hash = ''; start(); })),
     button('user-x', tr('Xoá tài khoản của tôi'), async e => { const c = e.currentTarget; if (await confirm(tr('Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.'), tr('Xoá tài khoản'))) await run(c, async () => { await api('DELETE', '/api/me'); location.hash = ''; start(); }, tr('Đã xoá tài khoản')); }, { className: 'plain risky' })));
 
@@ -2155,6 +2157,22 @@ const address = box => section(box, tr('Tên miền và IP public'), () => api('
     d.on && d.error && h('p', { className: 'failed', role: 'alert' }, d.error),
     h('p', { className: 'muted' }, tr('Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.'))].filter(Boolean));
 });
+
+/** Who is signed in and what they watch now, kept fresh while it is on the screen. */
+function presence() {
+  const list = h('div', {}, h('p', { className: 'loading' }, tr('Đang tải'))), el = h('section', { className: 'card' }, h('h2', {}, tr('Đang đăng nhập'), helpLink('watching')), list);
+  const load = async () => {
+    let people;
+    try { people = await api('GET', '/api/presence'); } catch (error) { return refresh(list, [error.message], () => h('p', { role: 'alert' }, error.message)); }
+    const does = p => (p.watching.length ? tr`Đang xem ${p.watching.map(w => (w.recording ? tr`${w.cameraName} (bản ghi)` : w.cameraName)).join(', ')}` : p.active ? tr('Đang mở, không xem camera nào') : tr`Hoạt động gần nhất ${when(p.lastSeen)}`);
+    people.sort((a, b) => b.watching.length - a.watching.length || b.active - a.active || b.lastSeen - a.lastSeen);
+    refresh(list, people.map(p => [p.name, does(p), p.devices]), () => h('ul', { className: 'people' }, people.map(p => h('li', {}, icon(p.watching.length ? 'eye' : p.active ? 'activity' : 'moon'),
+      h('div', {}, h('strong', {}, p.name), h('small', {}, does(p))), h('small', { className: 'muted' }, p.devices === 1 ? tr('1 thiết bị') : tr`${p.devices} thiết bị`)))));
+  };
+  load();
+  const timer = setInterval(() => { if (!el.isConnected) clearInterval(timer); else if (!document.hidden) load(); }, 5000);
+  return el;
+}
 
 const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/users'), list => {
   const roles = Object.entries(ROLES).map(([id, [text]]) => [id, text]), path = u => `/api/users/${u.id}`;

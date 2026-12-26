@@ -357,3 +357,24 @@ func lastWords(said string, n int) string {
 	said = urlPassword.ReplaceAllString(said, "$1")
 	return said[max(0, len(said)-n):]
 }
+
+// watcher is one player at work now.
+type watcher struct {
+	session, camera string
+	recording       bool // looking back, not live
+}
+
+const watchingFor = 15 * time.Second // a playing page asks every second or so
+
+func (m *liveManager) watching(now time.Time) []watcher {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var list []watcher
+	for _, t := range m.tickets {
+		if now.Sub(t.lastUsed) < watchingFor {
+			camera, _, _ := strings.Cut(t.key, "/")
+			list = append(list, watcher{t.session, camera, t.once})
+		}
+	}
+	return list
+}
