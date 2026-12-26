@@ -4,3 +4,4 @@ DerivedData/
 .env
 *.dump
 deploy/docker/certs/
+/server/server
