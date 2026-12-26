@@ -62,6 +62,9 @@ func (c camera) reach(ctx context.Context) error {
 // remember notes the network card of a camera that has just accepted its password.
 func (a *app) remember(c camera) {
 	mac := arpTable()[hostOf(c.URL)]
+	if mac == "" && c.MAC == "" {
+		mac = a.monitor.macAt(hostOf(c.URL))
+	}
 	if mac == "" || mac == c.MAC {
 		return
 	}

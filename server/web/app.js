@@ -1093,16 +1093,16 @@ function monitor() {
   const pick = select([['1', tr('24 giờ qua')], ['7', tr('7 ngày qua')]], period, v => { period = v; load(); }, { 'aria-label': tr('Khoảng thời gian') });
   const card = c => {
     const [text, name] = CONDITIONS[c.state];
-    const traffic = c.snmp ? [{ key: 'sent', name: 'one', text: tr('Gửi') }, { key: 'received', name: 'two', text: tr('Nhận') }] : [{ key: 'video', name: 'one', text: tr('Hình tới máy chủ') }];
+    const counted = c.source || c.points.some(p => p.sent !== null), traffic = counted ? [{ key: 'sent', name: 'one', text: tr('Gửi') }, { key: 'received', name: 'two', text: tr('Nhận') }] : [{ key: 'video', name: 'one', text: tr('Hình tới máy chủ') }];
     const rows = [[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], [tr('Hình tới máy chủ'), speed(c.video)],
-      ...c.snmp ? [[tr('Camera gửi đi'), speed(c.sent)], [tr('Camera nhận về'), speed(c.received)], ...c.snmp.uptime ? [[tr('Bật liên tục từ'), when(now() - c.snmp.uptime)]] : []] : [],
+      ...counted ? [[tr('Camera gửi đi'), speed(c.sent)], [tr('Camera nhận về'), speed(c.received)], ...c.source ? [[tr('Lưu lượng đo bởi'), c.source === 'snmp' ? 'SNMP' : 'UniFi']] : [], ...c.signal ? [[tr('Sóng Wi-Fi'), `${c.signal} dBm`]] : [], ...c.snmp?.uptime ? [[tr('Bật liên tục từ'), when(now() - c.snmp.uptime)]] : []] : [],
       [tr('Địa chỉ'), c.host], [tr('Đo lần cuối'), c.checked ? when(c.checked) : tr('Chưa đo')]];
     const charts = c.points.length > 0 && [h('section', {}, h('div', { className: 'scale' }, h('h3', {}, tr('Kết nối')), h('small', { className: 'series' }, [['up', tr('Có kết nối')], ['none', tr('Bị mất')], ['blank', tr('Không đo')]].map(([key, text]) => h('span', {}, h('i', { className: key }), text)))), presenceStrip(c.points, data.from, data.until), axis(data.from, data.until)),
-      c.points.some(p => traffic.some(s => p[s.key] !== null)) && h('section', {}, h('h3', {}, c.snmp ? tr('Lưu lượng của camera') : tr('Hình tới máy chủ')), lines(c.points, data.from, data.until, traffic, speed), axis(data.from, data.until)),
+      c.points.some(p => traffic.some(s => p[s.key] !== null)) && h('section', {}, h('h3', {}, counted ? tr('Lưu lượng của camera') : tr('Hình tới máy chủ')), lines(c.points, data.from, data.until, traffic, speed), axis(data.from, data.until)),
       c.points.some(p => p.answer !== null) && h('section', {}, h('h3', {}, tr('Thời gian trả lời')), lines(c.points, data.from, data.until, [{ key: 'answer', name: 'one', text: tr('Trả lời') }], delay), axis(data.from, data.until))];
     return h('details', { className: `card state-${c.state}`, open: open.has(c.id), ontoggle: e => { e.currentTarget.open ? open.add(c.id) : open.delete(c.id); } },
       h('summary', {}, icon(name), h('span', { className: 'who' }, h('strong', {}, c.name), h('small', {}, c.reasons.join(', ') || text)),
-        ...[[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], c.snmp ? [tr('Gửi đi'), speed(c.sent)] : [tr('Hình'), speed(c.video)]].map(([what, value]) => h('span', { className: 'stat' }, h('small', {}, what), h('b', {}, value)))),
+        ...[[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], counted ? [tr('Gửi đi'), speed(c.sent)] : [tr('Hình'), speed(c.video)]].map(([what, value]) => h('span', { className: 'stat' }, h('small', {}, what), h('b', {}, value)))),
       h('div', { className: 'inside' }, h('div', { className: 'about' }, h('dl', {}, rows.map(([what, value]) => [h('dt', {}, what), h('dd', {}, value)])),
         c.bridged && h('p', { className: 'muted' }, tr('Camera này đi qua một cầu nối trên máy chủ, nên số liệu kết nối là của cầu nối.')),
         c.snmp?.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, c.snmp.error)),
@@ -1114,7 +1114,9 @@ function monitor() {
     const count = state => list.filter(c => c.state === state).length, total = list.reduce((sum, c) => sum + (c.video ?? 0), 0);
     const said = [count('lost') && tr`${count('lost')} mất kết nối`, count('trouble') && tr`${count('trouble')} cần xem`, count('unknown') && tr`${count('unknown')} chưa đo`, count('good') && tr`${count('good')} ổn định`].filter(Boolean).join(', ');
     keepFocus(box, () => box.replaceChildren(...list.length ? [h('p', { className: 'lead' }, tr`${list.length} camera: ${said}. Máy chủ đang nhận ${speed(total)} hình.`), ...list.map(card),
-      h('p', { className: 'muted' }, tr('Trang này chưa cho biết camera gửi dữ liệu tới IP hay nước nào. Dữ liệu đó đi thẳng qua router, không qua máy chủ này.'))] : [noCameras()]));
+      data.router?.error ? h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, data.router.error, ' ', h('a', { href: '#/settings/router' }, tr('Mở cài đặt router'))))
+        : !data.router && h('p', { className: 'muted' }, tr('Nhà dùng UniFi thì biết được lưu lượng của mọi camera, kể cả camera không có SNMP.'), ' ', h('a', { href: '#/settings/router' }, tr('Kết nối UniFi'))),
+      h('p', { className: 'muted' }, tr('Trang này chưa cho biết camera gửi dữ liệu tới IP hay nước nào. Dữ liệu đó đi thẳng qua router, không qua máy chủ này.'))].filter(Boolean) : [noCameras()]));
   };
   const load = async () => {
     const mine = ++turn;
@@ -2085,7 +2087,7 @@ const HELP = [
     ['access', tr('Chỉ cho một người xem vài camera'), tr('Trong Cài đặt, mục Người dùng, bấm Chọn camera ở dòng của người đó. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
     ['passkey', tr('Đăng nhập bằng khuôn mặt hoặc vân tay'), tr('Đăng nhập như thường một lần, rồi vào Cài đặt, Tài khoản, bấm Thêm passkey. Từ lần sau, máy đó hỏi khuôn mặt, vân tay hoặc mã PIN thay cho cả hai bước đăng nhập. Trên Windows, hãy bật Windows Hello trong Cài đặt của Windows trước. Khuôn mặt và vân tay không rời khỏi máy.'), () => [tr('Mở Tài khoản'), '#/settings/account']],
     ['lost-phone', tr('Mất điện thoại hoặc ứng dụng tạo mã đăng nhập'), tr('Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm Đặt lại mã ở dòng của bạn.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
-    ['monitor', tr('Giám sát tình trạng và băng thông camera'), tr('Trang Giám sát chỉ quản trị viên mở được. Máy chủ hỏi từng camera khoảng 30 giây một lần, đo thời gian trả lời và lượng hình đang nhận, giữ số liệu 7 ngày. Muốn biết tổng lưu lượng camera gửi và nhận, hãy bật SNMP trên camera (thường ở mục Mạng, Nâng cao trong trang của camera), rồi bấm Thiết lập SNMP. Nhiều camera gia đình không có SNMP. SNMP không cho biết dữ liệu đi tới đâu.'), can => can('admin') && [tr('Mở Giám sát'), '#/monitor']],
+    ['monitor', tr('Giám sát tình trạng và băng thông camera'), tr('Trang Giám sát chỉ quản trị viên mở được. Máy chủ hỏi từng camera khoảng 30 giây một lần, đo thời gian trả lời và lượng hình đang nhận, giữ số liệu 7 ngày. Muốn biết tổng lưu lượng camera gửi và nhận, hãy bật SNMP trên camera (thường ở mục Mạng, Nâng cao trong trang của camera), rồi bấm Thiết lập SNMP. Nhiều camera gia đình không có SNMP. Nhà dùng UniFi thì kết nối ở Cài đặt, mục Router, để biết lưu lượng của mọi camera. Cả hai cách không cho biết dữ liệu đi tới đâu.'), can => can('admin') && [tr('Mở Giám sát'), '#/monitor']],
   ]],
 ];
 const helpLink = id => { const [, q] = HELP.flatMap(g => g[2]).find(([x]) => x === id); return h('a', { className: 'button plain square', href: `#/help/${id}`, 'aria-label': tr`Trợ giúp: ${q}`, title: tr`Trợ giúp: ${q}` }, icon('circle-help')); };
@@ -2128,6 +2130,7 @@ const SETTINGS = [
     ['firmware', tr('Firmware camera'), 'upload', tr('Phiên bản đang chạy, bản mới, nâng cấp'), () => can('admin')],
     ['reminders', tr('Lời nhắc trong nhà'), 'house', tr('Cửa, đèn, giao hàng, có người, mưa')],
     ['channels', tr('Kênh cảnh báo'), 'send', tr('Email, Teams, Discord'), () => can('admin')],
+    ['router', 'Router', 'router', tr('Lưu lượng của camera qua UniFi'), () => can('admin')],
     ['ai', tr('Dịch vụ AI'), 'sparkles', tr('Quyền gửi hình, model và API key'), () => state.ai || can('admin')],
     ['domain', tr('Tên miền và IP public'), 'globe', tr('Tự cập nhật khi IP đổi'), () => can('admin') && state.domain],
     ['users', tr('Người dùng'), 'users', tr('Thêm người, vai trò, camera được xem'), () => can('admin')],
@@ -2157,6 +2160,7 @@ function settings(id) {
     reminders: () => [filled(guard)],
     channels: () => [channels()],
     ai: () => [state.ai && consent(), can('admin') && filled(aiSetup)],
+    router: () => [filled(router)],
     domain: () => [filled(address)],
     firmware: () => [firmwares()],
     activity: () => [presence(), pastActivity()],
@@ -2282,6 +2286,31 @@ const aiSetup = box => section(box, tr('Model AI và API key'), () => api('GET',
         const c = e.currentTarget;
         if (await confirm(tr('Xoá API key đã lưu? AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.'), tr('Xoá key đã lưu'))) await run(c, async () => { await api('DELETE', '/api/ai'); await reload(); }, tr('Đã xoá API key'));
       }, { className: 'plain' }), save)));
+});
+
+/** Where the home's network equipment is asked how much each camera sends and receives. */
+const router = box => section(box, tr('Kết nối UniFi'), () => api('GET', '/api/router'), ({ router: d }) => {
+  const text = (value, props) => h('input', { type: 'text', value: value ?? '', autocomplete: 'off', spellcheck: false, ...props }), secret = () => h('input', { type: 'password', autocomplete: 'new-password' }), keep = d && tr('Để trống nếu không đổi');
+  const at = text(d?.address, { required: true, placeholder: '192.168.0.1', 'data-asked': '' }), user = text(d?.username), password = secret(), key = secret(), save = h('button', { className: 'primary' }, tr('Thử và lưu'));
+  const steps = list => h('ol', { className: 'steps' }, list.map(x => h('li', {}, x)));
+  const account = h('div', { className: 'stack' }, steps([tr('Trong UniFi, mở Admins & Users và thêm một admin mới.'), tr('Chọn Restrict to Local Access Only, rồi đặt tên và mật khẩu.'), tr('Ở quyền của Network, chọn View Only.')]), h('div', { className: 'pair' }, field(tr('Tên đăng nhập'), user), field(tr('Mật khẩu'), password, d?.username && keep)));
+  const byKey = h('div', { className: 'stack' }, steps([tr('Đăng nhập UniFi bằng tài khoản chỉ xem, vì API key có đúng quyền của người tạo.'), tr('Mở Settings, Control Plane, Integrations rồi tạo API key.')]), field('API key', key, d && !d.username && keep));
+  const show = v => { account.hidden = v !== 'account'; byKey.hidden = v === 'account'; }, was = d && !d.username ? 'key' : 'account', way = select([['account', tr('Tài khoản chỉ xem')], ['key', 'API key']], was, show);
+  show(was);
+  box.replaceChildren(...[h('h2', {}, tr('Kết nối UniFi'), helpLink('monitor')),
+    h('p', { className: 'muted' }, tr('UniFi đếm lưu lượng của từng thiết bị trong nhà, nên trang Giám sát biết mỗi camera gửi và nhận bao nhiêu. Máy chủ chỉ đọc, không đổi gì trong UniFi.')),
+    d && h('dl', {}, h('dt', {}, tr('Đọc lần cuối')), h('dd', {}, d.checked ? when(d.checked) : tr('Chưa đọc')), h('dt', {}, tr('Nhận ra camera')), h('dd', {}, tr`${d.seen} trên ${state.cameras.length}`)),
+    d?.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
+    h('form', { className: 'stack', onsubmit: e => {
+      e.preventDefault();
+      const named = way.value === 'account';
+      run(save, async () => { await api('PUT', '/api/router', { kind: 'unifi', address: at.value, username: named ? user.value : '', password: named ? password.value : '', key: named ? '' : key.value }); router(box); }, tr('Đã kết nối UniFi. Lưu lượng sẽ có sau khoảng một phút.'));
+    } }, h('div', { className: 'pair' }, field(tr('Địa chỉ UniFi trong mạng nhà'), at), field(tr('Cách đăng nhập'), way)), account, byKey,
+      h('div', { className: 'row end' }, d && button('', tr('Gỡ kết nối'), async e => {
+        const c = e.currentTarget;
+        if (await confirm(tr('Gỡ kết nối UniFi? Số liệu đã đo vẫn giữ đủ 7 ngày.'), tr('Gỡ kết nối'))) await run(c, async () => { await api('DELETE', '/api/router'); router(box); }, tr('Đã gỡ kết nối UniFi'));
+      }), save)),
+    h('p', { className: 'muted' }, tr('Camera cắm vào switch không phải của UniFi thì có thể chỉ đếm được phần đi qua router. Bản này dùng được với UniFi OS như UCG Ultra, Dream Machine và Cloud Key.'))].filter(Boolean));
 });
 
 /** The domain follows the router's public address. Not shown where the server has no way to do it. */

@@ -205,6 +205,10 @@ CREATE TABLE IF NOT EXISTS snmp (
   camera_id    TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
   settings_enc BYTEA NOT NULL
 );
+CREATE TABLE IF NOT EXISTS router (
+  id           BIGINT PRIMARY KEY CHECK (id = 1),
+  settings_enc BYTEA NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sun_areas (
   camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
   position  BIGINT NOT NULL,
