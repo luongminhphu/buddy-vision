@@ -153,6 +153,10 @@ CREATE TABLE IF NOT EXISTS sun_frames (
   grey      BYTEA NOT NULL,
   PRIMARY KEY (camera_id, taken_at)
 );
+-- For a database from an earlier version, where the tables above are left as they were.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE watches DROP CONSTRAINT IF EXISTS watches_kind_check,
+  ADD CONSTRAINT watches_kind_check CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person', 'route', 'laundry'));
 `
 
 const (
@@ -235,7 +239,25 @@ func openStore(url string, key []byte) (*store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &store{db: db, aead: aead}, nil
+	st := &store{db: db, aead: aead}
+	if err := st.checkKey(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return st, nil
+}
+
+// checkKey stops a server whose key does not fit the database, before it hands out errors one camera at a time.
+func (s *store) checkKey() error {
+	var sealed []byte
+	err := s.db.QueryRow(`SELECT totp_enc FROM users WHERE totp_enc IS NOT NULL LIMIT 1`).Scan(&sealed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err == nil {
+		_, err = s.open(sealed)
+	}
+	return err
 }
 
 func (s *store) seal(plain []byte) []byte {

@@ -47,7 +47,9 @@ cp .env.example .env     # điền tên miền, khoá và thông tin đăng nh�
 docker compose up -d --build
 ```
 
-Caddy tự xin chứng chỉ HTTPS. Cách mặc định cần cổng 80 hoặc 443 vào được từ Internet. Nếu chỉ dùng trong nhà, hãy cấu hình DNS challenge hoặc chứng chỉ riêng trong `Caddyfile`.
+Caddy tự xin chứng chỉ HTTPS. Cách mặc định cần cổng 80 hoặc 443 vào được từ Internet. Nếu máy chủ chỉ dùng trong nhà, hãy đặt chứng chỉ của bạn vào `deploy/docker/certs/cert.pem` và `key.pem`, rồi bỏ dấu `#` trước dòng `tls` trong `Caddyfile`. Muốn dùng DNS challenge, bạn cần bản Caddy có sẵn mô-đun của nhà cung cấp tên miền.
+
+Nếu trang chưa mở được, chạy `docker compose ps` và `docker compose logs server` để xem lý do.
 
 Mở `https://<tên miền>` trên máy tính để dùng giao diện web, hoặc nhập địa chỉ đó vào ứng dụng iPhone.
 
@@ -78,9 +80,13 @@ kubectl -n buddy-vision create secret generic buddy-vision \
   --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
   --from-literal=GOOGLE_CLIENT_ID=... --from-literal=GOOGLE_CLIENT_SECRET=...
 kubectl apply -k deploy/k8s
+# In khoá ra để cất một bản sao ở nơi an toàn
+kubectl -n buddy-vision get secret buddy-vision -o jsonpath='{.data.BV_SECRET_KEY}' | base64 -d
 ```
 
-Ảnh `ghcr.io/luongminhphu/buddy-vision` được CI đẩy lên khi có tag `v*`. Trước đó, hãy tự build từ thư mục `server` và đổi tên ảnh trong `kustomization.yaml`. Chỉ chạy một bản sao máy chủ vì hình trực tiếp nằm trong bộ nhớ của nó.
+`kubectl delete namespace buddy-vision` xoá cả dữ liệu và khoá.
+
+Ảnh `ghcr.io/luongminhphu/buddy-vision` được CI đẩy lên khi có tag `v*`. Trước đó, hãy tự build từ thư mục `server` với một tag phiên bản, đẩy lên registry của bạn hoặc nạp thẳng vào các máy trong cụm, rồi đổi tên và tag ảnh trong `kustomization.yaml`. Chỉ chạy một bản sao máy chủ vì hình trực tiếp nằm trong bộ nhớ của nó.
 
 ### Cơ sở dữ liệu và sao lưu
 
@@ -93,6 +99,15 @@ docker compose exec -T db pg_restore -U buddy -d buddy --clean --if-exists < bud
 docker compose start server
 ```
 
+Trên Kubernetes:
+
+```sh
+kubectl -n buddy-vision exec buddy-vision-db-0 -- pg_dump -U buddy -Fc buddy > buddy.dump   # sao lưu
+kubectl -n buddy-vision scale deployment buddy-vision --replicas=0
+kubectl -n buddy-vision exec -i buddy-vision-db-0 -- pg_restore -U buddy -d buddy --clean --if-exists < buddy.dump  # khôi phục
+kubectl -n buddy-vision scale deployment buddy-vision --replicas=1
+```
+
 Giữ một bản sao `BV_SECRET_KEY` ở nơi an toàn. Mất khoá này là mất mật khẩu camera đã lưu.
 
 ### Mất ứng dụng xác thực
@@ -101,6 +116,7 @@ Quản trị viên khác có thể đặt lại trong Cài đặt, Người dùn
 
 ```sh
 docker compose exec server buddy-vision reset-mfa you@gmail.com
+kubectl -n buddy-vision exec deploy/buddy-vision -- buddy-vision reset-mfa you@gmail.com   # Kubernetes
 ```
 
 ## 3. Trợ lý Nhà và Giữ nhà

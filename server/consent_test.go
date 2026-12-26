@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -78,5 +80,21 @@ func TestConsentAndLeaving(t *testing.T) {
 	}
 	if got := call(op, "GET", "/api/session", ""); got != 401 {
 		t.Errorf("still signed in after leaving: %d", got)
+	}
+}
+
+func TestWrongKeyStopsTheServer(t *testing.T) {
+	st := testStore(t)
+	st.putUser("google", "a@example.com", admin)
+	if _, err := st.signIn("google", "a@example.com", "a", "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.checkKey(); err != nil {
+		t.Errorf("the right key: %v", err)
+	}
+	block, _ := aes.NewCipher([]byte(strings.Repeat("k", 32)))
+	st.aead, _ = cipher.NewGCM(block)
+	if st.checkKey() == nil {
+		t.Error("a wrong key went unnoticed")
 	}
 }

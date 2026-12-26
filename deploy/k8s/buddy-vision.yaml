@@ -91,6 +91,7 @@ spec:
       containers:
         - name: server
           image: ghcr.io/luongminhphu/buddy-vision
+          imagePullPolicy: IfNotPresent # also takes an image you built and imported yourself
           envFrom:
             - configMapRef: {name: buddy-vision}
             - secretRef: {name: buddy-vision}
