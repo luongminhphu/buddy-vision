@@ -57,15 +57,14 @@ struct HomeView: View {
             .sheet(item: $moment) { event in EventDetail(api: api, events: events, event: event, watch: { id in opened = cameras.first { $0.id == id } }) }
             .fullScreenCover(isPresented: $turning) {
                 NavigationStack {
-                    HouseScene(map: map ?? HouseMap(), cameras: cameras, events: events, selected: nil, now: now, lost: lost, turns: true) { id in
-                        turning = false
-                        opened = cameras.first { $0.id == id }
-                    }
-                    .background { SoftDiamonds() }
-                    .background(Color.card)
-                    .overlay(alignment: .bottom) {
+                    VStack(spacing: 0) {
+                        HouseScene(map: map ?? HouseMap(), cameras: cameras, events: events, selected: nil, now: now, lost: lost, turns: true) { id in
+                            turning = false
+                            opened = cameras.first { $0.id == id }
+                        }
                         Text("Kéo để xoay, chụm để phóng. Chạm vào camera để xem.").font(.subheadline).foregroundStyle(Color.muted).multilineTextAlignment(.center).padding()
                     }
+                    .background(Color.card)
                     .navigationTitle("Bản đồ nhà").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Xong") { turning = false } }
                 }

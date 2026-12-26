@@ -102,9 +102,10 @@ struct RewindView: View {
             Button("Lấy lại hình") { Task { await loadNow() } }.buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 220)
         }
         HStack {
-            Button("Khung nhỏ hơn", systemImage: "minus") { resize(1 / 1.25) }.labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
-            Button("Khung lớn hơn", systemImage: "plus") { resize(1.25) }.labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+            Text("Cỡ khung").accessibilityHidden(true)
             Spacer()
+            Button { resize(1 / 1.25) } label: { Image(systemName: "minus").frame(width: 34, height: 30) }.accessibilityLabel("Khung nhỏ hơn")
+            Button { resize(1.25) } label: { Image(systemName: "plus").frame(width: 34, height: 30) }.accessibilityLabel("Khung lớn hơn")
         }
         .buttonStyle(.bordered).disabled(now == nil)
         Button { find(until: 0) } label: { Label("Chỗ này đổi từ lúc nào?", systemImage: "backward.circle").frame(maxWidth: .infinity, minHeight: 34) }

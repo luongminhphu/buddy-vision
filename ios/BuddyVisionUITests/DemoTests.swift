@@ -56,6 +56,8 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Bản đồ nhà"].waitForExistence(timeout: 5))
         sleep(6)
         shot("19-map-large")
+        sleep(6)
+        shot("37-map-large-later")
         app.buttons["Xong"].firstMatch.tap()
 
         app.swipeUp()
