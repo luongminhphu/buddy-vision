@@ -839,11 +839,13 @@ function weatherCard(path, cam, moves) {
   const show = () => { el.hidden = !draw && !sun?.areas.length && !rain.childElementCount; };
   const loadRain = () => api('GET', '/api/watches').then(list => {
     const mine = list.filter(w => w.kind === 'laundry' && [w.cameraId, w.fromCameraId].includes(cam.id));
+    const held = rain.contains(document.activeElement);
     rain.replaceChildren(...mine.map(w => h('div', { className: 'row between' }, h('div', {}, h('strong', {}, w.name), h('p', { className: 'muted' }, w.enabled ? about(w) : 'Đang tắt')), can('admin') && iconButton('pencil', `Sửa lời nhắc ${w.name}`, () => editWatch(w, loadRain)))),
       ...can('admin') && !mine.length ? [h('p', { className: 'muted' }, 'Nhắc cả nhà khi có vẻ đang mưa mà đồ còn phơi. Tính năng này cần dịch vụ AI.'), h('div', {}, button('cloud-rain', 'Nhắc khi mưa', () => editWatch({ kind: 'laundry', name: '', cameraId: cam.id, fromCameraId: '', minutes: 15, from: '08:00', to: '18:00', enabled: true }, loadRain)))] : []);
     rain.previousElementSibling.hidden = !rain.childElementCount;
     show();
-  }, () => {});
+    if (held) rain.querySelector('button')?.focus();
+  }, () => { asked = 0; });
   function fill(next) {
     sun = next;
     box.previousElementSibling.hidden = !sun.areas.length && !draw;
@@ -853,7 +855,7 @@ function weatherCard(path, cam, moves) {
       sun.days >= 3 && [h('div', { className: 'timeline', role: 'img', 'aria-label': a.hours.length ? `Thường có nắng ${a.hours.map(t => `từ ${time(t.from)} đến ${time(t.to)}`).join(', ')}` : 'Không có giờ nắng' },
         h('div', { className: 'spans' }, a.hours.map(t => h('i', { className: 'event', style: `left: ${at(t.from)}; width: ${(t.to - t.from) / 7.2}%` }))), sun.minute >= 360 && sun.minute <= 1080 && h('i', { className: 'needle', style: `left: ${at(sun.minute)}` })),
       h('div', { className: 'ticks', 'aria-hidden': 'true' }, [6, 9, 12, 15, 18].map(n => h('span', { style: `left: ${at(n * 60)}` }, `${n}h`)))]))
-      : [h('p', { className: 'muted' }, 'Vẽ chỗ phơi đồ, chỗ để xe hoặc chậu cây trên hình. Sau vài ngày nắng, Buddy Vision cho biết chỗ đó có nắng lúc nào.')]);
+      : !draw ? [] : [h('p', { className: 'muted' }, 'Vẽ chỗ phơi đồ, chỗ để xe hoặc chậu cây trên hình. Sau vài ngày nắng, Buddy Vision cho biết chỗ đó có nắng lúc nào.')]);
   }
   let asked = 0;
   const tick = () => { // a new picture is taken every five minutes
@@ -871,7 +873,7 @@ function editSun(path, cam, sun, moves, done) {
   const areas = sun.areas.map(({ name, x, y, w, h }) => ({ name, x, y, w, h })), frame = h('div', { className: 'sunframe' }), list = h('div', { className: 'stack' });
   const relearn = h('input', { type: 'checkbox' }), save = h('button', { className: 'primary' }, 'Lưu'), clamp = (v, min, max) => Math.min(Math.max(v, min), max);
   let changed = false;
-  const picture = h('img', { src: `${path}/snapshot?small`, alt: `Ảnh mới nhất từ ${cam.name}`, draggable: false, onerror: () => { picture.replaceWith(h('p', { className: 'muted' }, 'Chưa lấy được hình từ camera. Hãy đóng cửa sổ này rồi thử lại.')); save.disabled = true; } });
+  let picture = h('img', { src: `${path}/snapshot?small`, alt: `Ảnh mới nhất từ ${cam.name}`, draggable: false, onerror: () => { picture = h('p', { className: 'muted' }, 'Chưa lấy được hình từ camera. Hãy đóng cửa sổ này rồi thử lại.'); save.disabled = true; draw(); } });
   const place = (el, a) => { Object.assign(el.style, { left: `${a.x * 100}%`, top: `${a.y * 100}%`, width: `${a.w * 100}%`, height: `${a.h * 100}%` }); };
   const change = (el, a, dx, dy, resize) => {
     if (resize) { a.w = clamp(a.w + dx, 0.05, 1 - a.x); a.h = clamp(a.h + dy, 0.05, 1 - a.y); } else { a.x = clamp(a.x + dx, 0, 1 - a.w); a.y = clamp(a.y + dy, 0, 1 - a.h); }
@@ -891,8 +893,8 @@ function editSun(path, cam, sun, moves, done) {
   }
   function draw() {
     const boxes = areas.map(box);
-    frame.replaceChildren(picture, ...boxes.map(b => b.el));
-    const add = areas.length < 3 && button('plus', 'Thêm vùng', () => {
+    frame.replaceChildren(picture, ...picture.tagName === 'IMG' ? boxes.map(b => b.el) : []);
+    const add = areas.length < 3 && picture.tagName === 'IMG' && button('plus', 'Thêm vùng', () => {
       areas.push({ name: ['Dây phơi', 'Chỗ để xe', 'Chậu cây'].find(n => !areas.some(a => a.name === n)) ?? '', x: 0.35, y: 0.35, w: 0.3, h: 0.3 });
       changed = true;
       draw();
@@ -981,7 +983,7 @@ function camera(id, params) {
     detail = await api('GET', path);
     if (current === 'basic') show('basic');
     if (detail.profiles.length > 1) quality.replaceChildren(select([['', 'Tự động'], ...detail.profiles.map(p => [p.token, `${p.name} (${p.width} × ${p.height})`])], '', p => player.play(p), { 'aria-label': 'Chất lượng hình' }));
-  }).then(() => { if (!detail) body.replaceChildren(empty('wifi-off', 'Camera chưa trả lời', 'Kiểm tra nguồn điện, mạng và mật khẩu của camera.', button('refresh-cw', 'Thử lại', route), repair())); });
+  }).then(() => { if (!detail) body.replaceChildren(empty('wifi-off', 'Camera chưa trả lời', 'Kiểm tra nguồn điện, mạng và mật khẩu của camera.', button('refresh-cw', 'Thử lại', route), repair()), (sun ??= weatherCard(path, cam, false)).el); });
   return { tick, leave: () => { picture.stop(); player.stop(); mini?.stop(); back.stop(); stopPad?.(); } };
 }
 

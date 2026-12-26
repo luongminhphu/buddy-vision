@@ -158,9 +158,14 @@ final class DemoTests: XCTestCase {
         box.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.1, thenDragTo: box.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)))
         XCTAssertGreaterThan(box.frame.minX, before.minX + 10)
         shot("41-sun-draw")
+        app.buttons["Xoá vùng Chỗ để xe"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Vùng Chỗ để xe"].firstMatch.waitForNonExistence(timeout: 5))
         app.buttons["Lưu"].tap()
         XCTAssertTrue(app.staticTexts["Gần đây chỗ này không có nắng"].waitForExistence(timeout: 5))
         shot("42-weather")
+        app.buttons["Sửa lời nhắc Dây phơi"].tap()
+        XCTAssertTrue(app.staticTexts["Nhìn mưa từ"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Huỷ"].firstMatch.tap()
     }
 
     /// Two cameras at once, recordings, names on events, areas, and who may see what.
