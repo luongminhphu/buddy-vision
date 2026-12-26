@@ -95,6 +95,7 @@ func (a *app) routes() http.Handler {
 		{"GET /api/events", viewer, a.listEvents},
 		{"GET /api/events/{id}/picture", viewer, a.getEventPicture},
 		{"GET /api/map", viewer, a.getMap},
+		{"GET /api/scans/{id}", viewer, a.getScan},
 		{"GET /api/subjects", viewer, a.listSubjects},
 		{"GET /api/places", viewer, a.listPlaces},
 		{"GET /api/questions", viewer, a.listQuestions},
@@ -137,6 +138,7 @@ func (a *app) routes() http.Handler {
 		{"POST /api/discover", admin, a.discover},
 		{"GET /api/brands", admin, a.listBrands},
 		{"PUT /api/map", admin, a.putMap},
+		{"POST /api/scans", admin, a.addScan},
 		{"POST /api/questions", admin, a.addQuestion},
 		{"DELETE /api/questions/{id}", admin, a.removeQuestion},
 		{"POST /api/watches", admin, a.saveWatch},
@@ -213,7 +215,11 @@ func (a *app) require(min role, h handler) http.HandlerFunc {
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started, rec := time.Now(), &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-		r.Body = http.MaxBytesReader(rec, r.Body, 2<<20) // the largest honest body is the house map
+		limit := int64(2 << 20) // the largest honest body is the house map
+		if r.URL.Path == "/api/scans" {
+			limit = maxScanSize
+		}
+		r.Body = http.MaxBytesReader(rec, r.Body, limit)
 		next.ServeHTTP(rec, r)
 		if took := time.Since(started); rec.status >= 500 || took > 5*time.Second {
 			// r.Pattern, not the path: a live path holds a ticket.

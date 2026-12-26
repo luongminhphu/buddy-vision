@@ -18,24 +18,42 @@ export function bounds(map) {
   const min = new T.Vector3(Infinity, Infinity, Infinity), max = new T.Vector3(-Infinity, -Infinity, -Infinity);
   const add = (x, y, z) => { const p = new T.Vector3(x, y, z); min.min(p); max.max(p); };
   for (const { size, transform: t } of map.surfaces) for (const d of [-0.5, 0.5]) add(t[12] + t[0] * d * size[0], t[13] + t[1] * d * size[0], t[14] + t[2] * d * size[0]);
+  for (const s of map.scans ?? []) for (const x of [s.min[0], s.max[0]]) for (const z of [s.min[2], s.max[2]]) {
+    const [px, pz] = turned(x, z, s.turn);
+    add(s.x + px, s.y + s.min[1], s.z + pz);
+    add(s.x + px, s.y + (s.cut || s.max[1]), s.z + pz);
+  }
   if (min.x === Infinity) { min.set(-2, 0, -2); max.set(2, 2, 2); }
   return { min, max };
 }
 
+const turned = (x, z, degrees) => { const c = Math.cos(degrees * rad), s = Math.sin(degrees * rad); return [x * c + z * s, z * c - x * s]; };
+
+/** The scan a camera stands in: the highest floor below it. */
+function scanAt(map, pin) {
+  return (map.scans ?? []).filter(s => {
+    const [x, z] = turned(pin.x - s.x, pin.z - s.z, -s.turn);
+    return s.y <= pin.y && x > s.min[0] - 0.5 && x < s.max[0] + 0.5 && z > s.min[2] - 0.5 && z < s.max[2] + 0.5;
+  }).sort((a, b) => b.y - a.y)[0];
+}
+
 export class House {
-  /** onSelect(cameraId) runs on a click; onPlace(cameraId, x, z) makes the markers draggable. */
-  constructor(box, { onSelect, onPlace, onTurn }) {
-    Object.assign(this, { box, onSelect, onPlace, onTurn, labels: new Map() });
+  /** onSelect(cameraId) runs on a click; onPlace(cameraId, x, z) makes the markers draggable; getScan(id) returns the bytes of a scan. */
+  constructor(box, { onSelect, onPlace, onTurn, getScan }) {
+    Object.assign(this, { box, onSelect, onPlace, onTurn, getScan, labels: new Map(), scans: new Map(), only: 0 });
     this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.domElement.setAttribute('aria-hidden', 'true'); // the labels carry the meaning
+    this.renderer.localClippingEnabled = true;
     this.layer = Object.assign(document.createElement('div'), { className: 'labels' });
-    box.append(this.renderer.domElement, this.layer);
+    this.status = Object.assign(document.createElement('p'), { className: 'scan-status', role: 'status', hidden: true });
+    box.append(this.renderer.domElement, this.layer, this.status);
     this.scene = new T.Scene();
     this.root = new T.Group();
     const sun = new T.DirectionalLight(0xffffff, 2.2);
     sun.position.set(4, 10, 6);
-    this.scene.add(this.root, sun, new T.AmbientLight(0xffffff, 1.6));
+    this.models = new T.Group();
+    this.scene.add(this.root, this.models, sun, new T.AmbientLight(0xffffff, 1.6));
     this.camera = new T.PerspectiveCamera(26, 1, 0.1, 500);
     this.controls = new T.OrbitControls(this.camera, this.renderer.domElement);
     if (!onPlace) { // on the home screen the page must still scroll over the map
@@ -50,6 +68,8 @@ export class House {
   }
 
   dispose() {
+    this.gone = true;
+    for (const id of this.scans.keys()) this.dropScan(id);
     this.observer.disconnect();
     removeEventListener('pointerup', this.up);
     this.controls.dispose();
@@ -74,11 +94,11 @@ export class House {
 
   /** Moves the camera until every corner of the home and every beam is inside the view. */
   frame() {
-    const { min, max } = bounds(this.map), points = [], from = new T.Vector3(0.28, 0.8, 0.8).normalize(), target = min.clone().add(max).multiplyScalar(0.5);
-    for (const x of [min.x, max.x]) for (const y of [0, 2.6]) for (const z of [min.z, max.z]) points.push(new T.Vector3(x, y, z));
-    for (const p of this.map.pins) for (const turn of [-0.5, 0, 0.5]) {
+    const map = this.shown(), { min, max } = bounds(map), points = [], from = new T.Vector3(0.28, 0.8, 0.8).normalize(), target = min.clone().add(max).multiplyScalar(0.5);
+    for (const x of [min.x, max.x]) for (const y of map.scans?.length ? [min.y, max.y] : [0, 2.6]) for (const z of [min.z, max.z]) points.push(new T.Vector3(x, y, z));
+    for (const p of map.pins) for (const turn of [-0.5, 0, 0.5]) {
       const a = (p.heading - turn * p.view) * rad;
-      points.push(new T.Vector3(p.x, p.y + 1, p.z), new T.Vector3(p.x - Math.sin(a) * p.range, 0, p.z - Math.cos(a) * p.range)); // +1 leaves room for the label
+      points.push(new T.Vector3(p.x, p.y + 1, p.z), new T.Vector3(p.x - Math.sin(a) * p.range, scanAt(map, p)?.y ?? 0, p.z - Math.cos(a) * p.range)); // +1 leaves room for the label
     }
     let far = 25;
     for (let i = 0; i < 8; i++) {
@@ -96,14 +116,80 @@ export class House {
     this.controls.update();
   }
 
+  /** The map, or only the floor that is picked. */
+  shown() {
+    const scan = this.map.scans?.find(s => s.id === this.only);
+    return scan ? { surfaces: [], scans: [scan], pins: this.map.pins.filter(p => scanAt(this.map, p) === scan) } : this.map;
+  }
+
+  /** Shows one scan by its id, or everything with 0. */
+  show(id) {
+    this.only = id;
+    if (this.last) this.update(this.last);
+    this.frame();
+    this.turned(false);
+  }
+
+  dropScan(id) {
+    const model = this.scans.get(id);
+    this.scans.delete(id);
+    if (!model?.isObject3D) return;
+    this.models.remove(model);
+    this.tools.dispose(model);
+  }
+
+  async loadScan(id) {
+    this.scans.set(id, 'loading');
+    this.tell();
+    try {
+      const [raw, tools] = await Promise.all([this.getScan(id), import('./scan.js')]);
+      this.tools = tools;
+      const model = await tools.open(raw);
+      if (this.gone || !this.scans.has(id)) return tools.dispose(model);
+      this.scans.set(id, model);
+      this.models.add(model);
+      this.placeScans();
+    } catch (error) {
+      console.error(error);
+      if (this.scans.has(id)) this.scans.set(id, 'failed');
+    }
+    if (this.gone) return;
+    this.tell();
+    this.draw();
+  }
+
+  tell() {
+    const all = [...this.scans.values()];
+    this.status.textContent = all.includes('loading') ? 'Đang tải mô hình nhà' : 'Chưa tải được mô hình nhà. Hãy mở lại trang.';
+    this.status.hidden = !all.some(s => typeof s === 'string');
+  }
+
+  placeScans() {
+    const { scans = [] } = this.shown();
+    for (const [id, model] of this.scans) {
+      if (!model.isObject3D) continue;
+      const s = scans.find(x => x.id === id);
+      model.visible = !!s;
+      if (!s) continue;
+      model.position.set(s.x, s.y, s.z);
+      model.rotation.y = s.turn * rad;
+      const cut = s.cut ? [new T.Plane(new T.Vector3(0, -1, 0), s.y + s.cut)] : null;
+      model.traverse(o => { for (const m of [o.material ?? []].flat()) m.clippingPlanes = cut; });
+    }
+  }
+
   clear() {
     this.root.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
     this.root.clear();
   }
 
-  update({ map, names, events, now, selected, lost = [], silent = [] }) {
-    const first = !this.map;
-    Object.assign(this, { map });
+  update(last) {
+    const { names, events, now, selected, lost = [], silent = [] } = last, first = !this.map;
+    Object.assign(this, { last, map: last.map });
+    const map = this.shown(), ids = (this.map.scans ?? []).map(s => s.id);
+    for (const id of this.scans.keys()) if (!ids.includes(id)) this.dropScan(id);
+    for (const id of ids) if (!this.scans.has(id)) this.loadScan(id);
+    this.placeScans();
     const color = name => { this.layer.style.color = `var(${name})`; return new T.Color(getComputedStyle(this.layer).color); };
     const solid = c => new T.MeshStandardMaterial({ color: c, roughness: 0.95 });
     const glass = (c, opacity) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity, side: T.DoubleSide, depthWrite: false });
@@ -120,15 +206,15 @@ export class House {
     }
     const active = id => !lost.includes(id) && events.find(e => e.cameraId === id && now - e.at < ACTIVE_FOR);
     for (const pin of map.pins) {
-      const hot = active(pin.cameraId), paint = color(hot ? '--alert' : lost.includes(pin.cameraId) ? '--control' : '--accent'), g = new T.Group();
-      g.position.set(pin.x, 0, pin.z);
+      const hot = active(pin.cameraId), floor = scanAt(map, pin)?.y ?? 0, paint = color(hot ? '--alert' : lost.includes(pin.cameraId) ? '--control' : '--accent'), g = new T.Group();
+      g.position.set(pin.x, floor, pin.z);
       g.rotation.y = pin.heading * rad;
       const ball = new T.Mesh(new T.BoxGeometry(1, 1, 1), solid(paint)); // a cube on its corner: the app's diamond
       ball.scale.setScalar(selected === pin.cameraId ? 0.42 : 0.28);
       ball.rotation.set(Math.atan(Math.SQRT1_2), 0, Math.PI / 4, 'XZY');
-      ball.position.y = pin.y;
-      const pole = new T.Mesh(new T.BoxGeometry(0.03, pin.y, 0.03), glass(paint, 0.5));
-      pole.position.y = pin.y / 2;
+      ball.position.y = pin.y - floor;
+      const pole = new T.Mesh(new T.BoxGeometry(0.03, pin.y - floor, 0.03), glass(paint, 0.5));
+      pole.position.y = (pin.y - floor) / 2;
       const beam = new T.Mesh(fan(pin.view, pin.range), glass(paint, hot ? 0.55 : 0.2));
       beam.position.y = 0.08;
       g.add(ball, pole, beam);
@@ -150,10 +236,10 @@ export class House {
     let last;
     const stops = [];
     for (const e of [...events].sort((a, b) => a.id - b.id)) {
-      const pin = this.map.pins.find(p => p.cameraId === e.cameraId);
+      const pin = this.shown().pins.find(p => p.cameraId === e.cameraId);
       if (e.kind !== 'person' || now - e.at > TRAIL_FOR || !pin || last === e.cameraId) continue;
       last = e.cameraId;
-      stops.push(new T.Vector3(pin.x - Math.sin(pin.heading * rad) * pin.range * 0.6, 0.15, pin.z - Math.cos(pin.heading * rad) * pin.range * 0.6));
+      stops.push(new T.Vector3(pin.x - Math.sin(pin.heading * rad) * pin.range * 0.6, (scanAt(this.map, pin)?.y ?? 0) + 0.15, pin.z - Math.cos(pin.heading * rad) * pin.range * 0.6));
     }
     const path = stops.slice(-4), dot = new T.BoxGeometry(0.15, 0.05, 0.15), ink = new T.MeshBasicMaterial({ color: paint });
     for (let i = 1; i < path.length; i++) {
@@ -168,8 +254,9 @@ export class House {
   }
 
   label(names, active, selected, lost, silent) {
-    for (const [id, el] of this.labels) if (!this.map.pins.some(p => p.cameraId === id)) { el.remove(); this.labels.delete(id); }
-    for (const { cameraId } of this.map.pins) {
+    const { pins } = this.shown();
+    for (const [id, el] of this.labels) if (!pins.some(p => p.cameraId === id)) { el.remove(); this.labels.delete(id); }
+    for (const { cameraId } of pins) {
       let el = this.labels.get(cameraId);
       if (!el) {
         el = Object.assign(document.createElement('button'), { type: 'button' });
@@ -204,7 +291,7 @@ export class House {
       const r = el.getBoundingClientRect();
       ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), this.camera);
     };
-    const near = () => this.map?.pins.find(p => ray.ray.distanceToPoint(new T.Vector3(p.x, p.y, p.z)) < 0.45);
+    const near = () => this.map && this.shown().pins.find(p => ray.ray.distanceToPoint(new T.Vector3(p.x, p.y, p.z)) < 0.45);
     el.addEventListener('pointerdown', e => {
       aim(e);
       start = [e.clientX, e.clientY];

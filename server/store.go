@@ -132,6 +132,11 @@ CREATE TABLE IF NOT EXISTS house (
   id  BIGINT PRIMARY KEY CHECK (id = 1), -- one server, one home
   map TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS scans ( -- 3D models that the map places
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  model      BYTEA NOT NULL,
+  created_at BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS questions (
   id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   text          TEXT NOT NULL CHECK (text <> ''),
@@ -546,6 +551,25 @@ func (s *store) houseMap() ([]byte, error) {
 
 func (s *store) saveHouseMap(raw []byte) error {
 	_, err := s.db.Exec(`INSERT INTO house (id, map) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET map = excluded.map`, string(raw))
+	return err
+}
+
+func (s *store) addScan(model []byte) (id int64, err error) {
+	err = s.db.QueryRow(`INSERT INTO scans (model, created_at) VALUES ($1, $2) RETURNING id`, model, time.Now().Unix()).Scan(&id)
+	return id, err
+}
+
+func (s *store) scan(id int64) (model []byte, err error) {
+	err = s.db.QueryRow(`SELECT model FROM scans WHERE id = $1`, id).Scan(&model)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errNotFound
+	}
+	return model, err
+}
+
+// dropScansExcept leaves the last hour alone: another admin may have sent a model and not saved the map yet.
+func (s *store) dropScansExcept(ids []int64) error {
+	_, err := s.db.Exec(`DELETE FROM scans WHERE id <> ALL($1) AND created_at < $2`, ids, time.Now().Add(-time.Hour).Unix())
 	return err
 }
 

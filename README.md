@@ -2,7 +2,7 @@
 
 Giao diện web cho máy tính và điện thoại, cùng ứng dụng iPhone, để quản lý camera của mọi hãng hỗ trợ ONVIF trên một giao diện. Máy chủ tự cài đặt bằng Docker hoặc Kubernetes.
 
-- **Bản đồ nhà 3D sống**: quét nhà bằng LiDAR hoặc nhập kích thước phòng, đặt camera vào mô hình, khu vực có chuyển động sẽ sáng lên.
+- **Bản đồ nhà 3D sống**: quét nhà bằng điện thoại hoặc nhập kích thước phòng, đặt camera vào mô hình, khu vực có chuyển động sẽ sáng lên. Trên web có hai cách quét: nhập tệp GLB từ ứng dụng quét 3D, hoặc quét phòng ngay trong trình duyệt điện thoại (tường và sàn phủ ảnh thật, kích thước gần đúng). Người bị giới hạn khu vực không xem được mô hình quét, vì trong đó có hình mọi phòng.
 - **Trợ lý nhà**: hỏi "Cổng đã đóng chưa?" và nhận câu trả lời từ ảnh camera. Tính năng này tắt cho tới khi bạn cấu hình dịch vụ AI.
 - **Giữ nhà**: nhắc cả nhà khi cửa, cửa cuốn mở quá lâu, đèn còn sáng, có người hoặc có thể có người giao hàng. Ai bấm "Để tôi lo" thì người khác biết để khỏi lo nữa.
 - **Thời tiết hôm nay**: ở trang từng camera, gồm Nắng và Mưa. Phần Mưa nhắc cả nhà khi có vẻ đang mưa mà đồ còn phơi, và cần AI. Ở phần Nắng, quản trị viên vẽ tối đa 3 vùng, như dây phơi hay chỗ để xe, trên camera đứng yên. Sau ít nhất 3 ngày nắng, ứng dụng cho biết vùng đó thường có nắng lúc nào, không cần AI. Khi nhiều mây, ứng dụng nói chưa chắc. Giờ theo `TZ` của máy chủ.
@@ -156,7 +156,7 @@ Trước khi gửi lên App Store:
 
 ```sh
 docker run -d --name buddy-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:5432:5432 postgres:19-alpine
-cd server && go vet ./... && go test -race ./...
+cd server && go vet ./... && go test -race ./... && node --test room.test.mjs
 cd ios && xcodebuild test -scheme BuddyVision -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max'
 ```
 

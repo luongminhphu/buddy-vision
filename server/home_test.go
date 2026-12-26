@@ -40,6 +40,66 @@ func TestHouseMap(t *testing.T) {
 	}
 }
 
+func TestScans(t *testing.T) {
+	a := testApp(t)
+	a.store.putUser("google", "boss@gmail.com", admin)
+	a.store.putUser("google", "guest@gmail.com", viewer)
+	sign := func(email string) (user, string) {
+		u, _ := a.store.signIn("google", email, email, "x")
+		token, _ := a.store.createSession(u.ID)
+		return u, token
+	}
+	_, boss := sign("boss@gmail.com")
+	guest, visitor := sign("guest@gmail.com")
+	p := newPhone(t, a)
+	send := func(token, path, body string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", p.srv.URL+path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, text := p.do(req)
+		return resp.StatusCode, text
+	}
+	model := "glTF\x02\x00\x00\x00\x18\x00\x00\x00" + strings.Repeat("x", 12)
+	if status, _ := send(visitor, "/api/scans", model); status != 403 {
+		t.Errorf("a viewer added a scan: %d", status)
+	}
+	for _, bad := range []string{"", "<script>alert(1)</script>", model + "more", strings.Repeat("x", maxScanSize+1)} {
+		if status, _ := send(boss, "/api/scans", bad); status != 400 {
+			t.Errorf("%d bytes that are no model: %d", len(bad), status)
+		}
+	}
+	for range 2 {
+		if status, body := send(boss, "/api/scans", model); status != 201 {
+			t.Fatalf("add: %d %s", status, body)
+		}
+	}
+	if status, body := p.api("PUT", "/api/map", boss, houseMap{Scans: []scan{{ID: 1, Name: "Tầng 1", Max: [3]float64{4, 3, 5}}}}); status != 204 {
+		t.Fatalf("save: %d %s", status, body)
+	}
+	if status, body := p.api("GET", "/api/scans/1", visitor, nil); status != 200 || body != model {
+		t.Errorf("open: %d %q", status, body)
+	}
+	// The iPhone app saves the map without scans, which must not lose them.
+	p.api("PUT", "/api/map", boss, map[string]any{"surfaces": []any{}, "pins": []any{}})
+	if _, body := p.api("GET", "/api/map", visitor, nil); !strings.Contains(body, "Tầng 1") {
+		t.Errorf("the scan was lost: %s", body)
+	}
+	a.store.db.Exec(`UPDATE scans SET created_at = 0`)
+	a.store.db.Exec(`UPDATE users SET limited = TRUE WHERE id = $1`, guest.ID)
+	if _, body := p.api("GET", "/api/map", visitor, nil); strings.Contains(body, "Tầng 1") {
+		t.Errorf("a limited person sees the scan: %s", body)
+	}
+	if status, _ := p.api("GET", "/api/scans/1", visitor, nil); status != 404 {
+		t.Errorf("a limited person opened the scan: %d", status)
+	}
+	p.api("PUT", "/api/map", boss, map[string]any{"scans": []any{}})
+	for id := range 2 {
+		if _, err := a.store.scan(int64(id + 1)); err != errNotFound {
+			t.Errorf("scan %d is still kept: %v", id+1, err)
+		}
+	}
+}
+
 func TestParseAnswer(t *testing.T) {
 	got, err := parseAnswer("```json\n{\"answer\":\"Cổng đã đóng.\",\"state\":\"yes\"}\n```")
 	if err != nil || got != (answer{"Cổng đã đóng.", "yes"}) {

@@ -30,7 +30,7 @@ class Refused extends Error {}
 async function api(method, path, body) {
   let response;
   try {
-    response = await fetch(path, { method, headers: body && { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    response = await fetch(path, { method, headers: body && { 'Content-Type': body instanceof Blob ? body.type : 'application/json' }, body: body instanceof Blob ? body : body && JSON.stringify(body) });
   } catch {
     throw new Refused('Không kết nối được tới máy chủ. Hãy kiểm tra mạng.');
   }
@@ -77,6 +77,7 @@ async function run(control, work, done) {
 function dialog(title, content, onclose, { guarded } = {}) {
   let dirty = false;
   const leave = async e => {
+    if (e.type === 'cancel' && e.target !== el) return; // a file picker inside was closed, not the dialog
     e.preventDefault();
     if (!(typeof guarded === 'function' ? guarded() : dirty) || await confirm('Bỏ các thay đổi chưa lưu?', 'Bỏ thay đổi')) el.close();
   };
@@ -549,12 +550,13 @@ function home() {
       const box = h('div', { className: 'house' }), reset = iconButton('rotate-ccw', 'Về góc nhìn ban đầu', () => house.home(), { hidden: true, className: 'square' });
       const tools = h('div', { className: 'corner row' }, reset, can('admin') && button('pencil', 'Sửa bản đồ', editMap, { className: 'icon-only', title: 'Sửa bản đồ' }));
       const el = h('section', { className: 'card map', 'aria-label': 'Bản đồ nhà' }, box);
-      if (!state.map.surfaces.length) {
-        box.append(empty('box', 'Chưa có bản đồ nhà', can('admin') ? 'Nhập kích thước từng phòng, rồi đặt camera vào đúng chỗ.' : 'Quản trị viên chưa dựng bản đồ.',
+      const scans = state.map.scans ?? [];
+      if (!state.map.surfaces.length && !scans.length) {
+        box.append(empty('box', 'Chưa có bản đồ nhà', can('admin') ? 'Quét nhà bằng điện thoại hoặc nhập kích thước từng phòng, rồi đặt camera vào đúng chỗ.' : 'Quản trị viên chưa dựng bản đồ.',
           can('admin') && button('plus', 'Dựng bản đồ', editMap, { className: 'primary' })));
         return el;
       }
-      try { house = new House(box, { onSelect: open, onTurn: turned => { reset.hidden = !turned; } }); } catch {
+      try { house = new House(box, { onSelect: open, onTurn: turned => { reset.hidden = !turned; }, getScan }); } catch {
         box.replaceChildren(empty('box', 'Trình duyệt này không hiện được hình 3D', 'Hãy bật tăng tốc đồ hoạ trong cài đặt trình duyệt. Các mục khác vẫn dùng bình thường.'));
         return el;
       }
@@ -562,6 +564,7 @@ function home() {
       const mark = (name, text, props) => h('span', props, h('span', { className: `key ${name}` }), text), legend = mark('lost', 'Mất kết nối', { hidden: true }), muted = h('span', { hidden: true }, icon('bell-off'), 'Không báo sự kiện');
       parts.push(() => { legend.hidden = !state.cameras.some(c => c.offline); muted.hidden = !state.cameras.some(c => !c.offline && c.events === 'failed'); });
       el.append(h('div', { className: 'legend' }, mark('', 'Vùng camera nhìn thấy'), mark('hot', 'Đang phát hiện'), legend, muted, h('span', {}, 'Kéo ngang để xoay')), tools);
+      if (scans.length > 1) el.append(select([['0', 'Cả nhà'], ...scans.map(s => [s.id, s.name])], '0', id => house.show(+id), { 'aria-label': 'Phần nhà đang xem', className: 'floors' }));
       return el;
     },
     assistant() {
@@ -642,9 +645,13 @@ function askForm() {
 
 /* ---------- map editor ---------- */
 
+const getScan = async id => (await api('GET', `/api/scans/${id}`)).arrayBuffer();
+
 function editMap() {
   const map = structuredClone(state.map), box = h('div', { className: 'house' }), panel = h('div', { className: 'panel' });
   let selected = map.pins[0]?.cameraId ?? state.cameras[0]?.id, changed = false, saved = false, last = structuredClone(map), at = 0;
+  const fresh = new Map(), sent = new Map(); // models that are only in this browser so far, by an id below zero, and their id once sent
+  let part = map.scans?.[0]?.id;
   const past = [], undo = button('undo-2', 'Hoàn tác', () => { if (!past.length) return; last = past.pop(); Object.assign(map, structuredClone(last)); [at, changed] = [0, past.length > 0]; house.map = null; draw(); }, { 'aria-disabled': 'true' });
   /** Called after every change. One drag is one step back. */
   function touched() {
@@ -654,8 +661,13 @@ function editMap() {
   }
   const el = dialog('Sửa bản đồ', h('div', { className: 'editor' }, box, panel), () => house.dispose());
   el.append(h('footer', { className: 'row end' }, undo, button('', 'Lưu bản đồ', e => run(e.currentTarget, async () => {
-    await api('PUT', '/api/map', map);
-    [state.map, saved] = [map, true];
+    const next = structuredClone({ ...map, scans: map.scans ?? [] });
+    for (const s of next.scans) {
+      if (fresh.has(s.id) && !sent.has(s.id)) sent.set(s.id, (await api('POST', '/api/scans', new Blob([fresh.get(s.id)], { type: 'model/gltf-binary' }))).id);
+      s.id = sent.get(s.id) ?? s.id;
+    }
+    await api('PUT', '/api/map', next);
+    [state.map, saved] = [next, true];
     el.close();
     route();
   }, 'Đã lưu bản đồ'), { className: 'primary' })));
@@ -663,6 +675,7 @@ function editMap() {
   el.addEventListener('cancel', leave, true);
   el.querySelector('header button').replaceWith(iconButton('x', 'Đóng', leave));
   async function leave(e) {
+    if (e.type === 'cancel' && e.target !== el) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (!changed || saved || await confirm('Bỏ các thay đổi trên bản đồ?', 'Bỏ thay đổi')) el.close();
@@ -670,10 +683,43 @@ function editMap() {
   const house = new House(box, {
     onSelect: id => { selected = id; draw(); },
     onPlace: (id, x, z) => { Object.assign(map.pins.find(p => p.cameraId === id), { x, z }); touched(); draw(); },
+    getScan: async id => fresh.has(id) ? fresh.get(id).slice(0) : getScan(id),
   });
+  /** Puts a model beside what is already on the map. */
+  function addScan(raw, name, min, max) {
+    const id = -1 - fresh.size, x = map.surfaces.length || map.scans?.length ? bounds(map).max.x + 0.3 - min[0] : 0;
+    fresh.set(id, raw);
+    (map.scans ??= []).push({ id, name, x, y: 0, z: 0, turn: 0, min, max, cut: 0 });
+    part = id;
+    touched();
+    house.map = null;
+    draw();
+  }
+  const file = h('input', { type: 'file', accept: '.glb,model/gltf-binary', hidden: true, onchange: async () => {
+    const [picked] = file.files;
+    file.value = '';
+    if (!picked) return;
+    toast('Đang chuẩn bị mô hình. Bản quét lớn có thể mất khoảng một phút.');
+    await run(null, async () => {
+      if (!/\.glb$/i.test(picked.name)) throw new Refused('Hãy chọn tệp GLB. Trong ứng dụng quét, chọn xuất GLTF hoặc GLB.');
+      if (picked.size > 300 * 2 ** 20) throw new Refused('Tệp lớn hơn 300 MB. Hãy quét từng tầng hoặc xuất bản nhẹ hơn.');
+      const { open, straighten, pack, dispose } = await import('./scan.js');
+      let model, min, max, raw;
+      try {
+        ({ model, min, max } = straighten(await open(await picked.arrayBuffer())));
+        raw = await pack(model);
+      } catch (error) {
+        console.error(error);
+        throw new Refused('Không đọc được mô hình này. Hãy xuất lại từ ứng dụng quét rồi thử lần nữa.');
+      }
+      dispose(model);
+      if (raw.byteLength > 40 * 2 ** 20) throw new Refused('Mô hình vẫn lớn hơn 40 MB sau khi làm nhẹ. Hãy quét từng tầng hoặc xuất bản nhẹ hơn.');
+      if (el.open) addScan(raw, picked.name.replace(/\.glb$/i, '').slice(0, 60) || 'Bản quét', min, max);
+    }, 'Đã thêm mô hình. Hãy kiểm tra rồi bấm Lưu bản đồ.');
+  } });
   const show = () => house.update({ map, names: names(), events: [], now: now(), selected });
-  const slider = (label, key, min, max, unit) => {
-    const pin = map.pins.find(p => p.cameraId === selected), out = h('output', {}, pin[key].toFixed(unit === 'm' ? 1 : 0) + unit);
+  const slider = (label, key, min, max, unit, pin = map.pins.find(p => p.cameraId === selected)) => {
+    const out = h('output', {}, pin[key].toFixed(unit === 'm' ? 1 : 0) + unit);
     const input = h('input', { type: 'range', 'aria-label': label, min, max, step: unit === 'm' ? 0.1 : 1, oninput: () => { pin[key] = +input.value; touched(); out.textContent = (+input.value).toFixed(unit === 'm' ? 1 : 0) + unit; show(); } });
     input.value = pin[key];
     return h('label', { className: 'range' }, h('span', {}, label), out, input);
@@ -681,20 +727,198 @@ function editMap() {
   function draw() {
     show();
     undo.setAttribute('aria-disabled', !past.length);
-    const { min, max } = bounds(map), pin = map.pins.find(p => p.cameraId === selected);
+    const { min, max } = bounds(map), scan = map.scans?.find(s => s.id === part) ?? map.scans?.[0], pin = map.pins.find(p => p.cameraId === selected);
     const width = h('input', { type: 'number', min: 1, max: 50, step: 0.1, value: 4, required: true }), length = h('input', { type: 'number', min: 1, max: 50, step: 0.1, value: 5, required: true });
     panel.replaceChildren(
-      h('section', {}, h('h3', {}, 'Phòng'), h('form', { className: 'row bottom', onsubmit: e => { e.preventDefault(); addRoom(map, +width.value, +length.value); touched(); house.map = null; draw(); } },
+      h('section', {}, h('h3', {}, 'Mô hình từ điện thoại', iconButton('circle-help', 'Nên chọn cách nào', scanHelp)),
+        h('div', { className: 'row' }, button('camera', 'Quét phòng', () => scanRoom(addScan)), button('upload', 'Nhập tệp GLB', () => file.click())), file,
+        scan && [map.scans.length > 1 && select(map.scans.map(s => [s.id, s.name]), scan.id, id => { part = +id; draw(); }, { 'aria-label': 'Mô hình đang sửa' }),
+          field('Tên', h('input', { type: 'text', value: scan.name, maxLength: 60, onchange: e => { scan.name = e.target.value.trim() || scan.name; touched(); draw(); } })),
+          slider('Trái, phải', 'x', min.x - 10, max.x + 10, 'm', scan), slider('Trước, sau', 'z', min.z - 10, max.z + 10, 'm', scan), slider('Độ cao sàn', 'y', -5, 30, 'm', scan), slider('Xoay', 'turn', -180, 180, '°', scan),
+          cutSlider(scan),
+          button('trash-2', 'Xoá mô hình này', () => { map.scans = map.scans.filter(s => s !== scan); touched(); draw(); }, { className: 'plain' })]),
+      h('section', {}, h('h3', {}, 'Phòng nhập tay'), h('form', { className: 'row bottom', onsubmit: e => { e.preventDefault(); addRoom(map, +width.value, +length.value); touched(); house.map = null; draw(); } },
         field('Rộng (m)', width), field('Dài (m)', length), h('button', {}, icon('plus'), 'Thêm phòng')),
-      map.surfaces.length > 0 && button('trash-2', 'Xoá mô hình', async () => { if (await confirm('Xoá mô hình nhà? Vị trí camera vẫn được giữ.', 'Xoá mô hình')) { map.surfaces = []; touched(); draw(); } }, { className: 'plain' })),
+      map.surfaces.length > 0 && button('trash-2', 'Xoá phòng nhập tay', async () => { if (await confirm('Xoá các phòng nhập tay? Vị trí camera và mô hình từ điện thoại vẫn được giữ.', 'Xoá phòng')) { map.surfaces = []; touched(); draw(); } }, { className: 'plain' })),
       state.cameras.length > 0 && h('section', {}, h('h3', {}, 'Camera'), select(sortedCameras().map(c => [c.id, c.name]), selected, id => { selected = id; draw(); }, { 'aria-label': 'Camera đang sửa' }),
         pin ? [h('p', { className: 'muted' }, 'Kéo hình thoi của camera trên mô hình, hoặc dùng thanh trượt.'),
-          slider('Trái, phải', 'x', min.x - 5, max.x + 5, 'm'), slider('Trước, sau', 'z', min.z - 5, max.z + 5, 'm'), slider('Độ cao', 'y', 0, 12, 'm'),
+          slider('Trái, phải', 'x', min.x - 5, max.x + 5, 'm'), slider('Trước, sau', 'z', min.z - 5, max.z + 5, 'm'), slider('Độ cao', 'y', 0, 33, 'm'),
           slider('Hướng nhìn', 'heading', -180, 180, '°'), slider('Góc nhìn', 'view', 20, 180, '°'), slider('Tầm nhìn', 'range', 1, 30, 'm'),
           button('x', 'Bỏ khỏi bản đồ', () => { map.pins = map.pins.filter(p => p !== pin); touched(); draw(); }, { className: 'plain' })]
           : button('plus', 'Đặt vào bản đồ', () => { map.pins.push({ cameraId: selected, x: (min.x + max.x) / 2, y: 2.2, z: (min.z + max.z) / 2, heading: 0, view: 90, range: 5 }); touched(); draw(); })));
   }
+  /** Hides the ceiling and what hangs from it, for scans whose ceiling covers the view. */
+  function cutSlider(scan) {
+    const top = Math.max(1, scan.max[1]), text = v => v >= top ? 'Không cắt' : `${v.toFixed(1)}m`, out = h('output', {}, text(scan.cut || top));
+    const input = h('input', { type: 'range', 'aria-label': 'Cắt phần trên', min: 0.5, max: top, step: 'any', oninput: () => { scan.cut = +input.value >= top - 0.02 ? 0 : +input.value; touched(); out.textContent = text(scan.cut || top); show(); } });
+    input.value = scan.cut || top;
+    return h('label', { className: 'range' }, h('span', {}, 'Cắt phần trên'), out, input);
+  }
   draw();
+}
+
+const scanHelp = () => dialog('Dựng mô hình từ điện thoại', h('div', { className: 'stack' },
+  h('h3', {}, 'Giống thật nhất: ứng dụng quét'),
+  h('p', {}, 'Dùng một ứng dụng quét 3D như Polycam trên iPhone. Đi chậm quanh nhà, xuất tệp GLTF hoặc GLB, rồi bấm Nhập tệp GLB ở đây. iPhone Pro có LiDAR cho kết quả tốt nhất. Nhà nhiều tầng thì quét từng tầng.'),
+  h('p', { className: 'muted' }, 'Nếu ứng dụng hỏi, hãy chọn xử lý trên máy để hình trong nhà không phải gửi đi.'),
+  h('h3', {}, 'Nhanh, không cần cài gì: quét phòng'),
+  h('p', {}, 'Mở Buddy Vision trên điện thoại, đứng giữa phòng, chụp một vòng rồi ngắm từng góc tường. Tường và sàn có ảnh thật, còn đồ đạc nằm bẹt trên đó. Kích thước chỉ gần đúng. Ảnh được xử lý ngay trên điện thoại.')));
+
+/* ---------- scanning a room with the phone ---------- */
+
+/** Takes photos all around, marks the corners, then hands the finished room to onDone(raw, name, min, max). */
+function scanRoom(onDone) {
+  const video = h('video', { muted: true, playsInline: true, autoplay: true }), over = h('canvas', { 'aria-hidden': 'true' }), say = h('p', { role: 'status' }), tools = h('div', { className: 'row' });
+  const stage = h('div', { className: 'stage' }, video, over), body = h('div', { className: 'stack' }), shots = [], corners = [];
+  const tall = h('input', { type: 'number', min: 0.8, max: 2, step: 0.05, value: 1.4, required: true });
+  let stream, room, lens, q, turning = 0, left, top, up = false, busy = false, closed = false, before;
+  const el = dialog('Quét phòng', body, () => { closed = true; removeEventListener('deviceorientation', listen); stream?.getTracks().forEach(t => t.stop()); }, { guarded: () => shots.length > 0 });
+  el.classList.add('capture');
+
+  body.replaceChildren(h('ol', {}, ['Đứng giữa phòng, chỗ nhìn thấy mọi góc tường.', 'Cầm điện thoại dọc, ngang ngực, và giữ đều độ cao đó.', 'Đứng yên một chỗ, xoay cả người.'].map(t => h('li', {}, t))),
+    h('form', { className: 'stack', onsubmit: e => { e.preventDefault(); run(e.submitter, begin); } }, field('Điện thoại cách sàn (m)', tall, 'Đo càng đúng thì kích thước phòng càng đúng.'),
+      h('small', {}, 'Ảnh được xử lý ngay trên điện thoại. Chỉ mô hình đã dựng được lưu vào máy chủ của bạn.'), h('div', { className: 'row end' }, h('button', { className: 'primary' }, icon('camera'), 'Bắt đầu'))));
+
+  function listen(e) {
+    if (e.beta === null) return;
+    q = room.pose(e, screen.orientation?.angle ?? 0);
+    const at = performance.now(), past = at - before?.at; // over a moment, so a trembling hand does not count as turning
+    if (before && past < 150) return;
+    if (before) turning = q.angleTo(before.q) / past * 1000;
+    before = { q, at };
+  }
+
+  async function begin() {
+    const allowed = window.DeviceOrientationEvent?.requestPermission?.(); // iPhone only asks right after a tap
+    if (await allowed?.catch(() => 'denied') === 'denied') throw new Refused('Buddy Vision cần cảm biến chuyển động để đo phòng. Hãy tải lại trang, bấm Bắt đầu và chọn Cho phép.');
+    room = await import('./room.js');
+    if (closed) return;
+    addEventListener('deviceorientation', listen);
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1440 }, height: { ideal: 1080 } } });
+    } catch { throw new Refused('Không mở được camera. Hãy cho phép Buddy Vision dùng camera trong cài đặt trình duyệt.'); }
+    if (closed) return stream.getTracks().forEach(t => t.stop());
+    video.srcObject = stream;
+    await video.play();
+    for (let i = 0; i < 20 && !q; i++) await new Promise(done => setTimeout(done, 100));
+    if (!q) { stream.getTracks().forEach(t => t.stop()); throw new Refused('Thiết bị này không có cảm biến chuyển động. Hãy mở Buddy Vision trên điện thoại.'); }
+    const f = room.forward(q);
+    left = room.targets(video.videoWidth, video.videoHeight, Math.atan2(f.x, -f.z));
+    body.replaceChildren(stage, say, tools);
+    sweep();
+    draw();
+  }
+
+  function sweep() {
+    say.textContent = `Đưa vòng tròn vào từng chấm và giữ yên. Còn ${left.length} ảnh.`;
+    tools.replaceChildren(...shots.length > 7 ? [button('', 'Bỏ qua phần còn lại', mark)] : []);
+  }
+
+  async function shoot(target) {
+    busy = true;
+    try {
+      const shot = { q: q.clone() }, scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+      const picture = (scale, read) => {
+        const canvas = h('canvas', { width: Math.round(video.videoWidth * scale), height: Math.round(video.videoHeight * scale) }), pen = canvas.getContext('2d', { willReadFrequently: read });
+        pen.imageSmoothingQuality = 'high';
+        pen.drawImage(video, 0, 0, canvas.width, canvas.height);
+        return canvas;
+      };
+      const large = picture(scale), small = picture(128 / Math.max(video.videoWidth, video.videoHeight), true);
+      Object.assign(shot, { width: large.width, height: large.height, small: small.getContext('2d').getImageData(0, 0, small.width, small.height) });
+      shot.blob = await new Promise(done => large.toBlob(done, 'image/jpeg', 0.9));
+      shots.push(shot);
+      left = left.filter(t => t !== target);
+      navigator.vibrate?.(30);
+      if (left.length) sweep(); else mark();
+    } finally { busy = false; }
+  }
+
+  const height = () => +tall.value;
+  function mark() {
+    left = [];
+    const last = corners.length > 0 && button('undo-2', 'Bỏ góc vừa rồi', () => { if (top && corners.length === 1) top = undefined; else corners.pop(); if (!corners.length) top = undefined; up = up && corners.length > 0; mark(); }, { className: 'icon-only', title: 'Bỏ góc vừa rồi' });
+    if (corners.length === 1 && !top) {
+      say.textContent = 'Ngước lên góc trần ngay phía trên góc vừa rồi, rồi bấm Đánh dấu.';
+      tools.replaceChildren(last, button('', 'Đánh dấu', () => {
+        if (room.forward(q).y <= 0) return toast('Hãy ngước điện thoại lên góc trần.', true);
+        top = q.clone();
+        mark();
+      }, { className: 'primary' }));
+      return;
+    }
+    say.textContent = !corners.length ? 'Ngắm một góc phòng, đúng chỗ hai bức tường gặp sàn. Chọn góc không bị đồ đạc che.'
+      : `Đã có ${corners.length} góc. ${up ? 'Ngắm góc trần tiếp theo.' : 'Ngắm góc sàn tiếp theo. Góc bị che thì đổi sang góc trần.'}`;
+    tools.replaceChildren(...[last, corners.length > 0 && button('', up ? 'Dùng góc sàn' : 'Dùng góc trần', () => { up = !up; mark(); }), button('', 'Đánh dấu', () => {
+      const level = up ? room.ceilingAt(room.aim(corners[0].q, height()), top, height()) : 0;
+      if (!room.aim(q, height(), level)) return toast(up ? 'Hãy ngước điện thoại lên góc trần.' : 'Hãy chúc điện thoại xuống góc sàn.', true);
+      corners.push({ q: q.clone(), up });
+      navigator.vibrate?.(30);
+      mark();
+    }, corners.length < 3 ? { className: 'primary' } : {}), corners.length > 2 && button('check', 'Đủ góc', e => run(e.currentTarget, finish), { className: 'primary' })].filter(Boolean));
+  }
+
+  async function finish() {
+    const scan = { shots, corners, top, height: height() };
+    if (!room.outline(scan)) throw new Refused('Các góc này chưa khép thành phòng. Hãy đánh dấu đủ mọi góc quanh bạn.');
+    say.textContent = 'Đang dựng phòng. Việc này có thể mất tới một phút.';
+    await new Promise(done => setTimeout(done, 50)); // lets the message show
+    const built = await room.build(scan);
+    if (closed) return;
+    if (!built) throw new Refused('Chưa dựng được phòng từ các góc này. Hãy bỏ góc bị lệch rồi thử lại.');
+    stream.getTracks().forEach(t => t.stop());
+    const name = h('input', { type: 'text', value: 'Phòng', required: true, maxLength: 60 }), length = h('input', { type: 'number', min: 0.5, max: 40, step: 0.01, value: built.longest.toFixed(2), required: true });
+    body.replaceChildren(h('form', { className: 'stack', onsubmit: e => { e.preventDefault(); run(e.submitter, async () => {
+      const { straighten, pack, dispose } = await import('./scan.js');
+      built.model.scale.setScalar(+length.value / built.longest);
+      const { model, min, max } = straighten(built.model), raw = await pack(model);
+      dispose(model);
+      shots.length = 0;
+      el.close();
+      onDone(raw, name.value.trim() || 'Phòng', min, max);
+    }); } }, h('p', {}, `Đã dựng xong phòng có ${built.room.points.length} bức tường, trần cao khoảng ${built.room.ceiling.toFixed(1)} m.`), field('Tên phòng', name),
+      field('Bức tường dài nhất (m)', length, 'Nếu có thước, hãy đo và sửa số này. Cả phòng sẽ được chỉnh theo.'), h('div', { className: 'row end' }, h('button', { className: 'primary' }, 'Thêm vào bản đồ'))));
+  }
+
+  /** Draws the ring, the directions still to photograph and the marked corners over the picture. */
+  function draw() {
+    if (closed || !stage.isConnected) return;
+    requestAnimationFrame(draw);
+    const { clientWidth: w, clientHeight: tallness } = stage, ratio = Math.min(devicePixelRatio, 2);
+    if (over.width !== Math.round(w * ratio) || over.height !== Math.round(tallness * ratio)) [over.width, over.height] = [Math.round(w * ratio), Math.round(tallness * ratio)];
+    const pen = over.getContext('2d'), half = Math.max(video.videoWidth, video.videoHeight) / 2 * Math.max(w / video.videoWidth, tallness / video.videoHeight);
+    pen.setTransform(ratio, 0, 0, ratio, w / 2 * ratio, tallness / 2 * ratio);
+    pen.clearRect(-w, -tallness, 2 * w, 2 * tallness);
+    const dot = (x, y, r, fill) => { pen.beginPath(); pen.arc(x, y, r, 0, 7); pen.fillStyle = fill; pen.fill(); pen.lineWidth = 2; pen.strokeStyle = '#14203a'; pen.stroke(); };
+    const place = d => room.onPicture(d, q)?.map(v => v * half);
+    let near, off = 9;
+    for (const t of left) {
+      const at = place(t), angle = room.forward(q).angleTo(t);
+      if (angle < off) [near, off] = [t, angle];
+      if (at) dot(...at, 9, '#fff');
+    }
+    if (near && off > 0.5) { // nothing in view: point the way
+      const c = near.clone().applyQuaternion(q.clone().conjugate()), a = Math.atan2(-c.y, c.x);
+      dot(Math.cos(a) * w * 0.36, Math.sin(a) * w * 0.36, 7, '#ecc077');
+    }
+    const ceiling = top && room.ceilingAt(room.aim(corners[0].q, height()), top, height());
+    for (const c of corners) {
+      const p = room.aim(c.q, height(), c.up ? ceiling : 0);
+      if (!p) continue;
+      const at = place(room.toward(p, q, height()));
+      if (at) dot(...at, 9, '#ecc077');
+    }
+    const still = near && off < 0.09;
+    for (const [color, line] of [['#14203a', 5], ['#fff', 2.5]]) {
+      pen.strokeStyle = still && line < 5 ? '#ecc077' : color;
+      pen.lineWidth = line;
+      pen.beginPath();
+      pen.arc(0, 0, 20, 0, 7);
+      if (!left.length) { pen.moveTo(-9, 0); pen.lineTo(9, 0); pen.moveTo(0, -9); pen.lineTo(0, 9); }
+      pen.stroke();
+    }
+    if (still && !busy && turning < 0.25) shoot(near);
+  }
 }
 
 /* ---------- cameras ---------- */
