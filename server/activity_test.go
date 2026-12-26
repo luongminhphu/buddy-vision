@@ -27,7 +27,7 @@ func TestDeeds(t *testing.T) {
 		}
 	}
 	for what := range deeds {
-		if !routes[what] && !slices.Contains([]string{"signin", "watch", "replay"}, what) {
+		if !routes[what] && !slices.Contains([]string{"signin", "watch", "replay", "diagnose"}, what) {
 			t.Errorf("%s is no route", what)
 		}
 	}

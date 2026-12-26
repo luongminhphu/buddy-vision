@@ -12,7 +12,8 @@ import (
 	"log/slog"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 // The lock keeps two servers that start together from creating the tables at the same time.
@@ -181,6 +182,13 @@ CREATE TABLE IF NOT EXISTS address ( -- the domain follows the home's public add
   is_on      BOOLEAN NOT NULL,
   changed_at BIGINT NOT NULL -- 0: never yet
 );
+CREATE TABLE IF NOT EXISTS diagnosis ( -- the key that lets Claude read how the server is doing
+  id         BIGINT PRIMARY KEY CHECK (id = 1),
+  key_hash   TEXT NOT NULL,
+  user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at BIGINT NOT NULL,
+  used_at    BIGINT NOT NULL DEFAULT 0 -- 0: never yet
+);
 INSERT INTO address VALUES (1, false, 0) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS questions (
   id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -322,10 +330,12 @@ func openStore(url string, key []byte) (*store, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("pgx", url)
+	config, err := pgx.ParseConfig(url)
 	if err != nil {
 		return nil, err
 	}
+	config.Tracer = queryTimer{}
+	db := stdlib.OpenDB(*config)
 	db.SetMaxOpenConns(20)
 	db.SetMaxIdleConns(20)
 	db.SetConnMaxIdleTime(5 * time.Minute)

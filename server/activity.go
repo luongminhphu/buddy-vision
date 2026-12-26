@@ -65,6 +65,8 @@ var deeds = map[string]string{
 	"PUT /api/mail":                            "Đổi hộp thư gửi",
 	"DELETE /api/mail":                         "Gỡ hộp thư gửi",
 	"PUT /api/address":                         "Đổi cập nhật tên miền",
+	"PUT /api/diagnosis":                       "Tạo mã kết nối Claude",
+	"DELETE /api/diagnosis":                    "Tắt kết nối Claude",
 	"POST /api/users":                          "Thêm người dùng",
 	"PUT /api/users/{id}":                      "Đổi vai trò",
 	"DELETE /api/users/{id}":                   "Xoá người dùng",
@@ -73,6 +75,7 @@ var deeds = map[string]string{
 	"signin":                                   "Đăng nhập",
 	"watch":                                    "Xem camera",
 	"replay":                                   "Xem bản ghi",
+	"diagnose":                                 "Claude đọc số liệu chẩn đoán",
 }
 
 type activity struct {

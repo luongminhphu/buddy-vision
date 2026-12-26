@@ -134,27 +134,41 @@ func (a *app) getMonitor(w http.ResponseWriter, r *request) error {
 		period = sampleRetention
 	}
 	now := time.Now()
-	list, err := a.store.cameras()
+	out, flows, err := a.monitored(r.Context(), w, now, period)
 	if err != nil {
 		return err
 	}
-	points, up, err := a.store.points(r.Context(), now, period)
+	router, err := a.routerView(w)
 	if err != nil {
 		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"router": router, "flows": flows, "from": now.Add(-period).Unix(), "until": now.Unix(), "cameras": out})
+	return nil
+}
+
+// monitored tells how every camera is doing, in the language of the reader of w, or in Vietnamese without one.
+func (a *app) monitored(ctx context.Context, w http.ResponseWriter, now time.Time, period time.Duration) ([]monitored, *flowsView, error) {
+	list, err := a.store.cameras()
+	if err != nil {
+		return nil, nil, err
+	}
+	points, up, err := a.store.points(ctx, now, period)
+	if err != nil {
+		return nil, nil, err
 	}
 	snmp, err := a.store.snmpAll()
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	since := now.Add(-period)
-	flows, err := a.flowsView(r.Context(), w, since, now)
+	flows, err := a.flowsView(ctx, w, since, now)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	destinations := map[string][]destination{}
 	if flows != nil {
-		if destinations, err = a.store.destinations(r.Context(), since, flows.Country); err != nil {
-			return err
+		if destinations, err = a.store.destinations(ctx, since, flows.Country); err != nil {
+			return nil, nil, err
 		}
 	}
 	out := []monitored{}
@@ -226,12 +240,7 @@ func (a *app) getMonitor(w http.ResponseWriter, r *request) error {
 		}
 		out = append(out, m)
 	}
-	router, err := a.routerView(w)
-	if err != nil {
-		return err
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"router": router, "flows": flows, "from": since.Unix(), "until": now.Unix(), "cameras": out})
-	return nil
+	return out, flows, nil
 }
 
 // points sums up the measurements of every camera, and tells what share of all checks each one answered.
