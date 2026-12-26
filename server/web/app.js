@@ -302,8 +302,9 @@ function showEvent(list, at) {
     text.replaceChildren(h('strong', {}, `${kind(e.kind)[0]} ở ${e.cameraName}`), h('br'), `${clock(e.at)}, ${day(e.at)}`);
     const visit = grouped(list).find(g => g.includes(list[at])).toReversed();
     strip.hidden = visit.length < 2;
-    refresh(strip, visit.map(x => [x.id, x.picture]), () => visit.map(x => h('button', { type: 'button', 'data-id': x.id, 'aria-label': `${clock(x.at)}, ${x.cameraName}`, onclick: () => { at = list.indexOf(x); draw(); } }, h('span', { className: 'thumb' }, eventPicture(x, { alt: '' })), clock(x.at))));
+    refresh(strip, visit.map(x => [x.id, x.picture]), () => visit.map(x => h('button', { type: 'button', 'data-id': x.id, 'aria-label': `${clock(x.at)}, ${x.cameraName}`, onclick: () => { at = list.indexOf(x); draw(); } }, h('span', { className: 'thumb' }, eventPicture(x, { alt: '' })), clock(x.at), new Set(visit.map(v => v.cameraId)).size > 1 && h('small', {}, x.cameraName))));
     for (const b of strip.children) b.setAttribute('aria-current', b.dataset.id === String(e.id));
+    strip.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     // aria-disabled keeps the keyboard focus on the button at either end
     before.setAttribute('aria-disabled', !list[at + 1]);
     after.setAttribute('aria-disabled', at === 0);
@@ -311,6 +312,7 @@ function showEvent(list, at) {
   draw();
   const el = dialog('Sự kiện', h('div', { className: 'moment' }, picture, text, strip, h('div', { className: 'row wrap' }, before, after,
     button('cctv', 'Xem trực tiếp', () => { el.close(); location.hash = `#/camera/${encodeURIComponent(list[at].cameraId)}`; }, { className: 'primary' }))));
+  draw(); // again, now that the strip can scroll
   el.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') go(1); if (e.key === 'ArrowRight') go(-1); });
 }
 
@@ -524,7 +526,7 @@ function editMap() {
       h('p', { className: 'muted' }, 'Muốn có mô hình thật của nhà? Hãy quét bằng iPhone có LiDAR trong ứng dụng.'),
       map.surfaces.length > 0 && button('trash-2', 'Xoá mô hình', async () => { if (await confirm('Xoá mô hình nhà? Vị trí camera vẫn được giữ.', 'Xoá mô hình')) { map.surfaces = []; touched(); draw(); } }, { className: 'plain' })),
       state.cameras.length > 0 && h('section', {}, h('h3', {}, 'Camera'), select(sortedCameras().map(c => [c.id, c.name]), selected, id => { selected = id; draw(); }, { 'aria-label': 'Camera đang sửa' }),
-        pin ? [h('p', { className: 'muted' }, 'Kéo chấm camera trên mô hình, hoặc dùng thanh trượt.'),
+        pin ? [h('p', { className: 'muted' }, 'Kéo hình thoi của camera trên mô hình, hoặc dùng thanh trượt.'),
           slider('Trái, phải', 'x', min.x - 5, max.x + 5, 'm'), slider('Trước, sau', 'z', min.z - 5, max.z + 5, 'm'), slider('Độ cao', 'y', 0, 12, 'm'),
           slider('Hướng nhìn', 'heading', -180, 180, '°'), slider('Góc nhìn', 'view', 20, 180, '°'), slider('Tầm nhìn', 'range', 1, 30, 'm'),
           button('x', 'Bỏ khỏi bản đồ', () => { map.pins = map.pins.filter(p => p !== pin); touched(); draw(); }, { className: 'plain' })]
@@ -865,7 +867,14 @@ async function smallLogo(file) {
 /** What is shown, in which order and how it looks. The same for this person on every device. */
 function arranger() {
   const el = h('div', { className: 'stack' });
-  const change = async work => { await arrange(work); draw(); };
+  const change = async work => {
+    const label = document.activeElement?.getAttribute('aria-label');
+    await arrange(work);
+    draw();
+    // The buttons are new: the keyboard stays on the same one, or on its row when that one is now off.
+    const again = label && [...el.querySelectorAll('button')].find(b => [label, label.replace(/^Ẩn/, 'Hiện'), label.replace(/^Hiện/, 'Ẩn')].includes(b.getAttribute('aria-label')));
+    (again?.disabled ? again.closest('li').querySelector('button:enabled') : again)?.focus();
+  };
   const list = (key, items, info, toggle) => h('ul', { className: 'sort' }, items.map((id, i) => {
     const move = to => change(l => { const next = [...items]; next.splice(to, 0, next.splice(i, 1)[0]); l[key] = next; });
     const [text, name] = info(id), visible = !toggle || shown(toggle, id), last = toggle === 'tab' && visible && tabs().length === 1;
@@ -880,7 +889,7 @@ function arranger() {
     const file = pick.files[0];
     pick.value = '';
     if (!file) return;
-    try { const own = await smallLogo(file); await change(l => { l.logo = own; }); } catch { toast('Không đọc được ảnh này. Hãy thử ảnh PNG hoặc JPEG.'); }
+    try { const own = await smallLogo(file); await change(l => { l.logo = own; }); } catch { toast('Không đọc được ảnh này. Hãy thử ảnh PNG hoặc JPEG.', true); }
   } });
   function draw() {
     const l = state.layout;
@@ -892,7 +901,7 @@ function arranger() {
         h('label', { className: 'line' }, h('span', {}, 'Ô camera'), select([['large', 'Lớn'], ['compact', 'Nhỏ']], l.tile, v => change(x => { x.tile = v; }))),
         h('div', { className: 'line' }, h('span', {}, 'Màu nhấn'), h('div', { className: 'row' }, Object.entries(ACCENTS).map(([id, label]) => h('button', { type: 'button', className: 'swatch', 'data-accent': id, 'aria-label': label, title: label, 'aria-pressed': String(l.accent === id), onclick: () => change(x => { x.accent = id; }) }, l.accent === id && icon('check')))))),
       state.cameras.length > 1 && h('section', {}, h('h3', {}, 'Thứ tự camera'), list('cameras', sortedCameras().map(c => c.id), id => [names()[id], 'cctv'])),
-      h('div', {}, button('', 'Về cách sắp xếp ban đầu', () => change(x => Object.assign(x, structuredClone(INITIAL))), { className: 'plain' })));
+      h('div', {}, button('', 'Về cách sắp xếp ban đầu', async () => { if (await confirm('Đặt lại thứ tự, màu và kiểu sáng tối? Logo của bạn được giữ nguyên.', 'Đặt lại')) change(x => Object.assign(x, structuredClone(INITIAL))); }, { className: 'plain' })));
   }
   draw();
   return el;
@@ -902,7 +911,7 @@ const HELP = [
   ['Camera báo không kết nối được', 'Kiểm tra camera có điện và cùng mạng với máy chủ. Mở camera đó, chọn Sửa kết nối để kiểm tra địa chỉ và mật khẩu.'],
   ['Camera không báo sự kiện', 'Máy chủ xem được hình nhưng không nhận được tin khi có người. Thường do sai mật khẩu, hoặc tài khoản camera chưa có quyền dùng ONVIF. Mở camera đó, chọn Sửa kết nối. Vài camera không có tính năng này, khi đó bạn vẫn xem trực tiếp được.'],
   ['Thêm camera của hãng khác nhau', 'Vào Camera, bấm Thêm camera. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera.'],
-  ['Bản đồ nhà hoạt động thế nào', 'Vùng màu cam là nơi camera vừa phát hiện. Dấu chấm cam nối các camera thấy người lần lượt. Trên điện thoại, vuốt ngang để xoay. Trên máy tính, kéo để xoay, giữ Ctrl và cuộn để phóng to. Bản đồ cho biết khu vực, không phải vị trí chính xác.'],
+  ['Bản đồ nhà hoạt động thế nào', 'Vùng màu vàng là nơi camera vừa phát hiện. Dấu chấm vàng nối các camera thấy người lần lượt. Trên điện thoại, vuốt ngang để xoay. Trên máy tính, kéo để xoay, giữ Ctrl và cuộn để phóng to. Bản đồ cho biết khu vực, không phải vị trí chính xác.'],
   ['Trợ lý Nhà nhìn thấy gì', 'Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.'],
   ['Nhắc cửa, đèn và giao hàng', 'Trong Giữ nhà, quản trị viên chọn camera nhìn rõ cửa hoặc đèn rồi đặt thời gian. Khi có cảnh báo, cả nhà đều thấy. Ai bấm Để tôi lo thì người khác biết để khỏi lo nữa.'],
   ['Mất điện thoại hoặc ứng dụng tạo mã đăng nhập', 'Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm hình chìa khoá cạnh tên bạn.'],

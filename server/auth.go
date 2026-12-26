@@ -379,6 +379,7 @@ type page struct {
 	Link, QR                 template.URL
 	AskCode, AskEmail        bool
 	MailedTo                 string // asks for the code sent there
+	Resent                   bool
 }
 
 func codePage(u user, message string, web bool) page {
@@ -394,40 +395,54 @@ func codePage(u user, message string, web bool) page {
 	return p
 }
 
-var loginTemplate = template.Must(template.New("").Parse(`<!DOCTYPE html>
+var loginTemplate = template.Must(template.New("").Funcs(template.FuncMap{"logo": func() template.URL {
+	icon, _ := webFiles.ReadFile("web/icon.png")
+	return template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(icon))
+}}).Parse(`<!DOCTYPE html>
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Buddy Vision</title>
 <style>
-:root{color-scheme:light dark}
-body{font:17px/1.5 -apple-system,system-ui,sans-serif;max-width:26rem;margin:0 auto;padding:2rem 1.25rem}
+:root{color-scheme:light dark;--bg:light-dark(#f8fafd,#131b2a);--card:light-dark(#fff,#1c263a);--ink:light-dark(#17233b,#e9eef8);--muted:light-dark(#58657f,#aab6cd);--line:light-dark(#8390a9,#6b7a97);--accent:light-dark(#3b63a5,#a8c2f0)}
+body{font:17px/1.5 -apple-system,system-ui,sans-serif;max-width:26rem;margin:0 auto;padding:2.5rem 1.25rem;background:var(--bg);color:var(--ink)}
 h1{font-size:1.5rem;line-height:1.2}
-code{display:block;font:1.1rem/1.6 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all;padding:.75rem;border:1px solid GrayText;border-radius:.6rem}
-input,button,.button{box-sizing:border-box;width:100%;font:inherit;padding:.8rem;border-radius:.7rem;border:1px solid GrayText}
-input{font-size:1.5rem;letter-spacing:.3em;text-align:center}
+code{display:block;font:1.1rem/1.6 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all;padding:.75rem;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+input,button,.button{box-sizing:border-box;width:100%;font:inherit;padding:.8rem;border-radius:12px;border:1px solid var(--line)}
+input{font-size:1.5rem;letter-spacing:.3em;text-align:center;background:var(--card);color:var(--ink)}
 input[type=email]{font-size:1.1rem;letter-spacing:0;text-align:left}
-button,.button{display:block;margin-top:1rem;background:#3b63a5;color:#fff;border:0;font-weight:600;text-align:center;text-decoration:none}
-.quiet{background:none;color:inherit;border:1px solid GrayText}
-img{display:block;width:13rem;margin:1rem auto;image-rendering:pixelated;border-radius:.6rem}
-[role=alert]{border-left:4px solid #c5221f;padding-left:.75rem}
+button,.button{display:block;margin-top:1rem;background:var(--accent);color:light-dark(#fff,#0e1626);border:0;font-weight:600;text-align:center;text-decoration:none}
+.quiet button{background:none;color:var(--accent);border:1px solid var(--line)}
+.quiet{margin-top:2rem}
+small{color:var(--muted);font-size:.95rem}
+.logo{width:4rem;border-radius:24%;box-shadow:0 0 0 1px light-dark(#e3e9f3,#313d56)}
+.qr{display:block;width:13rem;margin:1rem auto;image-rendering:pixelated;border-radius:12px}
+[role=alert]{border-left:4px solid light-dark(#b3261e,#ff9d94);padding-left:.75rem}
 </style>
+<img class="logo" src="{{logo}}" alt="">
 <h1>{{if .Secret}}Thiết lập xác thực hai lớp{{else if .AskCode}}Nhập mã xác thực{{else if .AskEmail}}Đăng nhập bằng email{{else if .MailedTo}}Nhập mã trong email{{else}}Không đăng nhập được{{end}}</h1>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
 {{with .Principal}}<code>{{.}}</code>{{end}}
 {{if .QR}}<p>Mở Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự trên điện thoại rồi quét mã này.</p>
-<img src="{{.QR}}" alt="Mã QR để thêm Buddy Vision vào ứng dụng xác thực"><p>Không quét được? Nhập khoá này:</p><code>{{.Secret}}</code>
+<img class="qr" src="{{.QR}}" alt="Mã QR để thêm Buddy Vision vào ứng dụng xác thực"><p>Không quét được? Nhập khoá này:</p><code>{{.Secret}}</code>
 {{else if .Secret}}<p>Thêm Buddy Vision vào Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự, bằng nút dưới đây hoặc bằng cách nhập khoá.</p>
 <a class="button" href="{{.Link}}">Mở ứng dụng xác thực</a><p>Khoá thiết lập:</p><code>{{.Secret}}</code>{{end}}
 {{if .AskCode}}<form method="post" action="/auth/code"><p><label for="code">Mã 6 số trong ứng dụng xác thực</label></p>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
 <button>Xác nhận</button></form>{{end}}
-{{if .AskEmail}}<form method="post" action="/auth/email/send"><p><label for="email">Địa chỉ email của bạn</label></p>
+{{if .AskEmail}}<p><small>Bước 1 trong 2. Sau đó bạn nhập mã từ ứng dụng xác thực.</small></p>
+<form method="post" action="/auth/email/send"><p><label for="email">Địa chỉ email của bạn</label></p>
 <input id="email" name="email" type="email" autocomplete="email" required autofocus>
-<button>Gửi mã</button></form>{{end}}
-{{if .MailedTo}}<p>Nếu {{.MailedTo}} đã được cấp quyền, bạn sẽ nhận một mã trong khoảng một phút. Nhớ xem cả thư rác.</p>
+<button>Gửi mã</button></form>
+{{else if .MailedTo}}<p><small>Bước 1 trong 2. Sau đó bạn nhập mã từ ứng dụng xác thực.</small></p>
+{{if .Resent}}<p role="status">Nếu địa chỉ đúng, mã mới đang được gửi. Hãy dùng mã trong thư mới nhất.</p>
+{{else}}<p>Nếu {{.MailedTo}} đã được cấp quyền, bạn sẽ nhận mã trong khoảng một phút.</p>{{end}}
 <form method="post" action="/auth/email/code"><p><label for="code">Mã 6 số trong email</label></p>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
 <button>Tiếp tục</button></form>
-<form method="post" action="/auth/email/send"><input type="hidden" name="email" value="{{.MailedTo}}"><button class="quiet">Gửi lại mã</button></form>{{end}}
+<form class="quiet" method="post" action="/auth/email/send"><p>Không nhận được? Hãy xem thư rác, đợi vài phút, kiểm tra lại địa chỉ hoặc hỏi quản trị viên.</p>
+<p><label for="email">Địa chỉ email</label></p><input id="email" name="email" type="email" autocomplete="email" value="{{.MailedTo}}" required>
+<button>Gửi lại mã</button></form>
+{{else if not .AskCode}}<a class="button" href="/">Đăng nhập lại</a>
+<p><small>Trong ứng dụng iPhone, hãy đóng trang này rồi bấm đăng nhập lần nữa.</small></p>{{end}}
 </html>`))
 
 func loginPage(w http.ResponseWriter, status int, p page) {

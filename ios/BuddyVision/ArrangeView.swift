@@ -6,6 +6,7 @@ struct ArrangeView: View {
     let api: API
     @Environment(Session.self) private var session
     @State private var cameras: [Camera] = []
+    @State private var resetting = false
     @State private var photo: PhotosPickerItem?
     @State private var error: Error?
 
@@ -75,7 +76,10 @@ struct ArrangeView: View {
                         }
                 }
             }
-            Button("Về cách sắp xếp ban đầu") { save { [logo = session.layout.logo] in $0 = Layout(logo: logo) } }.disabled(session.layout == Layout(logo: session.layout.logo))
+            Button("Về cách sắp xếp ban đầu") { resetting = true }.confirmationDialog("Đặt lại thứ tự, màu và kiểu sáng tối? Logo của bạn được giữ nguyên.", isPresented: $resetting, titleVisibility: .visible) {
+                Button("Đặt lại", role: .destructive) { save { [logo = session.layout.logo] in $0 = Layout(logo: logo) } }
+            }
+            .disabled(session.layout == Layout(logo: session.layout.logo))
         }
         .environment(\.editMode, .constant(.active)) // shows the drag handles at once
         .navigationTitle("Cá nhân hoá")

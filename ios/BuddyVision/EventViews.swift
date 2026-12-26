@@ -102,6 +102,7 @@ struct EventDetail: View {
                                             EventPicture(api: api, event: moment).frame(width: 96, height: 54).clipShape(.rect(cornerRadius: 8))
                                                 .overlay { if moment.id == event.id { RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 3) } }
                                             Text(moment.date, format: .dateTime.hour().minute()).font(.footnote).monospacedDigit()
+                                            if Set(visit.map(\.cameraId)).count > 1 { Text(moment.cameraName).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
                                         }
                                     }
                                     .buttonStyle(.plain)
@@ -109,7 +110,9 @@ struct EventDetail: View {
                                     .accessibilityAddTraits(moment.id == event.id ? .isSelected : [])
                                 }
                             }
+                            .scrollTargetLayout()
                         }
+                        .scrollPosition(id: .constant(event.id), anchor: .center)
                         .scrollIndicators(.hidden)
                     }
                     HStack {

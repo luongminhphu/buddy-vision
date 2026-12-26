@@ -129,6 +129,7 @@ func (a *app) sendEmailCode(w http.ResponseWriter, r *http.Request) {
 		slog.Error("sign-in failed", "err", err)
 	}
 	a.auth.mu.Lock()
+	resent := l.email != ""
 	l.email, l.emailCode, l.guesses = to, code, 0
 	a.auth.mu.Unlock()
 	// The page is the same for a stranger, so nobody can learn who lives here.
@@ -143,7 +144,7 @@ func (a *app) sendEmailCode(w http.ResponseWriter, r *http.Request) {
 			}
 		}()
 	}
-	loginPage(w, http.StatusOK, page{MailedTo: to})
+	loginPage(w, http.StatusOK, page{MailedTo: to, Resent: resent})
 }
 
 func (a *app) checkEmailCode(w http.ResponseWriter, r *http.Request) {

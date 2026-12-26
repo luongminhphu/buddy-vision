@@ -379,6 +379,7 @@ func TestEmailSignIn(t *testing.T) {
 
 	start()
 	_, stranger := post("/auth/email/send", "email", "la@example.com")
+	start()
 	_, member := post("/auth/email/send", "email", " An@Example.com ")
 	if strings.ReplaceAll(stranger, "la@", "an@") != member {
 		t.Error("the page tells strangers and members apart")
