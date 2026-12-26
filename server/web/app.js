@@ -562,7 +562,7 @@ const alertCard = a => {
     h('div', {}, h('strong', {}, a.text), h('span', {}, a.takenBy ? tr`${a.mine ? tr('Bạn') : a.takenBy} đang lo việc này` : tr`${when(a.at)}, camera ${a.cameraName}`)),
     a.fromCameraId && state.cameras.some(c => c.id === a.fromCameraId) ? h('a', { className: 'button', href: cameraHref(a.cameraId, { with: a.fromCameraId }) }, icon('picture-in-picture-2'), tr('Xem cả hai camera'))
       : h('a', { className: 'button', href: cameraHref(a.cameraId) }, tr('Xem camera')),
-    a.mine && button('undo-2', tr('Nhờ người khác'), act('DELETE', tr('Cả nhà sẽ thấy việc này chưa có ai lo'))),
+    a.mine && button('undo-2', tr('Tôi không lo nữa'), act('DELETE', tr('Cả nhà sẽ thấy việc này chưa có ai lo'))),
     !a.takenBy && button('hand', tr('Để tôi lo'), act('POST', tr('Cả nhà sẽ thấy bạn đang lo việc này')), { className: 'primary' }));
 };
 
