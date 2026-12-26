@@ -56,11 +56,41 @@ var brands = []brand{
 			"Mở trang web của camera, vào Settings > Network Settings và bật ONVIF nếu đang tắt.",
 			"Bật thêm OpenAPI ở cùng mục để chỉnh được tính năng AI trong phần Advanced.",
 		}, Extras: "Nhận diện người và xe, hàng rào ảo, xâm nhập vùng (OpenAPI)"},
+	{ID: "ezviz", Name: "Ezviz", match: regexp.MustCompile(`(?i)ezviz|^cs-`),
+		Account: "Tên admin, mật khẩu là mã xác thực 6 chữ in hoa trên nhãn camera",
+		Steps: []string{
+			"Trong app Ezviz, vào Cài đặt > LAN Live View, quét rồi chọn camera và nhập mã trên nhãn.",
+			"Bấm biểu tượng bánh răng, mở Local Server Settings và bật RTSP. Mẫu có ONVIF thì bật thêm ONVIF.",
+			"Nhập địa chỉ IP của camera vào Buddy Vision. Máy chủ tự tìm đường hình.",
+			"Camera dùng pin và một số chuông cửa bị hãng khoá RTSP nên không thêm được.",
+		}, Extras: "Mẫu có ONVIF báo được sự kiện. Mẫu chỉ có RTSP thì xem hình và hỏi Trợ lý Nhà được, không báo sự kiện"},
+	{ID: "imou", Name: "Imou", match: regexp.MustCompile(`(?i)imou|^ipc-[a-z]\d`),
+		Account: "Tên admin, mật khẩu là mã an toàn (Safety Code) trên nhãn camera, phân biệt chữ hoa và chữ thường",
+		Steps: []string{
+			"Nếu đã đổi mật khẩu thiết bị trong app Imou Life, hãy dùng mật khẩu mới.",
+			"Nếu app có mục ONVIF trong cài đặt camera, hãy bật lên.",
+			"Bấm tìm camera, hoặc nhập địa chỉ IP của camera.",
+		}, Extras: "Sự kiện và quay quét qua ONVIF, tuỳ mẫu"},
+	{ID: "yoosee", Name: "Yoosee", match: regexp.MustCompile(`(?i)yoosee|gwell`),
+		Account: "Tên admin, mật khẩu là mật khẩu RTSP bạn đặt trong app Yoosee",
+		Steps: []string{
+			"Trong app Yoosee, mở cài đặt camera, tìm mục RTSP hoặc kết nối đầu ghi (NVR), bật lên và đặt mật khẩu.",
+			"Nhập địa chỉ IP của camera vào Buddy Vision. Máy chủ tự tìm đường hình.",
+		}, Extras: "Quay quét và sự kiện nếu mẫu đó có ONVIF"},
+	{ID: "xiaomi", Name: "Xiaomi, IMILAB", match: regexp.MustCompile(`(?i)xiaomi|imilab|mijia|chuangmi`),
+		Account: "Để trống. Tài khoản Xiaomi chỉ nhập ở go2rtc",
+		Steps: []string{
+			"Camera Xiaomi không có ONVIF và RTSP, nên cần go2rtc, một phần mềm mã nguồn mở, làm cầu nối.",
+			"Chạy máy chủ kèm go2rtc theo mục Xiaomi trong README, rồi mở trang go2rtc, chọn Add > Xiaomi và đăng nhập.",
+			"Thêm camera ở đó, rồi nhập vào Buddy Vision địa chỉ rtsp://127.0.0.1:8554/tên-camera.",
+			"Mỗi lần kết nối, go2rtc cần Internet để lấy khoá từ Xiaomi. Hình vẫn chạy trong mạng nhà.",
+		}, Extras: "Xem hình và hỏi Trợ lý Nhà. Không báo sự kiện, không quay quét"},
 	{ID: "other", Name: "Hãng khác",
 		Account: "Tài khoản của camera dành cho ứng dụng khác (thường gọi là ONVIF)",
 		Steps: []string{
 			"Tìm mục ONVIF trong app hoặc trang web của camera và bật lên.",
 			"Nếu camera có người dùng ONVIF riêng, hãy tạo một người dùng quyền quản trị.",
+			"Camera chỉ có RTSP cũng thêm được: nhập địa chỉ IP, hoặc cả địa chỉ rtsp://.",
 		}, Extras: "Mọi tuỳ chọn mà camera khai báo qua ONVIF"},
 }
 
@@ -75,10 +105,10 @@ func brandOf(names ...string) string {
 	return "other"
 }
 
-// Where makers put ONVIF: 80 for most, 2020 Tapo, 8000 Reolink, 8899 many white-label ones.
-var onvifPorts = []string{"80", "2020", "8000", "8080", "8899"}
+// Where makers put ONVIF: 80 for most, 2020 Tapo, 8000 Reolink, 8899 many white-label ones, 5000 Yoosee.
+var onvifPorts = []string{"80", "2020", "8000", "8080", "8899", "5000"}
 
-// findService looks for an ONVIF service on the usual ports of a host. It sends no password.
+// findService looks for an ONVIF service on the usual ports of a host, then for plain video. It sends no password.
 func findService(ctx context.Context, host string) (string, bool) {
 	found := make([]string, len(onvifPorts))
 	var wg sync.WaitGroup
@@ -109,6 +139,9 @@ func findService(ctx context.Context, host string) (string, bool) {
 		if service != "" {
 			return service, true
 		}
+	}
+	if speaksRTSP(ctx, host) {
+		return "rtsp://" + net.JoinHostPort(host, "554"), true
 	}
 	return "", false
 }

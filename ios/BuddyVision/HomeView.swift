@@ -40,7 +40,7 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { LogoView(own: session.layout.logo, size: 34) }.sharedBackgroundVisibility(.hidden)
                 if session.role == .admin, map != nil {
-                    Button("Sửa bản đồ", systemImage: "square.and.pencil") { editing = true }
+                    ToolbarItem { Button("Sửa bản đồ", systemImage: "square.and.pencil") { editing = true } }
                 }
             }
             .sheet(isPresented: $arranging) { NavigationStack { ArrangeView(api: api).toolbar { Button("Xong") { arranging = false } } } }

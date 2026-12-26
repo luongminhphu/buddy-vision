@@ -82,6 +82,9 @@ func (c *onvifConn) optionsFor(ctx context.Context, r role) ([]option, error) {
 // options asks the camera what it supports. A service that fails is logged and left out, so
 // that one bad answer does not hide the rest.
 func (c *onvifConn) options(ctx context.Context) ([]option, error) {
+	if c.rtsp {
+		return []option{}, nil
+	}
 	list := []option{}
 	sources, encoders := []string{}, []string{}
 	for _, p := range c.profiles {

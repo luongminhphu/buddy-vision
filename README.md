@@ -47,6 +47,22 @@ Caddy tự xin chứng chỉ HTTPS. Cách mặc định cần cổng 80 hoặc 4
 
 Mở `https://<tên miền>` trên máy tính để dùng giao diện web, hoặc nhập địa chỉ đó vào ứng dụng iPhone.
 
+### Camera Xiaomi
+
+Camera Xiaomi không có ONVIF và RTSP. [go2rtc](https://github.com/AlexxIT/go2rtc) đọc được [nhiều mẫu](https://github.com/AlexxIT/go2rtc/blob/master/internal/xiaomi/DEVICES.md) và phát lại thành RTSP cho Buddy Vision.
+
+1. Trong `.env`, đặt `GO2RTC_PASSWORD` và bỏ dấu `#` trước `GO2RTC_LISTEN`.
+2. Chạy `docker compose --profile xiaomi up -d`.
+3. Mở `http://<địa chỉ máy chủ>:1984`, đăng nhập bằng `admin` và mật khẩu vừa đặt, chọn *Add*, *Xiaomi*, rồi thêm camera.
+4. Trong Buddy Vision, thêm camera với địa chỉ `rtsp://127.0.0.1:8554/<tên camera>`.
+5. Xong thì thêm lại dấu `#` trước `GO2RTC_LISTEN` và chạy lại lệnh ở bước 2 để đóng trang đó.
+
+Mỗi lần kết nối, go2rtc cần Internet để lấy khoá từ Xiaomi. Hình vẫn chạy trong mạng nhà.
+
+### Nhiều người xem cùng lúc
+
+Máy chủ chỉ đọc mỗi camera một lần rồi chia cho mọi người xem bằng Low-Latency HLS, hình trễ khoảng 1,5 giây sau camera. Hình được chuyển nguyên bản, không nén lại, nên tốn rất ít CPU. Giới hạn nằm ở đường mạng: 10 người xem hình 4 Mbps từ ngoài nhà cần 40 Mbps tải lên. Khi mạng yếu, ứng dụng tự chuyển sang hình nhẹ của camera. Proxy phía trước cần HTTP/2, Caddy đã có sẵn.
+
 ### Kubernetes
 
 Sửa tên miền trong `deploy/k8s/settings.env` và `deploy/k8s/ingress.yaml`, thêm ingress class và chứng chỉ TLS của cụm, rồi chạy:

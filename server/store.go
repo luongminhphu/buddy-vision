@@ -22,7 +22,15 @@ CREATE TABLE IF NOT EXISTS cameras (
   url          TEXT NOT NULL UNIQUE,
   username     TEXT NOT NULL,
   password_enc BLOB NOT NULL,
-  created_at   INTEGER NOT NULL
+  created_at   INTEGER NOT NULL,
+  place_id     INTEGER REFERENCES places(id) ON DELETE SET NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS places (
+  id        INTEGER PRIMARY KEY,
+  parent_id INTEGER REFERENCES places(id) ON DELETE SET NULL,
+  kind      TEXT NOT NULL CHECK (kind IN ('site', 'building', 'floor', 'room', 'open')),
+  name      TEXT NOT NULL CHECK (name <> ''),
+  address   TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS users (
   id             INTEGER PRIMARY KEY,
@@ -31,10 +39,18 @@ CREATE TABLE IF NOT EXISTS users (
   role           TEXT NOT NULL CHECK (role IN ('admin', 'operator', 'viewer')),
   name           TEXT NOT NULL,
   subject        TEXT, -- the provider's account ID, bound at the first sign-in
+  limited        INTEGER NOT NULL DEFAULT 0, -- 1: sees only what the access table lists
   totp_enc       BLOB,
   totp_last_step INTEGER NOT NULL DEFAULT 0, -- 0 until the first code is accepted
   UNIQUE (provider, principal)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS access (
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  place_id  INTEGER REFERENCES places(id) ON DELETE CASCADE,
+  camera_id TEXT REFERENCES cameras(id) ON DELETE CASCADE,
+  CHECK ((place_id IS NULL) <> (camera_id IS NULL))
+) STRICT;
+CREATE INDEX IF NOT EXISTS access_user ON access(user_id);
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash  TEXT PRIMARY KEY,
   user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -58,11 +74,35 @@ CREATE TABLE IF NOT EXISTS event_pictures (
   event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
   picture  BLOB NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS subjects (
+  id   INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('person', 'vehicle', 'pet', 'object')),
+  name TEXT NOT NULL CHECK (name <> ''),
+  note TEXT NOT NULL,
+  auto INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS labels (
+  event_id   INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  guess      INTEGER NOT NULL, -- 1 while only the AI thinks so
+  PRIMARY KEY (event_id, subject_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS labels_subject ON labels(subject_id);
+CREATE TABLE IF NOT EXISTS samples ( -- outlives the event, which is deleted after a month
+  id         INTEGER PRIMARY KEY,
+  subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  event_id   INTEGER NOT NULL,
+  camera_id  TEXT NOT NULL,
+  at         INTEGER NOT NULL,
+  picture    BLOB NOT NULL,
+  UNIQUE (subject_id, event_id)
+) STRICT;
 CREATE TABLE IF NOT EXISTS watches (
   id         INTEGER PRIMARY KEY,
-  kind       TEXT NOT NULL CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person')),
+  kind       TEXT NOT NULL CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person', 'route')),
   name       TEXT NOT NULL CHECK (name <> ''),
   camera_id  TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  from_camera_id TEXT REFERENCES cameras(id) ON DELETE CASCADE, -- route only: where the walk starts
   minutes    INTEGER NOT NULL CHECK (minutes >= 0),
   from_time  TEXT NOT NULL, -- "22:00", or empty for all day
   to_time    TEXT NOT NULL,
@@ -117,6 +157,7 @@ type camera struct {
 	URL      string `json:"url"`
 	Username string `json:"username"`
 	Password string `json:"-"`
+	PlaceID  int64  `json:"placeId"` // 0 when in no place
 	Offline  bool   `json:"offline"` // this and Events are filled in for the list only
 	Events   string `json:"events"`  // "" when events arrive, "failed" or "none" when this camera reports nothing
 }
@@ -140,6 +181,7 @@ type user struct {
 	Principal    string `json:"principal"`
 	Role         role   `json:"role"`
 	Name         string `json:"name"`
+	Limited      bool   `json:"-"`
 	Protected    bool   `json:"protected"` // named in BV_ADMINS, so it cannot be changed in the app
 	TOTPSecret   []byte `json:"-"`
 	TOTPLastStep int64  `json:"-"`
@@ -185,7 +227,7 @@ func (s *store) open(sealed []byte) ([]byte, error) {
 }
 
 func (s *store) cameras() ([]camera, error) {
-	rows, err := s.db.Query(`SELECT id, name, url, username FROM cameras ORDER BY name, id`)
+	rows, err := s.db.Query(`SELECT id, name, url, username, COALESCE(place_id, 0) FROM cameras ORDER BY name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +235,7 @@ func (s *store) cameras() ([]camera, error) {
 	list := []camera{}
 	for rows.Next() {
 		var c camera
-		if err := rows.Scan(&c.ID, &c.Name, &c.URL, &c.Username); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.URL, &c.Username, &c.PlaceID); err != nil {
 			return nil, err
 		}
 		list = append(list, c)
@@ -204,8 +246,8 @@ func (s *store) cameras() ([]camera, error) {
 func (s *store) camera(id string) (camera, error) {
 	c := camera{ID: id}
 	var enc []byte
-	err := s.db.QueryRow(`SELECT name, url, username, password_enc FROM cameras WHERE id = ?`, id).
-		Scan(&c.Name, &c.URL, &c.Username, &enc)
+	err := s.db.QueryRow(`SELECT name, url, username, password_enc, COALESCE(place_id, 0) FROM cameras WHERE id = ?`, id).
+		Scan(&c.Name, &c.URL, &c.Username, &enc, &c.PlaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, errNotFound
 	}
@@ -237,12 +279,12 @@ func (s *store) deleteCamera(id string) error {
 	return nil
 }
 
-const userColumns = `u.id, u.provider, u.principal, u.role, u.name, u.totp_enc, u.totp_last_step`
+const userColumns = `u.id, u.provider, u.principal, u.role, u.name, u.limited, u.totp_enc, u.totp_last_step`
 
 func (s *store) scanUser(row *sql.Row) (user, error) {
 	var u user
 	var enc []byte
-	err := row.Scan(&u.ID, &u.Provider, &u.Principal, &u.Role, &u.Name, &enc, &u.TOTPLastStep)
+	err := row.Scan(&u.ID, &u.Provider, &u.Principal, &u.Role, &u.Name, &u.Limited, &enc, &u.TOTPLastStep)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, errNotFound
 	}
@@ -253,7 +295,7 @@ func (s *store) scanUser(row *sql.Row) (user, error) {
 }
 
 func (s *store) users() ([]user, error) {
-	rows, err := s.db.Query(`SELECT id, provider, principal, role, name FROM users ORDER BY name, id`)
+	rows, err := s.db.Query(`SELECT id, provider, principal, role, name, limited FROM users ORDER BY name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +303,7 @@ func (s *store) users() ([]user, error) {
 	list := []user{}
 	for rows.Next() {
 		var u user
-		if err := rows.Scan(&u.ID, &u.Provider, &u.Principal, &u.Role, &u.Name); err != nil {
+		if err := rows.Scan(&u.ID, &u.Provider, &u.Principal, &u.Role, &u.Name, &u.Limited); err != nil {
 			return nil, err
 		}
 		list = append(list, u)
@@ -293,7 +335,7 @@ func (s *store) signIn(provider, principal, subject, name string) (user, error) 
 	rand.Read(secret)
 	return s.scanUser(s.db.QueryRow(`UPDATE users AS u SET subject = ?, name = ?, totp_enc = COALESCE(totp_enc, ?)
 		WHERE provider = ? AND principal = ? AND (subject IS NULL OR subject = ?)
-		RETURNING id, provider, principal, role, name, totp_enc, totp_last_step`,
+		RETURNING id, provider, principal, role, name, limited, totp_enc, totp_last_step`,
 		subject, name, s.seal(secret), provider, principal, subject))
 }
 
@@ -369,12 +411,13 @@ const (
 )
 
 type event struct {
-	ID         int64  `json:"id"`
-	CameraID   string `json:"cameraId"`
-	CameraName string `json:"cameraName"`
-	Kind       string `json:"kind"`
-	At         int64  `json:"at"` // Unix seconds
-	Picture    bool   `json:"picture"`
+	ID         int64   `json:"id"`
+	CameraID   string  `json:"cameraId"`
+	CameraName string  `json:"cameraName"`
+	Kind       string  `json:"kind"`
+	At         int64   `json:"at"` // Unix seconds
+	Picture    bool    `json:"picture"`
+	Labels     []label `json:"labels"`
 }
 
 func (s *store) addEvent(cameraID, kind string, at time.Time) (int64, error) {
@@ -397,13 +440,12 @@ func (s *store) addEventPicture(id int64, picture []byte) error {
 	return err
 }
 
-func (s *store) eventPicture(id int64) ([]byte, error) {
-	var picture []byte
-	err := s.db.QueryRow(`SELECT picture FROM event_pictures WHERE event_id = ?`, id).Scan(&picture)
+func (s *store) eventPicture(id int64) (picture []byte, cameraID string, err error) {
+	err = s.db.QueryRow(`SELECT p.picture, e.camera_id FROM event_pictures p JOIN events e ON e.id = p.event_id WHERE p.event_id = ?`, id).Scan(&picture, &cameraID)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
-	return picture, err
+	return picture, cameraID, err
 }
 
 // eventFilter narrows the list; empty fields match everything.
@@ -411,14 +453,18 @@ type eventFilter struct {
 	before       int64 // event ID
 	until        int64 // Unix time
 	camera, kind string
+	scope        scope
+	subject      int64 // 0 for any
 }
 
 // events returns up to 50 events, newest first.
 func (s *store) events(f eventFilter) ([]event, error) {
 	rows, err := s.db.Query(`SELECT e.id, e.camera_id, c.name, e.kind, e.at, p.event_id IS NOT NULL
 		FROM events e JOIN cameras c ON c.id = e.camera_id LEFT JOIN event_pictures p ON p.event_id = e.id
-		WHERE e.id < ? AND e.at < ? AND (? = '' OR e.camera_id = ?) AND (? = '' OR e.kind = ?) ORDER BY e.id DESC LIMIT 50`,
-		f.before, f.until, f.camera, f.camera, f.kind, f.kind)
+		WHERE e.id < ? AND e.at < ? AND (? = '' OR e.camera_id = ?) AND (? = '' OR e.kind = ?)
+		AND (? OR e.camera_id IN (SELECT value FROM json_each(?)))
+		AND (? = 0 OR e.id IN (SELECT event_id FROM labels WHERE subject_id = ?)) ORDER BY e.id DESC LIMIT 50`,
+		f.before, f.until, f.camera, f.camera, f.kind, f.kind, f.scope.all, f.scope.jsonList(), f.subject, f.subject)
 	if err != nil {
 		return nil, err
 	}
@@ -431,7 +477,10 @@ func (s *store) events(f eventFilter) ([]event, error) {
 		}
 		list = append(list, e)
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return list, s.addLabels(list)
 }
 
 func (s *store) houseMap() ([]byte, error) {
@@ -500,7 +549,7 @@ func (s *store) saveLayout(userID int64, raw []byte) error {
 }
 
 func (s *store) watches() ([]watch, error) {
-	rows, err := s.db.Query(`SELECT id, kind, name, camera_id, minutes, from_time, to_time, enabled, open_since, checked_at FROM watches ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, kind, name, camera_id, COALESCE(from_camera_id, ''), minutes, from_time, to_time, enabled, open_since, checked_at FROM watches ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -508,7 +557,7 @@ func (s *store) watches() ([]watch, error) {
 	list := []watch{}
 	for rows.Next() {
 		var w watch
-		if err := rows.Scan(&w.ID, &w.Kind, &w.Name, &w.CameraID, &w.Minutes, &w.From, &w.To, &w.Enabled, &w.openSince, &w.checkedAt); err != nil {
+		if err := rows.Scan(&w.ID, &w.Kind, &w.Name, &w.CameraID, &w.FromCameraID, &w.Minutes, &w.From, &w.To, &w.Enabled, &w.openSince, &w.checkedAt); err != nil {
 			return nil, err
 		}
 		list = append(list, w)
@@ -519,12 +568,12 @@ func (s *store) watches() ([]watch, error) {
 // saveWatch starts a changed watch afresh, so its old alert cannot stand for the new settings.
 func (s *store) saveWatch(w watch) error {
 	if w.ID == 0 {
-		_, err := s.db.Exec(`INSERT INTO watches (kind, name, camera_id, minutes, from_time, to_time, enabled) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			w.Kind, w.Name, w.CameraID, w.Minutes, w.From, w.To, w.Enabled)
+		_, err := s.db.Exec(`INSERT INTO watches (kind, name, camera_id, from_camera_id, minutes, from_time, to_time, enabled) VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?)`,
+			w.Kind, w.Name, w.CameraID, w.FromCameraID, w.Minutes, w.From, w.To, w.Enabled)
 		return err
 	}
-	res, err := s.db.Exec(`UPDATE watches SET kind = ?, name = ?, camera_id = ?, minutes = ?, from_time = ?, to_time = ?, enabled = ?, checked_at = 0 WHERE id = ?`,
-		w.Kind, w.Name, w.CameraID, w.Minutes, w.From, w.To, w.Enabled, w.ID)
+	res, err := s.db.Exec(`UPDATE watches SET kind = ?, name = ?, camera_id = ?, from_camera_id = NULLIF(?, ''), minutes = ?, from_time = ?, to_time = ?, enabled = ?, checked_at = 0 WHERE id = ?`,
+		w.Kind, w.Name, w.CameraID, w.FromCameraID, w.Minutes, w.From, w.To, w.Enabled, w.ID)
 	if err != nil {
 		return err
 	}
@@ -572,19 +621,19 @@ func (s *store) addAlert(w watch, text string, now time.Time) (bool, error) {
 // endOldAlerts ends alerts about a moment, and forgets everything past the event retention.
 func (s *store) endOldAlerts(before time.Time) error {
 	_, err := s.db.Exec(`UPDATE alerts SET ended_at = at + ? WHERE ended_at = 0 AND at < ?
-		AND watch_id IN (SELECT id FROM watches WHERE kind IN ('delivery', 'person'))`, int64(alertFor.Seconds()), before.Unix())
+		AND watch_id IN (SELECT id FROM watches WHERE kind IN ('delivery', 'person', 'route'))`, int64(alertFor.Seconds()), before.Unix())
 	if err == nil {
 		_, err = s.db.Exec(`DELETE FROM alerts WHERE at < ?`, before.Add(-eventRetention).Unix())
 	}
 	return err
 }
 
-const alertColumns = `a.id, a.watch_id, a.text, w.kind, w.camera_id, c.name, a.at, COALESCE(a.taken_by, 0), COALESCE(u.name, ''), a.ended_at
+const alertColumns = `a.id, a.watch_id, a.text, w.kind, w.camera_id, c.name, COALESCE(w.from_camera_id, ''), a.at, COALESCE(a.taken_by, 0), COALESCE(u.name, ''), a.ended_at
 	FROM alerts a JOIN watches w ON w.id = a.watch_id JOIN cameras c ON c.id = w.camera_id LEFT JOIN users u ON u.id = a.taken_by`
 
 func scanAlert(row interface{ Scan(...any) error }) (alert, error) {
 	var x alert
-	err := row.Scan(&x.ID, &x.WatchID, &x.Text, &x.Kind, &x.CameraID, &x.CameraName, &x.At, &x.takenByID, &x.TakenBy, &x.EndedAt)
+	err := row.Scan(&x.ID, &x.WatchID, &x.Text, &x.Kind, &x.CameraID, &x.CameraName, &x.FromCameraID, &x.At, &x.takenByID, &x.TakenBy, &x.EndedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
@@ -644,7 +693,8 @@ func (s *store) addDevice(token string, sandbox bool, session string) error {
 }
 
 func (s *store) devices(exceptUser int64) ([]device, error) {
-	rows, err := s.db.Query(`SELECT d.token, d.sandbox FROM devices d JOIN sessions s ON s.token_hash = d.session WHERE s.user_id <> ?`, exceptUser)
+	rows, err := s.db.Query(`SELECT d.token, d.sandbox, u.id, u.role, u.limited FROM devices d
+		JOIN sessions s ON s.token_hash = d.session JOIN users u ON u.id = s.user_id WHERE s.user_id <> ?`, exceptUser)
 	if err != nil {
 		return nil, err
 	}
@@ -652,7 +702,7 @@ func (s *store) devices(exceptUser int64) ([]device, error) {
 	var list []device
 	for rows.Next() {
 		var d device
-		if err := rows.Scan(&d.token, &d.sandbox); err != nil {
+		if err := rows.Scan(&d.token, &d.sandbox, &d.user.ID, &d.user.Role, &d.user.Limited); err != nil {
 			return nil, err
 		}
 		list = append(list, d)

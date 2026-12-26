@@ -27,7 +27,7 @@ func testApp(t *testing.T) *app {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.db.Close() })
-	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, silent: map[string]string{}, shrinking: make(chan struct{}, 2), live: newLiveManager(t.TempDir())}
+	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, silent: map[string]string{}, shots: map[string]*shot{}, shrinking: make(chan struct{}, 2), live: newLiveManager()}
 	t.Cleanup(a.live.close)
 	return a
 }

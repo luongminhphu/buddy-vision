@@ -12,10 +12,24 @@ services:
     volumes:
       - data:/data
     read_only: true
-    tmpfs:
-      - /tmp # live video segments
+    tmpfs: [/tmp] # the database sorts there
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+
+  # Bridge for Xiaomi cameras, which have neither ONVIF nor RTSP. Start it with: docker compose --profile xiaomi up -d
+  go2rtc:
+    image: alexxit/go2rtc
+    profiles: [xiaomi]
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - go2rtc
+      - -config
+      - /config/go2rtc.yaml # the Xiaomi login and the cameras, written by its own page
+      - -config
+      - '{"api":{"listen":"${GO2RTC_LISTEN:-127.0.0.1:1984}","username":"admin","password":"${GO2RTC_PASSWORD:-}","local_auth":true},"rtsp":{"listen":"127.0.0.1:8554"},"webrtc":{"listen":""},"srtp":{"listen":""}}'
+    volumes:
+      - go2rtc:/config
 
   caddy:
     image: caddy:2
@@ -29,4 +43,5 @@ services:
 
 volumes:
   data:
+  go2rtc:
   caddy:

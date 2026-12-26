@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/md5"
 	"crypto/sha1"
@@ -10,10 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/textproto"
 	"net/url"
+	"os/exec"
 	"regexp"
 	"strings"
 	"sync"
@@ -512,7 +516,7 @@ func TestParseNetwork(t *testing.T) {
 
 func TestBrandOf(t *testing.T) {
 	for name, want := range map[string]string{"HIKVISION DS-2CD2143": "hikvision", "ANNKE C800": "annke", "Dahua": "dahua", "TP-IPC": "tapo",
-		"C200": "tapo", "VIGI C340": "vigi", "Reolink": "other", "": "other"} {
+		"C200": "tapo", "VIGI C340": "vigi", "CS-H6c-R105": "ezviz", "IPC-A43P": "imou", "IPC-HFW2831": "dahua", "Reolink": "other", "": "other"} {
 		if got := brandOf(name); got != want {
 			t.Errorf("%q: %s, want %s", name, got, want)
 		}
@@ -541,4 +545,55 @@ const vigiExpected = "c39bb2c05e333edc1dcec0d65f3ccd2a64528f78c3d5d7d4d0a79f8121
 func httpAuthorizationResponse(user, password, realm, nonce, method, uri, cnonce string) string {
 	sum := func(s string) string { return fmt.Sprintf("%x", md5.Sum([]byte(s))) }
 	return sum(sum(user+":"+realm+":"+password) + ":" + nonce + ":00000001:" + cnonce + ":auth:" + sum(method+":"+uri))
+}
+
+// A camera without ONVIF: the usual paths are tried until one exists, and a refused login ends the search.
+func TestFindVideo(t *testing.T) {
+	if _, err := exec.LookPath("ffprobe"); err != nil {
+		t.Skip("needs ffprobe")
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	var mu sync.Mutex
+	asked := map[string]bool{}
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				in := textproto.NewReader(bufio.NewReader(conn))
+				for {
+					line, err := in.ReadLine()
+					if err != nil {
+						return
+					}
+					header, _ := in.ReadMIMEHeader()
+					status := "200 OK\r\nPublic: DESCRIBE"
+					if method, rest, _ := strings.Cut(line, " "); method == "DESCRIBE" {
+						u, _ := url.Parse(strings.Fields(rest)[0])
+						mu.Lock()
+						asked[u.Path] = true
+						mu.Unlock()
+						status = "404 Not Found"
+						if u.Path == "/cam/realmonitor" {
+							status = "401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\""
+						}
+					}
+					fmt.Fprintf(conn, "RTSP/1.0 %s\r\nCSeq: %s\r\n\r\n", status, header.Get("Cseq"))
+				}
+			}()
+		}
+	}()
+	_, err = findVideo(context.Background(), camera{URL: "rtsp://" + l.Addr().String(), Username: "admin", Password: "wrong"})
+	mu.Lock()
+	defer mu.Unlock()
+	if !errors.Is(err, errCameraAuth) || !asked["/h264/ch1/main/av_stream"] || asked["/onvif1"] {
+		t.Errorf("err %v, asked %v", err, asked)
+	}
 }

@@ -245,7 +245,8 @@ func TestLossNews(t *testing.T) {
 		now = now.Add(after)
 		var got []string
 		for _, n := range l.next(list, map[string]int{"a": a, "b": b}, now) {
-			got = append(got, n.title)
+			title, _ := n.text(scope{all: true})
+			got = append(got, title)
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: got %q, want %q", name, got, want)
@@ -276,4 +277,35 @@ func TestSilentCamera(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Error("a camera that refuses the password counts as watching")
+}
+
+func TestRouteAlert(t *testing.T) {
+	a := testApp(t)
+	for _, c := range []string{"gate", "yard"} {
+		a.store.saveCamera(camera{ID: c, Name: map[string]string{"gate": "Cổng", "yard": "Sân"}[c], URL: "http://" + c + "/", Username: "u"})
+	}
+	a.store.saveWatch(watch{Kind: "route", Name: "Lối vào", FromCameraID: "gate", CameraID: "yard", Minutes: 5, Enabled: true})
+	now := time.Now()
+	see := func(camera, kind string, at time.Time) int {
+		a.store.addEvent(camera, kind, at)
+		a.onEvent(context.Background(), camera, kind, at)
+		list, _ := a.store.alerts()
+		return len(list)
+	}
+	if see("yard", "person", now) != 0 || see("gate", "person", now.Add(time.Minute)) != 0 {
+		t.Error("alert for the wrong direction")
+	}
+	if see("yard", "person", now.Add(10*time.Minute)) != 0 {
+		t.Error("alert although too much time passed")
+	}
+	if see("gate", "motion", now.Add(20*time.Minute)) != 0 || see("yard", "motion", now.Add(21*time.Minute)) != 0 {
+		t.Error("movement alone taken for a person")
+	}
+	if see("gate", "person", now.Add(30*time.Minute)) != 0 || see("yard", "person", now.Add(32*time.Minute)) != 1 {
+		t.Fatal("no alert for a walk")
+	}
+	list, _ := a.store.alerts()
+	if list[0].Text != "Có người đi từ Cổng tới Sân, sau khoảng 2 phút" || list[0].FromCameraID != "gate" || list[0].CameraID != "yard" {
+		t.Errorf("alert: %+v", list[0])
+	}
 }

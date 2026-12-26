@@ -88,7 +88,7 @@ func (a *app) watchCamera(ctx context.Context, id string) {
 			if event, err := a.store.addEvent(id, kind, now); err != nil {
 				slog.Error("event not saved", "camera", id, "err", err)
 			} else {
-				go a.picture(ctx, id, event)
+				go a.picture(ctx, id, event, kind)
 			}
 			go a.onEvent(ctx, id, kind, now)
 		})
@@ -114,7 +114,7 @@ func (a *app) watchCamera(ctx context.Context, id string) {
 }
 
 // picture keeps what the camera saw when it reported an event.
-func (a *app) picture(ctx context.Context, cameraID string, event int64) {
+func (a *app) picture(ctx context.Context, cameraID string, id int64, kind string) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	conn, err := a.conn(ctx, cameraID)
@@ -128,11 +128,13 @@ func (a *app) picture(ctx context.Context, cameraID string, event int64) {
 		<-a.shrinking
 	}
 	if err == nil {
-		err = a.store.addEventPicture(event, data)
+		err = a.store.addEventPicture(id, data)
 	}
 	if err != nil {
 		slog.Info("no picture for event", "camera", cameraID, "err", err)
+		return
 	}
+	a.suggest(context.WithoutCancel(ctx), event{ID: id, CameraID: cameraID, Kind: kind})
 }
 
 // watchHealth finds cameras that lost power or network, so that silence is not taken for calm.
@@ -153,7 +155,7 @@ func (a *app) watchHealth(ctx context.Context) {
 		missed := maps.Clone(a.missed)
 		a.mu.Unlock()
 		for _, news := range losses.next(list, missed, time.Now()) {
-			a.push.send(a.store, news.title, news.body, 0)
+			a.push.send(a.store, 0, news.text)
 		}
 		if !sleep(ctx, 30*time.Second) {
 			return
@@ -172,31 +174,51 @@ type lossNews struct {
 	told map[string]time.Time
 }
 
-type news struct{ title, body string }
+type news struct {
+	lost    bool
+	cameras []camera
+}
+
+// text tells one person about the cameras they may see.
+func (n news) text(sees scope) (title, body string) {
+	var names []string
+	for _, c := range n.cameras {
+		if sees.sees(c.ID) {
+			names = append(names, c.Name)
+		}
+	}
+	switch {
+	case len(names) == 0:
+		return "", ""
+	case len(names) == 1 && n.lost:
+		return names[0] + " mất kết nối", "Kiểm tra camera còn điện và còn mạng không."
+	case len(names) == 1:
+		return names[0] + " đã kết nối lại", "Camera hoạt động bình thường."
+	case n.lost:
+		return fmt.Sprintf("%d camera mất kết nối", len(names)), strings.Join(names, ", ") + ". Kiểm tra điện và mạng trong nhà."
+	}
+	return fmt.Sprintf("%d camera đã kết nối lại", len(names)), strings.Join(names, ", ") + "."
+}
 
 // next returns at most two messages, however many cameras a power cut takes: one for those lost, one for those back.
 func (l lossNews) next(list []camera, missed map[string]int, now time.Time) []news {
-	var lost, back []string
+	var lost, back []camera
 	for _, c := range list {
 		switch {
 		case missed[c.ID] >= lostAfter && !l.out[c.ID] && now.Sub(l.told[c.ID]) >= lostEvery:
 			l.out[c.ID], l.told[c.ID] = true, now
-			lost = append(lost, c.Name)
+			lost = append(lost, c)
 		case missed[c.ID] == 0 && l.out[c.ID]:
 			delete(l.out, c.ID)
-			back = append(back, c.Name)
+			back = append(back, c)
 		}
 	}
 	var out []news
-	if len(lost) == 1 {
-		out = append(out, news{lost[0] + " mất kết nối", "Kiểm tra camera còn điện và còn mạng không."})
-	} else if len(lost) > 1 {
-		out = append(out, news{fmt.Sprintf("%d camera mất kết nối", len(lost)), strings.Join(lost, ", ") + ". Kiểm tra điện và mạng trong nhà."})
+	if len(lost) > 0 {
+		out = append(out, news{true, lost})
 	}
-	if len(back) == 1 {
-		out = append(out, news{back[0] + " đã kết nối lại", "Camera hoạt động bình thường."})
-	} else if len(back) > 1 {
-		out = append(out, news{fmt.Sprintf("%d camera đã kết nối lại", len(back)), strings.Join(back, ", ") + "."})
+	if len(back) > 0 {
+		out = append(out, news{false, back})
 	}
 	return out
 }
@@ -208,7 +230,7 @@ func (a *app) checkHealth(ctx context.Context, c camera) {
 	}
 	port := u.Port()
 	if port == "" {
-		port = map[string]string{"https": "443"}[u.Scheme]
+		port = map[string]string{"https": "443", "rtsp": "554", "rtsps": "322"}[u.Scheme]
 	}
 	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(u.Hostname(), firstNonEmpty(port, "80")))
 	if err == nil {

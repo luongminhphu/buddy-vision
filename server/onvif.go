@@ -137,6 +137,7 @@ type profile struct {
 	Height       int    `json:"height"`
 	sourceToken  string
 	encoderToken string
+	address      string // RTSP cameras only, with the login in it
 	ptz          bool
 }
 
@@ -145,6 +146,7 @@ type onvifConn struct {
 	cam                         camera
 	device, media, ptz, imaging string
 	events                      string
+	rtsp                        bool // video only, no ONVIF
 	clockOffset                 time.Duration
 	profiles                    []profile
 
@@ -171,8 +173,11 @@ func deviceURL(address string) (string, error) {
 		address = "http://" + address
 	}
 	u, err := url.Parse(address)
-	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https" && !isRTSP(address)) || u.User != nil {
 		return "", errors.New("invalid camera address")
+	}
+	if isRTSP(address) {
+		return address, nil
 	}
 	if u.Path == "" || u.Path == "/" {
 		u.Path = "/onvif/device_service"
@@ -181,6 +186,9 @@ func deviceURL(address string) (string, error) {
 }
 
 func openCamera(ctx context.Context, cam camera) (*onvifConn, error) {
+	if isRTSP(cam.URL) {
+		return openRTSP(ctx, cam)
+	}
 	c := &onvifConn{cam: cam, device: cam.URL}
 
 	// WS-Security digests carry a timestamp, and cameras often have a wrong clock.
@@ -433,11 +441,18 @@ type deviceInfo struct {
 }
 
 func (c *onvifConn) info(ctx context.Context) (deviceInfo, error) {
+	if c.rtsp {
+		return deviceInfo{}, nil
+	}
 	r, err := c.call(ctx, c.device, nsDevice, "GetDeviceInformation", "")
 	return deviceInfo{r.text("Manufacturer"), r.text("Model"), r.text("FirmwareVersion"), r.text("SerialNumber")}, err
 }
 
 func (c *onvifConn) snapshot(ctx context.Context) ([]byte, string, error) {
+	if c.rtsp {
+		data, err := frame(ctx, c.profiles[0].address)
+		return data, "image/jpeg", err
+	}
 	r, err := c.call(ctx, c.media, nsMedia, "GetSnapshotUri", `<ProfileToken>`+esc(c.profiles[0].Token)+`</ProfileToken>`)
 	if err != nil {
 		return nil, "", err
@@ -463,6 +478,10 @@ func (c *onvifConn) snapshot(ctx context.Context) ([]byte, string, error) {
 
 // streamURL returns the RTSP address of a profile with the credentials in it. Never log it.
 func (c *onvifConn) streamURL(ctx context.Context, token string) (string, error) {
+	if c.rtsp {
+		p, err := c.profile(token)
+		return p.address, err
+	}
 	r, err := c.call(ctx, c.media, nsMedia, "GetStreamUri",
 		`<StreamSetup><tt:Stream>RTP-Unicast</tt:Stream><tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></StreamSetup>`+
 			`<ProfileToken>`+esc(token)+`</ProfileToken>`)

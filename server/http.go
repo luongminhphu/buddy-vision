@@ -34,6 +34,7 @@ type app struct {
 	sendMail func(to, code string) error // nil without sign-in by email
 	missed   map[string]int              // failed health checks in a row, by camera
 	silent   map[string]string           // why a camera reports no events, by camera
+	shots    map[string]*shot            // latest picture, by camera and size
 }
 
 type cachedConn struct {
@@ -45,6 +46,7 @@ type request struct {
 	*http.Request
 	user    user
 	session string // hash of the bearer token
+	scope   scope  // the cameras this person may see
 }
 
 type handler func(http.ResponseWriter, *request) error
@@ -83,6 +85,8 @@ func (a *app) routes() http.Handler {
 		{"GET /api/events", viewer, a.listEvents},
 		{"GET /api/events/{id}/picture", viewer, a.getEventPicture},
 		{"GET /api/map", viewer, a.getMap},
+		{"GET /api/subjects", viewer, a.listSubjects},
+		{"GET /api/places", viewer, a.listPlaces},
 		{"GET /api/questions", viewer, a.listQuestions},
 		{"GET /api/watches", viewer, a.listWatches},
 		{"GET /api/alerts", viewer, a.listAlerts},
@@ -97,6 +101,10 @@ func (a *app) routes() http.Handler {
 		{"POST /api/cameras/{id}/presets/goto", operator, a.gotoPreset},
 		{"GET /api/cameras/{id}/options", operator, a.listOptions},
 		{"PUT /api/cameras/{id}/options", operator, a.setOption},
+		{"POST /api/subjects", operator, a.saveSubject},
+		{"PUT /api/subjects/{id}", operator, a.saveSubject},
+		{"PUT /api/events/{id}/labels/{subject}", operator, a.setLabel},
+		{"DELETE /api/events/{id}/labels/{subject}", operator, a.setLabel},
 		// Every question costs AI usage, so viewers only read the answers.
 		{"POST /api/ask", operator, a.askOnce},
 		{"POST /api/questions/{id}/refresh", operator, a.refreshQuestion},
@@ -104,6 +112,12 @@ func (a *app) routes() http.Handler {
 		{"POST /api/cameras", admin, a.saveCamera},
 		{"PUT /api/cameras/{id}", admin, a.saveCamera},
 		{"DELETE /api/cameras/{id}", admin, a.removeCamera},
+		{"PUT /api/cameras/{id}/place", admin, a.putCameraPlace},
+		{"DELETE /api/subjects/{id}", admin, a.removeSubject},
+		{"POST /api/places", admin, a.savePlace},
+		{"PUT /api/places/{id}", admin, a.savePlace},
+		{"DELETE /api/places/{id}", admin, a.removePlace},
+		{"PUT /api/users/{id}/access", admin, a.putAccess},
 		{"POST /api/discover", admin, a.discover},
 		{"GET /api/brands", admin, a.listBrands},
 		{"PUT /api/map", admin, a.putMap},
@@ -153,13 +167,23 @@ func (a *app) require(min role, h handler) http.HandlerFunc {
 			writeError(w, http.StatusForbidden, "forbidden", "Vai trò của bạn không được làm việc này.")
 			return
 		}
+		sees, err := a.store.scopeOf(u)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		// One gate for every route about one camera.
+		if strings.Contains(r.Pattern, " /api/cameras/{id}") && !sees.sees(r.PathValue("id")) {
+			fail(w, r, errNotFound)
+			return
+		}
 		limit := 30 * time.Second
 		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/questions") {
 			limit = askTimeout
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), limit)
 		defer cancel()
-		if err := h(w, &request{r.WithContext(ctx), u, session}); err != nil {
+		if err := h(w, &request{r.WithContext(ctx), u, session, sees}); err != nil {
 			fail(w, r, err)
 			return
 		}
@@ -219,6 +243,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadGateway, "camera_unreachable", "Không kết nối được tới camera. Hãy kiểm tra nguồn, mạng và địa chỉ.")
 	case errors.Is(err, errNotONVIF):
 		writeError(w, http.StatusBadGateway, "not_onvif", "Thiết bị ở địa chỉ này chưa bật ONVIF. Hãy xem hướng dẫn theo hãng.")
+	case errors.Is(err, errNoVideo):
+		writeError(w, http.StatusUnprocessableEntity, "no_video", "Có thiết bị ở địa chỉ này nhưng chưa thấy đường hình. Hãy bật RTSP trên camera, hoặc nhập cả địa chỉ rtsp:// theo hướng dẫn của hãng.")
 	case errors.Is(err, errUnsupported):
 		writeError(w, http.StatusUnprocessableEntity, "unsupported", "Camera không hỗ trợ chức năng này.")
 	case errors.As(err, &fault):
@@ -293,6 +319,8 @@ func (a *app) forget(id string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.conns, id)
+	delete(a.shots, id)
+	delete(a.shots, id+"/small")
 }
 
 // forRole hides how a camera is reached from anyone who does not manage it.
@@ -308,6 +336,7 @@ func (a *app) listCameras(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	list = slices.DeleteFunc(list, func(c camera) bool { return !r.scope.sees(c.ID) })
 	for i := range list {
 		list[i] = list[i].forRole(r.user.Role)
 		list[i].Offline, list[i].Events = a.health(list[i].ID)
@@ -335,6 +364,15 @@ func (a *app) saveCamera(w http.ResponseWriter, r *request) error {
 	if !readJSON(w, r.Request, &in) {
 		return nil
 	}
+	// An address copied from a guide often has the login in it.
+	if u, err := url.Parse(strings.TrimSpace(in.URL)); err == nil && isRTSP(in.URL) && u.User != nil {
+		if in.Username == "" {
+			in.Username = u.User.Username()
+			in.Password, _ = u.User.Password()
+		}
+		u.User = nil
+		in.URL = u.String()
+	}
 	addr, err := deviceURL(in.URL)
 	if err != nil {
 		return badRequest("Địa chỉ camera không hợp lệ.")
@@ -358,6 +396,12 @@ func (a *app) saveCamera(w http.ResponseWriter, r *request) error {
 		}
 		if cam.Password == "" {
 			cam.Password = old.Password
+		}
+		cam.PlaceID = old.PlaceID
+	}
+	if isRTSP(cam.URL) {
+		if cam.URL, err = findVideo(r.Context(), cam); err != nil {
+			return err
 		}
 	}
 	existing, err := a.store.cameras()
@@ -393,8 +437,8 @@ func (a *app) removeCamera(w http.ResponseWriter, r *request) error {
 
 func (a *app) listEvents(w http.ResponseWriter, r *request) error {
 	q := r.URL.Query()
-	f := eventFilter{before: math.MaxInt64, until: math.MaxInt64, camera: q.Get("camera"), kind: q.Get("kind")}
-	for name, into := range map[string]*int64{"before": &f.before, "until": &f.until} {
+	f := eventFilter{before: math.MaxInt64, until: math.MaxInt64, camera: q.Get("camera"), kind: q.Get("kind"), scope: r.scope}
+	for name, into := range map[string]*int64{"before": &f.before, "until": &f.until, "subject": &f.subject} {
 		if v := q.Get(name); v != "" {
 			var err error
 			if *into, err = strconv.ParseInt(v, 10, 64); err != nil {
@@ -412,7 +456,10 @@ func (a *app) listEvents(w http.ResponseWriter, r *request) error {
 
 func (a *app) getEventPicture(w http.ResponseWriter, r *request) error {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	picture, err := a.store.eventPicture(id)
+	picture, cameraID, err := a.store.eventPicture(id)
+	if err == nil && !r.scope.sees(cameraID) {
+		err = errNotFound
+	}
 	if err != nil {
 		return err
 	}
@@ -472,22 +519,81 @@ func (a *app) listBrands(w http.ResponseWriter, r *request) error {
 }
 
 func (a *app) getSnapshot(w http.ResponseWriter, r *request) error {
-	conn, err := a.conn(r.Context(), r.PathValue("id"))
-	if err != nil {
-		return err
+	s := a.shot(r.PathValue("id"), r.URL.Query().Has("small"))
+	select {
+	case <-s.done:
+	case <-r.Context().Done():
+		return r.Context().Err()
 	}
-	data, kind, err := conn.snapshot(r.Context())
-	if err != nil {
-		return err
+	if s.err != nil {
+		return s.err
 	}
-	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Content-Type", s.kind)
 	w.Header().Set("Cache-Control", "no-store")
-	w.Write(data)
+	w.Write(s.data)
 	return nil
 }
 
+type shot struct {
+	started time.Time
+	done    chan struct{} // closed once the rest is set
+	data    []byte
+	kind    string
+	err     error
+}
+
+// shot returns a picture at most shotAge old. However many people look, the camera is asked once.
+func (a *app) shot(id string, small bool) *shot {
+	const shotAge = 3 * time.Second
+	key := id
+	if small {
+		key += "/small"
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if s := a.shots[key]; s != nil {
+		select {
+		case <-s.done:
+			if time.Since(s.started) < shotAge {
+				return s
+			}
+		default:
+			return s
+		}
+	}
+	s := &shot{started: time.Now(), done: make(chan struct{})}
+	a.shots[key] = s
+	go func() {
+		defer close(s.done)
+		// Not the request's context: others wait for the same picture.
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		conn, err := a.conn(ctx, id)
+		if err != nil {
+			s.err = err
+			if errors.Is(err, errNotFound) {
+				a.forget(id) // made-up ids must not fill the memory
+			}
+			return
+		}
+		s.data, s.kind, s.err = conn.snapshot(ctx)
+		if s.err != nil || !small || len(s.data) < 100<<10 {
+			return
+		}
+		a.shrinking <- struct{}{}
+		defer func() { <-a.shrinking }()
+		if data, err := shrink(ctx, s.data, 960); err == nil { // else the full picture will do
+			s.data, s.kind = data, "image/jpeg"
+		}
+	}()
+	return s
+}
+
 func (a *app) startLive(w http.ResponseWriter, r *request) error {
-	var in struct{ Profile string }
+	var in struct {
+		Profile string
+		Light   bool // the smallest picture, for a weak network
+	}
 	if !readJSON(w, r.Request, &in) {
 		return nil
 	}
@@ -500,6 +606,10 @@ func (a *app) startLive(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	small := slices.MinFunc(conn.profiles, func(x, y profile) int { return x.Width*x.Height - y.Width*y.Height })
+	if in.Light {
+		p = small
+	}
 	ticket := a.live.issue(r.session, id, p.Token, func(ctx context.Context) (string, error) {
 		conn, err := a.conn(ctx, id)
 		if err != nil {
@@ -507,7 +617,7 @@ func (a *app) startLive(w http.ResponseWriter, r *request) error {
 		}
 		return conn.streamURL(ctx, p.Token)
 	})
-	writeJSON(w, http.StatusCreated, map[string]string{"path": "/live/" + ticket + "/index.m3u8"})
+	writeJSON(w, http.StatusCreated, map[string]any{"path": "/live/" + ticket + "/index.m3u8", "lightest": p.Token == small.Token})
 	return nil
 }
 
@@ -598,10 +708,20 @@ func (a *app) listUsers(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	for i, u := range list {
-		list[i].Protected = a.protected(u)
+	type row struct {
+		user
+		Access access `json:"access"`
 	}
-	writeJSON(w, http.StatusOK, list)
+	rows := []row{}
+	for _, u := range list {
+		u.Protected = a.protected(u)
+		got, err := a.store.accessOf(u)
+		if err != nil {
+			return err
+		}
+		rows = append(rows, row{u, got})
+	}
+	writeJSON(w, http.StatusOK, rows)
 	return nil
 }
 

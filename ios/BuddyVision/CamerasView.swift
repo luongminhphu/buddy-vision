@@ -142,7 +142,7 @@ struct Snapshot: View {
             .accessibilityLabel(problem ?? "Ảnh mới nhất từ \(camera.name)")
             .task(id: refreshed) {
                 do {
-                    let data = try await api.data("GET", "/api/cameras/\(camera.id)/snapshot")
+                    let data = try await api.data("GET", "/api/cameras/\(camera.id)/snapshot?small")
                     image = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 960, height: 540))
                     taken = Date()
                     problem = image == nil ? "Không đọc được ảnh từ camera." : nil

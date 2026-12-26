@@ -57,7 +57,7 @@ func start() error {
 	if !strings.HasPrefix(public, "https://") {
 		return errors.New("BV_PUBLIC_URL must be the https:// address the app uses")
 	}
-	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, silent: map[string]string{}, shrinking: make(chan struct{}, 2), asker: askerFromEnv()}
+	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, silent: map[string]string{}, shots: map[string]*shot{}, shrinking: make(chan struct{}, 2), asker: askerFromEnv()}
 	if a.providers, err = providersFromEnv(public); err != nil {
 		return err
 	}
@@ -88,12 +88,7 @@ func start() error {
 		return errors.New("BV_ADMINS must name at least one admin, such as google:you@gmail.com")
 	}
 
-	liveDir, err := os.MkdirTemp("", "buddy-vision-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(liveDir)
-	a.live = newLiveManager(liveDir)
+	a.live = newLiveManager()
 	defer a.live.close()
 
 	srv := &http.Server{Addr: firstNonEmpty(os.Getenv("BV_LISTEN"), ":8080"), Handler: a.routes(),

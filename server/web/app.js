@@ -112,7 +112,7 @@ const ROLES = { viewer: ['Người xem', 'Xem camera, sự kiện và nhận vi�
 const SCREENS = { home: ['Nhà', 'house'], cameras: ['Camera', 'cctv'], events: ['Sự kiện', 'bell'] };
 const SECTIONS = { map: ['Bản đồ nhà', 'box'], assistant: ['Trợ lý Nhà', 'sparkles'], cameras: ['Camera', 'cctv'], events: ['Vừa xảy ra', 'bell'] };
 const WATCHES = {
-  door: ['Cửa, cổng', 'door-open'], shutter: ['Cửa cuốn', 'warehouse'], light: ['Đèn', 'lightbulb'], delivery: ['Giao hàng', 'package'], person: ['Có người', 'person-standing'],
+  door: ['Cửa, cổng', 'door-open'], shutter: ['Cửa cuốn', 'warehouse'], light: ['Đèn', 'lightbulb'], delivery: ['Giao hàng', 'package'], person: ['Có người', 'person-standing'], route: ['Đi từ camera này sang camera khác', 'footprints'],
 };
 const ACCENTS = { blue: 'Xanh lam', green: 'Xanh lục', purple: 'Tím', pink: 'Hồng', graphite: 'Than chì' };
 const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidden: [], cameras: [], tile: 'large', theme: 'system', accent: 'blue' };
@@ -236,7 +236,7 @@ function snapshot(cam) {
   let url;
   const load = async () => {
     try {
-      const blob = await (await api('GET', `/api/cameras/${encodeURIComponent(cam.id)}/snapshot`)).blob();
+      const blob = await (await api('GET', `/api/cameras/${encodeURIComponent(cam.id)}/snapshot?small`)).blob();
       if (url) URL.revokeObjectURL(url);
       img.src = url = URL.createObjectURL(blob);
       [img.hidden, note.hidden, time.textContent] = [false, true, clock(now())];
@@ -329,12 +329,14 @@ const alertCard = a => {
 };
 
 const hours = w => w.from ? `từ ${w.from} đến ${w.to}` : 'cả ngày';
-const about = w => ({ delivery: `Báo khi có thể có người giao hàng, ${hours(w)}`, person: `Báo khi camera thấy người, ${hours(w)}` })[w.kind]
+const cameraName = id => state.cameras.find(c => c.id === id)?.name ?? 'camera đã xoá';
+const about = w => ({ delivery: `Báo khi có thể có người giao hàng, ${hours(w)}`, person: `Báo khi camera thấy người, ${hours(w)}`,
+  route: `Báo khi có người đi từ ${cameraName(w.fromCameraId)} tới ${cameraName(w.cameraId)} trong ${w.minutes} phút, ${hours(w)}` })[w.kind]
   ?? `Nhắc khi ${w.kind === 'light' ? 'bật' : 'mở'} ${w.minutes ? `quá ${w.minutes} phút` : ''}, ${hours(w)}`.replace(' ,', ',');
 
 const guard = box => section(box, 'Giữ nhà', () => api('GET', '/api/watches'), list => {
   const again = () => guard(box), path = w => `/api/watches/${w.id}`, past = state.alerts.filter(a => a.endedAt).slice(0, 5);
-  box.replaceChildren(h('h2', {}, 'Giữ nhà'), h('p', { className: 'muted' }, 'Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người hoặc có thể có người giao hàng.'),
+  box.replaceChildren(h('h2', {}, 'Giữ nhà'), h('p', { className: 'muted' }, 'Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người, có người đi từ nơi này sang nơi khác hoặc có thể có người giao hàng.'),
     h('ul', { className: 'people' }, list.map(w => {
       const on = h('input', { type: 'checkbox', className: 'switch', checked: w.enabled, disabled: !can('admin'), 'aria-label': `Bật nhắc: ${w.name}`, onchange: async () => { await run(on, () => api('PUT', path(w), { ...w, enabled: on.checked })); again(); } });
       return h('li', {}, icon(WATCHES[w.kind][1]), h('div', {}, h('strong', {}, w.name), h('small', {}, about(w))),
@@ -347,16 +349,18 @@ function editWatch(w, done) {
   const next = { ...w }, body = h('div', { className: 'stack' }), save = h('button', { className: 'primary' }, 'Lưu lời nhắc');
   const name = h('input', { type: 'text', value: w.name, required: true, maxLength: 60, oninput: () => { next.name = name.value; } });
   function draw() {
-    const looks = !['delivery', 'person'].includes(next.kind), timed = next.from !== '';
+    const route = next.kind === 'route', looks = !['delivery', 'person', 'route'].includes(next.kind), timed = next.from !== '';
     const time = key => h('input', { type: 'time', value: next[key], required: true, onchange: e => { next[key] = e.target.value; } });
-    name.placeholder = { door: 'Cổng', shutter: 'Cửa cuốn trước', light: 'Đèn sân', delivery: 'Trước cổng', person: 'Sân sau' }[next.kind];
-    body.replaceChildren(h('div', { className: 'pair' }, field('Trông chừng', select(Object.entries(WATCHES).map(([id, [text]]) => [id, text]), next.kind, v => { next.kind = v; draw(); })),
-      field('Nhìn từ camera', select(sortedCameras().map(c => [c.id, c.name]), next.cameraId, v => { next.cameraId = v; }))),
-    field(looks ? 'Tên gọi trong nhà' : 'Tên khu vực', name),
+    name.placeholder = { door: 'Cổng', shutter: 'Cửa cuốn trước', light: 'Đèn sân', delivery: 'Trước cổng', person: 'Sân sau', route: 'Từ cổng vào sân' }[next.kind];
+    body.replaceChildren(h('div', { className: 'pair' }, field('Trông chừng', select(Object.entries(WATCHES).filter(([id]) => id !== 'route' || state.cameras.length > 1).map(([id, [text]]) => [id, text]), next.kind, v => { next.kind = v; if (v === 'route') { next.minutes = 5; next.fromCameraId = sortedCameras().find(c => c.id !== next.cameraId)?.id; } draw(); })),
+      route && field('Thấy ở camera', select(sortedCameras().map(c => [c.id, c.name]), next.fromCameraId, v => { next.fromCameraId = v; })),
+      field(route ? 'Rồi tới camera' : 'Nhìn từ camera', select(sortedCameras().map(c => [c.id, c.name]), next.cameraId, v => { next.cameraId = v; }))),
+    field(route ? 'Tên lời nhắc' : looks ? 'Tên gọi trong nhà' : 'Tên khu vực', name),
+    route && field('Cách nhau nhiều nhất', select([1, 2, 5, 10, 15, 30, 60].map(m => [m, m === 60 ? '1 giờ' : `${m} phút`]), String(next.minutes), v => { next.minutes = +v; })),
     looks && field(`Nhắc khi ${next.kind === 'light' ? 'bật' : 'mở'} quá`, select([[0, 'Ngay khi thấy'], [5, '5 phút'], [15, '15 phút'], [30, '30 phút'], [60, '1 giờ'], [120, '2 giờ']], String(next.minutes), v => { next.minutes = +v; })),
     field('Thời gian trông', select([['', 'Cả ngày'], ['x', 'Trong khoảng giờ']], timed ? 'x' : '', v => { [next.from, next.to] = v ? ['22:00', '06:00'] : ['', '']; draw(); })),
     timed && h('div', { className: 'pair' }, field('Từ', time('from')), field('Đến', time('to'))),
-    h('small', {}, next.kind === 'person' ? 'Dùng tính năng phát hiện người của camera, không gửi ảnh đi đâu.' : next.kind === 'delivery' ? 'Khi camera thấy chuyển động, một ảnh được gửi tới dịch vụ AI. AI có thể nhầm shipper với khách.' : 'Mỗi 5 phút trong thời gian trông, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động. Khoảng giờ ngắn giúp giảm chi phí AI.'),
+    h('small', {}, route ? 'Camera phải nhận ra người. Khi máy chủ có AI, hai ảnh được gửi tới dịch vụ AI để so quần áo và dáng người, không nhận diện khuôn mặt. Không có AI thì chỉ dựa vào thời gian, nên hai người khác nhau cũng có thể bị báo.' : next.kind === 'person' ? 'Dùng tính năng phát hiện người của camera, không gửi ảnh đi đâu.' : next.kind === 'delivery' ? 'Khi camera thấy chuyển động, một ảnh được gửi tới dịch vụ AI. AI có thể nhầm shipper với khách.' : 'Mỗi 5 phút trong thời gian trông, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động. Khoảng giờ ngắn giúp giảm chi phí AI.'),
     h('div', { className: 'row end' }, save));
   }
   draw();
@@ -688,48 +692,90 @@ function camera(id) {
   run(null, async () => {
     detail = await api('GET', path);
     if (current === 'basic') show('basic');
-    if (detail.profiles.length > 1) quality.replaceChildren(select(detail.profiles.map(p => [p.token, `${p.name} (${p.width} × ${p.height})`]), detail.profiles[0].token, p => player.play(p), { 'aria-label': 'Chất lượng hình' }));
+    if (detail.profiles.length > 1) quality.replaceChildren(select([['', 'Tự động'], ...detail.profiles.map(p => [p.token, `${p.name} (${p.width} × ${p.height})`])], '', p => player.play(p), { 'aria-label': 'Chất lượng hình' }));
   }).then(() => { if (!detail) body.replaceChildren(empty('wifi-off', 'Camera chưa trả lời', 'Kiểm tra nguồn điện, mạng và mật khẩu của camera.', button('refresh-cw', 'Thử lại', route), repair())); });
   return { tick, leave: () => { player.stop(); stopPad?.(); } };
 }
 
+/**
+ * Live video that looks after itself: it reconnects when the picture stands still, and on "Tự động" it moves
+ * to the camera's lighter profile when the network cannot keep up. A quality the person picked stays.
+ */
 function livePlayer(path, repair) {
-  const video = h('video', { muted: true, autoplay: true, playsInline: true, controls: true }), note = h('div', { className: 'note', role: 'status' }), mark = h('span', { className: 'live' }), el = h('div', { className: 'player' }, video, mark, note);
+  const video = h('video', { muted: true, autoplay: true, playsInline: true, controls: true, poster: `${path}/snapshot?small` });
+  const note = h('div', { className: 'note', role: 'status' }), mark = h('span', { className: 'live' }), el = h('div', { className: 'player' }, video, mark, note);
   const live = text => { mark.textContent = text; mark.classList.toggle('on', text === 'Trực tiếp'); mark.hidden = !text; };
   live('');
-  let hls, turn = 0, profile = '';
+  let hls, turn = 0, profile = '', lightest = true, saving = false, retries = 0, retry;
+  let shown = false, last = 0, still = 0, slow = 0; // seconds without a new frame, now and lately
   const say = (...parts) => { note.hidden = !parts.length; note.replaceChildren(...parts); };
   const broken = text => { if (turn < 0) return; live(''); say(h('p', {}, text), h('div', { className: 'row' }, button('refresh-cw', 'Thử lại', () => play(profile), { className: 'primary' }), repair() || '')); };
-  video.addEventListener('playing', () => { say(); live('Trực tiếp'); });
-  video.addEventListener('waiting', () => live('Đang chờ hình'));
-  video.addEventListener('pause', () => live('Đã dừng'));
-  async function play(next = '') {
-    profile = next;
-    const mine = ++turn;
+  const failed = text => {
+    if (turn < 0) return;
+    if (retries === 5) return broken(text);
     hls?.destroy();
     hls = undefined;
-    say(h('p', { className: 'loading' }, 'Đang mở camera'));
+    shown = false;
+    live('');
+    say(h('p', { className: 'loading' }, 'Đang kết nối lại'));
+    clearTimeout(retry);
+    retry = setTimeout(open, 1000 * 2 ** retries++);
+  };
+  const lost = 'Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại.';
+  video.addEventListener('playing', () => { shown = true; say(); live('Trực tiếp'); });
+  video.addEventListener('waiting', () => { if (shown) live('Đang chờ hình'); });
+  video.addEventListener('pause', () => { if (shown) live('Đã dừng'); });
+  const watch = setInterval(() => {
+    if (!shown || video.paused || document.hidden) { still = 0; return; }
+    const moved = video.currentTime - last;
+    last = video.currentTime;
+    still = moved ? 0 : still + 1;
+    slow = moved > 0.9 ? Math.max(0, slow - 0.1) : slow + 1 - moved;
+    if (moved && !slow) retries = 0;
+    if (still >= 5) { // stopped for good; a picture that keeps stopping is a weak network
+      slow = 2;
+      failed(lost);
+    } else if (slow >= 5 && !profile && !lightest && !saving) {
+      [saving, slow] = [true, 0];
+      toast('Mạng đang yếu nên hình được giảm nhẹ để xem mượt hơn');
+      open();
+    }
+  }, 1000);
+  function play(next = '') {
+    [profile, saving, retries, slow] = [next, false, 0, 0];
+    return open();
+  }
+  async function open() {
+    const mine = ++turn;
+    clearTimeout(retry);
+    hls?.destroy();
+    hls = undefined;
+    [shown, still] = [false, 0];
+    if (!retries) say(h('p', { className: 'loading' }, 'Đang mở camera'));
     try {
-      const [{ path: url }, { default: Hls }] = await Promise.all([api('POST', `${path}/live`, { profile }), import('./vendor/hls.js')]);
+      const [{ path: url, lightest: least }, { default: Hls }] = await Promise.all([api('POST', `${path}/live`, { profile, light: saving }), import('./vendor/hls.js')]);
       if (mine !== turn) return;
+      lightest = least;
       if (!Hls.isSupported()) {
         video.src = url;
-        video.onerror = () => broken('Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại.');
+        video.onerror = () => failed(lost);
         return;
       }
-      hls = new Hls({ liveSyncDurationCount: 2, manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 25000, maxLoadTimeMs: 30000, timeoutRetry: null, errorRetry: null } } });
+      // 1.5 s behind the camera; after a hiccup the player speeds up a little instead of jumping.
+      hls = new Hls({ liveSyncDuration: 1.5, liveMaxLatencyDuration: 10, maxLiveSyncPlaybackRate: 1.1, backBufferLength: 30,
+        manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 25000, maxLoadTimeMs: 30000, timeoutRetry: null, errorRetry: null } } });
       hls.on(Hls.Events.ERROR, (_, data) => {
-        if (!data.fatal) return;
-        broken(data.type === Hls.ErrorTypes.MEDIA_ERROR || data.details === 'manifestIncompatibleCodecsError' ? 'Trình duyệt này không phát được kiểu nén của camera. Hãy chọn chất lượng khác hoặc đổi camera sang H.264 ở Nâng cao.'
-          : 'Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại.');
+        if (!data.fatal || mine !== turn) return;
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR || data.details === 'manifestIncompatibleCodecsError') broken('Trình duyệt này không phát được kiểu nén của camera. Hãy chọn chất lượng khác hoặc đổi camera sang H.264 ở Nâng cao.');
+        else failed(lost);
       });
       hls.loadSource(url);
       hls.attachMedia(video);
       video.play().catch(() => {}); // some browsers wait for a click; the controls are there
-    } catch (error) { if (mine === turn) broken(error.message); }
+    } catch (error) { if (mine === turn) retries ? failed(error.message) : broken(error.message); }
   }
   play();
-  return { el, play, stop: () => { turn = -1; hls?.destroy(); video.removeAttribute('src'); video.load(); } };
+  return { el, play, stop: () => { turn = -1; clearInterval(watch); clearTimeout(retry); hls?.destroy(); video.removeAttribute('src'); video.load(); } };
 }
 
 /** Moves while a button or arrow key is held. The server also stops the camera if this page goes silent. */

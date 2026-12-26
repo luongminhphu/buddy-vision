@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 
@@ -89,7 +90,7 @@ func (p *pusher) bearer() (string, error) {
 }
 
 // send reaches every signed-in phone except those of one person, without holding the caller up.
-func (p *pusher) send(st *store, title, body string, except int64) {
+func (p *pusher) send(st *store, except int64, write func(scope) (title, body string)) {
 	if p == nil {
 		return
 	}
@@ -100,6 +101,15 @@ func (p *pusher) send(st *store, title, body string, except int64) {
 			return
 		}
 		for _, d := range list {
+			sees, err := st.scopeOf(d.user)
+			if err != nil {
+				slog.Error("push scope", "err", err)
+				continue
+			}
+			title, body := write(sees)
+			if title == "" {
+				continue
+			}
 			gone, err := p.deliver(d, title, body)
 			if gone {
 				err = st.removeDevice(d.token)
@@ -114,6 +124,17 @@ func (p *pusher) send(st *store, title, body string, except int64) {
 type device struct {
 	token   string
 	sandbox bool
+	user    user
+}
+
+// about is for news that concerns these cameras and is the same for everyone who may see them.
+func about(title, body string, cameraIDs ...string) func(scope) (string, string) {
+	return func(s scope) (string, string) {
+		if !s.sees(slices.DeleteFunc(slices.Clone(cameraIDs), func(id string) bool { return id == "" })...) {
+			return "", ""
+		}
+		return title, body
+	}
 }
 
 func (p *pusher) deliver(d device, title, body string) (gone bool, err error) {

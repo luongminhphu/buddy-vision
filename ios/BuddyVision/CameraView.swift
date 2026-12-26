@@ -1,4 +1,5 @@
 import AVKit
+import Network
 import SwiftUI
 
 struct CameraView: View {
@@ -84,6 +85,9 @@ struct CameraView: View {
     }
 }
 
+nonisolated private struct LiveRequest: Encodable { var profile: String, light: Bool }
+nonisolated private struct Live: Decodable { var path: String, lightest: Bool }
+
 struct LivePlayer: View {
     let api: API
     var camera: Camera
@@ -93,6 +97,8 @@ struct LivePlayer: View {
     @State private var problem: String?
     @State private var attempt = 0
     @State private var isLive = false
+    @State private var reconnecting = false
+    @State private var saving = false // on "Tự động", the lighter profile is in use
 
     var body: some View {
         ZStack {
@@ -108,14 +114,16 @@ struct LivePlayer: View {
                 .padding()
             } else if let player {
                 VideoPlayer(player: player)
-            } else {
-                ProgressView("Đang mở camera").tint(.white).foregroundStyle(.white)
+            }
+            if api.demo == nil, problem == nil, !isLive {
+                ProgressView(reconnecting ? "Đang kết nối lại" : "Đang mở camera").tint(.white).foregroundStyle(.white)
+                    .padding(14).background(.black.opacity(0.68), in: .rect(cornerRadius: 16)).allowsHitTesting(false)
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .overlay(alignment: .topLeading) {
             if isLive, problem == nil {
-                HStack(spacing: 6) { Diamond().fill(.red).frame(width: 11, height: 11); Text("Trực tiếp") }
+                HStack(spacing: 6) { Diamond().fill(.red).frame(width: 11, height: 11); Text(saving ? "Trực tiếp, hình nhẹ" : "Trực tiếp") }
                     .font(.footnote.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule).padding(8)
             }
@@ -124,6 +132,7 @@ struct LivePlayer: View {
             if profiles.count > 1 {
                 Menu {
                     Picker("Chất lượng", selection: $profile) {
+                        Text("Tự động").tag("")
                         ForEach(profiles) { Text("\($0.name) (\($0.width) × \($0.height))").tag($0.token) }
                     }
                 } label: {
@@ -137,27 +146,61 @@ struct LivePlayer: View {
         .onDisappear { player?.pause(); player = nil }
     }
 
+    /// Plays until the view goes away. Reconnects when the picture stands still, and on "Tự động" moves to the
+    /// lighter profile on mobile data or when the network cannot keep up. A quality the person picked stays.
     private func play() async {
         guard api.demo == nil else { return }
-        player?.pause()
-        (player, problem, isLive) = (nil, nil, false)
-        do {
-            let live: [String: String] = try await api.send("POST", "/api/cameras/\(camera.id)/live", ["profile": profile])
-            guard let path = live["path"], let url = URL(string: path, relativeTo: api.base) else { throw URLError(.badURL) }
-            let item = AVPlayerItem(url: url.absoluteURL)
-            let player = AVPlayer(playerItem: item)
-            player.isMuted = true
-            self.player = player
-            player.play()
-            while !Task.isCancelled {
-                if item.status == .failed {
-                    problem = "Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại."
+        (player, problem, isLive, reconnecting) = (nil, nil, false, false)
+        saving = if profile.isEmpty { await onMobileData() } else { false }
+        var retries = 0, slow = 0.0 // seconds without a new frame, lately
+        while !Task.isCancelled {
+            do {
+                if try await watch(&retries, &slow) { continue }
+                throw URLError(.cannotConnectToHost)
+            } catch where error.isCancellation {
+                return
+            } catch {
+                (isLive, reconnecting) = (false, true)
+                // Only a stream that has worked, or a server that let us in, is worth trying again.
+                guard retries < 5, error is URLError || retries > 0 else {
+                    (player, problem) = (nil, error is URLError ? "Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại." : error.localizedDescription)
                     return
                 }
-                isLive = player.timeControlStatus == .playing
-                try await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(1 << retries))
+                retries += 1
             }
-        } catch where !error.isCancellation { problem = error.localizedDescription } catch {}
+        }
+    }
+
+    /// Returns true to open the lighter profile, false when the stream has stopped.
+    private func watch(_ retries: inout Int, _ slow: inout Double) async throws -> Bool {
+        let live: Live = try await api.send("POST", "/api/cameras/\(camera.id)/live", LiveRequest(profile: profile, light: saving))
+        guard let url = URL(string: live.path, relativeTo: api.base) else { throw URLError(.badURL) }
+        let item = AVPlayerItem(url: url.absoluteURL)
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        self.player = player
+        player.play()
+        var last = 0.0, still = 0, started = false
+        while item.status != .failed {
+            try await Task.sleep(for: .seconds(1))
+            isLive = player.timeControlStatus == .playing
+            let now = player.currentTime().seconds, moved = now - last
+            last = now
+            if player.timeControlStatus == .paused, started { still = 0; continue }
+            still = moved == 0 ? still + 1 : 0
+            if still >= (started ? 5 : 25) { slow = 2; return false } // stopped for good; one that keeps stopping is a weak network
+            guard started else { started = moved != 0; continue }
+            slow = moved > 0.9 ? max(0, slow - 0.1) : slow + 1 - moved
+            if slow == 0 { retries = 0 }
+            if slow >= 5, profile.isEmpty, !saving, !live.lightest { (saving, slow) = (true, 0); return true }
+        }
+        return false
+    }
+
+    private func onMobileData() async -> Bool {
+        for await path in NWPathMonitor() { return path.isExpensive || path.isConstrained }
+        return false
     }
 }
 

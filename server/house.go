@@ -66,7 +66,7 @@ func (a *app) getMap(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	m.Pins = slices.DeleteFunc(m.Pins, func(p pin) bool {
-		return !slices.ContainsFunc(cameras, func(c camera) bool { return c.ID == p.CameraID })
+		return !r.scope.sees(p.CameraID) || !slices.ContainsFunc(cameras, func(c camera) bool { return c.ID == p.CameraID })
 	})
 	writeJSON(w, http.StatusOK, m)
 	return nil
