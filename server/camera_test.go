@@ -39,6 +39,7 @@ type fakeCamera struct {
 	pulls      int
 	hikEnabled string
 	snapshot   []byte
+	extra      func(w http.ResponseWriter, r *http.Request, body string) bool // answers first when it returns true
 }
 
 func newFakeCamera(t *testing.T, manufacturer string) *fakeCamera {
@@ -57,6 +58,9 @@ func (f *fakeCamera) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.paths = append(f.paths, r.Method+" "+r.URL.RequestURI())
+	if f.extra != nil && f.extra(w, r, string(body)) {
+		return
+	}
 	switch {
 	case r.URL.Path == "/snap.jpg":
 		if f.digestOK(w, r) {

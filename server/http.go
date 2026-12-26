@@ -82,6 +82,8 @@ func (a *app) routes() http.Handler {
 		{"GET /api/cameras/{id}", viewer, a.getCamera},
 		{"GET /api/cameras/{id}/snapshot", viewer, a.getSnapshot},
 		{"POST /api/cameras/{id}/live", viewer, a.startLive},
+		{"GET /api/cameras/{id}/recordings", viewer, a.listRecordings},
+		{"POST /api/cameras/{id}/playback", viewer, a.startPlayback},
 		{"GET /api/events", viewer, a.listEvents},
 		{"GET /api/events/{id}/picture", viewer, a.getEventPicture},
 		{"GET /api/map", viewer, a.getMap},
@@ -610,7 +612,7 @@ func (a *app) startLive(w http.ResponseWriter, r *request) error {
 	if in.Light {
 		p = small
 	}
-	ticket := a.live.issue(r.session, id, p.Token, func(ctx context.Context) (string, error) {
+	ticket := a.live.issue(r.session, id, p.Token, false, func(ctx context.Context) (string, error) {
 		conn, err := a.conn(ctx, id)
 		if err != nil {
 			return "", err

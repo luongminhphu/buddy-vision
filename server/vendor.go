@@ -68,17 +68,26 @@ func toggle(id, label string, on bool, apply func(ctx context.Context, value str
 	return option{ID: id, Group: aiGroup, Label: label, Kind: "toggle", Value: fmt.Sprint(on), apply: apply}
 }
 
+var rtspWebPort = "80" // a variable for the tests
+
 // vendorHTTP calls an API on the camera's own web port.
 func (c *onvifConn) vendorHTTP(ctx context.Context, method, path string, body []byte) (int, []byte, error) {
 	u, err := url.Parse(c.device)
 	if err != nil {
 		return 0, nil, err
 	}
+	base := u.Scheme + "://" + u.Host
+	if c.rtsp { // known by its stream address alone
+		if u, err = url.Parse(c.cam.URL); err != nil {
+			return 0, nil, err
+		}
+		base = "http://" + net.JoinHostPort(u.Hostname(), rtspWebPort)
+	}
 	contentType := ""
 	if body != nil {
 		contentType = "application/xml"
 	}
-	status, _, data, err := c.http(ctx, method, u.Scheme+"://"+u.Host+path, body, contentType, 1<<20)
+	status, _, data, err := c.http(ctx, method, base+path, body, contentType, 1<<20)
 	if err == nil && status == http.StatusUnauthorized {
 		err = errCameraAuth
 	}

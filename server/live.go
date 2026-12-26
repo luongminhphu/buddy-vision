@@ -43,6 +43,8 @@ type liveManager struct {
 type ticket struct {
 	key, session string
 	lastUsed     time.Time
+	once         bool    // a recording: ends for good, for this viewer alone
+	played       *stream // of a recording
 	source       func(context.Context) (string, error)
 }
 
@@ -65,21 +67,42 @@ func newLiveManager() *liveManager {
 	return m
 }
 
-func (m *liveManager) issue(session, cameraID, profileToken string, source func(context.Context) (string, error)) string {
+func (m *liveManager) issue(session, cameraID, profileToken string, once bool, source func(context.Context) (string, error)) string {
 	id := rand.Text()
-	t := &ticket{key: cameraID + "/" + profileToken, session: session, lastUsed: time.Now(), source: source}
+	t := &ticket{key: cameraID + "/" + profileToken, session: session, lastUsed: time.Now(), once: once, source: source}
 	m.mu.Lock()
+	if once {
+		t.key += "/" + id
+		// A viewer who seeks leaves the old place, and a memory card can play only one or two at a time.
+		for old, x := range m.tickets {
+			if x.once && x.session == session && strings.HasPrefix(x.key, cameraID+"/") {
+				m.end(old, x)
+			}
+		}
+	}
 	m.tickets[id] = t
 	m.mu.Unlock()
 	m.touch(t) // the camera starts sending while the player still loads
 	return id
 }
 
+// end stops a recording being played. The caller holds the lock.
+func (m *liveManager) end(id string, t *ticket) {
+	if s := m.streams[t.key]; s != nil {
+		s.cancel()
+	}
+	delete(m.streams, t.key)
+	delete(m.encode, t.key)
+	delete(m.tickets, id)
+}
+
 func (m *liveManager) reap(now time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for id, t := range m.tickets {
-		if now.Sub(t.lastUsed) > ticketIdle {
+		if t.once && now.Sub(t.lastUsed) > streamIdle {
+			m.end(id, t) // resuming would start it over from its beginning
+		} else if now.Sub(t.lastUsed) > ticketIdle {
 			delete(m.tickets, id)
 		}
 	}
@@ -128,6 +151,10 @@ func (m *liveManager) touch(t *ticket) *stream {
 	defer m.mu.Unlock()
 	now := time.Now()
 	t.lastUsed = now
+	if t.played != nil {
+		t.played.lastUsed = now
+		return t.played // over or not, a late request must not start it again
+	}
 	s := m.streams[t.key]
 	if s != nil {
 		s.lastUsed = now
@@ -143,6 +170,9 @@ func (m *liveManager) touch(t *ticket) *stream {
 	ctx, cancel := context.WithCancel(context.Background())
 	s = &stream{cancel: cancel, ready: make(chan struct{}), done: make(chan struct{}), lastUsed: now}
 	m.streams[t.key] = s
+	if t.once {
+		t.played = s
+	}
 	go func() {
 		defer close(s.done)
 		defer cancel()
@@ -280,6 +310,10 @@ func (a *app) serveLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s := m.touch(t)
+	if t.once && closed(s.ready) && closed(s.done) {
+		http.Error(w, "end of the recording", http.StatusGone)
+		return
+	}
 	select {
 	case <-s.ready:
 	case <-r.Context().Done():
@@ -295,6 +329,15 @@ func (a *app) serveLive(w http.ResponseWriter, r *http.Request) {
 	s.muxer.Handle(answer, r)
 	if !answer.started { // a file of an earlier run
 		http.NotFound(w, r)
+	}
+}
+
+func closed(c chan struct{}) bool {
+	select {
+	case <-c:
+		return true
+	default:
+		return false
 	}
 }
 
