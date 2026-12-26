@@ -186,7 +186,7 @@ extension Color {
 }
 
 /// The rounded diamond of the app's mark, as wide as its frame.
-struct Diamond: InsettableShape {
+nonisolated struct Diamond: InsettableShape {
     var inset: CGFloat = 0
 
     func inset(by amount: CGFloat) -> Diamond { Diamond(inset: inset + amount) }
