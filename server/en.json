@@ -268,7 +268,7 @@
 "Máy chủ chưa có token Cloudflare trong cấu hình.": "The server has no Cloudflare token in its configuration.",
 "Chưa có hộp thư gửi. Hãy thiết lập hộp thư gửi trước.": "There is no mailbox to send from. Set one up first.",
 "Địa chỉ webhook không hợp lệ. Hãy sao chép lại.": "The webhook address isn't valid. Copy it again.",
-"Không kết nối được tới địa chỉ webhook này.": "Couldn't connect to this webhook address.",
+"Không kết nối được tới địa chỉ này. Hãy sao chép lại từ kênh rồi dán.": "Couldn't connect to this address. Copy it again from the channel, then paste it.",
 "Dịch vụ nhận tin đang bận. Hãy thử lại sau ít phút.": "The receiving service is busy. Try again in a few minutes.",
 "Kênh này từ chối tin. Hãy tạo webhook mới rồi dán lại.": "The channel refused the message. Create a new webhook and paste it again.",
 "Máy chủ thư không nhận tên đăng nhập hoặc mật khẩu. Gmail cần mật khẩu ứng dụng.": "The mail server refused the user name or password. Gmail needs an app password.",

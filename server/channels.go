@@ -122,7 +122,7 @@ func postWebhook(address string, message any) error {
 			err = inner.Err // without the address
 		}
 		slog.Info("webhook not reached", "err", err)
-		return channelRefusal("Không kết nối được tới địa chỉ webhook này.")
+		return channelRefusal("Không kết nối được tới địa chỉ này. Hãy sao chép lại từ kênh rồi dán.")
 	}
 	defer res.Body.Close()
 	io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
