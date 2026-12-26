@@ -369,7 +369,7 @@ async function login() {
   try {
     const { providers } = await api('GET', '/api/info');
     box.append(...providers.map(p => h('a', { className: 'button', href: `/auth/${p.id}/start?web` }, tr`Đăng nhập bằng ${p.name}`)),
-      h('small', {}, tr('Bạn sẽ cần thêm mã từ ứng dụng xác thực. Chưa có quyền vào? Hãy nhờ quản trị viên thêm tài khoản của bạn.')));
+      h('small', {}, providers.some(p => p.id === 'passkey') ? tr('Passkey không cần thêm mã. Các cách khác cần mã từ ứng dụng xác thực. Chưa có quyền vào? Hãy nhờ quản trị viên thêm tài khoản của bạn.') : tr('Bạn sẽ cần thêm mã từ ứng dụng xác thực. Chưa có quyền vào? Hãy nhờ quản trị viên thêm tài khoản của bạn.')));
   } catch (error) { box.append(h('p', { role: 'alert' }, error.message), button('refresh-cw', tr('Thử lại'), start, { className: 'primary' })); }
 }
 
@@ -1948,6 +1948,7 @@ const HELP = [
   [tr('Người dùng và đăng nhập'), 'users', [
     ['roles', tr('Ba vai trò khác nhau ra sao'), tr('Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh, đặt tên trong sự kiện và hỏi Trợ lý nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng.')],
     ['access', tr('Chỉ cho một người xem vài camera'), tr('Trong Cài đặt, mục Người dùng, bấm Chọn camera ở dòng của người đó. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
+    ['passkey', tr('Đăng nhập bằng khuôn mặt hoặc vân tay'), tr('Đăng nhập như thường một lần, rồi vào Cài đặt, Tài khoản, bấm Thêm passkey. Từ lần sau, máy đó hỏi khuôn mặt, vân tay hoặc mã PIN thay cho cả hai bước đăng nhập. Trên Windows, hãy bật Windows Hello trong Cài đặt của Windows trước. Khuôn mặt và vân tay không rời khỏi máy.'), () => [tr('Mở Tài khoản'), '#/settings/account']],
     ['lost-phone', tr('Mất điện thoại hoặc ứng dụng tạo mã đăng nhập'), tr('Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm Đặt lại mã ở dòng của bạn.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
   ]],
 ];
@@ -1985,7 +1986,7 @@ const SETTINGS = [
     ['look', tr('Giao diện'), 'sun', tr('Ngôn ngữ, sáng tối, logo và màu')],
     ['order', tr('Sắp xếp'), 'layout-dashboard', tr('Thứ tự và ẩn hiện các mục')],
     ['notifications', tr('Thông báo'), 'bell', tr('Báo trên thiết bị này')],
-    ['account', tr('Tài khoản'), 'key-round', tr('Vai trò, đăng xuất')],
+    ['account', tr('Tài khoản'), 'key-round', tr('Vai trò, passkey, đăng xuất')],
   ]],
   [tr('Nhà'), [
     ['reminders', tr('Lời nhắc trong nhà'), 'house', tr('Cửa, đèn, giao hàng, có người, mưa')],
@@ -2014,7 +2015,7 @@ function settings(id) {
     look: () => [card(alone.looks)],
     order: () => [alone.order],
     notifications: () => [thisDevice()],
-    account: () => [account()],
+    account: () => [account(), filled(passkeys)],
     reminders: () => [filled(guard)],
     channels: () => [channels()],
     ai: () => [state.ai && consent(), can('admin') && filled(aiSetup)],
@@ -2030,6 +2031,33 @@ function settings(id) {
 const account = () => h('section', { className: 'card' }, h('h2', {}, tr('Tài khoản')), h('dl', {}, h('dt', {}, tr('Tên')), h('dd', {}, state.user.name), h('dt', {}, tr('Vai trò')), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
   h('div', { className: 'row wrap between' }, button('log-out', tr('Đăng xuất'), e => run(e.currentTarget, async () => { await (await subscription())?.unsubscribe(); await api('DELETE', '/api/session'); location.hash = ''; start(); })),
     button('user-x', tr('Xoá tài khoản của tôi'), async e => { const c = e.currentTarget; if (await confirm(tr('Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.'), tr('Xoá tài khoản'))) await run(c, async () => { await api('DELETE', '/api/me'); location.hash = ''; start(); }, tr('Đã xoá tài khoản')); }, { className: 'plain risky' })));
+
+const passkeys = box => section(box, 'Passkey', () => api('GET', '/api/me/passkeys'), ({ possible, needsCode, passkeys: list }) => {
+  let options; // kept, so trying again needs no new code
+  const machine = [[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac/, 'Mac']].find(([x]) => x.test(navigator.userAgent))?.[1] ?? '';
+  const name = h('input', { type: 'text', required: true, maxLength: 60, value: machine }), add = h('button', { className: 'primary' }, tr('Thêm passkey'));
+  const code = needsCode && h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9 ]{6,7}', required: true, 'data-asked': '' });
+  const make = async () => {
+    if (!window.PublicKeyCredential?.parseCreationOptionsFromJSON) throw new Refused(tr('Trình duyệt này chưa tạo được passkey. Hãy cập nhật trình duyệt.'));
+    options ??= await api('POST', '/api/me/passkeys/start', { code: code ? code.value : '' });
+    try { return await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options) }); }
+    catch (error) { throw new Refused(error.name === 'InvalidStateError' ? tr('Máy này đã có passkey của bạn.') : tr('Chưa xác nhận được trên máy. Hãy thử lại.')); }
+  };
+  const form = h('form', { onsubmit: e => {
+    e.preventDefault();
+    run(add, async () => {
+      const credential = await make();
+      options = undefined;
+      await api('POST', '/api/me/passkeys', { name: name.value, credential });
+      await passkeys(box);
+    }, tr('Đã thêm passkey'));
+  } }, h('div', { className: 'pair' }, field(tr('Tên máy'), name), code && field(tr('Mã 6 số trong ứng dụng xác thực'), code)), h('div', { className: 'row end' }, add));
+  box.replaceChildren(...[h('h2', {}, 'Passkey', helpLink('passkey')),
+    h('p', { className: 'muted' }, tr('Đăng nhập bằng khuôn mặt, vân tay hoặc mã PIN của máy. Passkey thay cho cả tài khoản lẫn mã xác thực, nên chỉ thêm trên máy của riêng bạn.')),
+    list.length > 0 && h('ul', { className: 'people' }, list.map(k => h('li', { className: 'row between' }, h('div', {}, h('strong', {}, k.name), h('small', {}, k.usedAt ? tr`Dùng gần nhất ${when(k.usedAt)}` : tr`Thêm ${when(k.createdAt)}, chưa dùng lần nào`)),
+      button('trash-2', tr('Gỡ'), async e => { const c = e.currentTarget; if (await confirm(tr`Gỡ passkey ${k.name}? Máy đó không đăng nhập bằng passkey này được nữa.`, tr('Gỡ passkey'))) { await run(c, () => api('DELETE', `/api/me/passkeys/${k.id}`), tr('Đã gỡ passkey')); passkeys(box); } }, { 'aria-label': tr`Gỡ passkey ${k.name}`, className: 'plain risky' })))),
+    possible ? h('details', { open: !list.length }, h('summary', {}, tr('Thêm passkey cho máy này')), form) : h('p', { className: 'muted' }, tr('Passkey cần một tên miền. Địa chỉ của máy chủ này chưa dùng được.'))].filter(Boolean));
+});
 
 /** Where the alerts of the whole house also go. A new address is saved only once a test message got there. */
 const CHANNELS = {
@@ -2135,7 +2163,7 @@ const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/u
   box.replaceChildren(h('h2', {}, tr('Người dùng'), helpLink('roles')), h('ul', { className: 'people roomy' }, list.map(u => {
     const pick = select(roles, u.role, async v => { await run(pick, () => api('PUT', path(u), { role: v }), `${u.name}: ${ROLES[v][0]}`); users(box); }, { 'aria-label': tr`Vai trò của ${u.name}` });
     return h('li', {}, h('div', {}, h('strong', {}, u.name), h('small', {}, u.protected ? tr('Quản trị viên, đặt trong cấu hình máy chủ') : { google: 'Google', entra: 'Microsoft', email: tr('Mã gửi qua email') }[u.provider]), !u.protected && h('small', {}, aboutAccess(u.role === 'admin' ? { limited: false } : u.access))),
-      !u.protected && h('div', { className: 'row wrap' }, pick, u.role !== 'admin' && button('cctv', tr('Chọn camera'), () => editAccess(u, () => users(box)), { 'aria-label': tr`Chọn camera ${u.name} được xem` }), button('key-round', tr('Đặt lại mã'), async e => { const c = e.currentTarget; if (await confirm(tr`Đặt lại mã đăng nhập cho ${u.name}? Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực.`, tr('Đặt lại mã'))) run(c, () => api('POST', `${path(u)}/reset-mfa`), tr('Đã đặt lại mã đăng nhập')); }, { 'aria-label': tr`Đặt lại mã đăng nhập cho ${u.name}` }),
+      !u.protected && h('div', { className: 'row wrap' }, pick, u.role !== 'admin' && button('cctv', tr('Chọn camera'), () => editAccess(u, () => users(box)), { 'aria-label': tr`Chọn camera ${u.name} được xem` }), button('key-round', tr('Đặt lại mã'), async e => { const c = e.currentTarget; if (await confirm(tr`Đặt lại mã đăng nhập cho ${u.name}? Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực. Passkey của họ cũng bị xoá.`, tr('Đặt lại mã'))) run(c, () => api('POST', `${path(u)}/reset-mfa`), tr('Đã đặt lại mã đăng nhập')); }, { 'aria-label': tr`Đặt lại mã đăng nhập cho ${u.name}` }),
         button('trash-2', tr('Xoá'), async e => { const c = e.currentTarget; if (await confirm(tr`Xoá ${u.name}? Người này bị đăng xuất ngay.`, tr('Xoá người dùng'))) { await run(c, () => api('DELETE', path(u)), tr('Đã xoá người dùng')); users(box); } }, { 'aria-label': tr`Xoá ${u.name}`, className: 'plain risky' })));
   })), h('form', { onsubmit: e => {
     e.preventDefault();

@@ -157,6 +157,15 @@ CREATE TABLE IF NOT EXISTS mailbox ( -- set in the app instead of the environmen
   password_enc BYTEA NOT NULL,
   sender       TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS passkeys (
+  id         BYTEA PRIMARY KEY,
+  user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL CHECK (name <> ''),
+  credential JSONB NOT NULL, -- the public key and how often it was used
+  created_at BIGINT NOT NULL,
+  used_at    BIGINT NOT NULL DEFAULT 0 -- 0: never yet
+);
+CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys(user_id);
 CREATE TABLE IF NOT EXISTS address ( -- the domain follows the home's public address
   id         BIGINT PRIMARY KEY CHECK (id = 1),
   is_on      BOOLEAN NOT NULL,
@@ -446,8 +455,11 @@ func (s *store) useTOTPStep(userID, step int64) (bool, error) {
 	return n == 1, err
 }
 
-// resetMFA makes the user enrol an authenticator again and signs out all their devices.
+// resetMFA makes the user enrol an authenticator again, signs out all their devices and forgets their passkeys.
 func (s *store) resetMFA(userID int64) error {
+	if _, err := s.db.Exec(`DELETE FROM passkeys WHERE user_id = $1`, userID); err != nil {
+		return err
+	}
 	if _, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = $1`, userID); err != nil {
 		return err
 	}

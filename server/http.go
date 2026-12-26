@@ -17,6 +17,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/go-webauthn/webauthn/webauthn"
 )
 
 type app struct {
@@ -29,6 +31,7 @@ type app struct {
 	mail      atomic.Pointer[mailer] // where alerts and sign-in codes are sent from; nil for none
 	envMail   *mailer                // the one in the environment
 	public    string                 // the address of the app
+	passkeys  *webauthn.WebAuthn     // nil when the address can't have them
 	admins    []string               // "provider:principal" from BV_ADMINS
 
 	shrinking chan struct{} // limits how many ffmpeg run at once
@@ -74,6 +77,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /auth/{provider}/start", a.startLogin)
 	mux.HandleFunc("GET /auth/{provider}/callback", a.finishProvider)
 	mux.HandleFunc("POST /auth/code", a.checkCode)
+	mux.HandleFunc("POST /auth/passkey/check", a.checkPasskey)
 	mux.HandleFunc("POST /auth/email/send", a.sendEmailCode)
 	mux.HandleFunc("POST /auth/email/code", a.checkEmailCode)
 	mux.HandleFunc("POST /api/session", a.createSession)
@@ -90,6 +94,10 @@ func (a *app) routes() http.Handler {
 		{"GET /api/session", viewer, a.getSession},
 		{"DELETE /api/session", viewer, a.deleteSession},
 		{"DELETE /api/me", viewer, a.deleteMe},
+		{"GET /api/me/passkeys", viewer, a.listPasskeys},
+		{"POST /api/me/passkeys/start", viewer, a.startPasskey},
+		{"POST /api/me/passkeys", viewer, a.addPasskey},
+		{"DELETE /api/me/passkeys/{id}", viewer, a.removePasskey},
 		{"PUT /api/ai-consent", viewer, a.putConsent},
 		{"GET /api/cameras", viewer, a.listCameras},
 		{"GET /api/cameras/{id}", viewer, a.getCamera},

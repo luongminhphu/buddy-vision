@@ -502,7 +502,7 @@ func TestNothingAnswersStrangers(t *testing.T) {
 	}
 	for _, path := range regexp.MustCompile(`mux\.Handle(?:Func)?\("([^"]+)"`).FindAllStringSubmatch(string(source), -1) {
 		if !slices.Contains([]string{"GET /healthz", "GET /api/info", "GET /auth/{provider}/start", "GET /auth/{provider}/callback", "POST /auth/code",
-			"POST /auth/email/send", "POST /auth/email/code", "POST /api/session", "POST /api/language", "GET /live/{ticket}/{file}", "GET /"}, path[1]) {
+			"POST /auth/email/send", "POST /auth/email/code", "POST /auth/passkey/check", "POST /api/session", "POST /api/language", "GET /live/{ticket}/{file}", "GET /"}, path[1]) {
 			t.Errorf("%s is open to everyone: is that meant?", path[1])
 		}
 	}

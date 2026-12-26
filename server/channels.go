@@ -359,10 +359,14 @@ func (a *app) sendCode(to, code, language string) error {
 
 // signIns are the ways to sign in now. The one by email comes and goes with the mailbox.
 func (a *app) signIns() []*provider {
-	if a.mail.Load() == nil {
-		return a.providers
+	ways := slices.Clone(a.providers)
+	if a.mail.Load() != nil {
+		ways = append(ways, &provider{ID: "email", Name: "email"})
 	}
-	return append(slices.Clone(a.providers), &provider{ID: "email", Name: "email"})
+	if a.passkeys != nil && a.store.anyPasskey() {
+		ways = append([]*provider{{ID: "passkey", Name: "passkey"}}, ways...)
+	}
+	return ways
 }
 
 // putMail saves a mailbox only after it has sent a test message.

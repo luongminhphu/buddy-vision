@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"golang.org/x/oauth2"
 	"rsc.io/qr"
 )
@@ -69,7 +70,8 @@ type login struct {
 	web                    bool   // started in a browser, which ends with a cookie instead of a code
 	email, emailCode       string // sign-in by email: where the code went, and the code
 	guesses                int
-	user                   *user // set once the provider has confirmed who this is
+	passkey                *webauthn.SessionData // what the browser was asked to sign
+	user                   *user                 // set once the provider has confirmed who this is
 	expires                time.Time
 }
 
@@ -78,12 +80,13 @@ type auth struct {
 	logins   map[string]*login // by cookie
 	codes    map[string]*login // by one-time code, after MFA
 	failures map[int64][]time.Time
-	mails    map[string][]time.Time // codes sent, by member's address
-	asks     map[int64][]time.Time  // questions and searches that cost money, by person
+	mails    map[string][]time.Time          // codes sent, by member's address
+	asks     map[int64][]time.Time           // questions and searches that cost money, by person
+	adding   map[int64]*webauthn.SessionData // passkeys being made, by person
 }
 
 func newAuth() *auth {
-	return &auth{logins: map[string]*login{}, codes: map[string]*login{}, failures: map[int64][]time.Time{}, mails: map[string][]time.Time{}, asks: map[int64][]time.Time{}}
+	return &auth{logins: map[string]*login{}, codes: map[string]*login{}, failures: map[int64][]time.Time{}, mails: map[string][]time.Time{}, asks: map[int64][]time.Time{}, adding: map[int64]*webauthn.SessionData{}}
 }
 
 func (a *auth) add(m map[string]*login, l *login) string {
@@ -192,7 +195,7 @@ func (a *app) startLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	p := ways[i]
 	var cfg *oauth2.Config
-	if p.ID != "email" {
+	if p.oauth.ClientID != "" { // email and passkeys are checked here, not at a provider
 		var err error
 		if _, cfg, err = p.connect(r.Context()); err != nil {
 			slog.Error("identity provider unreachable", "provider", p.ID, "err", err)
@@ -204,6 +207,10 @@ func (a *app) startLogin(w http.ResponseWriter, r *http.Request) {
 		challenge: challenge, web: web, expires: time.Now().Add(loginTTL)}
 	http.SetCookie(w, &http.Cookie{Name: loginCookie, Value: a.auth.add(a.auth.logins, l), Path: "/", Secure: true,
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(loginTTL.Seconds())})
+	if p.ID == "passkey" {
+		a.askPasskey(w, l)
+		return
+	}
 	if cfg == nil {
 		loginPage(w, http.StatusOK, page{AskEmail: true})
 		return
@@ -414,6 +421,7 @@ type page struct {
 	AskCode, AskEmail        bool
 	MailedTo                 string // asks for the code sent there
 	Resent, SecondStep       bool
+	Passkey, Nonce           string // what the passkey signs, and what lets this page's one script run
 }
 
 func codePage(u user, message string, web bool) page {
@@ -450,13 +458,14 @@ input[type=email]{font-size:1.1rem;letter-spacing:0;text-align:left}
 button,.button{display:block;margin-top:1rem;background:var(--accent);color:light-dark(#fff,#101a2c);border:0;font-weight:600;text-align:center;text-decoration:none}
 .quiet button{background:none;color:var(--accent);border:1px solid var(--line)}
 .quiet{margin-top:2rem}
+a:not(.button){display:inline-block;padding:.6rem 0;color:var(--accent)}
 small{color:var(--muted);font-size:.95rem}
 .logo{width:4rem;border-radius:24%;box-shadow:0 0 0 1px light-dark(#e8e3d8,#363e4c)}
 .qr{display:block;width:13rem;margin:1rem auto;image-rendering:pixelated;border-radius:12px}
 [role=alert]{border-left:4px solid light-dark(#a93226,#f5a397);padding-left:.75rem}
 </style>
 <img class="logo" src="{{logo}}" alt="">
-<h1>{{if .Secret}}{{t "Thiết lập xác thực hai lớp"}}{{else if .AskCode}}{{t "Nhập mã xác thực"}}{{else if .AskEmail}}{{t "Đăng nhập bằng email"}}{{else if .MailedTo}}{{t "Nhập mã trong email"}}{{else}}{{t "Không đăng nhập được"}}{{end}}</h1>
+<h1>{{if .Secret}}{{t "Thiết lập xác thực hai lớp"}}{{else if .AskCode}}{{t "Nhập mã xác thực"}}{{else if .AskEmail}}{{t "Đăng nhập bằng email"}}{{else if .MailedTo}}{{t "Nhập mã trong email"}}{{else if .Passkey}}{{t "Đăng nhập bằng passkey"}}{{else}}{{t "Không đăng nhập được"}}{{end}}</h1>
 {{with .Error}}<p role="alert">{{t .}}</p>{{end}}
 {{with .Principal}}<code>{{.}}</code>{{end}}
 {{if .SecondStep}}<p><small>{{t "Bước 2 trong 2."}}</small></p>{{end}}
@@ -480,6 +489,26 @@ small{color:var(--muted);font-size:.95rem}
 <form class="quiet" method="post" action="/auth/email/send"><p>{{t "Không nhận được? Hãy xem thư rác, đợi vài phút, kiểm tra lại địa chỉ hoặc hỏi quản trị viên."}}</p>
 <p><label for="email">{{t "Địa chỉ email"}}</label></p><input id="email" name="email" type="email" autocomplete="email" value="{{.MailedTo}}" required>
 <button>{{t "Gửi lại mã"}}</button></form>
+{{else if .Passkey}}<p>{{t "Hãy xác nhận bằng khuôn mặt, vân tay hoặc mã PIN của máy khi trình duyệt hỏi."}}</p>
+<form method="post" action="/auth/passkey/check" data-options="{{.Passkey}}"><input type="hidden" name="credential"><p role="alert" hidden data-old="{{t "Trình duyệt này chưa dùng được passkey. Hãy cập nhật trình duyệt hoặc đăng nhập bằng cách khác."}}">{{t "Chưa xác nhận được. Hãy thử lại hoặc đăng nhập bằng cách khác."}}</p>
+<button>{{t "Dùng passkey"}}</button></form>
+<p><a href="/">{{t "Đăng nhập bằng cách khác"}}</a></p>
+<script nonce="{{.Nonce}}">
+const form = document.querySelector('form'), told = document.querySelector('[role=alert]');
+form.onsubmit = async event => {
+  event?.preventDefault();
+  told.hidden = true;
+  try {
+    const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(JSON.parse(form.dataset.options));
+    form.elements.credential.value = JSON.stringify(await navigator.credentials.get({ publicKey }));
+    form.submit();
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof ReferenceError) told.textContent = told.dataset.old;
+    told.hidden = false;
+  }
+};
+form.onsubmit();
+</script>
 {{else if not .AskCode}}<a class="button" href="/">{{t "Đăng nhập lại"}}</a>
 <p><small>{{t "Trong ứng dụng iPhone, hãy đóng trang này rồi bấm đăng nhập lần nữa."}}</small></p>{{end}}
 </html>`))
@@ -488,7 +517,11 @@ small{color:var(--muted);font-size:.95rem}
 func loginPage(w http.ResponseWriter, status int, p page) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+	policy := "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+	if p.Nonce != "" {
+		policy += "; script-src 'nonce-" + p.Nonce + "'"
+	}
+	w.Header().Set("Content-Security-Policy", policy)
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	language := "vi"
 	if rec, ok := w.(*statusRecorder); ok {

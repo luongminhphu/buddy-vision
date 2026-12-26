@@ -282,5 +282,17 @@
 "Máy chủ thư dùng cổng 587 hoặc 465.": "The mail server uses port 587 or 465.",
 "Hộp thư này gửi được cảnh báo và mã đăng nhập.": "This mailbox can send alerts and sign-in codes.",
 "Bạn đang đăng nhập bằng mã gửi từ hộp thư này, nên chưa xoá được.": "You sign in with codes from this mailbox, so it can't be deleted yet.",
-"Mở Buddy Vision": "Open Buddy Vision"
+"Mở Buddy Vision": "Open Buddy Vision",
+"Đăng nhập bằng passkey": "Sign in with a passkey",
+"Hãy xác nhận bằng khuôn mặt, vân tay hoặc mã PIN của máy khi trình duyệt hỏi.": "When the browser asks, confirm with your face, fingerprint or device PIN.",
+"Trình duyệt này chưa dùng được passkey. Hãy cập nhật trình duyệt hoặc đăng nhập bằng cách khác.": "This browser can't use passkeys yet. Update it or sign in another way.",
+"Chưa xác nhận được. Hãy thử lại hoặc đăng nhập bằng cách khác.": "Not confirmed. Try again or sign in another way.",
+"Dùng passkey": "Use passkey",
+"Đăng nhập bằng cách khác": "Sign in another way",
+"Passkey cần một tên miền. Địa chỉ của máy chủ này chưa dùng được.": "Passkeys need a domain name. This server's address can't use them.",
+"Bạn đã có quá nhiều passkey. Hãy xoá bớt cái không dùng.": "You have too many passkeys. Remove the ones you don't use.",
+"Để an toàn, hãy đăng xuất, đăng nhập lại rồi thêm passkey trong 15 phút.": "To be safe, sign out, sign in again and add the passkey within 15 minutes.",
+"Hãy đặt tên từ 1 đến 60 ký tự.": "Give it a name of 1 to 60 characters.",
+"Chưa tạo được passkey. Hãy thử lại.": "The passkey couldn't be created. Try again.",
+"Passkey này không dùng được nữa. Hãy đăng nhập bằng cách khác, rồi thêm lại trong Cài đặt.": "This passkey no longer works. Sign in another way, then add it again in Settings."
 }

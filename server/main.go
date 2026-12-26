@@ -72,6 +72,7 @@ func start() error {
 	if len(a.signIns()) == 0 {
 		return errors.New("set GOOGLE_CLIENT_ID, ENTRA_CLIENT_ID or BV_SMTP_HOST")
 	}
+	a.passkeys = newRelyingParty(public) // after the check above: a passkey alone lets nobody new in
 	a.push = &pusher{}
 	if a.push.apple, err = applePusherFromEnv(); err != nil {
 		return err
