@@ -15,6 +15,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -434,7 +436,7 @@ func TestEmailSignIn(t *testing.T) {
 	}
 	mail := <-sent
 	code, ok := strings.CutPrefix(mail, "an@example.com ")
-	if !ok || len(sent) > 0 {
+	if !ok || len(sent) > 0 || len(code) != 8 {
 		t.Fatalf("mail went to %q", mail)
 	}
 	if resp, _ := p.sendCode(code); resp.StatusCode != 400 {
@@ -476,6 +478,32 @@ func TestEmailSignIn(t *testing.T) {
 	for _, l := range a.auth.logins {
 		if l.emailCode != "" && l.user == nil {
 			t.Error("a code that was never mailed can be guessed")
+		}
+	}
+}
+
+// The server may stand on the internet, so a new route must not forget to ask who is calling.
+func TestNothingAnswersStrangers(t *testing.T) {
+	a := testApp(t)
+	p := newPhone(t, a)
+	source, err := os.ReadFile("http.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := regexp.MustCompile(`"(GET|POST|PUT|DELETE) (/api/[^"]+)", (?:viewer|operator|admin),`).FindAllStringSubmatch(string(source), -1)
+	if len(routes) < 60 {
+		t.Fatalf("only %d routes found", len(routes))
+	}
+	for _, r := range routes {
+		path := regexp.MustCompile(`\{\w+\}`).ReplaceAllString(r[2], "1")
+		if status, body := p.api(r[1], path, "", nil); status != 401 {
+			t.Errorf("%s %s without a session: %d %v", r[1], path, status, body)
+		}
+	}
+	for _, path := range regexp.MustCompile(`mux\.Handle(?:Func)?\("([^"]+)"`).FindAllStringSubmatch(string(source), -1) {
+		if !slices.Contains([]string{"GET /healthz", "GET /api/info", "GET /auth/{provider}/start", "GET /auth/{provider}/callback", "POST /auth/code",
+			"POST /auth/email/send", "POST /auth/email/code", "POST /api/session", "POST /api/language", "GET /live/{ticket}/{file}", "GET /"}, path[1]) {
+			t.Errorf("%s is open to everyone: is that meant?", path[1])
 		}
 	}
 }

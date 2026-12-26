@@ -467,8 +467,8 @@ small{color:var(--muted);font-size:.95rem}
 {{else if .MailedTo}}<p><small>{{t "Bước 1 trong 2. Sau đó bạn nhập mã từ ứng dụng xác thực."}}</small></p>
 {{if .Resent}}<p role="status">{{t "Nếu địa chỉ đúng và bạn chưa xin mã quá nhiều lần, mã mới sẽ đến trong khoảng một phút. Hãy dùng mã trong thư mới nhất."}}</p>
 {{else}}<p>{{t (printf "Nếu %s đã được cấp quyền, bạn sẽ nhận mã trong khoảng một phút." .MailedTo)}}</p>{{end}}
-<form method="post" action="/auth/email/code"><p><label for="code">{{t "Mã 6 số trong email"}}</label></p>
-<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
+<form method="post" action="/auth/email/code"><p><label for="code">{{t "Mã 8 số trong email"}}</label></p>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{8,9}" required autofocus>
 <button>{{t "Tiếp tục"}}</button></form>
 <form class="quiet" method="post" action="/auth/email/send"><p>{{t "Không nhận được? Hãy xem thư rác, đợi vài phút, kiểm tra lại địa chỉ hoặc hỏi quản trị viên."}}</p>
 <p><label for="email">{{t "Địa chỉ email"}}</label></p><input id="email" name="email" type="email" autocomplete="email" value="{{.MailedTo}}" required>

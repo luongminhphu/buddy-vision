@@ -221,6 +221,7 @@ func logRequests(next http.Handler) http.Handler {
 			limit = maxScanSize
 		}
 		r.Body = http.MaxBytesReader(rec, r.Body, limit)
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
 		next.ServeHTTP(rec, r)
 		if took := time.Since(started); rec.status >= 500 || took > 5*time.Second {
 			// r.Pattern, not the path: a live path holds a ticket.
@@ -517,6 +518,9 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 	}
 	if in.Network == "" { // a browser cannot tell, so look around the address it came from
 		in.Network = clientIP(r.Request) + "/24"
+		if _, ok := parseNetwork(in.Network); !ok { // it came through the internet, so look around the server
+			in.Network = homeNetwork()
+		}
 	}
 	scanned := make(chan []discovered, 1)
 	if network, ok := parseNetwork(in.Network); ok {

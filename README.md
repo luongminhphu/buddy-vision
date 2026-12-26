@@ -30,7 +30,7 @@ Bạn cần một tên miền thật có HTTPS, ví dụ `camera.example.com`. G
 
 **Entra ID**: tạo App registration loại Web, với redirect URI `https://<tên miền>/auth/entra/callback`, rồi tạo client secret. Trong *Token configuration*, thêm optional claim `amr` cho ID token để máy chủ biết người dùng đã qua MFA của Microsoft.
 
-**Mã qua email**: đặt `BV_SMTP_HOST`, `BV_SMTP_USER` và `BV_SMTP_PASSWORD` để máy chủ gửi được thư. Với Gmail, dùng `smtp.gmail.com:587` và một mật khẩu ứng dụng. Người dùng nhập email, nhận mã 6 số dùng được trong 10 phút, rồi nhập thêm mã từ ứng dụng xác thực. Chỉ email đã được quản trị viên thêm mới nhận được mã.
+**Mã qua email**: đặt `BV_SMTP_HOST`, `BV_SMTP_USER` và `BV_SMTP_PASSWORD` để máy chủ gửi được thư. Với Gmail, dùng `smtp.gmail.com:587` và một mật khẩu ứng dụng. Người dùng nhập email, nhận mã 8 số dùng được trong 10 phút, rồi nhập thêm mã từ ứng dụng xác thực. Chỉ email đã được quản trị viên thêm mới nhận được mã.
 
 Bạn chỉ cần cài một trong ba cách trên.
 

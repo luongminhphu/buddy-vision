@@ -119,13 +119,13 @@ func (a *app) sendEmailCode(w http.ResponseWriter, r *http.Request) {
 		loginPage(w, http.StatusBadRequest, page{Error: err.Error(), AskEmail: true})
 		return
 	}
-	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	n, err := rand.Int(rand.Reader, big.NewInt(100_000_000))
 	if err != nil {
 		slog.Error("no random code", "err", err)
 		loginPage(w, http.StatusInternalServerError, page{Error: "Máy chủ gặp lỗi. Hãy thử lại sau.", AskEmail: true})
 		return
 	}
-	code := fmt.Sprintf("%06d", n)
+	code := fmt.Sprintf("%08d", n) // longer than the authenticator's: anyone may ask for codes and guess, day after day
 	member, err := a.store.isMember("email", to)
 	if err != nil {
 		slog.Error("sign-in failed", "err", err)

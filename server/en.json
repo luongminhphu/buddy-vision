@@ -38,7 +38,7 @@
 "Gửi mã": "Send code",
 "Nếu địa chỉ đúng và bạn chưa xin mã quá nhiều lần, mã mới sẽ đến trong khoảng một phút. Hãy dùng mã trong thư mới nhất.": "If the address is right and you haven't asked too many times, a new code arrives in about a minute. Use the one in the newest email.",
 "Nếu {0} đã được cấp quyền, bạn sẽ nhận mã trong khoảng một phút.": "If {0} has access, you'll get a code in about a minute.",
-"Mã 6 số trong email": "6-digit code from the email",
+"Mã 8 số trong email": "8-digit code from the email",
 "Tiếp tục": "Continue",
 "Không nhận được? Hãy xem thư rác, đợi vài phút, kiểm tra lại địa chỉ hoặc hỏi quản trị viên.": "Nothing there? Look in your spam folder, wait a few minutes, check the address or ask an admin.",
 "Địa chỉ email": "Email address",

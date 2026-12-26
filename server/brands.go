@@ -173,3 +173,14 @@ func parseNetwork(s string) (netip.Prefix, bool) {
 	p, err := netip.ParsePrefix(s)
 	return p, err == nil && p.Addr().Is4() && p.Addr().IsPrivate() && p.Bits() >= 22
 }
+
+// homeNetwork is the first private network the server itself is on. Docker's own are too large to count.
+func homeNetwork() string {
+	list, _ := net.InterfaceAddrs()
+	for _, addr := range list {
+		if _, ok := parseNetwork(addr.String()); ok {
+			return addr.String()
+		}
+	}
+	return ""
+}
