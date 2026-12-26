@@ -123,8 +123,9 @@ CREATE TABLE IF NOT EXISTS alerts (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS alerts_standing ON alerts(watch_id) WHERE ended_at = 0;
 CREATE TABLE IF NOT EXISTS devices (
-  token   TEXT PRIMARY KEY, -- Apple push token
+  token   TEXT PRIMARY KEY, -- Apple push token, or a browser's push address
   sandbox BOOLEAN NOT NULL,
+  keys    TEXT NOT NULL DEFAULT '', -- to encrypt for a browser
   session TEXT NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS house (
@@ -153,6 +154,11 @@ CREATE TABLE IF NOT EXISTS sun_frames (
   grey      BYTEA NOT NULL,
   PRIMARY KEY (camera_id, taken_at)
 );
+-- For a database from an earlier version, where the tables above are left as they were.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS keys TEXT NOT NULL DEFAULT '';
+ALTER TABLE watches DROP CONSTRAINT IF EXISTS watches_kind_check,
+  ADD CONSTRAINT watches_kind_check CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person', 'route', 'laundry'));
 `
 
 const (
@@ -235,7 +241,25 @@ func openStore(url string, key []byte) (*store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &store{db: db, aead: aead}, nil
+	st := &store{db: db, aead: aead}
+	if err := st.checkKey(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return st, nil
+}
+
+// checkKey stops a server whose key does not fit the database, before it hands out errors one camera at a time.
+func (s *store) checkKey() error {
+	var sealed []byte
+	err := s.db.QueryRow(`SELECT totp_enc FROM users WHERE totp_enc IS NOT NULL LIMIT 1`).Scan(&sealed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err == nil {
+		_, err = s.open(sealed)
+	}
+	return err
 }
 
 func (s *store) seal(plain []byte) []byte {
@@ -712,19 +736,19 @@ func (s *store) releaseAlert(id, userID int64) (alert, error) {
 	return scanAlert(s.db.QueryRow(`SELECT `+alertColumns+` WHERE a.id = $1`, id))
 }
 
-// addDevice ties a phone to its session, so signing out also stops its notifications.
-func (s *store) addDevice(token string, sandbox bool, session string) error {
-	if _, err := s.db.Exec(`DELETE FROM devices WHERE session = $1 AND token <> $2`, session, token); err != nil { // one phone, one address
+// addDevice ties a phone or browser to its session, so signing out also stops its notifications.
+func (s *store) addDevice(d device, session string) error {
+	if _, err := s.db.Exec(`DELETE FROM devices WHERE session = $1 AND token <> $2`, session, d.token); err != nil { // one phone, one address
 		return err
 	}
-	_, err := s.db.Exec(`INSERT INTO devices (token, sandbox, session) VALUES ($1, $2, $3)
-		ON CONFLICT (token) DO UPDATE SET sandbox = excluded.sandbox, session = excluded.session`, token, sandbox, session)
+	_, err := s.db.Exec(`INSERT INTO devices (token, sandbox, keys, session) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (token) DO UPDATE SET sandbox = excluded.sandbox, keys = excluded.keys, session = excluded.session`, d.token, d.sandbox, d.keys, session)
 	return err
 }
 
 func (s *store) devices(exceptUser int64) ([]device, error) {
 	now := time.Now()
-	rows, err := s.db.Query(`SELECT d.token, d.sandbox, u.id, u.role, u.limited FROM devices d
+	rows, err := s.db.Query(`SELECT d.token, d.keys, d.sandbox, u.id, u.role, u.limited FROM devices d
 		JOIN sessions s ON s.token_hash = d.session JOIN users u ON u.id = s.user_id
 		WHERE s.user_id <> $1 AND s.last_seen >= $2 AND s.created_at >= $3`,
 		exceptUser, now.Add(-sessionIdle).Unix(), now.Add(-sessionAbsolute).Unix())
@@ -735,12 +759,17 @@ func (s *store) devices(exceptUser int64) ([]device, error) {
 	var list []device
 	for rows.Next() {
 		var d device
-		if err := rows.Scan(&d.token, &d.sandbox, &d.user.ID, &d.user.Role, &d.user.Limited); err != nil {
+		if err := rows.Scan(&d.token, &d.keys, &d.sandbox, &d.user.ID, &d.user.Role, &d.user.Limited); err != nil {
 			return nil, err
 		}
 		list = append(list, d)
 	}
 	return list, rows.Err()
+}
+
+func (s *store) removeDevices(session string) error {
+	_, err := s.db.Exec(`DELETE FROM devices WHERE session = $1`, session)
+	return err
 }
 
 func (s *store) removeDevice(token string) error {

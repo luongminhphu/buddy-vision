@@ -203,7 +203,7 @@ async function start() {
   view.leave?.();
   view = {};
   nav = null;
-  try { ({ user: state.user, ai: state.ai } = await api('GET', '/api/session')); } catch { return login(); }
+  try { ({ user: state.user, ai: state.ai, pushKey: state.pushKey } = await api('GET', '/api/session')); } catch { return login(); }
   nav = h('nav', { 'aria-label': 'Chính' });
   main = h('main', { id: 'main', tabIndex: -1 }, h('p', { className: 'loading' }, 'Đang tải nhà của bạn'));
   app.replaceChildren(h('a', { className: 'skip', href: '#main', onclick: e => { e.preventDefault(); main.focus(); } }, 'Tới nội dung chính'), nav, main,
@@ -212,6 +212,55 @@ async function start() {
     return main.replaceChildren(empty('wifi-off', 'Chưa tải được dữ liệu', error.message, button('refresh-cw', 'Thử lại', start, { className: 'primary' })));
   }
   route();
+  keepNotifying();
+}
+
+/* ---------- notifications on this device ---------- */
+
+const worker = navigator.serviceWorker?.register('sw.js').catch(() => undefined);
+const canNotify = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const appleHint = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // an iPad says it is a Mac
+let install;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); install = e; });
+
+const subscription = async () => canNotify ? (await worker)?.pushManager.getSubscription() : undefined;
+const register = (sub, first) => api('POST', '/api/browsers', { ...sub.toJSON(), try: first });
+
+/** After a new sign-in the server has forgotten this browser, so tell it again. */
+async function keepNotifying() {
+  try {
+    const sub = await subscription();
+    if (sub) await register(sub, false);
+  } catch (error) { console.error(error); }
+}
+
+async function notify(on) {
+  const old = await subscription();
+  if (!on) {
+    await old?.unsubscribe();
+    return api('DELETE', '/api/browsers');
+  }
+  if (await Notification.requestPermission() !== 'granted') throw new Refused('Trình duyệt đang chặn thông báo. Hãy cho phép Buddy Vision trong phần cài đặt trang web của trình duyệt.');
+  await old?.unsubscribe(); // it may belong to an earlier server key
+  const at = await worker;
+  if (!at) throw new Refused('Trình duyệt này đang chặn thông báo. Hãy thử cửa sổ thường, không ẩn danh.');
+  const sub = await at.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: state.pushKey })
+    .catch(() => { throw new Refused('Trình duyệt chưa đăng ký được thông báo. Hãy kiểm tra mạng rồi thử lại.'); });
+  try { await register(sub, true); } catch (error) { await sub.unsubscribe(); throw error; }
+}
+
+function thisDevice() {
+  const on = h('input', { type: 'checkbox', className: 'switch', disabled: true, onchange: async () => {
+    await run(on, () => notify(on.checked));
+    on.checked = !!await subscription();
+  } });
+  if (canNotify && state.pushKey) subscription().then(sub => { on.checked = !!sub; on.disabled = false; });
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  return h('section', { className: 'card' }, h('h2', {}, icon('bell'), 'Trên thiết bị này'),
+    canNotify ? h('label', { className: 'line' }, h('span', {}, 'Báo khi trong nhà có việc'), on) : !appleHint && h('p', {}, 'Trình duyệt này chưa hỗ trợ thông báo. Hãy thử Chrome, Edge, Firefox hoặc Safari.'),
+    canNotify && h('p', { className: 'muted' }, 'Cảnh báo tới cả khi bạn đã đóng Buddy Vision.'),
+    !standalone && appleHint && h('p', {}, 'Để nhận thông báo trên iPhone hoặc iPad: bấm Chia sẻ, chọn Thêm vào MH chính, rồi mở Buddy Vision từ biểu tượng mới.'),
+    !standalone && install && button('plus', 'Cài lên thiết bị', async e => { const c = e.currentTarget; install.prompt(); if ((await install.userChoice).outcome === 'accepted') c.remove(); install = undefined; }));
 }
 
 function route() {
@@ -500,7 +549,7 @@ function home() {
       const tools = h('div', { className: 'corner row' }, reset, can('admin') && button('pencil', 'Sửa bản đồ', editMap, { className: 'icon-only', title: 'Sửa bản đồ' }));
       const el = h('section', { className: 'card map', 'aria-label': 'Bản đồ nhà' }, box);
       if (!state.map.surfaces.length) {
-        box.append(empty('box', 'Chưa có bản đồ nhà', can('admin') ? 'Quét nhà bằng iPhone có LiDAR trong ứng dụng, hoặc nhập kích thước từng phòng ở đây.' : 'Quản trị viên chưa dựng bản đồ.',
+        box.append(empty('box', 'Chưa có bản đồ nhà', can('admin') ? 'Nhập kích thước từng phòng, rồi đặt camera vào đúng chỗ.' : 'Quản trị viên chưa dựng bản đồ.',
           can('admin') && button('plus', 'Dựng bản đồ', editMap, { className: 'primary' })));
         return el;
       }
@@ -636,7 +685,6 @@ function editMap() {
     panel.replaceChildren(
       h('section', {}, h('h3', {}, 'Phòng'), h('form', { className: 'row bottom', onsubmit: e => { e.preventDefault(); addRoom(map, +width.value, +length.value); touched(); house.map = null; draw(); } },
         field('Rộng (m)', width), field('Dài (m)', length), h('button', {}, icon('plus'), 'Thêm phòng')),
-      h('p', { className: 'muted' }, 'Muốn có mô hình thật của nhà? Hãy quét bằng iPhone có LiDAR trong ứng dụng.'),
       map.surfaces.length > 0 && button('trash-2', 'Xoá mô hình', async () => { if (await confirm('Xoá mô hình nhà? Vị trí camera vẫn được giữ.', 'Xoá mô hình')) { map.surfaces = []; touched(); draw(); } }, { className: 'plain' })),
       state.cameras.length > 0 && h('section', {}, h('h3', {}, 'Camera'), select(sortedCameras().map(c => [c.id, c.name]), selected, id => { selected = id; draw(); }, { 'aria-label': 'Camera đang sửa' }),
         pin ? [h('p', { className: 'muted' }, 'Kéo hình thoi của camera trên mô hình, hoặc dùng thanh trượt.'),
@@ -1548,7 +1596,7 @@ const HELP = [
   ['Thêm camera của hãng khác nhau', 'Vào Camera, bấm Thêm camera. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera.'],
   ['Bản đồ nhà hoạt động thế nào', 'Vùng màu vàng là nơi camera vừa phát hiện. Dấu chấm vàng nối các camera thấy người lần lượt. Trên điện thoại, vuốt ngang để xoay. Trên máy tính, kéo để xoay, giữ Ctrl và cuộn để phóng to. Bản đồ cho biết khu vực, không phải vị trí chính xác.'],
   ['Trợ lý Nhà nhìn thấy gì', 'Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.'],
-  ['Nhắc cửa, đèn và giao hàng', 'Trong Giữ nhà, quản trị viên chọn camera nhìn rõ cửa hoặc đèn rồi đặt thời gian. Khi có cảnh báo, cả nhà đều thấy. Ai bấm Để tôi lo thì người khác biết để khỏi lo nữa.'],
+  ['Nhắc cửa, đèn và giao hàng', 'Trong Giữ nhà, quản trị viên chọn camera nhìn rõ cửa hoặc đèn rồi đặt thời gian. Khi có cảnh báo, cả nhà đều thấy. Ai bấm Để tôi lo thì người khác biết để khỏi lo nữa. Muốn được báo khi đã đóng trang, bật thông báo ở mục Trên thiết bị này.'],
   ['Chia camera theo khu vực', 'Vào Camera, bấm Khu vực để tạo địa điểm, toà nhà, tầng, phòng hoặc sân vườn, rồi chọn nơi đặt từng camera.'],
   ['Chỉ cho một người xem vài camera', 'Trong Người dùng, bấm hình camera cạnh tên. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.'],
   ['Đặt tên cho người, xe, vật nuôi', 'Mở một sự kiện có ảnh rồi bấm Đặt tên. Nếu bật AI gợi ý, người chỉ được so bằng quần áo và dáng người, không nhận diện khuôn mặt.'],
@@ -1562,9 +1610,9 @@ function settings() {
   const watch = h('section', { className: 'card' }), people = h('section', { className: 'card' });
   main.className = 'settings';
   main.replaceChildren(heading('Cài đặt'), h('div', { className: 'columns even' },
-    h('div', {}, h('section', { className: 'card' }, h('h2', {}, 'Cá nhân hoá'), arranger())),
+    h('div', {}, thisDevice(), h('section', { className: 'card' }, h('h2', {}, 'Cá nhân hoá'), arranger())),
     h('div', {}, h('section', { className: 'card' }, h('h2', {}, 'Tài khoản'), h('dl', {}, h('dt', {}, 'Tên'), h('dd', {}, state.user.name), h('dt', {}, 'Vai trò'), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
-      button('log-out', 'Đăng xuất', e => run(e.currentTarget, async () => { await api('DELETE', '/api/session'); location.hash = ''; start(); })),
+      button('log-out', 'Đăng xuất', e => run(e.currentTarget, async () => { await (await subscription())?.unsubscribe(); await api('DELETE', '/api/session'); location.hash = ''; start(); })),
       button('user-x', 'Xoá tài khoản của tôi', async e => { const c = e.currentTarget; if (await confirm('Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.', 'Xoá tài khoản')) await run(c, async () => { await api('DELETE', '/api/me'); location.hash = ''; start(); }, 'Đã xoá tài khoản'); }, { className: 'plain' })),
     state.ai && consent(),
     watch, can('admin') && people, h('section', { className: 'card' }, h('h2', {}, 'Trợ giúp'), HELP.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a)))))));

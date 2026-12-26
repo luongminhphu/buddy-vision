@@ -1,6 +1,6 @@
 # Buddy Vision
 
-Ứng dụng iPhone và giao diện web trên máy tính để quản lý camera của mọi hãng hỗ trợ ONVIF trên một giao diện, cùng máy chủ tự cài đặt bằng Docker hoặc Kubernetes.
+Giao diện web cho máy tính và điện thoại, cùng ứng dụng iPhone, để quản lý camera của mọi hãng hỗ trợ ONVIF trên một giao diện. Máy chủ tự cài đặt bằng Docker hoặc Kubernetes.
 
 - **Bản đồ nhà 3D sống**: quét nhà bằng LiDAR hoặc nhập kích thước phòng, đặt camera vào mô hình, khu vực có chuyển động sẽ sáng lên.
 - **Trợ lý Nhà**: hỏi "Cổng đã đóng chưa?" và nhận câu trả lời từ ảnh camera. Tính năng này tắt cho tới khi bạn cấu hình dịch vụ AI.
@@ -47,9 +47,14 @@ cp .env.example .env     # điền tên miền, khoá và thông tin đăng nh�
 docker compose up -d --build
 ```
 
-Caddy tự xin chứng chỉ HTTPS. Cách mặc định cần cổng 80 hoặc 443 vào được từ Internet. Nếu chỉ dùng trong nhà, hãy cấu hình DNS challenge hoặc chứng chỉ riêng trong `Caddyfile`.
+Caddy tự xin chứng chỉ HTTPS. Cách mặc định cần cổng 80 hoặc 443 vào được từ Internet. Nếu không muốn mở máy chủ ra Internet, có hai cách:
 
-Mở `https://<tên miền>` trên máy tính để dùng giao diện web, hoặc nhập địa chỉ đó vào ứng dụng iPhone.
+- Tên miền nằm trên Cloudflare: bỏ dấu `#` trước ba dòng `COMPOSE_FILE`, `BV_BIND` và `CLOUDFLARE_API_TOKEN` trong `.env`.
+- Có chứng chỉ riêng: đặt vào `deploy/docker/certs/cert.pem` và `key.pem`, rồi bỏ dấu `#` trước dòng `tls` trong `Caddyfile`.
+
+Nếu trang chưa mở được, chạy `docker compose ps` và `docker compose logs server` để xem lý do.
+
+Mở `https://<tên miền>` trên máy tính hoặc điện thoại để dùng giao diện web, hoặc nhập địa chỉ đó vào ứng dụng iPhone.
 
 ### Camera Xiaomi
 
@@ -78,9 +83,13 @@ kubectl -n buddy-vision create secret generic buddy-vision \
   --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
   --from-literal=GOOGLE_CLIENT_ID=... --from-literal=GOOGLE_CLIENT_SECRET=...
 kubectl apply -k deploy/k8s
+# In khoá ra để cất một bản sao ở nơi an toàn
+kubectl -n buddy-vision get secret buddy-vision -o jsonpath='{.data.BV_SECRET_KEY}' | base64 -d
 ```
 
-Ảnh `ghcr.io/luongminhphu/buddy-vision` được CI đẩy lên khi có tag `v*`. Trước đó, hãy tự build từ thư mục `server` và đổi tên ảnh trong `kustomization.yaml`. Chỉ chạy một bản sao máy chủ vì hình trực tiếp nằm trong bộ nhớ của nó.
+`kubectl delete namespace buddy-vision` xoá cả dữ liệu và khoá.
+
+Ảnh `ghcr.io/luongminhphu/buddy-vision` được CI đẩy lên khi có tag `v*`. Trước đó, hãy tự build từ thư mục `server` với một tag phiên bản, đẩy lên registry của bạn hoặc nạp thẳng vào các máy trong cụm, rồi đổi tên và tag ảnh trong `kustomization.yaml`. Chỉ chạy một bản sao máy chủ vì hình trực tiếp nằm trong bộ nhớ của nó.
 
 ### Cơ sở dữ liệu và sao lưu
 
@@ -93,6 +102,15 @@ docker compose exec -T db pg_restore -U buddy -d buddy --clean --if-exists < bud
 docker compose start server
 ```
 
+Trên Kubernetes:
+
+```sh
+kubectl -n buddy-vision exec buddy-vision-db-0 -- pg_dump -U buddy -Fc buddy > buddy.dump   # sao lưu
+kubectl -n buddy-vision scale deployment buddy-vision --replicas=0
+kubectl -n buddy-vision exec -i buddy-vision-db-0 -- pg_restore -U buddy -d buddy --clean --if-exists < buddy.dump  # khôi phục
+kubectl -n buddy-vision scale deployment buddy-vision --replicas=1
+```
+
 Giữ một bản sao `BV_SECRET_KEY` ở nơi an toàn. Mất khoá này là mất mật khẩu camera đã lưu.
 
 ### Mất ứng dụng xác thực
@@ -101,6 +119,7 @@ Quản trị viên khác có thể đặt lại trong Cài đặt, Người dùn
 
 ```sh
 docker compose exec server buddy-vision reset-mfa you@gmail.com
+kubectl -n buddy-vision exec deploy/buddy-vision -- buddy-vision reset-mfa you@gmail.com   # Kubernetes
 ```
 
 ## 3. Trợ lý Nhà và Giữ nhà
@@ -109,9 +128,11 @@ docker compose exec server buddy-vision reset-mfa you@gmail.com
 
 Giữ nhà dùng cùng dịch vụ này. Trong khoảng giờ bạn đặt, mỗi cửa hoặc đèn tốn 12 lần hỏi mỗi giờ, nên hãy đặt khoảng giờ ngắn hoặc chọn mô hình rẻ. Lời nhắc giao hàng chỉ hỏi khi camera thấy chuyển động, nhiều nhất 3 phút một lần. Lời nhắc "Có người" dùng tính năng của camera và không cần AI. Khoảng giờ theo `TZ` của máy chủ.
 
-**Thông báo trên iPhone đang khoá** cần tài khoản Apple Developer. Tạo một khoá Apple Push Notifications service (tệp `.p8`) rồi đặt `BV_APNS_KEY`, `BV_APNS_KEY_ID` và `BV_APNS_TEAM_ID`. Nếu đổi bundle ID, đặt thêm `BV_APNS_TOPIC`. Khi chưa có khoá, cảnh báo vẫn hiện trong ứng dụng và trên web.
+**Thông báo qua trình duyệt** không cần cấu hình hay tài khoản nào. Mỗi người vào *Cài đặt*, *Trên thiết bị này* và bật *Báo khi trong nhà có việc*. Trên iPhone và iPad, trước đó hãy bấm *Chia sẻ*, *Thêm vào MH chính* rồi mở Buddy Vision từ biểu tượng mới. Máy chủ cần gửi được HTTPS ra Internet tới dịch vụ thông báo của Google, Apple, Mozilla hoặc Microsoft. Nội dung được mã hoá, các dịch vụ đó không đọc được. Nếu đổi `BV_SECRET_KEY`, mọi người cần tắt rồi bật lại.
 
-**Ảnh sự kiện**: khi camera báo có người, xe hay chuyển động, máy chủ lưu một ảnh lúc đó. Máy chủ giữ 5000 ảnh mới nhất, khoảng 200 MB, và tự xoá ảnh cũ hơn. Máy chủ cũng kiểm tra kết nối tới từng camera mỗi 30 giây và báo trong ứng dụng khi camera mất kết nối hoặc không gửi được sự kiện. Nếu đã cài thông báo đẩy, mọi iPhone nhận tin khi camera mất kết nối khoảng 2 phút và khi camera hoạt động lại, nhiều nhất mỗi giờ một lần cho một camera. Khi mạng internet hoặc điện của chính máy chủ bị mất, máy chủ không gửi thông báo được.
+**Thông báo trong ứng dụng iPhone** cần tài khoản Apple Developer. Tạo một khoá Apple Push Notifications service (tệp `.p8`) rồi đặt `BV_APNS_KEY`, `BV_APNS_KEY_ID` và `BV_APNS_TEAM_ID`. Nếu đổi bundle ID, đặt thêm `BV_APNS_TOPIC`. Khi chưa có khoá, cảnh báo vẫn hiện trong ứng dụng và trên web.
+
+**Ảnh sự kiện**: khi camera báo có người, xe hay chuyển động, máy chủ lưu một ảnh lúc đó. Máy chủ giữ 5000 ảnh mới nhất, khoảng 200 MB, và tự xoá ảnh cũ hơn. Máy chủ cũng kiểm tra kết nối tới từng camera mỗi 30 giây và báo trong ứng dụng khi camera mất kết nối hoặc không gửi được sự kiện. Mọi thiết bị đã bật thông báo nhận tin khi camera mất kết nối khoảng 2 phút và khi camera hoạt động lại, nhiều nhất mỗi giờ một lần cho một camera. Khi mạng internet hoặc điện của chính máy chủ bị mất, máy chủ không gửi thông báo được.
 
 **Đồ đang phơi gặp mưa**: lời nhắc này hỏi AI mỗi 15 phút xem có đồ đang phơi không, và mỗi 3 phút xem có mưa không khi đồ đang ở ngoài, nhiều nhất 250 lần mỗi ngày. Hết lượt thì app báo đã ngừng canh. App chỉ biết khi mưa đã rơi, và có thể không thấy mưa khi trời tối.
 

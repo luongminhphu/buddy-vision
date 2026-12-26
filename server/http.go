@@ -24,7 +24,7 @@ type app struct {
 	live      *liveManager
 	providers []*provider
 	asker     *asker   // nil when no AI is set up
-	push      *pusher  // nil when Apple push is not set up
+	push      *pusher  // nil only in tests
 	admins    []string // "provider:principal" from BV_ADMINS
 
 	shrinking chan struct{} // limits how many ffmpeg run at once
@@ -103,6 +103,8 @@ func (a *app) routes() http.Handler {
 		{"POST /api/alerts/{id}/take", viewer, a.takeAlert},
 		{"DELETE /api/alerts/{id}/take", viewer, a.releaseAlert},
 		{"POST /api/devices", viewer, a.addDevice},
+		{"POST /api/browsers", viewer, a.addBrowser},
+		{"DELETE /api/browsers", viewer, a.removeBrowser},
 		{"GET /api/layout", viewer, a.getLayout},
 		{"PUT /api/layout", viewer, a.putLayout}, // each person's own
 
@@ -295,7 +297,11 @@ func (a *app) getSession(w http.ResponseWriter, r *request) error {
 	if a.asker != nil {
 		ai = receiver()
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": r.user, "ai": ai})
+	key := ""
+	if a.push != nil {
+		key = a.push.web.public
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": r.user, "ai": ai, "pushKey": key})
 	return nil
 }
 
