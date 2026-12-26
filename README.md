@@ -157,7 +157,7 @@ Trước khi gửi lên App Store:
 
 ```sh
 docker run -d --name buddy-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:5432:5432 postgres:19-alpine
-cd server && go vet ./... && go test -race ./... && node --test room.test.mjs i18n.test.mjs
+cd server && go vet ./... && go test -race ./... && node --test room.test.mjs i18n.test.mjs globals.test.mjs
 cd ios && xcodebuild test -scheme BuddyVision -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max'
 ```
 
