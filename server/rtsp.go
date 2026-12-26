@@ -125,7 +125,7 @@ func openRTSP(ctx context.Context, cam camera) (*onvifConn, error) {
 
 // frame takes one picture from a stream.
 func frame(ctx context.Context, addr string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "ffmpeg", append(append([]string{"-v", "error", "-nostdin"}, rtspInput...),
+	cmd := exec.CommandContext(ctx, "ffmpeg", append(append([]string{"-v", "error", "-nostdin", "-analyzeduration", "500000"}, rtspInput...),
 		"-i", addr, "-map", "0:v:0", "-frames:v", "1", "-q:v", "3", "-f", "mjpeg", "pipe:1")...)
 	out, err := cmd.Output()
 	if err != nil || len(out) == 0 {

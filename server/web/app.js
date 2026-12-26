@@ -666,7 +666,7 @@ function editMap() {
     [changed, at, last] = [true, Date.now(), structuredClone(map)];
     undo.setAttribute('aria-disabled', 'false');
   }
-  const el = dialog(tr('Sửa bản đồ'), h('div', { className: 'editor' }, box, panel), () => house.dispose());
+  const el = dialog(tr('Sửa bản đồ'), h('div', { className: 'editor' }, box, panel), () => house.dispose()), hint = empty('box', tr('Bản đồ đang trống'), tr('Quét phòng, nhập tệp GLB hoặc nhập kích thước phòng để bắt đầu.'));
   el.append(h('footer', { className: 'row end' }, undo, button('', tr('Lưu bản đồ'), e => run(e.currentTarget, async () => {
     const next = structuredClone({ ...map, scans: map.scans ?? [] });
     for (const s of next.scans) {
@@ -702,6 +702,7 @@ function editMap() {
     house.map = null;
     draw();
   }
+  box.append(hint);
   const file = h('input', { type: 'file', accept: '.glb,model/gltf-binary', hidden: true, onchange: async () => {
     const [picked] = file.files;
     file.value = '';
@@ -724,7 +725,7 @@ function editMap() {
       if (el.open) addScan(raw, picked.name.replace(/\.glb$/i, '').slice(0, 60) || tr('Bản quét'), min, max);
     }, tr('Đã thêm mô hình. Hãy kiểm tra rồi bấm Lưu bản đồ.'));
   } });
-  const show = () => house.update({ map, names: names(), events: [], now: now(), selected });
+  const show = () => { hint.hidden = map.surfaces.length + map.pins.length + (map.scans?.length ?? 0) > 0; house.update({ map, names: names(), events: [], now: now(), selected }); };
   const slider = (label, key, min, max, unit, pin = map.pins.find(p => p.cameraId === selected)) => {
     const out = h('output', {}, pin[key].toFixed(unit === 'm' ? 1 : 0) + unit);
     const input = h('input', { type: 'range', 'aria-label': label, min, max, step: unit === 'm' ? 0.1 : 1, oninput: () => { pin[key] = +input.value; touched(); out.textContent = (+input.value).toFixed(unit === 'm' ? 1 : 0) + unit; show(); } });

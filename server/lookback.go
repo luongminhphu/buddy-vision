@@ -334,7 +334,7 @@ func recordedPicture(ctx context.Context, spans []span, at int64) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	args := append([]string{"-v", "error", "-nostdin"}, rtspInput...)
+	args := append([]string{"-v", "error", "-nostdin", "-analyzeduration", "500000"}, rtspInput...)
 	cmd := exec.CommandContext(ctx, "ffmpeg", append(args, "-i", addr, "-map", "0:v:0", "-frames:v", "1", "-q:v", "3", "-f", "mjpeg", "pipe:1")...)
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr

@@ -660,5 +660,7 @@
 ", đang phát hiện": ", detecting now",
 ", mất kết nối": ", offline",
 ", không báo sự kiện": ", reports no events",
-"Ngôn ngữ (Language)": "Language (Ngôn ngữ)"
+"Ngôn ngữ (Language)": "Language (Ngôn ngữ)",
+"Bản đồ đang trống": "The map is empty",
+"Quét phòng, nhập tệp GLB hoặc nhập kích thước phòng để bắt đầu.": "Scan a room, import a GLB file or type a room's size to start."
 }
