@@ -82,7 +82,7 @@ final class DemoTests: XCTestCase {
         app.tabBars.buttons["Sự kiện"].tap()
         XCTAssertTrue(app.navigationBars["Sự kiện"].waitForExistence(timeout: 5))
         shot("09-events")
-        app.cells.firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Có người")).firstMatch.tap()
         XCTAssertTrue(app.buttons["Xem trực tiếp"].waitForExistence(timeout: 5))
         sleep(1)
         shot("20-event")

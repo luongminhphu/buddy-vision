@@ -49,7 +49,7 @@ struct AddCamerasView: View {
                         TextField("Tên đăng nhập", text: login(id).username).textInputAutocapitalization(.never).autocorrectionDisabled()
                         SecureField("Mật khẩu", text: login(id).password)
                     } header: {
-                        Text("Tài khoản \(brandName(id))")
+                        Text(brands.contains { $0.id == id } ? "Tài khoản \(brandName(id))" : "Tài khoản camera khác")
                     } footer: {
                         if let brand = brands.first(where: { $0.id == id }) { Text(brand.account) }
                     }
@@ -100,7 +100,7 @@ struct AddCamerasView: View {
         }
     }
 
-    private func brandName(_ id: String) -> String { brands.first { $0.id == id }?.name ?? "camera khác" }
+    private func brandName(_ id: String) -> String { brands.first { $0.id == id }?.name ?? "Camera khác" }
 
     private func login(_ brand: String) -> Binding<Login> {
         Binding { logins[brand] ?? Login() } set: { logins[brand] = $0 }

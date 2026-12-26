@@ -1,18 +1,20 @@
 import SwiftUI
 
 extension [CameraEvent] {
-    /// The cameras of one visit in the order they saw it, at most the last three.
-    var path: String {
-        var stops: [String] = []
-        for event in reversed() where event.cameraName != stops.last { stops.append(event.cameraName) }
-        return (stops.count > 3 ? ["…"] + stops.suffix(3) : stops).joined(separator: " → ")
+    /// Every camera of one visit, in the order they saw it.
+    var places: String {
+        var names: [String] = []
+        for event in reversed() where !names.contains(event.cameraName) { names.append(event.cameraName) }
+        return names.joined(separator: ", ")
     }
 
-    /// The same thing seen again by one camera is one row, and so is a person walking from camera to camera.
+    /// The same thing seen again by one camera is one row, and so are people seen by several cameras within minutes.
+    /// A camera that comes up again starts a new row, so a busy hour never hides who was at the gate.
     var grouped: [[CameraEvent]] {
         reduce(into: []) { groups, event in
-            if let last = groups.last?.last, last.kind == event.kind,
-               last.cameraId == event.cameraId ? last.at - event.at < 600 : event.kind == "person" && last.at - event.at < 180 {
+            if let group = groups.last, let before = group.last, before.kind == event.kind,
+               before.cameraId == event.cameraId ? before.at - event.at < 600
+               : event.kind == "person" && before.at - event.at < 180 && group[0].at - event.at < 600 && !group.contains(where: { $0.cameraId == event.cameraId }) {
                 groups[groups.count - 1].append(event)
             } else {
                 groups.append([event])
@@ -35,7 +37,7 @@ struct EventRow: View {
                 EventPicture(api: api, event: event).frame(width: 80, height: 45).clipShape(.rect(cornerRadius: 8))
                 VStack(alignment: .leading) {
                     Text(event.label).fontWeight(.semibold)
-                    if showsCamera { Text(group.path).font(.subheadline).foregroundStyle(Color.muted) }
+                    if showsCamera { Text(group.places).font(.subheadline).foregroundStyle(Color.muted) }
                     if group.count > 1, let first = group.last {
                         Text("\(group.count) lần từ \(first.date.formatted(date: .omitted, time: .shortened))").font(.subheadline).foregroundStyle(Color.muted)
                     }
@@ -47,8 +49,6 @@ struct EventRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
         .accessibilityHint("Xem ảnh lúc đó")
     }
 }
@@ -82,6 +82,7 @@ struct EventDetail: View {
 
     var body: some View {
         let at = events.firstIndex { $0.id == event.id } ?? 0
+        let visit = Array((events.grouped.first { $0.contains { $0.id == event.id } } ?? []).reversed())
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -92,6 +93,25 @@ struct EventDetail: View {
                         if event.picture != true { Text("Camera chưa gửi ảnh cho sự kiện này.").foregroundStyle(Color.muted) }
                     }
                     .accessibilityElement(children: .combine)
+                    if visit.count > 1 {
+                        ScrollView(.horizontal) {
+                            HStack {
+                                ForEach(visit) { moment in
+                                    Button { event = moment } label: {
+                                        VStack(spacing: 4) {
+                                            EventPicture(api: api, event: moment).frame(width: 96, height: 54).clipShape(.rect(cornerRadius: 8))
+                                                .overlay { if moment.id == event.id { RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 3) } }
+                                            Text(moment.date, format: .dateTime.hour().minute()).font(.footnote).monospacedDigit()
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("\(moment.date.formatted(date: .omitted, time: .shortened)), \(moment.cameraName)")
+                                    .accessibilityAddTraits(moment.id == event.id ? .isSelected : [])
+                                }
+                            }
+                        }
+                        .scrollIndicators(.hidden)
+                    }
                     HStack {
                         Button { event = events[at + 1] } label: { Label("Trước đó", systemImage: "chevron.left").frame(maxWidth: .infinity, minHeight: 34) }
                             .disabled(at + 1 >= events.count)

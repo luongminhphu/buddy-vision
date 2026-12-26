@@ -114,7 +114,7 @@ main { padding: 1.5rem 2rem 2.5rem; min-width: 0; max-width: 1760px; width: 100%
 .columns section:not(.card) { display: grid; gap: .75rem }
 
 /* home */
-.map { position: relative; padding: 0; overflow: hidden }
+.map { position: relative; padding: 0; gap: 0; overflow: hidden }
 .house { height: min(62vh, 680px); min-height: 380px; position: relative; overflow: hidden; background: radial-gradient(120% 100% at 50% 20%, var(--surface), var(--sunken)) }
 .house canvas { display: block; position: absolute; inset: 0 }
 .labels { position: absolute; inset: 0; pointer-events: none }
@@ -143,6 +143,10 @@ main { padding: 1.5rem 2rem 2.5rem; min-width: 0; max-width: 1760px; width: 100%
 .events button:hover { background: var(--sunken) }
 .events button:active { scale: 1 }
 .thumb { width: 80px; aspect-ratio: 16 / 9; flex: none; border-radius: 8px; overflow: hidden; background: var(--sunken); display: grid; place-items: center }
+.strip { display: flex; gap: .5rem; overflow-x: auto; padding: 3px }
+.strip button { flex: none; flex-direction: column; gap: .15rem; padding: .3rem; min-height: 0; font-size: .85rem }
+.strip [aria-current=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) }
+.legend .icon { width: 16px; height: 16px }
 .thumb img { width: 100%; height: 100%; object-fit: cover }
 .what { min-width: 0; white-space: normal; line-height: 1.35 }
 .what small { display: block }
@@ -227,7 +231,7 @@ dialog { border: 0; border-radius: 20px; padding: 0 1.5rem 1.5rem; width: min(62
 dialog::backdrop { background: rgb(5 15 13 / .5) }
 dialog.wide { width: min(1240px, calc(100vw - 2rem)) }
 dialog > header { position: sticky; top: 0; z-index: 2; background: var(--surface); display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.1rem 0 .75rem }
-dialog > footer { position: sticky; bottom: 0; z-index: 2; margin: 1rem -1.5rem -1.5rem; padding: .85rem 1.5rem; background: var(--surface); border-top: 1px solid var(--line) }
+dialog > footer { position: sticky; bottom: -1.5rem; z-index: 2; margin: 1rem -1.5rem -1.5rem; padding: .85rem 1.5rem; background: var(--surface); border-top: 1px solid var(--line) }
 dialog h2 { font-size: 1.25rem }
 .found { display: grid }
 .item { border-top: 1px solid var(--line) }
@@ -266,7 +270,9 @@ dialog h2 { font-size: 1.25rem }
   .top:has(.until) .row { width: 100% }
   .top:has(.until) .row > select { flex: 1 1 40%; min-width: 0 }
   .until { flex: 1 }
-  .labelled { flex-direction: column; gap: 0; min-height: 52px; padding: .3rem .7rem; font-size: .8125rem }
+  .tools { flex-wrap: wrap }
+  .tools > div:has(select), .tools select { width: 100% }
+  .labelled { flex: 1; flex-direction: column; gap: 0; min-height: 52px; padding: .3rem .7rem; font-size: .8125rem }
   .home > .top { flex-wrap: nowrap; align-items: flex-start }
   .icon-only { width: 44px; padding: 0 }
   .icon-only span { position: absolute; clip-path: inset(50%) } /* still read aloud */

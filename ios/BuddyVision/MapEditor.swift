@@ -54,7 +54,7 @@ struct MapEditor: View {
                 ToolbarItem(placement: .secondaryAction) { Button("Thêm phòng theo kích thước", systemImage: "plus.square") { addingRoom = true } }
                 ToolbarItem(placement: .secondaryAction) { Button("Xoá mô hình", systemImage: "trash", role: .destructive) { clearing = true } }
             }
-            .onAppear { original = original ?? map }
+            .onAppear { (original, selected) = (original ?? map, selected ?? cameras.first?.id) }
             .onChange(of: map) { before, _ in
                 defer { (touched, undoing) = (undoing ? .distantPast : .now, false) }
                 if !undoing, Date.now.timeIntervalSince(touched) > 0.8 { past.append(before) } // one drag is one step back

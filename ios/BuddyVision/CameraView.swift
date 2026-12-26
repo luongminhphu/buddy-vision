@@ -56,7 +56,7 @@ struct CameraView: View {
             }
             if camera.offline != true, camera.events == "failed" {
                 Section {
-                    Label("Camera không gửi được sự kiện, nên Buddy Vision không biết khi có người. Hãy kiểm tra mật khẩu và quyền ONVIF của tài khoản camera.", systemImage: "bell.slash")
+                    Label("Camera không gửi được sự kiện, nên Buddy Vision không biết khi có người. " + (session.role == .admin ? "Hãy kiểm tra mật khẩu và quyền ONVIF của tài khoản camera." : "Hãy nhờ quản trị viên kiểm tra kết nối của camera này."), systemImage: "bell.slash")
                     if session.role == .admin { Button("Sửa kết nối") { editing = true } }
                 }
             } else if camera.events == "none" {

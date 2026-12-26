@@ -29,7 +29,7 @@ struct HomeView: View {
                         AlertCard(alert: alert, open: { opened = cameras.first { $0.id == alert.cameraId } }, take: { await take(alert, $0) }).padding(.horizontal)
                     }
                     ForEach(session.layout.shownHome, id: \.self) { section($0) }
-                    Button("Sắp xếp màn hình này", systemImage: "arrow.up.arrow.down") { arranging = true }
+                    Button("Cá nhân hoá", systemImage: "arrow.up.arrow.down") { arranging = true }
                         .buttonStyle(.bordered)
                 }
                 .padding(.bottom, 24)
@@ -55,7 +55,9 @@ struct HomeView: View {
                         opened = cameras.first { $0.id == id }
                     }
                     .background(Color(.secondarySystemBackground))
-                    .ignoresSafeArea(edges: .bottom)
+                    .overlay(alignment: .bottom) {
+                        Text("Kéo để xoay, chụm để phóng. Chạm vào camera để xem.").font(.subheadline).foregroundStyle(Color.muted).multilineTextAlignment(.center).padding()
+                    }
                     .navigationTitle("Bản đồ nhà").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Xong") { turning = false } }
                 }

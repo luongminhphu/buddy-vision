@@ -262,45 +262,51 @@ function tile(cam) {
   return { el, tick, stop: pic.stop };
 }
 
-/** The same thing seen again by one camera is one row, and so is a person walking from camera to camera. */
+/**
+ * The same thing seen again by one camera is one row, and so are people seen by several cameras within minutes.
+ * A camera that comes up again starts a new row, so a busy hour never hides who was at the gate.
+ */
 function grouped(list) {
   const groups = [];
   for (const e of list) {
-    const last = groups.at(-1), gap = last ? last.at(-1).at - e.at : 0;
-    if (last && last[0].kind === e.kind && (last.at(-1).cameraId === e.cameraId ? gap < 600 : e.kind === 'person' && gap < 180)) last.push(e); else groups.push([e]);
+    const last = groups.at(-1), before = last?.at(-1);
+    const together = before?.kind === e.kind && (before.cameraId === e.cameraId ? before.at - e.at < 600
+      : e.kind === 'person' && before.at - e.at < 180 && last[0].at - e.at < 600 && !last.some(x => x.cameraId === e.cameraId));
+    if (together) last.push(e); else groups.push([e]);
   }
   return groups;
 }
 
-/** The cameras of one visit in the order they saw it, at most the last three. */
-const path = g => {
-  const stops = g.toReversed().map(e => e.cameraName).filter((name, i, all) => name !== all[i - 1]);
-  return (stops.length > 3 ? ['…', ...stops.slice(-3)] : stops).join(' → ');
-};
+const places = g => [...new Set(g.toReversed().map(e => e.cameraName))].join(', ');
 
 const eventPicture = (e, props) => e.picture ? h('img', { src: `/api/events/${e.id}/picture`, ...props }) : icon(kind(e.kind)[1]);
 
 function eventRows(list, max = Infinity, here) {
   return grouped(list).slice(0, max).map(g => h('li', {}, h('button', { type: 'button', 'data-id': g[0].id, className: now() - g[0].at < ACTIVE_FOR ? 'hot' : '', onclick: () => showEvent(list, list.indexOf(g[0])) },
     h('span', { className: 'thumb' }, eventPicture(g[0], { alt: '', loading: 'lazy' })),
-    h('span', { className: 'what' }, h('strong', {}, kind(g[0].kind)[0]), !here && `${g.some(e => e.cameraId !== g[0].cameraId) ? ': ' : ' ở '}${path(g)}`, g.length > 1 && h('small', {}, `${g.length} lần từ ${clock(g.at(-1).at)}`)), h('time', {}, clock(g[0].at)))));
+    h('span', { className: 'what' }, h('strong', {}, kind(g[0].kind)[0]), !here && ` ở ${places(g)}`, g.length > 1 && h('small', {}, `${g.length} lần từ ${clock(g.at(-1).at)}`)), h('time', {}, clock(g[0].at)))));
 }
 
 /** What the camera saw at that moment, with the events before and after it. */
 function showEvent(list, at) {
   const go = step => { if (list[at + step]) { at += step; draw(); } };
   const picture = h('div', { className: 'picture' }), text = h('p', { role: 'status' });
+  const strip = h('div', { className: 'strip' });
   const before = button('chevron-left', 'Trước đó', () => go(1)), after = button('chevron-right', 'Sau đó', () => go(-1));
   function draw() {
     const e = state.events.find(x => x.id === list[at].id) ?? list[at]; // its picture may have come later
     picture.replaceChildren(e.picture ? eventPicture(e, { alt: `${kind(e.kind)[0]} ở ${e.cameraName}` }) : h('p', {}, 'Camera chưa gửi ảnh cho sự kiện này.'));
     text.replaceChildren(h('strong', {}, `${kind(e.kind)[0]} ở ${e.cameraName}`), h('br'), `${clock(e.at)}, ${day(e.at)}`);
+    const visit = grouped(list).find(g => g.includes(list[at])).toReversed();
+    strip.hidden = visit.length < 2;
+    refresh(strip, visit.map(x => [x.id, x.picture]), () => visit.map(x => h('button', { type: 'button', 'data-id': x.id, 'aria-label': `${clock(x.at)}, ${x.cameraName}`, onclick: () => { at = list.indexOf(x); draw(); } }, h('span', { className: 'thumb' }, eventPicture(x, { alt: '' })), clock(x.at))));
+    for (const b of strip.children) b.setAttribute('aria-current', b.dataset.id === String(e.id));
     // aria-disabled keeps the keyboard focus on the button at either end
     before.setAttribute('aria-disabled', !list[at + 1]);
     after.setAttribute('aria-disabled', at === 0);
   }
   draw();
-  const el = dialog('Sự kiện', h('div', { className: 'moment' }, picture, text, h('div', { className: 'row wrap' }, before, after,
+  const el = dialog('Sự kiện', h('div', { className: 'moment' }, picture, text, strip, h('div', { className: 'row wrap' }, before, after,
     button('cctv', 'Xem trực tiếp', () => { el.close(); location.hash = `#/camera/${encodeURIComponent(list[at].cameraId)}`; }, { className: 'primary' }))));
   el.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') go(1); if (e.key === 'ArrowRight') go(-1); });
 }
@@ -385,9 +391,9 @@ function home() {
         return el;
       }
       parts.push(() => house.update({ map: state.map, names: names(), events: state.events, now: now(), lost: state.cameras.filter(c => c.offline).map(c => c.id), silent: state.cameras.filter(c => c.events === 'failed').map(c => c.id) }));
-      const mark = (name, text, props) => h('span', props, h('span', { className: `key ${name}` }), text), legend = mark('lost', 'Mất kết nối', { hidden: true });
-      parts.push(() => { legend.hidden = !state.cameras.some(c => c.offline); });
-      el.append(h('div', { className: 'legend' }, mark('', 'Vùng camera nhìn thấy'), mark('hot', 'Đang phát hiện'), legend, h('span', {}, 'Kéo ngang để xoay')), tools);
+      const mark = (name, text, props) => h('span', props, h('span', { className: `key ${name}` }), text), legend = mark('lost', 'Mất kết nối', { hidden: true }), muted = h('span', { hidden: true }, icon('bell-off'), 'Không báo sự kiện');
+      parts.push(() => { legend.hidden = !state.cameras.some(c => c.offline); muted.hidden = !state.cameras.some(c => !c.offline && c.events === 'failed'); });
+      el.append(h('div', { className: 'legend' }, mark('', 'Vùng camera nhìn thấy'), mark('hot', 'Đang phát hiện'), legend, muted, h('span', {}, 'Kéo ngang để xoay')), tools);
       return el;
     },
     assistant() {
@@ -471,11 +477,12 @@ function askForm() {
 function editMap() {
   const map = structuredClone(state.map), box = h('div', { className: 'house' }), panel = h('div', { className: 'panel' });
   let selected = map.pins[0]?.cameraId ?? state.cameras[0]?.id, changed = false, saved = false, last = structuredClone(map), at = 0;
-  const past = [], undo = button('undo-2', 'Hoàn tác', () => { last = past.pop(); Object.assign(map, structuredClone(last)); at = 0; house.map = null; draw(); }, { disabled: true });
+  const past = [], undo = button('undo-2', 'Hoàn tác', () => { if (!past.length) return; last = past.pop(); Object.assign(map, structuredClone(last)); [at, changed] = [0, past.length > 0]; house.map = null; draw(); }, { 'aria-disabled': 'true' });
   /** Called after every change. One drag is one step back. */
   function touched() {
     if (Date.now() - at > 800) past.push(last);
-    [changed, at, last, undo.disabled] = [true, Date.now(), structuredClone(map), false];
+    [changed, at, last] = [true, Date.now(), structuredClone(map)];
+    undo.setAttribute('aria-disabled', 'false');
   }
   const el = dialog('Sửa bản đồ', h('div', { className: 'editor' }, box, panel), () => house.dispose());
   el.append(h('footer', { className: 'row end' }, undo, button('', 'Lưu bản đồ', e => run(e.currentTarget, async () => {
@@ -499,13 +506,13 @@ function editMap() {
   const show = () => house.update({ map, names: names(), events: [], now: now(), selected });
   const slider = (label, key, min, max, unit) => {
     const pin = map.pins.find(p => p.cameraId === selected), out = h('output', {}, pin[key].toFixed(unit === 'm' ? 1 : 0) + unit);
-    const input = h('input', { type: 'range', min, max, step: unit === 'm' ? 0.1 : 1, oninput: () => { pin[key] = +input.value; touched(); out.textContent = (+input.value).toFixed(unit === 'm' ? 1 : 0) + unit; show(); } });
+    const input = h('input', { type: 'range', 'aria-label': label, min, max, step: unit === 'm' ? 0.1 : 1, oninput: () => { pin[key] = +input.value; touched(); out.textContent = (+input.value).toFixed(unit === 'm' ? 1 : 0) + unit; show(); } });
     input.value = pin[key];
     return h('label', { className: 'range' }, h('span', {}, label), out, input);
   };
   function draw() {
     show();
-    undo.disabled = !past.length;
+    undo.setAttribute('aria-disabled', !past.length);
     const { min, max } = bounds(map), pin = map.pins.find(p => p.cameraId === selected);
     const width = h('input', { type: 'number', min: 1, max: 50, step: 0.1, value: 4, required: true }), length = h('input', { type: 'number', min: 1, max: 50, step: 0.1, value: 5, required: true });
     panel.replaceChildren(
@@ -652,13 +659,12 @@ function camera(id) {
     drawBadge(badge, id);
     const list = state.events.filter(x => x.cameraId === id);
     const silent = state.cameras.find(c => c.id === id)?.events;
-    refresh(quiet, [silent, lost(id)], () => lost(id) ? '' : silent === 'failed' ? [h('p', { className: 'failed' }, 'Camera không gửi được sự kiện, nên Buddy Vision không biết khi có người. Hãy kiểm tra mật khẩu và quyền ONVIF của tài khoản camera.'), repair()]
+    refresh(quiet, [silent, lost(id)], () => lost(id) ? '' : silent === 'failed' ? [h('p', { className: 'failed' }, 'Camera không gửi được sự kiện, nên Buddy Vision không biết khi có người. ', can('admin') ? 'Hãy kiểm tra mật khẩu và quyền ONVIF của tài khoản camera.' : 'Hãy nhờ quản trị viên kiểm tra kết nối của camera này.'), repair()]
       : silent === 'none' ? h('p', { className: 'muted' }, 'Camera này không hỗ trợ báo sự kiện. Bạn vẫn xem trực tiếp được.') : '');
     refresh(recent, [list, !!activeEvent(id), silent], () => list.length ? eventRows(list, 5, true) : !silent && h('li', { className: 'muted' }, 'Chưa có sự kiện nào từ camera này.'));
   };
   side.append(can('operator') ? h('div', { role: 'tablist', className: 'tabs', 'aria-label': 'Chế độ' }, tabsRow.basic, tabsRow.advanced) : '', body);
-  main.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': 'Về danh sách camera', title: 'Về danh sách camera' }, icon('arrow-left')), h('h1', {}, cam.name), badge),
-    h('div', { className: 'row' }, quality,
+  const tools = h('div', { className: 'row tools' }, quality,
       button('camera', 'Chụp ảnh', e => run(e.currentTarget, async () => {
         const url = URL.createObjectURL(await (await api('GET', `${path}/snapshot`)).blob());
         h('a', { href: url, download: `${cam.name} ${new Date().toLocaleString('sv').replaceAll(':', '-')}.jpg` }).click();
@@ -668,8 +674,10 @@ function camera(id) {
       can('admin') && button('trash-2', 'Xoá', async e => {
         const control = e.currentTarget;
         if (await confirm(`Xoá ${cam.name}? Sự kiện và vị trí trên bản đồ cũng bị xoá.`, 'Xoá camera')) run(control, async () => { await api('DELETE', path); await reloadCameras(); location.hash = '#/cameras'; }, 'Đã xoá camera');
-      }, { className: 'labelled', 'aria-label': `Xoá ${cam.name}` }))),
-  h('div', { className: 'camera' }, player.el, side, h('section', { className: 'card' }, h('h2', {}, 'Vừa xảy ra'), quiet, recent)));
+      }, { className: 'labelled', 'aria-label': `Xoá ${cam.name}` }));
+  main.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': 'Về danh sách camera', title: 'Về danh sách camera' }, icon('arrow-left')), h('h1', {}, cam.name), badge),
+    !narrow.matches && tools),
+  h('div', { className: 'camera' }, player.el, narrow.matches && tools, side, h('section', { className: 'card' }, h('h2', {}, 'Vừa xảy ra'), quiet, recent)));
   show('basic');
   tick();
   run(null, async () => {
@@ -767,7 +775,7 @@ function advanced(path) {
   const row = o => {
     if (o.kind === 'range') {
       const digits = o.step < 1 ? 2 : 0, out = h('output', {}, (+o.value).toFixed(digits));
-      const input = h('input', { type: 'range', min: o.min, max: o.max, step: o.step || 1, oninput: () => { out.textContent = (+input.value).toFixed(digits); }, onchange: () => set(input, o, digits ? (+input.value).toFixed(4) : String(Math.round(input.value))) });
+      const input = h('input', { type: 'range', 'aria-label': o.label, min: o.min, max: o.max, step: o.step || 1, oninput: () => { out.textContent = (+input.value).toFixed(digits); }, onchange: () => set(input, o, digits ? (+input.value).toFixed(4) : String(Math.round(input.value))) });
       input.value = o.value;
       return h('label', { className: 'range' }, h('span', {}, o.label), out, input);
     }
