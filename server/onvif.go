@@ -139,6 +139,7 @@ type profile struct {
 	encoderToken string
 	address      string // RTSP cameras only, with the login in it
 	ptz          bool
+	ptzToken     string
 }
 
 // onvifConn is an opened camera: its service addresses, clock offset and profiles.
@@ -230,6 +231,7 @@ func openCamera(ctx context.Context, cam camera) (*onvifConn, error) {
 			sourceToken:  p.text("VideoSourceConfiguration", "SourceToken"),
 			encoderToken: enc.attr("token"),
 			ptz:          c.ptz != "" && p.get("PTZConfiguration") != nil,
+			ptzToken:     p.get("PTZConfiguration").attr("token"),
 		})
 	}
 	if len(c.profiles) == 0 {
@@ -274,6 +276,24 @@ func (c *onvifConn) ptzProfile() (profile, error) {
 		}
 	}
 	return profile{}, errUnsupported
+}
+
+// movement tells which ways the camera moves: some only turn, others only have a motorised lens.
+func (c *onvifConn) movement(ctx context.Context) (panTilt, zoom bool) {
+	p, err := c.ptzProfile()
+	if err != nil {
+		return false, false
+	}
+	r, err := c.call(ctx, c.ptz, nsPTZ, "GetConfigurationOptions", `<ConfigurationToken>`+esc(p.ptzToken)+`</ConfigurationToken>`)
+	if err != nil {
+		return true, true // it does move, so a button too many beats one too few
+	}
+	panTilt = r.get("PTZConfigurationOptions", "Spaces", "ContinuousPanTiltVelocitySpace") != nil
+	zoom = r.get("PTZConfigurationOptions", "Spaces", "ContinuousZoomVelocitySpace") != nil
+	if !panTilt && !zoom {
+		return true, true
+	}
+	return panTilt, zoom
 }
 
 func (c *onvifConn) call(ctx context.Context, addr, ns, op, body string) (*node, error) {

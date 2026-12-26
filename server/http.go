@@ -354,8 +354,8 @@ func (a *app) getCamera(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	_, ptzErr := conn.ptzProfile()
-	writeJSON(w, http.StatusOK, map[string]any{"info": info, "profiles": conn.profiles, "ptz": ptzErr == nil})
+	panTilt, zoom := conn.movement(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"info": info, "profiles": conn.profiles, "panTilt": panTilt, "zoom": zoom})
 	return nil
 }
 

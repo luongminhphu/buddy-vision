@@ -150,6 +150,8 @@ func (f *fakeCamera) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(`<x:Options><tt:QualityRange><tt:Min>0</tt:Min><tt:Max>5</tt:Max></tt:QualityRange><tt:H264><tt:ResolutionsAvailable><tt:Width>1920</tt:Width><tt:Height>1080</tt:Height></tt:ResolutionsAvailable><tt:ResolutionsAvailable><tt:Width>1280</tt:Width><tt:Height>720</tt:Height></tt:ResolutionsAvailable><tt:FrameRateRange><tt:Min>1</tt:Min><tt:Max>25</tt:Max></tt:FrameRateRange></tt:H264></x:Options>`)
 	case "GetNodes":
 		answer(`<x:PTZNode token="n"><tt:HomeSupported>true</tt:HomeSupported><tt:AuxiliaryCommands>tt:Wiper|On</tt:AuxiliaryCommands><tt:AuxiliaryCommands>tt:Wiper|Off</tt:AuxiliaryCommands></x:PTZNode>`)
+	case "GetConfigurationOptions":
+		answer(`<x:PTZConfigurationOptions><tt:Spaces><tt:ContinuousPanTiltVelocitySpace/></tt:Spaces></x:PTZConfigurationOptions>`)
 	case "GetPresets":
 		answer(`<x:Preset token="1"><tt:Name>Cửa</tt:Name></x:Preset><x:Preset token="2"/>`)
 	case "GetRelayOutputs":
@@ -295,6 +297,9 @@ func TestOptionsByRoleAndValue(t *testing.T) {
 func TestMoveStops(t *testing.T) {
 	f := newFakeCamera(t, "Generic")
 	conn := mustOpen(t, f.camera())
+	if panTilt, zoom := conn.movement(t.Context()); !panTilt || zoom {
+		t.Errorf("fixed lens: pan and tilt %v, zoom %v", panTilt, zoom)
+	}
 	if err := conn.move(t.Context(), 0.5, 0, 0); err != nil {
 		t.Fatal(err)
 	}

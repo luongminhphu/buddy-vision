@@ -842,6 +842,7 @@ function camera(id, params) {
   mini?.el.append(button('arrow-left-right', second.name, () => go(second.id, id), { className: 'swap', 'aria-label': `Đưa ${second.name} lên hình lớn`, title: `Đưa ${second.name} lên hình lớn` }), iconButton('x', `Đóng ${second.name}`, () => go(id)));
   const back = recordings(path, player, +params.get('at')), replay = button('history', 'Xem lại', () => { replay.setAttribute('aria-expanded', back.toggle()); }, { className: 'labelled', 'aria-expanded': String(!!params.get('at')) });
   const repair = () => can('admin') && button('pencil', 'Sửa kết nối', () => editCamera(cam));
+  const picture = lens(player.el);
   let detail, stopPad;
   const tab = (key, text) => h('button', { type: 'button', role: 'tab', id: `tab-${key}`, 'aria-controls': 'panel', 'aria-selected': 'false', onclick: () => show(key), onkeydown: e => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const other = Object.values(tabsRow).find(t => t !== e.currentTarget); other.click(); other.focus(); }
@@ -857,8 +858,9 @@ function camera(id, params) {
     stopPad = undefined;
     if (key === 'advanced') return body.replaceChildren(advanced(path));
     if (!detail) return body.replaceChildren(h('p', { className: 'loading' }, 'Đang hỏi camera'));
-    const pad = detail.ptz && can('operator') && movePad(path);
-    stopPad = pad?.stop;
+    const pad = (detail.panTilt || detail.zoom) && can('operator') && movePad(path, detail);
+    stopPad = pad && (() => { pad.stop(); picture.turn = undefined; });
+    picture.turn = detail.panTilt && pad?.turn;
     body.replaceChildren(...[pad?.el, h('section', { className: 'card' }, h('h2', {}, 'Thông tin'), h('dl', {},
       [['Hãng', detail.info.manufacturer], ['Mẫu', detail.info.model], ['Phiên bản', detail.info.firmware], ['Số máy', detail.info.serial]].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || 'Không rõ')])))].filter(Boolean));
   }
@@ -893,7 +895,7 @@ function camera(id, params) {
     if (current === 'basic') show('basic');
     if (detail.profiles.length > 1) quality.replaceChildren(select([['', 'Tự động'], ...detail.profiles.map(p => [p.token, `${p.name} (${p.width} × ${p.height})`])], '', p => player.play(p), { 'aria-label': 'Chất lượng hình' }));
   }).then(() => { if (!detail) body.replaceChildren(empty('wifi-off', 'Camera chưa trả lời', 'Kiểm tra nguồn điện, mạng và mật khẩu của camera.', button('refresh-cw', 'Thử lại', route), repair())); });
-  return { tick, leave: () => { player.stop(); mini?.stop(); back.stop(); stopPad?.(); } };
+  return { tick, leave: () => { picture.stop(); player.stop(); mini?.stop(); back.stop(); stopPad?.(); } };
 }
 
 /**
@@ -1084,8 +1086,73 @@ function recordings(path, player, from) {
   } };
 }
 
+/**
+ * Enlarges the picture itself, so it works on every camera: pinch, or the button. Enlarged, a drag looks around;
+ * otherwise a drag turns the camera, when `turn` is set.
+ */
+function lens(el) {
+  const video = el.querySelector('video'), arrow = h('div', { className: 'turning', hidden: true });
+  const fingers = new Map(), self = { set turn(f) { turn = f; touch(); } };
+  let scale = 1, x = 0, y = 0, begin, heading, dragged = false, turn;
+  const touch = () => { video.style.touchAction = turn || scale > 1 ? 'none' : 'pan-y'; }; // otherwise a finger scrolls the page
+  const chip = button('zoom-in', '1×', () => set(scale >= 4 ? 1 : scale >= 2 ? 4 : 2), { className: 'lens' });
+  const set = (next, cx = 0.5, cy = 0.5) => { // cx, cy: the point that stays put, as a share of the picture
+    next = Math.min(5, Math.max(1, next));
+    const edge = v => Math.min(0, Math.max(1 - next, v));
+    x = edge(cx - (cx - x) * next / scale);
+    y = edge(cy - (cy - y) * next / scale);
+    scale = next < 1.05 ? 1 : next;
+    if (scale === 1) x = y = 0;
+    video.style.transform = scale === 1 ? '' : `translate(${x * 100}%, ${y * 100}%) scale(${scale})`;
+    touch();
+    video.controls = scale === 1; // they would grow with the picture
+    const text = `${scale.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}×`;
+    chip.lastChild.textContent = text;
+    chip.setAttribute('aria-label', `Phóng hình, đang ${text}`);
+  };
+  const at = e => { const r = el.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  const head = to => {
+    if (to === heading) return;
+    heading = to;
+    arrow.hidden = !to;
+    if (to) arrow.replaceChildren(icon({ up: 'chevron-up', down: 'chevron-down', left: 'chevron-left', right: 'chevron-right' }[to]));
+    arrow.dataset.to = to ?? '';
+    turn?.({ up: { tilt: 0.5 }, down: { tilt: -0.5 }, left: { pan: -0.5 }, right: { pan: 0.5 } }[to]);
+  };
+  video.addEventListener('pointerdown', e => {
+    const p = at(e);
+    if (e.button || scale === 1 && p[1] > 0.82) return; // the player's own controls
+    fingers.set(e.pointerId, p);
+    begin = { p, x, y, scale, gap: fingers.size === 2 ? gap() : 0 };
+    dragged = false;
+    head();
+  });
+  const move = e => {
+    if (!fingers.has(e.pointerId)) return;
+    const p = at(e);
+    fingers.set(e.pointerId, p);
+    if (fingers.size === 2) { dragged = true; const [a, b] = [...fingers.values()]; return set(begin.scale * gap() / begin.gap, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
+    const dx = p[0] - begin.p[0], dy = p[1] - begin.p[1];
+    if (Math.hypot(dx, dy) < 0.03 && !dragged) return;
+    dragged = true;
+    if (scale > 1) { [x, y] = [begin.x + dx, begin.y + dy]; set(scale); } else if (turn) head(Math.abs(dx) > Math.abs(dy) ? dx > 0 ? 'right' : 'left' : dy > 0 ? 'down' : 'up');
+  };
+  addEventListener('pointermove', move);
+  const up = e => { if (fingers.delete(e.pointerId)) { head(); fingers.clear(); } };
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+  video.addEventListener('click', e => { if (dragged || scale > 1) e.preventDefault(); dragged = false; });
+  video.addEventListener('dblclick', e => { e.preventDefault(); set(scale > 1 ? 1 : 2, ...at(e)); });
+  el.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); set(scale * Math.exp(-e.deltaY / 100), ...at(e)); } }, { passive: false }); // a pinch on a trackpad
+  set(1);
+  el.append(arrow, chip);
+  self.stop = () => { head(); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+  return self;
+}
+
 /** Moves while a button or arrow key is held. The server also stops the camera if this page goes silent. */
-function movePad(path) {
+function movePad(path, { panTilt, zoom }) {
   let moving, chain = Promise.resolve(), failed;
   const send = body => { chain = chain.then(() => api('POST', `${path}/move`, body)).catch(error => { if (!failed) toast(error.message, true); failed = true; }); };
   const still = { pan: 0, tilt: 0, zoom: 0 };
@@ -1100,7 +1167,7 @@ function movePad(path) {
   const hold = (name, label, move, area) => h('button', { type: 'button', 'aria-label': label, title: label, className: `hold ${area}`,
     onpointerdown: e => { e.currentTarget.setPointerCapture(e.pointerId); start(move); }, onpointerup: stop, onpointercancel: stop, oncontextmenu: e => e.preventDefault(),
     onkeydown: e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start(move); } }, onkeyup: stop, onblur: stop }, icon(name));
-  const keys = { ArrowUp: { tilt: 0.5 }, ArrowDown: { tilt: -0.5 }, ArrowLeft: { pan: -0.5 }, ArrowRight: { pan: 0.5 }, '+': { zoom: 0.5 }, '=': { zoom: 0.5 }, '-': { zoom: -0.5 } };
+  const keys = { ...panTilt && { ArrowUp: { tilt: 0.5 }, ArrowDown: { tilt: -0.5 }, ArrowLeft: { pan: -0.5 }, ArrowRight: { pan: 0.5 } }, ...zoom && { '+': { zoom: 0.5 }, '=': { zoom: 0.5 }, '-': { zoom: -0.5 } } };
   const typing = e => e.target.closest?.('input, select, textarea, video, [role=tab], [role=slider], dialog');
   const down = e => { if (keys[e.key] && !e.repeat && !typing(e) && !e.ctrlKey && !e.metaKey) { e.preventDefault(); start(keys[e.key]); } };
   const up = e => { if (keys[e.key]) stop(); };
@@ -1109,10 +1176,10 @@ function movePad(path) {
   addEventListener('blur', stop);
   const presets = h('div', { className: 'row wrap' });
   api('GET', `${path}/presets`).then(list => presets.replaceChildren(...list.map(p => button('', p.label, e => run(e.currentTarget, () => api('POST', `${path}/presets/goto`, { token: p.value }), `Đang quay tới ${p.label}`)))), () => {});
-  return { el: h('section', { className: 'card' }, h('h2', {}, 'Quay quét'),
-    h('div', { className: 'pad' }, hold('chevron-up', 'Lên', { tilt: 0.5 }, 'up'), hold('chevron-left', 'Trái', { pan: -0.5 }, 'left'), hold('chevron-right', 'Phải', { pan: 0.5 }, 'right'), hold('chevron-down', 'Xuống', { tilt: -0.5 }, 'down'),
-      hold('zoom-in', 'Phóng to', { zoom: 0.5 }, 'in'), hold('zoom-out', 'Thu nhỏ', { zoom: -0.5 }, 'out')),
-    h('p', { className: 'muted' }, 'Giữ nút để quay. ', h('span', { className: 'keys' }, 'Trên bàn phím, giữ phím mũi tên, hoặc phím + và - để phóng.')), presets),
+  return { turn: move => { stop(); if (move) start(move); }, el: h('section', { className: 'card' }, h('h2', {}, panTilt ? 'Quay quét' : 'Phóng to, thu nhỏ'),
+    h('div', { className: panTilt ? 'pad' : 'row' }, panTilt && [hold('chevron-up', 'Lên', { tilt: 0.5 }, 'up'), hold('chevron-left', 'Trái', { pan: -0.5 }, 'left'), hold('chevron-right', 'Phải', { pan: 0.5 }, 'right'), hold('chevron-down', 'Xuống', { tilt: -0.5 }, 'down')],
+      zoom && [hold('zoom-in', 'Phóng to', { zoom: 0.5 }, 'in'), hold('zoom-out', 'Thu nhỏ', { zoom: -0.5 }, 'out')]),
+    h('p', { className: 'muted' }, panTilt ? 'Giữ nút, hoặc giữ và kéo trên hình về phía muốn xem. ' : 'Giữ nút để phóng bằng ống kính. ', h('span', { className: 'keys' }, `Trên bàn phím, giữ ${[panTilt && 'phím mũi tên', zoom && 'phím + và -'].filter(Boolean).join(' hoặc ')}.`)), presets),
   stop: () => { stop(); removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', stop); } };
 }
 
