@@ -57,7 +57,7 @@ var brands = []brand{
 			"Bật thêm OpenAPI ở cùng mục để chỉnh được tính năng AI trong phần Advanced.",
 		}, Extras: "Nhận diện người và xe, hàng rào ảo, xâm nhập vùng (OpenAPI)"},
 	{ID: "other", Name: "Hãng khác",
-		Account: "Tài khoản ONVIF của camera",
+		Account: "Tài khoản của camera dành cho ứng dụng khác (thường gọi là ONVIF)",
 		Steps: []string{
 			"Tìm mục ONVIF trong app hoặc trang web của camera và bật lên.",
 			"Nếu camera có người dùng ONVIF riêng, hãy tạo một người dùng quyền quản trị.",

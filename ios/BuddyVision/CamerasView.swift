@@ -4,6 +4,8 @@ struct CamerasView: View {
     let api: API
     @Environment(Session.self) private var session
     @State private var cameras: [Camera]?
+    @State private var events: [CameraEvent] = [] // happening now
+    @State private var search = ""
     @State private var refreshed = Date()
     @State private var adding = false
     @State private var error: Error?
@@ -12,15 +14,11 @@ struct CamerasView: View {
         NavigationStack {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: session.layout.tile == "compact" ? 160 : 300), spacing: 16)], spacing: 16) {
-                    ForEach(session.layout.sorted(cameras ?? [])) { camera in
+                    ForEach(session.layout.sorted(cameras ?? []).filter { search.isEmpty || $0.name.localizedStandardContains(search) }) { camera in
                         NavigationLink(value: camera) {
                             VStack(alignment: .leading, spacing: 8) {
                                 Snapshot(api: api, camera: camera, refreshed: refreshed)
-                                HStack {
-                                    Text(camera.name).font(.headline)
-                                    Spacer()
-                                    Text(refreshed, format: .dateTime.hour().minute()).font(.subheadline).monospacedDigit().foregroundStyle(Color.muted)
-                                }
+                                CameraCaption(camera: camera, event: events.first { $0.cameraId == camera.id })
                             }
                         }
                         .buttonStyle(.plain)
@@ -46,8 +44,14 @@ struct CamerasView: View {
                 if session.role == .admin { Button("Thêm camera", systemImage: "plus") { adding = true } }
             }
             .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) { AddCamerasView(api: api) }
+            .modifier(CameraSearch(on: (cameras?.count ?? 0) > 6, text: $search))
             .refreshable { await load() }
-            .onAppear { Task { await load() } }
+            .task {
+                while !Task.isCancelled {
+                    await load()
+                    try? await Task.sleep(for: .seconds(15))
+                }
+            }
             .errorAlert($error)
         }
     }
@@ -56,7 +60,45 @@ struct CamerasView: View {
         do {
             cameras = try await api.get("/api/cameras")
             refreshed = Date()
-        } catch where !error.isCancellation { self.error = error } catch {}
+            let recent: [CameraEvent] = try await api.get("/api/events")
+            events = recent.filter { refreshed.timeIntervalSince($0.date) < HouseScene.activeFor }
+        } catch where !error.isCancellation {
+            if cameras == nil { self.error = error }
+        } catch {}
+    }
+}
+
+/// Search appears only once there are enough cameras to look for one.
+private struct CameraSearch: ViewModifier {
+    var on: Bool
+    @Binding var text: String
+
+    func body(content: Content) -> some View {
+        if on { content.searchable(text: $text, prompt: "Tìm camera") } else { content }
+    }
+}
+
+/// A camera's name with what is going on there.
+struct CameraCaption: View {
+    var camera: Camera
+    var event: CameraEvent?
+
+    var body: some View {
+        HStack {
+            Text(camera.name).font(.headline).lineLimit(1)
+            Spacer(minLength: 4)
+            if camera.offline == true {
+                badge("Mất kết nối", "video.slash", fill: Color(.label), ink: Color(.systemBackground))
+            } else if let event {
+                badge(event.label, event.symbol, fill: .alert, ink: .black)
+            }
+        }
+        .frame(minHeight: 28)
+    }
+
+    private func badge(_ text: String, _ symbol: String, fill: Color, ink: Color) -> some View {
+        Label(text, systemImage: symbol).font(.footnote.weight(.semibold)).lineLimit(1)
+            .padding(.horizontal, 10).padding(.vertical, 4).foregroundStyle(ink).background(fill, in: .capsule)
     }
 }
 
@@ -64,7 +106,9 @@ struct Snapshot: View {
     let api: API
     var camera: Camera
     var refreshed: Date
+    var corners: CGFloat = 18
     @State private var image: UIImage?
+    @State private var taken = Date()
     @State private var problem: String?
 
     var body: some View {
@@ -79,13 +123,20 @@ struct Snapshot: View {
                     ProgressView()
                 }
             }
-            .clipShape(.rect(cornerRadius: 18))
+            .overlay(alignment: .bottomTrailing) {
+                if image != nil { // an old picture says how old it is
+                    Text(taken, format: .dateTime.hour().minute()).font(.footnote).monospacedDigit().foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 2).background(.black.opacity(0.68), in: .rect(cornerRadius: 8)).padding(8)
+                }
+            }
+            .clipShape(.rect(cornerRadius: corners))
             .accessibilityElement()
             .accessibilityLabel(problem ?? "Ảnh mới nhất từ \(camera.name)")
             .task(id: refreshed) {
                 do {
                     let data = try await api.data("GET", "/api/cameras/\(camera.id)/snapshot")
                     image = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 960, height: 540))
+                    taken = Date()
                     problem = image == nil ? "Không đọc được ảnh từ camera." : nil
                 } catch where !error.isCancellation {
                     image = nil // an old picture must not pass for the current one

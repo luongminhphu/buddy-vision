@@ -14,6 +14,8 @@ struct MapEditor: View {
     @State private var width: Float = 4
     @State private var length: Float = 5
     @State private var saving = false
+    @State private var original: HouseMap?
+    @State private var leaving = false
     @State private var error: Error?
 
     var body: some View {
@@ -30,7 +32,7 @@ struct MapEditor: View {
                         Button("Nhập kích thước phòng") { addingRoom = true }
                     }
                 } else {
-                    HouseScene(map: map, events: [], selected: selected, now: .now) { selected = $0 }
+                    HouseScene(map: map, events: [], selected: selected, now: .now, turns: true) { selected = $0 }
                         .accessibilityLabel("Mô hình 3D của nhà")
                     controls
                 }
@@ -38,13 +40,17 @@ struct MapEditor: View {
             .navigationTitle("Sửa bản đồ")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { if original == nil || map == original { dismiss() } else { leaving = true } } }
                 ToolbarItem(placement: .confirmationAction) { Button("Lưu", action: save).disabled(saving) }
                 ToolbarItem(placement: .secondaryAction) {
                     Button(map.surfaces.isEmpty ? "Quét nhà" : "Quét lại nhà", systemImage: "viewfinder") { scanning = true }.disabled(!ScanView.isSupported)
                 }
                 ToolbarItem(placement: .secondaryAction) { Button("Thêm phòng theo kích thước", systemImage: "plus.square") { addingRoom = true } }
                 ToolbarItem(placement: .secondaryAction) { Button("Xoá mô hình", systemImage: "trash", role: .destructive) { clearing = true } }
+            }
+            .onAppear { original = original ?? map }
+            .confirmationDialog("Bỏ các thay đổi trên bản đồ?", isPresented: $leaving, titleVisibility: .visible) {
+                Button("Bỏ thay đổi", role: .destructive) { dismiss() }
             }
             .fullScreenCover(isPresented: $scanning) { ScanView { map.surfaces = $0 } }
             .alert("Kích thước phòng (mét)", isPresented: $addingRoom) {

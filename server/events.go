@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
+	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -80,8 +83,10 @@ func (a *app) watchCamera(ctx context.Context, id string) {
 			if repeated {
 				return
 			}
-			if err := a.store.addEvent(id, kind, now); err != nil {
+			if event, err := a.store.addEvent(id, kind, now); err != nil {
 				slog.Error("event not saved", "camera", id, "err", err)
+			} else {
+				go a.picture(ctx, id, event)
 			}
 			go a.onEvent(ctx, id, kind, now)
 		})
@@ -90,17 +95,96 @@ func (a *app) watchCamera(ctx context.Context, id string) {
 		}
 		if errors.Is(err, errUnsupported) {
 			slog.Info("camera has no events", "camera", id)
+			a.setSilent(id, "none")
 			return
 		}
 		a.forget(id)
 		if time.Since(started) > time.Minute {
 			wait = 5 * time.Second
+		} else {
+			a.setSilent(id, "failed") // a wrong password too: the camera answers, but tells us nothing
 		}
 		slog.Info("event watch interrupted", "camera", id, "retry", wait, "err", err)
 		if !sleep(ctx, wait) {
 			return
 		}
 	}
+}
+
+// picture keeps what the camera saw when it reported an event.
+func (a *app) picture(ctx context.Context, cameraID string, event int64) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	conn, err := a.conn(ctx, cameraID)
+	if err != nil {
+		return // the watcher reports and retries lost cameras
+	}
+	data, _, err := conn.snapshot(ctx)
+	if err == nil {
+		a.shrinking <- struct{}{}
+		data, err = shrink(ctx, data, 960)
+		<-a.shrinking
+	}
+	if err == nil {
+		err = a.store.addEventPicture(event, data)
+	}
+	if err != nil {
+		slog.Info("no picture for event", "camera", cameraID, "err", err)
+	}
+}
+
+// watchHealth finds cameras that lost power or network, so that silence is not taken for calm.
+// It only opens a connection: signing in every time could lock the account.
+func (a *app) watchHealth(ctx context.Context) {
+	for {
+		list, err := a.store.cameras()
+		if err != nil {
+			slog.Error("camera health", "err", err)
+		}
+		var wg sync.WaitGroup
+		for _, c := range list {
+			wg.Go(func() { a.checkHealth(ctx, c) })
+		}
+		wg.Wait()
+		if !sleep(ctx, 30*time.Second) {
+			return
+		}
+	}
+}
+
+func (a *app) checkHealth(ctx context.Context, c camera) {
+	u, err := url.Parse(c.URL)
+	if err != nil {
+		return
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"https": "443"}[u.Scheme]
+	}
+	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(u.Hostname(), firstNonEmpty(port, "80")))
+	if err == nil {
+		conn.Close()
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err == nil {
+		delete(a.missed, c.ID)
+	} else if ctx.Err() == nil {
+		a.missed[c.ID]++
+	}
+}
+
+// health needs two misses in a row, so one lost packet does not alarm anyone.
+func (a *app) health(id string) (offline bool, events string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.missed[id] >= 2, a.silent[id]
+}
+
+func (a *app) setSilent(id, why string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.silent[id] = why
 }
 
 func (a *app) pullEvents(ctx context.Context, id string, found func(kind string)) error {
@@ -121,6 +205,7 @@ func (a *app) pullEvents(ctx context.Context, id string, found func(kind string)
 	if addr == "" {
 		return errUnsupported
 	}
+	a.setSilent(id, "")
 	// Some cameras name the subscription here instead of in the address.
 	var echo strings.Builder
 	if params := ref.get("ReferenceParameters"); params != nil {

@@ -39,6 +39,11 @@ final class DemoTests: XCTestCase {
         app.buttons["Để tôi lo"].tap()
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Bạn đang lo việc này'")).firstMatch.waitForExistence(timeout: 5))
         shot("16-home-taken")
+        app.buttons["Mở bản đồ lớn để xoay"].tap()
+        XCTAssertTrue(app.navigationBars["Bản đồ nhà"].waitForExistence(timeout: 5))
+        sleep(6)
+        shot("19-map-large")
+        app.buttons["Xong"].firstMatch.tap()
 
         app.swipeUp()
         sleep(1)
@@ -51,7 +56,7 @@ final class DemoTests: XCTestCase {
 
         app.buttons["Sửa bản đồ"].tap()
         XCTAssertTrue(app.navigationBars["Sửa bản đồ"].waitForExistence(timeout: 5))
-        sleep(2)
+        sleep(6)
         shot("04-map-editor")
         app.buttons["Huỷ"].firstMatch.tap()
 
@@ -77,6 +82,11 @@ final class DemoTests: XCTestCase {
         app.tabBars.buttons["Sự kiện"].tap()
         XCTAssertTrue(app.navigationBars["Sự kiện"].waitForExistence(timeout: 5))
         shot("09-events")
+        app.cells.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Xem trực tiếp"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("20-event")
+        app.buttons["Xong"].firstMatch.tap()
 
         app.tabBars.buttons["Cài đặt"].tap()
         app.buttons["Người dùng"].firstMatch.tap()

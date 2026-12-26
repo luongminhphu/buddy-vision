@@ -5,7 +5,7 @@ import UserNotifications
 struct AlertCard: View {
     let alert: HouseAlert
     var open: () -> Void
-    var take: () async -> Void
+    var take: (Bool) async -> Void
     @State private var busy = false
 
     var body: some View {
@@ -15,7 +15,7 @@ struct AlertCard: View {
                 Image(systemName: Watch.symbol(alert.kind)).font(.title2).frame(width: 32).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(alert.text).font(.headline)
-                    Text(taken ? "\(alert.takenBy) đang lo việc này" : "\(alert.date.formatted(.relative(presentation: .named))), camera \(alert.cameraName)")
+                    Text(taken ? "\(alert.mine == true ? "Bạn" : alert.takenBy) đang lo việc này" : "\(alert.date.formatted(.relative(presentation: .named))), camera \(alert.cameraName)")
                         .font(.subheadline).foregroundStyle(taken ? Color.primary : Color.muted)
                 }
             }
@@ -33,12 +33,16 @@ struct AlertCard: View {
     @ViewBuilder
     private func buttons(_ taken: Bool) -> some View {
         if !taken {
-            Button { busy = true; Task { await take(); busy = false } } label: {
+            Button { busy = true; Task { await take(true); busy = false } } label: {
                 Label("Để tôi lo", systemImage: "hand.raised.fill").frame(minHeight: 30)
             }
             .prominent().disabled(busy)
         }
-        Button(action: open) { Text("Xem camera").frame(minHeight: 30) }.buttonStyle(.bordered).foregroundStyle(.primary)
+        if alert.mine == true {
+            Button { busy = true; Task { await take(false); busy = false } } label: { Text("Nhờ người khác").frame(minHeight: 30) }
+                .buttonStyle(.bordered).tint(.primary).disabled(busy)
+        }
+        Button(action: open) { Text("Xem camera").frame(minHeight: 30) }.buttonStyle(.bordered).tint(.primary)
     }
 }
 
@@ -141,13 +145,14 @@ struct GuardView: View {
     }
 
     private func load() async {
-        permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         do {
             cameras = try await api.get("/api/cameras")
             watches = try await api.get("/api/watches")
             let alerts: [HouseAlert] = try await api.get("/api/alerts")
             past = Array(alerts.filter { $0.endedAt > 0 }.prefix(10))
         } catch where !error.isCancellation { self.error = error } catch {}
+        // Last, because iOS can take long to answer this.
+        if !session.isDemo { permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
     }
 
     private func run(_ work: @escaping () async throws -> Void) {
@@ -162,6 +167,7 @@ struct WatchForm: View {
     let api: API
     let cameras: [Camera]
     @State var watch: Watch
+    @State private var original: Watch?
     @Environment(\.dismiss) private var dismiss
     @State private var busy = false
     @State private var error: Error?
@@ -213,6 +219,8 @@ struct WatchForm: View {
             }
             .errorAlert($error)
         }
+        .onAppear { original = original ?? watch }
+        .interactiveDismissDisabled(original != nil && watch != original) // a swipe must not throw typed changes away
     }
 
     private var example: String {

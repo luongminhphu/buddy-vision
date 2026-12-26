@@ -69,10 +69,10 @@ final class DemoHome {
         switch (method, parts.first, parts.count > 2 ? parts[2] : nil) {
         case ("GET", "cameras", nil) where id.isEmpty: return try json(cameras)
         case ("GET", "cameras", nil):
-            let maker = makers[id] ?? ("Camera ONVIF", "Mẫu chung")
+            let maker = makers[id] ?? ("Camera", "Mẫu chung")
             return try json(CameraDetail(info: .init(manufacturer: maker.0, model: maker.1, firmware: "1.0", serial: "DEMO"),
                                          profiles: [.init(token: "main", name: "Chính", width: 1920, height: 1080)], ptz: id == "living"))
-        case ("GET", "cameras", "snapshot"): return picture(cameras.first { $0.id == id }?.name ?? "", hue: Double(abs(id.unicodeScalars.reduce(0) { $0 + Int($1.value) }) % 100) / 100)
+        case ("GET", "cameras", "snapshot"): return picture(cameras.first { $0.id == id }?.name ?? "", of: id)
         case ("GET", "cameras", "presets"): return try json([Choice(value: "1", label: "Cửa chính"), Choice(value: "2", label: "Sofa")])
         case ("GET", "cameras", "options"): return try json(options[id] ?? [])
         case ("PUT", "cameras", "options"):
@@ -93,7 +93,14 @@ final class DemoHome {
         case ("PUT", "map", _): if let body { map = try JSONDecoder().decode(HouseMap.self, from: body) }
         case ("GET", "layout", _): return try json(layout)
         case ("PUT", "layout", _): if let body { layout = try JSONDecoder().decode(Layout.self, from: body) }
-        case ("GET", "events", _): return try json(path.contains("before") ? [] : events)
+        case ("GET", "events", "picture"):
+            let camera = events.first { String($0.id) == id }
+            return picture(camera?.cameraName ?? "", of: camera?.cameraId ?? "")
+        case ("GET", "events", _):
+            let query = Dictionary((URLComponents(string: path)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
+            return try json(query["before"] != nil ? [] : events.filter {
+                (query["camera"] ?? $0.cameraId) == $0.cameraId && (query["kind"] ?? $0.kind) == $0.kind && $0.at < (query["until"].flatMap { Int($0) } ?? .max)
+            })
         case ("GET", "questions", _): return try json(Questions(enabled: true, questions: questions))
         case ("POST", "questions", nil):
             questions.append(Question(id: (questions.map(\.id).max() ?? 0) + 1, text: fields?.text ?? "", cameraId: fields?.cameraId ?? "", everyMinutes: fields?.everyMinutes ?? 0))
@@ -111,7 +118,8 @@ final class DemoHome {
             }
         case ("DELETE", "watches", _): watches.removeAll { String($0.id) == id }
         case ("GET", "alerts", _): return try json(alerts)
-        case ("POST", "alerts", _): if let i = alerts.firstIndex(where: { String($0.id) == id }) { alerts[i].takenBy = "Bạn" }
+        case ("POST", "alerts", _): if let i = alerts.firstIndex(where: { String($0.id) == id }) { (alerts[i].takenBy, alerts[i].mine) = ("Bạn", true) }
+        case ("DELETE", "alerts", _): if let i = alerts.firstIndex(where: { String($0.id) == id }) { (alerts[i].takenBy, alerts[i].mine) = ("", false) }
         case ("POST", "ask", _): return try json(Answer(answer: "Đây là câu trả lời mẫu. Nhà của bạn sẽ được trả lời từ hình camera thật.", state: "unknown"))
         case ("POST", "discover", _):
             return try json([Found(url: "http://192.168.1.31/onvif/device_service", name: "", model: "ANNKE C800", brand: "annke", added: false),
@@ -139,7 +147,7 @@ final class DemoHome {
         return (0 ..< 12).map { i in
             let n = step - i + 1200
             let camera = route[n % route.count]
-            return CameraEvent(id: n, cameraId: camera.id, cameraName: camera.name, kind: i > 5 && n % 4 == 0 ? "vehicle" : "person", at: Int(started.timeIntervalSince1970) + (step - i) * 50)
+            return CameraEvent(id: n, cameraId: camera.id, cameraName: camera.name, kind: i > 5 && n % 4 == 0 ? "vehicle" : "person", at: Int(started.timeIntervalSince1970) + (step - i) * 50, picture: true)
         }
     }
 
@@ -163,7 +171,8 @@ final class DemoHome {
     }
 
     /// A simple drawn scene: no real place or person appears in the demo.
-    private func picture(_ name: String, hue: Double) -> Data {
+    private func picture(_ name: String, of id: String) -> Data {
+        let hue = Double(id.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 100) / 100
         let size = CGSize(width: 960, height: 540)
         return UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.8) { context in
             UIColor(hue: hue, saturation: 0.25, brightness: 0.75, alpha: 1).setFill()

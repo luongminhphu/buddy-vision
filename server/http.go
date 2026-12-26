@@ -27,8 +27,12 @@ type app struct {
 	push      *pusher  // nil when Apple push is not set up
 	admins    []string // "provider:principal" from BV_ADMINS
 
-	mu    sync.Mutex
-	conns map[string]cachedConn
+	shrinking chan struct{} // limits how many ffmpeg run at once
+
+	mu     sync.Mutex
+	conns  map[string]cachedConn
+	missed map[string]int    // failed health checks in a row, by camera
+	silent map[string]string // why a camera reports no events, by camera
 }
 
 type cachedConn struct {
@@ -74,11 +78,13 @@ func (a *app) routes() http.Handler {
 		{"GET /api/cameras/{id}/snapshot", viewer, a.getSnapshot},
 		{"POST /api/cameras/{id}/live", viewer, a.startLive},
 		{"GET /api/events", viewer, a.listEvents},
+		{"GET /api/events/{id}/picture", viewer, a.getEventPicture},
 		{"GET /api/map", viewer, a.getMap},
 		{"GET /api/questions", viewer, a.listQuestions},
 		{"GET /api/watches", viewer, a.listWatches},
 		{"GET /api/alerts", viewer, a.listAlerts},
 		{"POST /api/alerts/{id}/take", viewer, a.takeAlert},
+		{"DELETE /api/alerts/{id}/take", viewer, a.releaseAlert},
 		{"POST /api/devices", viewer, a.addDevice},
 		{"GET /api/layout", viewer, a.getLayout},
 		{"PUT /api/layout", viewer, a.putLayout}, // each person's own
@@ -301,6 +307,7 @@ func (a *app) listCameras(w http.ResponseWriter, r *request) error {
 	}
 	for i := range list {
 		list[i] = list[i].forRole(r.user.Role)
+		list[i].Offline, list[i].Events = a.health(list[i].ID)
 	}
 	writeJSON(w, http.StatusOK, list)
 	return nil
@@ -382,18 +389,33 @@ func (a *app) removeCamera(w http.ResponseWriter, r *request) error {
 }
 
 func (a *app) listEvents(w http.ResponseWriter, r *request) error {
-	before := int64(math.MaxInt64)
-	if v := r.URL.Query().Get("before"); v != "" {
-		var err error
-		if before, err = strconv.ParseInt(v, 10, 64); err != nil {
-			return badRequest("Dữ liệu gửi lên không hợp lệ.")
+	q := r.URL.Query()
+	f := eventFilter{before: math.MaxInt64, until: math.MaxInt64, camera: q.Get("camera"), kind: q.Get("kind")}
+	for name, into := range map[string]*int64{"before": &f.before, "until": &f.until} {
+		if v := q.Get(name); v != "" {
+			var err error
+			if *into, err = strconv.ParseInt(v, 10, 64); err != nil {
+				return badRequest("Dữ liệu gửi lên không hợp lệ.")
+			}
 		}
 	}
-	list, err := a.store.events(before)
+	list, err := a.store.events(f)
 	if err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, list)
+	return nil
+}
+
+func (a *app) getEventPicture(w http.ResponseWriter, r *request) error {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	picture, err := a.store.eventPicture(id)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Write(picture)
 	return nil
 }
 

@@ -16,6 +16,8 @@ struct HomeView: View {
     @State private var opened: Camera?
     @State private var editing = false
     @State private var asking = false
+    @State private var turning = false
+    @State private var moment: CameraEvent?
     @State private var error: Error?
 
     var body: some View {
@@ -24,7 +26,7 @@ struct HomeView: View {
                 VStack(spacing: 24) {
                     status
                     ForEach(alerts) { alert in
-                        AlertCard(alert: alert, open: { opened = cameras.first { $0.id == alert.cameraId } }, take: { await take(alert) }).padding(.horizontal)
+                        AlertCard(alert: alert, open: { opened = cameras.first { $0.id == alert.cameraId } }, take: { await take(alert, $0) }).padding(.horizontal)
                     }
                     ForEach(session.layout.shownHome, id: \.self) { section($0) }
                     Button("Sắp xếp màn hình này", systemImage: "arrow.up.arrow.down") { arranging = true }
@@ -44,6 +46,19 @@ struct HomeView: View {
             .sheet(isPresented: $asking, onDismiss: { Task { await load() } }) { AskView(api: api, cameras: cameras, saved: questions.questions) }
             .fullScreenCover(isPresented: $editing) {
                 MapEditor(api: api, map: map ?? HouseMap(), cameras: cameras) { map = $0 }
+            }
+            .sheet(item: $moment) { event in EventDetail(api: api, events: events, event: event) { id in opened = cameras.first { $0.id == id } } }
+            .fullScreenCover(isPresented: $turning) {
+                NavigationStack {
+                    HouseScene(map: map ?? HouseMap(), events: events, selected: nil, now: now, lost: lost, turns: true) { id in
+                        turning = false
+                        opened = cameras.first { $0.id == id }
+                    }
+                    .background(Color(.secondarySystemBackground))
+                    .ignoresSafeArea(edges: .bottom)
+                    .navigationTitle("Bản đồ nhà").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Xong") { turning = false } }
+                }
             }
             .task {
                 await load()
@@ -73,7 +88,7 @@ struct HomeView: View {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .containerRelativeFrame(.vertical) { height, _ in max(340, height * 0.52) }
+            .containerRelativeFrame(.vertical) { height, _ in max(320, height * 0.44) }
             .background(Color(.secondarySystemBackground))
             .clipShape(.rect(cornerRadius: 24))
             .padding(.horizontal)
@@ -89,7 +104,7 @@ struct HomeView: View {
                                 Button { opened = camera } label: {
                                     VStack(alignment: .leading, spacing: 6) {
                                         Snapshot(api: api, camera: camera, refreshed: refreshed).frame(width: 220)
-                                        Text(camera.name).font(.subheadline.weight(.semibold))
+                                        CameraCaption(camera: camera, event: active.first { $0.cameraId == camera.id })
                                     }
                                 }
                                 .buttonStyle(.plain)
@@ -104,18 +119,8 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 heading("Vừa xảy ra", opens: "events")
                 VStack(spacing: 0) {
-                    ForEach(events.prefix(4)) { event in
-                        Button { opened = cameras.first { $0.id == event.cameraId } } label: {
-                            HStack {
-                                Image(systemName: event.symbol).foregroundStyle(.tint).frame(width: 32)
-                                Text("\(event.label) ở \(event.cameraName)").multilineTextAlignment(.leading)
-                                Spacer()
-                                Text(event.date, format: .dateTime.hour().minute()).monospacedDigit().foregroundStyle(Color.muted)
-                            }
-                            .frame(minHeight: 48)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
+                    ForEach(events.grouped.prefix(4), id: \.[0].id) { group in
+                        EventRow(api: api, group: group) { moment = $0 }.padding(.vertical, 8)
                     }
                     if events.isEmpty { Text("Chưa có sự kiện nào.").foregroundStyle(Color.muted).frame(minHeight: 48) }
                 }
@@ -137,8 +142,11 @@ struct HomeView: View {
         .padding(.horizontal)
     }
 
+    private var quiet: [Camera] { cameras.filter { $0.offline != true && $0.events?.isEmpty == false } }
+    private var lost: Set<String> { Set(cameras.filter { $0.offline == true }.map(\.id)) }
+
     private var active: [CameraEvent] {
-        events.filter { now.timeIntervalSince($0.date) < HouseScene.activeFor }
+        events.filter { now.timeIntervalSince($0.date) < HouseScene.activeFor && !lost.contains($0.cameraId) }
     }
 
     /// The one sentence a person opens the app for.
@@ -149,6 +157,12 @@ struct HomeView: View {
                   systemImage: offline ? "wifi.slash" : "dot.radiowaves.left.and.right")
                 .font(.subheadline)
                 .foregroundStyle(offline ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.muted))
+            if !quiet.isEmpty {
+                Label("Không nhận được sự kiện từ \(quiet.map(\.name).joined(separator: ", "))", systemImage: "bell.slash").font(.subheadline)
+            }
+            if !lost.isEmpty {
+                Label("Không có hình từ \(cameras.filter { lost.contains($0.id) }.map(\.name).joined(separator: ", "))", systemImage: "video.slash").font(.subheadline)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
@@ -161,8 +175,15 @@ struct HomeView: View {
         if offline { return "Chưa rõ tình hình" } // silence must not read as calm
         if cameras.isEmpty { return "Chưa có camera" }
         if alerts.contains(where: { $0.takenBy.isEmpty }) { return "Có việc cần xem" }
-        guard let latest = active.first else { return "Nhà đang yên tĩnh" }
-        return "\(latest.label) ở \(latest.cameraName)"
+        if let latest = active.first { return "\(latest.label) ở \(latest.cameraName)" }
+        let dead = cameras.filter { $0.offline == true } // no picture must not read as calm either
+        if dead.isEmpty {
+            if !standing.isEmpty { return "Đang có người lo việc nhà" }
+            let silent = quiet.filter { $0.events == "failed" || quiet.count == cameras.count }
+            if silent.isEmpty { return "Nhà đang yên tĩnh" }
+            return silent.count == 1 ? "\(silent[0].name) không báo sự kiện" : "\(silent.count) camera không báo sự kiện"
+        }
+        return dead.count == 1 ? "\(dead[0].name) mất kết nối" : "\(dead.count) camera mất kết nối"
     }
 
     private var answers: some View {
@@ -190,16 +211,22 @@ struct HomeView: View {
     }
 
     private func house(_ map: HouseMap) -> some View {
-        HouseScene(map: map, events: events, selected: nil, now: now) { id in opened = cameras.first { $0.id == id } }
+        HouseScene(map: map, events: events, selected: nil, now: now, lost: lost) { id in opened = cameras.first { $0.id == id } }
             .accessibilityLabel("Mô hình 3D của nhà với \(map.pins.count) camera")
+            .overlay(alignment: .topTrailing) {
+                Button { turning = true } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 44, height: 44).background(Color(.systemBackground), in: .circle)
+                }
+                .buttonStyle(.plain).padding(12).accessibilityLabel("Mở bản đồ lớn để xoay")
+            }
             .overlay(alignment: .bottom) {
                 // The same cameras as buttons, for VoiceOver and for markers that hide behind walls.
                 ScrollView(.horizontal) {
                     HStack {
                         ForEach(session.layout.sorted(cameras)) { camera in
-                            let active = events.first { $0.cameraId == camera.id && now.timeIntervalSince($0.date) < HouseScene.activeFor }
+                            let active = self.active.first { $0.cameraId == camera.id }
                             Button { opened = camera } label: {
-                                Label(active.map { "\(camera.name): \($0.label.lowercased())" } ?? camera.name, systemImage: active?.symbol ?? "web.camera")
+                                Label(active.map { "\(camera.name): \($0.label.lowercased())" } ?? camera.name, systemImage: active?.symbol ?? (camera.offline == true ? "video.slash" : "web.camera"))
                                     .font(.subheadline.weight(.medium))
                                     .padding(.horizontal, 14)
                                     .frame(minHeight: 44)
@@ -227,8 +254,8 @@ struct HomeView: View {
         }
     }
 
-    private func take(_ alert: HouseAlert) async {
-        do { try await api.perform("POST", "/api/alerts/\(alert.id)/take") } catch where !error.isCancellation { self.error = error } catch {}
+    private func take(_ alert: HouseAlert, _ mine: Bool) async {
+        do { try await api.perform(mine ? "POST" : "DELETE", "/api/alerts/\(alert.id)/take") } catch where !error.isCancellation { self.error = error } catch {}
         await loadEvents()
     }
 
@@ -244,7 +271,7 @@ struct HomeView: View {
     private func loadEvents() async {
         do {
             if map == nil { map = try await api.get("/api/map") }
-            if cameras.isEmpty { cameras = try await api.get("/api/cameras") }
+            cameras = try await api.get("/api/cameras")
             events = try await api.get("/api/events")
             questions = try await api.get("/api/questions")
             let all: [HouseAlert] = try await api.get("/api/alerts")

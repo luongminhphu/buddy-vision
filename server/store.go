@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS events (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS events_camera ON events(camera_id);
 CREATE INDEX IF NOT EXISTS events_at ON events(at);
+CREATE TABLE IF NOT EXISTS event_pictures (
+  event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+  picture  BLOB NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS watches (
   id         INTEGER PRIMARY KEY,
   kind       TEXT NOT NULL CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person')),
@@ -113,6 +117,8 @@ type camera struct {
 	URL      string `json:"url"`
 	Username string `json:"username"`
 	Password string `json:"-"`
+	Offline  bool   `json:"offline"` // this and Events are filled in for the list only
+	Events   string `json:"events"`  // "" when events arrive, "failed" or "none" when this camera reports nothing
 }
 
 type role string
@@ -352,7 +358,10 @@ func (s *store) deleteSession(h string) error {
 	return err
 }
 
-const eventRetention = 30 * 24 * time.Hour
+const (
+	eventRetention = 30 * 24 * time.Hour
+	keepPictures   = 5000 // about 200 MB
+)
 
 type event struct {
 	ID         int64  `json:"id"`
@@ -360,20 +369,51 @@ type event struct {
 	CameraName string `json:"cameraName"`
 	Kind       string `json:"kind"`
 	At         int64  `json:"at"` // Unix seconds
+	Picture    bool   `json:"picture"`
 }
 
-func (s *store) addEvent(cameraID, kind string, at time.Time) error {
+func (s *store) addEvent(cameraID, kind string, at time.Time) (int64, error) {
 	if _, err := s.db.Exec(`DELETE FROM events WHERE at < ?`, at.Add(-eventRetention).Unix()); err != nil {
+		return 0, err
+	}
+	res, err := s.db.Exec(`INSERT INTO events (camera_id, kind, at) VALUES (?, ?, ?)`, cameraID, kind, at.Unix())
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// addEventPicture keeps what the camera saw, for the newest events only.
+func (s *store) addEventPicture(id int64, picture []byte) error {
+	if _, err := s.db.Exec(`DELETE FROM event_pictures WHERE event_id <= ?`, id-keepPictures); err != nil {
 		return err
 	}
-	_, err := s.db.Exec(`INSERT INTO events (camera_id, kind, at) VALUES (?, ?, ?)`, cameraID, kind, at.Unix())
+	_, err := s.db.Exec(`INSERT INTO event_pictures (event_id, picture) VALUES (?, ?)`, id, picture)
 	return err
 }
 
-// events returns up to 50 events older than the given ID, newest first.
-func (s *store) events(before int64) ([]event, error) {
-	rows, err := s.db.Query(`SELECT e.id, e.camera_id, c.name, e.kind, e.at FROM events e JOIN cameras c ON c.id = e.camera_id
-		WHERE e.id < ? ORDER BY e.id DESC LIMIT 50`, before)
+func (s *store) eventPicture(id int64) ([]byte, error) {
+	var picture []byte
+	err := s.db.QueryRow(`SELECT picture FROM event_pictures WHERE event_id = ?`, id).Scan(&picture)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = errNotFound
+	}
+	return picture, err
+}
+
+// eventFilter narrows the list; empty fields match everything.
+type eventFilter struct {
+	before       int64 // event ID
+	until        int64 // Unix time
+	camera, kind string
+}
+
+// events returns up to 50 events, newest first.
+func (s *store) events(f eventFilter) ([]event, error) {
+	rows, err := s.db.Query(`SELECT e.id, e.camera_id, c.name, e.kind, e.at, p.event_id IS NOT NULL
+		FROM events e JOIN cameras c ON c.id = e.camera_id LEFT JOIN event_pictures p ON p.event_id = e.id
+		WHERE e.id < ? AND e.at < ? AND (? = '' OR e.camera_id = ?) AND (? = '' OR e.kind = ?) ORDER BY e.id DESC LIMIT 50`,
+		f.before, f.until, f.camera, f.camera, f.kind, f.kind)
 	if err != nil {
 		return nil, err
 	}
@@ -381,7 +421,7 @@ func (s *store) events(before int64) ([]event, error) {
 	list := []event{}
 	for rows.Next() {
 		var e event
-		if err := rows.Scan(&e.ID, &e.CameraID, &e.CameraName, &e.Kind, &e.At); err != nil {
+		if err := rows.Scan(&e.ID, &e.CameraID, &e.CameraName, &e.Kind, &e.At, &e.Picture); err != nil {
 			return nil, err
 		}
 		list = append(list, e)
@@ -534,12 +574,12 @@ func (s *store) endOldAlerts(before time.Time) error {
 	return err
 }
 
-const alertColumns = `a.id, a.watch_id, a.text, w.kind, w.camera_id, c.name, a.at, COALESCE(u.name, ''), a.ended_at
+const alertColumns = `a.id, a.watch_id, a.text, w.kind, w.camera_id, c.name, a.at, COALESCE(a.taken_by, 0), COALESCE(u.name, ''), a.ended_at
 	FROM alerts a JOIN watches w ON w.id = a.watch_id JOIN cameras c ON c.id = w.camera_id LEFT JOIN users u ON u.id = a.taken_by`
 
 func scanAlert(row interface{ Scan(...any) error }) (alert, error) {
 	var x alert
-	err := row.Scan(&x.ID, &x.WatchID, &x.Text, &x.Kind, &x.CameraID, &x.CameraName, &x.At, &x.TakenBy, &x.EndedAt)
+	err := row.Scan(&x.ID, &x.WatchID, &x.Text, &x.Kind, &x.CameraID, &x.CameraName, &x.At, &x.takenByID, &x.TakenBy, &x.EndedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
@@ -577,6 +617,18 @@ func (s *store) takeAlert(id, userID int64) (alert, error) {
 		err = errTaken
 	}
 	return x, err
+}
+
+// releaseAlert gives an alert back, if this person is the one who took it.
+func (s *store) releaseAlert(id, userID int64) (alert, error) {
+	res, err := s.db.Exec(`UPDATE alerts SET taken_by = NULL WHERE id = ? AND taken_by = ?`, id, userID)
+	if err != nil {
+		return alert{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return alert{}, errNotFound
+	}
+	return scanAlert(s.db.QueryRow(`SELECT `+alertColumns+` WHERE a.id = ?`, id))
 }
 
 // addDevice ties a phone to its session, so signing out also stops its notifications.

@@ -127,8 +127,8 @@ func parseAnswer(text string) (answer, error) {
 }
 
 // shrink bounds what is sent: camera pictures reach 4K, which costs more and can pass API limits.
-func shrink(ctx context.Context, picture []byte) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-i", "pipe:0", "-vf", "scale='min(1280,iw)':-2", "-frames:v", "1", "-q:v", "4", "-f", "mjpeg", "pipe:1")
+func shrink(ctx context.Context, picture []byte, width int) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-i", "pipe:0", "-vf", fmt.Sprintf("scale='min(%d,iw)':-2", width), "-frames:v", "1", "-q:v", "4", "-f", "mjpeg", "pipe:1")
 	cmd.Stdin = bytes.NewReader(picture)
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
@@ -161,7 +161,7 @@ func (a *app) answer(ctx context.Context, text, cameraID string) (answer, error)
 			data, _, err = conn.snapshot(ctx)
 		}
 		if err == nil {
-			data, err = shrink(ctx, data)
+			data, err = shrink(ctx, data, 1280)
 		}
 		if err != nil {
 			slog.Info("camera left out of a question", "camera", c.ID, "err", err)

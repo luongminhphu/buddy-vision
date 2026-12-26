@@ -13,7 +13,7 @@ nonisolated enum Role: String, Codable, CaseIterable, Identifiable {
     }
     var detail: String {
         switch self {
-        case .viewer: "Chỉ xem, không thay đổi được gì"
+        case .viewer: "Xem camera, sự kiện và nhận việc khi có cảnh báo"
         case .operate: "Xem, quay camera và chỉnh hình ảnh"
         case .admin: "Toàn quyền, gồm camera và người dùng"
         }
@@ -42,6 +42,8 @@ nonisolated struct Camera: Codable, Identifiable, Hashable {
     var name: String
     var url: String
     var username: String
+    var offline: Bool?
+    var events: String? // "failed" or "none" when the camera reports nothing
 }
 
 nonisolated struct CameraDetail: Codable {
@@ -103,9 +105,13 @@ nonisolated struct CameraEvent: Codable, Identifiable {
     var cameraName: String
     var kind: String
     var at: Int
+    var picture: Bool?
 
+    static let kinds = ["person", "vehicle", "pet", "face", "line", "intrusion", "tamper", "motion"]
     var date: Date { Date(timeIntervalSince1970: TimeInterval(at)) }
-    var label: String {
+    var label: String { Self.label(kind) }
+    var symbol: String { Self.symbol(kind) }
+    static func label(_ kind: String) -> String {
         switch kind {
         case "person": "Có người"
         case "vehicle": "Có xe"
@@ -117,7 +123,7 @@ nonisolated struct CameraEvent: Codable, Identifiable {
         default: "Có chuyển động"
         }
     }
-    var symbol: String {
+    static func symbol(_ kind: String) -> String {
         switch kind {
         case "person": "figure.walk"
         case "vehicle": "car.fill"
@@ -145,7 +151,7 @@ nonisolated struct Questions: Codable { var enabled: Bool; var questions: [Quest
 nonisolated struct Answer: Codable { var answer: String; var state: String }
 
 /// Something the house keeps an eye on.
-nonisolated struct Watch: Codable, Identifiable {
+nonisolated struct Watch: Codable, Identifiable, Equatable {
     var id = 0
     var kind = "door"
     var name = ""
@@ -196,6 +202,7 @@ nonisolated struct HouseAlert: Codable, Identifiable {
     var at: Int
     var takenBy: String
     var endedAt: Int
+    var mine: Bool?
 
     var date: Date { Date(timeIntervalSince1970: TimeInterval(at)) }
 }

@@ -75,6 +75,8 @@ Giữ nhà dùng cùng dịch vụ này. Trong khoảng giờ bạn đặt, mỗ
 
 **Thông báo trên iPhone đang khoá** cần tài khoản Apple Developer. Tạo một khoá Apple Push Notifications service (tệp `.p8`) rồi đặt `BV_APNS_KEY`, `BV_APNS_KEY_ID` và `BV_APNS_TEAM_ID`. Nếu đổi bundle ID, đặt thêm `BV_APNS_TOPIC`. Khi chưa có khoá, cảnh báo vẫn hiện trong ứng dụng và trên web.
 
+**Ảnh sự kiện**: khi camera báo có người, xe hay chuyển động, máy chủ lưu một ảnh lúc đó. Máy chủ giữ 5000 ảnh mới nhất, khoảng 200 MB, và tự xoá ảnh cũ hơn. Máy chủ cũng kiểm tra kết nối tới từng camera mỗi 30 giây và báo khi camera mất kết nối hoặc không gửi được sự kiện.
+
 ## 4. Ứng dụng iOS
 
 Mở `ios/BuddyVision.xcodeproj` bằng Xcode 27, chọn Team và chạy. Ứng dụng cần iOS 26 trở lên. Team miễn phí không dùng được thông báo đẩy, hãy xoá mục Push Notifications và Time Sensitive Notifications trong *Signing & Capabilities* nếu Xcode báo lỗi. Bấm **Xem nhà mẫu** ở màn hình đăng nhập để dùng thử mà không cần máy chủ.

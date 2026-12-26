@@ -38,7 +38,10 @@ type alert struct {
 	CameraName string `json:"cameraName"`
 	At         int64  `json:"at"`
 	TakenBy    string `json:"takenBy"`
+	Mine       bool   `json:"mine"`    // taken by whoever asked
 	EndedAt    int64  `json:"endedAt"` // closed, switched off or no longer news
+
+	takenByID int64
 }
 
 const (
@@ -249,6 +252,9 @@ func (a *app) listAlerts(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	for i := range list {
+		list[i].Mine = list[i].takenByID == r.user.ID
+	}
 	writeJSON(w, http.StatusOK, list)
 	return nil
 }
@@ -263,8 +269,22 @@ func (a *app) takeAlert(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	got.Mine = true
 	a.push.send(a.store, got.TakenBy+" đang lo việc này", got.Text, r.user.ID)
 	writeJSON(w, http.StatusOK, got)
+	return nil
+}
+
+func (a *app) releaseAlert(w http.ResponseWriter, r *request) error {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	got, err := a.store.releaseAlert(id, r.user.ID)
+	if err != nil {
+		return err
+	}
+	if got.EndedAt == 0 {
+		a.push.send(a.store, "Việc này chưa có ai lo", got.Text, r.user.ID)
+	}
+	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 

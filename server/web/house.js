@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 // The home as a 3D model. Shapes and meaning match HouseScene.swift in the iOS app.
 import * as T from './vendor/three.js';
 
@@ -23,8 +24,8 @@ export function bounds(map) {
 
 export class House {
   /** onSelect(cameraId) runs on a click; onPlace(cameraId, x, z) makes the markers draggable. */
-  constructor(box, { onSelect, onPlace }) {
-    Object.assign(this, { box, onSelect, onPlace, labels: new Map() });
+  constructor(box, { onSelect, onPlace, onTurn }) {
+    Object.assign(this, { box, onSelect, onPlace, onTurn, labels: new Map() });
     this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.domElement.setAttribute('aria-hidden', 'true'); // the labels carry the meaning
@@ -37,8 +38,12 @@ export class House {
     this.scene.add(this.root, sun, new T.AmbientLight(0xffffff, 1.6));
     this.camera = new T.PerspectiveCamera(26, 1, 0.1, 500);
     this.controls = new T.OrbitControls(this.camera, this.renderer.domElement);
+    if (!onPlace) { // on the home screen the page must still scroll over the map
+      this.renderer.domElement.style.touchAction = 'pan-y pinch-zoom';
+      this.renderer.domElement.addEventListener('wheel', e => { this.controls.enableZoom = e.ctrlKey || e.metaKey; }, { capture: true, passive: true });
+    }
     this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
-    this.controls.addEventListener('change', () => this.draw());
+    this.controls.addEventListener('change', () => { if (this.turning) this.turned(true); this.draw(); });
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(box);
     this.drag();
@@ -63,6 +68,9 @@ export class House {
     if (this.map && !this.touched) this.frame();
     this.draw();
   }
+
+  turned(value) { this.touched = value; this.onTurn?.(value); }
+  home() { this.frame(); this.turned(false); }
 
   /** Moves the camera until every corner of the home and every beam is inside the view. */
   frame() {
@@ -93,7 +101,7 @@ export class House {
     this.root.clear();
   }
 
-  update({ map, names, events, now, selected }) {
+  update({ map, names, events, now, selected, lost = [] }) {
     const first = !this.map;
     Object.assign(this, { map });
     const color = name => { this.layer.style.color = `var(${name})`; return new T.Color(getComputedStyle(this.layer).color); };
@@ -110,9 +118,9 @@ export class House {
       mesh.applyMatrix4(new T.Matrix4().fromArray(s.transform));
       this.root.add(mesh);
     }
-    const active = id => events.find(e => e.cameraId === id && now - e.at < ACTIVE_FOR);
+    const active = id => !lost.includes(id) && events.find(e => e.cameraId === id && now - e.at < ACTIVE_FOR);
     for (const pin of map.pins) {
-      const hot = active(pin.cameraId), paint = color(hot ? '--alert' : '--accent'), g = new T.Group();
+      const hot = active(pin.cameraId), paint = color(hot ? '--alert' : lost.includes(pin.cameraId) ? '--control' : '--accent'), g = new T.Group();
       g.position.set(pin.x, 0, pin.z);
       g.rotation.y = pin.heading * rad;
       const ball = new T.Mesh(new T.SphereGeometry(selected === pin.cameraId ? 0.26 : 0.17, 24, 16), solid(paint));
@@ -130,7 +138,7 @@ export class House {
       this.root.add(g);
     }
     this.trail(events, now, color('--alert'));
-    this.label(names, active, selected);
+    this.label(names, active, selected, lost);
     this.layer.style.color = '';
     if (first) this.resize(); else this.draw();
   }
@@ -156,7 +164,7 @@ export class House {
     }
   }
 
-  label(names, active, selected) {
+  label(names, active, selected, lost) {
     for (const [id, el] of this.labels) if (!this.map.pins.some(p => p.cameraId === id)) { el.remove(); this.labels.delete(id); }
     for (const { cameraId } of this.map.pins) {
       let el = this.labels.get(cameraId);
@@ -167,9 +175,9 @@ export class House {
         this.layer.append(el);
       }
       const hot = active(cameraId);
-      el.className = 'tag' + (hot ? ' hot' : '') + (selected === cameraId ? ' selected' : '');
-      el.textContent = names[cameraId] ?? '';
-      el.setAttribute('aria-label', (names[cameraId] ?? '') + (hot ? ', đang phát hiện' : ''));
+      el.className = 'tag' + (hot ? ' hot' : '') + (selected === cameraId ? ' selected' : '') + (lost.includes(cameraId) ? ' lost' : '');
+      el.replaceChildren(...lost.includes(cameraId) ? [icon('wifi-off')] : [], names[cameraId] ?? '');
+      el.setAttribute('aria-label', (names[cameraId] ?? '') + (hot ? ', đang phát hiện' : lost.includes(cameraId) ? ', mất kết nối' : ''));
     }
   }
 
@@ -203,7 +211,6 @@ export class House {
     el.addEventListener('pointermove', e => {
       aim(e);
       el.style.cursor = near() ? 'pointer' : 'grab';
-      if (start) this.touched = true;
       if (!held || !this.onPlace || !start) return;
       ground.constant = -held.y;
       const hit = ray.ray.intersectPlane(ground, new T.Vector3());
@@ -214,7 +221,8 @@ export class House {
       held = start = undefined;
       this.controls.enabled = true;
     });
-    this.controls.addEventListener('end', () => { this.touched = true; });
+    this.controls.addEventListener('start', () => { this.turning = true; });
+    this.controls.addEventListener('end', () => { this.turning = false; });
   }
 }
 

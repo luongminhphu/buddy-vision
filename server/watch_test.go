@@ -7,10 +7,12 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -140,4 +142,112 @@ func TestFamilyTakesAlertAndPhonesAreTold(t *testing.T) {
 	if len(sent) != 0 {
 		t.Errorf("extra push: %s", <-sent)
 	}
+}
+
+func TestReleaseAlert(t *testing.T) {
+	a := testApp(t)
+	a.store.saveCamera(camera{ID: "c1", Name: "Sân", URL: "http://x/", Username: "u"})
+	a.store.saveWatch(watch{Kind: "person", Name: "Sân", CameraID: "c1", Enabled: true})
+	a.onEvent(context.Background(), "c1", "person", time.Now())
+	p := newPhone(t, a)
+	tokens := []string{}
+	for _, name := range []string{"an", "ba"} {
+		a.store.putUser("google", name+"@gmail.com", viewer)
+		u, _ := a.store.signIn("google", name+"@gmail.com", name, name)
+		token, _ := a.store.createSession(u.ID)
+		tokens = append(tokens, token)
+	}
+	p.api("POST", "/api/alerts/1/take", tokens[0], nil)
+	if status, _ := p.api("DELETE", "/api/alerts/1/take", tokens[1], nil); status != 404 {
+		t.Errorf("gave back an alert that is not theirs: %d", status)
+	}
+	if _, body := p.api("GET", "/api/alerts", tokens[0], nil); !strings.Contains(body, `"takenBy":"an","mine":true`) {
+		t.Errorf("someone else gave the alert back: %s", body)
+	}
+	p.api("DELETE", "/api/alerts/1/take", tokens[0], nil)
+	if status, body := p.api("POST", "/api/alerts/1/take", tokens[1], nil); status != 200 || !strings.Contains(body, `"takenBy":"ba"`) {
+		t.Errorf("a released alert could not be taken: %d %s", status, body)
+	}
+}
+
+func TestEventFilterAndPictures(t *testing.T) {
+	a := testApp(t)
+	for _, id := range []string{"c1", "c2"} {
+		a.store.saveCamera(camera{ID: id, Name: id, URL: "http://" + id + "/", Username: "u"})
+	}
+	start := time.Now().Add(-time.Hour)
+	for i := range 6 {
+		a.store.addEvent([]string{"c1", "c2"}[i%2], []string{"person", "person", "vehicle"}[i%3], start.Add(time.Duration(i)*time.Minute))
+	}
+	if err := a.store.addEventPicture(3, []byte("jpg")); err != nil {
+		t.Fatal(err)
+	}
+	p := newPhone(t, a)
+	a.store.putUser("google", "an@gmail.com", viewer)
+	u, _ := a.store.signIn("google", "an@gmail.com", "an", "an")
+	token, _ := a.store.createSession(u.ID)
+	for query, want := range map[string]string{
+		"camera=c1":              "5,3,1",
+		"camera=c1&kind=vehicle": "3",
+		"kind=person&before=5":   "4,2,1",
+		"until=" + strconv.FormatInt(start.Add(150*time.Second).Unix(), 10): "3,2,1",
+	} {
+		_, body := p.api("GET", "/api/events?"+query, token, nil)
+		var list []event
+		if err := json.Unmarshal([]byte(body), &list); err != nil {
+			t.Fatal(err)
+		}
+		got := []string{}
+		for _, e := range list {
+			got = append(got, strconv.FormatInt(e.ID, 10))
+			if e.Picture != (e.ID == 3) {
+				t.Errorf("event %d: picture %v", e.ID, e.Picture)
+			}
+		}
+		if strings.Join(got, ",") != want {
+			t.Errorf("%s: got %v, want %s", query, got, want)
+		}
+	}
+	if status, body := p.api("GET", "/api/events/3/picture", token, nil); status != 200 || body != "jpg" {
+		t.Errorf("picture: %d %s", status, body)
+	}
+	if status, _ := p.api("GET", "/api/events/4/picture", token, nil); status != 404 {
+		t.Errorf("missing picture: %d", status)
+	}
+}
+
+func TestCameraHealth(t *testing.T) {
+	a := testApp(t)
+	up := httptest.NewServer(http.NotFoundHandler())
+	c := camera{ID: "c1", URL: up.URL + "/onvif/device_service"}
+	a.checkHealth(t.Context(), c)
+	if off, _ := a.health("c1"); off {
+		t.Error("a reachable camera is reported offline")
+	}
+	up.Close()
+	a.checkHealth(t.Context(), c)
+	if off, _ := a.health("c1"); off {
+		t.Error("offline after a single miss")
+	}
+	a.checkHealth(t.Context(), c)
+	if off, _ := a.health("c1"); !off {
+		t.Error("an unreachable camera is not reported")
+	}
+}
+
+func TestSilentCamera(t *testing.T) {
+	a := testApp(t)
+	locked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
+	defer locked.Close()
+	a.store.saveCamera(camera{ID: "c1", Name: "Sân", URL: locked.URL + "/onvif/device_service", Username: "u"})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go a.watchCamera(ctx, "c1")
+	for range 100 {
+		if _, events := a.health("c1"); events == "failed" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Error("a camera that refuses the password counts as watching")
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Finds every maker's cameras at once and adds the chosen ones with a single account.
+/// Finds every maker's cameras at once and adds the chosen ones, with one account for each brand.
 struct AddCamerasView: View {
     let api: API
     @Environment(\.dismiss) private var dismiss
@@ -8,11 +8,12 @@ struct AddCamerasView: View {
     @State private var brands: [Brand] = []
     @State private var chosen: Set<String> = []
     @State private var results: [String: Result<Void, Error>] = [:]
-    @State private var username = "admin"
-    @State private var password = ""
+    @State private var logins: [String: Login] = [:] // each brand has its own account
     @State private var address = ""
     @State private var busy = false
     @State private var error: Error?
+
+    private struct Login { var username = "admin"; var password = "" }
 
     private var pending: [Found] { (found ?? []).filter { chosen.contains($0.id) && !$0.added && !isDone($0.id) } }
 
@@ -41,17 +42,23 @@ struct AddCamerasView: View {
                 } header: {
                     Text("Hoặc nhập địa chỉ")
                 } footer: {
-                    Text("Chỉ cần địa chỉ IP. Máy chủ tự tìm cổng ONVIF.")
+                    Text("Chỉ cần địa chỉ IP. Máy chủ tự tìm phần còn lại.")
+                }
+                ForEach(pending.map(\.brand).unique, id: \.self) { id in
+                    Section {
+                        TextField("Tên đăng nhập", text: login(id).username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        SecureField("Mật khẩu", text: login(id).password)
+                    } header: {
+                        Text("Tài khoản \(brandName(id))")
+                    } footer: {
+                        if let brand = brands.first(where: { $0.id == id }) { Text(brand.account) }
+                    }
                 }
                 Section {
-                    TextField("Tên đăng nhập", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("Mật khẩu", text: $password)
                     Button(pending.count > 1 ? "Thêm \(pending.count) camera" : "Thêm camera") { Task { await addAll() } }
                         .disabled(pending.isEmpty || busy)
-                } header: {
-                    Text("Tài khoản camera")
                 } footer: {
-                    Text("Dùng chung cho các camera đã chọn. Mỗi camera chỉ được thử một lần để không bị khoá tài khoản. Camera dùng tài khoản khác thì chọn và thêm riêng.")
+                    Text("Camera cùng hãng dùng chung một tài khoản. Nếu khác nhau, hãy chọn và thêm từng nhóm. Mỗi camera chỉ được thử một lần để không bị khoá tài khoản.")
                 }
                 Section("Hướng dẫn theo hãng") {
                     ForEach(brands) { BrandGuide(brand: $0) }
@@ -88,12 +95,16 @@ struct AddCamerasView: View {
         .disabled(done || busy)
         .accessibilityAddTraits(chosen.contains(item.id) ? .isSelected : [])
         if case .failure(let error)? = results[item.id] {
-            Label(error.localizedDescription, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
+            Label(error.localizedDescription, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.primary)
             if let brand = brands.first(where: { $0.id == item.brand }) { BrandGuide(brand: brand) }
         }
     }
 
-    private func brandName(_ id: String) -> String { brands.first { $0.id == id }?.name ?? "Camera ONVIF" }
+    private func brandName(_ id: String) -> String { brands.first { $0.id == id }?.name ?? "camera khác" }
+
+    private func login(_ brand: String) -> Binding<Login> {
+        Binding { logins[brand] ?? Login() } set: { logins[brand] = $0 }
+    }
 
     private func isDone(_ id: String) -> Bool {
         if case .success? = results[id] { true } else { false }
@@ -123,7 +134,7 @@ struct AddCamerasView: View {
         defer { busy = false }
         for item in pending {
             do {
-                try await api.perform("POST", "/api/cameras", ["name": item.title, "url": item.url, "username": username, "password": password])
+                try await api.perform("POST", "/api/cameras", ["name": item.title, "url": item.url, "username": login(item.brand).wrappedValue.username, "password": login(item.brand).wrappedValue.password])
                 results[item.id] = .success(())
             } catch {
                 results[item.id] = .failure(error)
@@ -131,6 +142,10 @@ struct AddCamerasView: View {
             }
         }
     }
+}
+
+private extension [String] {
+    var unique: [String] { reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
 }
 
 struct BrandGuide: View {

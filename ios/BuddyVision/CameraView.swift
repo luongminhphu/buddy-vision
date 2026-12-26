@@ -8,6 +8,8 @@ struct CameraView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var detail: CameraDetail?
     @State private var advanced = false
+    @State private var events: [CameraEvent] = []
+    @State private var moment: CameraEvent?
     @State private var editing = false
     @State private var removing = false
     @State private var error: Error?
@@ -36,6 +38,7 @@ struct CameraView: View {
                 }
             }
         }
+        .sheet(item: $moment) { EventDetail(api: api, events: events, event: $0) { _ in } }
         .sheet(isPresented: $editing) { EditCameraView(api: api, camera: camera) { camera = $0; Task { await load() } } }
         .confirmationDialog("Xoá \(camera.name)? Sự kiện và vị trí trên bản đồ cũng bị xoá.", isPresented: $removing, titleVisibility: .visible) {
             Button("Xoá camera", role: .destructive) {
@@ -51,6 +54,11 @@ struct CameraView: View {
             if detail?.ptz == true, session.role != .viewer {
                 Section("Quay quét") { MovePad(api: api, camera: camera) }
             }
+            if !events.isEmpty {
+                Section("Vừa xảy ra") {
+                    ForEach(events.grouped.prefix(4), id: \.[0].id) { group in EventRow(api: api, group: group, showsCamera: false) { moment = $0 } }
+                }
+            }
             if let info = detail?.info {
                 Section("Thông tin") {
                     LabeledContent("Hãng", value: info.manufacturer)
@@ -63,6 +71,7 @@ struct CameraView: View {
     }
 
     private func load() async {
+        events = (try? await api.get("/api/events?camera=\(camera.id)")) ?? []
         do { detail = try await api.get("/api/cameras/\(camera.id)") } catch where !error.isCancellation { self.error = error } catch {}
     }
 }
@@ -75,12 +84,13 @@ struct LivePlayer: View {
     @State private var player: AVPlayer?
     @State private var problem: String?
     @State private var attempt = 0
+    @State private var live = false
 
     var body: some View {
         ZStack {
             Color.black
             if api.demo != nil {
-                Snapshot(api: api, camera: camera, refreshed: .distantPast)
+                Snapshot(api: api, camera: camera, refreshed: .distantPast, corners: 0)
             } else if let problem {
                 VStack(spacing: 12) {
                     Text(problem).multilineTextAlignment(.center)
@@ -95,6 +105,13 @@ struct LivePlayer: View {
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
+        .overlay(alignment: .topLeading) {
+            if live, problem == nil {
+                HStack(spacing: 6) { Circle().fill(.red).frame(width: 8, height: 8); Text("Trực tiếp") }
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule).padding(8)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if profiles.count > 1 {
                 Menu {
@@ -115,7 +132,7 @@ struct LivePlayer: View {
     private func play() async {
         guard api.demo == nil else { return }
         player?.pause()
-        (player, problem) = (nil, nil)
+        (player, problem, live) = (nil, nil, false)
         do {
             let live: [String: String] = try await api.send("POST", "/api/cameras/\(camera.id)/live", ["profile": profile])
             guard let path = live["path"], let url = URL(string: path, relativeTo: api.base) else { throw URLError(.badURL) }
@@ -129,6 +146,7 @@ struct LivePlayer: View {
                     problem = "Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại."
                     return
                 }
+                live = player.timeControlStatus == .playing
                 try await Task.sleep(for: .seconds(1))
             }
         } catch where !error.isCancellation { problem = error.localizedDescription } catch {}

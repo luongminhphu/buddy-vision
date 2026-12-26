@@ -57,7 +57,7 @@ func start() error {
 	if !strings.HasPrefix(public, "https://") {
 		return errors.New("BV_PUBLIC_URL must be the https:// address the app uses")
 	}
-	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, asker: askerFromEnv()}
+	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, silent: map[string]string{}, shrinking: make(chan struct{}, 2), asker: askerFromEnv()}
 	if a.providers, err = providersFromEnv(public); err != nil {
 		return err
 	}
@@ -94,6 +94,7 @@ func start() error {
 	go a.watchEvents(ctx)
 	go a.watchQuestions(ctx)
 	go a.watchHouse(ctx)
+	go a.watchHealth(ctx)
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
 	slog.Info("listening", "addr", srv.Addr, "url", public)
@@ -122,7 +123,7 @@ func providersFromEnv(public string) ([]*provider, error) {
 		if !objectID.MatchString(tenant) {
 			return nil, errors.New("ENTRA_TENANT_ID must be the tenant's ID, not common or a domain")
 		}
-		add("entra", "Microsoft Entra ID", "https://login.microsoftonline.com/"+tenant+"/v2.0", id, os.Getenv("ENTRA_CLIENT_SECRET"))
+		add("entra", "Microsoft", "https://login.microsoftonline.com/"+tenant+"/v2.0", id, os.Getenv("ENTRA_CLIENT_SECRET"))
 	}
 	if len(list) == 0 {
 		return nil, errors.New("set GOOGLE_CLIENT_ID or ENTRA_CLIENT_ID")

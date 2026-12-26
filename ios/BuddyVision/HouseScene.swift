@@ -8,10 +8,14 @@ struct HouseScene: View {
     var events: [CameraEvent]
     var selected: String?
     var now: Date
+    var lost: Set<String> = []
+    /// Off on the home screen, where a swipe has to scroll the page.
+    var turns = false
     var onSelect: (String) -> Void
 
     @Environment(\.colorScheme) private var scheme
     @Environment(Session.self) private var session
+    @State private var wide = false // the home fills the shorter side, so it always fits
 
     static let activeFor: TimeInterval = 45
     static let trailFor: TimeInterval = 10 * 60
@@ -27,14 +31,19 @@ struct HouseScene: View {
             sun.look(at: .zero, from: [2, 6, 3], relativeTo: nil)
             content.add(sun)
             let camera = PerspectiveCamera()
-            camera.look(at: .zero, from: [0, 0.85, 0.95], relativeTo: nil)
+            camera.name = "camera"
+            camera.camera.fieldOfViewOrientation = wide ? .vertical : .horizontal
+            // On the home screen the camera names cover the bottom, so the model sits a little higher.
+            camera.look(at: turns ? .zero : [0, -0.18, 0.16], from: turns ? [0, 0.85, 0.95] : [0, 0.67, 1.11], relativeTo: nil)
             content.add(camera)
             rebuild(root) // the first update can come before this
         } update: { content in
             guard let root = content.entities.first(where: { $0.name == "root" }) else { return }
+            (content.entities.first { $0.name == "camera" } as? PerspectiveCamera)?.camera.fieldOfViewOrientation = wide ? .vertical : .horizontal
             rebuild(root)
         }
-        .realityViewCameraControls(.orbit)
+        .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height * 1.5 } action: { wide = $0 }
+        .realityViewCameraControls(turns ? .orbit : .none)
         .gesture(SpatialTapGesture().targetedToAnyEntity().onEnded { tap in
             var entity: Entity? = tap.entity
             while let e = entity {
@@ -83,18 +92,19 @@ struct HouseScene: View {
     }
 
     private func latest(_ cameraId: String) -> CameraEvent? {
-        events.first { $0.cameraId == cameraId && now.timeIntervalSince($0.date) < Self.activeFor }
+        events.first { $0.cameraId == cameraId && !lost.contains(cameraId) && now.timeIntervalSince($0.date) < Self.activeFor }
     }
 
     private func marker(_ pin: HouseMap.Pin) -> Entity {
         let active = latest(pin.cameraId)
+        let color = active != nil ? UIColor(Color.alert) : lost.contains(pin.cameraId) ? .systemGray : UIColor(session.accent)
         let group = Entity()
         group.name = pin.cameraId
         group.position = [pin.x, 0, pin.z]
         group.orientation = simd_quatf(angle: pin.heading * .pi / 180, axis: [0, 1, 0])
 
         let body = ModelEntity(mesh: .generateSphere(radius: selected == pin.cameraId ? 0.3 : 0.2),
-                               materials: [paint(active == nil ? UIColor(session.accent) : UIColor(Color.alert))])
+                               materials: [paint(color)])
         body.position.y = pin.y
         // A finger is much wider than the marker once the home is scaled down.
         body.components.set(CollisionComponent(shapes: [.generateSphere(radius: 0.6)]))
@@ -102,7 +112,7 @@ struct HouseScene: View {
         group.addChild(body)
 
         if let mesh = try? MeshResource.beam(view: pin.view, range: pin.range) {
-            let beam = ModelEntity(mesh: mesh, materials: [paint(active == nil ? UIColor(session.accent) : UIColor(Color.alert), opacity: active == nil ? 0.18 : 0.6)])
+            let beam = ModelEntity(mesh: mesh, materials: [paint(color, opacity: active == nil ? 0.18 : 0.6)])
             beam.position.y = 0.06
             group.addChild(beam)
         }
