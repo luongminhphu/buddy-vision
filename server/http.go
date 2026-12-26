@@ -29,12 +29,14 @@ type app struct {
 
 	shrinking chan struct{} // limits how many ffmpeg run at once
 
-	mu       sync.Mutex
-	conns    map[string]cachedConn
-	sendMail func(to, code string) error // nil without sign-in by email
-	missed   map[string]int              // failed health checks in a row, by camera
-	silent   map[string]string           // why a camera reports no events, by camera
-	shots    map[string]*shot            // latest picture, by camera and size
+	mu        sync.Mutex
+	conns     map[string]cachedConn
+	sendMail  func(to, code string) error // nil without sign-in by email
+	missed    map[string]int              // failed health checks in a row, by camera
+	lookbacks lookbacks
+	rain      map[int64]*rainWatch // washing left outside, by watch
+	silent    map[string]string    // why a camera reports no events, by camera
+	shots     map[string]*shot     // latest picture, by camera and size
 }
 
 type cachedConn struct {
@@ -112,6 +114,10 @@ func (a *app) routes() http.Handler {
 		// Every question costs AI usage, so viewers only read the answers.
 		{"POST /api/ask", operator, a.askOnce},
 		{"POST /api/questions/{id}/refresh", operator, a.refreshQuestion},
+		{"POST /api/cameras/{id}/lookback", operator, a.startLookback},
+		{"GET /api/lookbacks/{id}", operator, a.getLookback},
+		{"GET /api/lookbacks/{id}/pictures/{name}", operator, a.getLookbackPicture},
+		{"DELETE /api/lookbacks/{id}", operator, a.stopLookback},
 
 		{"POST /api/cameras", admin, a.saveCamera},
 		{"PUT /api/cameras/{id}", admin, a.saveCamera},

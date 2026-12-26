@@ -318,6 +318,25 @@ details ol { padding-left: 1.4rem }
 dialog { border: 0; border-radius: 20px; padding: 0 1.5rem 1.5rem; width: min(620px, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); background: var(--surface); color: var(--ink); box-shadow: 0 24px 80px rgb(0 0 0 / .35) }
 dialog::backdrop { background: rgb(14 22 38 / .5) }
 dialog.wide { width: min(1240px, calc(100vw - 2rem)) }
+dialog.roomy { width: min(820px, calc(100vw - 2rem)) }
+.rewind .area { position: relative; border-radius: 14px; overflow: hidden; background: var(--sunken); touch-action: none; user-select: none; cursor: crosshair; min-height: 8rem }
+.rewind img { display: block; width: 100% }
+.rewind .area.wait { cursor: auto; display: grid; place-content: center; min-height: 13rem }
+.rewind .area.wait img { width: auto; max-width: 100%; max-height: 50dvh }
+.spot { position: absolute; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 1.5px rgb(14 22 38 / .8), 0 0 0 200vmax rgb(14 22 38 / .38); cursor: move }
+.spot i { position: absolute; right: -22px; bottom: -22px; width: 44px; height: 44px; cursor: nwse-resize }
+.spot i::after { content: ""; position: absolute; inset: 13px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(14 22 38 / .8) }
+.narrowing { position: relative; height: 18px; border-radius: 9px; background: var(--sunken) }
+.narrowing i { position: absolute; top: 0; bottom: 0; min-width: 6px; border-radius: inherit; background: color-mix(in oklab, var(--accent) 55%, var(--sunken)); transition: left .4s, width .4s }
+.narrowing b { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--ink) }
+.ends { display: flex; justify-content: space-between; margin-top: .35rem }
+.rewind h3 { font-size: 1.25rem; text-wrap: balance }
+.rewind h3:focus { outline: 0 }
+.rewind figure { margin: 0; min-width: 0 }
+.rewind figure img { border-radius: 12px; max-height: 50dvh; object-fit: contain; background: var(--sunken) }
+.rewind figcaption { margin-top: .35rem; color: var(--muted); font-size: .9rem }
+@media (width < 600px) { .rewind .pair { grid-template-columns: 1fr 1fr } .rewind .row.end button { flex: 1 1 100% } .rewind .row.end .primary { order: -1 } }
+@media (prefers-reduced-motion: reduce) { .narrowing i { transition: none } }
 dialog > header { position: sticky; top: 0; z-index: 2; background: var(--surface); display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.1rem 0 .75rem }
 dialog > footer { position: sticky; bottom: -1.5rem; z-index: 2; margin: 1rem -1.5rem -1.5rem; padding: .85rem 1.5rem; background: var(--surface); border-top: 1px solid var(--line) }
 dialog h2 { font-size: 1.25rem }

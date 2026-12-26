@@ -177,13 +177,13 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
     var kind = "door"
     var name = ""
     var cameraId: String
-    var fromCameraId: String? // route: where the person was seen first
+    var fromCameraId: String? // route: where the person was seen first; laundry: the camera that sees the rain, if another
     var minutes = 15 // route: the longest walk between the two cameras
     var from = "" // "22:00"; empty means all day
     var to = ""
     var enabled = true
 
-    static let kinds = ["door", "shutter", "light", "delivery", "person", "route"]
+    static let kinds = ["door", "shutter", "light", "delivery", "person", "route", "laundry"]
     static func label(_ kind: String) -> String {
         switch kind {
         case "door": "Cửa, cổng"
@@ -191,6 +191,7 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
         case "light": "Đèn"
         case "delivery": "Giao hàng"
         case "route": "Đi từ camera này sang camera khác"
+        case "laundry": "Đồ đang phơi gặp mưa"
         default: "Có người"
         }
     }
@@ -201,6 +202,7 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
         case "light": "lightbulb.fill"
         case "delivery": "shippingbox.fill"
         case "route": "shoeprints.fill"
+        case "laundry": "cloud.rain.fill"
         default: "figure.stand"
         }
     }
@@ -212,6 +214,7 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
         switch kind {
         case "delivery": return "Báo khi có thể có người giao hàng, \(hours)"
         case "person": return "Báo khi camera thấy người, \(hours)"
+        case "laundry": return "Báo khi có vẻ mưa mà đồ còn phơi, \(hours)"
         case "route": return "Báo khi có người đi từ camera này sang camera kia trong \(minutes) phút, \(hours)"
         default: return "Nhắc khi \(kind == "light" ? "bật" : "mở")\(minutes > 0 ? " quá \(minutes) phút" : ""), \(hours)"
         }
@@ -224,7 +227,7 @@ nonisolated struct HouseAlert: Codable, Identifiable {
     var kind: String
     var cameraId: String
     var cameraName: String
-    var fromCameraId: String? // route only
+    var fromCameraId: String? // route and laundry
     var at: Int
     var takenBy: String
     var endedAt: Int

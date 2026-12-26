@@ -19,7 +19,8 @@ struct PlaybackView: View {
     var camera: Camera
     var close: () -> Void
 
-    @State private var day = Calendar.current.startOfDay(for: Date())
+    @State private var wanted: Int? // a moment to open at, instead of the usual one
+    @State private var day: Date
     @State private var recordings: [Recording]?
     @State private var events: [CameraEvent] = []
     @State private var missing: String? // why there is nothing to choose from
@@ -32,6 +33,12 @@ struct PlaybackView: View {
     @State private var opening = false
     @State private var finished = false
     @State private var problem: String?
+
+    init(api: API, camera: Camera, from: Int? = nil, close: @escaping () -> Void) {
+        (self.api, self.camera, self.close) = (api, camera, close)
+        _wanted = State(initialValue: from)
+        _day = State(initialValue: Calendar.current.startOfDay(for: from.map { Date(timeIntervalSince1970: TimeInterval($0)) } ?? Date()))
+    }
 
     private var dayEnd: Date { Calendar.current.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86400) }
     private var shown: Double { dragged ?? position }
@@ -168,7 +175,10 @@ struct PlaybackView: View {
             events = seen.filter { $0.at >= from }
             recordings = found.recordings
             // Today opens a few minutes back, another day at its beginning.
-            if let last = found.recordings.last, let first = found.recordings.first {
+            if let time = wanted {
+                wanted = nil
+                seek(time)
+            } else if let last = found.recordings.last, let first = found.recordings.first {
                 seek(Calendar.current.isDateInToday(day) ? max(last.start, last.end - 300) : first.start)
             }
         } catch where !error.isCancellation { missing = error.localizedDescription } catch {}

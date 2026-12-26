@@ -42,7 +42,7 @@ struct AlertCard: View {
             Button { busy = true; Task { await take(false); busy = false } } label: { Text("Nhờ người khác").frame(minHeight: 30) }
                 .buttonStyle(.bordered).tint(.primary).disabled(busy)
         }
-        Button(action: open) { Text(alert.kind == "route" ? "Xem cả hai camera" : "Xem camera").frame(minHeight: 30) }.buttonStyle(.bordered).tint(.primary)
+        Button(action: open) { Text((alert.fromCameraId ?? "").isEmpty ? "Xem camera" : "Xem cả hai camera").frame(minHeight: 30) }.buttonStyle(.bordered).tint(.primary)
     }
 }
 
@@ -72,7 +72,7 @@ struct GuardView: View {
                     ProgressView()
                 }
             } footer: {
-                Text("Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người, có người đi từ camera này sang camera khác hoặc có thể có người giao hàng.")
+                Text("Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người, có người đi từ camera này sang camera khác, có thể có người giao hàng hoặc trời mưa khi đồ còn phơi.")
             }
             if !session.isDemo { notifications }
             if !past.isEmpty {
@@ -181,13 +181,19 @@ struct WatchForm: View {
                     Picker("Trông chừng", selection: $watch.kind) {
                         ForEach(Watch.kinds.filter { $0 != "route" || cameras.count > 1 }, id: \.self) { Label(Watch.label($0), systemImage: Watch.symbol($0)).tag($0) }
                     }
-                    LabeledContent(watch.looks || watch.kind == "route" ? "Tên gọi" : "Khu vực") {
+                    LabeledContent(watch.looks || watch.kind == "route" || watch.kind == "laundry" ? "Tên gọi" : "Khu vực") {
                         TextField(example, text: $watch.name).multilineTextAlignment(.trailing)
                     }
                     if watch.kind == "route" {
                         Picker("Thấy ở camera", selection: Binding(get: { watch.fromCameraId ?? "" }, set: { watch.fromCameraId = $0 })) { ForEach(cameras) { Text($0.name).tag($0.id) } }
                     }
-                    Picker(watch.kind == "route" ? "Rồi tới camera" : "Nhìn từ camera", selection: $watch.cameraId) { ForEach(cameras) { Text($0.name).tag($0.id) } }
+                    Picker(watch.kind == "route" ? "Rồi tới camera" : watch.kind == "laundry" ? "Nhìn đồ phơi từ" : "Nhìn từ camera", selection: $watch.cameraId) { ForEach(cameras) { Text($0.name).tag($0.id) } }
+                    if watch.kind == "laundry", cameras.count > 1 {
+                        Picker("Nhìn mưa từ", selection: Binding(get: { watch.fromCameraId == watch.cameraId ? "" : watch.fromCameraId ?? "" }, set: { watch.fromCameraId = $0 })) {
+                            Text("Cùng camera").tag("")
+                            ForEach(cameras.filter { $0.id != watch.cameraId }) { Text($0.name).tag($0.id) }
+                        }
+                    }
                 } footer: {
                     Text(privacy)
                 }
@@ -202,7 +208,7 @@ struct WatchForm: View {
                             ForEach(Array(Set([0, 5, 15, 30, 60, 120, watch.minutes])).sorted(), id: \.self) { Text($0 == 0 ? "Ngay khi thấy" : "\($0) phút").tag($0) }
                         }
                     }
-                    Toggle("Chỉ trong khoảng giờ", isOn: Binding(get: { !watch.from.isEmpty }, set: { (watch.from, watch.to) = $0 ? ("22:00", "06:00") : ("", "") }))
+                    Toggle("Chỉ trong khoảng giờ", isOn: Binding(get: { !watch.from.isEmpty }, set: { (watch.from, watch.to) = $0 ? watch.kind == "laundry" ? ("08:00", "18:00") : ("22:00", "06:00") : ("", "") }))
                     if !watch.from.isEmpty {
                         DatePicker("Từ", selection: time($watch.from), displayedComponents: .hourAndMinute)
                         DatePicker("Đến", selection: time($watch.to), displayedComponents: .hourAndMinute)
@@ -228,6 +234,7 @@ struct WatchForm: View {
                 }
             }
             .onChange(of: watch.kind) {
+                if watch.kind == "laundry" { (watch.fromCameraId, watch.from, watch.to) = ("", "08:00", "18:00") }
                 guard watch.kind == "route" else { return }
                 if !(1 ... 60).contains(watch.minutes) || watch.id == 0 { watch.minutes = 5 }
                 if (watch.fromCameraId ?? "").isEmpty { watch.fromCameraId = cameras.first { $0.id != watch.cameraId }?.id }
@@ -245,6 +252,7 @@ struct WatchForm: View {
         case "light": "Đèn sân"
         case "delivery": "Trước cổng"
         case "route": "Từ cổng vào sân"
+        case "laundry": "Dây phơi"
         default: "Sân sau"
         }
     }
@@ -253,6 +261,7 @@ struct WatchForm: View {
         switch watch.kind {
         case "person": "Dùng tính năng phát hiện người của camera, không gửi ảnh đi đâu."
         case "route": "Hai camera phải tự nhận ra người. Khi máy chủ có AI, hai ảnh được gửi tới dịch vụ AI để so quần áo và dáng người, không nhận diện khuôn mặt. Không có AI thì chỉ dựa vào thời gian, nên hai người khác nhau cũng có thể bị báo."
+        case "laundry": "Camera cần nhìn rõ chỗ phơi. Ảnh được gửi tới dịch vụ AI mỗi 15 phút để xem có đồ không, và mỗi 3 phút khi có đồ để xem có mưa không. App chỉ biết khi mưa đã rơi và có thể nhầm, nhất là khi trời tối."
         case "delivery": "Khi camera thấy chuyển động, một ảnh được gửi tới dịch vụ AI. AI có thể nhầm người giao hàng với khách."
         default: "Mỗi 5 phút, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động. Khoảng giờ ngắn giúp giảm chi phí AI."
         }
