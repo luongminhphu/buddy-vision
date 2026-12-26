@@ -105,8 +105,12 @@ func (c *onvifConn) options(ctx context.Context) ([]option, error) {
 			parts = append(parts, func() ([]option, error) { return c.imagingOptions(ctx, token, group) })
 		}
 	}
-	for _, token := range encoders {
-		parts = append(parts, func() ([]option, error) { return c.encoderOptions(ctx, token) })
+	for i, token := range encoders {
+		number := ""
+		if len(encoders) > 1 { // cameras often give all of them one name
+			number = fmt.Sprintf("%d, ", i+1)
+		}
+		parts = append(parts, func() ([]option, error) { return c.encoderOptions(ctx, token, number) })
 	}
 	parts = append(parts,
 		func() ([]option, error) { return c.vendorOptions(ctx) },
@@ -217,7 +221,7 @@ func (c *onvifConn) imagingOptions(ctx context.Context, token, group string) ([]
 	return list, nil
 }
 
-func (c *onvifConn) encoderOptions(ctx context.Context, token string) ([]option, error) {
+func (c *onvifConn) encoderOptions(ctx context.Context, token, number string) ([]option, error) {
 	ref := `<ConfigurationToken>` + esc(token) + `</ConfigurationToken>`
 	r, err := c.call(ctx, c.media, nsMedia, "GetVideoEncoderConfiguration", ref)
 	if err != nil {
@@ -231,7 +235,7 @@ func (c *onvifConn) encoderOptions(ctx context.Context, token string) ([]option,
 	encoding := cfg.text("Encoding")
 	codec, extended := limits.get(encoding), limits.get("Extension", encoding)
 
-	group := "Luồng video " + cfg.text("Name")
+	group := "Luồng video " + number + cfg.text("Name")
 	var list []option
 	add := func(o option, field, label string, set func(value string)) {
 		o.ID, o.Group, o.Label = "encoder/"+token+"/"+field, group, label
