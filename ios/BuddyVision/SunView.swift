@@ -21,7 +21,7 @@ struct WeatherSection: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(sun.areas[i].name).font(.headline)
                     Text(sun.areas[i].text).font(.subheadline).foregroundStyle(Color.muted)
-                    if sun.days >= Sun.needed { SunBar(hours: sun.areas[i].hours, minute: sun.minute) }
+                    if !sun.areas[i].hours.isEmpty { SunBar(hours: sun.areas[i].hours, minute: sun.minute) }
                 }
                 .padding(.vertical, 4)
             }
@@ -82,7 +82,7 @@ private struct SunBar: View {
             .font(.caption).monospacedDigit().foregroundStyle(Color.muted)
         }
         .accessibilityElement()
-        .accessibilityLabel(hours.isEmpty ? "Không có giờ nắng" : "Thường có nắng " + hours.map { "từ \(clock($0.from)) đến \(clock($0.to))" }.joined(separator: ", "))
+        .accessibilityLabel("Thường có nắng " + hours.map { "từ \(clock($0.from)) đến \(clock($0.to))" }.joined(separator: ", "))
     }
 
     private func share(_ minute: Int) -> CGFloat { min(max(CGFloat(minute - 360) / 720, 0), 1) }

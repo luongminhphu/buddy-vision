@@ -160,7 +160,6 @@ nonisolated struct Sun: Codable {
     var areas: [SunArea] = []
     var days = 0 // clear days seen so far
     var minute = 0 // the time at home
-    static let needed = 3
 }
 
 nonisolated struct SunArea: Codable, Equatable {

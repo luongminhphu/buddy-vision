@@ -860,7 +860,7 @@ function weatherCard(path, cam, moves) {
     show();
     if (draw) draw.disabled = false;
     box.replaceChildren(...sun.areas.length ? sun.areas.map(a => h('div', {}, h('strong', {}, a.name), h('p', { className: 'muted' }, a.text),
-      sun.days >= 3 && [h('div', { className: 'timeline', role: 'img', 'aria-label': a.hours.length ? `Thường có nắng ${a.hours.map(t => `từ ${time(t.from)} đến ${time(t.to)}`).join(', ')}` : 'Không có giờ nắng' },
+      a.hours.length > 0 && [h('div', { className: 'timeline', role: 'img', 'aria-label': `Thường có nắng ${a.hours.map(t => `từ ${time(t.from)} đến ${time(t.to)}`).join(', ')}` },
         h('div', { className: 'spans' }, a.hours.map(t => h('i', { className: 'event', style: `left: ${at(t.from)}; width: ${(t.to - t.from) / 7.2}%` }))), sun.minute >= 360 && sun.minute <= 1080 && h('i', { className: 'needle', style: `left: ${at(sun.minute)}` })),
       h('div', { className: 'ticks', 'aria-hidden': 'true' }, [6, 9, 12, 15, 18].map(n => h('span', { style: `left: ${at(n * 60)}` }, `${n}h`)))]))
       : !draw ? [] : [h('p', { className: 'muted' }, 'Vẽ chỗ phơi đồ, chỗ để xe hoặc chậu cây trên hình. Sau vài ngày nắng, Buddy Vision cho biết chỗ đó có nắng lúc nào.')]);
