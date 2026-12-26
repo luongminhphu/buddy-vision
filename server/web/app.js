@@ -74,6 +74,9 @@ function blame(el, text) {
   el.focus();
   el.addEventListener('input', () => { note.remove(); el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); }, { once: true });
 }
+addEventListener('recovered', () => document.querySelectorAll('.told[data-offline]').forEach(x => x.remove()));
+/** Another choice was made, so what was wrong before may not matter any more. */
+const settle = part => part.closest('form')?.querySelector('[aria-invalid]')?.dispatchEvent(new Event('input'));
 /** The browser's own bubble speaks the browser's language, not the app's. */
 document.addEventListener('invalid', e => {
   const el = e.target, v = el.validity;
@@ -106,7 +109,9 @@ async function run(control, work, done) {
     if (error.code === 'account') asked = [...form.querySelectorAll('[type=password]')].find(x => x.checkVisibility()) ?? asked;
     if (asked) return blame(asked, text);
     const row = control.closest('.row') ?? control;
-    if (row === form) form.append(told(text)); else row.before(told(text));
+    const note = told(text);
+    if (error.offline) note.dataset.offline = '';
+    if (row === form) form.append(note); else row.before(note);
   } finally { control?.removeAttribute('aria-busy'); }
 }
 for (const type of ['click', 'submit']) {
@@ -290,13 +295,18 @@ async function start() {
   view.leave?.();
   view = {};
   nav = null;
-  try { ({ user: state.user, ai: state.ai, pushKey: state.pushKey } = await api('GET', '/api/session')); } catch { return login(); }
+  const failed = (box, error) => {
+    const told = empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, button('refresh-cw', tr('Thử lại'), start, { className: 'primary' }));
+    box.replaceChildren(told);
+    setTimeout(() => told.isConnected && start(), 8000);
+  };
+  try { ({ user: state.user, ai: state.ai, pushKey: state.pushKey } = await api('GET', '/api/session')); } catch (error) { return error.offline ? failed(app, error) : login(); }
   nav = h('nav', { 'aria-label': tr('Chính') });
   main = h('main', { id: 'main', tabIndex: -1 }, h('p', { className: 'loading' }, tr('Đang tải nhà của bạn')));
   app.replaceChildren(h('a', { className: 'skip', href: '#main', onclick: e => { e.preventDefault(); main.focus(); } }, tr('Tới nội dung chính')), nav, h('div', { id: 'look' }), main,
     h('p', { id: 'offline', role: 'status', hidden: true }, icon('wifi-off'), tr('Mất kết nối tới máy chủ. Đang thử lại.')));
   try { await loadAll(); } catch (error) {
-    return main.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, button('refresh-cw', tr('Thử lại'), start, { className: 'primary' })));
+    return failed(main, error);
   }
   route();
   keepNotifying();
@@ -367,18 +377,18 @@ function route() {
 const missing = () => void main.replaceChildren(empty('circle-help', tr('Không có trang này'), tr('Địa chỉ có thể đã gõ sai hoặc đã đổi.'), h('a', { className: 'button primary', href: '#/' }, tr('Về trang đầu'))));
 
 /** What was typed into a settings form and not saved: going away asks first. A form that was saved or redrawn is gone from the page. */
-let typed;
-addEventListener('input', e => { if (e.target.closest?.('.settings form') && !e.target.closest('dialog')) typed = e.target.closest('form'); });
+const typed = new Set(), unsaved = () => [...typed].some(x => x.isConnected);
+addEventListener('input', e => { if (e.target.closest?.('.settings form') && !e.target.closest('dialog')) typed.add(e.target.closest('form')); });
 addEventListener('hashchange', async e => { // links, the browser's Back and typed addresses alike; before visit() below
-  if (!typed?.isConnected) return;
+  if (!unsaved()) return typed.clear();
   e.stopImmediatePropagation();
   const to = location.hash;
   history.replaceState(null, '', new URL(e.oldURL).hash || '#/');
   if (!await confirm(tr('Bỏ các thay đổi chưa lưu?'), tr('Bỏ thay đổi'))) return;
-  typed = undefined;
+  typed.clear();
   location.hash = to || '#/';
 });
-addEventListener('beforeunload', e => { if (typed?.isConnected) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (unsaved()) e.preventDefault(); });
 
 /** Going to another screen starts at its top, and a screen reader hears its name. */
 function visit() {
@@ -1272,7 +1282,7 @@ function monitor() {
 function editSNMP(c, done) {
   const old = c.snmp ?? { version: '3', port: 161, username: '', auth: 'SHA', privacy: 'AES' }, path = `/api/cameras/${encodeURIComponent(c.id)}/snmp`;
   const text = (value, props) => h('input', { type: 'text', value, autocomplete: 'off', spellcheck: false, ...props }), secret = props => h('input', { type: 'password', autocomplete: 'new-password', ...props });
-  const keep = c.snmp && tr('Để trống nếu không đổi'), user = text(old.username, { 'data-asked': '' }), authKey = secret(), privKey = secret(), community = secret(), port = h('input', { type: 'number', min: 1, max: 65535, value: old.port, required: true });
+  const keep = c.snmp && tr('Để trống nếu không đổi.'), user = text(old.username, { 'data-asked': '' }), authKey = secret(), privKey = secret(), community = secret(), port = h('input', { type: 'number', min: 1, max: 65535, value: old.port, required: true });
   const auth = select([['SHA', 'SHA'], ['SHA256', 'SHA-256'], ['MD5', 'MD5']], old.auth || 'SHA', () => {}), privacy = select([['AES', 'AES'], ['DES', 'DES']], old.privacy || 'AES', () => {});
   const safe = h('div', { className: 'stack' }, field(tr('Tên người dùng SNMP'), user), h('div', { className: 'pair' }, field(tr('Mật khẩu xác thực'), authKey, keep), field(tr('Kiểu xác thực'), auth), field(tr('Mật khẩu mã hoá'), privKey, keep), field(tr('Kiểu mã hoá'), privacy)));
   const plainly = h('div', { className: 'stack' }, field('Community', community, keep), h('p', { className: 'muted' }, tr('Phiên bản 2c gửi community không mã hoá trong mạng nhà. Chỉ dùng khi camera không có phiên bản 3, và đừng dùng lại mật khẩu khác.')));
@@ -2112,7 +2122,7 @@ function editCamera(cam) {
   const el = dialog(tr('Sửa kết nối'), h('form', { className: 'stack', onsubmit: e => {
     e.preventDefault();
     run(save, async () => { await api('PUT', `/api/cameras/${encodeURIComponent(cam.id)}`, { name: name.value, url: url.value, username: user.value, password: password.value }); await reloadCameras(); el.close(); route(); }, tr('Đã lưu kết nối'));
-  } }, field(tr('Tên'), name), field(tr('Địa chỉ'), url), h('div', { className: 'pair' }, field(tr('Tên đăng nhập'), user), field(tr('Mật khẩu'), password, tr('Để trống nếu không đổi'))), h('div', { className: 'row end' }, save)), undefined, { guarded: true });
+  } }, field(tr('Tên'), name), field(tr('Địa chỉ'), url), h('div', { className: 'pair' }, field(tr('Tên đăng nhập'), user), field(tr('Mật khẩu'), password, tr('Để trống nếu không đổi.'))), h('div', { className: 'row end' }, save)), undefined, { guarded: true });
 }
 
 /* ---------- events ---------- */
@@ -2405,15 +2415,24 @@ const passkeys = box => section(box, 'Passkey', () => api('GET', '/api/me/passke
 /** Where the alerts of the whole house also go. A new address is saved only once a test message got there. */
 const CHANNELS = {
   email: ['Email', 'mail', tr('Địa chỉ nhận, cách nhau bằng dấu phẩy'), []],
-  teams: ['Microsoft Teams', 'users', tr('Đường dẫn nhận tin của kênh'), [tr('Trong Teams, bấm dấu ba chấm cạnh tên kênh, chọn Workflows.'), tr('Chọn mẫu Send webhook alerts to a channel rồi bấm Save.'), tr('Sao chép địa chỉ hiện ra và dán vào đây.')]],
-  discord: ['Discord', 'message-circle', tr('Đường dẫn nhận tin của kênh'), [tr('Trong Discord, mở Edit Channel (hình bánh răng cạnh tên kênh), chọn Integrations.'), tr('Chọn Webhooks, bấm New Webhook.'), tr('Bấm Copy Webhook URL rồi dán vào đây.')]],
+  teams: ['Microsoft Teams', 'users', tr('Đường dẫn nhận tin của kênh (webhook URL)'), [tr('Trong Teams, bấm dấu ba chấm cạnh tên kênh, chọn Workflows.'), tr('Chọn mẫu Send webhook alerts to a channel rồi bấm Save.'), tr('Sao chép địa chỉ hiện ra và dán vào đây.')]],
+  discord: ['Discord', 'message-circle', tr('Đường dẫn nhận tin của kênh (webhook URL)'), [tr('Trong Discord, mở Edit Channel (hình bánh răng cạnh tên kênh), chọn Integrations.'), tr('Chọn Webhooks, bấm New Webhook.'), tr('Bấm Copy Webhook URL rồi dán vào đây.')]],
 };
 
 function channels() {
   const box = h('div', { className: 'pages' });
-  const load = () => section(box, tr('Kênh cảnh báo'), () => api('GET', '/api/channels'), d => box.replaceChildren(
-    h('section', { className: 'card' }, h('h2', {}, icon('bell'), tr('Cách hoạt động'), helpLink('channels')), h('p', { className: 'muted' }, tr('Mọi cảnh báo của nhà được gửi thêm tới các kênh đang bật. Ai đọc được kênh sẽ thấy cảnh báo của mọi camera, nên hãy chọn kênh riêng của nhà. Chỉ gửi chữ, không gửi hình.'))),
-    mailbox(d.mail, load), ...d.channels.map(c => channelCard(c, d.mail, load))));
+  /** After something was done on one card. What is open or typed on the others stays, and on this one too unless it was saved. */
+  const load = (which, saved) => section(box, tr('Kênh cảnh báo'), () => api('GET', '/api/channels'), d => {
+    const olds = box.querySelector('#mailbox') ? [...box.children] : [], kinds = ['', 'mail', ...d.channels.map(c => c.kind)];
+    box.replaceChildren(...[h('section', { className: 'card' }, h('h2', {}, icon('bell'), tr('Cách hoạt động'), helpLink('channels')), h('p', { className: 'muted' }, tr('Mọi cảnh báo của nhà được gửi thêm tới các kênh đang bật. Ai đọc được kênh sẽ thấy cảnh báo của mọi camera, nên hãy chọn kênh riêng của nhà. Chỉ gửi chữ, không gửi hình.'))),
+      mailbox(d.mail, saved => load('mail', saved)), ...d.channels.map(c => channelCard(c, d.mail, saved => load(c.kind, saved)))].map((card, i) => {
+      const open = olds[i]?.querySelector('details[open]');
+      if (!open || kinds[i] === which && saved) return card;
+      if (kinds[i] !== which) return olds[i];
+      card.querySelector('details')?.replaceWith(open);
+      return card;
+    }));
+  });
   load();
   return box;
 }
@@ -2426,14 +2445,15 @@ function channelCard(c, mail, reload) {
   const on = h('input', { type: 'checkbox', className: 'switch', checked: c.on, 'aria-label': tr`Gửi cảnh báo tới ${name}`, onchange: async () => { await run(on, () => api('PUT', path, { target: '', on: on.checked }), on.checked ? tr`Đã bật ${name}` : tr`Đã tắt ${name}`); reload(); } });
   const form = h('form', { onsubmit: e => {
     e.preventDefault();
-    run(save, async () => { await api('PUT', path, { target: target.value, on: true }); await reload(); }, tr`Đã gửi thử tới ${name}. Hãy mở xem tin đã tới chưa.`);
+    run(save, async () => { await api('PUT', path, { target: target.value, on: true }); await reload(true); }, tr`Đã gửi thử tới ${name}. Hãy mở xem tin đã tới chưa.`);
   } }, steps.length > 0 && h('ol', { className: 'steps' }, steps.map(x => h('li', {}, x))), field(label, target), h('div', { className: 'row end' }, save));
   return h('section', { className: 'card' }, h('h2', {}, icon(sign), name, c.target && on),
     c.target && h('p', { className: 'where-to' }, c.target),
-    c.target && (c.error ? h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, tr`Lần gửi ${when(c.sentAt)} không tới nơi. ${c.error}`)) : h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, c.on ? tr('Đang bật') : tr('Đang tắt')), h('dt', {}, tr('Gửi gần nhất')), h('dd', {}, c.sentAt ? when(c.sentAt) : tr('Chưa gửi')))),
+    c.target && [h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, c.on ? tr('Đang bật') : tr('Đang tắt')), h('dt', {}, tr('Gửi gần nhất')), h('dd', {}, c.sentAt ? when(c.sentAt) : tr('Chưa gửi'))),
+      c.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, tr`Lần gửi ${when(c.sentAt)} không tới nơi. ${c.error}`))],
     !ready ? [!c.target && unset(), h('p', { className: 'muted' }, tr('Hãy thiết lập hộp thư gửi ở trên trước.'))]
       : [!c.target && unset(), c.target && h('div', { className: 'row pairs' }, button('send', tr('Gửi thử'), e => run(e.currentTarget, async () => { await api('POST', `${path}/test`); await reload(); }, tr`Đã gửi thử tới ${name}. Hãy mở xem tin đã tới chưa.`)),
-        button('trash-2', tr('Gỡ kênh'), async e => { const b = e.currentTarget; if (await confirm(tr`Gỡ ${name}? Cảnh báo không còn gửi tới đây.`, tr('Gỡ kênh'))) { await run(b, () => api('DELETE', path), tr`Đã gỡ ${name}`); reload(); } }, { className: 'plain risky' })),
+        button('trash-2', tr('Gỡ kênh'), async e => { const b = e.currentTarget; if (await confirm(tr`Gỡ ${name}? Cảnh báo không còn gửi tới đây.`, tr('Gỡ kênh'))) { await run(b, () => api('DELETE', path), tr`Đã gỡ ${name}`); reload(true); } }, { className: 'plain risky' })),
         h('details', {}, h('summary', {}, !c.target ? tr`Thiết lập ${name}` : c.kind === 'email' ? tr('Đổi địa chỉ nhận') : tr('Đổi đường dẫn')), form)]);
 }
 
@@ -2450,7 +2470,7 @@ function appPassword(server) {
 function mailbox(mail, reload) {
   const text = (value, props) => h('input', { type: 'text', value: value ?? '', spellcheck: false, autocomplete: 'off', ...props });
   const known = [['smtp.gmail.com:587', 'Gmail'], ['smtp.mail.me.com:587', 'iCloud'], ['smtp.mail.yahoo.com:587', 'Yahoo'], ['', tr('Dịch vụ khác')]];
-  const pick = v => { own.hidden = !!v; if (v || known.some(([x]) => x === server.value)) server.value = v; for (const [el, on] of [[server, !v], [user, v]]) if (on) el.dataset.asked = ''; else delete el.dataset.asked; hint.replaceChildren(...appPassword(v)); hint.hidden = !v; user.required = !!v; password.required = !!v && !(mail.user && mail.server === v); };
+  const pick = v => { settle(own); own.hidden = !!v; if (v || known.some(([x]) => x === server.value)) server.value = v; for (const [el, on] of [[server, !v], [user, v]]) if (on) el.dataset.asked = ''; else delete el.dataset.asked; hint.replaceChildren(...appPassword(v)); hint.hidden = !v; user.required = !!v; password.required = !!v && !(mail.user && mail.server === v); };
   const server = text(mail.server, { required: true, placeholder: 'mail.example.com:587' }), user = text(mail.user, { placeholder: 'name@gmail.com' }), password = h('input', { type: 'password', autocomplete: 'new-password', placeholder: mail.source && mail.user ? '••••••••' : '' });
   const from = text(mail.from === mail.user ? '' : mail.from), to = h('input', { type: 'email', required: true, autocomplete: 'email', value: state.user.principal?.includes('@') ? state.user.principal : '' }), save = h('button', { className: 'primary' }, tr('Gửi thử và lưu'));
   const own = field(tr('Máy chủ thư và cổng'), server), first = mail.server ? known.find(([x]) => x === mail.server)?.[0] ?? '' : known[0][0];
@@ -2458,15 +2478,14 @@ function mailbox(mail, reload) {
   pick(first);
   const form = h('form', { onsubmit: e => {
     e.preventDefault();
-    run(save, async () => { await api('PUT', '/api/mail', { server: server.value, user: user.value, password: password.value, from: from.value || user.value, to: to.value }); await reload(); }, tr`Đã lưu. Thư thử đã gửi tới ${to.value}.`);
+    run(save, async () => { await api('PUT', '/api/mail', { server: server.value, user: user.value, password: password.value, from: from.value || user.value, to: to.value }); await reload(true); }, tr`Đã lưu. Thư thử đã gửi tới ${to.value}.`);
   } }, field(tr('Dịch vụ thư'), select(known, first, pick)), own, h('div', { className: 'pair' }, field(tr('Tên đăng nhập'), user), field(tr('Mật khẩu'), password, mail.source && mail.user && tr('Để trống nếu không đổi.')), field(tr('Địa chỉ gửi (nếu khác tên đăng nhập)'), from), field(tr('Gửi thư thử tới'), to)),
-    hint, h('div', { className: 'row end' }, save));
+    hint, mail.source && h('p', { className: 'muted' }, tr('Hộp thư mới chỉ được lưu khi thư thử gửi đi được, nên mã đăng nhập không bị gián đoạn.')), h('div', { className: 'row end' }, save));
   return h('section', { className: 'card', id: 'mailbox' }, h('h2', {}, icon('send'), tr('Hộp thư gửi')),
     h('p', { className: 'muted' }, mail.source ? tr`Đang gửi từ ${mail.from}${mail.source === 'server' ? tr(', đặt trong cấu hình máy chủ') : ''}. Hộp thư này gửi cả cảnh báo và mã đăng nhập.` : tr('Dùng để gửi cảnh báo qua email. Khi có hộp thư, người đã được thêm vào nhà cũng đăng nhập được bằng mã gửi qua email.')),
     mail.source ? h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, tr('Đang dùng'))) : unset(),
-    mail.source === 'app' && h('div', { className: 'row pairs' }, button('trash-2', tr('Gỡ hộp thư'), async e => { const b = e.currentTarget; if (await confirm(tr('Gỡ hộp thư đã lưu ở đây? Cảnh báo qua email và mã đăng nhập sẽ dùng hộp thư trong cấu hình máy chủ, nếu có.'), tr('Gỡ hộp thư'))) { await run(b, () => api('DELETE', '/api/mail'), tr('Đã gỡ hộp thư')); reload(); } }, { className: 'plain risky' })),
-    h('details', {}, h('summary', {}, mail.source ? tr('Đổi hộp thư') : tr('Thiết lập hộp thư')), form),
-    mail.source && h('p', { className: 'muted' }, tr('Hộp thư mới chỉ được lưu khi thư thử gửi đi được, nên mã đăng nhập không bị gián đoạn.')));
+    mail.source === 'app' && h('div', { className: 'row pairs' }, button('trash-2', tr('Gỡ hộp thư'), async e => { const b = e.currentTarget; if (await confirm(tr('Gỡ hộp thư đã lưu ở đây? Cảnh báo qua email và mã đăng nhập sẽ dùng hộp thư trong cấu hình máy chủ, nếu có.'), tr('Gỡ hộp thư'))) { await run(b, () => api('DELETE', '/api/mail'), tr('Đã gỡ hộp thư')); reload(true); } }, { className: 'plain risky' })),
+    h('details', {}, h('summary', {}, mail.source ? tr('Đổi hộp thư') : tr('Thiết lập hộp thư')), form));
 }
 
 function consent() {
@@ -2505,12 +2524,12 @@ const aiSetup = box => section(box, tr('Model AI và API key'), () => api('GET',
 
 /** Where the home's network equipment is asked how much each camera sends and receives. */
 const router = box => section(box, tr('Kết nối UniFi'), () => api('GET', '/api/router'), ({ router: d }) => {
-  const text = (value, props) => h('input', { type: 'text', value: value ?? '', autocomplete: 'off', spellcheck: false, ...props }), secret = () => h('input', { type: 'password', autocomplete: 'new-password' }), keep = d && tr('Để trống nếu không đổi');
-  const at = text(d?.address, { required: true, placeholder: '192.168.0.1', 'data-asked': '' }), user = text(d?.username), password = secret(), key = secret(), save = h('button', { className: 'primary' }, tr('Thử và lưu'));
+  const text = (value, props) => h('input', { type: 'text', value: value ?? '', autocomplete: 'off', spellcheck: false, ...props }), secret = had => h('input', { type: 'password', autocomplete: 'new-password', placeholder: had ? '••••••••' : '' }), keep = d && tr('Để trống nếu không đổi.');
+  const at = text(d?.address, { required: true, placeholder: '192.168.0.1', 'data-asked': '' }), user = text(d?.username), password = secret(d?.username), key = secret(d && !d.username), save = h('button', { className: 'primary' }, tr('Thử và lưu'));
   const steps = list => h('ol', { className: 'steps' }, list.map(x => h('li', {}, x)));
   const account = h('div', { className: 'stack' }, steps([tr('Trong UniFi, mở Admins & Users và thêm một admin mới.'), tr('Chọn Restrict to Local Access Only, rồi đặt tên và mật khẩu.'), tr('Ở quyền của Network, chọn View Only.')]), h('div', { className: 'pair' }, field(tr('Tên đăng nhập'), user), field(tr('Mật khẩu'), password, d?.username && keep)));
   const byKey = h('div', { className: 'stack' }, steps([tr('Đăng nhập UniFi bằng tài khoản chỉ xem, vì API key có đúng quyền của người tạo.'), tr('Mở Settings, Control Plane, Integrations rồi tạo API key.')]), field('API key', key, d && !d.username && keep));
-  const show = v => { account.hidden = v !== 'account'; byKey.hidden = v === 'account'; user.required = !account.hidden; password.required = user.required && !d?.username; key.required = !byKey.hidden && !(d && !d.username); }, was = d && !d.username ? 'key' : 'account', way = select([['account', tr('Tài khoản chỉ xem')], ['key', 'API key']], was, show);
+  const show = v => { settle(account); account.hidden = v !== 'account'; byKey.hidden = v === 'account'; user.required = !account.hidden; password.required = user.required && !d?.username; key.required = !byKey.hidden && !(d && !d.username); }, was = d && !d.username ? 'key' : 'account', way = select([['account', tr('Tài khoản chỉ xem')], ['key', 'API key']], was, show);
   show(was);
   box.replaceChildren(...[h('h2', {}, icon('router'), tr('Kết nối UniFi'), helpLink('monitor')),
     h('p', { className: 'muted' }, tr('UniFi đếm lưu lượng của từng thiết bị trong nhà, nên trang Giám sát biết mỗi camera gửi và nhận bao nhiêu. Máy chủ chỉ đọc, không đổi gì trong UniFi.')),
@@ -2545,9 +2564,12 @@ const flowSource = box => section(box, tr('Camera gửi tới nước nào'), as
   const brands = EXPORTERS(collector || tr('IP của máy chủ này'), d?.port ?? 2055), steps = h('div', { 'aria-live': 'polite' });
   /** One device: steps in order. Several kinds of device: one paragraph each. */
   const how = i => { const [, list, kinds] = brands[i]; steps.replaceChildren(h(kinds ? 'ul' : 'ol', { className: 'steps' }, list.map(x => h('li', {}, x)))); };
-  how(0);
-  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], codes = letters.flatMap(x => letters.map(y => x + y)).filter(x => x !== 'ZZ' && countryNames.of(x) !== x && new Intl.Locale(`und-${x}`).region === x).map(x => [x, countryNames.of(x)]).sort((x, y) => x[1].localeCompare(y[1], locale));
-  const home = select(d ? codes : [['', tr('Chọn nước')], ...codes], d ? new Intl.Locale(`und-${d.country}`).region : '', () => {}, { required: true });
+  let brand = 0;
+  try { brand = +localStorage.getItem('bv.router') || 0; } catch {} // a browser may refuse storage
+  if (!brands[brand]) brand = 0;
+  how(brand);
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], codes = letters.flatMap(x => letters.map(y => x + y)).filter(x => !/^(ZZ|EU|EZ|UN|QO|XA|XB)$/.test(x) && countryNames.of(x) !== x && new Intl.Locale(`und-${x}`).region === x).map(x => [x, countryNames.of(x)]).sort((x, y) => x[1].localeCompare(y[1], locale));
+  const home = select(d ? codes : [['', tr('Chọn nước')], ...codes], d ? new Intl.Locale(`und-${d.country}`).region : /Ho_Chi_Minh|Saigon/.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? 'VN' : '', () => {}, { required: true });
   box.replaceChildren(...[h('h2', {}, icon('map-pin'), tr('Camera gửi tới nước nào'), helpLink('monitor')),
     h('p', { className: 'muted' }, tr('Xem mỗi camera gửi dữ liệu tới nước nào. Router báo việc này cho máy chủ bằng NetFlow, một tính năng có sẵn trong nhiều router. Nước được tra ngay tại đây, không gửi địa chỉ nào ra ngoài.')),
     !d && h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, tr('Chưa nhận dữ liệu'))),
@@ -2566,8 +2588,15 @@ const flowSource = box => section(box, tr('Camera gửi tới nước nào'), as
     h('p', { className: 'muted' }, tr('Khi được hỏi nơi nhận (router thường gọi là Collector), điền hai số dưới đây. Đừng mở cổng này ra Internet.')),
     h('dl', {}, h('dt', {}, tr('Địa chỉ nhận')), h('dd', { className: 'copied' }, collector || tr('IP của máy chủ này'), collector && copySign(tr('Sao chép địa chỉ'), collector)),
       h('dt', {}, tr('Cổng nhận')), h('dd', { className: 'copied' }, String(d?.port ?? 2055), copySign(tr('Sao chép cổng'), String(d?.port ?? 2055)))),
-    field(tr('Hãng router hoặc switch của nhà bạn'), select(brands.map(([name], i) => [i, name]), '0', i => how(+i))), steps)),
+    field(tr('Hãng router hoặc switch của nhà bạn'), select(brands.map(([name], i) => [i, name]), String(brand), i => { how(+i); try { localStorage.setItem('bv.router', i); } catch {} })), steps,
+    d && !d.last && h('p', { className: 'muted' }, tr('Sau vài phút mà chưa nhận được gì, hãy xem lại hai số trên trong router, và xem tường lửa của máy chủ có cho cổng UDP này vào không.')))),
     h('p', { className: 'muted' }, tr('Dữ liệu tra nước:'), ' This site or product includes IP2Location LITE data available from ', h('a', { href: 'https://lite.ip2location.com', target: '_blank', rel: 'noopener' }, 'ip2location.com'), '.')].filter(Boolean));
+  const card = box.firstElementChild, look = async () => {
+    if (!card.isConnected) return;
+    const last = await api('GET', '/api/flows').then(x => x.flows?.last, () => 0);
+    if (!last || [...typed].some(x => box.contains(x))) setTimeout(look, 20000); else if (card.isConnected) flowSource(box);
+  };
+  if (d && !d.last) setTimeout(look, 20000);
 });
 
 /** The domain follows the router's public address. Not shown where the server has no way to do it. */
