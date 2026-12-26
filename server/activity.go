@@ -39,6 +39,8 @@ var deeds = map[string]string{
 	"POST /api/cameras":                        "Thêm camera",
 	"PUT /api/cameras/{id}":                    "Sửa kết nối camera",
 	"DELETE /api/cameras/{id}":                 "Xoá camera",
+	"PUT /api/cameras/{id}/snmp":               "Đổi SNMP của camera",
+	"DELETE /api/cameras/{id}/snmp":            "Tắt SNMP của camera",
 	"PUT /api/cameras/{id}/place":              "Đổi khu vực của camera",
 	"POST /api/places":                         "Thêm khu vực",
 	"PUT /api/places/{id}":                     "Sửa khu vực",

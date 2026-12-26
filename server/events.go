@@ -150,6 +150,7 @@ func (a *app) watchHealth(ctx context.Context) {
 			wg.Go(func() { a.checkHealth(ctx, c) })
 		}
 		wg.Wait()
+		a.store.forgetSamples(time.Now())
 		if round%120 == 1 { // every hour, and soon after the start, when the cameras have been opened
 			a.learnIDs(ctx)
 		}
@@ -231,7 +232,11 @@ func (l lossNews) next(list []camera, missed map[string]int, now time.Time) []ne
 }
 
 func (a *app) checkHealth(ctx context.Context, c camera) {
+	started := time.Now()
 	err := c.reach(ctx)
+	if took := time.Since(started); ctx.Err() == nil {
+		defer a.measure(ctx, c, err == nil, took, started) // after the lock below is given back
+	}
 	if errors.Is(err, errOtherDevice) { // nothing meant for the camera may go there
 		a.live.drop(c.ID)
 		a.forget(c.ID)

@@ -48,7 +48,8 @@ type app struct {
 	rain        map[int64]*rainWatch // washing left outside, by watch
 	silent      map[string]string    // why a camera reports no events, by camera
 	shots       map[string]*shot     // latest picture, by camera and size
-	seen        sync.Map             // when each session last asked for something, for getPresence
+	monitor     monitor
+	seen        sync.Map // when each session last asked for something, for getPresence
 }
 
 type cachedConn struct {
@@ -172,6 +173,9 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/watches/{id}", admin, a.saveWatch},
 		{"DELETE /api/watches/{id}", admin, a.removeWatch},
 		{"GET /api/users", admin, a.listUsers},
+		{"GET /api/monitor", admin, a.getMonitor},
+		{"PUT /api/cameras/{id}/snmp", admin, a.putSNMP},
+		{"DELETE /api/cameras/{id}/snmp", admin, a.removeSNMP},
 		{"GET /api/presence", admin, a.getPresence},
 		{"GET /api/activity", admin, a.listActivity},
 		{"POST /api/users", admin, a.addUser},
@@ -502,6 +506,11 @@ func (a *app) saveCamera(w http.ResponseWriter, r *request) error {
 	}
 	if err := a.store.saveCamera(cam); err != nil {
 		return err
+	}
+	if slices.ContainsFunc(existing, func(c camera) bool { return c.ID == cam.ID && hostOf(c.URL) != hostOf(cam.URL) }) {
+		if err := a.store.deleteSNMP(cam.ID); err != nil { // like the password, for no other device
+			return err
+		}
 	}
 	a.remember(cam)
 	a.live.drop(cam.ID)

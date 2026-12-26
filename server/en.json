@@ -339,5 +339,18 @@
 "Đăng nhập": "Signed in",
 "Xem camera": "Watched the camera",
 "Xem bản ghi": "Watched recordings",
-"Thay đổi khác": "Another change"
+"Thay đổi khác": "Another change",
+"Đổi SNMP của camera": "Changed the camera's SNMP",
+"Tắt SNMP của camera": "Turned the camera's SNMP off",
+"Trả lời chậm": "Slow to answer",
+"Hình trực tiếp vừa bị ngắt": "Live video just broke off",
+"Có lúc mất kết nối": "Lost at times",
+"SNMP không trả lời": "No answer by SNMP",
+"Mất kết nối": "Lost",
+"Không báo sự kiện": "Reports no events",
+"Camera từ chối tài khoản SNMP. Hãy kiểm tra tên, mật khẩu và kiểu mã hoá.": "The camera refused the SNMP account. Check the name, passwords and kinds of encryption.",
+"Camera có trả lời SNMP nhưng không cho biết lưu lượng mạng.": "The camera answers by SNMP but does not tell its network traffic.",
+"Camera không trả lời SNMP. Hãy kiểm tra SNMP đã bật trên camera, đúng phiên bản, cổng và tài khoản.": "The camera does not answer by SNMP. Check that SNMP is on in the camera, and the version, port and account.",
+"Hãy nhập tên người dùng và hai mật khẩu SNMP, mỗi mật khẩu ít nhất 8 ký tự.": "Enter the user name and both SNMP passwords, each at least 8 characters long.",
+"Hãy nhập community của SNMP.": "Enter the SNMP community."
 }

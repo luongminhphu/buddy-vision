@@ -247,7 +247,7 @@ function drawNav() {
   const waiting = standing().filter(a => !a.takenBy).length;
   const link = (id, [text, name]) => h('a', { href: `#/${id}`, 'aria-current': here === id ? 'page' : undefined }, icon(name), h('span', {}, text), id === tabs()[0] && h('b', { className: 'count', hidden: !waiting, 'aria-label': tr`${waiting} việc cần xem` }, waiting));
   nav.replaceChildren(h('a', { href: '#/', className: 'brand' }, logo(36), h('span', {}, 'Buddy Vision')),
-    ...tabs().map(t => link(t, SCREENS[t])), h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
+    ...tabs().map(t => link(t, SCREENS[t])), can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
   document.getElementById('look').replaceChildren(look()); // on a phone it is at the top, the bar below is full
 }
 
@@ -321,7 +321,7 @@ function route() {
   view = {};
   const [where, query] = location.hash.split('?'), [, name, id] = where.split('/');
   drawNav();
-  const screens = { home, cameras, events, settings, help, camera, known };
+  const screens = { home, cameras, events, settings, help, camera, known, ...can('admin') && { monitor } };
   keepFocus(main, () => { view = (name ? Object.hasOwn(screens, name) ? screens[name] : missing : screens[tabs()[0]])(id && decodeURIComponent(id), new URLSearchParams(query)) ?? {}; });
   main.dataset.title = view.title ?? (name && name !== 'home' ? main.querySelector('h1')?.textContent ?? '' : '');
   drawTitle();
@@ -1029,8 +1029,120 @@ function cameras(at = '') {
   main.replaceChildren(...[heading(tr('Camera'), dead, list.length > 6 && find, nodes.length > 0 && area, select([['large', tr('Ô lớn')], ['compact', tr('Ô nhỏ')]], state.layout.tile, async v => { await arrange(l => { l.tile = v; }); route(); }, { 'aria-label': tr('Cỡ ô camera') }),
     can('admin') && list.length > 0 && button('map-pin', tr('Khu vực'), managePlaces),
     can('admin') && button('plus', tr('Thêm camera'), addCameras, { className: 'primary' })),
-  !list.length ? noCameras() : groups.length ? h('div', { className: `areas ${state.layout.tile}` }, groups.map(p => p.el)) : grid(list), none].flat());
+  phone.matches && can('admin') && list.length > 0 && h('a', { className: 'button past to-monitor', href: '#/monitor' }, icon('activity'), tr('Giám sát camera')),
+  !list.length ? noCameras() : groups.length ? h('div', { className: `areas ${state.layout.tile}` }, groups.map(p => p.el)) : grid(list), none].flat().filter(Boolean));
   return { tick: () => { list.forEach(t => t.tick()); filter(); }, leave: () => list.forEach(t => t.stop()) };
+}
+
+/* ---------- how the cameras are doing, for admins ---------- */
+
+const CONDITIONS = { lost: [tr('Mất kết nối'), 'wifi-off'], trouble: [tr('Cần xem'), 'triangle-alert'], unknown: [tr('Chưa đo'), 'ellipsis'], good: [tr('Ổn định'), 'check'] };
+const figure = (n, digits) => n.toLocaleString(locale, { maximumFractionDigits: digits });
+/** Bits a second, as internet plans count them. */
+const speed = bits => bits === null ? tr('Chưa rõ') : bits >= 1e6 ? `${figure(bits / 1e6, 1)} Mbps` : `${figure(bits / 1e3, 0)} kbps`;
+const delay = ms => ms === null ? tr('Chưa rõ') : `${ms < 1 ? '< 1' : figure(ms, 0)} ms`;
+const share = part => part === null ? tr('Chưa rõ') : `${figure(part * 100, 2)}%`;
+
+/** A line for each series over one scale. Where nothing was measured the line stops, so that no data never looks like zero. */
+function lines(points, from, until, series, unit) {
+  const W = 600, H = 120, step = (until - from) / 96, top = Math.max(...points.flatMap(p => series.map(s => p[s.key] ?? 0)), 1);
+  const x = p => (p.at + step / 2 - from) / (until - from) * W, y = v => H - v / top * (H - 4) - 2;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const s of series) {
+    let d = '', before;
+    for (const p of points) {
+      if (p[s.key] === null) { before = undefined; continue; }
+      d += `${before && p.at - before.at < step * 1.5 ? 'L' : 'M'}${x(p).toFixed(1)} ${y(p[s.key]).toFixed(1)}h.01`;
+      before = p;
+    }
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('class', s.name);
+    svg.append(path);
+  }
+  const needle = h('i', { className: 'needle', hidden: true }), tip = h('p', { className: 'tip', hidden: true });
+  const hide = () => { needle.hidden = tip.hidden = true; };
+  const plot = h('div', { className: 'plot', onpointerleave: hide, onpointermove: e => {
+    const box = plot.getBoundingClientRect(), at = from + (e.clientX - box.left) / box.width * (until - from), p = points.find(p => at >= p.at && at < p.at + step);
+    if (!p) return hide();
+    needle.hidden = tip.hidden = false;
+    needle.style.left = `${x(p) / W * 100}%`;
+    tip.style.left = `${Math.min(Math.max(x(p) / W * 100, 18), 82)}%`;
+    tip.replaceChildren(h('strong', {}, when(p.at)), ...series.map(s => h('span', {}, series.length > 1 ? `${s.text}: ${unit(p[s.key])}` : unit(p[s.key]))));
+  } }, svg, needle, tip);
+  return h('div', {}, h('div', { className: 'scale' }, h('small', {}, tr`Cao nhất ${unit(top)}`), series.length > 1 && h('small', { className: 'series' }, series.map(s => h('span', {}, h('i', { className: s.name }), s.text)))), plot);
+}
+
+const axis = (from, until) => h('div', { className: 'ticks', 'aria-hidden': 'true' }, [0, .25, .5, .75, 1].map(part => {
+  const at = new Date((from + part * (until - from)) * 1000), long = until - from > 2 * 86400;
+  return h('span', { style: `left:${part * 100}%` }, long ? at.toLocaleDateString(locale, { day: 'numeric', month: 'numeric' }) : at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }));
+}));
+
+/** When the camera answered, when it did not, and when nobody asked because the server was off. */
+function presenceStrip(points, from, until) {
+  const step = (until - from) / 96;
+  return h('div', { className: 'answered' }, points.map(p => h('i', { className: p.up === 1 ? '' : p.up > 0 ? 'some' : 'none', style: `left:${(p.at - from) / (until - from) * 100}%;width:calc(${100 / 96}% + .5px)`, title: `${when(p.at)}: ${share(p.up)}` })));
+}
+
+function monitor() {
+  let data, period = '1', asked = 0, turn = 0;
+  const open = new Set(), box = h('div', { className: 'monitor' }, h('p', { className: 'loading' }, tr('Đang tải')));
+  const pick = select([['1', tr('24 giờ qua')], ['7', tr('7 ngày qua')]], period, v => { period = v; load(); }, { 'aria-label': tr('Khoảng thời gian') });
+  const card = c => {
+    const [text, name] = CONDITIONS[c.state];
+    const traffic = c.snmp ? [{ key: 'sent', name: 'one', text: tr('Gửi') }, { key: 'received', name: 'two', text: tr('Nhận') }] : [{ key: 'video', name: 'one', text: tr('Hình tới máy chủ') }];
+    const rows = [[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], [tr('Hình tới máy chủ'), speed(c.video)],
+      ...c.snmp ? [[tr('Camera gửi đi'), speed(c.sent)], [tr('Camera nhận về'), speed(c.received)], ...c.snmp.uptime ? [[tr('Bật liên tục từ'), when(now() - c.snmp.uptime)]] : []] : [],
+      [tr('Địa chỉ'), c.host], [tr('Đo lần cuối'), c.checked ? when(c.checked) : tr('Chưa đo')]];
+    const charts = c.points.length > 0 && [h('section', {}, h('div', { className: 'scale' }, h('h3', {}, tr('Kết nối')), h('small', { className: 'series' }, [['up', tr('Có kết nối')], ['none', tr('Bị mất')], ['blank', tr('Không đo')]].map(([key, text]) => h('span', {}, h('i', { className: key }), text)))), presenceStrip(c.points, data.from, data.until), axis(data.from, data.until)),
+      c.points.some(p => traffic.some(s => p[s.key] !== null)) && h('section', {}, h('h3', {}, c.snmp ? tr('Lưu lượng của camera') : tr('Hình tới máy chủ')), lines(c.points, data.from, data.until, traffic, speed), axis(data.from, data.until)),
+      c.points.some(p => p.answer !== null) && h('section', {}, h('h3', {}, tr('Thời gian trả lời')), lines(c.points, data.from, data.until, [{ key: 'answer', name: 'one', text: tr('Trả lời') }], delay), axis(data.from, data.until))];
+    return h('details', { className: `card state-${c.state}`, open: open.has(c.id), ontoggle: e => { e.currentTarget.open ? open.add(c.id) : open.delete(c.id); } },
+      h('summary', {}, icon(name), h('span', { className: 'who' }, h('strong', {}, c.name), h('small', {}, c.reasons.join(', ') || text)),
+        ...[[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], c.snmp ? [tr('Gửi đi'), speed(c.sent)] : [tr('Hình'), speed(c.video)]].map(([what, value]) => h('span', { className: 'stat' }, h('small', {}, what), h('b', {}, value)))),
+      h('div', { className: 'inside' }, h('div', { className: 'about' }, h('dl', {}, rows.map(([what, value]) => [h('dt', {}, what), h('dd', {}, value)])),
+        c.bridged && h('p', { className: 'muted' }, tr('Camera này đi qua một cầu nối trên máy chủ, nên số liệu kết nối là của cầu nối.')),
+        c.snmp?.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, c.snmp.error)),
+        h('div', { className: 'row wrap even' }, h('a', { className: 'button', href: cameraHref(c.id) }, tr('Mở camera')), !c.bridged && button('', c.snmp ? tr('Sửa SNMP') : tr('Thiết lập SNMP'), () => editSNMP(c, load)))),
+      h('div', { className: 'charts' }, charts || h('p', { className: 'muted' }, tr('Chưa có số liệu. Lần đo đầu tiên có trong vòng một phút.')))));
+  };
+  const draw = () => {
+    const order = Object.keys(CONDITIONS), list = data.cameras.toSorted((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || a.name.localeCompare(b.name, locale));
+    const count = state => list.filter(c => c.state === state).length, total = list.reduce((sum, c) => sum + (c.video ?? 0), 0);
+    const said = [count('lost') && tr`${count('lost')} mất kết nối`, count('trouble') && tr`${count('trouble')} cần xem`, count('unknown') && tr`${count('unknown')} chưa đo`, count('good') && tr`${count('good')} ổn định`].filter(Boolean).join(', ');
+    keepFocus(box, () => box.replaceChildren(...list.length ? [h('p', { className: 'lead' }, tr`${list.length} camera: ${said}. Máy chủ đang nhận ${speed(total)} hình.`), ...list.map(card),
+      h('p', { className: 'muted' }, tr('Trang này chưa cho biết camera gửi dữ liệu tới IP hay nước nào. Dữ liệu đó đi thẳng qua router, không qua máy chủ này.'))] : [noCameras()]));
+  };
+  const load = async () => {
+    const mine = ++turn;
+    asked = now();
+    try { const got = await api('GET', `/api/monitor?days=${period}`); if (mine === turn) { data = got; draw(); } } catch (error) {
+      if (mine === turn && !data) box.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, button('refresh-cw', tr('Thử lại'), load)));
+    }
+  };
+  main.replaceChildren(heading(tr('Giám sát camera'), pick, helpLink('monitor')), box);
+  load();
+  return { tick: () => { if (now() - asked > 29 && !box.querySelector('.tip:not([hidden])')) load(); } };
+}
+
+function editSNMP(c, done) {
+  const old = c.snmp ?? { version: '3', port: 161, username: '', auth: 'SHA', privacy: 'AES' }, path = `/api/cameras/${encodeURIComponent(c.id)}/snmp`;
+  const text = (value, props) => h('input', { type: 'text', value, autocomplete: 'off', spellcheck: false, ...props }), secret = props => h('input', { type: 'password', autocomplete: 'new-password', ...props });
+  const keep = c.snmp && tr('Để trống nếu không đổi'), user = text(old.username, { 'data-asked': '' }), authKey = secret(), privKey = secret(), community = secret(), port = h('input', { type: 'number', min: 1, max: 65535, value: old.port, required: true });
+  const auth = select([['SHA', 'SHA'], ['SHA256', 'SHA-256'], ['MD5', 'MD5']], old.auth || 'SHA', () => {}), privacy = select([['AES', 'AES'], ['DES', 'DES']], old.privacy || 'AES', () => {});
+  const safe = h('div', { className: 'stack' }, field(tr('Tên người dùng SNMP'), user), h('div', { className: 'pair' }, field(tr('Mật khẩu xác thực'), authKey, keep), field(tr('Kiểu xác thực'), auth), field(tr('Mật khẩu mã hoá'), privKey, keep), field(tr('Kiểu mã hoá'), privacy)));
+  const plainly = h('div', { className: 'stack' }, field('Community', community, keep), h('p', { className: 'muted' }, tr('Phiên bản 2c gửi community không mã hoá trong mạng nhà. Chỉ dùng khi camera không có phiên bản 3, và đừng dùng lại mật khẩu khác.')));
+  const show = v => { safe.hidden = v !== '3'; plainly.hidden = v === '3'; }, version = select([['3', tr('SNMP 3, có mã hoá')], ['2c', 'SNMP 2c']], old.version, show), save = h('button', { className: 'primary' }, tr('Thử và lưu'));
+  show(old.version);
+  const el = dialog(tr`SNMP của ${c.name}`, h('form', { className: 'stack', onsubmit: e => {
+    e.preventDefault();
+    run(save, async () => { await api('PUT', path, { version: version.value, port: +port.value, username: user.value.trim(), authKey: authKey.value, auth: auth.value, privKey: privKey.value, privacy: privacy.value, community: community.value }); el.close(); done(); }, tr('Camera đã trả lời. Lưu lượng sẽ có sau khoảng một phút.'));
+  } }, h('p', {}, tr('Hãy bật SNMP trong trang của camera trước, rồi nhập đúng thông tin ở đó. Buddy Vision chỉ đọc, không đổi gì trên camera.')),
+  h('div', { className: 'pair' }, field(tr('Phiên bản'), version), field(tr('Cổng'), port)), safe, plainly,
+  h('div', { className: 'row end' }, c.snmp && button('', tr('Tắt SNMP'), e => run(e.currentTarget, async () => { await api('DELETE', path); el.close(); done(); }, tr('Đã tắt SNMP'))), save)), undefined, { guarded: true });
 }
 
 /* ---------- places and who may see them ---------- */
@@ -1951,6 +2063,7 @@ const HELP = [
     ['access', tr('Chỉ cho một người xem vài camera'), tr('Trong Cài đặt, mục Người dùng, bấm Chọn camera ở dòng của người đó. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
     ['passkey', tr('Đăng nhập bằng khuôn mặt hoặc vân tay'), tr('Đăng nhập như thường một lần, rồi vào Cài đặt, Tài khoản, bấm Thêm passkey. Từ lần sau, máy đó hỏi khuôn mặt, vân tay hoặc mã PIN thay cho cả hai bước đăng nhập. Trên Windows, hãy bật Windows Hello trong Cài đặt của Windows trước. Khuôn mặt và vân tay không rời khỏi máy.'), () => [tr('Mở Tài khoản'), '#/settings/account']],
     ['lost-phone', tr('Mất điện thoại hoặc ứng dụng tạo mã đăng nhập'), tr('Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm Đặt lại mã ở dòng của bạn.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
+    ['monitor', tr('Giám sát tình trạng và băng thông camera'), tr('Trang Giám sát chỉ quản trị viên mở được. Máy chủ hỏi từng camera khoảng 30 giây một lần, đo thời gian trả lời và lượng hình đang nhận, giữ số liệu 7 ngày. Muốn biết tổng lưu lượng camera gửi và nhận, hãy bật SNMP trên camera (thường ở mục Mạng, Nâng cao trong trang của camera), rồi bấm Thiết lập SNMP. Nhiều camera gia đình không có SNMP. SNMP không cho biết dữ liệu đi tới đâu.'), can => can('admin') && [tr('Mở Giám sát'), '#/monitor']],
   ]],
 ];
 const helpLink = id => { const [, q] = HELP.flatMap(g => g[2]).find(([x]) => x === id); return h('a', { className: 'button plain square', href: `#/help/${id}`, 'aria-label': tr`Trợ giúp: ${q}`, title: tr`Trợ giúp: ${q}` }, icon('circle-help')); };

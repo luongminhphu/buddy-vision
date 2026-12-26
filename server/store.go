@@ -191,6 +191,20 @@ CREATE TABLE IF NOT EXISTS questions (
   state         TEXT NOT NULL DEFAULT '',
   answered_at   BIGINT NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS camera_samples ( -- one line for each health check, kept 7 days
+  camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  at        BIGINT NOT NULL,
+  ms        BIGINT, -- to answer; NULL when it did not
+  video     BIGINT, -- bits a second; NULL while unknown, as with the next two
+  sent      BIGINT,
+  received  BIGINT
+);
+CREATE INDEX IF NOT EXISTS camera_samples_camera ON camera_samples(camera_id);
+CREATE INDEX IF NOT EXISTS camera_samples_at ON camera_samples(at);
+CREATE TABLE IF NOT EXISTS snmp (
+  camera_id    TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
+  settings_enc BYTEA NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sun_areas (
   camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
   position  BIGINT NOT NULL,
