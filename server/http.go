@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/mail"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -605,18 +606,20 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 	if !readJSON(w, r.Request, &in) {
 		return nil
 	}
-	if in.Network == "" { // a browser cannot tell, so look around the address it came from
-		in.Network = clientIP(r.Request) + "/24"
-		if _, ok := parseNetwork(in.Network); !ok { // it came through the internet, so look around the server
-			in.Network = firstNonEmpty(homeNetworks()...)
-		}
+	networks := []netip.Prefix{}
+	if in.Network == "" { // a browser cannot tell
+		networks = networksToScan(clientIP(r.Request), homeNetworks())
+	} else if network, ok := parseNetwork(in.Network); ok {
+		networks = append(networks, network)
 	}
 	scanned := make(chan []discovered, 1)
-	if network, ok := parseNetwork(in.Network); ok {
-		go func() { scanned <- scanNetwork(r.Context(), network) }()
-	} else {
-		scanned <- nil
-	}
+	go func() {
+		var all []discovered
+		for _, network := range networks {
+			all = append(all, scanNetwork(r.Context(), network)...)
+		}
+		scanned <- all
+	}()
 	list, err := discover(r.Context())
 	extra := <-scanned
 	if err != nil {

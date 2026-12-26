@@ -93,6 +93,12 @@ func TestCameraIsFoundAtItsNewAddress(t *testing.T) {
 		t.Error("not found by its ID")
 	}
 
+	// Just after a move the table still holds the old address too.
+	macs = map[string]string{"127.0.0.4": "aa:aa:aa:aa:aa:aa", "192.168.0.77": "aa:aa:aa:aa:aa:aa"}
+	if got := whereIs(camera{URL: "http://127.0.0.4", MAC: "aa:aa:aa:aa:aa:aa"}, nil, nil, macs); got != "192.168.0.77" {
+		t.Errorf("found at %q", got)
+	}
+
 	// Two cameras that swap addresses.
 	yard := saved("cam")
 	yard.ID, yard.Name, yard.URL = "yard", "Sân", strings.Replace(yard.URL, "127.0.0.4", "127.0.0.3", 1)

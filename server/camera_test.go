@@ -615,3 +615,22 @@ func TestFindVideo(t *testing.T) {
 		t.Errorf("err %v, asked %v", err, asked)
 	}
 }
+
+func TestNetworksToScan(t *testing.T) {
+	for _, c := range []struct {
+		client string
+		home   []string
+		want   string
+	}{
+		{"192.168.1.50", []string{"192.168.1.3/23"}, "[192.168.0.0/23]"}, // both halves, wherever the person sits
+		{"192.168.0.50", []string{"192.168.1.3/23"}, "[192.168.0.0/23]"},
+		{"8.8.8.8", []string{"192.168.1.3/23"}, "[192.168.0.0/23]"},
+		{"192.168.20.9", []string{"192.168.1.3/23"}, "[192.168.0.0/23 192.168.20.0/24]"},
+		{"192.168.1.50", nil, "[192.168.1.0/24]"},
+		{"8.8.8.8", nil, "[]"},
+	} {
+		if got := fmt.Sprint(networksToScan(c.client, c.home)); got != c.want {
+			t.Errorf("%s from %s: %s, want %s", c.home, c.client, got, c.want)
+		}
+	}
+}
