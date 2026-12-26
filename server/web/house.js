@@ -1,0 +1,212 @@
+// The home as a 3D model. Shapes and meaning match HouseScene.swift in the iOS app.
+import * as T from './vendor/three.js';
+
+export const ACTIVE_FOR = 45, TRAIL_FOR = 600; // seconds
+const rad = Math.PI / 180;
+
+/** Adds a plain rectangular room beside what is already there. */
+export function addRoom(map, width, length, height = 2.6) {
+  const left = map.surfaces.length ? bounds(map).max.x + 0.1 : 0, cx = left + width / 2;
+  const wall = (size, x, z, turned) => ({ kind: 'wall', size: [size, height, 0],
+    transform: [...(turned ? [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0] : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]), cx + x, height / 2, z, 1] });
+  map.surfaces.push(wall(width, 0, -length / 2), wall(width, 0, length / 2), wall(length, -width / 2, 0, true), wall(length, width / 2, 0, true),
+    { kind: 'floor', size: [width, length, 0], transform: [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, cx, 0, 0, 1] });
+}
+
+export function bounds(map, withViews) {
+  const min = new T.Vector3(Infinity, Infinity, Infinity), max = new T.Vector3(-Infinity, -Infinity, -Infinity);
+  const add = (x, y, z) => { const p = new T.Vector3(x, y, z); min.min(p); max.max(p); };
+  for (const { size, transform: t } of map.surfaces) for (const d of [-0.5, 0.5]) add(t[12] + t[0] * d * size[0], t[13] + t[1] * d * size[0], t[14] + t[2] * d * size[0]);
+  if (withViews) for (const p of map.pins) { add(p.x, p.y, p.z); add(p.x - Math.sin(p.heading * rad) * p.range, 0, p.z - Math.cos(p.heading * rad) * p.range); }
+  if (min.x === Infinity) { min.set(-2, 0, -2); max.set(2, 2, 2); }
+  return { min, max };
+}
+
+export class House {
+  /** onSelect(cameraId) runs on a click; onPlace(cameraId, x, z) makes the markers draggable. */
+  constructor(box, { onSelect, onPlace }) {
+    Object.assign(this, { box, onSelect, onPlace, labels: new Map() });
+    this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.domElement.setAttribute('aria-hidden', 'true'); // the labels carry the meaning
+    this.layer = Object.assign(document.createElement('div'), { className: 'labels' });
+    box.append(this.renderer.domElement, this.layer);
+    this.scene = new T.Scene();
+    this.root = new T.Group();
+    const sun = new T.DirectionalLight(0xffffff, 2.2);
+    sun.position.set(4, 10, 6);
+    this.scene.add(this.root, sun, new T.AmbientLight(0xffffff, 1.6));
+    this.camera = new T.PerspectiveCamera(38, 1, 0.1, 500);
+    this.controls = new T.OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
+    this.controls.addEventListener('change', () => this.draw());
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(box);
+    this.drag();
+  }
+
+  dispose() {
+    this.observer.disconnect();
+    removeEventListener('pointerup', this.up);
+    this.controls.dispose();
+    this.clear();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.box.replaceChildren();
+  }
+
+  resize() {
+    const { clientWidth: w, clientHeight: h } = this.box;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    if (this.map && !this.touched) this.frame();
+    this.draw();
+  }
+
+  /** Looks at the whole home from above the front. */
+  frame() {
+    const { min, max } = bounds(this.map, true), size = max.clone().sub(min), middle = min.clone().add(max).multiplyScalar(0.5);
+    middle.y = 0.6;
+    const fit = Math.max(size.x / Math.min(this.camera.aspect, 2.2), size.z * 0.85, 3) / (2 * Math.tan(19 * rad)) * 1.06;
+    this.camera.position.copy(middle).add(new T.Vector3(0.28, 0.78, 0.82).normalize().multiplyScalar(fit + size.z * 0.25));
+    this.controls.target.copy(middle);
+    this.controls.update();
+  }
+
+  clear() {
+    this.root.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+    this.root.clear();
+  }
+
+  update({ map, names, events, now, selected }) {
+    const first = !this.map;
+    Object.assign(this, { map });
+    const color = name => { this.layer.style.color = `var(${name})`; return new T.Color(getComputedStyle(this.layer).color); };
+    const solid = c => new T.MeshStandardMaterial({ color: c, roughness: 0.95 });
+    const glass = (c, opacity) => new T.MeshBasicMaterial({ color: c, transparent: true, opacity, side: T.DoubleSide, depthWrite: false });
+    this.clear();
+    for (const s of map.surfaces) {
+      const thin = s.kind === 'wall' ? 0.08 : 0.12;
+      const mesh = new T.Mesh(new T.BoxGeometry(...s.size.map(v => Math.max(Math.abs(v), thin))), {
+        wall: () => Object.assign(solid(color('--wall')), { transparent: true, opacity: 0.5, depthWrite: false }),
+        floor: () => solid(color('--floor')), door: () => solid(color('--door')), opening: () => glass(color('--door'), 0.5),
+        window: () => glass(color('--window'), 0.7), object: () => solid(color('--object')),
+      }[s.kind]());
+      mesh.applyMatrix4(new T.Matrix4().fromArray(s.transform));
+      this.root.add(mesh);
+    }
+    const active = id => events.find(e => e.cameraId === id && now - e.at < ACTIVE_FOR);
+    for (const pin of map.pins) {
+      const hot = active(pin.cameraId), paint = color(hot ? '--alert' : '--accent'), g = new T.Group();
+      g.position.set(pin.x, 0, pin.z);
+      g.rotation.y = pin.heading * rad;
+      const ball = new T.Mesh(new T.SphereGeometry(selected === pin.cameraId ? 0.26 : 0.17, 24, 16), solid(paint));
+      ball.position.y = pin.y;
+      const pole = new T.Mesh(new T.BoxGeometry(0.03, pin.y, 0.03), glass(paint, 0.5));
+      pole.position.y = pin.y / 2;
+      const beam = new T.Mesh(fan(pin.view, pin.range), glass(paint, hot ? 0.55 : 0.2));
+      beam.position.y = 0.08;
+      g.add(ball, pole, beam);
+      if (hot?.kind === 'person') {
+        const person = new T.Mesh(new T.CapsuleGeometry(0.2, 1.2, 6, 16), solid(paint));
+        person.position.set(0, 0.8, -pin.range * 0.6);
+        g.add(person);
+      }
+      this.root.add(g);
+    }
+    this.trail(events, now, color('--alert'));
+    this.label(names, active, selected);
+    this.layer.style.color = '';
+    if (first) this.resize(); else this.draw();
+  }
+
+  // Joins the cameras that saw a person one after another: which area, not the exact spot.
+  trail(events, now, paint) {
+    let last;
+    const stops = [];
+    for (const e of [...events].sort((a, b) => a.id - b.id)) {
+      const pin = this.map.pins.find(p => p.cameraId === e.cameraId);
+      if (e.kind !== 'person' || now - e.at > TRAIL_FOR || !pin || last === e.cameraId) continue;
+      last = e.cameraId;
+      stops.push(new T.Vector3(pin.x - Math.sin(pin.heading * rad) * pin.range * 0.6, 0.15, pin.z - Math.cos(pin.heading * rad) * pin.range * 0.6));
+    }
+    const path = stops.slice(-4);
+    for (let i = 1; i < path.length; i++) {
+      const [a, b] = [path[i - 1], path[i]], line = new T.Mesh(new T.BoxGeometry(0.08, 0.04, a.distanceTo(b)), new T.MeshBasicMaterial({ color: paint }));
+      line.position.copy(a).add(b).multiplyScalar(0.5);
+      line.lookAt(b);
+      this.root.add(line);
+    }
+  }
+
+  label(names, active, selected) {
+    for (const [id, el] of this.labels) if (!this.map.pins.some(p => p.cameraId === id)) { el.remove(); this.labels.delete(id); }
+    for (const { cameraId } of this.map.pins) {
+      let el = this.labels.get(cameraId);
+      if (!el) {
+        el = Object.assign(document.createElement('button'), { type: 'button' });
+        el.addEventListener('click', () => this.onSelect(cameraId));
+        this.labels.set(cameraId, el);
+        this.layer.append(el);
+      }
+      const hot = active(cameraId);
+      el.className = 'tag' + (hot ? ' hot' : '') + (selected === cameraId ? ' selected' : '');
+      el.textContent = names[cameraId] ?? '';
+      el.setAttribute('aria-label', (names[cameraId] ?? '') + (hot ? ', đang phát hiện' : ''));
+    }
+  }
+
+  draw() {
+    if (this.queued) return;
+    this.queued = requestAnimationFrame(() => {
+      this.queued = 0;
+      this.renderer.render(this.scene, this.camera);
+      const { clientWidth: w, clientHeight: h } = this.box;
+      for (const pin of this.map?.pins ?? []) {
+        const p = new T.Vector3(pin.x, pin.y + 0.35, pin.z).project(this.camera), el = this.labels.get(pin.cameraId);
+        if (el) el.style.transform = `translate(-50%, -100%) translate(${(p.x + 1) / 2 * w}px, ${(1 - p.y) / 2 * h}px)`;
+      }
+    });
+  }
+
+  drag() {
+    const el = this.renderer.domElement, ray = new T.Raycaster(), ground = new T.Plane(new T.Vector3(0, 1, 0), 0);
+    let held, start;
+    const aim = e => {
+      const r = el.getBoundingClientRect();
+      ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), this.camera);
+    };
+    const near = () => this.map?.pins.find(p => ray.ray.distanceToPoint(new T.Vector3(p.x, p.y, p.z)) < 0.45);
+    el.addEventListener('pointerdown', e => {
+      aim(e);
+      start = [e.clientX, e.clientY];
+      held = near();
+      if (held && this.onPlace) { this.controls.enabled = false; el.setPointerCapture(e.pointerId); this.onSelect(held.cameraId); }
+    }, true);
+    el.addEventListener('pointermove', e => {
+      aim(e);
+      el.style.cursor = near() ? 'pointer' : 'grab';
+      if (start) this.touched = true;
+      if (!held || !this.onPlace || !start) return;
+      ground.constant = -held.y;
+      const hit = ray.ray.intersectPlane(ground, new T.Vector3());
+      if (hit) this.onPlace(held.cameraId, hit.x, hit.z);
+    });
+    addEventListener('pointerup', this.up = e => {
+      if (held && !this.onPlace && start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 5) this.onSelect(held.cameraId);
+      held = start = undefined;
+      this.controls.enabled = true;
+    });
+    this.controls.addEventListener('end', () => { this.touched = true; });
+  }
+}
+
+function fan(view, range) {
+  const steps = 24, points = [], at = i => { const a = (i / steps - 0.5) * view * rad; return [Math.sin(a) * range, 0, -Math.cos(a) * range]; };
+  for (let i = 0; i < steps; i++) points.push(0, 0, 0, ...at(i), ...at(i + 1));
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  return g;
+}

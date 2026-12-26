@@ -155,10 +155,10 @@ extension HouseMap.Pin {
 
 extension HouseMap {
     var bounds: (SIMD3<Float>, SIMD3<Float>) {
-        var points: [SIMD3<Float>] = pins.flatMap { pin in
+        var points: [SIMD3<Float>] = pins.flatMap { pin -> [SIMD3<Float>] in
             // The home alone is not enough: a camera may look out over the yard.
             let angle = pin.heading * .pi / 180
-            return [[pin.x, pin.y, pin.z], [pin.x - sin(angle) * pin.range, 0, pin.z - cos(angle) * pin.range]]
+            return [SIMD3(pin.x, pin.y, pin.z), SIMD3(pin.x - sin(angle) * pin.range, 0, pin.z - cos(angle) * pin.range)]
         }
         for s in surfaces where s.transform.count == 16 && s.size.count == 3 {
             let t = s.transform
