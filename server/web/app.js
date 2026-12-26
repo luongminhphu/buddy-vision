@@ -544,7 +544,7 @@ function known() {
   function draw() {
     const groups = Object.groupBy(state.subjects, s => s.kind);
     out.replaceChildren(...(state.subjects.length ? Object.keys(SUBJECTS).filter(k => groups[k]).map(k => h('section', { className: 'card' }, h('h2', {}, SUBJECTS[k][0]), h('ul', { className: 'people roomy' }, groups[k].map(row))))
-      : [empty('tags', tr('Chưa có tên nào'), tr('Mở một sự kiện có ảnh rồi bấm Đặt tên. Lần sau bạn lọc được sự kiện theo người, xe hay vật nuôi đó.'), h('a', { className: 'button primary', href: '#/events' }, tr('Xem sự kiện')))]));
+      : [empty('tags', tr('Chưa có tên nào'), tr('Mở một sự kiện có ảnh rồi bấm Đặt tên. Lần sau bạn lọc được sự kiện theo người, xe hay vật nuôi đó.'), h('a', { className: 'button', href: '#/events' }, tr('Xem sự kiện')))]));
   }
   main.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/events', 'aria-label': tr('Về sự kiện'), title: tr('Về sự kiện') }, icon('arrow-left')), h('h1', {}, tr('Người và vật quen'))),
     can('operator') && button('plus', tr('Thêm tên'), () => edit({ kind: 'person', name: '', note: '', auto: false }), { className: 'primary' })),
