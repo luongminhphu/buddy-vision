@@ -5,7 +5,7 @@
 - **Bản đồ nhà 3D sống**: quét nhà bằng LiDAR hoặc nhập kích thước phòng, đặt camera vào mô hình, khu vực có chuyển động sẽ sáng lên.
 - **Trợ lý Nhà**: hỏi "Cổng đã đóng chưa?" và nhận câu trả lời từ ảnh camera. Tính năng này tắt cho tới khi bạn cấu hình dịch vụ AI.
 - **Giữ nhà**: nhắc cả nhà khi cửa, cửa cuốn mở quá lâu, đèn còn sáng, có người hoặc có thể có người giao hàng. Ai bấm "Để tôi lo" thì người khác biết để khỏi lo nữa.
-- **Nắng hôm nay**: quản trị viên vẽ tối đa 3 vùng, như dây phơi hay chỗ để xe, trên camera đứng yên. Sau ít nhất 3 ngày nắng, ứng dụng cho biết vùng đó thường có nắng lúc nào. Không cần AI. Khi nhiều mây, ứng dụng nói chưa chắc. Giờ theo `TZ` của máy chủ.
+- **Thời tiết hôm nay**: ở trang từng camera, gồm Nắng và Mưa. Phần Mưa nhắc cả nhà khi có vẻ đang mưa mà đồ còn phơi, và cần AI. Ở phần Nắng, quản trị viên vẽ tối đa 3 vùng, như dây phơi hay chỗ để xe, trên camera đứng yên. Sau ít nhất 3 ngày nắng, ứng dụng cho biết vùng đó thường có nắng lúc nào, không cần AI. Khi nhiều mây, ứng dụng nói chưa chắc. Giờ theo `TZ` của máy chủ.
 - **Cá nhân hoá**: mỗi người tự sắp xếp, ẩn hiện từng mục, chọn màu và kiểu sáng tối. Cách sắp xếp theo tài khoản, giống nhau trên iPhone và web.
 - **Cơ bản**: xem trực tiếp, chụp ảnh, xoay, phóng to, vị trí lưu sẵn. Màn hình này giống nhau cho mọi camera.
 - **Rewind (Tìm checkpoint)**: khoanh một chỗ trên hình, app tìm ngược trong 24 giờ xem chỗ đó đổi từ lúc nào và mở đúng đoạn video. Cần bản ghi trên camera hoặc đầu ghi, và cần AI.

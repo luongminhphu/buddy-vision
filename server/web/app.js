@@ -830,15 +830,24 @@ function addCameras() {
 
 /* ---------- one camera ---------- */
 
-/** When the places drawn on this camera are in the sun. Hidden from people who cannot draw while nothing is drawn. */
-function sunCard(path, cam, moves) {
-  const box = h('div', { className: 'stack' }), draw = can('admin') && button('pencil', 'Vẽ vùng', () => editSun(path, cam, sun, moves, fill), { disabled: true });
-  const el = h('section', { className: 'card sun', hidden: true }, h('div', { className: 'row between' }, h('h2', {}, icon('sun'), 'Nắng hôm nay'), draw), box);
+/** The sun hours of places drawn on this camera, and the rain reminders that use it. Hidden while there is nothing to show or do. */
+function weatherCard(path, cam, moves) {
+  const box = h('div', { className: 'stack' }), rain = h('div', { className: 'stack' }), draw = can('admin') && button('pencil', 'Vẽ vùng', () => editSun(path, cam, sun, moves, fill), { disabled: true });
+  const el = h('section', { className: 'card sun', hidden: true }, h('h2', {}, icon('sun'), 'Thời tiết hôm nay'), h('div', { className: 'row between' }, h('h3', {}, 'Nắng'), draw), box, h('h3', {}, 'Mưa'), rain);
   const at = m => `${Math.min(Math.max((m - 360) / 7.2, 0), 100)}%`, time = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; // from 6 to 18 o'clock
   let sun;
+  const show = () => { el.hidden = !draw && !sun?.areas.length && !rain.childElementCount; };
+  const loadRain = () => api('GET', '/api/watches').then(list => {
+    const mine = list.filter(w => w.kind === 'laundry' && [w.cameraId, w.fromCameraId].includes(cam.id));
+    rain.replaceChildren(...mine.map(w => h('div', { className: 'row between' }, h('div', {}, h('strong', {}, w.name), h('p', { className: 'muted' }, w.enabled ? about(w) : 'Đang tắt')), can('admin') && iconButton('pencil', `Sửa lời nhắc ${w.name}`, () => editWatch(w, loadRain)))),
+      ...can('admin') && !mine.length ? [h('p', { className: 'muted' }, 'Nhắc cả nhà khi có vẻ đang mưa mà đồ còn phơi. Tính năng này cần dịch vụ AI.'), h('div', {}, button('cloud-rain', 'Nhắc khi mưa', () => editWatch({ kind: 'laundry', name: '', cameraId: cam.id, fromCameraId: '', minutes: 15, from: '08:00', to: '18:00', enabled: true }, loadRain)))] : []);
+    rain.previousElementSibling.hidden = !rain.childElementCount;
+    show();
+  }, () => {});
   function fill(next) {
     sun = next;
-    el.hidden = !sun.areas.length && !draw;
+    box.previousElementSibling.hidden = !sun.areas.length && !draw;
+    show();
     if (draw) draw.disabled = false;
     box.replaceChildren(...sun.areas.length ? sun.areas.map(a => h('div', {}, h('strong', {}, a.name), h('p', { className: 'muted' }, a.text),
       sun.days >= 3 && [h('div', { className: 'timeline', role: 'img', 'aria-label': a.hours.length ? `Thường có nắng ${a.hours.map(t => `từ ${time(t.from)} đến ${time(t.to)}`).join(', ')}` : 'Không có giờ nắng' },
@@ -850,6 +859,7 @@ function sunCard(path, cam, moves) {
   const tick = () => { // a new picture is taken every five minutes
     if (Date.now() - asked < 300000) return;
     asked = Date.now();
+    loadRain();
     api('GET', `${path}/sun`).then(fill, () => { asked = 0; }); // the page itself says when the server is lost
   };
   tick();
@@ -934,7 +944,7 @@ function camera(id, params) {
     const pad = !replaying && (detail.panTilt || detail.zoom) && can('operator') && movePad(path, detail);
     stopPad = pad ? () => { pad.stop(); picture.turn = undefined; } : undefined;
     picture.turn = pad && detail.panTilt ? pad.turn : undefined;
-    sun ??= sunCard(path, cam, detail.panTilt || detail.zoom);
+    sun ??= weatherCard(path, cam, detail.panTilt || detail.zoom);
     body.replaceChildren(...[pad && pad.el, sun.el, h('section', { className: 'card' }, h('h2', {}, 'Thông tin'), h('dl', {},
       [['Hãng', detail.info.manufacturer], ['Mẫu', detail.info.model], ['Phiên bản', detail.info.firmware], ['Số máy', detail.info.serial]].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || 'Không rõ')])))].filter(Boolean));
   }
@@ -1530,7 +1540,7 @@ const HELP = [
   ['Chỉ cho một người xem vài camera', 'Trong Người dùng, bấm hình camera cạnh tên. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.'],
   ['Đặt tên cho người, xe, vật nuôi', 'Mở một sự kiện có ảnh rồi bấm Đặt tên. Nếu bật AI gợi ý, người chỉ được so bằng quần áo và dáng người, không nhận diện khuôn mặt.'],
   ['Xem lại hình đã ghi', 'Mở camera, bấm Xem lại, chọn ngày rồi bấm vào thanh thời gian. Hình được đọc từ thẻ nhớ của camera hoặc đầu ghi, máy chủ không giữ bản sao.'],
-  ['Nắng hôm nay tính thế nào', 'Quản trị viên vẽ tối đa 3 vùng trên hình của một camera đứng yên. Máy chủ so độ sáng của vùng đó với phần còn lại của hình, và cần ít nhất 3 ngày nắng để học. Khi nhiều mây, Buddy Vision nói chưa chắc thay vì đoán.'],
+  ['Thời tiết hôm nay biết những gì', 'Đây không phải dự báo. Phần Mưa nhắc khi camera có vẻ thấy mưa mà đồ còn phơi, và cần dịch vụ AI. Phần Nắng không cần AI: quản trị viên vẽ tối đa 3 vùng trên hình của một camera đứng yên. Máy chủ so độ sáng của vùng đó với phần còn lại của hình, và cần ít nhất 3 ngày nắng để học. Khi nhiều mây, Buddy Vision nói chưa chắc thay vì đoán.'],
   ['Mất điện thoại hoặc ứng dụng tạo mã đăng nhập', 'Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm hình chìa khoá cạnh tên bạn.'],
   ['Ba vai trò khác nhau ra sao', 'Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh, đặt tên trong sự kiện và hỏi Trợ lý Nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng.'],
 ];

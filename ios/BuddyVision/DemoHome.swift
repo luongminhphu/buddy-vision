@@ -31,6 +31,7 @@ final class DemoHome {
         Watch(id: 2, kind: "light", name: "Đèn sân", cameraId: "yard", minutes: 30, from: "05:30", to: "18:00"),
         Watch(id: 3, kind: "delivery", name: "Trước cổng", cameraId: "gate", from: "07:00", to: "21:00"),
         Watch(id: 4, kind: "route", name: "Từ cổng vào sân", cameraId: "yard", fromCameraId: "gate", minutes: 5, from: "22:00", to: "06:00"),
+        Watch(id: 5, kind: "laundry", name: "Dây phơi", cameraId: "yard", fromCameraId: "", from: "08:00", to: "18:00"),
     ]
     private var alerts = [
         HouseAlert(id: 2, text: "Đèn sân đang bật hơn 30 phút", kind: "light", cameraId: "yard", cameraName: "Sân trước", at: DemoHome.ago(1), takenBy: "", endedAt: 0),

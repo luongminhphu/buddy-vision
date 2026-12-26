@@ -1,17 +1,21 @@
 import SwiftUI
 
-/// When the places the family drew on this camera are in the sun.
-struct SunSection: View {
+/// The sun hours of places drawn on this camera, and the rain reminders that use it.
+struct WeatherSection: View {
     let api: API
     var camera: Camera
     var moves: Bool // the camera can turn, which starts the learning again
     var sun: Sun
+    var cameras: [Camera]
+    var rain: [Watch]
     var changed: (Sun) -> Void
+    var reload: () async -> Void
     @Environment(Session.self) private var session
     @State private var drawing = false
+    @State private var editing: Watch?
 
     var body: some View {
-        Section("Nắng hôm nay") {
+        Section("Thời tiết hôm nay") {
             if sun.areas.isEmpty {
                 Text("Vẽ chỗ phơi đồ, chỗ để xe hoặc chậu cây trên hình. Sau vài ngày nắng, Buddy Vision cho biết chỗ đó có nắng lúc nào.").foregroundStyle(Color.muted)
             }
@@ -27,7 +31,28 @@ struct SunSection: View {
                 Button("Vẽ vùng", systemImage: "square.dashed") { drawing = true }
                     .sheet(isPresented: $drawing) { SunEditor(api: api, camera: camera, moves: moves, areas: sun.areas, saved: changed) }
             }
+            ForEach(rain) { watch in
+                HStack {
+                    Image(systemName: Watch.symbol(watch.kind)).foregroundStyle(.tint).frame(width: 32).accessibilityHidden(true)
+                    VStack(alignment: .leading) {
+                        Text(watch.name).font(.headline)
+                        Text(watch.enabled ? watch.summary : "Đang tắt").fixedSize(horizontal: false, vertical: true).font(.subheadline).foregroundStyle(Color.muted)
+                    }
+                    Spacer()
+                    if session.role == .admin {
+                        Button("Sửa lời nhắc \(watch.name)", systemImage: "pencil") { editing = watch }
+                            .labelStyle(.iconOnly).buttonStyle(.borderless).frame(minWidth: 44, minHeight: 44)
+                    }
+                }
+            }
+            if rain.isEmpty, session.role == .admin {
+                Button("Nhắc khi mưa mà đồ còn phơi", systemImage: "cloud.rain") {
+                    editing = Watch(kind: "laundry", cameraId: camera.id, fromCameraId: "", from: "08:00", to: "18:00")
+                }
+                .disabled(cameras.isEmpty)
+            }
         }
+        .sheet(item: $editing, onDismiss: { Task { await reload() } }) { WatchForm(api: api, cameras: cameras, watch: $0) }
     }
 }
 

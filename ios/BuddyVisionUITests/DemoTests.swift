@@ -133,7 +133,7 @@ final class DemoTests: XCTestCase {
 
     /// The sun hours of two places, and drawing a third.
     @MainActor
-    func testSunHours() {
+    func testWeather() {
         let app = launch("-demo")
         app.tabBars.buttons["Camera"].tap()
         XCTAssertTrue(app.staticTexts["Sân trước"].firstMatch.waitForExistence(timeout: 10))
@@ -158,6 +158,7 @@ final class DemoTests: XCTestCase {
         shot("41-sun-draw")
         app.buttons["Lưu"].tap()
         XCTAssertTrue(app.staticTexts["Gần đây chỗ này không có nắng"].waitForExistence(timeout: 5))
+        shot("42-weather")
     }
 
     /// Two cameras at once, recordings, names on events, areas, and who may see what.
