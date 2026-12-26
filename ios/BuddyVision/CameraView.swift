@@ -17,6 +17,8 @@ struct CameraView: View {
     @State private var advanced = false
     @State private var events: [CameraEvent] = []
     @State private var moment: CameraEvent?
+    @State private var sun: Sun?
+    @State private var rain: [Watch] = []
     @State private var editing = false
     @State private var removing = false
     @State private var error: Error?
@@ -80,7 +82,7 @@ struct CameraView: View {
 
     /// The second camera: a tap makes it the large one.
     private func small(_ other: Camera) -> some View {
-        Button { (camera, second, detail, events) = (other, camera, nil, []) } label: {
+        Button { (camera, second, detail, events, sun, rain) = (other, camera, nil, [], nil, []) } label: {
             LivePlayer(api: api, camera: other, profiles: [], small: true).id(other.id)
                 .overlay(alignment: .bottomLeading) {
                     Text(other.name).font(.footnote.weight(.semibold)).lineLimit(1).foregroundStyle(.white)
@@ -137,6 +139,10 @@ struct CameraView: View {
                     ForEach(events.grouped.prefix(4), id: \.[0].id) { group in EventRow(api: api, group: group, showsCamera: false) { moment = $0 } }
                 }
             }
+            if let sun, !sun.areas.isEmpty || !rain.isEmpty || session.role == .admin {
+                WeatherSection(api: api, camera: camera, moves: detail?.panTilt == true || detail?.zoom == true, sun: sun, cameras: cameras, rain: rain,
+                               changed: { self.sun = $0 }, reload: { await loadRain() })
+            }
             if let info = detail?.info {
                 Section("Thông tin") {
                     if session.role == .admin, !places.isEmpty {
@@ -159,7 +165,16 @@ struct CameraView: View {
         let id = camera.id, recent: [CameraEvent] = (try? await api.get("/api/events?camera=\(id)")) ?? []
         guard camera.id == id else { return } // swapped meanwhile
         events = recent
+        await loadRain()
+        let hours: Sun? = try? await api.get("/api/cameras/\(id)/sun")
+        guard camera.id == id else { return }
+        sun = hours
         do { detail = try await api.get("/api/cameras/\(camera.id)") } catch where !error.isCancellation { self.error = error } catch {}
+    }
+
+    private func loadRain() async {
+        let all: [Watch] = (try? await api.get("/api/watches")) ?? []
+        rain = all.filter { $0.kind == "laundry" && ($0.cameraId == camera.id || $0.fromCameraId == camera.id) }
     }
 
     private func setPlace(_ place: Int) {

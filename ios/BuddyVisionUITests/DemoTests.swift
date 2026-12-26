@@ -133,6 +133,36 @@ final class DemoTests: XCTestCase {
         shot("14-arrange")
     }
 
+    /// The sun hours of two places, and drawing a third.
+    @MainActor
+    func testWeather() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Camera"].tap()
+        XCTAssertTrue(app.staticTexts["Sân trước"].firstMatch.waitForExistence(timeout: 10))
+        app.staticTexts["Sân trước"].firstMatch.tap()
+        let edit = app.buttons["Vẽ vùng"]
+        // Short drags, so that the hours are not scrolled past.
+        let list = app.collectionViews.firstMatch
+        for _ in 0 ..< 8 where !(edit.exists && edit.isHittable) {
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(app.staticTexts["Còn nắng khoảng 2 giờ 30 phút"].exists)
+        shot("40-sun")
+        edit.tap()
+        let add = app.buttons["Thêm vùng"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let box = app.descendants(matching: .any)["Vùng Chậu cây"].firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        let before = box.frame
+        box.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.1, thenDragTo: box.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)))
+        XCTAssertGreaterThan(box.frame.minX, before.minX + 10)
+        shot("41-sun-draw")
+        app.buttons["Lưu"].tap()
+        XCTAssertTrue(app.staticTexts["Gần đây chỗ này không có nắng"].waitForExistence(timeout: 5))
+        shot("42-weather")
+    }
+
     /// Two cameras at once, recordings, names on events, areas, and who may see what.
     @MainActor
     func testAreasNamesAndRecordings() {

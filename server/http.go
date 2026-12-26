@@ -83,6 +83,8 @@ func (a *app) routes() http.Handler {
 		{"GET /api/cameras", viewer, a.listCameras},
 		{"GET /api/cameras/{id}", viewer, a.getCamera},
 		{"GET /api/cameras/{id}/snapshot", viewer, a.getSnapshot},
+		{"GET /api/cameras/{id}/sun", viewer, a.getSun},
+		{"PUT /api/cameras/{id}/sun", admin, a.setSun},
 		{"POST /api/cameras/{id}/live", viewer, a.startLive},
 		{"GET /api/cameras/{id}/recordings", viewer, a.listRecordings},
 		{"POST /api/cameras/{id}/playback", viewer, a.startPlayback},
@@ -646,6 +648,9 @@ func (a *app) moveCamera(w http.ResponseWriter, r *request) error {
 	if err := conn.move(r.Context(), in.Pan, in.Tilt, in.Zoom); err != nil {
 		return err
 	}
+	if err := a.store.forgetSun(r.PathValue("id")); err != nil {
+		return err
+	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -673,6 +678,9 @@ func (a *app) gotoPreset(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	if err := conn.gotoPreset(r.Context(), in.Token); err != nil {
+		return err
+	}
+	if err := a.store.forgetSun(r.PathValue("id")); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

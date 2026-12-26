@@ -154,6 +154,23 @@ nonisolated struct Question: Codable, Identifiable {
 nonisolated struct Questions: Codable { var enabled: Bool; var questions: [Question] }
 nonisolated struct Answer: Codable { var answer: String; var state: String }
 
+/// When the places drawn on a camera are in the sun.
+nonisolated struct Sun: Codable {
+    var areas: [SunArea] = []
+    var days = 0 // clear days seen so far
+    var minute = 0 // the time at home
+    static let needed = 3
+}
+
+nonisolated struct SunArea: Codable, Equatable {
+    nonisolated struct Hours: Codable, Equatable { var from: Int, to: Int } // minutes after midnight
+
+    var name: String
+    var x = 0.35, y = 0.35, w = 0.3, h = 0.3 // shares of the picture
+    var hours: [Hours] = []
+    var text = ""
+}
+
 /// Something the house keeps an eye on.
 nonisolated struct Watch: Codable, Identifiable, Equatable {
     var id = 0

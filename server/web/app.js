@@ -831,6 +831,87 @@ function addCameras() {
 
 /* ---------- one camera ---------- */
 
+/** The sun hours of places drawn on this camera, and the rain reminders that use it. Hidden while there is nothing to show or do. */
+function weatherCard(path, cam, moves) {
+  const box = h('div', { className: 'stack' }), rain = h('div', { className: 'stack' }), draw = can('admin') && button('pencil', 'Vẽ vùng', () => editSun(path, cam, sun, moves, fill), { disabled: true });
+  const el = h('section', { className: 'card sun', hidden: true }, h('h2', {}, icon('sun'), 'Thời tiết hôm nay'), h('div', { className: 'row between' }, h('h3', {}, 'Nắng'), draw), box, h('h3', {}, 'Mưa'), rain);
+  const at = m => `${Math.min(Math.max((m - 360) / 7.2, 0), 100)}%`, time = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; // from 6 to 18 o'clock
+  let sun;
+  const show = () => { el.hidden = !draw && !sun?.areas.length && !rain.childElementCount; };
+  const loadRain = () => api('GET', '/api/watches').then(list => {
+    const mine = list.filter(w => w.kind === 'laundry' && [w.cameraId, w.fromCameraId].includes(cam.id));
+    rain.replaceChildren(...mine.map(w => h('div', { className: 'row between' }, h('div', {}, h('strong', {}, w.name), h('p', { className: 'muted' }, w.enabled ? about(w) : 'Đang tắt')), can('admin') && iconButton('pencil', `Sửa lời nhắc ${w.name}`, () => editWatch(w, loadRain)))),
+      ...can('admin') && !mine.length ? [h('p', { className: 'muted' }, 'Nhắc cả nhà khi có vẻ đang mưa mà đồ còn phơi. Tính năng này cần dịch vụ AI.'), h('div', {}, button('cloud-rain', 'Nhắc khi mưa', () => editWatch({ kind: 'laundry', name: '', cameraId: cam.id, fromCameraId: '', minutes: 15, from: '08:00', to: '18:00', enabled: true }, loadRain)))] : []);
+    rain.previousElementSibling.hidden = !rain.childElementCount;
+    show();
+  }, () => {});
+  function fill(next) {
+    sun = next;
+    box.previousElementSibling.hidden = !sun.areas.length && !draw;
+    show();
+    if (draw) draw.disabled = false;
+    box.replaceChildren(...sun.areas.length ? sun.areas.map(a => h('div', {}, h('strong', {}, a.name), h('p', { className: 'muted' }, a.text),
+      sun.days >= 3 && [h('div', { className: 'timeline', role: 'img', 'aria-label': a.hours.length ? `Thường có nắng ${a.hours.map(t => `từ ${time(t.from)} đến ${time(t.to)}`).join(', ')}` : 'Không có giờ nắng' },
+        h('div', { className: 'spans' }, a.hours.map(t => h('i', { className: 'event', style: `left: ${at(t.from)}; width: ${(t.to - t.from) / 7.2}%` }))), sun.minute >= 360 && sun.minute <= 1080 && h('i', { className: 'needle', style: `left: ${at(sun.minute)}` })),
+      h('div', { className: 'ticks', 'aria-hidden': 'true' }, [6, 9, 12, 15, 18].map(n => h('span', { style: `left: ${at(n * 60)}` }, `${n}h`)))]))
+      : [h('p', { className: 'muted' }, 'Vẽ chỗ phơi đồ, chỗ để xe hoặc chậu cây trên hình. Sau vài ngày nắng, Buddy Vision cho biết chỗ đó có nắng lúc nào.')]);
+  }
+  let asked = 0;
+  const tick = () => { // a new picture is taken every five minutes
+    if (Date.now() - asked < 300000) return;
+    asked = Date.now();
+    loadRain();
+    api('GET', `${path}/sun`).then(fill, () => { asked = 0; }); // the page itself says when the server is lost
+  };
+  tick();
+  return { el, tick };
+}
+
+/** Up to three boxes on the camera's picture: drag to move, drag the corner to resize, or use the arrow keys. */
+function editSun(path, cam, sun, moves, done) {
+  const areas = sun.areas.map(({ name, x, y, w, h }) => ({ name, x, y, w, h })), frame = h('div', { className: 'sunframe' }), list = h('div', { className: 'stack' });
+  const relearn = h('input', { type: 'checkbox' }), save = h('button', { className: 'primary' }, 'Lưu'), clamp = (v, min, max) => Math.min(Math.max(v, min), max);
+  let changed = false;
+  const picture = h('img', { src: `${path}/snapshot?small`, alt: `Ảnh mới nhất từ ${cam.name}`, draggable: false, onerror: () => { picture.replaceWith(h('p', { className: 'muted' }, 'Chưa lấy được hình từ camera. Hãy đóng cửa sổ này rồi thử lại.')); save.disabled = true; } });
+  const place = (el, a) => { Object.assign(el.style, { left: `${a.x * 100}%`, top: `${a.y * 100}%`, width: `${a.w * 100}%`, height: `${a.h * 100}%` }); };
+  const change = (el, a, dx, dy, resize) => {
+    if (resize) { a.w = clamp(a.w + dx, 0.05, 1 - a.x); a.h = clamp(a.h + dy, 0.05, 1 - a.y); } else { a.x = clamp(a.x + dx, 0, 1 - a.w); a.y = clamp(a.y + dy, 0, 1 - a.h); }
+    changed = true;
+    place(el, a);
+  };
+  function box(a) {
+    const label = h('span', {}, a.name), corner = h('i');
+    let last;
+    const el = h('div', { className: 'sunbox', tabIndex: 0, role: 'group', 'aria-label': `Vùng ${a.name}. Phím mũi tên để dời, giữ Shift để đổi cỡ.`,
+      onpointerdown: e => { e.preventDefault(); el.focus(); el.setPointerCapture(e.pointerId); last = { x: e.clientX, y: e.clientY, resize: e.target === corner }; },
+      onpointermove: e => { if (!last) return; const r = frame.getBoundingClientRect(); change(el, a, (e.clientX - last.x) / r.width, (e.clientY - last.y) / r.height, last.resize); [last.x, last.y] = [e.clientX, e.clientY]; },
+      onpointerup: () => { last = undefined; }, onpointercancel: () => { last = undefined; },
+      onkeydown: e => { const d = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, -0.01], ArrowDown: [0, 0.01] }[e.key]; if (d) { e.preventDefault(); change(el, a, ...d, e.shiftKey); } } }, label, corner);
+    place(el, a);
+    return { el, label };
+  }
+  function draw() {
+    const boxes = areas.map(box);
+    frame.replaceChildren(picture, ...boxes.map(b => b.el));
+    const add = areas.length < 3 && button('plus', 'Thêm vùng', () => {
+      areas.push({ name: ['Dây phơi', 'Chỗ để xe', 'Chậu cây'].find(n => !areas.some(a => a.name === n)) ?? '', x: 0.35, y: 0.35, w: 0.3, h: 0.3 });
+      changed = true;
+      draw();
+      frame.lastElementChild.focus();
+    });
+    list.replaceChildren(...areas.map((a, i) => h('div', { className: 'row bottom' }, field(`Tên vùng ${i + 1}`, h('input', { type: 'text', value: a.name, required: true, maxLength: 40, oninput: e => { a.name = boxes[i].label.textContent = e.target.value; } })),
+      iconButton('trash-2', `Xoá vùng ${a.name}`, () => { areas.splice(i, 1); changed = true; draw(); list.querySelector('button')?.focus(); }))), ...add ? [h('div', {}, add)] : []);
+  }
+  if (!areas.length) areas.push({ name: 'Dây phơi', x: 0.35, y: 0.35, w: 0.3, h: 0.3 });
+  draw();
+  const el = dialog('Vẽ vùng nắng', h('form', { className: 'stack', oninput: () => { changed = true; }, onsubmit: e => {
+    e.preventDefault();
+    run(save, async () => { done(await api('PUT', `${path}/sun`, { areas, relearn: relearn.checked })); el.close(); }, 'Đã lưu vùng nắng');
+  } }, h('p', { className: 'muted' }, `Kéo khung tới chỗ cần xem nắng, kéo góc để đổi cỡ.${moves ? ' Mỗi lần xoay camera này, việc học bắt đầu lại từ đầu.' : ''}`), frame, list,
+  sun.areas.length > 0 && h('label', { className: 'row' }, relearn, 'Camera đã đổi hướng, học lại từ đầu'),
+  h('small', {}, 'Buddy Vision giữ một hình xám rất nhỏ mỗi 5 phút ban ngày, tự xoá sau 14 ngày.'), h('div', { className: 'row end' }, save)), undefined, { guarded: () => changed });
+}
+
 function camera(id, params) {
   const cam = state.cameras.find(c => c.id === id);
   if (!cam) return void main.replaceChildren(empty('cctv', 'Không tìm thấy camera', 'Có thể camera đã bị xoá.', h('a', { className: 'button', href: '#/cameras' }, 'Xem mọi camera')));
@@ -847,7 +928,7 @@ function camera(id, params) {
   if (rewound?.camera === id && params.get('at')) back.el.prepend(button('scan-search', 'Về kết quả Rewind', () => rewind(cam, rewound)));
   const repair = () => can('admin') && button('pencil', 'Sửa kết nối', () => editCamera(cam));
   const picture = lens(player.el);
-  let detail, stopPad;
+  let detail, stopPad, sun;
   const tab = (key, text) => h('button', { type: 'button', role: 'tab', id: `tab-${key}`, 'aria-controls': 'panel', 'aria-selected': 'false', onclick: () => show(key), onkeydown: e => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const other = Object.values(tabsRow).find(t => t !== e.currentTarget); other.click(); other.focus(); }
   } }, text);
@@ -865,11 +946,13 @@ function camera(id, params) {
     const pad = !replaying && (detail.panTilt || detail.zoom) && can('operator') && movePad(path, detail);
     stopPad = pad ? () => { pad.stop(); picture.turn = undefined; } : undefined;
     picture.turn = pad && detail.panTilt ? pad.turn : undefined;
-    body.replaceChildren(...[pad && pad.el, h('section', { className: 'card' }, h('h2', {}, 'Thông tin'), h('dl', {},
+    sun ??= weatherCard(path, cam, detail.panTilt || detail.zoom);
+    body.replaceChildren(...[pad && pad.el, sun.el, h('section', { className: 'card' }, h('h2', {}, 'Thông tin'), h('dl', {},
       [['Hãng', detail.info.manufacturer], ['Mẫu', detail.info.model], ['Phiên bản', detail.info.firmware], ['Số máy', detail.info.serial]].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || 'Không rõ')])))].filter(Boolean));
   }
   const recent = h('ul', { className: 'events' }), quiet = h('div', { className: 'quiet' });
   const tick = () => {
+    sun?.tick();
     drawBadge(badge, id);
     const list = state.events.filter(x => x.cameraId === id);
     const silent = state.cameras.find(c => c.id === id)?.events;
@@ -1461,6 +1544,7 @@ const HELP = [
   ['Chỉ cho một người xem vài camera', 'Trong Người dùng, bấm hình camera cạnh tên. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.'],
   ['Đặt tên cho người, xe, vật nuôi', 'Mở một sự kiện có ảnh rồi bấm Đặt tên. Nếu bật AI gợi ý, người chỉ được so bằng quần áo và dáng người, không nhận diện khuôn mặt.'],
   ['Xem lại hình đã ghi', 'Mở camera, bấm Xem lại, chọn ngày rồi bấm vào thanh thời gian. Hình được đọc từ thẻ nhớ của camera hoặc đầu ghi, máy chủ không giữ bản sao.'],
+  ['Thời tiết hôm nay biết những gì', 'Đây không phải dự báo. Phần Mưa nhắc khi camera có vẻ thấy mưa mà đồ còn phơi, và cần dịch vụ AI. Phần Nắng không cần AI: quản trị viên vẽ tối đa 3 vùng trên hình của một camera đứng yên. Máy chủ so độ sáng của vùng đó với phần còn lại của hình, và cần ít nhất 3 ngày nắng để học. Khi nhiều mây, Buddy Vision nói chưa chắc thay vì đoán.'],
   ['Mất điện thoại hoặc ứng dụng tạo mã đăng nhập', 'Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm hình chìa khoá cạnh tên bạn.'],
   ['Ba vai trò khác nhau ra sao', 'Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh, đặt tên trong sự kiện và hỏi Trợ lý Nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng.'],
 ];
