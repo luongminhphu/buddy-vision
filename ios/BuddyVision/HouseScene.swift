@@ -119,11 +119,12 @@ struct HouseScene: View {
     private func addTrail(to root: Entity) {
         let stops = HouseMap.trail(events: events, pins: map.pins, now: now, within: Self.trailFor)
         for (from, to) in zip(stops, stops.dropFirst()) {
-            let length = simd_distance(from, to)
-            guard length > 0.1 else { continue }
-            let line = ModelEntity(mesh: .generateBox(size: [0.09, 0.04, length]), materials: [paint(UIColor(Color.alert), opacity: 0.8)])
-            root.addChild(line)
-            line.transform = Transform(rotation: simd_quatf(from: [0, 0, 1], to: simd_normalize(to - from)), translation: (from + to) / 2)
+            let steps = max(1, (simd_distance(from, to) / 0.45).rounded())
+            for step in stride(from: 0, through: steps, by: 1) {
+                let dot = ModelEntity(mesh: .generateSphere(radius: 0.09), materials: [paint(UIColor(Color.alert))])
+                dot.position = simd_mix(from, to, .init(repeating: step / steps))
+                root.addChild(dot)
+            }
         }
     }
 }

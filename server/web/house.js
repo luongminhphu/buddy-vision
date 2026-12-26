@@ -13,11 +13,10 @@ export function addRoom(map, width, length, height = 2.6) {
     { kind: 'floor', size: [width, length, 0], transform: [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, cx, 0, 0, 1] });
 }
 
-export function bounds(map, withViews) {
+export function bounds(map) {
   const min = new T.Vector3(Infinity, Infinity, Infinity), max = new T.Vector3(-Infinity, -Infinity, -Infinity);
   const add = (x, y, z) => { const p = new T.Vector3(x, y, z); min.min(p); max.max(p); };
   for (const { size, transform: t } of map.surfaces) for (const d of [-0.5, 0.5]) add(t[12] + t[0] * d * size[0], t[13] + t[1] * d * size[0], t[14] + t[2] * d * size[0]);
-  if (withViews) for (const p of map.pins) { add(p.x, p.y, p.z); add(p.x - Math.sin(p.heading * rad) * p.range, 0, p.z - Math.cos(p.heading * rad) * p.range); }
   if (min.x === Infinity) { min.set(-2, 0, -2); max.set(2, 2, 2); }
   return { min, max };
 }
@@ -36,7 +35,7 @@ export class House {
     const sun = new T.DirectionalLight(0xffffff, 2.2);
     sun.position.set(4, 10, 6);
     this.scene.add(this.root, sun, new T.AmbientLight(0xffffff, 1.6));
-    this.camera = new T.PerspectiveCamera(38, 1, 0.1, 500);
+    this.camera = new T.PerspectiveCamera(26, 1, 0.1, 500);
     this.controls = new T.OrbitControls(this.camera, this.renderer.domElement);
     this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
     this.controls.addEventListener('change', () => this.draw());
@@ -65,13 +64,27 @@ export class House {
     this.draw();
   }
 
-  /** Looks at the whole home from above the front. */
+  /** Moves the camera until every corner of the home and every beam is inside the view. */
   frame() {
-    const { min, max } = bounds(this.map, true), size = max.clone().sub(min), middle = min.clone().add(max).multiplyScalar(0.5);
-    middle.y = 0.2;
-    const fit = Math.max(size.x / Math.min(this.camera.aspect, 2.2), size.z * 0.85, 3) / (2 * Math.tan(19 * rad)) * 1.12;
-    this.camera.position.copy(middle).add(new T.Vector3(0.28, 0.78, 0.82).normalize().multiplyScalar(fit + size.z * 0.25));
-    this.controls.target.copy(middle);
+    const { min, max } = bounds(this.map), points = [], from = new T.Vector3(0.28, 0.8, 0.8).normalize(), target = min.clone().add(max).multiplyScalar(0.5);
+    for (const x of [min.x, max.x]) for (const y of [0, 2.6]) for (const z of [min.z, max.z]) points.push(new T.Vector3(x, y, z));
+    for (const p of this.map.pins) for (const turn of [-0.5, 0, 0.5]) {
+      const a = (p.heading - turn * p.view) * rad;
+      points.push(new T.Vector3(p.x, p.y + 1, p.z), new T.Vector3(p.x - Math.sin(a) * p.range, 0, p.z - Math.cos(a) * p.range)); // +1 leaves room for the label
+    }
+    let far = 25;
+    for (let i = 0; i < 8; i++) {
+      this.camera.position.copy(target).addScaledVector(from, far);
+      this.camera.lookAt(target);
+      this.camera.updateMatrixWorld();
+      const seen = { min: new T.Vector3(9, 9, 9), max: new T.Vector3(-9, -9, -9) };
+      for (const p of points) { const q = p.clone().project(this.camera); seen.min.min(q); seen.max.max(q); }
+      const half = far * Math.tan(this.camera.fov / 2 * rad), side = new T.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0), up = new T.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+      target.addScaledVector(side, (seen.min.x + seen.max.x) / 2 * half * this.camera.aspect).addScaledVector(up, (seen.min.y + seen.max.y) / 2 * half);
+      far *= Math.max((seen.max.x - seen.min.x) / 2 / 0.92, (seen.max.y - seen.min.y) / 2 / 0.86);
+    }
+    this.camera.position.copy(target).addScaledVector(from, far);
+    this.controls.target.copy(target);
     this.controls.update();
   }
 
@@ -132,12 +145,14 @@ export class House {
       last = e.cameraId;
       stops.push(new T.Vector3(pin.x - Math.sin(pin.heading * rad) * pin.range * 0.6, 0.15, pin.z - Math.cos(pin.heading * rad) * pin.range * 0.6));
     }
-    const path = stops.slice(-4);
+    const path = stops.slice(-4), dot = new T.SphereGeometry(0.08, 12, 8), ink = new T.MeshBasicMaterial({ color: paint });
     for (let i = 1; i < path.length; i++) {
-      const [a, b] = [path[i - 1], path[i]], line = new T.Mesh(new T.BoxGeometry(0.08, 0.04, a.distanceTo(b)), new T.MeshBasicMaterial({ color: paint }));
-      line.position.copy(a).add(b).multiplyScalar(0.5);
-      line.lookAt(b);
-      this.root.add(line);
+      const steps = Math.max(1, Math.round(path[i - 1].distanceTo(path[i]) / 0.45));
+      for (let n = 0; n <= steps; n++) {
+        const step = new T.Mesh(dot, ink);
+        step.position.lerpVectors(path[i - 1], path[i], n / steps);
+        this.root.add(step);
+      }
     }
   }
 

@@ -274,7 +274,7 @@ function editWatch(w, done) {
     looks && field(`Nhắc khi ${next.kind === 'light' ? 'bật' : 'mở'} quá`, select([[0, 'Ngay khi thấy'], [5, '5 phút'], [15, '15 phút'], [30, '30 phút'], [60, '1 giờ'], [120, '2 giờ']], String(next.minutes), v => { next.minutes = +v; })),
     field('Thời gian trông', select([['', 'Cả ngày'], ['x', 'Trong khoảng giờ']], timed ? 'x' : '', v => { [next.from, next.to] = v ? ['22:00', '06:00'] : ['', '']; draw(); })),
     timed && h('div', { className: 'pair' }, field('Từ', time('from')), field('Đến', time('to'))),
-    h('small', {}, next.kind === 'person' ? 'Dùng tính năng phát hiện người của camera, không gửi ảnh đi đâu.' : next.kind === 'delivery' ? 'Khi camera thấy chuyển động, một ảnh được gửi tới dịch vụ AI. AI có thể nhầm shipper với khách.' : 'Mỗi 5 phút trong thời gian trông, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động.'),
+    h('small', {}, next.kind === 'person' ? 'Dùng tính năng phát hiện người của camera, không gửi ảnh đi đâu.' : next.kind === 'delivery' ? 'Khi camera thấy chuyển động, một ảnh được gửi tới dịch vụ AI. AI có thể nhầm shipper với khách.' : 'Mỗi 5 phút trong thời gian trông, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động. Khoảng giờ ngắn giúp giảm chi phí AI.'),
     h('div', { className: 'row end' }, save));
   }
   draw();
@@ -299,7 +299,10 @@ function home() {
           can('admin') && button('plus', 'Dựng bản đồ', editMap, { className: 'primary' })));
         return el;
       }
-      house = new House(box, { onSelect: open });
+      try { house = new House(box, { onSelect: open }); } catch {
+        box.replaceChildren(empty('box', 'Trình duyệt này không hiện được hình 3D', 'Hãy bật tăng tốc đồ hoạ trong cài đặt trình duyệt. Các mục khác vẫn dùng bình thường.'));
+        return el;
+      }
       parts.push(() => house.update({ map: state.map, names: names(), events: state.events, now: now() }));
       el.append(h('p', { className: 'legend' }, h('span', { className: 'key' }), 'Vùng camera nhìn thấy', h('span', { className: 'key hot' }), 'Đang phát hiện'),
         can('admin') && button('pencil', 'Sửa bản đồ', editMap, { className: 'corner' }));

@@ -229,7 +229,7 @@ struct WatchForm: View {
         switch watch.kind {
         case "person": "Dùng tính năng phát hiện người của camera, không gửi ảnh đi đâu."
         case "delivery": "Khi camera thấy chuyển động, một ảnh được gửi tới dịch vụ AI. AI có thể nhầm người giao hàng với khách."
-        default: "Mỗi 5 phút, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động."
+        default: "Mỗi 5 phút, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động. Khoảng giờ ngắn giúp giảm chi phí AI."
         }
     }
 

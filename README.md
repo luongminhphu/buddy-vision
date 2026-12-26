@@ -1,18 +1,21 @@
 # Buddy Vision
 
-Ứng dụng iOS quản lý camera của mọi hãng hỗ trợ ONVIF trên một giao diện, cùng máy chủ tự cài đặt bằng Docker hoặc Kubernetes.
+Ứng dụng iPhone và giao diện web trên máy tính để quản lý camera của mọi hãng hỗ trợ ONVIF trên một giao diện, cùng máy chủ tự cài đặt bằng Docker hoặc Kubernetes.
 
 - **Bản đồ nhà 3D sống**: quét nhà bằng LiDAR hoặc nhập kích thước phòng, đặt camera vào mô hình, khu vực có chuyển động sẽ sáng lên.
 - **Trợ lý Nhà**: hỏi "Cổng đã đóng chưa?" và nhận câu trả lời từ ảnh camera. Tính năng này tắt cho tới khi bạn cấu hình dịch vụ AI.
+- **Giữ nhà**: nhắc cả nhà khi cửa, cửa cuốn mở quá lâu, đèn còn sáng, có người hoặc có thể có người giao hàng. Ai bấm "Để tôi lo" thì người khác biết để khỏi lo nữa.
+- **Cá nhân hoá**: mỗi người tự sắp xếp, ẩn hiện từng mục, chọn màu và kiểu sáng tối. Cách sắp xếp theo tài khoản, giống nhau trên iPhone và web.
 - **Cơ bản**: xem trực tiếp, chụp ảnh, xoay, phóng to, vị trí lưu sẵn. Màn hình này giống nhau cho mọi camera.
 - **Nâng cao**: tuỳ chọn riêng mà từng camera báo là có. Hikvision, Annke, Dahua và TP-Link VIGI có thêm công tắc cho tính năng AI trên camera.
 
 | Quyền | Người xem | Người vận hành | Quản trị viên |
 | --- | --- | --- | --- |
 | Xem trực tiếp, sự kiện, bản đồ | Có | Có | Có |
+| Nhận cảnh báo, bấm "Để tôi lo", tự sắp xếp giao diện | Có | Có | Có |
 | Xoay camera, chỉnh hình ảnh, hỏi Trợ lý Nhà | | Có | Có |
 | Luồng video, tính năng AI của camera, rơ-le, khởi động lại | | | Có |
-| Thêm camera, sửa bản đồ, người dùng | | | Có |
+| Thêm camera, sửa bản đồ, lời nhắc, người dùng | | | Có |
 
 ## 1. Chuẩn bị đăng nhập
 
@@ -38,6 +41,8 @@ docker compose up -d --build
 
 Caddy tự xin chứng chỉ HTTPS. Cách mặc định cần cổng 80 hoặc 443 vào được từ Internet. Nếu chỉ dùng trong nhà, hãy cấu hình DNS challenge hoặc chứng chỉ riêng trong `Caddyfile`.
 
+Mở `https://<tên miền>` trên máy tính để dùng giao diện web, hoặc nhập địa chỉ đó vào ứng dụng iPhone.
+
 ### Kubernetes
 
 Sửa tên miền trong `deploy/k8s/settings.env` và `deploy/k8s/ingress.yaml`, thêm ingress class và chứng chỉ TLS của cụm, rồi chạy:
@@ -62,13 +67,17 @@ Quản trị viên khác có thể đặt lại trong Cài đặt, Người dùn
 docker compose exec server buddy-vision reset-mfa you@gmail.com
 ```
 
-## 3. Trợ lý Nhà
+## 3. Trợ lý Nhà và Giữ nhà
 
 Đặt `ANTHROPIC_API_KEY` để bật. Mỗi lần hỏi, máy chủ gửi một ảnh từ camera tới dịch vụ đó. `BV_AI_MODEL` chọn mô hình rẻ hơn. Để ảnh không rời khỏi nhà, hãy trỏ `ANTHROPIC_BASE_URL` tới Ollama với một mô hình đọc được ảnh. AI có thể nhầm, nên đừng dùng thay cho báo động.
 
+Giữ nhà dùng cùng dịch vụ này. Trong khoảng giờ bạn đặt, mỗi cửa hoặc đèn tốn 12 lần hỏi mỗi giờ, nên hãy đặt khoảng giờ ngắn hoặc chọn mô hình rẻ. Lời nhắc giao hàng chỉ hỏi khi camera thấy chuyển động, nhiều nhất 3 phút một lần. Lời nhắc "Có người" dùng tính năng của camera và không cần AI. Khoảng giờ theo `TZ` của máy chủ.
+
+**Thông báo trên iPhone đang khoá** cần tài khoản Apple Developer. Tạo một khoá Apple Push Notifications service (tệp `.p8`) rồi đặt `BV_APNS_KEY`, `BV_APNS_KEY_ID` và `BV_APNS_TEAM_ID`. Nếu đổi bundle ID, đặt thêm `BV_APNS_TOPIC`. Khi chưa có khoá, cảnh báo vẫn hiện trong ứng dụng và trên web.
+
 ## 4. Ứng dụng iOS
 
-Mở `ios/BuddyVision.xcodeproj` bằng Xcode 27, chọn Team và chạy. Ứng dụng cần iOS 26 trở lên. Bấm **Xem nhà mẫu** ở màn hình đăng nhập để dùng thử mà không cần máy chủ.
+Mở `ios/BuddyVision.xcodeproj` bằng Xcode 27, chọn Team và chạy. Ứng dụng cần iOS 26 trở lên. Team miễn phí không dùng được thông báo đẩy, hãy xoá mục Push Notifications và Time Sensitive Notifications trong *Signing & Capabilities* nếu Xcode báo lỗi. Bấm **Xem nhà mẫu** ở màn hình đăng nhập để dùng thử mà không cần máy chủ.
 
 Trước khi gửi lên App Store:
 

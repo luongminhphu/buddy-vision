@@ -68,7 +68,8 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: v
 .switch:checked::after { translate: 20px }
 
 .row { display: flex; align-items: center; gap: .6rem }
-.row > input, .row > select { flex: 1 }
+.row > input { flex: 1 }
+.row > select { flex: 1 0 auto }
 .wrap { flex-wrap: wrap }
 .end { justify-content: flex-end }
 .bottom { align-items: flex-end }
@@ -223,6 +224,7 @@ dialog h2 { font-size: 1.25rem }
   nav a { flex-direction: column; justify-content: center; gap: .15rem; padding: .5rem 0; font-size: .75rem }
   nav .brand span { display: none }
   .columns, .camera, .editor, .columns.even { grid-template-columns: minmax(0, 1fr) }
+  .house { height: 360px; min-height: 0 }
   .editor .house { height: 45vh; position: static }
 }
 @media (max-width: 640px) {
