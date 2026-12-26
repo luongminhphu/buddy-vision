@@ -37,6 +37,7 @@ struct EventRow: View {
                 EventPicture(api: api, event: event).frame(width: 80, height: 45).clipShape(.rect(cornerRadius: 8))
                 VStack(alignment: .leading) {
                     Text(event.label).fontWeight(.semibold)
+                    if let names = event.names { Text(names).font(.subheadline) }
                     if showsCamera { Text(group.places).font(.subheadline).foregroundStyle(Color.muted) }
                     if group.count > 1, let first = group.last {
                         Text("\(group.count) lần từ \(first.date.formatted(date: .omitted, time: .shortened))").font(.subheadline).foregroundStyle(Color.muted)
@@ -75,8 +76,9 @@ struct EventPicture: View {
 /// What the camera saw at that moment, with the events before and after it.
 struct EventDetail: View {
     let api: API
-    var events: [CameraEvent]
+    @State var events: [CameraEvent]
     @State var event: CameraEvent
+    var changed: (CameraEvent) -> Void = { _ in }
     var watch: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -93,6 +95,7 @@ struct EventDetail: View {
                         if event.picture != true { Text("Camera chưa gửi ảnh cho sự kiện này.").foregroundStyle(Color.muted) }
                     }
                     .accessibilityElement(children: .combine)
+                    EventNames(api: api, event: $event)
                     if visit.count > 1 {
                         ScrollView(.horizontal) {
                             HStack {
@@ -131,6 +134,11 @@ struct EventDetail: View {
             .navigationTitle("Sự kiện")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Xong") { dismiss() } }
+        }
+        .onChange(of: event.labels) {
+            guard let i = events.firstIndex(where: { $0.id == event.id }), events[i].labels != event.labels else { return } // only another event was opened
+            events[i] = event
+            changed(event)
         }
         .presentationDetents([.fraction(0.72), .large])
     }

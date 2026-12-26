@@ -5,27 +5,55 @@ struct CamerasView: View {
     @Environment(Session.self) private var session
     @State private var cameras: [Camera]?
     @State private var events: [CameraEvent] = [] // happening now
+    @State private var places: [Place] = []
+    @State private var place = 0
     @State private var search = ""
     @State private var onlyTrouble = false
     @State private var refreshed = Date()
     @State private var adding = false
     @State private var error: Error?
 
+    /// The cameras of each place in the order of the tree; those without a place come last.
+    private var groups: [(Int, [Camera])] {
+        let within = places.inside(place)
+        let shown = session.layout.sorted(cameras ?? []).filter {
+            (search.isEmpty || $0.name.localizedStandardContains(search)) && (!onlyTrouble || $0.trouble != nil) && (place == 0 || within.contains($0.placeId ?? 0))
+        }
+        let known = places.tree.map(\.0.id)
+        return (known + [0]).map { id in (id, shown.filter { camera in known.contains(camera.placeId ?? 0) ? camera.placeId == id : id == 0 }) }.filter { !$0.1.isEmpty }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
+                if !places.isEmpty {
+                    Menu {
+                        PlacePicker(title: "Khu vực", none: "Mọi khu vực", places: places, selection: $place)
+                    } label: { Chip(text: place == 0 ? "Mọi khu vực" : places.path(place), on: place != 0) }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top])
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: session.layout.tile == "compact" ? 160 : 300), spacing: 16)], spacing: 16) {
-                    ForEach(session.layout.sorted(cameras ?? []).filter { (search.isEmpty || $0.name.localizedStandardContains(search)) && (!onlyTrouble || $0.trouble != nil) }) { camera in
-                        NavigationLink(value: camera) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Snapshot(api: api, camera: camera, refreshed: refreshed)
-                                CameraCaption(camera: camera, event: events.first { $0.cameraId == camera.id })
+                    ForEach(groups, id: \.0) { id, list in
+                        Section {
+                            ForEach(list) { camera in
+                                NavigationLink(value: camera) {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Snapshot(api: api, camera: camera, refreshed: refreshed)
+                                        CameraCaption(camera: camera, event: events.first { $0.cameraId == camera.id })
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        } header: {
+                            if !places.isEmpty {
+                                Text(id == 0 ? "Chưa xếp khu vực" : places.path(id)).font(.title3.bold())
+                                    .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
                             }
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 .padding()
+                if place != 0, groups.isEmpty { Text("Chưa có camera nào ở đây.").foregroundStyle(Color.muted).padding(.top, 40) }
             }
             .overlay {
                 if cameras == nil, error == nil { ProgressView() }
@@ -66,6 +94,8 @@ struct CamerasView: View {
 
     private func load() async {
         do {
+            places = (try? await api.get("/api/places")) ?? places
+            if place != 0, !places.contains(where: { $0.id == place }) { place = 0 }
             cameras = try await api.get("/api/cameras")
             refreshed = Date()
             let recent: [CameraEvent] = try await api.get("/api/events")

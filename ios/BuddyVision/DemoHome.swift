@@ -6,10 +6,20 @@ final class DemoHome {
     let user = User(id: 1, provider: "google", principal: "demo@example.com", role: .admin, name: "Khách xem thử", protected: true)
     private var users: [User]
     private var cameras = [
-        Camera(id: "gate", name: "Cổng", url: "http://192.168.1.21/onvif/device_service", username: "admin"),
-        Camera(id: "yard", name: "Sân trước", url: "http://192.168.1.22/onvif/device_service", username: "admin"),
-        Camera(id: "living", name: "Phòng khách", url: "http://192.168.1.23:2020/onvif/device_service", username: "buddy"),
+        Camera(id: "gate", name: "Cổng", url: "http://192.168.1.21/onvif/device_service", username: "admin", placeId: 5),
+        Camera(id: "yard", name: "Sân trước", url: "http://192.168.1.22/onvif/device_service", username: "admin", placeId: 5),
+        Camera(id: "living", name: "Phòng khách", url: "http://192.168.1.23:2020/onvif/device_service", username: "buddy", placeId: 3),
     ]
+    private var places = [
+        Place(id: 1, kind: "building", name: "Nhà chính"), Place(id: 2, parentId: 1, kind: "floor", name: "Tầng 1"),
+        Place(id: 3, parentId: 2, kind: "room", name: "Phòng sinh hoạt"), Place(id: 4, parentId: 1, kind: "floor", name: "Tầng 2"), Place(id: 5, kind: "open", name: "Ngoài trời"),
+    ]
+    private var subjects = [
+        Subject(id: 1, kind: "person", name: "Ba", note: "Hay mặc áo sơ mi", auto: true, samples: 6, seen: DemoHome.ago(35)),
+        Subject(id: 2, kind: "vehicle", name: "Xe nhà", note: "Xe trắng, 7 chỗ", auto: true, samples: 12, seen: DemoHome.ago(20)),
+        Subject(id: 3, kind: "pet", name: "Mực", samples: 3, seen: DemoHome.ago(1500)),
+    ]
+    private var labels: [Int: [EventLabel]] = [:] // what the person changed, by event
     private let makers = ["gate": ("Hikvision", "DS-2CD2143"), "yard": ("Dahua", "IPC-HFW2431"), "living": ("TP-Link", "Tapo C225")]
     private var map = HouseMap()
     private var questions = [
@@ -20,10 +30,12 @@ final class DemoHome {
         Watch(id: 1, name: "Cổng", cameraId: "gate"),
         Watch(id: 2, kind: "light", name: "Đèn sân", cameraId: "yard", minutes: 30, from: "05:30", to: "18:00"),
         Watch(id: 3, kind: "delivery", name: "Trước cổng", cameraId: "gate", from: "07:00", to: "21:00"),
+        Watch(id: 4, kind: "route", name: "Từ cổng vào sân", cameraId: "yard", fromCameraId: "gate", minutes: 5, from: "22:00", to: "06:00"),
     ]
     private var alerts = [
         HouseAlert(id: 2, text: "Đèn sân đang bật hơn 30 phút", kind: "light", cameraId: "yard", cameraName: "Sân trước", at: DemoHome.ago(1), takenBy: "", endedAt: 0),
         HouseAlert(id: 1, text: "Có thể là người giao hàng ở Trước cổng", kind: "delivery", cameraId: "gate", cameraName: "Cổng", at: DemoHome.ago(130), takenBy: "An", endedAt: DemoHome.ago(100)),
+        HouseAlert(id: 3, text: "Có vẻ cùng một người đi từ Cổng tới Sân trước, sau khoảng 2 phút", kind: "route", cameraId: "yard", cameraName: "Sân trước", fromCameraId: "gate", at: DemoHome.ago(640), takenBy: "Bà", endedAt: DemoHome.ago(630)),
     ]
     private var layout = Layout()
     private var options: [String: [CameraOption]] = [:]
@@ -31,8 +43,8 @@ final class DemoHome {
 
     init() {
         if ProcessInfo.processInfo.arguments.contains("-dark") { layout.theme = "dark" }
-        users = [user, User(id: 2, provider: "entra", principal: "8f14e45f-ceea-467f-a1d2-1c3b5a7e9f00", role: .operate, name: "An", protected: false),
-                 User(id: 3, provider: "google", principal: "ba@example.com", role: .viewer, name: "Bà", protected: false)]
+        users = [user, User(id: 2, provider: "entra", principal: "8f14e45f-ceea-467f-a1d2-1c3b5a7e9f00", role: .operate, name: "An", protected: false, access: Access(limited: true, places: [5], cameras: [])),
+                 User(id: 3, provider: "google", principal: "ba@example.com", role: .viewer, name: "Bà", protected: false, access: Access())]
         map.addRoom(width: 5, length: 6)
         map.addRoom(width: 4, length: 6)
         map.surfaces += [
@@ -57,7 +69,7 @@ final class DemoHome {
     private struct Fields: Decodable {
         var id, value, text, cameraId, name, url, username, provider, principal: String?
         var role: Role?
-        var everyMinutes: Int?
+        var everyMinutes, placeId: Int?
     }
 
     func answer(_ method: String, _ path: String, _ body: Data?) throws -> Data {
@@ -74,6 +86,14 @@ final class DemoHome {
                                          profiles: [.init(token: "main", name: "Chính", width: 1920, height: 1080)], ptz: id == "living"))
         case ("GET", "cameras", "snapshot"): return picture(cameras.first { $0.id == id }?.name ?? "", of: id)
         case ("GET", "cameras", "presets"): return try json([Choice(value: "1", label: "Cửa chính"), Choice(value: "2", label: "Sofa")])
+        case ("PUT", "cameras", "place"): if let i = cameras.firstIndex(where: { $0.id == id }) { cameras[i].placeId = fields?.placeId }
+        case ("GET", "cameras", "recordings"):
+            let query = items(of: path), from = Int(query["from"] ?? "") ?? 0, until = Int(query["until"] ?? "") ?? 0
+            // Kept all day but for an hour at noon, with something happening now and then.
+            let parts = [(0, 7), (7, 8), (8, 12), (13, 17), (17, 18), (18, 24)].map { first, last in
+                Recording(start: from + first * 3600, end: min(until, from + last * 3600), event: last - first == 1)
+            }
+            return try json(Recordings(recordings: parts.filter { $0.end > $0.start }))
         case ("GET", "cameras", "options"): return try json(options[id] ?? [])
         case ("PUT", "cameras", "options"):
             if let i = options[id]?.firstIndex(where: { $0.id == fields?.id }), options[id]?[i].kind != "action", let value = fields?.value { options[id]?[i].value = value }
@@ -84,7 +104,7 @@ final class DemoHome {
             return try json(camera)
         case ("PUT", "cameras", nil):
             guard let i = cameras.firstIndex(where: { $0.id == id }) else { break }
-            cameras[i] = Camera(id: id, name: fields?.name ?? "", url: fields?.url ?? "", username: fields?.username ?? "")
+            cameras[i] = Camera(id: id, name: fields?.name ?? "", url: fields?.url ?? "", username: fields?.username ?? "", placeId: cameras[i].placeId)
             return try json(cameras[i])
         case ("DELETE", "cameras", _):
             cameras.removeAll { $0.id == id }
@@ -96,10 +116,38 @@ final class DemoHome {
         case ("GET", "events", "picture"):
             let camera = events.first { String($0.id) == id }
             return picture(camera?.cameraName ?? "", of: camera?.cameraId ?? "")
+        case ("PUT", "events", "labels"), ("DELETE", "events", "labels"):
+            guard let event = events.first(where: { String($0.id) == id }), let subject = subjects.first(where: { String($0.id) == parts.last }) else { break }
+            labels[event.id] = (event.labels ?? []).filter { $0.subjectId != subject.id }
+                + (method == "PUT" ? [EventLabel(subjectId: subject.id, name: subject.name, kind: subject.kind, guess: false)] : [])
+        case ("GET", "subjects", _): return try json(subjects)
+        case ("POST", "subjects", _), ("PUT", "subjects", _):
+            guard let body, var subject = try? JSONDecoder().decode(Subject.self, from: body) else { break }
+            if let i = subjects.firstIndex(where: { $0.id == subject.id }) { subjects[i] = subject } else {
+                subject.id = (subjects.map(\.id).max() ?? 0) + 1
+                subjects.append(subject)
+            }
+            return try json(subject)
+        case ("DELETE", "subjects", _): subjects.removeAll { String($0.id) == id }
+        case ("GET", "places", _): return try json(places)
+        case ("POST", "places", _), ("PUT", "places", _):
+            guard let body, var place = try? JSONDecoder().decode(Place.self, from: body) else { break }
+            if let i = places.firstIndex(where: { $0.id == place.id }) { places[i] = place } else {
+                place.id = (places.map(\.id).max() ?? 0) + 1
+                places.append(place)
+            }
+            return try json(place)
+        case ("DELETE", "places", _):
+            guard let gone = places.first(where: { String($0.id) == id }) else { break }
+            places.removeAll { $0.id == gone.id }
+            for i in places.indices where places[i].parentId == gone.id { places[i].parentId = gone.parentId }
+            for i in cameras.indices where cameras[i].placeId == gone.id { cameras[i].placeId = gone.parentId }
         case ("GET", "events", _):
-            let query = Dictionary((URLComponents(string: path)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
-            return try json(query["before"] != nil ? [] : events.filter {
-                (query["camera"] ?? $0.cameraId) == $0.cameraId && (query["kind"] ?? $0.kind) == $0.kind && $0.at < (query["until"].flatMap { Int($0) } ?? .max)
+            let query = items(of: path)
+            if query["before"] != nil { return try json([CameraEvent]()) }
+            return try json(events.filter { event in
+                (query["camera"] ?? event.cameraId) == event.cameraId && (query["kind"] ?? event.kind) == event.kind && event.at < (query["until"].flatMap { Int($0) } ?? .max)
+                    && (query["subject"] == nil || (event.labels ?? []).contains { String($0.subjectId) == query["subject"] })
             })
         case ("GET", "questions", _): return try json(Questions(enabled: true, questions: questions))
         case ("POST", "questions", nil):
@@ -132,11 +180,22 @@ final class DemoHome {
         case ("GET", "users", _): return try json(users)
         case ("POST", "users", nil):
             users.append(User(id: (users.map(\.id).max() ?? 0) + 1, provider: fields?.provider ?? "google", principal: fields?.principal ?? "", role: fields?.role ?? .viewer, name: fields?.principal ?? "", protected: false))
+        case ("PUT", "users", "access"): if let i = users.firstIndex(where: { String($0.id) == id }), let body { users[i].access = try JSONDecoder().decode(Access.self, from: body) }
         case ("PUT", "users", _): if let i = users.firstIndex(where: { String($0.id) == id }), let role = fields?.role { users[i].role = role }
         case ("DELETE", "users", _): users.removeAll { String($0.id) == id }
         default: break
         }
         return Data("{}".utf8)
+    }
+
+    private func items(of path: String) -> [String: String] {
+        Dictionary((URLComponents(string: path)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
+    }
+
+    /// Until the person changes them: the family car is known, and now and then the AI thinks it sees Ba.
+    private func names(_ event: Int, _ kind: String) -> [EventLabel] {
+        let list = labels[event] ?? (kind == "vehicle" ? [EventLabel(subjectId: 2, name: "", kind: "", guess: false)] : event % 2 == 0 ? [EventLabel(subjectId: 1, name: "", kind: "", guess: true)] : [])
+        return list.compactMap { label in subjects.first { $0.id == label.subjectId }.map { EventLabel(subjectId: $0.id, name: $0.name, kind: $0.kind, guess: label.guess) } }
     }
 
     /// Someone walks from the gate through the yard into the living room, again and again.
@@ -147,7 +206,8 @@ final class DemoHome {
         return (0 ..< 12).map { i in
             let n = step - i + 1200
             let camera = route[n % route.count]
-            return CameraEvent(id: n, cameraId: camera.id, cameraName: camera.name, kind: i > 5 && n % 4 == 0 ? "vehicle" : "person", at: Int(started.timeIntervalSince1970) + (step - i) * 50, picture: true)
+            let kind = i > 5 && n % 4 == 0 ? "vehicle" : "person"
+            return CameraEvent(id: n, cameraId: camera.id, cameraName: camera.name, kind: kind, at: Int(started.timeIntervalSince1970) + (step - i) * 50, picture: true, labels: names(n, kind))
         }
     }
 

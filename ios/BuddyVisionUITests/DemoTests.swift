@@ -108,6 +108,54 @@ final class DemoTests: XCTestCase {
         shot("14-arrange")
     }
 
+    /// Two cameras at once, recordings, names on events, areas, and who may see what.
+    @MainActor
+    func testAreasNamesAndRecordings() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Camera"].tap()
+        XCTAssertTrue(app.staticTexts["Cổng"].firstMatch.waitForExistence(timeout: 10))
+        app.staticTexts["Cổng"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Xem thêm camera"].waitForExistence(timeout: 5))
+        app.buttons["Xem thêm camera"].tap()
+        app.buttons["Phòng khách"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Phòng khách, hình nhỏ"].waitForExistence(timeout: 5))
+        shot("23-two-cameras")
+        app.buttons["Phòng khách, hình nhỏ"].tap()
+        XCTAssertTrue(app.navigationBars["Phòng khách"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Cổng, hình nhỏ"].exists)
+        app.buttons["Đóng hình nhỏ"].tap()
+        XCTAssertFalse(app.buttons["Cổng, hình nhỏ"].exists)
+        app.buttons["Xem lại"].tap()
+        XCTAssertTrue(app.buttons["Tạm dừng"].waitForExistence(timeout: 10))
+        app.buttons["Ngày trước"].tap()
+        XCTAssertTrue(app.buttons["Tạm dừng"].waitForExistence(timeout: 10))
+        app.buttons["Sự kiện sau"].tap()
+        sleep(1)
+        shot("24-playback")
+
+        app.tabBars.buttons["Sự kiện"].tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Có thể là Ba")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Đúng"].waitForExistence(timeout: 5))
+        shot("25-event-guess")
+        app.buttons["Đúng"].tap()
+        XCTAssertTrue(app.buttons["Bỏ tên Ba"].waitForExistence(timeout: 5))
+        app.buttons["Xong"].firstMatch.tap()
+
+        app.tabBars.buttons["Cài đặt"].tap()
+        app.buttons["Người và đồ vật quen"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Xe nhà"].waitForExistence(timeout: 5))
+        shot("26-known")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Khu vực"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Thêm khu vực"].waitForExistence(timeout: 5))
+        shot("27-areas")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Người dùng"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "1 khu vực")).firstMatch.tap()
+        XCTAssertTrue(app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Tầng 1")).firstMatch.waitForExistence(timeout: 5))
+        shot("28-access")
+    }
+
     @MainActor
     func testDarkAndLargeText() {
         var app = launch("-demo", "-dark")
