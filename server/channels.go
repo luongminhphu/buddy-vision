@@ -221,6 +221,9 @@ func (a *app) getChannels(w http.ResponseWriter, r *request) error {
 		account = map[string]string{"server": m.addr, "user": m.user, "from": m.from}
 	}
 	account["source"] = source
+	if a.envMail != nil {
+		account["spare"] = "server" // what is used once the app's own mailbox is removed
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"channels": out, "mail": account})
 	return nil
 }

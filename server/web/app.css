@@ -627,9 +627,17 @@ dialog h2 { font-size: 1.25rem }
 .pairs, .settings form > .row.end { flex-wrap: wrap }
 @media (max-width: 1000px) { :is(.pairs, .settings form > .row.end) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.6rem), 1fr)); > button { padding-inline: .3rem; white-space: normal } } }
 dialog .row.end > button { min-width: 8rem }
+.lamp::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .5rem; border-radius: 28%; rotate: 45deg; border: 2px solid var(--control) } /* the logo's shape: full is on, empty is off */
+.lamp.on::before { background: var(--accent); border-color: var(--accent) }
+.lamp:is(.wait, .bad)::before { border-color: var(--gold) }
+.lamp.bad::before { background: var(--gold) }
+.lamp:is(.wait, .bad) { color: var(--alert-ink) }
+.tick { min-height: 44px; cursor: pointer }
+.settings .pages > .muted { max-width: 75ch }
+@media (max-width: 1000px) { .card > [data-retry] { width: 100% } }
 .settings details > .stack { gap: var(--near) }
 h2:has(> .switch) { min-height: 0; > .switch { margin-block: -.2rem } }
-@media (min-width: 1001px) { .pairs > button, .settings form > .row.end > button { min-width: 12.25rem } } /* one width for what ends a card or a form */
+@media (min-width: 1001px) { .pairs > button, .settings form > .row.end > button { min-width: 12.75rem } } /* one width for what ends a card or a form */
 .copied { display: flex; justify-content: flex-end; align-items: center; min-height: 44px }
 dt:has(+ .copied) { align-self: center }
 .copied .square { margin-right: -.75rem }
