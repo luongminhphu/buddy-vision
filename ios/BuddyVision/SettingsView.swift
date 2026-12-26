@@ -14,6 +14,7 @@ struct SettingsView: View {
                 } footer: {
                     Text(session.role.detail)
                 }
+                NavigationLink("Giữ nhà") { GuardView(api: api) }
                 NavigationLink("Cá nhân hoá") { ArrangeView(api: api) }
                 if session.role == .admin {
                     NavigationLink("Người dùng") { UsersView(api: api) }
@@ -148,6 +149,7 @@ struct HelpView: View {
         ("Sắp xếp ứng dụng theo ý mình", "Vào Cài đặt, Cá nhân hoá. Kéo để đổi thứ tự, tắt mục không dùng, chọn màu và kiểu sáng tối. Cách sắp xếp đi theo tài khoản của bạn, trên cả iPhone và trình duyệt."),
         ("Bản đồ nhà hoạt động thế nào", "Quản trị viên quét nhà bằng iPhone có LiDAR hoặc nhập kích thước phòng, rồi đặt camera vào mô hình. Vùng màu cam là nơi camera vừa phát hiện chuyển động. Bản đồ cho biết khu vực, không phải vị trí chính xác."),
         ("Trợ lý Nhà nhìn thấy gì", "Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động."),
+        ("Nhắc cửa, đèn và giao hàng", "Trong Giữ nhà, quản trị viên chọn camera nhìn rõ cửa hoặc đèn rồi đặt thời gian. Khi có cảnh báo, cả nhà đều thấy. Ai bấm Để tôi lo thì người khác biết để khỏi lo nữa."),
         ("Mất điện thoại hoặc ứng dụng xác thực", "Nhờ quản trị viên vào Cài đặt, Người dùng, bấm dấu ba chấm cạnh tên bạn và chọn Đặt lại MFA."),
         ("Ba vai trò khác nhau ra sao", "Người xem chỉ xem. Người vận hành quay camera, chỉnh hình ảnh và hỏi Trợ lý Nhà. Quản trị viên quản lý camera, bản đồ và người dùng."),
     ]

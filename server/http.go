@@ -24,6 +24,7 @@ type app struct {
 	live      *liveManager
 	providers []*provider
 	asker     *asker   // nil when no AI is set up
+	push      *pusher  // nil when Apple push is not set up
 	admins    []string // "provider:principal" from BV_ADMINS
 
 	mu    sync.Mutex
@@ -75,6 +76,10 @@ func (a *app) routes() http.Handler {
 		{"GET /api/events", viewer, a.listEvents},
 		{"GET /api/map", viewer, a.getMap},
 		{"GET /api/questions", viewer, a.listQuestions},
+		{"GET /api/watches", viewer, a.listWatches},
+		{"GET /api/alerts", viewer, a.listAlerts},
+		{"POST /api/alerts/{id}/take", viewer, a.takeAlert},
+		{"POST /api/devices", viewer, a.addDevice},
 		{"GET /api/layout", viewer, a.getLayout},
 		{"PUT /api/layout", viewer, a.putLayout}, // each person's own
 
@@ -95,6 +100,9 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/map", admin, a.putMap},
 		{"POST /api/questions", admin, a.addQuestion},
 		{"DELETE /api/questions/{id}", admin, a.removeQuestion},
+		{"POST /api/watches", admin, a.saveWatch},
+		{"PUT /api/watches/{id}", admin, a.saveWatch},
+		{"DELETE /api/watches/{id}", admin, a.removeWatch},
 		{"GET /api/users", admin, a.listUsers},
 		{"POST /api/users", admin, a.addUser},
 		{"PUT /api/users/{id}", admin, a.changeUser},

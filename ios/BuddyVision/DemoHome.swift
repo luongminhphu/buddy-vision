@@ -16,6 +16,15 @@ final class DemoHome {
         Question(id: 1, text: "Cổng đã đóng chưa?", cameraId: "gate", everyMinutes: 15, answer: "Cổng đã đóng.", state: "yes", answeredAt: DemoHome.ago(4)),
         Question(id: 2, text: "Xe đã về chưa?", cameraId: "yard", everyMinutes: 30, answer: "Chưa thấy xe trong sân.", state: "no", answeredAt: DemoHome.ago(12)),
     ]
+    private var watches = [
+        Watch(id: 1, name: "Cổng", cameraId: "gate"),
+        Watch(id: 2, kind: "light", name: "Đèn sân", cameraId: "yard", minutes: 30, from: "05:30", to: "18:00"),
+        Watch(id: 3, kind: "delivery", name: "Trước cổng", cameraId: "gate", from: "07:00", to: "21:00"),
+    ]
+    private var alerts = [
+        HouseAlert(id: 2, text: "Đèn sân đang bật hơn 30 phút", kind: "light", cameraId: "yard", cameraName: "Sân trước", at: DemoHome.ago(1), takenBy: "", endedAt: 0),
+        HouseAlert(id: 1, text: "Có thể là người giao hàng ở Trước cổng", kind: "delivery", cameraId: "gate", cameraName: "Cổng", at: DemoHome.ago(130), takenBy: "An", endedAt: DemoHome.ago(100)),
+    ]
     private var layout = Layout()
     private var options: [String: [CameraOption]] = [:]
     private let started = Date()
@@ -93,6 +102,16 @@ final class DemoHome {
                 (questions[i].answer, questions[i].state, questions[i].answeredAt) = ("Đây là câu trả lời mẫu.", "unknown", Self.ago(0))
             }
         case ("DELETE", "questions", _): questions.removeAll { String($0.id) == id }
+        case ("GET", "watches", _): return try json(watches)
+        case ("POST", "watches", _), ("PUT", "watches", _):
+            guard let body, var watch = try? JSONDecoder().decode(Watch.self, from: body) else { break }
+            if let i = watches.firstIndex(where: { $0.id == watch.id }) { watches[i] = watch } else {
+                watch.id = (watches.map(\.id).max() ?? 0) + 1
+                watches.append(watch)
+            }
+        case ("DELETE", "watches", _): watches.removeAll { String($0.id) == id }
+        case ("GET", "alerts", _): return try json(alerts)
+        case ("POST", "alerts", _): if let i = alerts.firstIndex(where: { String($0.id) == id }) { alerts[i].takenBy = "Bạn" }
         case ("POST", "ask", _): return try json(Answer(answer: "Đây là câu trả lời mẫu. Nhà của bạn sẽ được trả lời từ hình camera thật.", state: "unknown"))
         case ("POST", "discover", _):
             return try json([Found(url: "http://192.168.1.31/onvif/device_service", name: "", model: "ANNKE C800", brand: "annke", added: false),

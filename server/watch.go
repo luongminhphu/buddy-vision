@@ -1,0 +1,287 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// watch is something the house keeps an eye on. Doors, shutters and lights are looked at every
+// few minutes and reported once they stay open or on too long. A delivery is looked for only when
+// the camera sees movement. "person" needs no AI: the camera itself says someone is there.
+type watch struct {
+	ID       int64  `json:"id"`
+	Kind     string `json:"kind"` // door | shutter | light | delivery | person
+	Name     string `json:"name"` // "Cổng", "Đèn sân"
+	CameraID string `json:"cameraId"`
+	Minutes  int    `json:"minutes"` // how long it may stay open or on
+	From     string `json:"from"`    // "22:00"; empty From and To means all day
+	To       string `json:"to"`
+	Enabled  bool   `json:"enabled"`
+
+	openSince, checkedAt int64
+}
+
+// alert goes to the whole household. The first person to take it is shown to everyone else.
+type alert struct {
+	ID         int64  `json:"id"`
+	WatchID    int64  `json:"-"`
+	Text       string `json:"text"`
+	Kind       string `json:"kind"`
+	CameraID   string `json:"cameraId"`
+	CameraName string `json:"cameraName"`
+	At         int64  `json:"at"`
+	TakenBy    string `json:"takenBy"`
+	EndedAt    int64  `json:"endedAt"` // closed, switched off or no longer news
+}
+
+const (
+	lookEvery     = 5 * time.Minute // each look costs one AI question
+	deliveryEvery = 3 * time.Minute
+	alertFor      = 30 * time.Minute // how long a delivery or a person stays news
+)
+
+var clockTime = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+
+func (w watch) looks() bool { return w.Kind == "door" || w.Kind == "shutter" || w.Kind == "light" }
+
+// active reports whether now is inside the hours this watch keeps, which may cross midnight.
+func (w watch) active(now time.Time) bool {
+	if !w.Enabled {
+		return false
+	}
+	if w.From == "" || w.From == w.To {
+		return true
+	}
+	t := now.Format("15:04")
+	if w.From < w.To {
+		return t >= w.From && t < w.To
+	}
+	return t >= w.From || t < w.To
+}
+
+func (w watch) question() string {
+	name := strconv.Quote(w.Name)
+	switch w.Kind {
+	case "light":
+		return "The household calls a light " + name + ". Is it switched on right now? Daylight does not count."
+	case "delivery":
+		return "Does someone here look like they are delivering a parcel or food, for example carrying a package, wearing a courier's clothes or helmet with a delivery box, or standing by a loaded delivery bike? An ordinary visitor or passer-by is a no."
+	}
+	return "The household calls a door, gate or roller shutter " + name + ". Is it open right now, even partly?"
+}
+
+func (w watch) overdue(open time.Duration) string {
+	minutes := max(int(open.Minutes()), w.Minutes)
+	state := "đang mở"
+	if w.Kind == "light" {
+		state = "đang bật"
+	}
+	if minutes < 1 {
+		return w.Name + " " + state
+	}
+	return fmt.Sprintf("%s %s hơn %d phút", w.Name, state, minutes)
+}
+
+func (a *app) watchHouse(ctx context.Context) {
+	for sleep(ctx, 20*time.Second) {
+		list, err := a.store.watches()
+		if err != nil {
+			slog.Error("house watch", "err", err)
+			continue
+		}
+		if err := a.store.endOldAlerts(time.Now().Add(-alertFor)); err != nil {
+			slog.Error("old alerts not ended", "err", err)
+		}
+		for _, w := range list {
+			if w.looks() {
+				a.look(ctx, w, time.Now())
+			}
+		}
+	}
+}
+
+func (a *app) look(ctx context.Context, w watch, now time.Time) {
+	if !w.active(now) {
+		if w.openSince != 0 {
+			a.settle(w, 0, now)
+		}
+		return
+	}
+	if a.asker == nil || now.Unix() < w.checkedAt+int64(lookEvery.Seconds()) {
+		return
+	}
+	if ok, err := a.store.claimLook(w.ID, now, lookEvery); !ok || err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, askTimeout)
+	defer cancel()
+	got, err := a.answer(ctx, w.question(), w.CameraID)
+	if err != nil {
+		slog.Info("house watch could not look", "watch", w.ID, "err", err)
+		return
+	}
+	a.judge(w, got.State, now)
+}
+
+// judge acts on what the AI saw. "unknown" changes nothing: a dark picture is not a closed door.
+func (a *app) judge(w watch, state string, now time.Time) {
+	switch state {
+	case "no":
+		a.settle(w, 0, now)
+	case "yes":
+		if w.openSince == 0 {
+			w.openSince = now.Unix()
+		}
+		a.settle(w, w.openSince, now)
+		if open := now.Sub(time.Unix(w.openSince, 0)); open >= time.Duration(w.Minutes)*time.Minute {
+			a.raise(w, w.overdue(open), now)
+		}
+	}
+}
+
+func (a *app) settle(w watch, openSince int64, now time.Time) {
+	if err := a.store.setOpenSince(w.ID, openSince, now); err != nil {
+		slog.Error("house watch not saved", "watch", w.ID, "err", err)
+	}
+}
+
+// raise tells the household, unless this watch already has an alert that still stands.
+func (a *app) raise(w watch, text string, now time.Time) {
+	created, err := a.store.addAlert(w, text, now)
+	if err != nil {
+		slog.Error("alert not saved", "watch", w.ID, "err", err)
+		return
+	}
+	if created {
+		a.push.send(a.store, text, "Mở Buddy Vision để xem camera.", 0)
+	}
+}
+
+// onEvent runs the watches that wait for a camera to see something.
+func (a *app) onEvent(ctx context.Context, cameraID, kind string, now time.Time) {
+	list, err := a.store.watches()
+	if err != nil {
+		slog.Error("house watch", "err", err)
+		return
+	}
+	for _, w := range list {
+		if w.CameraID != cameraID || !w.active(now) {
+			continue
+		}
+		if w.Kind == "person" && (kind == "person" || kind == "face" || kind == "intrusion" || kind == "line") {
+			a.raise(w, "Có người ở "+w.Name, now)
+		}
+		if w.Kind == "delivery" && a.asker != nil && (kind == "person" || kind == "vehicle" || kind == "motion") {
+			if ok, err := a.store.claimLook(w.ID, now, deliveryEvery); !ok || err != nil {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(ctx, askTimeout)
+			got, err := a.answer(ctx, w.question(), cameraID)
+			cancel()
+			if err != nil {
+				slog.Info("house watch could not look", "watch", w.ID, "err", err)
+			} else if got.State == "yes" {
+				a.raise(w, "Có thể là người giao hàng ở "+w.Name, now)
+			}
+		}
+	}
+}
+
+func (a *app) listWatches(w http.ResponseWriter, r *request) error {
+	list, err := a.store.watches()
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, list)
+	return nil
+}
+
+func (a *app) saveWatch(w http.ResponseWriter, r *request) error {
+	var in watch
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	in.ID, _ = strconv.ParseInt(r.PathValue("id"), 10, 64)
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" || len([]rune(in.Name)) > 60 {
+		return badRequest("Tên cần có từ 1 đến 60 ký tự.")
+	}
+	if !in.looks() && in.Kind != "delivery" && in.Kind != "person" {
+		return badRequest("Loại nhắc nhở không hợp lệ.")
+	}
+	if in.Minutes < 0 || in.Minutes > 24*60 {
+		return badRequest("Thời gian chờ cần từ 0 đến 1440 phút.")
+	}
+	if (in.From != "" || in.To != "") && (!clockTime.MatchString(in.From) || !clockTime.MatchString(in.To)) {
+		return badRequest("Hãy nhập đủ giờ bắt đầu và giờ kết thúc.")
+	}
+	if a.asker == nil && in.Kind != "person" && in.Enabled {
+		return errNoAI
+	}
+	if _, err := a.store.camera(in.CameraID); err != nil {
+		return err
+	}
+	if err := a.store.saveWatch(in); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (a *app) removeWatch(w http.ResponseWriter, r *request) error {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err := a.store.deleteWatch(id); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (a *app) listAlerts(w http.ResponseWriter, r *request) error {
+	list, err := a.store.alerts()
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, list)
+	return nil
+}
+
+// takeAlert is open to viewers too: it changes nothing about the house, it only tells the others.
+func (a *app) takeAlert(w http.ResponseWriter, r *request) error {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	got, err := a.store.takeAlert(id, r.user.ID)
+	if errors.Is(err, errTaken) {
+		return apiError{http.StatusConflict, "taken", got.TakenBy + " đã nhận việc này rồi."}
+	}
+	if err != nil {
+		return err
+	}
+	a.push.send(a.store, got.TakenBy+" đang lo việc này", got.Text, r.user.ID)
+	writeJSON(w, http.StatusOK, got)
+	return nil
+}
+
+func (a *app) addDevice(w http.ResponseWriter, r *request) error {
+	var in struct {
+		Token   string
+		Sandbox bool
+	}
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	if !deviceToken.MatchString(in.Token) {
+		return badRequest("Dữ liệu gửi lên không hợp lệ.")
+	}
+	if err := a.store.addDevice(in.Token, in.Sandbox, r.session); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"push": a.push != nil})
+	return nil
+}

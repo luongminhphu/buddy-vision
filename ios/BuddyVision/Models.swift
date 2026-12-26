@@ -144,6 +144,62 @@ nonisolated struct Question: Codable, Identifiable {
 nonisolated struct Questions: Codable { var enabled: Bool; var questions: [Question] }
 nonisolated struct Answer: Codable { var answer: String; var state: String }
 
+/// Something the house keeps an eye on.
+nonisolated struct Watch: Codable, Identifiable {
+    var id = 0
+    var kind = "door"
+    var name = ""
+    var cameraId: String
+    var minutes = 15
+    var from = "" // "22:00"; empty means all day
+    var to = ""
+    var enabled = true
+
+    static let kinds = ["door", "shutter", "light", "delivery", "person"]
+    static func label(_ kind: String) -> String {
+        switch kind {
+        case "door": "Cửa, cổng"
+        case "shutter": "Cửa cuốn"
+        case "light": "Đèn"
+        case "delivery": "Giao hàng"
+        default: "Có người"
+        }
+    }
+    static func symbol(_ kind: String) -> String {
+        switch kind {
+        case "door": "door.left.hand.open"
+        case "shutter": "door.garage.open"
+        case "light": "lightbulb.fill"
+        case "delivery": "shippingbox.fill"
+        default: "figure.stand"
+        }
+    }
+
+    /// Doors, shutters and lights are looked at again and again; the rest wait for the camera to see something.
+    var looks: Bool { ["door", "shutter", "light"].contains(kind) }
+    var summary: String {
+        let hours = from.isEmpty ? "cả ngày" : "từ \(from) đến \(to)"
+        switch kind {
+        case "delivery": return "Báo khi có thể có người giao hàng, \(hours)"
+        case "person": return "Báo khi camera thấy người, \(hours)"
+        default: return "Nhắc khi \(kind == "light" ? "bật" : "mở")\(minutes > 0 ? " quá \(minutes) phút" : ""), \(hours)"
+        }
+    }
+}
+
+nonisolated struct HouseAlert: Codable, Identifiable {
+    var id: Int
+    var text: String
+    var kind: String
+    var cameraId: String
+    var cameraName: String
+    var at: Int
+    var takenBy: String
+    var endedAt: Int
+
+    var date: Date { Date(timeIntervalSince1970: TimeInterval(at)) }
+}
+
 /// The scanned home, in metres with Y up, as RoomPlan reports it.
 nonisolated struct HouseMap: Codable, Equatable {
     nonisolated struct Surface: Codable, Equatable {

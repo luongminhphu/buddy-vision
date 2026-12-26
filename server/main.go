@@ -61,6 +61,9 @@ func start() error {
 	if a.providers, err = providersFromEnv(public); err != nil {
 		return err
 	}
+	if a.push, err = pusherFromEnv(); err != nil {
+		return err
+	}
 	for _, entry := range strings.FieldsFunc(os.Getenv("BV_ADMINS"), func(r rune) bool { return r == ',' || r == ' ' }) {
 		provider, principal, _ := strings.Cut(entry, ":")
 		principal, err := checkPrincipal(provider, principal)
@@ -90,6 +93,7 @@ func start() error {
 	defer stop()
 	go a.watchEvents(ctx)
 	go a.watchQuestions(ctx)
+	go a.watchHouse(ctx)
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
 	slog.Info("listening", "addr", srv.Addr, "url", public)

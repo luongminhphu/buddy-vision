@@ -58,7 +58,7 @@ button:disabled { opacity: .5; cursor: default; scale: none }
 .plain { background: none; border-color: transparent }
 .square { width: 44px; padding: 0 }
 input, select { padding: 0 .75rem; min-width: 0 }
-input[type=text], input[type=password], input[type=number] { width: 100% }
+input[type=text], input[type=password], input[type=number], input[type=time] { width: 100% }
 select { padding-right: .5rem }
 input[type=range] { width: 100%; min-height: 32px; accent-color: var(--accent); border: 0; padding: 0; background: none }
 input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: var(--accent); margin: 0; flex: none }
@@ -136,6 +136,15 @@ main { padding: 1.5rem 2rem 2.5rem; min-width: 0; max-width: 1760px; width: 100%
 .events .hot .icon { color: var(--alert-ink) }
 .events time { margin-left: auto; color: var(--muted) }
 
+.alerts { display: grid; gap: .75rem }
+.alerts:not(:empty) { margin-bottom: 1.25rem }
+.alerts li { display: flex; align-items: center; gap: .85rem; padding: .85rem 1.25rem; border-radius: var(--r); background: color-mix(in oklab, var(--alert) 22%, var(--surface)) }
+.alerts li > .icon { width: 28px; height: 28px; color: var(--alert-ink) }
+.alerts li > div { flex: 1; display: grid; line-height: 1.4 }
+.alerts strong { font-size: 1.1rem }
+.alerts .taken { background: var(--surface) }
+.alerts .taken > .icon { color: var(--muted) }
+
 /* cameras */
 .tiles { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)) }
 .tiles.compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 1rem }
@@ -176,6 +185,7 @@ dd { overflow-wrap: anywhere; text-align: right }
 .swatch { width: 44px; padding: 0; border-radius: 50%; border: 5px solid var(--surface); background: var(--accent) !important; color: var(--on-accent) }
 .swatch[aria-pressed=true] { box-shadow: 0 0 0 2px var(--accent) }
 .people li { display: flex; align-items: center; gap: .5rem; min-height: 60px; border-top: 1px solid var(--line) }
+.people li > .icon { color: var(--accent); margin-right: .4rem }
 .people li > div { flex: 1; display: grid; line-height: 1.35; min-width: 0; overflow-wrap: anywhere }
 .settings form { display: grid; gap: .75rem }
 details { border-top: 1px solid var(--line) }
@@ -222,5 +232,7 @@ dialog h2 { font-size: 1.25rem }
   nav .brand, .gap { display: none }
   main { padding: 1rem }
   .pair { grid-template-columns: 1fr }
+  .alerts li { flex-wrap: wrap }
+  .alerts li > div { flex-basis: 75% }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 4s !important } }

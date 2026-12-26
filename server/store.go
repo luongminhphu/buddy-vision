@@ -54,6 +54,32 @@ CREATE TABLE IF NOT EXISTS events (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS events_camera ON events(camera_id);
 CREATE INDEX IF NOT EXISTS events_at ON events(at);
+CREATE TABLE IF NOT EXISTS watches (
+  id         INTEGER PRIMARY KEY,
+  kind       TEXT NOT NULL CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person')),
+  name       TEXT NOT NULL CHECK (name <> ''),
+  camera_id  TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  minutes    INTEGER NOT NULL CHECK (minutes >= 0),
+  from_time  TEXT NOT NULL, -- "22:00", or empty for all day
+  to_time    TEXT NOT NULL,
+  enabled    INTEGER NOT NULL,
+  open_since INTEGER NOT NULL DEFAULT 0, -- 0 while closed or off
+  checked_at INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE TABLE IF NOT EXISTS alerts (
+  id       INTEGER PRIMARY KEY,
+  watch_id INTEGER NOT NULL REFERENCES watches(id) ON DELETE CASCADE,
+  text     TEXT NOT NULL,
+  at       INTEGER NOT NULL,
+  taken_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  ended_at INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS alerts_standing ON alerts(watch_id) WHERE ended_at = 0;
+CREATE TABLE IF NOT EXISTS devices (
+  token   TEXT PRIMARY KEY, -- Apple push token
+  sandbox INTEGER NOT NULL,
+  session TEXT NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE
+) STRICT;
 CREATE TABLE IF NOT EXISTS house (
   id  INTEGER PRIMARY KEY CHECK (id = 1), -- one server, one home
   map TEXT NOT NULL
@@ -425,5 +451,159 @@ func (s *store) layout(userID int64) (layout, error) {
 func (s *store) saveLayout(userID int64, raw []byte) error {
 	_, err := s.db.Exec(`INSERT INTO layouts (user_id, layout) VALUES (?, ?)
 		ON CONFLICT (user_id) DO UPDATE SET layout = excluded.layout`, userID, string(raw))
+	return err
+}
+
+func (s *store) watches() ([]watch, error) {
+	rows, err := s.db.Query(`SELECT id, kind, name, camera_id, minutes, from_time, to_time, enabled, open_since, checked_at FROM watches ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []watch{}
+	for rows.Next() {
+		var w watch
+		if err := rows.Scan(&w.ID, &w.Kind, &w.Name, &w.CameraID, &w.Minutes, &w.From, &w.To, &w.Enabled, &w.openSince, &w.checkedAt); err != nil {
+			return nil, err
+		}
+		list = append(list, w)
+	}
+	return list, rows.Err()
+}
+
+// saveWatch starts a changed watch afresh, so its old alert cannot stand for the new settings.
+func (s *store) saveWatch(w watch) error {
+	if w.ID == 0 {
+		_, err := s.db.Exec(`INSERT INTO watches (kind, name, camera_id, minutes, from_time, to_time, enabled) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			w.Kind, w.Name, w.CameraID, w.Minutes, w.From, w.To, w.Enabled)
+		return err
+	}
+	res, err := s.db.Exec(`UPDATE watches SET kind = ?, name = ?, camera_id = ?, minutes = ?, from_time = ?, to_time = ?, enabled = ?, checked_at = 0 WHERE id = ?`,
+		w.Kind, w.Name, w.CameraID, w.Minutes, w.From, w.To, w.Enabled, w.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errNotFound
+	}
+	return s.setOpenSince(w.ID, 0, time.Now())
+}
+
+func (s *store) deleteWatch(id int64) error {
+	_, err := s.db.Exec(`DELETE FROM watches WHERE id = ?`, id)
+	return err
+}
+
+// claimLook reports whether it is time to look again, and starts the wait for the next look.
+func (s *store) claimLook(id int64, now time.Time, every time.Duration) (bool, error) {
+	res, err := s.db.Exec(`UPDATE watches SET checked_at = ? WHERE id = ? AND checked_at <= ?`, now.Unix(), id, now.Add(-every).Unix())
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// setOpenSince records since when something is open; 0 means closed, which ends its alert.
+func (s *store) setOpenSince(id, since int64, now time.Time) error {
+	if _, err := s.db.Exec(`UPDATE watches SET open_since = ? WHERE id = ?`, since, id); err != nil || since != 0 {
+		return err
+	}
+	_, err := s.db.Exec(`UPDATE alerts SET ended_at = ? WHERE watch_id = ? AND ended_at = 0`, now.Unix(), id)
+	return err
+}
+
+// addAlert reports false when this watch already has an alert that has not ended.
+func (s *store) addAlert(w watch, text string, now time.Time) (bool, error) {
+	res, err := s.db.Exec(`INSERT INTO alerts (watch_id, text, at) SELECT ?, ?, ?
+		WHERE NOT EXISTS (SELECT 1 FROM alerts WHERE watch_id = ? AND ended_at = 0)`, w.ID, text, now.Unix(), w.ID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// endOldAlerts ends alerts about a moment, and forgets everything past the event retention.
+func (s *store) endOldAlerts(before time.Time) error {
+	_, err := s.db.Exec(`UPDATE alerts SET ended_at = at + ? WHERE ended_at = 0 AND at < ?
+		AND watch_id IN (SELECT id FROM watches WHERE kind IN ('delivery', 'person'))`, int64(alertFor.Seconds()), before.Unix())
+	if err == nil {
+		_, err = s.db.Exec(`DELETE FROM alerts WHERE at < ?`, before.Add(-eventRetention).Unix())
+	}
+	return err
+}
+
+const alertColumns = `a.id, a.watch_id, a.text, w.kind, w.camera_id, c.name, a.at, COALESCE(u.name, ''), a.ended_at
+	FROM alerts a JOIN watches w ON w.id = a.watch_id JOIN cameras c ON c.id = w.camera_id LEFT JOIN users u ON u.id = a.taken_by`
+
+func scanAlert(row interface{ Scan(...any) error }) (alert, error) {
+	var x alert
+	err := row.Scan(&x.ID, &x.WatchID, &x.Text, &x.Kind, &x.CameraID, &x.CameraName, &x.At, &x.TakenBy, &x.EndedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = errNotFound
+	}
+	return x, err
+}
+
+func (s *store) alerts() ([]alert, error) {
+	rows, err := s.db.Query(`SELECT ` + alertColumns + ` ORDER BY a.id DESC LIMIT 30`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []alert{}
+	for rows.Next() {
+		x, err := scanAlert(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, x)
+	}
+	return list, rows.Err()
+}
+
+var errTaken = errors.New("alert already taken")
+
+// takeAlert returns the alert, with errTaken when someone else was first.
+func (s *store) takeAlert(id, userID int64) (alert, error) {
+	res, err := s.db.Exec(`UPDATE alerts SET taken_by = ? WHERE id = ? AND (taken_by IS NULL OR taken_by = ?)`, userID, id, userID)
+	if err != nil {
+		return alert{}, err
+	}
+	n, _ := res.RowsAffected()
+	x, err := scanAlert(s.db.QueryRow(`SELECT `+alertColumns+` WHERE a.id = ?`, id))
+	if err == nil && n == 0 {
+		err = errTaken
+	}
+	return x, err
+}
+
+// addDevice ties a phone to its session, so signing out also stops its notifications.
+func (s *store) addDevice(token string, sandbox bool, session string) error {
+	_, err := s.db.Exec(`INSERT INTO devices (token, sandbox, session) VALUES (?, ?, ?)
+		ON CONFLICT (token) DO UPDATE SET sandbox = excluded.sandbox, session = excluded.session`, token, sandbox, session)
+	return err
+}
+
+func (s *store) devices(exceptUser int64) ([]device, error) {
+	rows, err := s.db.Query(`SELECT d.token, d.sandbox FROM devices d JOIN sessions s ON s.token_hash = d.session WHERE s.user_id <> ?`, exceptUser)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []device
+	for rows.Next() {
+		var d device
+		if err := rows.Scan(&d.token, &d.sandbox); err != nil {
+			return nil, err
+		}
+		list = append(list, d)
+	}
+	return list, rows.Err()
+}
+
+func (s *store) removeDevice(token string) error {
+	_, err := s.db.Exec(`DELETE FROM devices WHERE token = ?`, token)
 	return err
 }

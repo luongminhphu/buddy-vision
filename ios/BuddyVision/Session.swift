@@ -2,6 +2,7 @@ import AuthenticationServices
 import CryptoKit
 import SwiftUI
 import Observation
+import UserNotifications
 
 /// Who is signed in, and where.
 @Observable
@@ -13,6 +14,8 @@ final class Session {
     private(set) var layout = UserDefaults.standard.data(forKey: "layout").flatMap { try? JSONDecoder().decode(Layout.self, from: $0) } ?? Layout() {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(layout), forKey: "layout") }
     }
+    /// Whether the server can send alerts to this phone; nil until it was asked.
+    private(set) var pushReady: Bool?
     var accent: Color { Accent(rawValue: layout.accent)?.color ?? Accent.green.color }
 
     private static let serverKey = "server"
@@ -62,6 +65,22 @@ final class Session {
         guard let api else { return }
         if let saved: Layout = try? await api.get("/api/layout") { layout = saved }
         if !isDemo, let reply: SessionReply = try? await api.get("/api/session") { user = reply.user }
+        if !isDemo, await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .authorized {
+            UIApplication.shared.registerForRemoteNotifications()
+        }
+    }
+
+    func register(_ token: Data) async {
+        struct Phone: Encodable { var token: String; var sandbox: Bool }
+        #if DEBUG
+        let sandbox = true
+        #else
+        let sandbox = false
+        #endif
+        guard let api, !isDemo else { return }
+        let phone = Phone(token: token.map { String(format: "%02x", $0) }.joined(), sandbox: sandbox)
+        let reply: [String: Bool]? = try? await api.send("POST", "/api/devices", phone) // tried again at the next launch
+        pushReady = reply?["push"]
     }
 
     /// Shows the change at once and takes it back if the server did not keep it.

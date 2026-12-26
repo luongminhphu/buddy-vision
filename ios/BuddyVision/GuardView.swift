@@ -1,0 +1,262 @@
+import SwiftUI
+import UserNotifications
+
+/// Something in the house needs a look. Everyone sees it, and who is taking care of it.
+struct AlertCard: View {
+    let alert: HouseAlert
+    var open: () -> Void
+    var take: () async -> Void
+    @State private var busy = false
+
+    var body: some View {
+        let taken = !alert.takenBy.isEmpty
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: Watch.symbol(alert.kind)).font(.title2).frame(width: 32).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(alert.text).font(.headline)
+                    Text(taken ? "\(alert.takenBy) đang lo việc này" : "\(alert.date.formatted(.relative(presentation: .named))), camera \(alert.cameraName)")
+                        .font(.subheadline).foregroundStyle(taken ? Color.primary : Color.muted)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            ViewThatFits(in: .horizontal) {
+                HStack { buttons(taken) }
+                VStack(alignment: .leading) { buttons(taken) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(taken ? AnyShapeStyle(Color(.secondarySystemBackground)) : AnyShapeStyle(Color(light: 0xFFE6CF, dark: 0x4A3216)), in: .rect(cornerRadius: 18))
+    }
+
+    @ViewBuilder
+    private func buttons(_ taken: Bool) -> some View {
+        if !taken {
+            Button { busy = true; Task { await take(); busy = false } } label: {
+                Label("Để tôi lo", systemImage: "hand.raised.fill").frame(minHeight: 30)
+            }
+            .prominent().disabled(busy)
+        }
+        Button(action: open) { Text("Xem camera").frame(minHeight: 30) }.buttonStyle(.bordered).foregroundStyle(.primary)
+    }
+}
+
+struct GuardView: View {
+    let api: API
+    @Environment(Session.self) private var session
+    @Environment(\.openURL) private var openURL
+    @State private var watches: [Watch]?
+    @State private var past: [HouseAlert] = []
+    @State private var cameras: [Camera] = []
+    @State private var editing: Watch?
+    @State private var removing: Watch?
+    @State private var permission = UNAuthorizationStatus.notDetermined
+    @State private var error: Error?
+
+    var body: some View {
+        List {
+            Section {
+                if let watches {
+                    ForEach(watches) { row($0) }
+                    if session.role == .admin {
+                        Button("Thêm lời nhắc", systemImage: "plus") { editing = Watch(cameraId: cameras.first?.id ?? "") }.disabled(cameras.isEmpty)
+                    } else if watches.isEmpty {
+                        Text("Quản trị viên chưa đặt lời nhắc nào.").foregroundStyle(Color.muted)
+                    }
+                } else {
+                    ProgressView()
+                }
+            } footer: {
+                Text("Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người hoặc có thể có người giao hàng.")
+            }
+            if !session.isDemo { notifications }
+            if !past.isEmpty {
+                Section("Cảnh báo gần đây") {
+                    ForEach(past) { alert in
+                        VStack(alignment: .leading) {
+                            Text(alert.text)
+                            Text(alert.date.formatted(.relative(presentation: .named)) + (alert.takenBy.isEmpty ? "" : ", \(alert.takenBy) đã lo"))
+                                .font(.subheadline).foregroundStyle(Color.muted)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Giữ nhà")
+        .sheet(item: $editing, onDismiss: { Task { await load() } }) { WatchForm(api: api, cameras: cameras, watch: $0) }
+        .confirmationDialog("Xoá lời nhắc \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { watch in
+            Button("Xoá lời nhắc", role: .destructive) { run { try await api.perform("DELETE", "/api/watches/\(watch.id)") } }
+        }
+        .task { await load() }
+        .errorAlert($error)
+    }
+
+    private func row(_ watch: Watch) -> some View {
+        HStack {
+            Image(systemName: Watch.symbol(watch.kind)).foregroundStyle(.tint).frame(width: 32).accessibilityHidden(true)
+            VStack(alignment: .leading) {
+                Text(watch.name).font(.headline)
+                Text(watch.enabled ? watch.summary : "Đang tắt").font(.subheadline).foregroundStyle(Color.muted)
+            }
+            Spacer()
+            if session.role == .admin {
+                Menu {
+                    Button("Sửa", systemImage: "pencil") { editing = watch }
+                    Button(watch.enabled ? "Tạm tắt" : "Bật lại", systemImage: watch.enabled ? "pause" : "play") {
+                        var next = watch
+                        next.enabled.toggle()
+                        run { try await api.perform("PUT", "/api/watches/\(watch.id)", next) }
+                    }
+                    Button("Xoá", systemImage: "trash", role: .destructive) { removing = watch }
+                } label: {
+                    Label("Tuỳ chọn cho \(watch.name)", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44)
+                }
+            }
+        }
+    }
+
+    private var notifications: some View {
+        Section {
+            switch permission {
+            case .notDetermined:
+                Button("Bật thông báo", systemImage: "bell.badge") {
+                    run {
+                        if try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { UIApplication.shared.registerForRemoteNotifications() }
+                    }
+                }
+            case .denied:
+                Button("Mở Cài đặt để bật thông báo", systemImage: "gear") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }
+            default:
+                Label("Đã bật thông báo", systemImage: "checkmark.circle.fill")
+            }
+        } header: {
+            Text("Trên iPhone này")
+        } footer: {
+            if permission == .authorized, session.pushReady == false {
+                Text("Máy chủ chưa cài đặt thông báo đẩy, nên cảnh báo chỉ hiện khi bạn mở ứng dụng.")
+            }
+        }
+    }
+
+    private func load() async {
+        permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        do {
+            cameras = try await api.get("/api/cameras")
+            watches = try await api.get("/api/watches")
+            let alerts: [HouseAlert] = try await api.get("/api/alerts")
+            past = Array(alerts.filter { $0.endedAt > 0 }.prefix(10))
+        } catch where !error.isCancellation { self.error = error } catch {}
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        Task {
+            do { try await work() } catch { self.error = error }
+            await load()
+        }
+    }
+}
+
+struct WatchForm: View {
+    let api: API
+    let cameras: [Camera]
+    @State var watch: Watch
+    @Environment(\.dismiss) private var dismiss
+    @State private var busy = false
+    @State private var error: Error?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Trông chừng", selection: $watch.kind) {
+                        ForEach(Watch.kinds, id: \.self) { Label(Watch.label($0), systemImage: Watch.symbol($0)).tag($0) }
+                    }
+                    LabeledContent(watch.looks ? "Tên gọi" : "Khu vực") {
+                        TextField(example, text: $watch.name).multilineTextAlignment(.trailing)
+                    }
+                    Picker("Nhìn từ camera", selection: $watch.cameraId) { ForEach(cameras) { Text($0.name).tag($0.id) } }
+                } footer: {
+                    Text(privacy)
+                }
+                Section {
+                    if watch.looks {
+                        Picker(watch.kind == "light" ? "Nhắc khi bật quá" : "Nhắc khi mở quá", selection: $watch.minutes) {
+                            ForEach(Array(Set([0, 5, 15, 30, 60, 120, watch.minutes])).sorted(), id: \.self) { Text($0 == 0 ? "Ngay khi thấy" : "\($0) phút").tag($0) }
+                        }
+                    }
+                    Toggle("Chỉ trong khoảng giờ", isOn: Binding(get: { !watch.from.isEmpty }, set: { (watch.from, watch.to) = $0 ? ("22:00", "06:00") : ("", "") }))
+                    if !watch.from.isEmpty {
+                        DatePicker("Từ", selection: time($watch.from), displayedComponents: .hourAndMinute)
+                        DatePicker("Đến", selection: time($watch.to), displayedComponents: .hourAndMinute)
+                    }
+                }
+            }
+            .navigationTitle(watch.id == 0 ? "Thêm lời nhắc" : "Sửa lời nhắc")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lưu") {
+                        busy = true
+                        Task {
+                            defer { busy = false }
+                            do {
+                                try await api.perform(watch.id == 0 ? "POST" : "PUT", watch.id == 0 ? "/api/watches" : "/api/watches/\(watch.id)", watch)
+                                dismiss()
+                            } catch { self.error = error }
+                        }
+                    }
+                    .disabled(busy || watch.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .errorAlert($error)
+        }
+    }
+
+    private var example: String {
+        switch watch.kind {
+        case "door": "Cổng"
+        case "shutter": "Cửa cuốn trước"
+        case "light": "Đèn sân"
+        case "delivery": "Trước cổng"
+        default: "Sân sau"
+        }
+    }
+
+    private var privacy: String {
+        switch watch.kind {
+        case "person": "Dùng tính năng phát hiện người của camera, không gửi ảnh đi đâu."
+        case "delivery": "Khi camera thấy chuyển động, một ảnh được gửi tới dịch vụ AI. AI có thể nhầm người giao hàng với khách."
+        default: "Mỗi 5 phút, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động."
+        }
+    }
+
+    /// The server keeps wall-clock text such as "22:00", so it means the same on every phone.
+    private func time(_ text: Binding<String>) -> Binding<Date> {
+        Binding {
+            let parts = text.wrappedValue.split(separator: ":").compactMap { Int($0) }
+            return Calendar.current.date(bySettingHour: parts.first ?? 0, minute: parts.last ?? 0, second: 0, of: Date()) ?? Date()
+        } set: {
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
+            text.wrappedValue = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+        }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    var onToken: (Data) -> Void = { _ in }
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) { onToken(token) }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .sound])
+    }
+}

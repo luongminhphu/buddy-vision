@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct BuddyVisionApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var session = Session()
 
     var body: some Scene {
@@ -14,6 +15,7 @@ struct BuddyVisionApp: App {
                 }
             }
             .environment(session)
+            .onAppear { delegate.onToken = { token in Task { await session.register(token) } } }
             .tint(session.accent)
             .preferredColorScheme(session.layout.theme == "dark" ? .dark : session.layout.theme == "light" ? .light : nil)
         }

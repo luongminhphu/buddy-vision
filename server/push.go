@@ -1,0 +1,149 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+)
+
+var deviceToken = regexp.MustCompile(`^[0-9a-f]{64,200}$`)
+
+// pusher sends alerts to iPhones through Apple's push service. A nil pusher sends nothing: the
+// alerts still show in the app and the browser.
+type pusher struct {
+	signer      jose.Signer
+	team, topic string
+	hosts       map[bool]string // by "sandbox"
+	client      *http.Client
+
+	mu     sync.Mutex
+	token  string
+	issued time.Time
+}
+
+func pusherFromEnv() (*pusher, error) {
+	encoded := os.Getenv("BV_APNS_KEY")
+	if encoded == "" {
+		return nil, nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, errors.New("BV_APNS_KEY must be the .p8 file in base64: base64 -w0 AuthKey_XXXX.p8")
+	}
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		return nil, errors.New("BV_APNS_KEY is not a .p8 key")
+	}
+	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("BV_APNS_KEY: %w", err)
+	}
+	id, team := os.Getenv("BV_APNS_KEY_ID"), os.Getenv("BV_APNS_TEAM_ID")
+	if id == "" || team == "" {
+		return nil, errors.New("BV_APNS_KEY also needs BV_APNS_KEY_ID and BV_APNS_TEAM_ID")
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: jose.JSONWebKey{Key: key, KeyID: id}}, nil)
+	if err != nil {
+		return nil, fmt.Errorf("BV_APNS_KEY: %w", err)
+	}
+	return &pusher{signer: signer, team: team, topic: firstNonEmpty(os.Getenv("BV_APNS_TOPIC"), "io.github.luongminhphu.buddyvision"),
+		hosts:  map[bool]string{false: "https://api.push.apple.com", true: "https://api.sandbox.push.apple.com"},
+		client: &http.Client{Timeout: 20 * time.Second}}, nil
+}
+
+// bearer reuses a token for 40 minutes: Apple refuses ones older than an hour or renewed too often.
+func (p *pusher) bearer() (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if time.Since(p.issued) < 40*time.Minute {
+		return p.token, nil
+	}
+	claims, err := json.Marshal(map[string]any{"iss": p.team, "iat": time.Now().Unix()})
+	if err != nil {
+		return "", err
+	}
+	signed, err := p.signer.Sign(claims)
+	if err != nil {
+		return "", err
+	}
+	token, err := signed.CompactSerialize()
+	if err != nil {
+		return "", err
+	}
+	p.token, p.issued = token, time.Now()
+	return token, nil
+}
+
+// send reaches every signed-in phone except those of one person, without holding the caller up.
+func (p *pusher) send(st *store, title, body string, except int64) {
+	if p == nil {
+		return
+	}
+	go func() {
+		list, err := st.devices(except)
+		if err != nil {
+			slog.Error("push devices", "err", err)
+			return
+		}
+		for _, d := range list {
+			gone, err := p.deliver(d, title, body)
+			if gone {
+				err = st.removeDevice(d.token)
+			}
+			if err != nil {
+				slog.Warn("push not delivered", "err", err)
+			}
+		}
+	}()
+}
+
+type device struct {
+	token   string
+	sandbox bool
+}
+
+func (p *pusher) deliver(d device, title, body string) (gone bool, err error) {
+	token, err := p.bearer()
+	if err != nil {
+		return false, err
+	}
+	payload, err := json.Marshal(map[string]any{"aps": map[string]any{
+		"alert": map[string]string{"title": title, "body": body}, "sound": "default", "interruption-level": "time-sensitive"}})
+	if err != nil {
+		return false, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", p.hosts[d.sandbox]+"/3/device/"+d.token, bytes.NewReader(payload))
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Authorization", "bearer "+token)
+	req.Header.Set("Apns-Topic", p.topic)
+	req.Header.Set("Apns-Push-Type", "alert")
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return false, errors.New("push service unreachable") // the full error holds the device token
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusOK {
+		return false, nil
+	}
+	var reply struct{ Reason string }
+	json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&reply)
+	return resp.StatusCode == http.StatusGone || reply.Reason == "BadDeviceToken", fmt.Errorf("push service answered %d %s", resp.StatusCode, reply.Reason)
+}

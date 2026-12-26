@@ -95,10 +95,13 @@ const kind = k => KINDS[k] ?? KINDS.motion;
 const ROLES = { viewer: ['Người xem', 'Chỉ xem, không thay đổi được gì'], operator: ['Người vận hành', 'Xem, quay camera và chỉnh hình ảnh'], admin: ['Quản trị viên', 'Toàn quyền, gồm camera và người dùng'] };
 const SCREENS = { home: ['Nhà', 'house'], cameras: ['Camera', 'cctv'], events: ['Sự kiện', 'bell'] };
 const SECTIONS = { map: ['Bản đồ nhà', 'box'], assistant: ['Trợ lý Nhà', 'sparkles'], cameras: ['Camera', 'cctv'], events: ['Vừa xảy ra', 'bell'] };
+const WATCHES = {
+  door: ['Cửa, cổng', 'door-open'], shutter: ['Cửa cuốn', 'warehouse'], light: ['Đèn', 'lightbulb'], delivery: ['Giao hàng', 'package'], person: ['Có người', 'person-standing'],
+};
 const ACCENTS = { green: 'Xanh lục', blue: 'Xanh dương', purple: 'Tím', pink: 'Hồng', graphite: 'Than chì' };
 const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidden: [], cameras: [], tile: 'large', theme: 'system', accent: 'green' };
 
-const state = { user: null, layout: INITIAL, cameras: [], events: [], questions: { enabled: false, questions: [] }, map: { surfaces: [], pins: [] }, updated: 0, offline: false };
+const state = { user: null, layout: INITIAL, cameras: [], events: [], questions: { enabled: false, questions: [] }, map: { surfaces: [], pins: [] }, alerts: [], updated: 0, offline: false };
 const app = document.getElementById('app');
 const can = role => ['viewer', 'operator', 'admin'].indexOf(state.user?.role) >= ['viewer', 'operator', 'admin'].indexOf(role);
 const shown = (area, name) => !state.layout.hidden.includes(`${area}:${name}`);
@@ -107,6 +110,7 @@ const sortedCameras = () => {
   const place = id => { const i = state.layout.cameras.indexOf(id); return i < 0 ? Infinity : i; };
   return [...state.cameras].sort((a, b) => place(a.id) - place(b.id) || 0);
 };
+const standing = () => state.alerts.filter(a => !a.endedAt);
 const activeEvent = id => state.events.find(e => (!id || e.cameraId === id) && now() - e.at < ACTIVE_FOR);
 
 function applyLook() {
@@ -133,7 +137,9 @@ async function loadAll() {
 
 async function poll() {
   try {
-    [state.events, state.questions] = await Promise.all([api('GET', '/api/events'), api('GET', '/api/questions')]);
+    [state.events, state.questions, state.alerts] = await Promise.all([api('GET', '/api/events'), api('GET', '/api/questions'), api('GET', '/api/alerts')]);
+    const waiting = standing().filter(a => !a.takenBy).length;
+    document.title = (waiting ? `(${waiting}) ` : '') + 'Buddy Vision';
     state.updated = now();
     state.offline = false;
   } catch { state.offline = true; } // shown on screen; the next try is seconds away
@@ -230,10 +236,58 @@ function tile(cam) {
 const eventRow = e => h('li', {}, h('a', { href: `#/camera/${encodeURIComponent(e.cameraId)}`, className: now() - e.at < ACTIVE_FOR ? 'hot' : '' },
   icon(kind(e.kind)[1]), h('span', {}, h('strong', {}, kind(e.kind)[0]), ` ở ${e.cameraName}`), h('time', {}, clock(e.at))));
 
+/* ---------- keeping the house ---------- */
+
+/** An alert goes to the whole household; whoever takes it is shown to the others. */
+const alertCard = a => h('li', { className: a.takenBy ? 'taken' : '' }, icon(WATCHES[a.kind]?.[1] ?? 'bell'),
+  h('div', {}, h('strong', {}, a.text), h('span', {}, a.takenBy ? `${a.takenBy} đang lo việc này` : `${ago(a.at)}, camera ${a.cameraName}`)),
+  h('a', { className: 'button', href: `#/camera/${encodeURIComponent(a.cameraId)}` }, 'Xem camera'),
+  !a.takenBy && button('hand', 'Để tôi lo', e => run(e.currentTarget, async () => { try { await api('POST', `/api/alerts/${a.id}/take`); } finally { await poll(); view.tick?.(); } }, 'Cả nhà sẽ thấy bạn đang lo việc này'), { className: 'primary' }));
+
+const hours = w => w.from ? `từ ${w.from} đến ${w.to}` : 'cả ngày';
+const about = w => ({ delivery: `Báo khi có thể có người giao hàng, ${hours(w)}`, person: `Báo khi camera thấy người, ${hours(w)}` })[w.kind]
+  ?? `Nhắc khi ${w.kind === 'light' ? 'bật' : 'mở'} ${w.minutes ? `quá ${w.minutes} phút` : ''}, ${hours(w)}`.replace(' ,', ',');
+
+async function guard(box) {
+  const list = await run(null, () => api('GET', '/api/watches'));
+  if (!list) return;
+  const again = () => guard(box), path = w => `/api/watches/${w.id}`, past = state.alerts.filter(a => a.endedAt).slice(0, 5);
+  box.replaceChildren(h('h2', {}, 'Giữ nhà'), h('p', { className: 'muted' }, 'Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người hoặc có thể có người giao hàng.'),
+    h('ul', { className: 'people' }, list.map(w => {
+      const on = h('input', { type: 'checkbox', className: 'switch', checked: w.enabled, disabled: !can('admin'), 'aria-label': `Bật nhắc: ${w.name}`, onchange: async () => { await run(on, () => api('PUT', path(w), { ...w, enabled: on.checked })); again(); } });
+      return h('li', {}, icon(WATCHES[w.kind][1]), h('div', {}, h('strong', {}, w.name), h('small', {}, about(w))),
+        can('admin') && [iconButton('pencil', `Sửa ${w.name}`, () => editWatch(w, again)), iconButton('trash-2', `Xoá ${w.name}`, async e => { const c = e.currentTarget; if (await confirm(`Xoá lời nhắc "${w.name}"?`, 'Xoá')) { await run(c, () => api('DELETE', path(w)), 'Đã xoá lời nhắc'); again(); } })], on);
+    })), can('admin') && state.cameras.length > 0 && button('plus', 'Thêm lời nhắc', () => editWatch({ kind: 'door', name: '', cameraId: sortedCameras()[0].id, minutes: 15, from: '', to: '', enabled: true }, again)),
+    past.length > 0 && h('details', {}, h('summary', {}, 'Cảnh báo gần đây'), h('ul', {}, past.map(a => h('li', { className: 'line' }, a.text, h('small', {}, `${ago(a.at)}${a.takenBy ? `, ${a.takenBy} đã lo` : ''}`))))));
+}
+
+function editWatch(w, done) {
+  const next = { ...w }, body = h('div', { className: 'stack' }), save = h('button', { className: 'primary' }, 'Lưu lời nhắc');
+  const name = h('input', { type: 'text', value: w.name, required: true, maxLength: 60, oninput: () => { next.name = name.value; } });
+  function draw() {
+    const looks = !['delivery', 'person'].includes(next.kind), timed = next.from !== '';
+    const time = key => h('input', { type: 'time', value: next[key], required: true, onchange: e => { next[key] = e.target.value; } });
+    name.placeholder = { door: 'Cổng', shutter: 'Cửa cuốn trước', light: 'Đèn sân', delivery: 'Trước cổng', person: 'Sân sau' }[next.kind];
+    body.replaceChildren(h('div', { className: 'pair' }, field('Trông chừng', select(Object.entries(WATCHES).map(([id, [text]]) => [id, text]), next.kind, v => { next.kind = v; draw(); })),
+      field('Nhìn từ camera', select(sortedCameras().map(c => [c.id, c.name]), next.cameraId, v => { next.cameraId = v; }))),
+    field(looks ? 'Tên gọi trong nhà' : 'Tên khu vực', name),
+    looks && field(`Nhắc khi ${next.kind === 'light' ? 'bật' : 'mở'} quá`, select([[0, 'Ngay khi thấy'], [5, '5 phút'], [15, '15 phút'], [30, '30 phút'], [60, '1 giờ'], [120, '2 giờ']], String(next.minutes), v => { next.minutes = +v; })),
+    field('Thời gian trông', select([['', 'Cả ngày'], ['x', 'Trong khoảng giờ']], timed ? 'x' : '', v => { [next.from, next.to] = v ? ['22:00', '06:00'] : ['', '']; draw(); })),
+    timed && h('div', { className: 'pair' }, field('Từ', time('from')), field('Đến', time('to'))),
+    h('small', {}, next.kind === 'person' ? 'Dùng tính năng phát hiện người của camera, không gửi ảnh đi đâu.' : next.kind === 'delivery' ? 'Khi camera thấy chuyển động, một ảnh được gửi tới dịch vụ AI. AI có thể nhầm shipper với khách.' : 'Mỗi 5 phút trong thời gian trông, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động.'),
+    h('div', { className: 'row end' }, save));
+  }
+  draw();
+  const el = dialog(w.id ? 'Sửa lời nhắc' : 'Thêm lời nhắc', h('form', { onsubmit: e => {
+    e.preventDefault();
+    run(save, async () => { await api(w.id ? 'PUT' : 'POST', w.id ? `/api/watches/${w.id}` : '/api/watches', next); el.close(); done(); }, 'Đã lưu lời nhắc');
+  } }, body));
+}
+
 /* ---------- home ---------- */
 
 function home() {
-  const parts = [], tiles = [], title = h('h1'), note = h('p', { role: 'status' });
+  const parts = [], tiles = [], title = h('h1'), note = h('p'), alerts = h('ul', { className: 'alerts', 'aria-live': 'polite', 'aria-label': 'Cảnh báo cho cả nhà' });
   let house;
   const open = id => { location.hash = `#/camera/${encodeURIComponent(id)}`; };
   const make = {
@@ -273,14 +327,15 @@ function home() {
   const sections = state.layout.home.filter(s => shown('home', s));
   const wide = sections.filter(s => s === 'map' || s === 'cameras'), side = sections.filter(s => !wide.includes(s));
   main.className = 'home';
-  main.replaceChildren(h('header', { className: 'top' }, h('div', {}, title, note), h('div', { className: 'row' }, button('layout-dashboard', 'Sắp xếp', () => dialog('Cá nhân hoá', arranger(), route)))),
+  main.replaceChildren(h('header', { className: 'top' }, h('div', {}, title, note), h('div', { className: 'row' }, button('layout-dashboard', 'Sắp xếp', () => dialog('Cá nhân hoá', arranger(), route)))), alerts,
     h('div', { className: 'columns' + (wide.length && side.length ? '' : ' single') },
       wide.length > 0 && h('div', {}, wide.map(s => make[s]())), side.length > 0 && h('div', {}, side.map(s => make[s]()))));
   const tick = () => {
     const e = activeEvent();
-    title.textContent = state.offline ? 'Chưa rõ tình hình' : !state.cameras.length ? 'Chưa có camera' : e ? `${kind(e.kind)[0]} ở ${e.cameraName}` : 'Nhà đang yên tĩnh';
+    title.textContent = state.offline ? 'Chưa rõ tình hình' : standing().some(a => !a.takenBy) ? 'Có việc cần xem' : !state.cameras.length ? 'Chưa có camera' : e ? `${kind(e.kind)[0]} ở ${e.cameraName}` : 'Nhà đang yên tĩnh';
     note.textContent = state.offline ? 'Mất kết nối tới máy chủ. Đang thử lại.' : `Cập nhật lúc ${clock(state.updated)}`;
     note.className = state.offline ? 'failed' : 'muted';
+    alerts.replaceChildren(...standing().map(alertCard));
     parts.forEach(p => p());
   };
   tick();
@@ -675,17 +730,20 @@ const HELP = [
   ['Thêm camera của hãng khác nhau', 'Vào Camera, bấm Thêm camera. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera.'],
   ['Bản đồ nhà hoạt động thế nào', 'Vùng màu cam là nơi camera vừa phát hiện. Đường màu cam nối các camera thấy người lần lượt. Bản đồ cho biết khu vực, không phải vị trí chính xác.'],
   ['Trợ lý Nhà nhìn thấy gì', 'Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.'],
+  ['Nhắc cửa, đèn và giao hàng', 'Trong Giữ nhà, quản trị viên chọn camera nhìn rõ cửa hoặc đèn rồi đặt thời gian. Khi có cảnh báo, cả nhà đều thấy. Ai bấm Để tôi lo thì người khác biết để khỏi lo nữa.'],
   ['Mất điện thoại hoặc ứng dụng xác thực', 'Nhờ quản trị viên vào Cài đặt, Người dùng, và chọn Đặt lại MFA cạnh tên bạn.'],
 ];
 
 function settings() {
+  const watch = h('section', { className: 'card' }, h('h2', {}, 'Giữ nhà'));
   const people = h('section', { className: 'card' }, h('h2', {}, 'Người dùng'));
   main.className = 'settings';
   main.replaceChildren(heading('Cài đặt'), h('div', { className: 'columns even' },
     h('div', {}, h('section', { className: 'card' }, h('h2', {}, 'Cá nhân hoá'), arranger())),
     h('div', {}, h('section', { className: 'card' }, h('h2', {}, 'Tài khoản'), h('dl', {}, h('dt', {}, 'Tên'), h('dd', {}, state.user.name), h('dt', {}, 'Vai trò'), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
       button('log-out', 'Đăng xuất', e => run(e.currentTarget, async () => { await api('DELETE', '/api/session'); location.hash = ''; start(); }))),
-    can('admin') && people, h('section', { className: 'card' }, h('h2', {}, 'Trợ giúp'), HELP.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a)))))));
+    watch, can('admin') && people, h('section', { className: 'card' }, h('h2', {}, 'Trợ giúp'), HELP.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a)))))));
+  guard(watch);
   if (can('admin')) users(people);
   return { leave: () => { main.className = ''; } };
 }

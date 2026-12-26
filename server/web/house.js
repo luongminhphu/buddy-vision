@@ -68,8 +68,8 @@ export class House {
   /** Looks at the whole home from above the front. */
   frame() {
     const { min, max } = bounds(this.map, true), size = max.clone().sub(min), middle = min.clone().add(max).multiplyScalar(0.5);
-    middle.y = 0.6;
-    const fit = Math.max(size.x / Math.min(this.camera.aspect, 2.2), size.z * 0.85, 3) / (2 * Math.tan(19 * rad)) * 1.06;
+    middle.y = 0.2;
+    const fit = Math.max(size.x / Math.min(this.camera.aspect, 2.2), size.z * 0.85, 3) / (2 * Math.tan(19 * rad)) * 1.12;
     this.camera.position.copy(middle).add(new T.Vector3(0.28, 0.78, 0.82).normalize().multiplyScalar(fit + size.z * 0.25));
     this.controls.target.copy(middle);
     this.controls.update();

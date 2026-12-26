@@ -9,6 +9,7 @@ struct HomeView: View {
     @State private var cameras: [Camera] = []
     @State private var events: [CameraEvent] = []
     @State private var questions = Questions(enabled: true, questions: [])
+    @State private var alerts: [HouseAlert] = []
     @State private var now = Date()
     @State private var refreshed = Date()
     @State private var offline = false
@@ -22,6 +23,9 @@ struct HomeView: View {
             ScrollView {
                 VStack(spacing: 24) {
                     status
+                    ForEach(alerts) { alert in
+                        AlertCard(alert: alert, open: { opened = cameras.first { $0.id == alert.cameraId } }, take: { await take(alert) }).padding(.horizontal)
+                    }
                     ForEach(session.layout.shownHome, id: \.self) { section($0) }
                     Button("Sắp xếp màn hình này", systemImage: "arrow.up.arrow.down") { arranging = true }
                         .buttonStyle(.bordered)
@@ -156,6 +160,7 @@ struct HomeView: View {
         if map == nil { return offline ? "Chưa xem được nhà" : "Đang xem nhà" }
         if offline { return "Chưa rõ tình hình" } // silence must not read as calm
         if cameras.isEmpty { return "Chưa có camera" }
+        if alerts.contains(where: { $0.takenBy.isEmpty }) { return "Có việc cần xem" }
         guard let latest = active.first else { return "Nhà đang yên tĩnh" }
         return "\(latest.label) ở \(latest.cameraName)"
     }
@@ -222,6 +227,11 @@ struct HomeView: View {
         }
     }
 
+    private func take(_ alert: HouseAlert) async {
+        do { try await api.perform("POST", "/api/alerts/\(alert.id)/take") } catch where !error.isCancellation { self.error = error } catch {}
+        await loadEvents()
+    }
+
     private func load() async {
         do {
             map = try await api.get("/api/map")
@@ -237,6 +247,8 @@ struct HomeView: View {
             if cameras.isEmpty { cameras = try await api.get("/api/cameras") }
             events = try await api.get("/api/events")
             questions = try await api.get("/api/questions")
+            let all: [HouseAlert] = try await api.get("/api/alerts")
+            alerts = all.filter { $0.endedAt == 0 }
             now = Date()
             offline = false
         } catch where !error.isCancellation {

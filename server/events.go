@@ -83,6 +83,7 @@ func (a *app) watchCamera(ctx context.Context, id string) {
 			if err := a.store.addEvent(id, kind, now); err != nil {
 				slog.Error("event not saved", "camera", id, "err", err)
 			}
+			go a.onEvent(ctx, id, kind, now)
 		})
 		if ctx.Err() != nil {
 			return
