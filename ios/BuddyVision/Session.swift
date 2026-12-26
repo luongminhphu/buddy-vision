@@ -18,7 +18,7 @@ final class Session {
     }
     /// Whether the server can send alerts to this phone; nil until it was asked.
     private(set) var pushReady: Bool?
-    var accent: Color { Accent(rawValue: layout.accent)?.color ?? Accent.blue.color }
+    var accent: Color { Accent(rawValue: layout.accent)?.color ?? Accent.brown.color }
 
     private static let serverKey = "server"
 
@@ -172,25 +172,25 @@ enum Keychain {
 
 /// Accent colours that keep text readable in both themes.
 enum Accent: String, CaseIterable, Identifiable {
-    case blue, green, purple, pink, graphite
+    case brown, clay, green, navy, graphite
 
     var id: Self { self }
     var label: String {
         switch self {
-        case .green: "Xanh lục"
-        case .blue: "Xanh lam"
-        case .purple: "Tím"
-        case .pink: "Hồng"
+        case .green: "Xanh rêu"
+        case .brown: "Nâu ấm"
+        case .clay: "Đất nung"
+        case .navy: "Xanh đậm"
         case .graphite: "Than chì"
         }
     }
     var color: Color {
         let (light, dark) = switch self {
-        case .green: (0x0E6B61, 0x4FC2B0)
-        case .blue: (0x3B63A5, 0xA8C2F0)
-        case .purple: (0x6B4BB0, 0xB9A2F0)
-        case .pink: (0xA83268, 0xF09CC0)
-        case .graphite: (0x3F4E57, 0xB4C2CA)
+        case .green: (0x55652F, 0xBDCB98)
+        case .brown: (0x7A5238, 0xDCB999)
+        case .clay: (0x964530, 0xEEB09C)
+        case .navy: (0x40597A, 0xAFC3DC)
+        case .graphite: (0x504A45, 0xCBC3BB)
         }
         return Color(light: light, dark: dark)
     }
@@ -205,14 +205,14 @@ extension Color {
     }
 
     /// Supporting text. The system's secondary colour stays under 4.5:1 on white.
-    static let muted = Color(light: 0x58657F, dark: 0xAAB6CD)
+    static let muted = Color(light: 0x6F6358, dark: 0xBCAFA2)
     /// Something is happening now.
-    static let alert = Color(light: 0xE3B25C, dark: 0xECC77E)
+    static let alert = Color(light: 0xE8B04A, dark: 0xECC077)
     /// The soft page behind the cards, and the cards.
-    static let page = Color(light: 0xF8FAFD, dark: 0x131B2A)
-    static let card = Color(light: 0xFFFFFF, dark: 0x1C263A)
+    static let page = Color(light: 0xFAF7F2, dark: 0x1C1815)
+    static let card = Color(light: 0xFFFDFA, dark: 0x26211D)
     /// Text on an accent or alert fill.
-    static let onAccent = Color(light: 0xFFFFFF, dark: 0x0E1626)
+    static let onAccent = Color(light: 0xFFFFFF, dark: 0x2A1C12)
 }
 
 /// The rounded diamond of the app's mark, as wide as its frame.

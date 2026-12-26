@@ -72,7 +72,7 @@ type layout struct {
 }
 
 var defaultLayout = layout{Home: []string{"map", "assistant", "cameras", "events"}, Tabs: []string{"home", "cameras", "events"},
-	Hidden: []string{}, Cameras: []string{}, Tile: "large", Theme: "system", Accent: "blue"}
+	Hidden: []string{}, Cameras: []string{}, Tile: "large", Theme: "system", Accent: "brown"}
 
 // clean drops unknown and repeated names and adds the ones that are missing, so a layout saved
 // by an older version still shows everything.
@@ -107,7 +107,8 @@ func (l layout) clean() layout {
 	}
 	l.Tile = pick(l.Tile, "large", "compact")
 	l.Theme = pick(l.Theme, "system", "light", "dark")
-	l.Accent = pick(l.Accent, "blue", "green", "purple", "pink", "graphite")
+	// An older layout that still says "blue", the first default, gets today's default.
+	l.Accent = pick(l.Accent, "brown", "clay", "green", "navy", "graphite")
 	return l
 }
 

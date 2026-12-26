@@ -124,8 +124,8 @@ const SECTIONS = { map: ['Bản đồ nhà', 'box'], assistant: ['Trợ lý Nhà
 const WATCHES = {
   door: ['Cửa, cổng', 'door-open'], shutter: ['Cửa cuốn', 'warehouse'], light: ['Đèn', 'lightbulb'], delivery: ['Giao hàng', 'package'], person: ['Có người', 'person-standing'], route: ['Đi từ camera này sang camera khác', 'footprints'], laundry: ['Đồ đang phơi gặp mưa', 'cloud-rain'],
 };
-const ACCENTS = { blue: 'Xanh lam', green: 'Xanh lục', purple: 'Tím', pink: 'Hồng', graphite: 'Than chì' };
-const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidden: [], cameras: [], tile: 'large', theme: 'system', accent: 'blue' };
+const ACCENTS = { brown: 'Nâu ấm', clay: 'Đất nung', green: 'Xanh rêu', navy: 'Xanh đậm', graphite: 'Than chì' };
+const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidden: [], cameras: [], tile: 'large', theme: 'system', accent: 'brown' };
 
 /** The person's own logo, or the app's. */
 const logo = (size, own = state.layout.logo) => h('img', { className: 'logo', src: own ? `data:image/png;base64,${own}` : 'icon.png', alt: '', width: size, height: size });

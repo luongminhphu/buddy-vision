@@ -421,20 +421,20 @@ var loginTemplate = template.Must(template.New("").Funcs(template.FuncMap{"logo"
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Buddy Vision</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f8fafd,#131b2a);--card:light-dark(#fff,#1c263a);--ink:light-dark(#17233b,#e9eef8);--muted:light-dark(#58657f,#aab6cd);--line:light-dark(#8390a9,#6b7a97);--accent:light-dark(#3b63a5,#a8c2f0)}
+:root{color-scheme:light dark;--bg:light-dark(#faf7f2,#1c1815);--card:light-dark(#fffdfa,#26211d);--ink:light-dark(#2e2620,#f3ece4);--muted:light-dark(#6f6358,#bcafa2);--line:light-dark(#8f8073,#8f8073);--accent:light-dark(#7a5238,#dcb999)}
 body{font:17px/1.5 -apple-system,system-ui,sans-serif;max-width:26rem;margin:0 auto;padding:2.5rem 1.25rem;background:var(--bg);color:var(--ink)}
 h1{font-size:1.5rem;line-height:1.2}
 code{display:block;font:1.1rem/1.6 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all;padding:.75rem;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 input,button,.button{box-sizing:border-box;width:100%;font:inherit;padding:.8rem;border-radius:12px;border:1px solid var(--line)}
 input{font-size:1.5rem;letter-spacing:.3em;text-align:center;background:var(--card);color:var(--ink)}
 input[type=email]{font-size:1.1rem;letter-spacing:0;text-align:left}
-button,.button{display:block;margin-top:1rem;background:var(--accent);color:light-dark(#fff,#0e1626);border:0;font-weight:600;text-align:center;text-decoration:none}
+button,.button{display:block;margin-top:1rem;background:var(--accent);color:light-dark(#fff,#2a1c12);border:0;font-weight:600;text-align:center;text-decoration:none}
 .quiet button{background:none;color:var(--accent);border:1px solid var(--line)}
 .quiet{margin-top:2rem}
 small{color:var(--muted);font-size:.95rem}
-.logo{width:4rem;border-radius:24%;box-shadow:0 0 0 1px light-dark(#e3e9f3,#313d56)}
+.logo{width:4rem;border-radius:24%;box-shadow:0 0 0 1px light-dark(#e9e1d6,#3d352f)}
 .qr{display:block;width:13rem;margin:1rem auto;image-rendering:pixelated;border-radius:12px}
-[role=alert]{border-left:4px solid light-dark(#b3261e,#ff9d94);padding-left:.75rem}
+[role=alert]{border-left:4px solid light-dark(#a93226,#f5a397);padding-left:.75rem}
 </style>
 <img class="logo" src="{{logo}}" alt="">
 <h1>{{if .Secret}}Thiết lập xác thực hai lớp{{else if .AskCode}}Nhập mã xác thực{{else if .AskEmail}}Đăng nhập bằng email{{else if .MailedTo}}Nhập mã trong email{{else}}Không đăng nhập được{{end}}</h1>
