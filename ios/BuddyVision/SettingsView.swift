@@ -145,6 +145,7 @@ struct AddUserView: View {
 struct HelpView: View {
     private let topics: [(String, String)] = [
         ("Camera báo không kết nối được", "Kiểm tra camera có điện và cùng mạng với máy chủ. Vào Camera, mở camera đó, chọn Quản lý camera rồi Sửa kết nối để kiểm tra địa chỉ và mật khẩu."),
+        ("Camera không báo sự kiện", "Máy chủ xem được hình nhưng không nhận được tin khi có người. Thường do sai mật khẩu, hoặc tài khoản camera chưa có quyền dùng ONVIF. Mở camera đó, chọn Sửa kết nối. Vài camera không có tính năng này, khi đó bạn vẫn xem trực tiếp được."),
         ("Thêm camera của hãng khác nhau", "Vào Camera, bấm dấu cộng. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera."),
         ("Sắp xếp ứng dụng theo ý mình", "Vào Cài đặt, Cá nhân hoá. Kéo để đổi thứ tự, tắt mục không dùng, chọn màu và kiểu sáng tối. Cách sắp xếp đi theo tài khoản của bạn, trên cả iPhone và trình duyệt."),
         ("Bản đồ nhà hoạt động thế nào", "Quản trị viên quét nhà bằng iPhone có LiDAR hoặc nhập kích thước phòng, rồi đặt camera vào mô hình. Vùng màu cam là nơi camera vừa phát hiện chuyển động. Bấm mũi tên ở góc bản đồ để mở lớn và xoay. Bản đồ cho biết khu vực, không phải vị trí chính xác."),

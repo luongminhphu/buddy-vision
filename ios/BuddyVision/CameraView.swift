@@ -54,6 +54,14 @@ struct CameraView: View {
             if detail?.ptz == true, session.role != .viewer {
                 Section("Quay quét") { MovePad(api: api, camera: camera) }
             }
+            if camera.offline != true, camera.events == "failed" {
+                Section {
+                    Label("Camera không gửi được sự kiện, nên Buddy Vision không biết khi có người. Hãy kiểm tra mật khẩu và quyền ONVIF của tài khoản camera.", systemImage: "bell.slash")
+                    if session.role == .admin { Button("Sửa kết nối") { editing = true } }
+                }
+            } else if camera.events == "none" {
+                Section { Label("Camera này không hỗ trợ báo sự kiện. Bạn vẫn xem trực tiếp được.", systemImage: "bell.slash").foregroundStyle(Color.muted) }
+            }
             if !events.isEmpty {
                 Section("Vừa xảy ra") {
                     ForEach(events.grouped.prefix(4), id: \.[0].id) { group in EventRow(api: api, group: group, showsCamera: false) { moment = $0 } }

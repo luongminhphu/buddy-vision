@@ -178,7 +178,7 @@ struct HomeView: View {
         if let latest = active.first { return "\(latest.label) ở \(latest.cameraName)" }
         let dead = cameras.filter { $0.offline == true } // no picture must not read as calm either
         if dead.isEmpty {
-            if !standing.isEmpty { return "Đang có người lo việc nhà" }
+            if !alerts.isEmpty { return "Đang có người lo việc nhà" }
             let silent = quiet.filter { $0.events == "failed" || quiet.count == cameras.count }
             if silent.isEmpty { return "Nhà đang yên tĩnh" }
             return silent.count == 1 ? "\(silent[0].name) không báo sự kiện" : "\(silent.count) camera không báo sự kiện"
@@ -226,7 +226,7 @@ struct HomeView: View {
                         ForEach(session.layout.sorted(cameras)) { camera in
                             let active = self.active.first { $0.cameraId == camera.id }
                             Button { opened = camera } label: {
-                                Label(active.map { "\(camera.name): \($0.label.lowercased())" } ?? camera.name, systemImage: active?.symbol ?? (camera.offline == true ? "video.slash" : "web.camera"))
+                                Label(active.map { "\(camera.name): \($0.label.lowercased())" } ?? camera.name, systemImage: active?.symbol ?? camera.trouble?.symbol ?? "web.camera")
                                     .font(.subheadline.weight(.medium))
                                     .padding(.horizontal, 14)
                                     .frame(minHeight: 44)

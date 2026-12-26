@@ -245,10 +245,12 @@ function snapshot(cam) {
 }
 
 const lost = id => state.cameras.find(c => c.id === id)?.offline;
+/** What keeps a camera from watching, if anything. */
+const trouble = id => { const c = state.cameras.find(x => x.id === id); return c?.offline ? ['Mất kết nối', 'wifi-off'] : c?.events === 'failed' ? ['Không báo sự kiện', 'bell-off'] : undefined; };
 function drawBadge(el, id) {
-  const e = activeEvent(id), [text, name] = lost(id) ? ['Mất kết nối', 'wifi-off'] : e ? kind(e.kind) : [];
+  const e = activeEvent(id), bad = trouble(id), [text, name] = bad ?? (e ? kind(e.kind) : []);
   el.hidden = !text;
-  el.classList.toggle('lost', !!lost(id));
+  el.classList.toggle('lost', !!bad);
   refresh(el, [text], () => text && [icon(name), text]);
 }
 
@@ -260,22 +262,28 @@ function tile(cam) {
   return { el, tick, stop: pic.stop };
 }
 
-/** The same thing seen again and again by one camera is one row. */
+/** The same thing seen again by one camera is one row, and so is a person walking from camera to camera. */
 function grouped(list) {
   const groups = [];
   for (const e of list) {
-    const last = groups.at(-1);
-    if (last && last[0].cameraId === e.cameraId && last[0].kind === e.kind && last.at(-1).at - e.at < 600) last.push(e); else groups.push([e]);
+    const last = groups.at(-1), gap = last ? last.at(-1).at - e.at : 0;
+    if (last && last[0].kind === e.kind && (last.at(-1).cameraId === e.cameraId ? gap < 600 : e.kind === 'person' && gap < 180)) last.push(e); else groups.push([e]);
   }
   return groups;
 }
+
+/** The cameras of one visit in the order they saw it, at most the last three. */
+const path = g => {
+  const stops = g.toReversed().map(e => e.cameraName).filter((name, i, all) => name !== all[i - 1]);
+  return (stops.length > 3 ? ['…', ...stops.slice(-3)] : stops).join(' → ');
+};
 
 const eventPicture = (e, props) => e.picture ? h('img', { src: `/api/events/${e.id}/picture`, ...props }) : icon(kind(e.kind)[1]);
 
 function eventRows(list, max = Infinity, here) {
   return grouped(list).slice(0, max).map(g => h('li', {}, h('button', { type: 'button', 'data-id': g[0].id, className: now() - g[0].at < ACTIVE_FOR ? 'hot' : '', onclick: () => showEvent(list, list.indexOf(g[0])) },
     h('span', { className: 'thumb' }, eventPicture(g[0], { alt: '', loading: 'lazy' })),
-    h('span', { className: 'what' }, h('strong', {}, kind(g[0].kind)[0]), !here && ` ở ${g[0].cameraName}`, g.length > 1 && h('small', {}, `${g.length} lần từ ${clock(g.at(-1).at)}`)), h('time', {}, clock(g[0].at)))));
+    h('span', { className: 'what' }, h('strong', {}, kind(g[0].kind)[0]), !here && `${g.some(e => e.cameraId !== g[0].cameraId) ? ': ' : ' ở '}${path(g)}`, g.length > 1 && h('small', {}, `${g.length} lần từ ${clock(g.at(-1).at)}`)), h('time', {}, clock(g[0].at)))));
 }
 
 /** What the camera saw at that moment, with the events before and after it. */
@@ -301,8 +309,8 @@ function showEvent(list, at) {
 
 /** An alert goes to the whole household; whoever takes it is shown to the others. */
 const alertCard = a => {
-  const act = (method, done) => e => run(e.currentTarget, async () => { try { await api(method, `/api/alerts/${a.id}/take`); } finally { await poll(); view.tick?.(); } }, done);
-  return h('li', { className: a.takenBy ? 'taken' : '' }, icon(WATCHES[a.kind]?.[1] ?? 'bell'),
+  const act = (method, done) => e => run(e.currentTarget, async () => { try { await api(method, `/api/alerts/${a.id}/take`); } finally { await poll(); view.tick?.(); } }, done).then(() => document.querySelector(`[data-alert='${a.id}'] button`)?.focus());
+  return h('li', { 'data-alert': a.id, className: a.takenBy ? 'taken' : '' }, icon(WATCHES[a.kind]?.[1] ?? 'bell'),
     h('div', {}, h('strong', {}, a.text), h('span', {}, a.takenBy ? `${a.mine ? 'Bạn' : a.takenBy} đang lo việc này` : `${when(a.at)}, camera ${a.cameraName}`)),
     h('a', { className: 'button', href: `#/camera/${encodeURIComponent(a.cameraId)}` }, 'Xem camera'),
     a.mine && button('undo-2', 'Nhờ người khác', act('DELETE', 'Cả nhà sẽ thấy việc này chưa có ai lo')),
@@ -376,7 +384,7 @@ function home() {
         box.replaceChildren(empty('box', 'Trình duyệt này không hiện được hình 3D', 'Hãy bật tăng tốc đồ hoạ trong cài đặt trình duyệt. Các mục khác vẫn dùng bình thường.'));
         return el;
       }
-      parts.push(() => house.update({ map: state.map, names: names(), events: state.events, now: now(), lost: state.cameras.filter(c => c.offline).map(c => c.id) }));
+      parts.push(() => house.update({ map: state.map, names: names(), events: state.events, now: now(), lost: state.cameras.filter(c => c.offline).map(c => c.id), silent: state.cameras.filter(c => c.events === 'failed').map(c => c.id) }));
       const mark = (name, text, props) => h('span', props, h('span', { className: `key ${name}` }), text), legend = mark('lost', 'Mất kết nối', { hidden: true });
       parts.push(() => { legend.hidden = !state.cameras.some(c => c.offline); });
       el.append(h('div', { className: 'legend' }, mark('', 'Vùng camera nhìn thấy'), mark('hot', 'Đang phát hiện'), legend, h('span', {}, 'Kéo ngang để xoay')), tools);
@@ -405,7 +413,7 @@ function home() {
   // One column keeps the person's own order, two put the pictures on the left.
   const wide = sections.filter(s => narrow.matches || s === 'map' || s === 'cameras'), side = sections.filter(s => !wide.includes(s));
   main.className = 'home';
-  main.replaceChildren(h('header', { className: 'top' }, h('div', {}, title, note), h('div', { className: 'row' }, button('layout-dashboard', 'Sắp xếp', () => dialog('Cá nhân hoá', arranger(), route), { className: 'icon-only', title: 'Sắp xếp màn hình' }))), alerts,
+  main.replaceChildren(h('header', { className: 'top' }, h('div', {}, title, note), h('div', { className: 'row' }, button('layout-dashboard', 'Cá nhân hoá', () => dialog('Cá nhân hoá', arranger(), route), { className: 'icon-only', title: 'Cá nhân hoá' }))), alerts,
     h('div', { className: 'columns' + (wide.length && side.length ? '' : ' single') },
       wide.length > 0 && h('div', {}, wide.map(s => make[s]())), side.length > 0 && h('div', {}, side.map(s => make[s]()))));
   const tick = () => {
@@ -462,8 +470,20 @@ function askForm() {
 
 function editMap() {
   const map = structuredClone(state.map), box = h('div', { className: 'house' }), panel = h('div', { className: 'panel' });
-  let selected = map.pins[0]?.cameraId ?? state.cameras[0]?.id, changed = false, saved = false;
+  let selected = map.pins[0]?.cameraId ?? state.cameras[0]?.id, changed = false, saved = false, last = structuredClone(map), at = 0;
+  const past = [], undo = button('undo-2', 'Hoàn tác', () => { last = past.pop(); Object.assign(map, structuredClone(last)); at = 0; house.map = null; draw(); }, { disabled: true });
+  /** Called after every change. One drag is one step back. */
+  function touched() {
+    if (Date.now() - at > 800) past.push(last);
+    [changed, at, last, undo.disabled] = [true, Date.now(), structuredClone(map), false];
+  }
   const el = dialog('Sửa bản đồ', h('div', { className: 'editor' }, box, panel), () => house.dispose());
+  el.append(h('footer', { className: 'row end' }, undo, button('', 'Lưu bản đồ', e => run(e.currentTarget, async () => {
+    await api('PUT', '/api/map', map);
+    [state.map, saved] = [map, true];
+    el.close();
+    route();
+  }, 'Đã lưu bản đồ'), { className: 'primary' })));
   el.classList.add('wide');
   el.addEventListener('cancel', leave, true);
   el.querySelector('header button').replaceWith(iconButton('x', 'Đóng', leave));
@@ -474,36 +494,31 @@ function editMap() {
   }
   const house = new House(box, {
     onSelect: id => { selected = id; draw(); },
-    onPlace: (id, x, z) => { Object.assign(map.pins.find(p => p.cameraId === id), { x, z }); changed = true; draw(); },
+    onPlace: (id, x, z) => { Object.assign(map.pins.find(p => p.cameraId === id), { x, z }); touched(); draw(); },
   });
   const show = () => house.update({ map, names: names(), events: [], now: now(), selected });
   const slider = (label, key, min, max, unit) => {
     const pin = map.pins.find(p => p.cameraId === selected), out = h('output', {}, pin[key].toFixed(unit === 'm' ? 1 : 0) + unit);
-    const input = h('input', { type: 'range', min, max, step: unit === 'm' ? 0.1 : 1, oninput: () => { pin[key] = +input.value; changed = true; out.textContent = (+input.value).toFixed(unit === 'm' ? 1 : 0) + unit; show(); } });
+    const input = h('input', { type: 'range', min, max, step: unit === 'm' ? 0.1 : 1, oninput: () => { pin[key] = +input.value; touched(); out.textContent = (+input.value).toFixed(unit === 'm' ? 1 : 0) + unit; show(); } });
     input.value = pin[key];
     return h('label', { className: 'range' }, h('span', {}, label), out, input);
   };
   function draw() {
     show();
+    undo.disabled = !past.length;
     const { min, max } = bounds(map), pin = map.pins.find(p => p.cameraId === selected);
     const width = h('input', { type: 'number', min: 1, max: 50, step: 0.1, value: 4, required: true }), length = h('input', { type: 'number', min: 1, max: 50, step: 0.1, value: 5, required: true });
     panel.replaceChildren(
-      h('section', {}, h('h3', {}, 'Phòng'), h('form', { className: 'row bottom', onsubmit: e => { e.preventDefault(); addRoom(map, +width.value, +length.value); changed = true; house.map = null; draw(); } },
+      h('section', {}, h('h3', {}, 'Phòng'), h('form', { className: 'row bottom', onsubmit: e => { e.preventDefault(); addRoom(map, +width.value, +length.value); touched(); house.map = null; draw(); } },
         field('Rộng (m)', width), field('Dài (m)', length), h('button', {}, icon('plus'), 'Thêm phòng')),
       h('p', { className: 'muted' }, 'Muốn có mô hình thật của nhà? Hãy quét bằng iPhone có LiDAR trong ứng dụng.'),
-      map.surfaces.length > 0 && button('trash-2', 'Xoá mô hình', async () => { if (await confirm('Xoá mô hình nhà? Vị trí camera vẫn được giữ.', 'Xoá mô hình')) { map.surfaces = []; changed = true; draw(); } }, { className: 'plain' })),
+      map.surfaces.length > 0 && button('trash-2', 'Xoá mô hình', async () => { if (await confirm('Xoá mô hình nhà? Vị trí camera vẫn được giữ.', 'Xoá mô hình')) { map.surfaces = []; touched(); draw(); } }, { className: 'plain' })),
       state.cameras.length > 0 && h('section', {}, h('h3', {}, 'Camera'), select(sortedCameras().map(c => [c.id, c.name]), selected, id => { selected = id; draw(); }, { 'aria-label': 'Camera đang sửa' }),
         pin ? [h('p', { className: 'muted' }, 'Kéo chấm camera trên mô hình, hoặc dùng thanh trượt.'),
           slider('Trái, phải', 'x', min.x - 5, max.x + 5, 'm'), slider('Trước, sau', 'z', min.z - 5, max.z + 5, 'm'), slider('Độ cao', 'y', 0, 12, 'm'),
           slider('Hướng nhìn', 'heading', -180, 180, '°'), slider('Góc nhìn', 'view', 20, 180, '°'), slider('Tầm nhìn', 'range', 1, 30, 'm'),
-          button('x', 'Bỏ khỏi bản đồ', () => { map.pins = map.pins.filter(p => p !== pin); changed = true; draw(); }, { className: 'plain' })]
-          : button('plus', 'Đặt vào bản đồ', () => { map.pins.push({ cameraId: selected, x: (min.x + max.x) / 2, y: 2.2, z: (min.z + max.z) / 2, heading: 0, view: 90, range: 5 }); changed = true; draw(); })),
-      h('div', { className: 'row end' }, button('', 'Lưu bản đồ', e => run(e.currentTarget, async () => {
-        await api('PUT', '/api/map', map);
-        [state.map, saved] = [map, true];
-        el.close();
-        route();
-      }, 'Đã lưu bản đồ'), { className: 'primary' })));
+          button('x', 'Bỏ khỏi bản đồ', () => { map.pins = map.pins.filter(p => p !== pin); touched(); draw(); }, { className: 'plain' })]
+          : button('plus', 'Đặt vào bản đồ', () => { map.pins.push({ cameraId: selected, x: (min.x + max.x) / 2, y: 2.2, z: (min.z + max.z) / 2, heading: 0, view: 90, range: 5 }); touched(); draw(); })));
   }
   draw();
 }
@@ -514,14 +529,14 @@ function cameras() {
   const list = sortedCameras().map(cam => ({ ...tile(cam), name: plain(cam.name), id: cam.id }));
   const find = h('input', { type: 'search', placeholder: 'Tìm camera', 'aria-label': 'Tìm camera theo tên', oninput: () => filter() });
   const none = h('p', { className: 'muted', role: 'status', hidden: true }, 'Không có camera nào khớp.');
-  const dead = button('wifi-off', '', () => { dead.setAttribute('aria-pressed', dead.ariaPressed !== 'true'); filter(); }, { 'aria-pressed': 'false', hidden: true }), count = h('span');
+  const dead = button('triangle-alert', '', () => { dead.setAttribute('aria-pressed', dead.ariaPressed !== 'true'); filter(); }, { 'aria-pressed': 'false', hidden: true }), count = h('span');
   dead.append(count);
   function filter() {
-    const lostOnes = list.filter(t => lost(t.id)).length;
-    count.textContent = `${lostOnes} mất kết nối`;
-    dead.hidden = !lostOnes;
-    if (!lostOnes) dead.setAttribute('aria-pressed', 'false');
-    for (const t of list) t.el.hidden = !t.name.includes(plain(find.value.trim())) || (dead.ariaPressed === 'true' && !lost(t.id));
+    const bad = list.filter(t => trouble(t.id)).length;
+    count.textContent = `${bad} đang gặp lỗi`;
+    dead.hidden = !bad;
+    if (!bad) dead.setAttribute('aria-pressed', 'false');
+    for (const t of list) t.el.hidden = !t.name.includes(plain(find.value.trim())) || (dead.ariaPressed === 'true' && !trouble(t.id));
     none.hidden = !list.length || list.some(t => !t.el.hidden);
   }
   filter();
@@ -611,6 +626,7 @@ function camera(id) {
   if (!cam) return void main.replaceChildren(empty('cctv', 'Không tìm thấy camera', 'Có thể camera đã bị xoá.', h('a', { className: 'button', href: '#/cameras' }, 'Xem mọi camera')));
   const path = `/api/cameras/${encodeURIComponent(id)}`, side = h('div', { className: 'side' }), badge = h('span', { className: 'badge', hidden: true });
   const quality = h('div'), player = livePlayer(path, () => repair());
+  const repair = () => can('admin') && button('pencil', 'Sửa kết nối', () => editCamera(cam));
   let detail, stopPad;
   const tab = (key, text) => h('button', { type: 'button', role: 'tab', id: `tab-${key}`, 'aria-controls': 'panel', 'aria-selected': 'false', onclick: () => show(key), onkeydown: e => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const other = Object.values(tabsRow).find(t => t !== e.currentTarget); other.click(); other.focus(); }
@@ -631,13 +647,15 @@ function camera(id) {
     body.replaceChildren(...[pad?.el, h('section', { className: 'card' }, h('h2', {}, 'Thông tin'), h('dl', {},
       [['Hãng', detail.info.manufacturer], ['Mẫu', detail.info.model], ['Phiên bản', detail.info.firmware], ['Số máy', detail.info.serial]].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || 'Không rõ')])))].filter(Boolean));
   }
-  const recent = h('ul', { className: 'events' });
+  const recent = h('ul', { className: 'events' }), quiet = h('div', { className: 'quiet' });
   const tick = () => {
     drawBadge(badge, id);
     const list = state.events.filter(x => x.cameraId === id);
-    refresh(recent, [list, !!activeEvent(id)], () => list.length ? eventRows(list, 5, true) : h('li', { className: 'muted' }, 'Chưa có sự kiện nào từ camera này.'));
+    const silent = state.cameras.find(c => c.id === id)?.events;
+    refresh(quiet, [silent, lost(id)], () => lost(id) ? '' : silent === 'failed' ? [h('p', { className: 'failed' }, 'Camera không gửi được sự kiện, nên Buddy Vision không biết khi có người. Hãy kiểm tra mật khẩu và quyền ONVIF của tài khoản camera.'), repair()]
+      : silent === 'none' ? h('p', { className: 'muted' }, 'Camera này không hỗ trợ báo sự kiện. Bạn vẫn xem trực tiếp được.') : '');
+    refresh(recent, [list, !!activeEvent(id), silent], () => list.length ? eventRows(list, 5, true) : !silent && h('li', { className: 'muted' }, 'Chưa có sự kiện nào từ camera này.'));
   };
-  const repair = () => can('admin') && button('pencil', 'Sửa kết nối', () => editCamera(cam));
   side.append(can('operator') ? h('div', { role: 'tablist', className: 'tabs', 'aria-label': 'Chế độ' }, tabsRow.basic, tabsRow.advanced) : '', body);
   main.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': 'Về danh sách camera', title: 'Về danh sách camera' }, icon('arrow-left')), h('h1', {}, cam.name), badge),
     h('div', { className: 'row' }, quality,
@@ -645,13 +663,13 @@ function camera(id) {
         const url = URL.createObjectURL(await (await api('GET', `${path}/snapshot`)).blob());
         h('a', { href: url, download: `${cam.name} ${new Date().toLocaleString('sv').replaceAll(':', '-')}.jpg` }).click();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
-      }, 'Đã lưu ảnh vào thư mục tải về'), { className: 'icon-only', title: 'Chụp ảnh' }),
-      can('admin') && button('pencil', 'Sửa kết nối', () => editCamera(cam), { className: 'icon-only', title: 'Sửa kết nối' }),
-      can('admin') && iconButton('trash-2', `Xoá ${cam.name}`, async e => {
+      }, 'Đã lưu ảnh vào thư mục tải về'), { className: 'labelled' }),
+      can('admin') && button('pencil', 'Sửa kết nối', () => editCamera(cam), { className: 'labelled' }),
+      can('admin') && button('trash-2', 'Xoá', async e => {
         const control = e.currentTarget;
         if (await confirm(`Xoá ${cam.name}? Sự kiện và vị trí trên bản đồ cũng bị xoá.`, 'Xoá camera')) run(control, async () => { await api('DELETE', path); await reloadCameras(); location.hash = '#/cameras'; }, 'Đã xoá camera');
-      }))),
-  h('div', { className: 'camera' }, player.el, side, h('section', { className: 'card' }, h('h2', {}, 'Vừa xảy ra'), recent)));
+      }, { className: 'labelled', 'aria-label': `Xoá ${cam.name}` }))),
+  h('div', { className: 'camera' }, player.el, side, h('section', { className: 'card' }, h('h2', {}, 'Vừa xảy ra'), quiet, recent)));
   show('basic');
   tick();
   run(null, async () => {
@@ -854,6 +872,7 @@ function arranger() {
 
 const HELP = [
   ['Camera báo không kết nối được', 'Kiểm tra camera có điện và cùng mạng với máy chủ. Mở camera đó, chọn Sửa kết nối để kiểm tra địa chỉ và mật khẩu.'],
+  ['Camera không báo sự kiện', 'Máy chủ xem được hình nhưng không nhận được tin khi có người. Thường do sai mật khẩu, hoặc tài khoản camera chưa có quyền dùng ONVIF. Mở camera đó, chọn Sửa kết nối. Vài camera không có tính năng này, khi đó bạn vẫn xem trực tiếp được.'],
   ['Thêm camera của hãng khác nhau', 'Vào Camera, bấm Thêm camera. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera.'],
   ['Bản đồ nhà hoạt động thế nào', 'Vùng màu cam là nơi camera vừa phát hiện. Dấu chấm cam nối các camera thấy người lần lượt. Trên điện thoại, vuốt ngang để xoay. Trên máy tính, kéo để xoay, giữ Ctrl và cuộn để phóng to. Bản đồ cho biết khu vực, không phải vị trí chính xác.'],
   ['Trợ lý Nhà nhìn thấy gì', 'Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.'],

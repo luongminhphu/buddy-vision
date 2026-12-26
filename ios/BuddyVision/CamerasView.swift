@@ -6,6 +6,7 @@ struct CamerasView: View {
     @State private var cameras: [Camera]?
     @State private var events: [CameraEvent] = [] // happening now
     @State private var search = ""
+    @State private var onlyTrouble = false
     @State private var refreshed = Date()
     @State private var adding = false
     @State private var error: Error?
@@ -14,7 +15,7 @@ struct CamerasView: View {
         NavigationStack {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: session.layout.tile == "compact" ? 160 : 300), spacing: 16)], spacing: 16) {
-                    ForEach(session.layout.sorted(cameras ?? []).filter { search.isEmpty || $0.name.localizedStandardContains(search) }) { camera in
+                    ForEach(session.layout.sorted(cameras ?? []).filter { (search.isEmpty || $0.name.localizedStandardContains(search)) && (!onlyTrouble || $0.trouble != nil) }) { camera in
                         NavigationLink(value: camera) {
                             VStack(alignment: .leading, spacing: 8) {
                                 Snapshot(api: api, camera: camera, refreshed: refreshed)
@@ -41,7 +42,13 @@ struct CamerasView: View {
             .navigationTitle("Camera")
             .navigationDestination(for: Camera.self) { CameraView(api: api, camera: $0) }
             .toolbar {
-                if session.role == .admin { Button("Thêm camera", systemImage: "plus") { adding = true } }
+                let bad = (cameras ?? []).filter { $0.trouble != nil }.count
+                if bad > 0 || onlyTrouble {
+                    ToolbarItem(placement: .topBarLeading) { Toggle("\(bad) đang gặp lỗi", isOn: $onlyTrouble) }
+                }
+                if session.role == .admin {
+                    ToolbarItem(placement: .topBarTrailing) { Button("Thêm camera", systemImage: "plus") { adding = true } }
+                }
             }
             .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) { AddCamerasView(api: api) }
             .modifier(CameraSearch(on: (cameras?.count ?? 0) > 6, text: $search))
@@ -87,8 +94,8 @@ struct CameraCaption: View {
         HStack {
             Text(camera.name).font(.headline).lineLimit(1)
             Spacer(minLength: 4)
-            if camera.offline == true {
-                badge("Mất kết nối", "video.slash", fill: Color(.label), ink: Color(.systemBackground))
+            if let trouble = camera.trouble {
+                badge(trouble.label, trouble.symbol, fill: Color(.label), ink: Color(.systemBackground))
             } else if let event {
                 badge(event.label, event.symbol, fill: .alert, ink: .black)
             }

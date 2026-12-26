@@ -15,6 +15,9 @@ struct MapEditor: View {
     @State private var length: Float = 5
     @State private var saving = false
     @State private var original: HouseMap?
+    @State private var past: [HouseMap] = []
+    @State private var touched = Date.distantPast
+    @State private var undoing = false
     @State private var leaving = false
     @State private var error: Error?
 
@@ -43,12 +46,19 @@ struct MapEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { if original == nil || map == original { dismiss() } else { leaving = true } } }
                 ToolbarItem(placement: .confirmationAction) { Button("Lưu", action: save).disabled(saving) }
                 ToolbarItem(placement: .secondaryAction) {
+                    Button("Hoàn tác", systemImage: "arrow.uturn.backward") { if let last = past.popLast() { (undoing, map) = (true, last) } }.disabled(past.isEmpty)
+                }
+                ToolbarItem(placement: .secondaryAction) {
                     Button(map.surfaces.isEmpty ? "Quét nhà" : "Quét lại nhà", systemImage: "viewfinder") { scanning = true }.disabled(!ScanView.isSupported)
                 }
                 ToolbarItem(placement: .secondaryAction) { Button("Thêm phòng theo kích thước", systemImage: "plus.square") { addingRoom = true } }
                 ToolbarItem(placement: .secondaryAction) { Button("Xoá mô hình", systemImage: "trash", role: .destructive) { clearing = true } }
             }
             .onAppear { original = original ?? map }
+            .onChange(of: map) { before, _ in
+                defer { (touched, undoing) = (undoing ? .distantPast : .now, false) }
+                if !undoing, Date.now.timeIntervalSince(touched) > 0.8 { past.append(before) } // one drag is one step back
+            }
             .confirmationDialog("Bỏ các thay đổi trên bản đồ?", isPresented: $leaving, titleVisibility: .visible) {
                 Button("Bỏ thay đổi", role: .destructive) { dismiss() }
             }

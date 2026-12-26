@@ -101,7 +101,7 @@ export class House {
     this.root.clear();
   }
 
-  update({ map, names, events, now, selected, lost = [] }) {
+  update({ map, names, events, now, selected, lost = [], silent = [] }) {
     const first = !this.map;
     Object.assign(this, { map });
     const color = name => { this.layer.style.color = `var(${name})`; return new T.Color(getComputedStyle(this.layer).color); };
@@ -138,7 +138,7 @@ export class House {
       this.root.add(g);
     }
     this.trail(events, now, color('--alert'));
-    this.label(names, active, selected, lost);
+    this.label(names, active, selected, lost, silent);
     this.layer.style.color = '';
     if (first) this.resize(); else this.draw();
   }
@@ -164,7 +164,7 @@ export class House {
     }
   }
 
-  label(names, active, selected, lost) {
+  label(names, active, selected, lost, silent) {
     for (const [id, el] of this.labels) if (!this.map.pins.some(p => p.cameraId === id)) { el.remove(); this.labels.delete(id); }
     for (const { cameraId } of this.map.pins) {
       let el = this.labels.get(cameraId);
@@ -176,8 +176,8 @@ export class House {
       }
       const hot = active(cameraId);
       el.className = 'tag' + (hot ? ' hot' : '') + (selected === cameraId ? ' selected' : '') + (lost.includes(cameraId) ? ' lost' : '');
-      el.replaceChildren(...lost.includes(cameraId) ? [icon('wifi-off')] : [], names[cameraId] ?? '');
-      el.setAttribute('aria-label', (names[cameraId] ?? '') + (hot ? ', đang phát hiện' : lost.includes(cameraId) ? ', mất kết nối' : ''));
+      el.replaceChildren(...lost.includes(cameraId) ? [icon('wifi-off')] : silent.includes(cameraId) ? [icon('bell-off')] : [], names[cameraId] ?? '');
+      el.setAttribute('aria-label', (names[cameraId] ?? '') + (hot ? ', đang phát hiện' : lost.includes(cameraId) ? ', mất kết nối' : silent.includes(cameraId) ? ', không báo sự kiện' : ''));
     }
   }
 

@@ -1,10 +1,18 @@
 import SwiftUI
 
 extension [CameraEvent] {
-    /// The same thing seen again and again by one camera is one row.
+    /// The cameras of one visit in the order they saw it, at most the last three.
+    var path: String {
+        var stops: [String] = []
+        for event in reversed() where event.cameraName != stops.last { stops.append(event.cameraName) }
+        return (stops.count > 3 ? ["…"] + stops.suffix(3) : stops).joined(separator: " → ")
+    }
+
+    /// The same thing seen again by one camera is one row, and so is a person walking from camera to camera.
     var grouped: [[CameraEvent]] {
         reduce(into: []) { groups, event in
-            if let last = groups.last?.last, last.cameraId == event.cameraId, last.kind == event.kind, last.at - event.at < 600 {
+            if let last = groups.last?.last, last.kind == event.kind,
+               last.cameraId == event.cameraId ? last.at - event.at < 600 : event.kind == "person" && last.at - event.at < 180 {
                 groups[groups.count - 1].append(event)
             } else {
                 groups.append([event])
@@ -27,7 +35,7 @@ struct EventRow: View {
                 EventPicture(api: api, event: event).frame(width: 80, height: 45).clipShape(.rect(cornerRadius: 8))
                 VStack(alignment: .leading) {
                     Text(event.label).fontWeight(.semibold)
-                    if showsCamera { Text(event.cameraName).font(.subheadline).foregroundStyle(Color.muted) }
+                    if showsCamera { Text(group.path).font(.subheadline).foregroundStyle(Color.muted) }
                     if group.count > 1, let first = group.last {
                         Text("\(group.count) lần từ \(first.date.formatted(date: .omitted, time: .shortened))").font(.subheadline).foregroundStyle(Color.muted)
                     }

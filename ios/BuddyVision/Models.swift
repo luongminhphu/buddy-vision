@@ -208,6 +208,14 @@ nonisolated struct HouseAlert: Codable, Identifiable {
 }
 
 /// The scanned home, in metres with Y up, as RoomPlan reports it.
+extension Camera {
+    /// What keeps a camera from watching, if anything.
+    var trouble: (label: String, symbol: String)? {
+        if offline == true { return ("Mất kết nối", "video.slash") }
+        return events == "failed" ? ("Không báo sự kiện", "bell.slash") : nil
+    }
+}
+
 nonisolated struct HouseMap: Codable, Equatable {
     nonisolated struct Surface: Codable, Equatable {
         var kind: String
