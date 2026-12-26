@@ -52,10 +52,10 @@ func labelKinds(event string) []string {
 
 func (s *store) subjects(sees scope) ([]subject, error) {
 	rows, err := s.db.Query(`SELECT id, kind, name, note, auto,
-		(SELECT COUNT(*) FROM samples x WHERE x.subject_id = s.id AND (? OR x.camera_id IN (SELECT value FROM json_each(?)))),
+		(SELECT COUNT(*) FROM samples x WHERE x.subject_id = s.id AND ($1 OR x.camera_id = ANY($2))),
 		COALESCE((SELECT MAX(e.at) FROM labels l JOIN events e ON e.id = l.event_id
-			WHERE l.subject_id = s.id AND NOT l.guess AND (? OR e.camera_id IN (SELECT value FROM json_each(?)))), 0)
-		FROM subjects s ORDER BY name, id`, sees.all, sees.jsonList(), sees.all, sees.jsonList())
+			WHERE l.subject_id = s.id AND NOT l.guess AND ($3 OR e.camera_id = ANY($4))), 0)
+		FROM subjects s ORDER BY name, id`, sees.all, sees.list(), sees.all, sees.list())
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +73,7 @@ func (s *store) subjects(sees scope) ([]subject, error) {
 
 func (s *store) subject(id int64) (subject, error) {
 	x := subject{ID: id}
-	err := s.db.QueryRow(`SELECT kind, name, note, auto FROM subjects WHERE id = ?`, id).Scan(&x.Kind, &x.Name, &x.Note, &x.Auto)
+	err := s.db.QueryRow(`SELECT kind, name, note, auto FROM subjects WHERE id = $1`, id).Scan(&x.Kind, &x.Name, &x.Note, &x.Auto)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
@@ -82,19 +82,16 @@ func (s *store) subject(id int64) (subject, error) {
 
 func (s *store) saveSubject(x subject) (int64, error) {
 	if x.ID == 0 {
-		res, err := s.db.Exec(`INSERT INTO subjects (kind, name, note, auto) VALUES (?, ?, ?, ?)`, x.Kind, x.Name, x.Note, x.Auto)
-		if err != nil {
-			return 0, err
-		}
-		return res.LastInsertId()
+		err := s.db.QueryRow(`INSERT INTO subjects (kind, name, note, auto) VALUES ($1, $2, $3, $4) RETURNING id`, x.Kind, x.Name, x.Note, x.Auto).Scan(&x.ID)
+		return x.ID, err
 	}
 	// The kind stays: its samples and labels were chosen for it.
-	_, err := s.db.Exec(`UPDATE subjects SET name = ?, note = ?, auto = ? WHERE id = ?`, x.Name, x.Note, x.Auto, x.ID)
+	_, err := s.db.Exec(`UPDATE subjects SET name = $1, note = $2, auto = $3 WHERE id = $4`, x.Name, x.Note, x.Auto, x.ID)
 	return x.ID, err
 }
 
 func (s *store) deleteSubject(id int64) error {
-	res, err := s.db.Exec(`DELETE FROM subjects WHERE id = ?`, id)
+	res, err := s.db.Exec(`DELETE FROM subjects WHERE id = $1`, id)
 	if err != nil {
 		return err
 	}
@@ -106,7 +103,7 @@ func (s *store) deleteSubject(id int64) error {
 
 func (s *store) event(id int64) (event, error) {
 	var e event
-	err := s.db.QueryRow(`SELECT id, camera_id, kind, at FROM events WHERE id = ?`, id).Scan(&e.ID, &e.CameraID, &e.Kind, &e.At)
+	err := s.db.QueryRow(`SELECT id, camera_id, kind, at FROM events WHERE id = $1`, id).Scan(&e.ID, &e.CameraID, &e.Kind, &e.At)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
@@ -121,7 +118,7 @@ func (s *store) addLabel(e event, subjectID int64, guess bool) error {
 	}
 	defer tx.Rollback()
 	if guess {
-		_, err = tx.Exec(`INSERT INTO labels (event_id, subject_id, guess) VALUES (?, ?, 1) ON CONFLICT DO NOTHING`, e.ID, subjectID)
+		_, err = tx.Exec(`INSERT INTO labels (event_id, subject_id, guess) VALUES ($1, $2, TRUE) ON CONFLICT DO NOTHING`, e.ID, subjectID)
 		if err != nil {
 			return err
 		}
@@ -131,10 +128,10 @@ func (s *store) addLabel(e event, subjectID int64, guess bool) error {
 		text string
 		args []any
 	}{
-		{`INSERT INTO labels (event_id, subject_id, guess) VALUES (?, ?, 0) ON CONFLICT DO UPDATE SET guess = 0`, []any{e.ID, subjectID}},
-		{`INSERT INTO samples (subject_id, event_id, camera_id, at, picture) SELECT ?, event_id, ?, ?, picture FROM event_pictures WHERE event_id = ?
+		{`INSERT INTO labels (event_id, subject_id, guess) VALUES ($1, $2, FALSE) ON CONFLICT (event_id, subject_id) DO UPDATE SET guess = FALSE`, []any{e.ID, subjectID}},
+		{`INSERT INTO samples (subject_id, event_id, camera_id, at, picture) SELECT $1::BIGINT, event_id, $2, $3::BIGINT, picture FROM event_pictures WHERE event_id = $4
 			ON CONFLICT DO NOTHING`, []any{subjectID, e.CameraID, e.At, e.ID}},
-		{`DELETE FROM samples WHERE subject_id = ? AND id NOT IN (SELECT id FROM samples WHERE subject_id = ? ORDER BY at DESC LIMIT ?)`,
+		{`DELETE FROM samples WHERE subject_id = $1 AND id NOT IN (SELECT id FROM samples WHERE subject_id = $2 ORDER BY at DESC LIMIT $3)`,
 			[]any{subjectID, subjectID, samplesKept}},
 	} {
 		if _, err := tx.Exec(q.text, q.args...); err != nil {
@@ -145,10 +142,10 @@ func (s *store) addLabel(e event, subjectID int64, guess bool) error {
 }
 
 func (s *store) removeLabel(eventID, subjectID int64) error {
-	if _, err := s.db.Exec(`DELETE FROM samples WHERE event_id = ? AND subject_id = ?`, eventID, subjectID); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM samples WHERE event_id = $1 AND subject_id = $2`, eventID, subjectID); err != nil {
 		return err
 	}
-	_, err := s.db.Exec(`DELETE FROM labels WHERE event_id = ? AND subject_id = ?`, eventID, subjectID)
+	_, err := s.db.Exec(`DELETE FROM labels WHERE event_id = $1 AND subject_id = $2`, eventID, subjectID)
 	return err
 }
 
@@ -165,7 +162,7 @@ func (s *store) addLabels(list []event) error {
 		low, high = min(low, e.ID), max(high, e.ID)
 	}
 	rows, err := s.db.Query(`SELECT l.event_id, s.id, s.name, s.kind, l.guess FROM labels l JOIN subjects s ON s.id = l.subject_id
-		WHERE l.event_id BETWEEN ? AND ? ORDER BY s.name`, low, high)
+		WHERE l.event_id BETWEEN $1 AND $2 ORDER BY s.name`, low, high)
 	if err != nil {
 		return err
 	}
@@ -193,7 +190,7 @@ type candidate struct {
 func (s *store) candidates(kinds []string, now time.Time) ([]candidate, error) {
 	rows, err := s.db.Query(`SELECT s.id, s.kind, s.name, s.note, x.picture FROM subjects s JOIN samples x ON x.id =
 		(SELECT id FROM samples WHERE subject_id = s.id ORDER BY at DESC LIMIT 1)
-		WHERE s.auto AND (s.kind <> 'person' OR x.at > ?) ORDER BY x.at DESC`, now.Add(-18*time.Hour).Unix())
+		WHERE s.auto AND (s.kind <> 'person' OR x.at > $1) ORDER BY x.at DESC`, now.Add(-18*time.Hour).Unix())
 	if err != nil {
 		return nil, err
 	}

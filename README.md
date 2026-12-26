@@ -73,11 +73,23 @@ Sửa tên miền trong `deploy/k8s/settings.env` và `deploy/k8s/ingress.yaml`,
 kubectl create namespace buddy-vision
 kubectl -n buddy-vision create secret generic buddy-vision \
   --from-literal=BV_SECRET_KEY="$(openssl rand -base64 32)" \
+  --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
   --from-literal=GOOGLE_CLIENT_ID=... --from-literal=GOOGLE_CLIENT_SECRET=...
 kubectl apply -k deploy/k8s
 ```
 
-Ảnh `ghcr.io/luongminhphu/buddy-vision` được CI đẩy lên khi có tag `v*`. Trước đó, hãy tự build từ thư mục `server` và đổi tên ảnh trong `kustomization.yaml`. Chỉ chạy một bản sao vì dữ liệu nằm trong SQLite.
+Ảnh `ghcr.io/luongminhphu/buddy-vision` được CI đẩy lên khi có tag `v*`. Trước đó, hãy tự build từ thư mục `server` và đổi tên ảnh trong `kustomization.yaml`. Chỉ chạy một bản sao máy chủ vì hình trực tiếp nằm trong bộ nhớ của nó.
+
+### Cơ sở dữ liệu và sao lưu
+
+Dữ liệu nằm trong PostgreSQL 19, chạy cạnh máy chủ trong một container riêng. Muốn dùng PostgreSQL có sẵn, hãy đặt `BV_DATABASE_URL`.
+
+```sh
+docker compose exec -T db pg_dump -U buddy -Fc buddy > buddy.dump            # sao lưu
+docker compose stop server
+docker compose exec -T db pg_restore -U buddy -d buddy --clean --if-exists < buddy.dump  # khôi phục
+docker compose start server
+```
 
 Giữ một bản sao `BV_SECRET_KEY` ở nơi an toàn. Mất khoá này là mất mật khẩu camera đã lưu.
 
@@ -116,6 +128,7 @@ Trước khi gửi lên App Store:
 ## Phát triển
 
 ```sh
+docker run -d --name buddy-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:5432:5432 postgres:19-alpine
 cd server && go vet ./... && go test -race ./...
 cd ios && xcodebuild test -scheme BuddyVision -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max'
 ```

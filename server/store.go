@@ -9,139 +9,142 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"path/filepath"
+	"log/slog"
 	"time"
 
-	_ "modernc.org/sqlite"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
+// The lock keeps two servers that start together from creating the tables at the same time.
 const schema = `
+SELECT pg_advisory_xact_lock(7236);
+CREATE TABLE IF NOT EXISTS places (
+  id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  parent_id BIGINT REFERENCES places(id) ON DELETE SET NULL,
+  kind      TEXT NOT NULL CHECK (kind IN ('site', 'building', 'floor', 'room', 'open')),
+  name      TEXT NOT NULL CHECK (name <> ''),
+  address   TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS cameras (
   id           TEXT PRIMARY KEY,
   name         TEXT NOT NULL CHECK (name <> ''),
   url          TEXT NOT NULL UNIQUE,
   username     TEXT NOT NULL,
-  password_enc BLOB NOT NULL,
-  created_at   INTEGER NOT NULL,
-  place_id     INTEGER REFERENCES places(id) ON DELETE SET NULL
-) STRICT;
-CREATE TABLE IF NOT EXISTS places (
-  id        INTEGER PRIMARY KEY,
-  parent_id INTEGER REFERENCES places(id) ON DELETE SET NULL,
-  kind      TEXT NOT NULL CHECK (kind IN ('site', 'building', 'floor', 'room', 'open')),
-  name      TEXT NOT NULL CHECK (name <> ''),
-  address   TEXT NOT NULL
-) STRICT;
+  password_enc BYTEA NOT NULL,
+  created_at   BIGINT NOT NULL,
+  place_id     BIGINT REFERENCES places(id) ON DELETE SET NULL
+);
 CREATE TABLE IF NOT EXISTS users (
-  id             INTEGER PRIMARY KEY,
+  id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   provider       TEXT NOT NULL CHECK (provider IN ('google', 'entra', 'email')),
   principal      TEXT NOT NULL, -- Google and email: lower-case address. Entra: object ID
   role           TEXT NOT NULL CHECK (role IN ('admin', 'operator', 'viewer')),
   name           TEXT NOT NULL,
   subject        TEXT, -- the provider's account ID, bound at the first sign-in
-  limited        INTEGER NOT NULL DEFAULT 0, -- 1: sees only what the access table lists
-  totp_enc       BLOB,
-  totp_last_step INTEGER NOT NULL DEFAULT 0, -- 0 until the first code is accepted
+  limited        BOOLEAN NOT NULL DEFAULT FALSE, -- sees only what the access table lists
+  totp_enc       BYTEA,
+  totp_last_step BIGINT NOT NULL DEFAULT 0, -- 0 until the first code is accepted
   UNIQUE (provider, principal)
-) STRICT;
+);
 CREATE TABLE IF NOT EXISTS access (
-  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  place_id  INTEGER REFERENCES places(id) ON DELETE CASCADE,
+  user_id   BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  place_id  BIGINT REFERENCES places(id) ON DELETE CASCADE,
   camera_id TEXT REFERENCES cameras(id) ON DELETE CASCADE,
   CHECK ((place_id IS NULL) <> (camera_id IS NULL))
-) STRICT;
+);
 CREATE INDEX IF NOT EXISTS access_user ON access(user_id);
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash  TEXT PRIMARY KEY,
-  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  created_at  INTEGER NOT NULL,
-  last_seen   INTEGER NOT NULL
-) STRICT;
+  user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  BIGINT NOT NULL,
+  last_seen   BIGINT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 CREATE TABLE IF NOT EXISTS layouts (
-  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   layout  TEXT NOT NULL
-) STRICT;
+);
 CREATE TABLE IF NOT EXISTS events (
-  id        INTEGER PRIMARY KEY,
+  id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
   kind      TEXT NOT NULL,
-  at        INTEGER NOT NULL
-) STRICT;
-CREATE INDEX IF NOT EXISTS events_camera ON events(camera_id);
+  at        BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_camera ON events(camera_id, id);
 CREATE INDEX IF NOT EXISTS events_at ON events(at);
 CREATE TABLE IF NOT EXISTS event_pictures (
-  event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
-  picture  BLOB NOT NULL
-) STRICT;
+  event_id BIGINT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+  picture  BYTEA NOT NULL
+);
 CREATE TABLE IF NOT EXISTS subjects (
-  id   INTEGER PRIMARY KEY,
+  id   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   kind TEXT NOT NULL CHECK (kind IN ('person', 'vehicle', 'pet', 'object')),
   name TEXT NOT NULL CHECK (name <> ''),
   note TEXT NOT NULL,
-  auto INTEGER NOT NULL
-) STRICT;
+  auto BOOLEAN NOT NULL
+);
 CREATE TABLE IF NOT EXISTS labels (
-  event_id   INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
-  subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
-  guess      INTEGER NOT NULL, -- 1 while only the AI thinks so
+  event_id   BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  subject_id BIGINT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  guess      BOOLEAN NOT NULL, -- true while only the AI thinks so
   PRIMARY KEY (event_id, subject_id)
-) STRICT;
+);
 CREATE INDEX IF NOT EXISTS labels_subject ON labels(subject_id);
 CREATE TABLE IF NOT EXISTS samples ( -- outlives the event, which is deleted after a month
-  id         INTEGER PRIMARY KEY,
-  subject_id INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
-  event_id   INTEGER NOT NULL,
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  subject_id BIGINT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  event_id   BIGINT NOT NULL,
   camera_id  TEXT NOT NULL,
-  at         INTEGER NOT NULL,
-  picture    BLOB NOT NULL,
+  at         BIGINT NOT NULL,
+  picture    BYTEA NOT NULL,
   UNIQUE (subject_id, event_id)
-) STRICT;
+);
 CREATE TABLE IF NOT EXISTS watches (
-  id         INTEGER PRIMARY KEY,
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   kind       TEXT NOT NULL CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person', 'route')),
   name       TEXT NOT NULL CHECK (name <> ''),
   camera_id  TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
   from_camera_id TEXT REFERENCES cameras(id) ON DELETE CASCADE, -- route only: where the walk starts
-  minutes    INTEGER NOT NULL CHECK (minutes >= 0),
+  minutes    BIGINT NOT NULL CHECK (minutes >= 0),
   from_time  TEXT NOT NULL, -- "22:00", or empty for all day
   to_time    TEXT NOT NULL,
-  enabled    INTEGER NOT NULL,
-  open_since INTEGER NOT NULL DEFAULT 0, -- 0 while closed or off
-  checked_at INTEGER NOT NULL DEFAULT 0
-) STRICT;
+  enabled    BOOLEAN NOT NULL,
+  open_since BIGINT NOT NULL DEFAULT 0, -- 0 while closed or off
+  checked_at BIGINT NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS alerts (
-  id       INTEGER PRIMARY KEY,
-  watch_id INTEGER NOT NULL REFERENCES watches(id) ON DELETE CASCADE,
+  id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  watch_id BIGINT NOT NULL REFERENCES watches(id) ON DELETE CASCADE,
   text     TEXT NOT NULL,
-  at       INTEGER NOT NULL,
-  taken_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  ended_at INTEGER NOT NULL DEFAULT 0
-) STRICT;
+  at       BIGINT NOT NULL,
+  taken_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
+  ended_at BIGINT NOT NULL DEFAULT 0
+);
 CREATE UNIQUE INDEX IF NOT EXISTS alerts_standing ON alerts(watch_id) WHERE ended_at = 0;
 CREATE TABLE IF NOT EXISTS devices (
   token   TEXT PRIMARY KEY, -- Apple push token
-  sandbox INTEGER NOT NULL,
+  sandbox BOOLEAN NOT NULL,
   session TEXT NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE
-) STRICT;
+);
 CREATE TABLE IF NOT EXISTS house (
-  id  INTEGER PRIMARY KEY CHECK (id = 1), -- one server, one home
+  id  BIGINT PRIMARY KEY CHECK (id = 1), -- one server, one home
   map TEXT NOT NULL
-) STRICT;
+);
 CREATE TABLE IF NOT EXISTS questions (
-  id            INTEGER PRIMARY KEY,
+  id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   text          TEXT NOT NULL CHECK (text <> ''),
   camera_id     TEXT REFERENCES cameras(id) ON DELETE CASCADE, -- NULL means every camera
-  every_minutes INTEGER NOT NULL CHECK (every_minutes >= 0),
+  every_minutes BIGINT NOT NULL CHECK (every_minutes >= 0),
   answer        TEXT NOT NULL DEFAULT '',
   state         TEXT NOT NULL DEFAULT '',
-  answered_at   INTEGER NOT NULL DEFAULT 0
-) STRICT;
+  answered_at   BIGINT NOT NULL DEFAULT 0
+);
 `
 
 const (
 	sessionIdle     = 30 * 24 * time.Hour
 	sessionAbsolute = 90 * 24 * time.Hour
+	startWait       = 30 * time.Second
 )
 
 var errNotFound = errors.New("not found")
@@ -187,7 +190,8 @@ type user struct {
 	TOTPLastStep int64  `json:"-"`
 }
 
-func openStore(dir string, key []byte) (*store, error) {
+// openStore waits for the database, which may start together with this server.
+func openStore(url string, key []byte) (*store, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
@@ -196,12 +200,23 @@ func openStore(dir string, key []byte) (*store, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "buddy-vision.db")+
-		"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
+	db, err := sql.Open("pgx", url)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(schema); err != nil {
+	db.SetMaxOpenConns(20)
+	db.SetMaxIdleConns(20)
+	db.SetConnMaxIdleTime(5 * time.Minute)
+	for start := time.Now(); ; time.Sleep(time.Second) {
+		if err = db.Ping(); err == nil || time.Since(start) > startWait {
+			break
+		}
+		slog.Info("waiting for the database", "err", err)
+	}
+	if err == nil {
+		_, err = db.Exec(schema)
+	}
+	if err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -246,7 +261,7 @@ func (s *store) cameras() ([]camera, error) {
 func (s *store) camera(id string) (camera, error) {
 	c := camera{ID: id}
 	var enc []byte
-	err := s.db.QueryRow(`SELECT name, url, username, password_enc, COALESCE(place_id, 0) FROM cameras WHERE id = ?`, id).
+	err := s.db.QueryRow(`SELECT name, url, username, password_enc, COALESCE(place_id, 0) FROM cameras WHERE id = $1`, id).
 		Scan(&c.Name, &c.URL, &c.Username, &enc, &c.PlaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, errNotFound
@@ -261,7 +276,7 @@ func (s *store) camera(id string) (camera, error) {
 
 func (s *store) saveCamera(c camera) error {
 	_, err := s.db.Exec(`INSERT INTO cameras (id, name, url, username, password_enc, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (id) DO UPDATE SET name = excluded.name, url = excluded.url,
 		  username = excluded.username, password_enc = excluded.password_enc`,
 		c.ID, c.Name, c.URL, c.Username, s.seal([]byte(c.Password)), time.Now().Unix())
@@ -269,7 +284,7 @@ func (s *store) saveCamera(c camera) error {
 }
 
 func (s *store) deleteCamera(id string) error {
-	res, err := s.db.Exec(`DELETE FROM cameras WHERE id = ?`, id)
+	res, err := s.db.Exec(`DELETE FROM cameras WHERE id = $1`, id)
 	if err != nil {
 		return err
 	}
@@ -312,18 +327,18 @@ func (s *store) users() ([]user, error) {
 }
 
 func (s *store) userByID(id int64) (user, error) {
-	return s.scanUser(s.db.QueryRow(`SELECT `+userColumns+` FROM users u WHERE u.id = ?`, id))
+	return s.scanUser(s.db.QueryRow(`SELECT `+userColumns+` FROM users u WHERE u.id = $1`, id))
 }
 
 // putUser adds a person or changes the role of one already there.
 func (s *store) putUser(provider, principal string, r role) error {
-	_, err := s.db.Exec(`INSERT INTO users (provider, principal, role, name) VALUES (?, ?, ?, ?)
+	_, err := s.db.Exec(`INSERT INTO users (provider, principal, role, name) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (provider, principal) DO UPDATE SET role = excluded.role`, provider, principal, r, principal)
 	return err
 }
 
 func (s *store) deleteUser(id int64) error {
-	_, err := s.db.Exec(`DELETE FROM users WHERE id = ?`, id)
+	_, err := s.db.Exec(`DELETE FROM users WHERE id = $1`, id)
 	return err
 }
 
@@ -333,20 +348,20 @@ func (s *store) deleteUser(id int64) error {
 func (s *store) signIn(provider, principal, subject, name string) (user, error) {
 	secret := make([]byte, 20)
 	rand.Read(secret)
-	return s.scanUser(s.db.QueryRow(`UPDATE users AS u SET subject = ?, name = ?, totp_enc = COALESCE(totp_enc, ?)
-		WHERE provider = ? AND principal = ? AND (subject IS NULL OR subject = ?)
+	return s.scanUser(s.db.QueryRow(`UPDATE users AS u SET subject = $1, name = $2, totp_enc = COALESCE(totp_enc, $3)
+		WHERE provider = $4 AND principal = $5 AND (subject IS NULL OR subject = $6)
 		RETURNING id, provider, principal, role, name, limited, totp_enc, totp_last_step`,
 		subject, name, s.seal(secret), provider, principal, subject))
 }
 
 func (s *store) isMember(provider, principal string) (yes bool, err error) {
-	err = s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE provider = ? AND principal = ?)`, provider, principal).Scan(&yes)
+	err = s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM users WHERE provider = $1 AND principal = $2)`, provider, principal).Scan(&yes)
 	return yes, err
 }
 
 // useTOTPStep marks a time step as used and reports false if it, or a later one, already was.
 func (s *store) useTOTPStep(userID, step int64) (bool, error) {
-	res, err := s.db.Exec(`UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_last_step < ?`, step, userID, step)
+	res, err := s.db.Exec(`UPDATE users SET totp_last_step = $1 WHERE id = $2 AND totp_last_step < $3`, step, userID, step)
 	if err != nil {
 		return false, err
 	}
@@ -356,10 +371,10 @@ func (s *store) useTOTPStep(userID, step int64) (bool, error) {
 
 // resetMFA makes the user enrol an authenticator again and signs out all their devices.
 func (s *store) resetMFA(userID int64) error {
-	if _, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = $1`, userID); err != nil {
 		return err
 	}
-	res, err := s.db.Exec(`UPDATE users SET totp_enc = NULL, totp_last_step = 0 WHERE id = ?`, userID)
+	res, err := s.db.Exec(`UPDATE users SET totp_enc = NULL, totp_last_step = 0 WHERE id = $1`, userID)
 	if err != nil {
 		return err
 	}
@@ -376,12 +391,12 @@ func hashToken(token string) string {
 
 func (s *store) createSession(userID int64) (string, error) {
 	now := time.Now()
-	if _, err := s.db.Exec(`DELETE FROM sessions WHERE last_seen < ? OR created_at < ?`,
+	if _, err := s.db.Exec(`DELETE FROM sessions WHERE last_seen < $1 OR created_at < $2`,
 		now.Add(-sessionIdle).Unix(), now.Add(-sessionAbsolute).Unix()); err != nil {
 		return "", err
 	}
 	token := rand.Text() + rand.Text()
-	_, err := s.db.Exec(`INSERT INTO sessions (token_hash, user_id, created_at, last_seen) VALUES (?, ?, ?, ?)`,
+	_, err := s.db.Exec(`INSERT INTO sessions (token_hash, user_id, created_at, last_seen) VALUES ($1, $2, $3, $4)`,
 		hashToken(token), userID, now.Unix(), now.Unix())
 	return token, err
 }
@@ -389,19 +404,19 @@ func (s *store) createSession(userID int64) (string, error) {
 func (s *store) sessionUser(h string) (user, error) {
 	now := time.Now()
 	u, err := s.scanUser(s.db.QueryRow(`SELECT `+userColumns+` FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = ? AND s.last_seen >= ? AND s.created_at >= ?`,
+		WHERE s.token_hash = $1 AND s.last_seen >= $2 AND s.created_at >= $3`,
 		h, now.Add(-sessionIdle).Unix(), now.Add(-sessionAbsolute).Unix()))
 	if err != nil {
 		return u, err
 	}
 	// One write an hour is enough for a 30-day idle limit.
-	_, err = s.db.Exec(`UPDATE sessions SET last_seen = ? WHERE token_hash = ? AND last_seen < ?`,
+	_, err = s.db.Exec(`UPDATE sessions SET last_seen = $1 WHERE token_hash = $2 AND last_seen < $3`,
 		now.Unix(), h, now.Add(-time.Hour).Unix())
 	return u, err
 }
 
 func (s *store) deleteSession(h string) error {
-	_, err := s.db.Exec(`DELETE FROM sessions WHERE token_hash = ?`, h)
+	_, err := s.db.Exec(`DELETE FROM sessions WHERE token_hash = $1`, h)
 	return err
 }
 
@@ -421,27 +436,25 @@ type event struct {
 }
 
 func (s *store) addEvent(cameraID, kind string, at time.Time) (int64, error) {
-	if _, err := s.db.Exec(`DELETE FROM events WHERE at < ?`, at.Add(-eventRetention).Unix()); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM events WHERE at < $1`, at.Add(-eventRetention).Unix()); err != nil {
 		return 0, err
 	}
-	res, err := s.db.Exec(`INSERT INTO events (camera_id, kind, at) VALUES (?, ?, ?)`, cameraID, kind, at.Unix())
-	if err != nil {
-		return 0, err
-	}
-	return res.LastInsertId()
+	var id int64
+	err := s.db.QueryRow(`INSERT INTO events (camera_id, kind, at) VALUES ($1, $2, $3) RETURNING id`, cameraID, kind, at.Unix()).Scan(&id)
+	return id, err
 }
 
 // addEventPicture keeps what the camera saw, for the newest events only.
 func (s *store) addEventPicture(id int64, picture []byte) error {
-	if _, err := s.db.Exec(`DELETE FROM event_pictures WHERE event_id <= ?`, id-keepPictures); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM event_pictures WHERE event_id <= $1`, id-keepPictures); err != nil {
 		return err
 	}
-	_, err := s.db.Exec(`INSERT INTO event_pictures (event_id, picture) VALUES (?, ?)`, id, picture)
+	_, err := s.db.Exec(`INSERT INTO event_pictures (event_id, picture) VALUES ($1, $2)`, id, picture)
 	return err
 }
 
 func (s *store) eventPicture(id int64) (picture []byte, cameraID string, err error) {
-	err = s.db.QueryRow(`SELECT p.picture, e.camera_id FROM event_pictures p JOIN events e ON e.id = p.event_id WHERE p.event_id = ?`, id).Scan(&picture, &cameraID)
+	err = s.db.QueryRow(`SELECT p.picture, e.camera_id FROM event_pictures p JOIN events e ON e.id = p.event_id WHERE p.event_id = $1`, id).Scan(&picture, &cameraID)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
@@ -461,10 +474,10 @@ type eventFilter struct {
 func (s *store) events(f eventFilter) ([]event, error) {
 	rows, err := s.db.Query(`SELECT e.id, e.camera_id, c.name, e.kind, e.at, p.event_id IS NOT NULL
 		FROM events e JOIN cameras c ON c.id = e.camera_id LEFT JOIN event_pictures p ON p.event_id = e.id
-		WHERE e.id < ? AND e.at < ? AND (? = '' OR e.camera_id = ?) AND (? = '' OR e.kind = ?)
-		AND (? OR e.camera_id IN (SELECT value FROM json_each(?)))
-		AND (? = 0 OR e.id IN (SELECT event_id FROM labels WHERE subject_id = ?)) ORDER BY e.id DESC LIMIT 50`,
-		f.before, f.until, f.camera, f.camera, f.kind, f.kind, f.scope.all, f.scope.jsonList(), f.subject, f.subject)
+		WHERE e.id < $1 AND e.at < $2 AND ($3 = '' OR e.camera_id = $4) AND ($5 = '' OR e.kind = $6)
+		AND ($7 OR e.camera_id = ANY($8))
+		AND ($9::BIGINT = 0 OR e.id IN (SELECT event_id FROM labels WHERE subject_id = $10)) ORDER BY e.id DESC LIMIT 50`,
+		f.before, f.until, f.camera, f.camera, f.kind, f.kind, f.scope.all, f.scope.list(), f.subject, f.subject)
 	if err != nil {
 		return nil, err
 	}
@@ -493,7 +506,7 @@ func (s *store) houseMap() ([]byte, error) {
 }
 
 func (s *store) saveHouseMap(raw []byte) error {
-	_, err := s.db.Exec(`INSERT INTO house (id, map) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET map = excluded.map`, string(raw))
+	_, err := s.db.Exec(`INSERT INTO house (id, map) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET map = excluded.map`, string(raw))
 	return err
 }
 
@@ -515,23 +528,23 @@ func (s *store) questions() ([]question, error) {
 }
 
 func (s *store) addQuestion(q question) error {
-	_, err := s.db.Exec(`INSERT INTO questions (text, camera_id, every_minutes) VALUES (?, NULLIF(?, ''), ?)`, q.Text, q.CameraID, q.EveryMinutes)
+	_, err := s.db.Exec(`INSERT INTO questions (text, camera_id, every_minutes) VALUES ($1, NULLIF($2, ''), $3)`, q.Text, q.CameraID, q.EveryMinutes)
 	return err
 }
 
 func (s *store) saveAnswer(q question) error {
-	_, err := s.db.Exec(`UPDATE questions SET answer = ?, state = ?, answered_at = ? WHERE id = ?`, q.Answer, q.State, q.AnsweredAt, q.ID)
+	_, err := s.db.Exec(`UPDATE questions SET answer = $1, state = $2, answered_at = $3 WHERE id = $4`, q.Answer, q.State, q.AnsweredAt, q.ID)
 	return err
 }
 
 func (s *store) deleteQuestion(id int64) error {
-	_, err := s.db.Exec(`DELETE FROM questions WHERE id = ?`, id)
+	_, err := s.db.Exec(`DELETE FROM questions WHERE id = $1`, id)
 	return err
 }
 
 func (s *store) layout(userID int64) (layout, error) {
 	var raw []byte
-	err := s.db.QueryRow(`SELECT layout FROM layouts WHERE user_id = ?`, userID).Scan(&raw)
+	err := s.db.QueryRow(`SELECT layout FROM layouts WHERE user_id = $1`, userID).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return defaultLayout, nil
 	}
@@ -543,7 +556,7 @@ func (s *store) layout(userID int64) (layout, error) {
 }
 
 func (s *store) saveLayout(userID int64, raw []byte) error {
-	_, err := s.db.Exec(`INSERT INTO layouts (user_id, layout) VALUES (?, ?)
+	_, err := s.db.Exec(`INSERT INTO layouts (user_id, layout) VALUES ($1, $2)
 		ON CONFLICT (user_id) DO UPDATE SET layout = excluded.layout`, userID, string(raw))
 	return err
 }
@@ -568,11 +581,11 @@ func (s *store) watches() ([]watch, error) {
 // saveWatch starts a changed watch afresh, so its old alert cannot stand for the new settings.
 func (s *store) saveWatch(w watch) error {
 	if w.ID == 0 {
-		_, err := s.db.Exec(`INSERT INTO watches (kind, name, camera_id, from_camera_id, minutes, from_time, to_time, enabled) VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?)`,
+		_, err := s.db.Exec(`INSERT INTO watches (kind, name, camera_id, from_camera_id, minutes, from_time, to_time, enabled) VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8)`,
 			w.Kind, w.Name, w.CameraID, w.FromCameraID, w.Minutes, w.From, w.To, w.Enabled)
 		return err
 	}
-	res, err := s.db.Exec(`UPDATE watches SET kind = ?, name = ?, camera_id = ?, from_camera_id = NULLIF(?, ''), minutes = ?, from_time = ?, to_time = ?, enabled = ?, checked_at = 0 WHERE id = ?`,
+	res, err := s.db.Exec(`UPDATE watches SET kind = $1, name = $2, camera_id = $3, from_camera_id = NULLIF($4, ''), minutes = $5, from_time = $6, to_time = $7, enabled = $8, checked_at = 0 WHERE id = $9`,
 		w.Kind, w.Name, w.CameraID, w.FromCameraID, w.Minutes, w.From, w.To, w.Enabled, w.ID)
 	if err != nil {
 		return err
@@ -584,13 +597,13 @@ func (s *store) saveWatch(w watch) error {
 }
 
 func (s *store) deleteWatch(id int64) error {
-	_, err := s.db.Exec(`DELETE FROM watches WHERE id = ?`, id)
+	_, err := s.db.Exec(`DELETE FROM watches WHERE id = $1`, id)
 	return err
 }
 
 // claimLook reports whether it is time to look again, and starts the wait for the next look.
 func (s *store) claimLook(id int64, now time.Time, every time.Duration) (bool, error) {
-	res, err := s.db.Exec(`UPDATE watches SET checked_at = ? WHERE id = ? AND checked_at <= ?`, now.Unix(), id, now.Add(-every).Unix())
+	res, err := s.db.Exec(`UPDATE watches SET checked_at = $1 WHERE id = $2 AND checked_at <= $3`, now.Unix(), id, now.Add(-every).Unix())
 	if err != nil {
 		return false, err
 	}
@@ -600,17 +613,16 @@ func (s *store) claimLook(id int64, now time.Time, every time.Duration) (bool, e
 
 // setOpenSince records since when something is open; 0 means closed, which ends its alert.
 func (s *store) setOpenSince(id, since int64, now time.Time) error {
-	if _, err := s.db.Exec(`UPDATE watches SET open_since = ? WHERE id = ?`, since, id); err != nil || since != 0 {
+	if _, err := s.db.Exec(`UPDATE watches SET open_since = $1 WHERE id = $2`, since, id); err != nil || since != 0 {
 		return err
 	}
-	_, err := s.db.Exec(`UPDATE alerts SET ended_at = ? WHERE watch_id = ? AND ended_at = 0`, now.Unix(), id)
+	_, err := s.db.Exec(`UPDATE alerts SET ended_at = $1 WHERE watch_id = $2 AND ended_at = 0`, now.Unix(), id)
 	return err
 }
 
 // addAlert reports false when this watch already has an alert that has not ended.
 func (s *store) addAlert(w watch, text string, now time.Time) (bool, error) {
-	res, err := s.db.Exec(`INSERT INTO alerts (watch_id, text, at) SELECT ?, ?, ?
-		WHERE NOT EXISTS (SELECT 1 FROM alerts WHERE watch_id = ? AND ended_at = 0)`, w.ID, text, now.Unix(), w.ID)
+	res, err := s.db.Exec(`INSERT INTO alerts (watch_id, text, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, w.ID, text, now.Unix())
 	if err != nil {
 		return false, err
 	}
@@ -620,10 +632,10 @@ func (s *store) addAlert(w watch, text string, now time.Time) (bool, error) {
 
 // endOldAlerts ends alerts about a moment, and forgets everything past the event retention.
 func (s *store) endOldAlerts(before time.Time) error {
-	_, err := s.db.Exec(`UPDATE alerts SET ended_at = at + ? WHERE ended_at = 0 AND at < ?
+	_, err := s.db.Exec(`UPDATE alerts SET ended_at = at + $1 WHERE ended_at = 0 AND at < $2
 		AND watch_id IN (SELECT id FROM watches WHERE kind IN ('delivery', 'person', 'route'))`, int64(alertFor.Seconds()), before.Unix())
 	if err == nil {
-		_, err = s.db.Exec(`DELETE FROM alerts WHERE at < ?`, before.Add(-eventRetention).Unix())
+		_, err = s.db.Exec(`DELETE FROM alerts WHERE at < $1`, before.Add(-eventRetention).Unix())
 	}
 	return err
 }
@@ -661,12 +673,12 @@ var errTaken = errors.New("alert already taken")
 
 // takeAlert returns the alert, with errTaken when someone else was first.
 func (s *store) takeAlert(id, userID int64) (alert, error) {
-	res, err := s.db.Exec(`UPDATE alerts SET taken_by = ? WHERE id = ? AND (taken_by IS NULL OR taken_by = ?)`, userID, id, userID)
+	res, err := s.db.Exec(`UPDATE alerts SET taken_by = $1 WHERE id = $2 AND (taken_by IS NULL OR taken_by = $3)`, userID, id, userID)
 	if err != nil {
 		return alert{}, err
 	}
 	n, _ := res.RowsAffected()
-	x, err := scanAlert(s.db.QueryRow(`SELECT `+alertColumns+` WHERE a.id = ?`, id))
+	x, err := scanAlert(s.db.QueryRow(`SELECT `+alertColumns+` WHERE a.id = $1`, id))
 	if err == nil && n == 0 {
 		err = errTaken
 	}
@@ -675,26 +687,26 @@ func (s *store) takeAlert(id, userID int64) (alert, error) {
 
 // releaseAlert gives an alert back, if this person is the one who took it.
 func (s *store) releaseAlert(id, userID int64) (alert, error) {
-	res, err := s.db.Exec(`UPDATE alerts SET taken_by = NULL WHERE id = ? AND taken_by = ?`, id, userID)
+	res, err := s.db.Exec(`UPDATE alerts SET taken_by = NULL WHERE id = $1 AND taken_by = $2`, id, userID)
 	if err != nil {
 		return alert{}, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return alert{}, errNotFound
 	}
-	return scanAlert(s.db.QueryRow(`SELECT `+alertColumns+` WHERE a.id = ?`, id))
+	return scanAlert(s.db.QueryRow(`SELECT `+alertColumns+` WHERE a.id = $1`, id))
 }
 
 // addDevice ties a phone to its session, so signing out also stops its notifications.
 func (s *store) addDevice(token string, sandbox bool, session string) error {
-	_, err := s.db.Exec(`INSERT INTO devices (token, sandbox, session) VALUES (?, ?, ?)
+	_, err := s.db.Exec(`INSERT INTO devices (token, sandbox, session) VALUES ($1, $2, $3)
 		ON CONFLICT (token) DO UPDATE SET sandbox = excluded.sandbox, session = excluded.session`, token, sandbox, session)
 	return err
 }
 
 func (s *store) devices(exceptUser int64) ([]device, error) {
 	rows, err := s.db.Query(`SELECT d.token, d.sandbox, u.id, u.role, u.limited FROM devices d
-		JOIN sessions s ON s.token_hash = d.session JOIN users u ON u.id = s.user_id WHERE s.user_id <> ?`, exceptUser)
+		JOIN sessions s ON s.token_hash = d.session JOIN users u ON u.id = s.user_id WHERE s.user_id <> $1`, exceptUser)
 	if err != nil {
 		return nil, err
 	}
@@ -711,6 +723,6 @@ func (s *store) devices(exceptUser int64) ([]device, error) {
 }
 
 func (s *store) removeDevice(token string) error {
-	_, err := s.db.Exec(`DELETE FROM devices WHERE token = ?`, token)
+	_, err := s.db.Exec(`DELETE FROM devices WHERE token = $1`, token)
 	return err
 }

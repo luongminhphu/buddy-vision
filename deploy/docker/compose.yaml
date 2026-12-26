@@ -9,12 +9,28 @@ services:
     environment:
       BV_PUBLIC_URL: https://${BV_DOMAIN:?set BV_DOMAIN in .env}
       BV_LISTEN: 127.0.0.1:8080 # only Caddy reaches it
+      BV_DATABASE_URL: ${BV_DATABASE_URL:-postgres://buddy@/buddy?host=/var/run/postgresql}
     volumes:
-      - data:/data
+      - socket:/var/run/postgresql
+    depends_on: [db]
     read_only: true
-    tmpfs: [/tmp] # the database sorts there
+    tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+
+  # No network: only the server reaches it, through the shared socket. That is why it needs no password.
+  db:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    network_mode: none
+    environment:
+      POSTGRES_USER: buddy
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=vi # names sort the Vietnamese way
+    volumes:
+      - db:/var/lib/postgresql
+      - socket:/var/run/postgresql
+    stop_grace_period: 1m
 
   # Bridge for Xiaomi cameras, which have neither ONVIF nor RTSP. Start it with: docker compose --profile xiaomi up -d
   go2rtc:
@@ -42,6 +58,7 @@ services:
       - caddy:/data
 
 volumes:
-  data:
+  db:
+  socket:
   go2rtc:
   caddy:

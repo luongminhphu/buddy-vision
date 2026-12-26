@@ -30,10 +30,13 @@ func start() error {
 	if err != nil || len(key) != 32 {
 		return errors.New("BV_SECRET_KEY must be 32 bytes in base64: openssl rand -base64 32")
 	}
-	dataDir := firstNonEmpty(os.Getenv("BV_DATA_DIR"), "/data")
-	st, err := openStore(dataDir, key)
+	database := os.Getenv("BV_DATABASE_URL")
+	if database == "" {
+		return errors.New("set BV_DATABASE_URL to a PostgreSQL address, such as postgres://user:password@host/name")
+	}
+	st, err := openStore(database, key)
 	if err != nil {
-		return fmt.Errorf("open database in %s: %w", dataDir, err)
+		return fmt.Errorf("open the database: %w", err) // pgx leaves the password out
 	}
 	defer st.db.Close()
 

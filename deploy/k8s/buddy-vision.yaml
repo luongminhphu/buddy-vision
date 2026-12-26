@@ -1,19 +1,75 @@
+# To use a PostgreSQL you already run, delete the Service and StatefulSet below and set BV_DATABASE_URL further down.
 apiVersion: v1
-kind: PersistentVolumeClaim
+kind: Service
 metadata:
-  name: buddy-vision
+  name: buddy-vision-db
 spec:
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 1Gi
+  clusterIP: None
+  selector: {app: buddy-vision-db}
+  ports:
+    - {name: postgres, port: 5432}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: buddy-vision-db
+spec:
+  serviceName: buddy-vision-db
+  selector:
+    matchLabels: {app: buddy-vision-db}
+  template:
+    metadata:
+      labels: {app: buddy-vision-db}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70 # postgres in the Alpine image
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: postgres
+          image: postgres:19-alpine
+          env:
+            - {name: POSTGRES_USER, value: buddy}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: buddy-vision, key: POSTGRES_PASSWORD}}
+            - {name: POSTGRES_INITDB_ARGS, value: --locale-provider=icu --icu-locale=vi} # names sort the Vietnamese way
+          ports:
+            - {name: postgres, containerPort: 5432}
+          readinessProbe:
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, buddy]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql}
+            - {name: scratch, mountPath: /var/run/postgresql}
+            - {name: scratch, mountPath: /tmp}
+      volumes:
+        - name: scratch
+          emptyDir: {sizeLimit: 64Mi}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: buddy-vision
 spec:
-  replicas: 1 # SQLite and sign-ins in progress live in one process: do not raise
+  replicas: 1 # live video and sign-ins in progress live in one process: do not raise
   strategy:
     type: Recreate
   selector:
@@ -38,12 +94,14 @@ spec:
           envFrom:
             - configMapRef: {name: buddy-vision}
             - secretRef: {name: buddy-vision}
+          env:
+            - {name: BV_DATABASE_URL, value: postgres://buddy:$(POSTGRES_PASSWORD)@buddy-vision-db/buddy}
           ports:
             - {name: http, containerPort: 8080}
           readinessProbe:
             httpGet: {path: /healthz, port: http}
-          livenessProbe:
-            httpGet: {path: /healthz, port: http}
+          livenessProbe: # not /healthz: restarting does not bring the database back
+            httpGet: {path: /api/info, port: http}
             periodSeconds: 30
             failureThreshold: 5
           resources:
@@ -54,11 +112,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           volumeMounts:
-            - {name: data, mountPath: /data}
             - {name: tmp, mountPath: /tmp}
       volumes:
-        - name: data
-          persistentVolumeClaim: {claimName: buddy-vision}
         - name: tmp
           emptyDir: {sizeLimit: 256Mi}
 ---

@@ -13,6 +13,12 @@ jobs:
     permissions:
       contents: read
       packages: write
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env: {POSTGRES_PASSWORD: test}
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
@@ -25,7 +31,8 @@ jobs:
       - run: docker build -t ghcr.io/luongminhphu/buddy-vision server
       - name: Start the image the way Compose and Kubernetes do
         run: |
-          docker run -d --name bv --read-only --tmpfs /tmp --cap-drop ALL -v data:/data -p 8080:8080 \
+          docker run -d --name bv --read-only --tmpfs /tmp --cap-drop ALL --network host \
+            -e BV_DATABASE_URL=postgres://postgres:test@127.0.0.1/postgres \
             -e BV_SECRET_KEY="$(openssl rand -base64 32)" -e BV_PUBLIC_URL=https://camera.example.com \
             -e BV_ADMINS=google:you@example.com -e GOOGLE_CLIENT_ID=x ghcr.io/luongminhphu/buddy-vision
           curl --retry 10 --retry-all-errors --retry-delay 1 -fsS localhost:8080/api/info || { docker logs bv; exit 1; }

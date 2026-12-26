@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -12,6 +14,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -20,13 +23,34 @@ import (
 	"golang.org/x/oauth2"
 )
 
-func testApp(t *testing.T) *app {
+// testStore gives each test its own schema in the database that BV_TEST_DATABASE_URL names.
+func testStore(t *testing.T) *store {
 	t.Helper()
-	st, err := openStore(t.TempDir(), make([]byte, 32))
+	address := cmp.Or(os.Getenv("BV_TEST_DATABASE_URL"), "postgres://postgres:test@127.0.0.1:5432/postgres")
+	db, err := sql.Open("pgx", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := "t" + strings.ToLower(rand.Text())
+	if _, err := db.Exec("CREATE SCHEMA " + schema); err != nil {
+		t.Fatalf("the tests need PostgreSQL, see README: %v", err)
+	}
+	t.Cleanup(func() { db.Exec("DROP SCHEMA " + schema + " CASCADE"); db.Close() })
+	u, _ := url.Parse(address)
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	st, err := openStore(u.String(), make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.db.Close() })
+	return st
+}
+
+func testApp(t *testing.T) *app {
+	t.Helper()
+	st := testStore(t)
 	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, silent: map[string]string{}, shots: map[string]*shot{}, shrinking: make(chan struct{}, 2), live: newLiveManager()}
 	t.Cleanup(a.live.close)
 	return a

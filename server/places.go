@@ -2,9 +2,9 @@ package main
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -38,10 +38,10 @@ func (s *store) scopeOf(u user) (scope, error) {
 		return scope{all: true}, nil
 	}
 	rows, err := s.db.Query(`WITH RECURSIVE area(id) AS (
-		SELECT place_id FROM access WHERE user_id = ? AND place_id IS NOT NULL
+		SELECT place_id FROM access WHERE user_id = $1 AND place_id IS NOT NULL
 		UNION SELECT p.id FROM places p JOIN area ON p.parent_id = area.id)
 		SELECT id FROM cameras WHERE place_id IN (SELECT id FROM area)
-		UNION SELECT camera_id FROM access WHERE user_id = ? AND camera_id IS NOT NULL`, u.ID, u.ID)
+		UNION SELECT camera_id FROM access WHERE user_id = $2 AND camera_id IS NOT NULL`, u.ID, u.ID)
 	if err != nil {
 		return scope{}, err
 	}
@@ -65,7 +65,7 @@ type access struct {
 
 func (s *store) accessOf(u user) (access, error) {
 	got := access{Limited: u.Limited, Places: []int64{}, Cameras: []string{}}
-	rows, err := s.db.Query(`SELECT COALESCE(place_id, 0), COALESCE(camera_id, '') FROM access WHERE user_id = ?`, u.ID)
+	rows, err := s.db.Query(`SELECT COALESCE(place_id, 0), COALESCE(camera_id, '') FROM access WHERE user_id = $1`, u.ID)
 	if err != nil {
 		return got, err
 	}
@@ -91,20 +91,20 @@ func (s *store) setAccess(userID int64, a access) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec(`UPDATE users SET limited = ? WHERE id = ?`, a.Limited, userID); err != nil {
+	if _, err = tx.Exec(`UPDATE users SET limited = $1 WHERE id = $2`, a.Limited, userID); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(`DELETE FROM access WHERE user_id = ?`, userID); err != nil {
+	if _, err = tx.Exec(`DELETE FROM access WHERE user_id = $1`, userID); err != nil {
 		return err
 	}
 	// Places and cameras removed meanwhile are left out.
 	for _, id := range a.Places {
-		if _, err = tx.Exec(`INSERT INTO access (user_id, place_id) SELECT ?, id FROM places WHERE id = ?`, userID, id); err != nil {
+		if _, err = tx.Exec(`INSERT INTO access (user_id, place_id) SELECT $1, id FROM places WHERE id = $2`, userID, id); err != nil {
 			return err
 		}
 	}
 	for _, id := range a.Cameras {
-		if _, err = tx.Exec(`INSERT INTO access (user_id, camera_id) SELECT ?, id FROM cameras WHERE id = ?`, userID, id); err != nil {
+		if _, err = tx.Exec(`INSERT INTO access (user_id, camera_id) SELECT $1, id FROM cameras WHERE id = $2`, userID, id); err != nil {
 			return err
 		}
 	}
@@ -130,13 +130,10 @@ func (s *store) places() ([]place, error) {
 
 func (s *store) savePlace(p place) (int64, error) {
 	if p.ID == 0 {
-		res, err := s.db.Exec(`INSERT INTO places (parent_id, kind, name, address) VALUES (NULLIF(?, 0), ?, ?, ?)`, p.ParentID, p.Kind, p.Name, p.Address)
-		if err != nil {
-			return 0, err
-		}
-		return res.LastInsertId()
+		err := s.db.QueryRow(`INSERT INTO places (parent_id, kind, name, address) VALUES (NULLIF($1::BIGINT, 0), $2, $3, $4) RETURNING id`, p.ParentID, p.Kind, p.Name, p.Address).Scan(&p.ID)
+		return p.ID, err
 	}
-	_, err := s.db.Exec(`UPDATE places SET parent_id = NULLIF(?, 0), kind = ?, name = ?, address = ? WHERE id = ?`, p.ParentID, p.Kind, p.Name, p.Address, p.ID)
+	_, err := s.db.Exec(`UPDATE places SET parent_id = NULLIF($1::BIGINT, 0), kind = $2, name = $3, address = $4 WHERE id = $5`, p.ParentID, p.Kind, p.Name, p.Address, p.ID)
 	return p.ID, err
 }
 
@@ -148,25 +145,25 @@ func (s *store) deletePlace(id int64) error {
 	}
 	defer tx.Rollback()
 	var parent sql.NullInt64
-	if err := tx.QueryRow(`SELECT parent_id FROM places WHERE id = ?`, id).Scan(&parent); err != nil {
+	if err := tx.QueryRow(`SELECT parent_id FROM places WHERE id = $1`, id).Scan(&parent); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return errNotFound
 		}
 		return err
 	}
-	for _, q := range []string{`UPDATE places SET parent_id = ? WHERE parent_id = ?`, `UPDATE cameras SET place_id = ? WHERE place_id = ?`} {
+	for _, q := range []string{`UPDATE places SET parent_id = $1 WHERE parent_id = $2`, `UPDATE cameras SET place_id = $1 WHERE place_id = $2`} {
 		if _, err := tx.Exec(q, parent, id); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.Exec(`DELETE FROM places WHERE id = ?`, id); err != nil {
+	if _, err := tx.Exec(`DELETE FROM places WHERE id = $1`, id); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
 func (s *store) setPlace(cameraID string, placeID int64) error {
-	res, err := s.db.Exec(`UPDATE cameras SET place_id = NULLIF(?, 0) WHERE id = ?`, placeID, cameraID)
+	res, err := s.db.Exec(`UPDATE cameras SET place_id = NULLIF($1::BIGINT, 0) WHERE id = $2`, placeID, cameraID)
 	if err != nil {
 		return err
 	}
@@ -296,12 +293,4 @@ func (a *app) putAccess(w http.ResponseWriter, r *request) error {
 	return nil
 }
 
-// jsonList is how a list of ids reaches SQL.
-func (s scope) jsonList() string {
-	ids := []string{}
-	for id := range s.ids {
-		ids = append(ids, id)
-	}
-	raw, _ := json.Marshal(ids)
-	return string(raw)
-}
+func (s scope) list() []string { return slices.Collect(maps.Keys(s.ids)) }
