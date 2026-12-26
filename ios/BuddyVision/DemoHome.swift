@@ -99,7 +99,9 @@ final class DemoHome {
             let now = Int(Date().timeIntervalSince1970)
             search = Lookback(id: UUID().uuidString, state: "running", start: now - 86400, from: now - 86400, until: now)
             return try json(search)
-        case ("GET", "lookbacks", "pictures"): return picture(parts.last == "after" ? "Sau" : "Trước", of: "gate")
+        case ("GET", "lookbacks", "pictures"): 
+            let fallen = parts.last == "after" || parts.last == "current" && (search?.at ?? 0) >= (search?.start ?? 0) + 18 * 3600
+            return picture(fallen ? "Chậu đã mất" : "Còn chậu cây", of: "gate", pot: !fallen)
         case ("GET", "lookbacks", _):
             // A pot fell six hours ago: hour by hour back, then halving the time in between.
             guard var next = search else { break }
@@ -252,7 +254,7 @@ final class DemoHome {
     }
 
     /// A simple drawn scene: no real place or person appears in the demo.
-    private func picture(_ name: String, of id: String) -> Data {
+    private func picture(_ name: String, of id: String, pot: Bool = false) -> Data {
         let hue = Double(id.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 100) / 100
         let size = CGSize(width: 960, height: 540)
         return UIGraphicsImageRenderer(size: size).jpegData(withCompressionQuality: 0.8) { context in
@@ -264,6 +266,12 @@ final class DemoHome {
             context.fill(CGRect(x: 330, y: 130, width: 300, height: 220))
             UIColor(hue: hue, saturation: 0.5, brightness: 0.3, alpha: 1).setFill()
             context.fill(CGRect(x: 440, y: 210, width: 80, height: 140))
+            if pot {
+                UIColor.systemGreen.setFill()
+                context.cgContext.fillEllipse(in: CGRect(x: 542, y: 230, width: 76, height: 76))
+                UIColor.systemBrown.setFill()
+                context.fill(CGRect(x: 556, y: 300, width: 48, height: 50))
+            }
             ("\(name) · hình mẫu" as NSString).draw(at: CGPoint(x: 28, y: 24), withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 28, weight: .semibold), .foregroundColor: UIColor.black])
         }
     }
