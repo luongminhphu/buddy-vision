@@ -411,3 +411,5 @@ dialog h2 { font-size: 1.25rem }
   .alerts li > div { flex-basis: 75% }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 4s !important } }
+.language { position: absolute; top: calc(1rem + env(safe-area-inset-top)); right: calc(1rem + env(safe-area-inset-right)) }
+.row.bottom .field > span { white-space: nowrap }

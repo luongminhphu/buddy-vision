@@ -115,7 +115,7 @@ func (p *pusher) send(st *store, except int64, write func(scope) (title, body st
 			if title == "" {
 				continue
 			}
-			gone, err := p.deliver(d, title, body)
+			gone, err := p.deliver(d, inLanguage(d.user.Language, title), inLanguage(d.user.Language, body))
 			if gone {
 				err = st.removeDevice(d.token)
 			}

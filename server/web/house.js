@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { tr } from './i18n.js';
 // The home as a 3D model. Shapes and meaning match HouseScene.swift in the iOS app.
 import * as T from './vendor/three.js';
 
@@ -160,7 +161,7 @@ export class House {
 
   tell() {
     const all = [...this.scans.values()];
-    this.status.textContent = all.includes('loading') ? 'Đang tải mô hình nhà' : 'Chưa tải được mô hình nhà. Hãy mở lại trang.';
+    this.status.textContent = all.includes('loading') ? tr('Đang tải mô hình nhà') : tr('Chưa tải được mô hình nhà. Hãy mở lại trang.');
     this.status.hidden = !all.some(s => typeof s === 'string');
   }
 
@@ -267,7 +268,7 @@ export class House {
       const hot = active(cameraId);
       el.className = 'tag' + (hot ? ' hot' : '') + (selected === cameraId ? ' selected' : '') + (lost.includes(cameraId) ? ' lost' : '');
       el.replaceChildren(...lost.includes(cameraId) ? [icon('wifi-off')] : silent.includes(cameraId) ? [icon('bell-off')] : [], names[cameraId] ?? '');
-      el.setAttribute('aria-label', (names[cameraId] ?? '') + (hot ? ', đang phát hiện' : lost.includes(cameraId) ? ', mất kết nối' : silent.includes(cameraId) ? ', không báo sự kiện' : ''));
+      el.setAttribute('aria-label', (names[cameraId] ?? '') + (hot ? tr(', đang phát hiện') : lost.includes(cameraId) ? tr(', mất kết nối') : silent.includes(cameraId) ? tr(', không báo sự kiện') : ''));
     }
   }
 

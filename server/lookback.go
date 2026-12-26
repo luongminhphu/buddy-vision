@@ -482,6 +482,7 @@ func (a *app) getLookback(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	l.Message = said(w, l.Message)
 	writeJSON(w, http.StatusOK, &l)
 	return nil
 }

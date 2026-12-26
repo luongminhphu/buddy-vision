@@ -375,7 +375,7 @@ func (a *app) writeSun(w http.ResponseWriter, r *request, fresh bool) error {
 	}
 	now := time.Now()
 	if v, ok := a.learned[id]; ok && !fresh && now.Sub(v.at) < time.Minute {
-		writeJSON(w, http.StatusOK, v)
+		writeJSON(w, http.StatusOK, v.said(w))
 		return nil
 	}
 	areas, err := a.store.sunAreas(id)
@@ -392,8 +392,17 @@ func (a *app) writeSun(w http.ResponseWriter, r *request, fresh bool) error {
 		v.Days = learnSun(frames, areas, now)
 		a.learned[id] = v
 	}
-	writeJSON(w, http.StatusOK, v)
+	writeJSON(w, http.StatusOK, v.said(w))
 	return nil
+}
+
+// said copies the areas, as the remembered ones serve every reader.
+func (v sunView) said(w http.ResponseWriter) sunView {
+	v.Areas = slices.Clone(v.Areas)
+	for i := range v.Areas {
+		v.Areas[i].Text = said(w, v.Areas[i].Text)
+	}
+	return v
 }
 
 func (a *app) setSun(w http.ResponseWriter, r *request) error {

@@ -347,6 +347,14 @@ func (a *app) finishLogin(w http.ResponseWriter, r *http.Request, l *login, key 
 			return
 		}
 		slog.Info("signed in", "user", l.user.ID, "provider", l.provider.ID, "web", true)
+		// The language chosen before signing in wins; a new browser gets the one this person uses elsewhere.
+		if _, err := r.Cookie(languageCookie); err == nil {
+			if err := a.store.setLanguage(l.user.ID, languageOf(r)); err != nil {
+				slog.Error("language not saved", "err", err)
+			}
+		} else if l.user.Language != "" {
+			setLanguageCookie(w, l.user.Language)
+		}
 		setSessionCookie(w, token, int(sessionAbsolute.Seconds()))
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
@@ -414,11 +422,15 @@ func codePage(u user, message string, web bool) page {
 	return p
 }
 
-var loginTemplate = template.Must(template.New("").Funcs(template.FuncMap{"logo": func() template.URL {
-	icon, _ := webFiles.ReadFile("web/icon.png")
-	return template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(icon))
-}}).Parse(`<!DOCTYPE html>
-<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+// loginTemplates holds the sign-in page by language.
+var loginTemplates = map[string]*template.Template{"vi": loginTemplate("vi"), "en": loginTemplate("en")}
+
+func loginTemplate(language string) *template.Template {
+	return template.Must(template.New("").Funcs(template.FuncMap{"t": func(text string) string { return inLanguage(language, text) }, "logo": func() template.URL {
+		icon, _ := webFiles.ReadFile("web/icon.png")
+		return template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(icon))
+	}}).Parse(`<!DOCTYPE html>
+<html lang="` + language + `"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Buddy Vision</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#faf8f4,#161a22);--card:light-dark(#fff,#1f2530);--ink:light-dark(#1f2a40,#eef0f4);--muted:light-dark(#5b6375,#b0b7c5);--line:light-dark(#868b98,#7c8596);--accent:light-dark(#305390,#a9c1ec)}
@@ -437,41 +449,46 @@ small{color:var(--muted);font-size:.95rem}
 [role=alert]{border-left:4px solid light-dark(#a93226,#f5a397);padding-left:.75rem}
 </style>
 <img class="logo" src="{{logo}}" alt="">
-<h1>{{if .Secret}}Thiết lập xác thực hai lớp{{else if .AskCode}}Nhập mã xác thực{{else if .AskEmail}}Đăng nhập bằng email{{else if .MailedTo}}Nhập mã trong email{{else}}Không đăng nhập được{{end}}</h1>
-{{with .Error}}<p role="alert">{{.}}</p>{{end}}
+<h1>{{if .Secret}}{{t "Thiết lập xác thực hai lớp"}}{{else if .AskCode}}{{t "Nhập mã xác thực"}}{{else if .AskEmail}}{{t "Đăng nhập bằng email"}}{{else if .MailedTo}}{{t "Nhập mã trong email"}}{{else}}{{t "Không đăng nhập được"}}{{end}}</h1>
+{{with .Error}}<p role="alert">{{t .}}</p>{{end}}
 {{with .Principal}}<code>{{.}}</code>{{end}}
-{{if .SecondStep}}<p><small>Bước 2 trong 2.</small></p>{{end}}
-{{if .QR}}<p>Mở Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự trên điện thoại rồi quét mã này.</p>
-<img class="qr" src="{{.QR}}" alt="Mã QR để thêm Buddy Vision vào ứng dụng xác thực"><p>Không quét được? Nhập khoá này:</p><code>{{.Secret}}</code>
-{{else if .Secret}}<p>Thêm Buddy Vision vào Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự, bằng nút dưới đây hoặc bằng cách nhập khoá.</p>
-<a class="button" href="{{.Link}}">Mở ứng dụng xác thực</a><p>Khoá thiết lập:</p><code>{{.Secret}}</code>{{end}}
-{{if .AskCode}}<form method="post" action="/auth/code"><p><label for="code">Mã 6 số trong ứng dụng xác thực</label></p>
+{{if .SecondStep}}<p><small>{{t "Bước 2 trong 2."}}</small></p>{{end}}
+{{if .QR}}<p>{{t "Mở Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự trên điện thoại rồi quét mã này."}}</p>
+<img class="qr" src="{{.QR}}" alt="{{t "Mã QR để thêm Buddy Vision vào ứng dụng xác thực"}}"><p>{{t "Không quét được? Nhập khoá này:"}}</p><code>{{.Secret}}</code>
+{{else if .Secret}}<p>{{t "Thêm Buddy Vision vào Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự, bằng nút dưới đây hoặc bằng cách nhập khoá."}}</p>
+<a class="button" href="{{.Link}}">{{t "Mở ứng dụng xác thực"}}</a><p>{{t "Khoá thiết lập:"}}</p><code>{{.Secret}}</code>{{end}}
+{{if .AskCode}}<form method="post" action="/auth/code"><p><label for="code">{{t "Mã 6 số trong ứng dụng xác thực"}}</label></p>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
-<button>Xác nhận</button></form>{{end}}
-{{if .AskEmail}}<p><small>Bước 1 trong 2. Sau đó bạn nhập mã từ ứng dụng xác thực.</small></p>
-<form method="post" action="/auth/email/send"><p><label for="email">Địa chỉ email của bạn</label></p>
+<button>{{t "Xác nhận"}}</button></form>{{end}}
+{{if .AskEmail}}<p><small>{{t "Bước 1 trong 2. Sau đó bạn nhập mã từ ứng dụng xác thực."}}</small></p>
+<form method="post" action="/auth/email/send"><p><label for="email">{{t "Địa chỉ email của bạn"}}</label></p>
 <input id="email" name="email" type="email" autocomplete="email" required autofocus>
-<button>Gửi mã</button></form>
-{{else if .MailedTo}}<p><small>Bước 1 trong 2. Sau đó bạn nhập mã từ ứng dụng xác thực.</small></p>
-{{if .Resent}}<p role="status">Nếu địa chỉ đúng và bạn chưa xin mã quá nhiều lần, mã mới sẽ đến trong khoảng một phút. Hãy dùng mã trong thư mới nhất.</p>
-{{else}}<p>Nếu {{.MailedTo}} đã được cấp quyền, bạn sẽ nhận mã trong khoảng một phút.</p>{{end}}
-<form method="post" action="/auth/email/code"><p><label for="code">Mã 6 số trong email</label></p>
+<button>{{t "Gửi mã"}}</button></form>
+{{else if .MailedTo}}<p><small>{{t "Bước 1 trong 2. Sau đó bạn nhập mã từ ứng dụng xác thực."}}</small></p>
+{{if .Resent}}<p role="status">{{t "Nếu địa chỉ đúng và bạn chưa xin mã quá nhiều lần, mã mới sẽ đến trong khoảng một phút. Hãy dùng mã trong thư mới nhất."}}</p>
+{{else}}<p>{{t (printf "Nếu %s đã được cấp quyền, bạn sẽ nhận mã trong khoảng một phút." .MailedTo)}}</p>{{end}}
+<form method="post" action="/auth/email/code"><p><label for="code">{{t "Mã 6 số trong email"}}</label></p>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
-<button>Tiếp tục</button></form>
-<form class="quiet" method="post" action="/auth/email/send"><p>Không nhận được? Hãy xem thư rác, đợi vài phút, kiểm tra lại địa chỉ hoặc hỏi quản trị viên.</p>
-<p><label for="email">Địa chỉ email</label></p><input id="email" name="email" type="email" autocomplete="email" value="{{.MailedTo}}" required>
-<button>Gửi lại mã</button></form>
-{{else if not .AskCode}}<a class="button" href="/">Đăng nhập lại</a>
-<p><small>Trong ứng dụng iPhone, hãy đóng trang này rồi bấm đăng nhập lần nữa.</small></p>{{end}}
+<button>{{t "Tiếp tục"}}</button></form>
+<form class="quiet" method="post" action="/auth/email/send"><p>{{t "Không nhận được? Hãy xem thư rác, đợi vài phút, kiểm tra lại địa chỉ hoặc hỏi quản trị viên."}}</p>
+<p><label for="email">{{t "Địa chỉ email"}}</label></p><input id="email" name="email" type="email" autocomplete="email" value="{{.MailedTo}}" required>
+<button>{{t "Gửi lại mã"}}</button></form>
+{{else if not .AskCode}}<a class="button" href="/">{{t "Đăng nhập lại"}}</a>
+<p><small>{{t "Trong ứng dụng iPhone, hãy đóng trang này rồi bấm đăng nhập lần nữa."}}</small></p>{{end}}
 </html>`))
+}
 
 func loginPage(w http.ResponseWriter, status int, p page) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
 	w.Header().Set("Referrer-Policy", "no-referrer")
+	language := "vi"
+	if rec, ok := w.(*statusRecorder); ok {
+		language = rec.language
+	}
 	w.WriteHeader(status)
-	if err := loginTemplate.Execute(w, p); err != nil {
+	if err := loginTemplates[language].Execute(w, p); err != nil {
 		slog.Info("login page not delivered", "err", err)
 	}
 }

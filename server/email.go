@@ -49,7 +49,7 @@ func mailerFromEnv() (*mailer, error) {
 }
 
 // send delivers one code. It never sends one unencrypted.
-func (m *mailer) send(to, code string) error {
+func (m *mailer) send(to, code, language string) error {
 	conn, err := net.DialTimeout("tcp", m.addr, 15*time.Second)
 	if err != nil {
 		return err
@@ -87,8 +87,10 @@ func (m *mailer) send(to, code string) error {
 	}
 	fmt.Fprintf(w, "From: Buddy Vision <%s>\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\n"+
 		"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n"+
-		"Mã đăng nhập Buddy Vision của bạn là %s.\r\n\r\nMã dùng được trong 10 phút. Đừng gửi mã này cho ai.\r\nNếu bạn không đăng nhập, hãy bỏ qua thư này.\r\n",
-		m.from, to, mime.QEncoding.Encode("utf-8", code+" là mã đăng nhập Buddy Vision"), time.Now().Format(time.RFC1123Z), rand.Text(), m.host, code)
+		"%s\r\n\r\n%s\r\n%s\r\n",
+		m.from, to, mime.QEncoding.Encode("utf-8", inLanguage(language, code+" là mã đăng nhập Buddy Vision")), time.Now().Format(time.RFC1123Z), rand.Text(), m.host,
+		inLanguage(language, "Mã đăng nhập Buddy Vision của bạn là "+code+"."), inLanguage(language, "Mã dùng được trong 10 phút. Đừng gửi mã này cho ai."),
+		inLanguage(language, "Nếu bạn không đăng nhập, hãy bỏ qua thư này."))
 	if err := w.Close(); err != nil {
 		return err
 	}
@@ -128,7 +130,7 @@ func (a *app) sendEmailCode(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Error("sign-in failed", "err", err)
 	}
-	mailed := member && a.auth.mayMail(to)
+	mailed, language := member && a.auth.mayMail(to), languageOf(r)
 	a.auth.mu.Lock()
 	resent := l.email != ""
 	l.email, l.emailCode, l.guesses = to, "", 0
@@ -143,7 +145,7 @@ func (a *app) sendEmailCode(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("no code sent: too many in a short time", "provider", "email")
 	} else {
 		go func() {
-			if err := a.sendMail(to, code); err != nil {
+			if err := a.sendMail(to, code, language); err != nil {
 				slog.Error("sign-in code not sent", "err", err)
 			}
 		}()

@@ -162,6 +162,7 @@ CREATE TABLE IF NOT EXISTS sun_frames (
 -- For a database from an earlier version, where the tables above are left as they were.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS keys TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT '';
 ALTER TABLE watches DROP CONSTRAINT IF EXISTS watches_kind_check,
   ADD CONSTRAINT watches_kind_check CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person', 'route', 'laundry'));
 `
@@ -210,6 +211,7 @@ type user struct {
 	Role         role   `json:"role"`
 	Name         string `json:"name"`
 	Limited      bool   `json:"-"`
+	Language     string `json:"-"` // of their notifications: vi | en | "" before they chose
 	AIAllowed    bool   `json:"aiAllowed"`
 	Protected    bool   `json:"protected"` // named in BV_ADMINS, so it cannot be changed in the app
 	TOTPSecret   []byte `json:"-"`
@@ -338,12 +340,12 @@ func (s *store) deleteCamera(id string) error {
 	return nil
 }
 
-const userColumns = `u.id, u.provider, u.principal, u.role, u.name, u.limited, u.ai_allowed, u.totp_enc, u.totp_last_step`
+const userColumns = `u.id, u.provider, u.principal, u.role, u.name, u.limited, u.language, u.ai_allowed, u.totp_enc, u.totp_last_step`
 
 func (s *store) scanUser(row *sql.Row) (user, error) {
 	var u user
 	var enc []byte
-	err := row.Scan(&u.ID, &u.Provider, &u.Principal, &u.Role, &u.Name, &u.Limited, &u.AIAllowed, &enc, &u.TOTPLastStep)
+	err := row.Scan(&u.ID, &u.Provider, &u.Principal, &u.Role, &u.Name, &u.Limited, &u.Language, &u.AIAllowed, &enc, &u.TOTPLastStep)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, errNotFound
 	}
@@ -394,7 +396,7 @@ func (s *store) signIn(provider, principal, subject, name string) (user, error) 
 	rand.Read(secret)
 	return s.scanUser(s.db.QueryRow(`UPDATE users AS u SET subject = $1, name = $2, totp_enc = COALESCE(totp_enc, $3)
 		WHERE provider = $4 AND principal = $5 AND (subject IS NULL OR subject = $6)
-		RETURNING id, provider, principal, role, name, limited, ai_allowed, totp_enc, totp_last_step`,
+		RETURNING id, provider, principal, role, name, limited, language, ai_allowed, totp_enc, totp_last_step`,
 		subject, name, s.seal(secret), provider, principal, subject))
 }
 
@@ -772,7 +774,7 @@ func (s *store) addDevice(d device, session string) error {
 
 func (s *store) devices(exceptUser int64) ([]device, error) {
 	now := time.Now()
-	rows, err := s.db.Query(`SELECT d.token, d.keys, d.sandbox, u.id, u.role, u.limited FROM devices d
+	rows, err := s.db.Query(`SELECT d.token, d.keys, d.sandbox, u.id, u.role, u.limited, u.language FROM devices d
 		JOIN sessions s ON s.token_hash = d.session JOIN users u ON u.id = s.user_id
 		WHERE s.user_id <> $1 AND s.last_seen >= $2 AND s.created_at >= $3`,
 		exceptUser, now.Add(-sessionIdle).Unix(), now.Add(-sessionAbsolute).Unix())
@@ -783,7 +785,7 @@ func (s *store) devices(exceptUser int64) ([]device, error) {
 	var list []device
 	for rows.Next() {
 		var d device
-		if err := rows.Scan(&d.token, &d.keys, &d.sandbox, &d.user.ID, &d.user.Role, &d.user.Limited); err != nil {
+		if err := rows.Scan(&d.token, &d.keys, &d.sandbox, &d.user.ID, &d.user.Role, &d.user.Limited, &d.user.Language); err != nil {
 			return nil, err
 		}
 		list = append(list, d)

@@ -33,8 +33,8 @@ type app struct {
 
 	mu        sync.Mutex
 	conns     map[string]cachedConn
-	sendMail  func(to, code string) error // nil without sign-in by email
-	missed    map[string]int              // failed health checks in a row, by camera
+	sendMail  func(to, code, language string) error // nil without sign-in by email
+	missed    map[string]int                        // failed health checks in a row, by camera
 	lookbacks lookbacks
 	rain      map[int64]*rainWatch // washing left outside, by watch
 	silent    map[string]string    // why a camera reports no events, by camera
@@ -71,6 +71,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /auth/email/send", a.sendEmailCode)
 	mux.HandleFunc("POST /auth/email/code", a.checkEmailCode)
 	mux.HandleFunc("POST /api/session", a.createSession)
+	mux.HandleFunc("POST /api/language", a.putLanguage)
 	mux.HandleFunc("GET /live/{ticket}/{file}", a.serveLive) // the ticket is the permission
 	mux.Handle("GET /", webUI())
 
@@ -214,7 +215,7 @@ func (a *app) require(min role, h handler) http.HandlerFunc {
 // Live segments and moves come many times a second, so only slow or failed requests are logged.
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		started, rec := time.Now(), &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		started, rec := time.Now(), &statusRecorder{ResponseWriter: w, status: http.StatusOK, language: languageOf(r)}
 		limit := int64(2 << 20) // the largest honest body is the house map
 		if r.URL.Path == "/api/scans" {
 			limit = maxScanSize
@@ -230,7 +231,8 @@ func logRequests(next http.Handler) http.Handler {
 
 type statusRecorder struct {
 	http.ResponseWriter
-	status int
+	status   int
+	language string
 }
 
 func (s *statusRecorder) WriteHeader(code int) {
@@ -280,7 +282,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, map[string]string{"code": code, "message": message})
+	writeJSON(w, status, map[string]string{"code": code, "message": said(w, message)})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -386,7 +388,11 @@ func (a *app) getCamera(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	panTilt, zoom := conn.movement(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"info": info, "profiles": conn.profiles, "panTilt": panTilt, "zoom": zoom})
+	profiles := slices.Clone(conn.profiles)
+	for i := range profiles {
+		profiles[i].Name = said(w, profiles[i].Name)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"info": info, "profiles": profiles, "panTilt": panTilt, "zoom": zoom})
 	return nil
 }
 
@@ -544,7 +550,15 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 }
 
 func (a *app) listBrands(w http.ResponseWriter, r *request) error {
-	writeJSON(w, http.StatusOK, brands)
+	list := slices.Clone(brands)
+	for i := range list {
+		b := &list[i]
+		b.Name, b.Account, b.Extras, b.Steps = said(w, b.Name), said(w, b.Account), said(w, b.Extras), slices.Clone(b.Steps)
+		for j := range b.Steps {
+			b.Steps[j] = said(w, b.Steps[j])
+		}
+	}
+	writeJSON(w, http.StatusOK, list)
 	return nil
 }
 
@@ -684,6 +698,9 @@ func (a *app) listPresets(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	for i := range list {
+		list[i].Label = said(w, list[i].Label)
+	}
 	writeJSON(w, http.StatusOK, list)
 	return nil
 }
@@ -715,6 +732,15 @@ func (a *app) listOptions(w http.ResponseWriter, r *request) error {
 	list, err := conn.optionsFor(r.Context(), r.user.Role)
 	if err != nil {
 		return err
+	}
+	for i := range list {
+		o := &list[i]
+		if o.Group, o.Label = said(w, o.Group), said(w, o.Label); o.Kind == "note" {
+			o.Value = said(w, o.Value)
+		}
+		for j := range o.Choices {
+			o.Choices[j].Label = said(w, o.Choices[j].Label)
+		}
 	}
 	writeJSON(w, http.StatusOK, list)
 	return nil

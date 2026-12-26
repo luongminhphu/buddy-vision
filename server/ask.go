@@ -232,6 +232,11 @@ func (a *app) listQuestions(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	for i := range list {
+		if list[i].State == "error" {
+			list[i].Answer = said(w, list[i].Answer)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"enabled": a.asker != nil, "questions": list})
 	return nil
 }

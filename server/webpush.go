@@ -183,7 +183,7 @@ func (a *app) addBrowser(w http.ResponseWriter, r *request) error {
 		return badRequest("Trình duyệt này chưa hỗ trợ thông báo. Hãy thử Chrome, Edge, Firefox hoặc Safari.")
 	}
 	if in.Try {
-		if _, err := a.push.web.deliver(d, "Đã bật thông báo", "Buddy Vision sẽ báo trên thiết bị này."); err != nil {
+		if _, err := a.push.web.deliver(d, said(w, "Đã bật thông báo"), said(w, "Buddy Vision sẽ báo trên thiết bị này.")); err != nil {
 			return apiError{http.StatusBadGateway, "push", "Máy chủ chưa gửi được thông báo. Hãy kiểm tra máy chủ có Internet."}
 		}
 	}

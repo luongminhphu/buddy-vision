@@ -406,7 +406,7 @@ func TestEmailSignIn(t *testing.T) {
 	a := testApp(t)
 	a.providers = []*provider{{ID: "email", Name: "email"}}
 	sent := make(chan string, 10)
-	a.sendMail = func(to, code string) error { sent <- to + " " + code; return nil }
+	a.sendMail = func(to, code, _ string) error { sent <- to + " " + code; return nil }
 	a.store.putUser("email", "an@example.com", viewer)
 	p := newPhone(t, a)
 	post := func(path, field, value string) (*http.Response, string) {

@@ -2,8 +2,8 @@
 addEventListener('install', () => skipWaiting());
 addEventListener('activate', e => e.waitUntil(clients.claim()));
 addEventListener('push', e => {
-  const { title, body } = e.data?.json() ?? { title: 'Buddy Vision', body: 'Có việc mới trong nhà.' };
-  e.waitUntil(registration.showNotification(title, { body, icon: 'icon-192.png', lang: 'vi' }));
+  const { title, body } = e.data?.json() ?? { title: 'Buddy Vision', body: 'Có việc mới trong nhà. Something new at home.' };
+  e.waitUntil(registration.showNotification(title, { body, icon: 'icon-192.png' }));
 });
 addEventListener('notificationclick', e => {
   e.notification.close();

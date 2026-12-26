@@ -86,15 +86,14 @@ func (w watch) question() string {
 }
 
 func (w watch) overdue(open time.Duration) string {
-	minutes := max(int(open.Minutes()), w.Minutes)
-	state := "đang mở"
+	minutes, state := max(int(open.Minutes()), w.Minutes), "%s đang mở"
 	if w.Kind == "light" {
-		state = "đang bật"
+		state = "%s đang bật"
 	}
 	if minutes < 1 {
-		return w.Name + " " + state
+		return fmt.Sprintf(state, w.Name)
 	}
-	return fmt.Sprintf("%s %s hơn %d phút", w.Name, state, minutes)
+	return fmt.Sprintf(state+" hơn %d phút", w.Name, minutes)
 }
 
 func (a *app) watchHouse(ctx context.Context) {
@@ -249,15 +248,15 @@ func (a *app) follow(ctx context.Context, w watch, kind string, now time.Time) {
 	if err != nil {
 		return
 	}
-	who := "Có người đi từ"
+	text := fmt.Sprintf("Có người đi từ %s tới %s", first.CameraName, second.Name)
 	if same == "yes" {
-		who = "Có vẻ cùng một người đi từ"
+		text = fmt.Sprintf("Có vẻ cùng một người đi từ %s tới %s", first.CameraName, second.Name)
 	}
-	after := "ngay sau đó"
+	after := ", ngay sau đó"
 	if m := (now.Unix() - first.At + 30) / 60; m > 0 {
-		after = fmt.Sprintf("sau khoảng %d phút", m)
+		after = fmt.Sprintf(", sau khoảng %d phút", m)
 	}
-	a.raise(w, fmt.Sprintf("%s %s tới %s, %s", who, first.CameraName, second.Name, after), now)
+	a.raise(w, text+after, now)
 }
 
 func (a *app) samePerson(ctx context.Context, first event, w watch) (string, error) {
@@ -371,7 +370,7 @@ func (a *app) listAlerts(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	for i := range list {
-		list[i].Mine = list[i].takenByID == r.user.ID
+		list[i].Mine, list[i].Text = list[i].takenByID == r.user.ID, said(w, list[i].Text)
 	}
 	writeJSON(w, http.StatusOK, list)
 	return nil
@@ -392,6 +391,7 @@ func (a *app) takeAlert(w http.ResponseWriter, r *request) error {
 	}
 	got.Mine = true
 	a.push.send(a.store, r.user.ID, about(got.TakenBy+" đang lo việc này", got.Text, got.CameraID, got.FromCameraID))
+	got.Text = said(w, got.Text)
 	writeJSON(w, http.StatusOK, got)
 	return nil
 }
