@@ -17,6 +17,7 @@ struct PlainVideo: UIViewRepresentable {
 struct PlaybackView: View {
     let api: API
     var camera: Camera
+    var results: (() -> Void)? // back to what Rewind found
     var close: () -> Void
 
     @State private var wanted: Int? // a moment to open at, instead of the usual one
@@ -34,8 +35,8 @@ struct PlaybackView: View {
     @State private var finished = false
     @State private var problem: String?
 
-    init(api: API, camera: Camera, from: Int? = nil, close: @escaping () -> Void) {
-        (self.api, self.camera, self.close) = (api, camera, close)
+    init(api: API, camera: Camera, from: Int? = nil, results: (() -> Void)? = nil, close: @escaping () -> Void) {
+        (self.api, self.camera, self.results, self.close) = (api, camera, results, close)
         _wanted = State(initialValue: from)
         _day = State(initialValue: Calendar.current.startOfDay(for: from.map { Date(timeIntervalSince1970: TimeInterval($0)) } ?? Date()))
     }
@@ -50,6 +51,9 @@ struct PlaybackView: View {
             picture
             ScrollView {
                 VStack(spacing: 18) {
+                    if let results {
+                        Button(action: results) { Label("Về kết quả Rewind", systemImage: "viewfinder").frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
+                    }
                     dayPicker
                     if let missing {
                         ContentUnavailableView {

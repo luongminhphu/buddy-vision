@@ -221,6 +221,7 @@ struct WatchForm: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Lưu") {
+                        if watch.name.trimmingCharacters(in: .whitespaces).isEmpty { watch.name = example } // the grey name is a real offer
                         busy = true
                         Task {
                             defer { busy = false }
@@ -230,7 +231,7 @@ struct WatchForm: View {
                             } catch { self.error = error }
                         }
                     }
-                    .disabled(busy || watch.name.trimmingCharacters(in: .whitespaces).isEmpty || watch.kind == "route" && watch.fromCameraId == watch.cameraId)
+                    .disabled(busy || watch.kind == "route" && watch.fromCameraId == watch.cameraId)
                 }
             }
             .onChange(of: watch.kind) {

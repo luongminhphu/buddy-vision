@@ -11,11 +11,14 @@ struct AddCamerasView: View {
     @State private var logins: [String: Login] = [:] // each brand has its own account
     @State private var address = ""
     @State private var busy = false
+    @State private var leaving = false
     @State private var error: Error?
 
     private struct Login { var username = "admin"; var password = "" }
 
     private var pending: [Found] { (found ?? []).filter { chosen.contains($0.id) && !$0.added && !isDone($0.id) } }
+
+    private var typed: Bool { pending.contains { logins[$0.brand]?.password.isEmpty == false } }
 
     var body: some View {
         NavigationStack {
@@ -54,10 +57,7 @@ struct AddCamerasView: View {
                         if let brand = brands.first(where: { $0.id == id }) { Text(brand.account) }
                     }
                 }
-                Section {
-                    Button(pending.count > 1 ? "Thêm \(pending.count) camera" : "Thêm camera") { Task { await addAll() } }
-                        .disabled(pending.isEmpty || busy)
-                } footer: {
+                Section {} footer: {
                     Text("Camera cùng hãng dùng chung một tài khoản. Nếu khác nhau, hãy chọn và thêm từng nhóm. Mỗi camera chỉ được thử một lần để không bị khoá tài khoản.")
                 }
                 Section("Hướng dẫn theo hãng") {
@@ -66,7 +66,17 @@ struct AddCamerasView: View {
             }
             .navigationTitle("Thêm camera")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Xong") { dismiss() } }
+            .safeAreaInset(edge: .bottom) {
+                if !pending.isEmpty {
+                    Button { Task { await addAll() } } label: { Text(pending.count > 1 ? "Thêm \(pending.count) camera" : "Thêm camera").frame(maxWidth: .infinity, minHeight: 34) }
+                        .prominent().disabled(busy).padding().background(.bar)
+                }
+            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { if typed { leaving = true } else { dismiss() } } } }
+            .confirmationDialog("Chưa thêm các camera đang chọn. Bỏ mật khẩu đã nhập?", isPresented: $leaving, titleVisibility: .visible) {
+                Button("Đóng, không thêm", role: .destructive) { dismiss() }
+            }
+            .interactiveDismissDisabled(typed)
             .overlay { if busy { ProgressView() } }
             .task {
                 brands = (try? await api.get("/api/brands")) ?? []

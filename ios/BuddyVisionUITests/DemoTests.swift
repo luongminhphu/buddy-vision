@@ -83,7 +83,7 @@ final class DemoTests: XCTestCase {
         app.buttons["Thêm camera"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["ANNKE C800"].waitForExistence(timeout: 5))
         shot("06-add-cameras")
-        app.buttons["Xong"].firstMatch.tap()
+        app.buttons["Đóng"].firstMatch.tap()
 
         app.staticTexts["Phòng khách"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Phóng to"].waitForExistence(timeout: 5))
@@ -203,6 +203,8 @@ final class DemoTests: XCTestCase {
         open.tap()
         XCTAssertTrue(app.buttons["Tạm dừng"].waitForExistence(timeout: 10))
         shot("35-rewind-playing")
+        app.buttons["Về kết quả Rewind"].tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
     }
 
     @MainActor

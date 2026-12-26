@@ -447,7 +447,7 @@ const guard = box => section(box, 'Giữ nhà', () => api('GET', '/api/watches')
 
 function editWatch(w, done) {
   const next = { ...w }, body = h('div', { className: 'stack' }), save = h('button', { className: 'primary' }, 'Lưu lời nhắc');
-  const name = h('input', { type: 'text', value: w.name, required: true, maxLength: 60, oninput: () => { next.name = name.value; } });
+  const name = h('input', { type: 'text', value: w.name, maxLength: 60, oninput: () => { next.name = name.value; } });
   function draw() {
     const route = next.kind === 'route', laundry = next.kind === 'laundry', looks = !['delivery', 'person', 'route', 'laundry'].includes(next.kind), timed = next.from !== '';
     const time = key => h('input', { type: 'time', value: next[key], required: true, onchange: e => { next[key] = e.target.value; } });
@@ -467,6 +467,7 @@ function editWatch(w, done) {
   draw();
   const el = dialog(w.id ? 'Sửa lời nhắc' : 'Thêm lời nhắc', h('form', { onsubmit: e => {
     e.preventDefault();
+    if (!next.name.trim()) next.name = name.placeholder; // the grey name is a real offer
     run(save, async () => { await api(w.id ? 'PUT' : 'POST', w.id ? `/api/watches/${w.id}` : '/api/watches', next); el.close(); done(); }, 'Đã lưu lời nhắc');
   } }, body), undefined, { guarded: true });
 }
@@ -842,7 +843,8 @@ function camera(id, params) {
   const mini = second && livePlayer(`/api/cameras/${encodeURIComponent(second.id)}`, () => '', true);
   mini?.el.append(button('arrow-left-right', second.name, () => go(second.id, id), { className: 'swap', 'aria-label': `Đưa ${second.name} lên hình lớn`, title: `Đưa ${second.name} lên hình lớn` }), iconButton('x', `Đóng ${second.name}`, () => go(id)));
   let replaying = false; // the pad turns the real camera, which is not what a recording shows
-  const back = recordings(path, player, +params.get('at'), on => { if (on !== replaying) { replaying = on; if (current === 'basic') show('basic'); } }), replay = button('history', 'Xem lại', () => { replay.setAttribute('aria-expanded', back.toggle()); }, { className: 'labelled', 'aria-expanded': String(!!params.get('at')) });
+  const back = recordings(path, player, +params.get('at'), on => { player.el.classList.toggle('replaying', on); if (on !== replaying) { replaying = on; if (current === 'basic') show('basic'); } }), replay = button('history', 'Xem lại', () => { replay.setAttribute('aria-expanded', back.toggle()); }, { className: 'labelled', 'aria-expanded': String(!!params.get('at')) });
+  if (rewound?.camera === id && params.get('at')) back.el.prepend(button('scan-search', 'Về kết quả Rewind', () => rewind(cam, rewound)));
   const repair = () => can('admin') && button('pencil', 'Sửa kết nối', () => editCamera(cam));
   const picture = lens(player.el);
   let detail, stopPad;
@@ -1108,9 +1110,10 @@ function recordings(path, player, from, changed) {
  * Rewind: the person frames a spot, and the server walks back through the recordings to when it last changed.
  * The frame moves by hand or with the arrow keys; closing the window stops the search.
  */
-function rewind(cam) {
-  const path = `/api/cameras/${encodeURIComponent(cam.id)}`, box = { x: .4, y: .38, w: .2, h: .24 }, body = h('div', { className: 'stack rewind' });
-  let search, closed = false, timer;
+let rewound; // the last result, to come back to from its recording
+function rewind(cam, found) {
+  const path = `/api/cameras/${encodeURIComponent(cam.id)}`, box = found?.box ?? { x: .4, y: .38, w: .2, h: .24 }, body = h('div', { className: 'stack rewind' });
+  let search = found?.search, closed = false, timer;
   const picture = (name, version) => `/api/lookbacks/${search.id}/pictures/${name}?${version}`;
   const note = h('small', {}, 'Hình đã ghi quanh chỗ này được gửi tới dịch vụ AI để so sánh, nhiều nhất 60 lần. Rewind không nhận diện người, và có thể nhầm.');
 
@@ -1159,8 +1162,8 @@ function rewind(cam) {
 
   function look() {
     const shown = h('img', { alt: 'Hình đang xem', hidden: true }), title = h('p', { role: 'status', className: 'loading' }, 'Đang tua ngược'), range = h('i'), needle = h('b');
-    const span = h('div', { className: 'narrowing', 'aria-hidden': 'true' }, range, needle), small = h('small', { className: 'ends', 'aria-hidden': 'true' }, h('span', {}, '24 giờ trước'), h('span', {}, 'Bây giờ'));
-    body.replaceChildren(title, h('div', { className: 'area wait' }, shown), h('div', {}, span, small), h('div', { className: 'row end' }, button('square', 'Dừng', async e => { e.currentTarget.disabled = true; clearTimeout(timer); await stop(); choose(); })), note);
+    const span = h('div', { className: 'narrowing', 'aria-hidden': 'true' }, range, needle), left = h('p'), small = h('small', { className: 'ends', 'aria-hidden': 'true' }, h('span', {}, '24 giờ trước'), h('span', {}, 'Bây giờ'));
+    body.replaceChildren(title, h('div', { className: 'area wait' }, shown), h('div', {}, span, small), left, h('div', { className: 'row end' }, button('square', 'Dừng', async e => { e.currentTarget.disabled = true; clearTimeout(timer); await stop(); choose(); })), note);
     let failures = 0;
     const tick = async () => {
       try { search = await api('GET', `/api/lookbacks/${search.id}`); failures = 0; } catch (error) {
@@ -1171,6 +1174,7 @@ function rewind(cam) {
       const share = t => (t - search.start) / 864;
       range.style.left = `${share(search.from)}%`;
       range.style.width = `${share(search.until) - share(search.from)}%`;
+      left.textContent = search.from > search.start ? `Đổi trong khoảng ${when(search.from)} đến ${when(search.until)}, đang thu hẹp.` : search.looked ? `Từ ${clock(search.until)} đến giờ vẫn như hiện tại.` : 'Đang mở bản ghi.';
       needle.hidden = !search.at;
       needle.style.left = `${share(search.at)}%`;
       if (search.at) title.textContent = `Đang xem hình ${when(search.at)}`;
@@ -1194,10 +1198,10 @@ function rewind(cam) {
     const heading = h('h3', { tabIndex: -1 }, title);
     body.replaceChildren(heading, text ? h('p', {}, text) : '', some ? h('div', { className: 'pair' }, shot('before', `Trước, ${when(from)}`), shot('after', `Sau, ${when(until)}`)) : '',
       h('div', { className: 'row wrap end' }, some ? button('search', 'Chưa đúng, tìm sớm hơn', e => find(from, e.currentTarget)) : '', button('scan-search', 'Chọn chỗ khác', choose),
-        some ? button('play', 'Xem đoạn này', () => { el.close(); location.replace(cameraHref(cam.id, { at: from - 10 })); }, { className: 'primary' }) : ''));
+        some ? button('play', 'Xem đoạn này', () => { rewound = { camera: cam.id, search, box }; el.close(); location.replace(cameraHref(cam.id, { at: from - 10 })); }, { className: 'primary' }) : ''));
     heading.focus();
   }
-  choose();
+  if (search) result(); else choose();
   const el = dialog('Rewind: Tìm checkpoint', body, () => { closed = true; clearTimeout(timer); if (search?.state === 'running') stop(); });
   el.classList.add('roomy');
 }

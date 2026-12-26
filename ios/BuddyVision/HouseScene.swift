@@ -16,6 +16,7 @@ struct HouseScene: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(Session.self) private var session
+    @ScaledMetric(relativeTo: .body) private var textSize = 1.15 // camera names follow the text setting
     @State private var wide = false // the home fills the shorter side, so it always fits
 
     static let activeFor: TimeInterval = 45
@@ -122,7 +123,11 @@ struct HouseScene: View {
             text.position = [-mesh.bounds.center.x, 0, 0]
             let sign = Entity() // turns on the middle of the name
             sign.position.y = pin.y + 0.4
-            sign.components.set(BillboardComponent())
+            sign.scale = .init(repeating: Float(min(textSize, 2.2)))
+            // Where the model stands still the names lie flat to the screen; a billboard near the edge looks tilted.
+            if turns { sign.components.set(BillboardComponent()) } else {
+                sign.orientation = group.orientation.inverse * simd_quatf(angle: -atan2(0.85, 0.95), axis: [1, 0, 0])
+            }
             sign.addChild(text)
             group.addChild(sign)
         }

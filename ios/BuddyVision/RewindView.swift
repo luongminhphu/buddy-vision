@@ -48,9 +48,13 @@ nonisolated struct Lookback: Codable, Equatable {
 
 /// Rewind: frame a spot in the picture, and the app finds the recording of the moment it changed.
 struct RewindView: View {
+    /// A result with the frame it belongs to.
+    struct Found { var search: Lookback, spot: CGRect }
+
     let api: API
     var camera: Camera
-    var play: (Int) -> Void
+    var found: Found? = nil // opens at this result instead of a new search
+    var play: (Found) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var now: UIImage?
@@ -81,7 +85,14 @@ struct RewindView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } } }
             .errorAlert($error)
         }
-        .task { await loadNow() }
+        .task {
+            if let found, search == nil {
+                (spot, search) = (found.spot, found.search)
+                await picture("before", of: found.search)
+                await picture("after", of: found.search)
+            }
+            await loadNow()
+        }
         .task(id: search?.id) { await follow() }
         .onDisappear { stop() }
     }
@@ -108,7 +119,7 @@ struct RewindView: View {
             Button { resize(1.25) } label: { Image(systemName: "plus").frame(width: 34, height: 30) }.accessibilityLabel("Khung lớn hơn")
         }
         .buttonStyle(.bordered).disabled(now == nil)
-        Button { find(until: 0) } label: { Label("Chỗ này đổi từ lúc nào?", systemImage: "backward.circle").frame(maxWidth: .infinity, minHeight: 34) }
+        Button { find(until: 0) } label: { Label("Chỗ này đổi từ lúc nào?", systemImage: "viewfinder").frame(maxWidth: .infinity, minHeight: 34) }
             .prominent().disabled(now == nil || starting)
     }
 
@@ -184,6 +195,8 @@ struct RewindView: View {
                 if search.at > 0 { Capsule().fill(.primary).frame(width: 3, height: 26).offset(x: x(search.at) - 1.5, y: -4) }
             }
             .frame(height: 18)
+            Text(search.from > search.start ? "Đổi trong khoảng \(Lookback.clock(search.from)) đến \(Lookback.clock(search.until)), đang thu hẹp"
+                : search.looked == 0 ? "Đang mở bản ghi" : "Từ \(Lookback.clock(search.until)) đến giờ vẫn như hiện tại").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
             HStack { Text("24 giờ trước"); Spacer(); Text("Bây giờ") }.font(.footnote).foregroundStyle(Color.muted)
         }
         .animation(reduceMotion ? nil : .smooth, value: search)
@@ -202,7 +215,7 @@ struct RewindView: View {
                 side("before", "Trước, \(Lookback.clock(search.from))")
                 side("after", "Sau, \(Lookback.clock(search.until))")
             }
-            Button { play(search.from - 10); dismiss() } label: { Label("Xem đoạn này", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 34) }.prominent()
+            Button { play(Found(search: search, spot: spot)); dismiss() } label: { Label("Xem đoạn này", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 34) }.prominent()
             Button { find(until: search.from) } label: { Text("Chưa đúng, tìm sớm hơn").frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered).disabled(starting)
         }
         Button { again() } label: { Text("Chọn chỗ khác").frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)

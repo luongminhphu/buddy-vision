@@ -297,7 +297,7 @@ func cutSpot(ctx context.Context, picture []byte, sp spot) ([]byte, error) {
 	outer := image.Rectangle{at(sp.X-mx, sp.Y-my), at(sp.X+sp.W+mx, sp.Y+sp.H+my)}.Intersect(b)
 	out := image.NewRGBA(image.Rect(0, 0, outer.Dx(), outer.Dy()))
 	draw.Draw(out, out.Bounds(), full, outer.Min, draw.Src)
-	line := max(2, outer.Dx()/300)
+	line := max(2, outer.Dx()/160)
 	frame := inner.Sub(outer.Min)
 	red := image.NewUniform(color.RGBA{230, 40, 40, 255})
 	for _, side := range []image.Rectangle{
