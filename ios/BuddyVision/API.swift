@@ -31,6 +31,11 @@ final class API {
         _ = try await data(method, path, JSONEncoder().encode(body))
     }
 
+    /// Turns the camera or its lens. No values stop it.
+    func move(_ camera: Camera, pan: Double = 0, tilt: Double = 0, zoom: Double = 0) async throws {
+        try await perform("POST", "/api/cameras/\(camera.id)/move", ["pan": pan, "tilt": tilt, "zoom": zoom])
+    }
+
     func data(_ method: String, _ path: String, _ body: Data? = nil) async throws -> Data {
         if let demo { return try demo.answer(method, path, body) }
         guard let url = URL(string: path, relativeTo: base) else { throw URLError(.badURL) }

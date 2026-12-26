@@ -83,7 +83,7 @@ final class DemoHome {
         case ("GET", "cameras", nil):
             let maker = makers[id] ?? ("Camera", "Mẫu chung")
             return try json(CameraDetail(info: .init(manufacturer: maker.0, model: maker.1, firmware: "1.0", serial: "DEMO"),
-                                         profiles: [.init(token: "main", name: "Chính", width: 1920, height: 1080)], ptz: id == "living"))
+                                         profiles: [.init(token: "main", name: "Chính", width: 1920, height: 1080)], panTilt: id == "living", zoom: id == "living"))
         case ("GET", "cameras", "snapshot"): return picture(cameras.first { $0.id == id }?.name ?? "", of: id)
         case ("GET", "cameras", "presets"): return try json([Choice(value: "1", label: "Cửa chính"), Choice(value: "2", label: "Sofa")])
         case ("PUT", "cameras", "place"): if let i = cameras.firstIndex(where: { $0.id == id }) { cameras[i].placeId = fields?.placeId }
