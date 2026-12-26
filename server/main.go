@@ -111,6 +111,7 @@ func start() error {
 	go a.watchHouse(ctx)
 	go a.watchHealth(ctx)
 	go a.watchRouter(ctx)
+	go a.watchFlows(ctx)
 	go a.watchSun(ctx)
 	go a.watchAddress(ctx)
 	go a.watchActivity(ctx)
