@@ -501,6 +501,15 @@ func TestNothingAnswersStrangers(t *testing.T) {
 		}
 	}
 	for _, path := range regexp.MustCompile(`mux\.Handle(?:Func)?\("([^"]+)"`).FindAllStringSubmatch(string(source), -1) {
+		if strings.HasSuffix(path[1], " /mcp") {
+			for _, key := range []string{"", "bvd_", "x"} {
+				method, _, _ := strings.Cut(path[1], " ")
+				if status, body := p.api(method, "/mcp", key, nil); status != 401 {
+					t.Errorf("%s with the key %q: %d %v", path[1], key, status, body)
+				}
+			}
+			continue
+		}
 		if !slices.Contains([]string{"GET /healthz", "GET /api/info", "GET /auth/{provider}/start", "GET /auth/{provider}/callback", "POST /auth/code",
 			"POST /auth/email/send", "POST /auth/email/code", "POST /auth/passkey/check", "POST /api/session", "POST /api/language", "GET /live/{ticket}/{file}", "GET /"}, path[1]) {
 			t.Errorf("%s is open to everyone: is that meant?", path[1])

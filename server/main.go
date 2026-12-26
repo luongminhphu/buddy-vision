@@ -19,6 +19,7 @@ import (
 )
 
 func main() {
+	slog.SetDefault(slog.New(noteLog{slog.NewTextHandler(os.Stderr, nil)}))
 	if err := start(); err != nil {
 		slog.Error("stopped", "err", err)
 		os.Exit(1)

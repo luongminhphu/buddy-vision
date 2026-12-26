@@ -87,6 +87,9 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /api/session", a.createSession)
 	mux.HandleFunc("POST /api/language", a.putLanguage)
 	mux.HandleFunc("GET /live/{ticket}/{file}", a.serveLive) // the ticket is the permission
+	diagnose := a.diagnose()                                 // asks for a key of its own
+	mux.HandleFunc("POST /mcp", diagnose)
+	mux.HandleFunc("GET /mcp", diagnose)
 	mux.Handle("GET /", webUI())
 
 	// Everything else names the lowest role that may call it.
@@ -170,6 +173,9 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/mail", admin, a.removeMail},
 		{"GET /api/address", admin, a.getAddress},
 		{"PUT /api/address", admin, a.putAddress},
+		{"GET /api/diagnosis", admin, a.getDiagnosis},
+		{"PUT /api/diagnosis", admin, a.putDiagnosis},
+		{"DELETE /api/diagnosis", admin, a.removeDiagnosis},
 		{"GET /api/brands", admin, a.listBrands},
 		{"PUT /api/map", admin, a.putMap},
 		{"POST /api/scans", admin, a.addScan},
@@ -277,7 +283,9 @@ func logRequests(next http.Handler) http.Handler {
 		r.Body = http.MaxBytesReader(rec, r.Body, limit)
 		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
 		next.ServeHTTP(rec, r)
-		if took := time.Since(started); rec.status >= 500 || took > 5*time.Second && !strings.HasSuffix(r.URL.Path, "/now.mp4") {
+		took := time.Since(started)
+		noted.request(r.Pattern, rec.status, took)
+		if rec.status >= 500 || took > 5*time.Second && !strings.HasSuffix(r.URL.Path, "/now.mp4") {
 			// r.Pattern, not the path: a live path holds a ticket.
 			slog.Warn("request", "route", r.Pattern, "status", rec.status, "ms", took.Milliseconds())
 		}

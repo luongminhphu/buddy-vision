@@ -454,6 +454,10 @@
 "Có dữ liệu gửi tới từ %s, không phải từ địa chỉ đã nhập. Nếu đó là router của bạn, hãy nhập địa chỉ này.": "Data arrives from %s, not from the address you entered. If that is your router, enter this address.",
 "Router đã ngừng gửi dữ liệu. Hãy kiểm tra cài đặt trong router.": "The router has stopped sending data. Check the settings in the router.",
 "Router có gửi dữ liệu nhưng chưa có kết nối nào của thiết bị trong nhà. Nếu vẫn vậy sau vài phút, hãy bật cho đúng mạng có camera.": "The router sends data, but no connection of a device at home yet. If that is still so after a few minutes, turn it on for the network with the cameras.",
+"Mã kết nối không đúng hoặc đã hết hạn. Quản trị viên tạo mã mới trong Cài đặt.": "The connection key is wrong or has expired. An admin makes a new one in Settings.",
+"Tạo mã kết nối Claude": "Made a key for Claude",
+"Tắt kết nối Claude": "Turned off the connection to Claude",
+"Claude đọc số liệu chẩn đoán": "Claude read the diagnostic figures",
 "Hãy nhập địa chỉ IP của router trong mạng nhà, như 192.168.0.1.": "Enter the router's IP address on the home network, such as 192.168.0.1.",
 "Hãy chọn cổng từ 1024 tới 65535.": "Choose a port from 1024 to 65535."
 }

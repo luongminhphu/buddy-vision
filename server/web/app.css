@@ -381,6 +381,7 @@ h2 > .switch, h2 > .square { margin-left: auto }
 h2 > .square, .top > .row > .plain.square:last-child:not(:first-child) { margin-right: -.75rem } /* the sign, not its touch area, ends on the edge */
 h2 > .square { margin-block: -.6rem; font-size: 1rem }
 .where-to { overflow-wrap: anywhere; font-weight: 550 }
+.command { display: block; padding: .75rem; border: 1px solid var(--line); border-radius: .6rem; overflow-wrap: anywhere; font-size: .85rem; user-select: all }
 .steps { padding-left: 1.3rem; display: grid; gap: .35rem; color: var(--muted) }
 .risky { color: var(--danger) }
 .risky:not(.square) { border-color: color-mix(in oklab, var(--danger) 45%, transparent) }

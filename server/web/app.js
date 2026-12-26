@@ -2249,6 +2249,7 @@ const SETTINGS = [
     ['ai', tr('Dịch vụ AI'), 'sparkles', () => `${state.questions.enabled ? tr('Đang bật') : tr('Đang tắt')}, ${tr('model và API key')}`, () => state.ai || can('admin')],
     ['domain', tr('Tên miền và IP public'), 'globe', tr('Tự cập nhật khi IP đổi'), () => can('admin') && state.domain],
     ['users', tr('Người dùng'), 'users', tr('Thêm người, vai trò, camera được xem'), () => can('admin')],
+    ['diagnosis', tr('Chẩn đoán bằng Claude'), 'scan-search', tr('Cho Claude đọc số liệu của app'), () => can('admin')],
     ['activity', tr('Hoạt động'), 'activity', tr('Ai đang xem, lịch sử 90 ngày'), () => can('admin')],
   ]],
 ];
@@ -2277,6 +2278,7 @@ function settings(id) {
     ai: () => [state.ai && consent(), can('admin') && filled(aiSetup)],
     router: () => [filled(router), filled(flowSource)],
     domain: () => [filled(address)],
+    diagnosis: () => [filled(diagnosis)],
     firmware: () => [firmwares()],
     activity: () => [presence(), pastActivity()],
     users: () => [filled(users)],
@@ -2473,6 +2475,31 @@ const address = box => section(box, tr('Tên miền và IP public'), () => api('
     h('p', { className: 'muted' }, tr('Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.'))].filter(Boolean));
 });
 
+/** Lets Claude read how the app is doing. The key is shown once, when it is made. */
+const diagnosis = (box, made) => section(box, tr('Chẩn đoán bằng Claude'), () => api('GET', '/api/diagnosis'), d => {
+  const command = made && `claude mcp add --transport http --scope user buddy-vision ${made.url} --header "Authorization: Bearer ${made.key}"`;
+  const make = async e => {
+    const c = e.currentTarget;
+    if (d.on && !await confirm(tr('Tạo mã mới? Mã đang dùng ngừng hoạt động ngay.'), tr('Tạo mã mới'))) return;
+    await run(c, async () => { await diagnosis(box, await api('PUT', '/api/diagnosis')); });
+  };
+  box.replaceChildren(...[h('h2', {}, tr('Chẩn đoán bằng Claude')),
+    h('p', { className: 'muted' }, tr('Claude Code trên máy tính của bạn đọc số liệu của app đang chạy để tìm lỗi và chỗ chậm, rồi giúp bạn sửa code. Claude chỉ đọc, không đổi được gì.')),
+    h('p', {}, h('strong', {}, tr('Claude đọc được:')), ' ', tr('Lỗi, tốc độ xử lý, dung lượng và tốc độ cơ sở dữ liệu, tình trạng, hãng và firmware của camera.')),
+    h('p', {}, h('strong', {}, tr('Không gửi đi:')), ' ', tr('Hình, video, mật khẩu, API key, tên người, tên camera, địa chỉ, câu hỏi cho Trợ lý nhà và ai đã xem gì.')),
+    h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, d.on ? tr`Đang bật, hết hạn ${when(d.expiresAt)}` : d.createdAt ? tr('Mã đã hết hạn') : tr('Đang tắt')),
+      d.on && [h('dt', {}, tr('Claude đọc lần cuối')), h('dd', {}, d.usedAt ? when(d.usedAt) : tr('Chưa đọc lần nào'))]),
+    command && h('div', { className: 'stack' }, h('ol', { className: 'steps' }, h('li', {}, tr('Trên máy tính đã cài Claude Code, mở cửa sổ dòng lệnh và chạy lệnh dưới đây.')), h('li', {}, tr('Mở Claude Code trong thư mục code của Buddy Vision.')), h('li', {}, tr('Hỏi, ví dụ: Dùng buddy-vision để tìm lỗi và chỗ chậm nhất trong app.'))),
+      h('code', { className: 'command' }, command),
+      h('p', { className: 'muted' }, tr('Lệnh có mã kết nối và chỉ hiện một lần. Ai có mã này đều đọc được số liệu trên, nên đừng gửi cho người khác.')),
+      h('div', {}, button('copy', tr('Sao chép lệnh'), e => run(e.currentTarget, async () => { try { await navigator.clipboard.writeText(command); } catch { throw new Refused(tr('Trình duyệt không cho sao chép. Hãy chọn lệnh rồi sao chép bằng tay.')); } }, tr('Đã sao chép lệnh')), { className: 'primary' }))),
+    h('div', { className: 'row end pairs' }, d.on && button('', tr('Tắt'), async e => {
+      const c = e.currentTarget;
+      if (await confirm(tr('Tắt kết nối? Mã đang dùng ngừng hoạt động ngay.'), tr('Tắt'))) await run(c, async () => { await api('DELETE', '/api/diagnosis'); await diagnosis(box); }, tr('Đã tắt kết nối Claude'));
+    }), button('', d.createdAt ? tr('Tạo mã mới') : tr('Bật và tạo mã kết nối'), make, { className: d.on ? '' : 'primary' })),
+    h('p', { className: 'muted' }, tr('Mã dùng được 30 ngày. Mỗi lần Claude đọc đều hiện trong Hoạt động.'))].filter(Boolean));
+});
+
 /** What each camera runs, and how to update it. Every update is confirmed here by an admin, one camera at a time. */
 function firmwares() {
   let rows, jobs = [], was = false;
@@ -2568,7 +2595,7 @@ function pastActivity() {
     more.hidden = got.length < 50;
     const long = x => { const m = Math.round((x.endedAt - x.at) / 60); return ['watch', 'replay'].includes(x.kind) && m > 0 ? tr`, ${m} phút` : ''; };
     box.replaceChildren(...(list.length ? Object.values(Object.groupBy(list, x => day(x.at))).map(items => h('section', {}, h('h3', {}, dayName(items[0].at)), h('ul', { className: 'people' }, items.map(x => h('li', {},
-      icon({ signin: 'key-round', watch: 'eye', replay: 'history' }[x.kind] ?? 'pencil'), h('div', {}, h('strong', {}, `${x.text}${x.about ? `: ${x.about}` : ''}`), h('small', {}, `${x.name}${long(x)}`)), h('time', {}, clock(x.at))))))) : [h('p', { className: 'muted' }, tr('Chưa có hoạt động nào.'))]));
+      icon({ signin: 'key-round', watch: 'eye', replay: 'history', diagnose: 'scan-search' }[x.kind] ?? 'pencil'), h('div', {}, h('strong', {}, `${x.text}${x.about ? `: ${x.about}` : ''}`), h('small', {}, `${x.name}${long(x)}`)), h('time', {}, clock(x.at))))))) : [h('p', { className: 'muted' }, tr('Chưa có hoạt động nào.'))]));
   };
   const first = () => run(null, load);
   api('GET', '/api/users').then(people => pick.replaceChildren(select([['', tr('Mọi người')], ...people.map(u => [String(u.id), u.name])], '', v => { who = v; first(); }, { 'aria-label': tr('Lọc theo người') })), () => {});
