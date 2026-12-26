@@ -20,6 +20,7 @@ type discovered struct {
 	Model string `json:"model"`
 	Brand string `json:"brand"`
 	Added bool   `json:"added"`
+	id    string // what the camera calls itself, the same at every address
 }
 
 // discover sends a WS-Discovery probe on every IPv4 interface and collects answers for 3 s.
@@ -90,7 +91,7 @@ func parseProbeMatches(data []byte) []discovered {
 	}
 	var list []discovered
 	for _, m := range env.all("Body", "ProbeMatches", "ProbeMatch") {
-		var d discovered
+		d := discovered{id: m.text("EndpointReference", "Address")}
 		for _, addr := range strings.Fields(m.text("XAddrs")) {
 			u, err := url.Parse(addr)
 			if err != nil || (u.Scheme != "http" && u.Scheme != "https") {

@@ -339,9 +339,17 @@ func (a *app) conn(ctx context.Context, id string) (*onvifConn, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cam.MAC != "" {
+		if err := cam.reach(ctx); err != nil { // before the password goes out
+			return nil, err
+		}
+	}
 	conn, err := openCamera(ctx, cam)
 	if err != nil {
 		return nil, err
+	}
+	if cam.MAC == "" {
+		a.remember(cam)
 	}
 	a.keep(conn)
 	return conn, nil
@@ -463,6 +471,7 @@ func (a *app) saveCamera(w http.ResponseWriter, r *request) error {
 	if err := a.store.saveCamera(cam); err != nil {
 		return err
 	}
+	a.remember(cam)
 	a.live.drop(cam.ID)
 	a.keep(conn)
 	writeJSON(w, status, cam)
@@ -523,7 +532,7 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 	if in.Network == "" { // a browser cannot tell, so look around the address it came from
 		in.Network = clientIP(r.Request) + "/24"
 		if _, ok := parseNetwork(in.Network); !ok { // it came through the internet, so look around the server
-			in.Network = homeNetwork()
+			in.Network = firstNonEmpty(homeNetworks()...)
 		}
 	}
 	scanned := make(chan []discovered, 1)

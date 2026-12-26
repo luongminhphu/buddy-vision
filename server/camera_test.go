@@ -487,8 +487,8 @@ func TestPullEvents(t *testing.T) {
 }
 
 func TestProbeMatch(t *testing.T) {
-	got := parseProbeMatches([]byte(`<e:Envelope xmlns:e="http://www.w3.org/2003/05/soap-envelope" xmlns:d="urn:d"><e:Body><d:ProbeMatches><d:ProbeMatch><d:Scopes>onvif://www.onvif.org/name/Front%20Door onvif://www.onvif.org/hardware/C200</d:Scopes><d:XAddrs>http://[fe80::1]/onvif/device_service http://192.168.1.9:2020/onvif/device_service</d:XAddrs></d:ProbeMatch></d:ProbeMatches></e:Body></e:Envelope>`))
-	want := discovered{URL: "http://192.168.1.9:2020/onvif/device_service", Name: "Front Door", Model: "C200"}
+	got := parseProbeMatches([]byte(`<e:Envelope xmlns:e="http://www.w3.org/2003/05/soap-envelope" xmlns:d="urn:d"><e:Body><d:ProbeMatches><d:ProbeMatch><a:EndpointReference xmlns:a="urn:a"><a:Address>urn:uuid:1</a:Address></a:EndpointReference><d:Scopes>onvif://www.onvif.org/name/Front%20Door onvif://www.onvif.org/hardware/C200</d:Scopes><d:XAddrs>http://[fe80::1]/onvif/device_service http://192.168.1.9:2020/onvif/device_service</d:XAddrs></d:ProbeMatch></d:ProbeMatches></e:Body></e:Envelope>`))
+	want := discovered{URL: "http://192.168.1.9:2020/onvif/device_service", Name: "Front Door", Model: "C200", id: "urn:uuid:1"}
 	if len(got) != 1 || got[0] != want {
 		t.Errorf("got %+v", got)
 	}

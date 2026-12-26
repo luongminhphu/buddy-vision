@@ -32,7 +32,9 @@ CREATE TABLE IF NOT EXISTS cameras (
   username     TEXT NOT NULL,
   password_enc BYTEA NOT NULL,
   created_at   BIGINT NOT NULL,
-  place_id     BIGINT REFERENCES places(id) ON DELETE SET NULL
+  place_id     BIGINT REFERENCES places(id) ON DELETE SET NULL,
+  mac          TEXT NOT NULL DEFAULT '', -- these two recognise the camera at a new address
+  device_id    TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS users (
   id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -166,6 +168,7 @@ CREATE TABLE IF NOT EXISTS sun_frames (
 );
 -- For a database from an earlier version, where the tables above are left as they were.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE cameras ADD COLUMN IF NOT EXISTS mac TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS keys TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT '';
 ALTER TABLE watches DROP CONSTRAINT IF EXISTS watches_kind_check,
@@ -192,6 +195,8 @@ type camera struct {
 	Username string `json:"username"`
 	Password string `json:"-"`
 	PlaceID  int64  `json:"placeId"` // 0 when in no place
+	MAC      string `json:"-"`       // these two recognise the camera at a new address, "" while unknown
+	DeviceID string `json:"-"`
 	Offline  bool   `json:"offline"` // this and Events are filled in for the list only
 	Events   string `json:"events"`  // "" when events arrive, "failed" or "none" when this camera reports nothing
 }
@@ -293,7 +298,7 @@ func (s *store) open(sealed []byte) ([]byte, error) {
 }
 
 func (s *store) cameras() ([]camera, error) {
-	rows, err := s.db.Query(`SELECT id, name, url, username, COALESCE(place_id, 0) FROM cameras ORDER BY name, id`)
+	rows, err := s.db.Query(`SELECT id, name, url, username, COALESCE(place_id, 0), mac, device_id FROM cameras ORDER BY name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +306,7 @@ func (s *store) cameras() ([]camera, error) {
 	list := []camera{}
 	for rows.Next() {
 		var c camera
-		if err := rows.Scan(&c.ID, &c.Name, &c.URL, &c.Username, &c.PlaceID); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.URL, &c.Username, &c.PlaceID, &c.MAC, &c.DeviceID); err != nil {
 			return nil, err
 		}
 		list = append(list, c)
@@ -312,8 +317,8 @@ func (s *store) cameras() ([]camera, error) {
 func (s *store) camera(id string) (camera, error) {
 	c := camera{ID: id}
 	var enc []byte
-	err := s.db.QueryRow(`SELECT name, url, username, password_enc, COALESCE(place_id, 0) FROM cameras WHERE id = $1`, id).
-		Scan(&c.Name, &c.URL, &c.Username, &enc, &c.PlaceID)
+	err := s.db.QueryRow(`SELECT name, url, username, password_enc, COALESCE(place_id, 0), mac, device_id FROM cameras WHERE id = $1`, id).
+		Scan(&c.Name, &c.URL, &c.Username, &enc, &c.PlaceID, &c.MAC, &c.DeviceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, errNotFound
 	}
@@ -329,7 +334,9 @@ func (s *store) saveCamera(c camera) error {
 	_, err := s.db.Exec(`INSERT INTO cameras (id, name, url, username, password_enc, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (id) DO UPDATE SET name = excluded.name, url = excluded.url,
-		  username = excluded.username, password_enc = excluded.password_enc`,
+		  username = excluded.username, password_enc = excluded.password_enc,
+		  mac = CASE WHEN cameras.url = excluded.url THEN cameras.mac ELSE '' END,
+		  device_id = CASE WHEN cameras.url = excluded.url THEN cameras.device_id ELSE '' END`,
 		c.ID, c.Name, c.URL, c.Username, s.seal([]byte(c.Password)), time.Now().Unix())
 	return err
 }

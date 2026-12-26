@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"net"
-	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -141,7 +140,7 @@ func (a *app) picture(ctx context.Context, cameraID string, id int64, kind strin
 // It only opens a connection: signing in every time could lock the account.
 func (a *app) watchHealth(ctx context.Context) {
 	losses := lossNews{out: map[string]bool{}, told: map[string]time.Time{}}
-	for {
+	for round := 0; ; round++ {
 		list, err := a.store.cameras()
 		if err != nil {
 			slog.Error("camera health", "err", err)
@@ -151,8 +150,15 @@ func (a *app) watchHealth(ctx context.Context) {
 			wg.Go(func() { a.checkHealth(ctx, c) })
 		}
 		wg.Wait()
+		if round%120 == 1 { // every hour, and soon after the start, when the cameras have been opened
+			a.learnIDs(ctx)
+		}
 		a.mu.Lock()
 		missed := maps.Clone(a.missed)
+		a.mu.Unlock()
+		a.findMoved(ctx, slices.DeleteFunc(slices.Clone(list), func(c camera) bool { return !searchNow(missed[c.ID]) }))
+		a.mu.Lock()
+		missed = maps.Clone(a.missed)
 		a.mu.Unlock()
 		for _, news := range losses.next(list, missed, time.Now()) {
 			a.push.send(a.store, 0, news.text)
@@ -224,17 +230,10 @@ func (l lossNews) next(list []camera, missed map[string]int, now time.Time) []ne
 }
 
 func (a *app) checkHealth(ctx context.Context, c camera) {
-	u, err := url.Parse(c.URL)
-	if err != nil {
-		return
-	}
-	port := u.Port()
-	if port == "" {
-		port = map[string]string{"https": "443", "rtsp": "554", "rtsps": "322"}[u.Scheme]
-	}
-	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(u.Hostname(), firstNonEmpty(port, "80")))
-	if err == nil {
-		conn.Close()
+	err := c.reach(ctx)
+	if errors.Is(err, errOtherDevice) { // nothing meant for the camera may go there
+		a.live.drop(c.ID)
+		a.forget(c.ID)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
