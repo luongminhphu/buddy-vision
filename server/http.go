@@ -48,6 +48,7 @@ type app struct {
 	rain        map[int64]*rainWatch // washing left outside, by watch
 	silent      map[string]string    // why a camera reports no events, by camera
 	shots       map[string]*shot     // latest picture, by camera and size
+	upgrade     *upgrade             // the camera getting new firmware, nil when none is
 	seen        sync.Map             // when each session last asked for something, for getPresence
 }
 
@@ -152,6 +153,10 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/places/{id}", admin, a.removePlace},
 		{"PUT /api/users/{id}/access", admin, a.putAccess},
 		{"POST /api/discover", admin, a.discover},
+		{"GET /api/firmware", admin, a.listFirmware},
+		{"GET /api/firmware/upgrades", admin, a.listUpgrades},
+		{"POST /api/cameras/{id}/firmware", admin, a.upgradeOnline},
+		{"PUT /api/cameras/{id}/firmware", admin, a.uploadFirmware},
 		{"GET /api/ai", admin, a.getAISetup},
 		{"PUT /api/ai", admin, a.putAISetup},
 		{"DELETE /api/ai", admin, a.removeAISetup},
@@ -255,6 +260,8 @@ func logRequests(next http.Handler) http.Handler {
 		limit := int64(2 << 20) // the largest honest body is the house map
 		if r.URL.Path == "/api/scans" {
 			limit = maxScanSize
+		} else if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/cameras/") && strings.HasSuffix(r.URL.Path, "/firmware") {
+			limit = maxFirmwareSize
 		}
 		r.Body = http.MaxBytesReader(rec, r.Body, limit)
 		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
@@ -363,7 +370,11 @@ func (a *app) deleteSession(w http.ResponseWriter, r *request) error {
 func (a *app) conn(ctx context.Context, id string) (*onvifConn, error) {
 	a.mu.Lock()
 	cached, ok := a.conns[id]
+	busy := a.upgrade != nil && a.upgrade.CameraID == id
 	a.mu.Unlock()
+	if busy {
+		return nil, errUpgrading
+	}
 	if ok && time.Now().Before(cached.expires) {
 		return cached.conn, nil
 	}

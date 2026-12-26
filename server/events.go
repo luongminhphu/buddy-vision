@@ -147,7 +147,9 @@ func (a *app) watchHealth(ctx context.Context) {
 		}
 		var wg sync.WaitGroup
 		for _, c := range list {
-			wg.Go(func() { a.checkHealth(ctx, c) })
+			if !a.upgrading(c.ID) { // it restarts on purpose
+				wg.Go(func() { a.checkHealth(ctx, c) })
+			}
 		}
 		wg.Wait()
 		if round%120 == 1 { // every hour, and soon after the start, when the cameras have been opened

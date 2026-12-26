@@ -204,6 +204,19 @@ CREATE TABLE IF NOT EXISTS sun_frames (
   grey      BYTEA NOT NULL,
   PRIMARY KEY (camera_id, taken_at)
 );
+CREATE TABLE IF NOT EXISTS upgrades ( -- of camera firmware, and who confirmed them
+  id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  camera_id    TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  by_name      TEXT NOT NULL,
+  from_version TEXT NOT NULL,
+  to_version   TEXT NOT NULL,
+  file         TEXT NOT NULL,
+  state        TEXT NOT NULL CHECK (state IN ('running', 'done', 'failed')),
+  message      TEXT NOT NULL DEFAULT '',
+  started_at   BIGINT NOT NULL,
+  ended_at     BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS upgrades_camera ON upgrades(camera_id, id);
 -- For a database from an earlier version, where the tables above are left as they were.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS mac TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT '';

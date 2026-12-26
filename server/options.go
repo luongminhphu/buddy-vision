@@ -117,6 +117,7 @@ func (c *onvifConn) options(ctx context.Context) ([]option, error) {
 		func() ([]option, error) { return c.ptzOptions(ctx) },
 		func() ([]option, error) { return c.deviceOptions(ctx) },
 		func() ([]option, error) { return c.relayOptions(ctx) },
+		func() ([]option, error) { return c.clockOptions(ctx) },
 	)
 	for _, part := range parts {
 		found, err := part()
@@ -270,11 +271,12 @@ func (c *onvifConn) encoderOptions(ctx context.Context, token, number string) ([
 	}{
 		{cfg.get("RateControl", "FrameRateLimit"), codec.get("FrameRateRange"), "Khung hình mỗi giây"},
 		{cfg.get("RateControl", "BitrateLimit"), extended.get("BitrateRange"), "Bitrate (kbps)"},
+		{cfg.get(encoding, "GovLength"), codec.get("GovLengthRange"), "Khoảng cách khung hình chính"},
 		{cfg.get("Quality"), limits.get("QualityRange"), "Chất lượng"},
 	} {
 		if o, ok := rangeOption(f.limits, f.target.text()); ok {
 			if f.target.XMLName.Local != "Quality" {
-				o.Step = 1 // these two are integers in the schema, whatever their range
+				o.Step = 1 // these are integers in the schema, whatever their range
 			}
 			add(o, f.target.XMLName.Local, f.label, func(v string) { f.target.Text = v })
 		}
@@ -343,16 +345,42 @@ func (c *onvifConn) relayOptions(ctx context.Context) ([]option, error) {
 	return list, err
 }
 
+// clockOptions lets the camera keep its own time from the internet.
+func (c *onvifConn) clockOptions(ctx context.Context) ([]option, error) {
+	r, err := c.call(ctx, c.device, nsDevice, "GetSystemDateAndTime", "")
+	now := r.get("SystemDateAndTime")
+	kind := now.text("DateTimeType")
+	if err != nil || (kind != "NTP" && kind != "Manual") {
+		return nil, err
+	}
+	return []option{{ID: "system/ntp", Group: "Hệ thống", Label: "Tự chỉnh giờ qua Internet (NTP)", Kind: "toggle", Value: fmt.Sprint(kind == "NTP"),
+		apply: func(ctx context.Context, v string) error {
+			zone := ""
+			if tz := now.text("TimeZone", "TZ"); tz != "" {
+				zone = `<TimeZone><tt:TZ>` + esc(tz) + `</tt:TZ></TimeZone>`
+			}
+			body := `<DateTimeType>NTP</DateTimeType><DaylightSavings>` + esc(firstNonEmpty(now.text("DaylightSavings"), "false")) + `</DaylightSavings>` + zone
+			if v == "false" {
+				body = manualTime(firstNonEmpty(now.text("DaylightSavings"), "false"), zone)
+			}
+			_, err := c.call(ctx, c.device, nsDevice, "SetSystemDateAndTime", body)
+			return err
+		}}}, nil
+}
+
+func manualTime(daylight, zone string) string {
+	t := time.Now().UTC()
+	return fmt.Sprintf(`<DateTimeType>Manual</DateTimeType><DaylightSavings>%s</DaylightSavings>%s<UTCDateTime>`+
+		`<tt:Time><tt:Hour>%d</tt:Hour><tt:Minute>%d</tt:Minute><tt:Second>%d</tt:Second></tt:Time>`+
+		`<tt:Date><tt:Year>%d</tt:Year><tt:Month>%d</tt:Month><tt:Day>%d</tt:Day></tt:Date></UTCDateTime>`,
+		esc(daylight), zone, t.Hour(), t.Minute(), t.Second(), t.Year(), t.Month(), t.Day())
+}
+
 func (c *onvifConn) systemOptions() []option {
 	return []option{
 		{ID: "system/time", Group: "Hệ thống", Label: "Đồng hồ", Kind: "action", Choices: []choice{{"sync", "Đồng bộ giờ với máy chủ"}},
 			apply: func(ctx context.Context, _ string) error {
-				t := time.Now().UTC()
-				_, err := c.call(ctx, c.device, nsDevice, "SetSystemDateAndTime", fmt.Sprintf(
-					`<DateTimeType>Manual</DateTimeType><DaylightSavings>false</DaylightSavings><UTCDateTime>`+
-						`<tt:Time><tt:Hour>%d</tt:Hour><tt:Minute>%d</tt:Minute><tt:Second>%d</tt:Second></tt:Time>`+
-						`<tt:Date><tt:Year>%d</tt:Year><tt:Month>%d</tt:Month><tt:Day>%d</tt:Day></tt:Date></UTCDateTime>`,
-					t.Hour(), t.Minute(), t.Second(), t.Year(), t.Month(), t.Day()))
+				_, err := c.call(ctx, c.device, nsDevice, "SetSystemDateAndTime", manualTime("false", ""))
 				return err
 			}},
 		{ID: "system/reboot", Group: "Hệ thống", Label: "Khởi động lại", Kind: "action", Confirm: true, Choices: []choice{{"reboot", "Khởi động lại camera"}},

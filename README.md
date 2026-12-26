@@ -10,7 +10,8 @@ Giao diện web cho máy tính và điện thoại, cùng ứng dụng iPhone, �
 - **Tiếng Việt và tiếng Anh**: chọn ở màn hình đăng nhập hoặc trong *Cài đặt*, *Giao diện*. Trang web, trang đăng nhập, email chứa mã, lỗi và thông báo đều theo ngôn ngữ mỗi người chọn. Ứng dụng iPhone mới có tiếng Việt. Khi sửa câu chữ, sửa cả bản tiếng Anh trong `server/web/en.json` (trang web) hoặc `server/en.json` (máy chủ), nếu thiếu thì bài kiểm tra sẽ báo.
 - **Cơ bản**: xem trực tiếp, chụp ảnh, xoay, phóng to, vị trí lưu sẵn. Màn hình này giống nhau cho mọi camera.
 - **Rewind (Tìm checkpoint)**: khoanh một chỗ trên hình, app tìm ngược trong 24 giờ xem chỗ đó đổi từ lúc nào và mở đúng đoạn video. Cần bản ghi trên camera hoặc đầu ghi, và cần AI.
-- **Nâng cao**: tuỳ chọn riêng mà từng camera báo là có. Hikvision, Annke, Dahua và TP-Link VIGI có thêm công tắc cho tính năng AI trên camera.
+- **Nâng cao**: tuỳ chọn riêng mà từng camera báo là có. Hikvision, Annke, Dahua và TP-Link VIGI có thêm công tắc cho tính năng AI, đèn, âm thanh, chữ trên hình và ghi hình.
+- **Firmware camera**: phiên bản từng camera đang chạy, bản mới do chính camera Hikvision, Annke hỏi hãng, hoặc trang của hãng để lấy file rồi tải lên. Quản trị viên xác nhận từng camera, mỗi lần một camera. Chưa thử trên camera thật.
 
 | Quyền | Người xem | Người vận hành | Quản trị viên |
 | --- | --- | --- | --- |

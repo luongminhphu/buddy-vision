@@ -495,3 +495,11 @@ dialog h2 { font-size: 1.25rem }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 4s !important } }
 .language { position: absolute; top: calc(1rem + env(safe-area-inset-top)); right: calc(1rem + env(safe-area-inset-right)) }
 .row.bottom .field > span { white-space: nowrap }
+
+/* ---------- firmware ---------- */
+.upgrading { display: grid; gap: .4rem; margin-top: .35rem }
+.upgrading progress { width: 100%; accent-color: var(--accent) }
+.notes { white-space: pre-line; overflow-wrap: anywhere; max-height: 30vh; overflow: auto }
+.sure { flex-direction: row-reverse; justify-content: flex-end }
+dialog input[type=file] { padding-block: .55rem }
+.sure input { flex: none; width: 24px; height: 24px; accent-color: var(--accent) }

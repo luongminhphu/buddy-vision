@@ -458,6 +458,7 @@ type deviceInfo struct {
 	Model        string `json:"model"`
 	Firmware     string `json:"firmware"`
 	Serial       string `json:"serial"`
+	Hardware     string `json:"hardware"`
 }
 
 func (c *onvifConn) info(ctx context.Context) (deviceInfo, error) {
@@ -465,7 +466,7 @@ func (c *onvifConn) info(ctx context.Context) (deviceInfo, error) {
 		return deviceInfo{}, nil
 	}
 	r, err := c.call(ctx, c.device, nsDevice, "GetDeviceInformation", "")
-	return deviceInfo{r.text("Manufacturer"), r.text("Model"), r.text("FirmwareVersion"), r.text("SerialNumber")}, err
+	return deviceInfo{r.text("Manufacturer"), r.text("Model"), r.text("FirmwareVersion"), r.text("SerialNumber"), r.text("HardwareId")}, err
 }
 
 func (c *onvifConn) snapshot(ctx context.Context) ([]byte, string, error) {

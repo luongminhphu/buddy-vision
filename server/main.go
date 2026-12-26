@@ -39,6 +39,9 @@ func start() error {
 		return fmt.Errorf("open the database: %w", err) // pgx leaves the password out
 	}
 	defer st.db.Close()
+	if err := st.endLostUpgrades(); err != nil {
+		return err
+	}
 
 	if len(os.Args) > 1 {
 		if len(os.Args) != 3 || os.Args[1] != "reset-mfa" {
