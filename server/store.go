@@ -191,6 +191,20 @@ CREATE TABLE IF NOT EXISTS questions (
   state         TEXT NOT NULL DEFAULT '',
   answered_at   BIGINT NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS camera_samples ( -- one line for each health check, kept 7 days
+  camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  at        BIGINT NOT NULL,
+  ms        BIGINT, -- to answer; NULL when it did not
+  video     BIGINT, -- bits a second; NULL while unknown, as with the next two
+  sent      BIGINT,
+  received  BIGINT
+);
+CREATE INDEX IF NOT EXISTS camera_samples_camera ON camera_samples(camera_id);
+CREATE INDEX IF NOT EXISTS camera_samples_at ON camera_samples(at);
+CREATE TABLE IF NOT EXISTS snmp (
+  camera_id    TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
+  settings_enc BYTEA NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sun_areas (
   camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
   position  BIGINT NOT NULL,
@@ -204,6 +218,19 @@ CREATE TABLE IF NOT EXISTS sun_frames (
   grey      BYTEA NOT NULL,
   PRIMARY KEY (camera_id, taken_at)
 );
+CREATE TABLE IF NOT EXISTS upgrades ( -- of camera firmware, and who confirmed them
+  id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  camera_id    TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  by_name      TEXT NOT NULL,
+  from_version TEXT NOT NULL,
+  to_version   TEXT NOT NULL,
+  file         TEXT NOT NULL,
+  state        TEXT NOT NULL CHECK (state IN ('running', 'done', 'failed')),
+  message      TEXT NOT NULL DEFAULT '',
+  started_at   BIGINT NOT NULL,
+  ended_at     BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS upgrades_camera ON upgrades(camera_id, id);
 -- For a database from an earlier version, where the tables above are left as they were.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS mac TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT '';

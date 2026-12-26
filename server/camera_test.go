@@ -413,7 +413,7 @@ func TestVigiHandshake(t *testing.T) {
 		case r.URL.Path != "/stok=tok":
 			io.WriteString(w, `{"errCode":-10020}`)
 		case in.Method == "getPeopleDetectionSwitch":
-			fmt.Fprintf(w, `{"errCode":0,"result":{"enabled":%q,"sensitivity":60}}`, enabled)
+			fmt.Fprintf(w, `{"errCode":0,"result":{"enabled":%q,"sensitivity":60,"sound_alarm_enabled":"off"}}`, enabled)
 		case in.Method == "setPeopleDetectionSwitch" && in.Params["sensitivity"] == 60.0:
 			enabled = in.Params["enabled"].(string)
 			io.WriteString(w, `{"errCode":0}`)
@@ -434,6 +434,15 @@ func TestVigiHandshake(t *testing.T) {
 	}
 	if err := findOption(t, list, "vigi/PeopleDetection").apply(t.Context(), "true"); err != nil || enabled != "on" {
 		t.Errorf("enabled = %s, %v", enabled, err)
+	}
+	if strings.Contains(ids(list), "sound_alarm") {
+		t.Error("offered a siren for a detection that is off")
+	}
+	if list, err = conn.options(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if o := findOption(t, list, "vigi/PeopleDetection/sound_alarm_enabled"); o.Label != "Nhận diện người" || o.Value != "false" {
+		t.Errorf("siren = %+v", o)
 	}
 	if strings.Contains(ids(list), "VehicleDetection") {
 		t.Error("offered a feature the camera does not have")
