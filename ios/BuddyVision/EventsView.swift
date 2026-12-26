@@ -26,13 +26,13 @@ struct EventsView: View {
                                 HStack {
                                     VStack(alignment: .leading) {
                                         Text(event.label)
-                                        Text(event.cameraName).font(.subheadline).foregroundStyle(.secondary)
+                                        Text(event.cameraName).font(.subheadline).foregroundStyle(Color.muted)
                                     }
                                     Spacer()
-                                    Text(event.date, format: .dateTime.hour().minute()).monospacedDigit().foregroundStyle(.secondary)
+                                    Text(event.date, format: .dateTime.hour().minute()).monospacedDigit().foregroundStyle(Color.muted)
                                 }
                             } icon: {
-                                Image(systemName: event.symbol).foregroundStyle(event.kind == "tamper" ? .orange : .accentColor)
+                                Image(systemName: event.symbol).foregroundStyle(event.kind == "tamper" ? AnyShapeStyle(Color.alert) : AnyShapeStyle(.tint))
                             }
                             .accessibilityElement(children: .combine)
                         }

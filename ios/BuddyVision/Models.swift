@@ -164,3 +164,23 @@ nonisolated struct HouseMap: Codable, Equatable {
     var surfaces: [Surface] = []
     var pins: [Pin] = []
 }
+
+/// How one person arranged the app. The server keeps it, so the browser version matches.
+nonisolated struct Layout: Codable, Equatable {
+    var home = ["map", "assistant", "cameras", "events"]
+    var tabs = ["home", "cameras", "events"]
+    var hidden: [String] = [] // "home:events" is a section, "tab:events" a screen
+    var cameras: [String] = []
+    var tile = "large"
+    var theme = "system"
+    var accent = "green"
+
+    var shownHome: [String] { home.filter { !hidden.contains("home:\($0)") } }
+    var shownTabs: [String] { tabs.filter { !hidden.contains("tab:\($0)") } }
+
+    /// Cameras added since the last arrangement come last.
+    func sorted(_ list: [Camera]) -> [Camera] {
+        let place = Dictionary(cameras.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return list.enumerated().sorted { (place[$0.element.id] ?? .max, $0.offset) < (place[$1.element.id] ?? .max, $1.offset) }.map(\.element)
+    }
+}

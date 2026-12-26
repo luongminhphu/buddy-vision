@@ -58,6 +58,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /auth/code", a.checkCode)
 	mux.HandleFunc("POST /api/session", a.createSession)
 	mux.HandleFunc("GET /live/{ticket}/{file}", a.serveLive) // the ticket is the permission
+	mux.Handle("GET /", webUI())
 
 	// Everything else names the lowest role that may call it.
 	for _, rt := range []struct {
@@ -74,6 +75,8 @@ func (a *app) routes() http.Handler {
 		{"GET /api/events", viewer, a.listEvents},
 		{"GET /api/map", viewer, a.getMap},
 		{"GET /api/questions", viewer, a.listQuestions},
+		{"GET /api/layout", viewer, a.getLayout},
+		{"PUT /api/layout", viewer, a.putLayout}, // each person's own
 
 		{"POST /api/cameras/{id}/move", operator, a.moveCamera},
 		{"GET /api/cameras/{id}/presets", operator, a.listPresets},
@@ -106,6 +109,14 @@ func (a *app) routes() http.Handler {
 func (a *app) require(min role, h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if c, err := r.Cookie(sessionCookie); !ok && err == nil {
+			// A browser sends the cookie by itself, so other sites must not be able to use it.
+			if err := new(http.CrossOriginProtection).Check(r); err != nil {
+				writeError(w, http.StatusForbidden, "forbidden", "Yêu cầu đến từ một trang khác.")
+				return
+			}
+			token, ok = c.Value, true
+		}
 		if !ok {
 			writeError(w, http.StatusUnauthorized, "signed_out", "Bạn cần đăng nhập.")
 			return
@@ -230,6 +241,7 @@ func (a *app) deleteSession(w http.ResponseWriter, r *request) error {
 	if err := a.store.deleteSession(r.session); err != nil {
 		return err
 	}
+	setSessionCookie(w, "", -1)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -382,6 +394,9 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 	var in struct{ Network string }
 	if !readJSON(w, r.Request, &in) {
 		return nil
+	}
+	if in.Network == "" { // a browser cannot tell, so look around the address it came from
+		in.Network = clientIP(r.Request) + "/24"
 	}
 	scanned := make(chan []discovered, 1)
 	if network, ok := parseNetwork(in.Network); ok {

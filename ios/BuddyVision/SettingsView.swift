@@ -14,6 +14,7 @@ struct SettingsView: View {
                 } footer: {
                     Text(session.role.detail)
                 }
+                NavigationLink("Cá nhân hoá") { ArrangeView(api: api) }
                 if session.role == .admin {
                     NavigationLink("Người dùng") { UsersView(api: api) }
                 }
@@ -39,7 +40,7 @@ struct UsersView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(user.name).font(.headline)
-                        Text(user.provider == "google" ? "Google" : "Entra ID").font(.subheadline).foregroundStyle(.secondary)
+                        Text(user.provider == "google" ? "Google" : "Entra ID").font(.subheadline).foregroundStyle(Color.muted)
                     }
                     Spacer()
                     if !user.protected {
@@ -52,7 +53,7 @@ struct UsersView: View {
                     }
                 }
                 if user.protected {
-                    Text("Quản trị viên, đặt trong cấu hình máy chủ").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Quản trị viên, đặt trong cấu hình máy chủ").font(.subheadline).foregroundStyle(Color.muted)
                 } else {
                     Picker("Vai trò", selection: Binding(get: { user.role }, set: { role in
                         run { try await api.perform("PUT", "/api/users/\(user.id)", ["role": role]) }
@@ -144,6 +145,7 @@ struct HelpView: View {
     private let topics: [(String, String)] = [
         ("Camera báo không kết nối được", "Kiểm tra camera có điện và cùng mạng với máy chủ. Vào Camera, mở camera đó, chọn Quản lý camera rồi Sửa kết nối để kiểm tra địa chỉ và mật khẩu."),
         ("Thêm camera của hãng khác nhau", "Vào Camera, bấm dấu cộng. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera."),
+        ("Sắp xếp ứng dụng theo ý mình", "Vào Cài đặt, Cá nhân hoá. Kéo để đổi thứ tự, tắt mục không dùng, chọn màu và kiểu sáng tối. Cách sắp xếp đi theo tài khoản của bạn, trên cả iPhone và trình duyệt."),
         ("Bản đồ nhà hoạt động thế nào", "Quản trị viên quét nhà bằng iPhone có LiDAR hoặc nhập kích thước phòng, rồi đặt camera vào mô hình. Vùng màu cam là nơi camera vừa phát hiện chuyển động. Bản đồ cho biết khu vực, không phải vị trí chính xác."),
         ("Trợ lý Nhà nhìn thấy gì", "Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động."),
         ("Mất điện thoại hoặc ứng dụng xác thực", "Nhờ quản trị viên vào Cài đặt, Người dùng, bấm dấu ba chấm cạnh tên bạn và chọn Đặt lại MFA."),
@@ -152,7 +154,7 @@ struct HelpView: View {
 
     var body: some View {
         List(topics, id: \.0) { topic in
-            DisclosureGroup(topic.0) { Text(topic.1).foregroundStyle(.secondary) }
+            DisclosureGroup(topic.0) { Text(topic.1).foregroundStyle(Color.muted) }
         }
         .navigationTitle("Trợ giúp")
     }

@@ -14,7 +14,8 @@ struct BuddyVisionApp: App {
                 }
             }
             .environment(session)
-            .tint(.accentColor)
+            .tint(session.accent)
+            .preferredColorScheme(session.layout.theme == "dark" ? .dark : session.layout.theme == "light" ? .light : nil)
         }
     }
 }
@@ -24,12 +25,18 @@ struct MainView: View {
     @Environment(Session.self) private var session
     @Environment(\.scenePhase) private var phase
 
+    @State private var selection: String?
+
     var body: some View {
-        TabView {
-            Tab("Nhà", systemImage: "house.fill") { HomeView(api: api) }
-            Tab("Camera", systemImage: "web.camera.fill") { CamerasView(api: api) }
-            Tab("Sự kiện", systemImage: "clock.fill") { EventsView(api: api) }
-            Tab("Cài đặt", systemImage: "gearshape.fill") { SettingsView(api: api) }
+        TabView(selection: Binding(get: { selection ?? session.layout.shownTabs.first ?? "settings" }, set: { selection = $0 })) {
+            ForEach(session.layout.shownTabs, id: \.self) { name in
+                switch name {
+                case "home": Tab("Nhà", systemImage: "house.fill", value: name) { HomeView(api: api) { selection = $0 } }
+                case "cameras": Tab("Camera", systemImage: "web.camera.fill", value: name) { CamerasView(api: api) }
+                default: Tab("Sự kiện", systemImage: "clock.fill", value: name) { EventsView(api: api) }
+                }
+            }
+            Tab("Cài đặt", systemImage: "gearshape.fill", value: "settings") { SettingsView(api: api) }
         }
         .task(id: phase) {
             if phase == .active { await session.refresh() }

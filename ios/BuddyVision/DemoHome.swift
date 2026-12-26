@@ -16,18 +16,31 @@ final class DemoHome {
         Question(id: 1, text: "Cổng đã đóng chưa?", cameraId: "gate", everyMinutes: 15, answer: "Cổng đã đóng.", state: "yes", answeredAt: DemoHome.ago(4)),
         Question(id: 2, text: "Xe đã về chưa?", cameraId: "yard", everyMinutes: 30, answer: "Chưa thấy xe trong sân.", state: "no", answeredAt: DemoHome.ago(12)),
     ]
+    private var layout = Layout()
     private var options: [String: [CameraOption]] = [:]
     private let started = Date()
 
     init() {
+        if ProcessInfo.processInfo.arguments.contains("-dark") { layout.theme = "dark" }
         users = [user, User(id: 2, provider: "entra", principal: "8f14e45f-ceea-467f-a1d2-1c3b5a7e9f00", role: .operate, name: "An", protected: false),
                  User(id: 3, provider: "google", principal: "ba@example.com", role: .viewer, name: "Bà", protected: false)]
         map.addRoom(width: 5, length: 6)
         map.addRoom(width: 4, length: 6)
-        map.pins = [.init(cameraId: "gate", x: 4.6, y: 2.5, z: -3.4, heading: -20, view: 95, range: 5),
-                    .init(cameraId: "yard", x: -0.4, y: 2.8, z: 2.8, heading: 100, view: 100, range: 5),
+        map.surfaces += [
+            Self.box("door", 0.95, 2.1, 0.14, x: 1.4, z: 3), Self.box("door", 0.9, 2.1, 0.14, x: 5.05, z: 1.2, turned: true),
+            Self.box("window", 1.6, 1.1, 0.14, x: 3.6, z: -3, y: 1.5), Self.box("window", 1.4, 1.1, 0.14, x: 7.1, z: -3, y: 1.5),
+            Self.box("object", 2.1, 0.75, 0.9, x: 2.2, z: -0.6), Self.box("object", 1.1, 0.4, 0.6, x: 2.2, z: 0.7),
+            Self.box("object", 1.6, 0.5, 2, x: 7.6, z: -1.6), Self.box("object", 0.6, 1.9, 1.4, x: 8.7, z: 1.6),
+        ]
+        map.pins = [.init(cameraId: "gate", x: 4.6, y: 2.5, z: -3.4, heading: -20, view: 95, range: 3.5),
+                    .init(cameraId: "yard", x: -0.4, y: 2.8, z: 2.8, heading: 100, view: 100, range: 3.5),
                     .init(cameraId: "living", x: 0.4, y: 2.2, z: -2.6, heading: -145, view: 85, range: 5)]
         for camera in cameras { options[camera.id] = Self.options(for: camera.id) }
+    }
+
+    private static func box(_ kind: String, _ width: Float, _ height: Float, _ depth: Float, x: Float, z: Float, y: Float? = nil, turned: Bool = false) -> HouseMap.Surface {
+        let axes: [Float] = turned ? [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0] : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
+        return .init(kind: kind, size: [width, height, depth], transform: axes + [x, y ?? height / 2, z, 1])
     }
 
     private static func ago(_ minutes: Int) -> Int { Int(Date().timeIntervalSince1970) - minutes * 60 }
@@ -69,6 +82,8 @@ final class DemoHome {
             map.pins.removeAll { $0.cameraId == id }
         case ("GET", "map", _): return try json(map)
         case ("PUT", "map", _): if let body { map = try JSONDecoder().decode(HouseMap.self, from: body) }
+        case ("GET", "layout", _): return try json(layout)
+        case ("PUT", "layout", _): if let body { layout = try JSONDecoder().decode(Layout.self, from: body) }
         case ("GET", "events", _): return try json(path.contains("before") ? [] : events)
         case ("GET", "questions", _): return try json(Questions(enabled: true, questions: questions))
         case ("POST", "questions", nil):
@@ -101,11 +116,11 @@ final class DemoHome {
     private var events: [CameraEvent] {
         let route = ["gate", "yard", "living"].compactMap { id in cameras.first { $0.id == id } }
         guard !route.isEmpty else { return [] }
-        let step = Int(Date().timeIntervalSince(started)) / 15
+        let step = Int(Date().timeIntervalSince(started)) / 50
         return (0 ..< 12).map { i in
             let n = step - i + 1200
             let camera = route[n % route.count]
-            return CameraEvent(id: n, cameraId: camera.id, cameraName: camera.name, kind: i > 5 && n % 4 == 0 ? "vehicle" : "person", at: Int(started.timeIntervalSince1970) + (step - i) * 15)
+            return CameraEvent(id: n, cameraId: camera.id, cameraName: camera.name, kind: i > 5 && n % 4 == 0 ? "vehicle" : "person", at: Int(started.timeIntervalSince1970) + (step - i) * 50)
         }
     }
 

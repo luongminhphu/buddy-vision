@@ -84,7 +84,7 @@ struct LivePlayer: View {
             } else if let problem {
                 VStack(spacing: 12) {
                     Text(problem).multilineTextAlignment(.center)
-                    Button("Thử lại") { attempt += 1 }.buttonStyle(.borderedProminent)
+                    Button("Thử lại") { attempt += 1 }.prominent()
                 }
                 .foregroundStyle(.white)
                 .padding()
@@ -149,7 +149,7 @@ struct MovePad: View {
                     GridRow { Color.clear.frame(width: 56, height: 56); hold("Lên", "chevron.up", tilt: 0.5); Color.clear.frame(width: 56, height: 56) }
                     GridRow {
                         hold("Trái", "chevron.left", pan: -0.5)
-                        Image(systemName: "web.camera").foregroundStyle(.secondary)
+                        Image(systemName: "web.camera").foregroundStyle(Color.muted)
                         hold("Phải", "chevron.right", pan: 0.5)
                     }
                     GridRow { Color.clear.frame(width: 56, height: 56); hold("Xuống", "chevron.down", tilt: -0.5); Color.clear.frame(width: 56, height: 56) }
@@ -198,7 +198,7 @@ private struct HoldButton: View {
         Image(systemName: symbol)
             .font(.title3.weight(.semibold))
             .frame(width: 56, height: 56)
-            .background(task == nil ? Color(.tertiarySystemFill) : Color.accentColor.opacity(0.35), in: .rect(cornerRadius: 16))
+            .background(task == nil ? AnyShapeStyle(Color(.tertiarySystemFill)) : AnyShapeStyle(.tint.opacity(0.35)), in: .rect(cornerRadius: 16))
             .contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 0).onChanged { _ in start() }.onEnded { _ in stop() })
             .onDisappear(perform: stop)
@@ -279,7 +279,7 @@ struct AdvancedView: View {
             Toggle(option.label, isOn: Binding(get: { option.value == "true" }, set: { set(option, $0 ? "true" : "false") }))
         case "action":
             VStack(alignment: .leading) {
-                Text(option.label).font(.subheadline).foregroundStyle(.secondary)
+                Text(option.label).font(.subheadline).foregroundStyle(Color.muted)
                 ForEach(option.choices ?? []) { choice in
                     Button(choice.label, role: option.confirm ? .destructive : nil) {
                         if option.confirm { confirming = (option, choice) } else { set(option, choice.value) }
@@ -290,7 +290,7 @@ struct AdvancedView: View {
         case "note":
             VStack(alignment: .leading, spacing: 4) {
                 Label(option.label, systemImage: "info.circle.fill").font(.headline)
-                Text(option.value).font(.subheadline).foregroundStyle(.secondary)
+                Text(option.value).font(.subheadline).foregroundStyle(Color.muted)
             }
         default:
             EmptyView() // a newer server may send a kind this version does not know

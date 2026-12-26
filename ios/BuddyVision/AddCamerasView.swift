@@ -77,10 +77,10 @@ struct AddCamerasView: View {
         } label: {
             HStack {
                 Image(systemName: done ? "checkmark.circle.fill" : chosen.contains(item.id) ? "checkmark.circle" : "circle")
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(.tint)
                 VStack(alignment: .leading) {
                     Text(item.title)
-                    Text(done ? "Đã thêm" : "\(brandName(item.brand)) · \(item.host)").font(.caption).foregroundStyle(.secondary)
+                    Text(done ? "Đã thêm" : "\(brandName(item.brand)) · \(item.host)").font(.caption).foregroundStyle(Color.muted)
                 }
             }
         }
@@ -143,7 +143,7 @@ struct BrandGuide: View {
                 ForEach(Array(brand.steps.enumerated()), id: \.offset) { i, step in
                     Text("\(i + 1). \(step)").font(.subheadline)
                 }
-                Text("Có thêm: \(brand.extras)").font(.footnote).foregroundStyle(.secondary)
+                Text("Có thêm: \(brand.extras)").font(.footnote).foregroundStyle(Color.muted)
             }
         }
     }

@@ -11,6 +11,7 @@ struct HouseScene: View {
     var onSelect: (String) -> Void
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(Session.self) private var session
 
     static let activeFor: TimeInterval = 45
     static let trailFor: TimeInterval = 10 * 60
@@ -26,8 +27,9 @@ struct HouseScene: View {
             sun.look(at: .zero, from: [2, 6, 3], relativeTo: nil)
             content.add(sun)
             let camera = PerspectiveCamera()
-            camera.look(at: .zero, from: [0, 1.15, 1.25], relativeTo: nil)
+            camera.look(at: .zero, from: [0, 0.85, 0.95], relativeTo: nil)
             content.add(camera)
+            rebuild(root) // the first update can come before this
         } update: { content in
             guard let root = content.entities.first(where: { $0.name == "root" }) else { return }
             rebuild(root)
@@ -66,11 +68,11 @@ struct HouseScene: View {
         var size = SIMD3(surface.size)
         size = simd_max(abs(size), .init(repeating: surface.kind == "wall" ? 0.08 : 0.1))
         let material: any RealityKit.Material = switch surface.kind {
-        case "wall": paint(scheme == .dark ? .systemGray2 : .systemGray, opacity: 0.32)
-        case "floor": paint(scheme == .dark ? .systemGray4 : .white)
+        case "wall": paint(scheme == .dark ? .systemGray2 : .systemGray, opacity: 0.4)
+        case "floor": paint(scheme == .dark ? .systemGray3 : .white)
         case "door", "opening": paint(.systemBrown, opacity: 0.55)
         case "window": paint(.systemTeal, opacity: 0.45)
-        default: paint(scheme == .dark ? .systemGray3 : .systemGray4)
+        default: paint(scheme == .dark ? .systemGray2 : .systemGray4)
         }
         let entity = ModelEntity(mesh: .generateBox(size: size), materials: [material])
         let t = surface.transform
@@ -92,7 +94,7 @@ struct HouseScene: View {
         group.orientation = simd_quatf(angle: pin.heading * .pi / 180, axis: [0, 1, 0])
 
         let body = ModelEntity(mesh: .generateSphere(radius: selected == pin.cameraId ? 0.3 : 0.2),
-                               materials: [paint(active == nil ? UIColor(.accentColor) : .systemOrange)])
+                               materials: [paint(active == nil ? UIColor(session.accent) : UIColor(Color.alert))])
         body.position.y = pin.y
         // A finger is much wider than the marker once the home is scaled down.
         body.components.set(CollisionComponent(shapes: [.generateSphere(radius: 0.6)]))
@@ -100,13 +102,13 @@ struct HouseScene: View {
         group.addChild(body)
 
         if let mesh = try? MeshResource.beam(view: pin.view, range: pin.range) {
-            let beam = ModelEntity(mesh: mesh, materials: [paint(active == nil ? UIColor(.accentColor) : .systemOrange, opacity: active == nil ? 0.18 : 0.6)])
-            beam.position.y = pin.floor + 0.06
+            let beam = ModelEntity(mesh: mesh, materials: [paint(active == nil ? UIColor(session.accent) : UIColor(Color.alert), opacity: active == nil ? 0.18 : 0.6)])
+            beam.position.y = 0.06
             group.addChild(beam)
         }
         if let active, active.kind == "person" {
-            let person = ModelEntity(mesh: .generateBox(size: [0.35, 1.6, 0.35], cornerRadius: 0.17), materials: [paint(.systemOrange)])
-            person.position = [0, pin.floor + 0.85, -pin.range * 0.6]
+            let person = ModelEntity(mesh: .generateBox(size: [0.35, 1.6, 0.35], cornerRadius: 0.17), materials: [paint(UIColor(Color.alert))])
+            person.position = [0, 0.85, -pin.range * 0.6]
             group.addChild(person)
         }
         return group
@@ -119,8 +121,7 @@ struct HouseScene: View {
         for (from, to) in zip(stops, stops.dropFirst()) {
             let length = simd_distance(from, to)
             guard length > 0.1 else { continue }
-            let line = ModelEntity(mesh: .generateBox(size: [0.09, 0.04, length]), materials: [paint(.systemOrange, opacity: 0.8)])
-            line.look(at: to, from: (from + to) / 2, relativeTo: root.parent)
+            let line = ModelEntity(mesh: .generateBox(size: [0.09, 0.04, length]), materials: [paint(UIColor(Color.alert), opacity: 0.8)])
             root.addChild(line)
             line.transform = Transform(rotation: simd_quatf(from: [0, 0, 1], to: simd_normalize(to - from)), translation: (from + to) / 2)
         }
@@ -145,9 +146,6 @@ extension MeshResource {
 }
 
 extension HouseMap.Pin {
-    /// Cameras are placed by height above the ground floor.
-    var floor: Float { 0 }
-
     /// The middle of what the camera sees.
     var center: SIMD3<Float> {
         let angle = heading * .pi / 180
@@ -157,7 +155,11 @@ extension HouseMap.Pin {
 
 extension HouseMap {
     var bounds: (SIMD3<Float>, SIMD3<Float>) {
-        var points: [SIMD3<Float>] = pins.map { [$0.x, $0.y, $0.z] }
+        var points: [SIMD3<Float>] = pins.flatMap { pin in
+            // The home alone is not enough: a camera may look out over the yard.
+            let angle = pin.heading * .pi / 180
+            return [[pin.x, pin.y, pin.z], [pin.x - sin(angle) * pin.range, 0, pin.z - cos(angle) * pin.range]]
+        }
         for s in surfaces where s.transform.count == 16 && s.size.count == 3 {
             let t = s.transform
             for dx in [-0.5, 0.5] as [Float] {
@@ -172,7 +174,7 @@ extension HouseMap {
     }
 
     /// Where a person was seen, oldest first, one stop for each change of camera.
-    static func trail(events: [CameraEvent], pins: [Pin], now: Date, within: TimeInterval) -> [SIMD3<Float>] {
+    static func trail(events: [CameraEvent], pins: [Pin], now: Date, within: TimeInterval) -> ArraySlice<SIMD3<Float>> {
         var last = ""
         var stops: [SIMD3<Float>] = []
         for event in events.sorted(by: { $0.id < $1.id }) where event.kind == "person" && now.timeIntervalSince(event.date) < within {
@@ -180,7 +182,7 @@ extension HouseMap {
             last = event.cameraId
             stops.append(pin.center)
         }
-        return stops
+        return stops.suffix(4)
     }
 
     /// Adds a plain rectangular room beside what is already there, for phones without LiDAR.

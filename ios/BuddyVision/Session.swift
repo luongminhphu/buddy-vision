@@ -10,6 +10,10 @@ final class Session {
     private(set) var user: User?
     var role: Role { user?.role ?? .viewer }
     var isDemo: Bool { api?.demo != nil }
+    private(set) var layout = UserDefaults.standard.data(forKey: "layout").flatMap { try? JSONDecoder().decode(Layout.self, from: $0) } ?? Layout() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(layout), forKey: "layout") }
+    }
+    var accent: Color { Accent(rawValue: layout.accent)?.color ?? Accent.green.color }
 
     private static let serverKey = "server"
 
@@ -55,8 +59,20 @@ final class Session {
 
     /// A role can change while the app is closed.
     func refresh() async {
-        guard let api, !isDemo, let reply: SessionReply = try? await api.get("/api/session") else { return }
-        user = reply.user
+        guard let api else { return }
+        if let saved: Layout = try? await api.get("/api/layout") { layout = saved }
+        if !isDemo, let reply: SessionReply = try? await api.get("/api/session") { user = reply.user }
+    }
+
+    /// Shows the change at once and takes it back if the server did not keep it.
+    func arrange(_ change: (inout Layout) -> Void) async throws {
+        let before = layout
+        change(&layout)
+        guard let api, layout != before else { return }
+        do { try await api.perform("PUT", "/api/layout", layout) } catch {
+            layout = before
+            throw error
+        }
     }
 
     func signOut() async {
@@ -103,4 +119,50 @@ enum Keychain {
     }
 
     static func delete() { SecItemDelete(query as CFDictionary) }
+}
+
+/// Accent colours that keep text readable in both themes.
+enum Accent: String, CaseIterable, Identifiable {
+    case green, blue, purple, pink, graphite
+
+    var id: Self { self }
+    var label: String {
+        switch self {
+        case .green: "Xanh lục"
+        case .blue: "Xanh dương"
+        case .purple: "Tím"
+        case .pink: "Hồng"
+        case .graphite: "Than chì"
+        }
+    }
+    var color: Color {
+        let (light, dark) = switch self {
+        case .green: (0x0E6B61, 0x4FC2B0)
+        case .blue: (0x1D5FA8, 0x7DB7F0)
+        case .purple: (0x6B4BB0, 0xB9A2F0)
+        case .pink: (0xA83268, 0xF09CC0)
+        case .graphite: (0x3F4E57, 0xB4C2CA)
+        }
+        return Color(light: light, dark: dark)
+    }
+}
+
+extension Color {
+    nonisolated init(light: Int, dark: Int) {
+        self.init(uiColor: UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+        })
+    }
+
+    /// Supporting text. The system's secondary colour stays under 4.5:1 on white.
+    static let muted = Color(light: 0x565E66, dark: 0xAEB6BD)
+    /// Something is happening now.
+    static let alert = Color(light: 0xF08A24, dark: 0xFFB347)
+    /// Text on an accent or alert fill.
+    static let onAccent = Color(light: 0xFFFFFF, dark: 0x0B1513)
+}
+
+extension View {
+    func prominent() -> some View { buttonStyle(.borderedProminent).foregroundStyle(Color.onAccent) }
 }

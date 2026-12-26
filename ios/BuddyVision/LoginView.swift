@@ -13,6 +13,11 @@ struct LoginView: View {
     var body: some View {
         NavigationStack {
             Form {
+                HStack(spacing: 14) {
+                    Image(systemName: "house.fill").font(.title).foregroundStyle(Color.onAccent)
+                        .frame(width: 60, height: 60).background(.tint, in: .rect(cornerRadius: 16)).accessibilityHidden(true)
+                    Text("Mọi camera trong nhà, trên một bản đồ.").font(.headline)
+                }
                 Section {
                     TextField("camera.nhacuaban.vn", text: $address)
                         .keyboardType(.URL)
@@ -32,7 +37,7 @@ struct LoginView: View {
                 if !providers.isEmpty {
                     Section {
                         ForEach(providers) { provider in
-                            Button("Đăng nhập bằng \(provider.name)") { signIn(provider) }.disabled(busy)
+                            Button("Đăng nhập bằng \(provider.name)") { signIn(provider) }.prominent().controlSize(.large).disabled(busy)
                         }
                     } footer: {
                         Text("Bạn sẽ cần thêm mã từ ứng dụng xác thực.")

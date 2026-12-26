@@ -11,15 +11,15 @@ struct CamerasView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16)], spacing: 16) {
-                    ForEach(cameras ?? []) { camera in
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: session.layout.tile == "compact" ? 160 : 300), spacing: 16)], spacing: 16) {
+                    ForEach(session.layout.sorted(cameras ?? [])) { camera in
                         NavigationLink(value: camera) {
                             VStack(alignment: .leading, spacing: 8) {
                                 Snapshot(api: api, camera: camera, refreshed: refreshed)
                                 HStack {
                                     Text(camera.name).font(.headline)
                                     Spacer()
-                                    Text(refreshed, format: .dateTime.hour().minute()).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                                    Text(refreshed, format: .dateTime.hour().minute()).font(.subheadline).monospacedDigit().foregroundStyle(Color.muted)
                                 }
                             }
                         }
@@ -36,7 +36,7 @@ struct CamerasView: View {
                     } description: {
                         Text(session.role == .admin ? "Buddy Vision tự tìm camera của mọi hãng trong mạng nhà bạn." : "Quản trị viên chưa thêm camera nào.")
                     } actions: {
-                        if session.role == .admin { Button("Tìm camera") { adding = true }.buttonStyle(.borderedProminent) }
+                        if session.role == .admin { Button("Tìm camera") { adding = true }.prominent() }
                     }
                 }
             }
@@ -74,7 +74,7 @@ struct Snapshot: View {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else if let problem {
-                    Label(problem, systemImage: "wifi.slash").font(.footnote).foregroundStyle(.secondary).padding()
+                    Label(problem, systemImage: "wifi.slash").font(.footnote).foregroundStyle(Color.muted).padding()
                 } else {
                     ProgressView()
                 }

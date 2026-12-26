@@ -37,6 +37,10 @@ final class DemoTests: XCTestCase {
         sleep(3) // the 3D view draws its first frames
         shot("02-home")
 
+        app.swipeUp()
+        sleep(1)
+        shot("15-home-lower")
+        app.swipeDown()
         app.buttons["Trợ lý Nhà"].tap()
         XCTAssertTrue(app.navigationBars["Trợ lý Nhà"].waitForExistence(timeout: 5))
         shot("03-assistant")
@@ -75,13 +79,15 @@ final class DemoTests: XCTestCase {
         app.buttons["Người dùng"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["An"].waitForExistence(timeout: 5))
         shot("10-users")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Cá nhân hoá"].firstMatch.tap()
+        XCTAssertTrue(app.switches["Trợ lý Nhà"].waitForExistence(timeout: 5))
+        shot("14-arrange")
     }
 
     @MainActor
     func testDarkAndLargeText() {
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
-        var app = launch("-demo")
+        var app = launch("-demo", "-dark")
         XCTAssertTrue(app.buttons["Trợ lý Nhà"].waitForExistence(timeout: 20))
         sleep(3)
         shot("11-home-dark")
@@ -90,11 +96,23 @@ final class DemoTests: XCTestCase {
         app.buttons["Nâng cao"].firstMatch.tap()
         sleep(1)
         shot("12-advanced-dark")
-        XCUIDevice.shared.appearance = .light
         app = launch("-demo", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL")
         XCTAssertTrue(app.buttons["Trợ lý Nhà"].waitForExistence(timeout: 20))
         sleep(3)
         shot("13-home-large-text")
+    }
+
+    @MainActor
+    func testHidingASection() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Cài đặt"].tap()
+        app.buttons["Cá nhân hoá"].firstMatch.tap()
+        let toggle = app.switches["Trợ lý Nhà"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.switches.firstMatch.tap()
+        app.tabBars.buttons["Nhà"].tap()
+        XCTAssertTrue(app.staticTexts["Vừa xảy ra"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Trợ lý Nhà"].exists)
     }
 
     /// Lists what Apple's own accessibility audit finds on each tab.

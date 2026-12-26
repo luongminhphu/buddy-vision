@@ -26,7 +26,7 @@ struct MapEditor: View {
                         Text(ScanView.isSupported ? "Đi quanh nhà và hướng iPhone vào tường, cửa, đồ đạc."
                             : "iPhone này không có LiDAR. Bạn có thể nhập kích thước từng phòng.")
                     } actions: {
-                        if ScanView.isSupported { Button("Quét nhà") { scanning = true }.buttonStyle(.borderedProminent) }
+                        if ScanView.isSupported { Button("Quét nhà") { scanning = true }.prominent() }
                         Button("Nhập kích thước phòng") { addingRoom = true }
                     }
                 } else {

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"time"
@@ -41,6 +42,10 @@ CREATE TABLE IF NOT EXISTS sessions (
   last_seen   INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+CREATE TABLE IF NOT EXISTS layouts (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  layout  TEXT NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS events (
   id        INTEGER PRIMARY KEY,
   camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
@@ -401,5 +406,24 @@ func (s *store) saveAnswer(q question) error {
 
 func (s *store) deleteQuestion(id int64) error {
 	_, err := s.db.Exec(`DELETE FROM questions WHERE id = ?`, id)
+	return err
+}
+
+func (s *store) layout(userID int64) (layout, error) {
+	var raw []byte
+	err := s.db.QueryRow(`SELECT layout FROM layouts WHERE user_id = ?`, userID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return defaultLayout, nil
+	}
+	if err != nil {
+		return layout{}, err
+	}
+	var l layout
+	return l, json.Unmarshal(raw, &l)
+}
+
+func (s *store) saveLayout(userID int64, raw []byte) error {
+	_, err := s.db.Exec(`INSERT INTO layouts (user_id, layout) VALUES (?, ?)
+		ON CONFLICT (user_id) DO UPDATE SET layout = excluded.layout`, userID, string(raw))
 	return err
 }

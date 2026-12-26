@@ -23,6 +23,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
+	"rsc.io/qr"
 )
 
 const (
@@ -63,6 +64,7 @@ type login struct {
 	provider               *provider
 	state, nonce, verifier string
 	challenge              string // from the app; binds the final code to the phone that asked
+	web                    bool   // started in a browser, which ends with a cookie instead of a code
 	user                   *user  // set once the provider has confirmed who this is
 	expires                time.Time
 }
@@ -123,7 +125,15 @@ func (a *auth) codeAccepted(userID int64) {
 	delete(a.failures, userID)
 }
 
-const loginCookie = "__Host-bv_login"
+const (
+	loginCookie   = "__Host-bv_login"
+	sessionCookie = "__Host-bv_session"
+)
+
+func setSessionCookie(w http.ResponseWriter, token string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", Secure: true, HttpOnly: true,
+		SameSite: http.SameSiteStrictMode, MaxAge: maxAge})
+}
 
 func (a *app) loginFromCookie(r *http.Request) (*login, string) {
 	c, err := r.Cookie(loginCookie)
@@ -135,9 +145,9 @@ func (a *app) loginFromCookie(r *http.Request) (*login, string) {
 
 func (a *app) startLogin(w http.ResponseWriter, r *http.Request) {
 	i := slices.IndexFunc(a.providers, func(p *provider) bool { return p.ID == r.PathValue("provider") })
-	challenge := r.URL.Query().Get("challenge")
-	if raw, err := base64.RawURLEncoding.DecodeString(challenge); i < 0 || err != nil || len(raw) != sha256.Size {
-		loginPage(w, http.StatusBadRequest, page{Error: "Yêu cầu đăng nhập không hợp lệ. Hãy mở lại từ ứng dụng."})
+	challenge, web := r.URL.Query().Get("challenge"), r.URL.Query().Has("web")
+	if raw, err := base64.RawURLEncoding.DecodeString(challenge); i < 0 || !web && (err != nil || len(raw) != sha256.Size) {
+		loginPage(w, http.StatusBadRequest, page{Error: "Yêu cầu đăng nhập không hợp lệ. Hãy mở lại."})
 		return
 	}
 	p := a.providers[i]
@@ -148,7 +158,7 @@ func (a *app) startLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l := &login{provider: p, state: rand.Text(), nonce: rand.Text(), verifier: oauth2.GenerateVerifier(),
-		challenge: challenge, expires: time.Now().Add(loginTTL)}
+		challenge: challenge, web: web, expires: time.Now().Add(loginTTL)}
 	http.SetCookie(w, &http.Cookie{Name: loginCookie, Value: a.auth.add(a.auth.logins, l), Path: "/", Secure: true,
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(loginTTL.Seconds())})
 	http.Redirect(w, r, cfg.AuthCodeURL(l.state, oidc.Nonce(l.nonce), oauth2.S256ChallengeOption(l.verifier),
@@ -159,7 +169,7 @@ func (a *app) finishProvider(w http.ResponseWriter, r *http.Request) {
 	l, key := a.loginFromCookie(r)
 	if l == nil || l.user != nil || l.provider.ID != r.PathValue("provider") ||
 		subtle.ConstantTimeCompare([]byte(l.state), []byte(r.URL.Query().Get("state"))) != 1 {
-		loginPage(w, http.StatusBadRequest, page{Error: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại từ ứng dụng."})
+		loginPage(w, http.StatusBadRequest, page{Error: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại."})
 		return
 	}
 	id, err := l.provider.verify(r.Context(), r.URL.Query().Get("code"), l)
@@ -186,7 +196,7 @@ func (a *app) finishProvider(w http.ResponseWriter, r *http.Request) {
 		a.finishLogin(w, r, l, key)
 		return
 	}
-	loginPage(w, http.StatusOK, codePage(u, ""))
+	loginPage(w, http.StatusOK, codePage(u, "", l.web))
 }
 
 type identity struct {
@@ -251,12 +261,12 @@ func (a *app) checkCode(w http.ResponseWriter, r *http.Request) {
 	ready := l != nil && l.user != nil
 	a.auth.mu.Unlock()
 	if !ready {
-		loginPage(w, http.StatusBadRequest, page{Error: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại từ ứng dụng."})
+		loginPage(w, http.StatusBadRequest, page{Error: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại."})
 		return
 	}
 	u, err := a.store.userByID(l.user.ID)
 	if err != nil || u.TOTPSecret == nil {
-		loginPage(w, http.StatusForbidden, page{Error: "Quyền truy cập đã thay đổi. Hãy đăng nhập lại từ ứng dụng."})
+		loginPage(w, http.StatusForbidden, page{Error: "Quyền truy cập đã thay đổi. Hãy đăng nhập lại."})
 		return
 	}
 	if !a.auth.tryCode(u.ID) {
@@ -273,7 +283,7 @@ func (a *app) checkCode(w http.ResponseWriter, r *http.Request) {
 	}
 	if !fresh {
 		slog.Warn("MFA code refused", "user", u.ID)
-		loginPage(w, http.StatusUnauthorized, codePage(u, "Mã chưa đúng hoặc đã dùng. Hãy nhập mã mới nhất trong ứng dụng xác thực."))
+		loginPage(w, http.StatusUnauthorized, codePage(u, "Mã chưa đúng hoặc đã dùng. Hãy nhập mã mới nhất trong ứng dụng xác thực.", l.web))
 		return
 	}
 	a.auth.codeAccepted(u.ID)
@@ -283,12 +293,24 @@ func (a *app) checkCode(w http.ResponseWriter, r *http.Request) {
 // finishLogin sends a one-time code back to the app, which trades it for a session.
 func (a *app) finishLogin(w http.ResponseWriter, r *http.Request, l *login, key string) {
 	if a.auth.find(a.auth.logins, key, true) == nil {
-		loginPage(w, http.StatusBadRequest, page{Error: "Phiên đăng nhập đã được dùng. Hãy đăng nhập lại từ ứng dụng."})
+		loginPage(w, http.StatusBadRequest, page{Error: "Phiên đăng nhập đã được dùng. Hãy đăng nhập lại."})
 		return
 	}
 	done := *l
 	done.expires = time.Now().Add(time.Minute)
 	http.SetCookie(w, &http.Cookie{Name: loginCookie, Path: "/", Secure: true, HttpOnly: true, MaxAge: -1})
+	if l.web {
+		token, err := a.store.createSession(l.user.ID)
+		if err != nil {
+			slog.Error("sign-in failed", "err", err)
+			loginPage(w, http.StatusInternalServerError, page{Error: "Máy chủ gặp lỗi. Hãy thử lại sau."})
+			return
+		}
+		slog.Info("signed in", "user", l.user.ID, "provider", l.provider.ID, "web", true)
+		setSessionCookie(w, token, int(sessionAbsolute.Seconds()))
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, appCallback+"?code="+url.QueryEscape(a.auth.add(a.auth.codes, &done)), http.StatusSeeOther)
 }
 
@@ -333,15 +355,19 @@ func totp(secret []byte, step int64) string {
 
 type page struct {
 	Error, Principal, Secret string
-	Link                     template.URL
+	Link, QR                 template.URL
 	AskCode                  bool
 }
 
-func codePage(u user, message string) page {
+func codePage(u user, message string, web bool) page {
 	p := page{Error: message, AskCode: true}
 	if u.TOTPLastStep == 0 {
 		p.Secret = base32.StdEncoding.EncodeToString(u.TOTPSecret)
 		p.Link = template.URL("otpauth://totp/" + url.PathEscape("Buddy Vision:"+u.Name) + "?issuer=Buddy%20Vision&secret=" + p.Secret)
+		// The authenticator is on another device than the browser, so it needs something to scan.
+		if code, err := qr.Encode(string(p.Link), qr.M); web && err == nil {
+			p.QR = template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(code.PNG()))
+		}
 	}
 	return p
 }
@@ -356,13 +382,16 @@ h1{font-size:1.5rem;line-height:1.2}
 code{display:block;font:1.1rem/1.6 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all;padding:.75rem;border:1px solid GrayText;border-radius:.6rem}
 input,button,.button{box-sizing:border-box;width:100%;font:inherit;padding:.8rem;border-radius:.7rem;border:1px solid GrayText}
 input{font-size:1.5rem;letter-spacing:.3em;text-align:center}
-button,.button{display:block;margin-top:1rem;background:#0b57d0;color:#fff;border:0;font-weight:600;text-align:center;text-decoration:none}
+button,.button{display:block;margin-top:1rem;background:#0e6b61;color:#fff;border:0;font-weight:600;text-align:center;text-decoration:none}
+img{display:block;width:13rem;margin:1rem auto;image-rendering:pixelated;border-radius:.6rem}
 [role=alert]{border-left:4px solid #c5221f;padding-left:.75rem}
 </style>
 <h1>{{if .Secret}}Thiết lập xác thực hai lớp{{else if .AskCode}}Nhập mã xác thực{{else}}Không đăng nhập được{{end}}</h1>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
 {{with .Principal}}<code>{{.}}</code>{{end}}
-{{if .Secret}}<p>Thêm Buddy Vision vào Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự, bằng nút dưới đây hoặc bằng cách nhập khoá.</p>
+{{if .QR}}<p>Mở Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự trên điện thoại rồi quét mã này.</p>
+<img src="{{.QR}}" alt="Mã QR để thêm Buddy Vision vào ứng dụng xác thực"><p>Không quét được? Nhập khoá này:</p><code>{{.Secret}}</code>
+{{else if .Secret}}<p>Thêm Buddy Vision vào Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự, bằng nút dưới đây hoặc bằng cách nhập khoá.</p>
 <a class="button" href="{{.Link}}">Mở ứng dụng xác thực</a><p>Khoá thiết lập:</p><code>{{.Secret}}</code>{{end}}
 {{if .AskCode}}<form method="post" action="/auth/code"><p><label for="code">Mã 6 số trong ứng dụng xác thực</label></p>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
@@ -372,7 +401,7 @@ button,.button{display:block;margin-top:1rem;background:#0b57d0;color:#fff;borde
 func loginPage(w http.ResponseWriter, status int, p page) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.WriteHeader(status)
 	if err := loginTemplate.Execute(w, p); err != nil {

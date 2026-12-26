@@ -19,7 +19,7 @@ struct ScanView: View {
                     Button("Huỷ", role: .cancel) { scanner.cancel(); dismiss() }
                     Spacer()
                     Button(scanner.building ? "Đang dựng mô hình" : "Xong") { scanner.finish() }
-                        .buttonStyle(.borderedProminent)
+                        .prominent()
                         .disabled(scanner.building)
                 }
                 .padding()

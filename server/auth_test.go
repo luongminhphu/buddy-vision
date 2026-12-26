@@ -109,7 +109,12 @@ func (p *phone) do(req *http.Request) (*http.Response, string) {
 func (p *phone) signIn(idp *fakeIDP, id string) (*http.Response, string) {
 	p.t.Helper()
 	sum := sha256.Sum256([]byte(p.verifier))
-	req, _ := http.NewRequest("GET", p.srv.URL+"/auth/"+id+"/start?challenge="+base64.RawURLEncoding.EncodeToString(sum[:]), nil)
+	return p.signInWith(idp, id, "challenge="+base64.RawURLEncoding.EncodeToString(sum[:]))
+}
+
+func (p *phone) signInWith(idp *fakeIDP, id, query string) (*http.Response, string) {
+	p.t.Helper()
+	req, _ := http.NewRequest("GET", p.srv.URL+"/auth/"+id+"/start?"+query, nil)
 	resp, body := p.do(req)
 	loc, err := resp.Location()
 	if err != nil {
