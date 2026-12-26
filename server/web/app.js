@@ -1441,7 +1441,7 @@ function livePlayer(path, repair, small = false) {
     clearTimeout(retry);
     hls?.destroy();
     hls = undefined;
-    [shown, still, held, video.onerror] = [false, 0, false, null];
+    [shown, still, last, held, video.onerror] = [false, 0, 0, false, null]; // the next stream has its own time
     if (!retries) say(h('p', { className: 'loading' }, small ? tr('Đang mở') : at ? tr('Đang mở bản ghi') : tr('Đang mở camera')));
     try {
       const [{ path: url, now: nowUrl, lightest: least, at: start }, { playNow, supported }] = await Promise.all([at ? api('POST', `${path}/playback`, { at: Math.floor(at) }) : api('POST', `${path}/live`, { profile, light: saving }), import('./live.js')]);

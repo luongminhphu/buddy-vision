@@ -5,3 +5,4 @@ DerivedData/
 *.dump
 deploy/docker/certs/
 /server/server
+/server/camera/target/

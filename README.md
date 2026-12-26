@@ -72,7 +72,7 @@ Mỗi lần kết nối, go2rtc cần Internet để lấy khoá từ Xiaomi. H�
 
 ### Nhiều người xem cùng lúc
 
-Máy chủ chỉ đọc mỗi camera một lần rồi chia cho mọi người xem. Bản web nhận từng khung hình ngay khi có, trên cùng địa chỉ và cổng với phần còn lại, nên hình chỉ trễ vài phần mười giây (`server/now.go`). Trình duyệt hoặc mạng không theo kịp thì chuyển sang Low-Latency HLS, trễ khoảng 1,5 giây. Camera đang hiện trong danh sách được mở sẵn, tối đa 8 camera, để bấm vào là có hình. Hình được chuyển nguyên bản, không nén lại, nên tốn rất ít CPU. Giới hạn nằm ở đường mạng: 10 người xem hình 4 Mbps từ ngoài nhà cần 40 Mbps tải lên. Khi mạng yếu, ứng dụng tự chuyển sang hình nhẹ của camera. Proxy phía trước cần HTTP/2, Caddy đã có sẵn.
+Máy chủ chỉ đọc mỗi camera một lần rồi chia cho mọi người xem. Bản web nhận từng khung hình ngay khi có, trên cùng địa chỉ và cổng với phần còn lại, nên hình chỉ trễ vài phần mười giây (`server/now.go`). Trình duyệt hoặc mạng không theo kịp thì chuyển sang Low-Latency HLS, trễ khoảng 1,5 giây. Camera đang hiện trong danh sách được mở sẵn, tối đa 8 camera, để bấm vào là có hình. Hình được chuyển nguyên bản, không nén lại, nên tốn rất ít CPU. Hình từ camera do chương trình Rust `bv-camera` (`server/camera/`) nhận; camera nào nó không đọc được thì ffmpeg nhận thay, và ffmpeg cũng đổi tiếng G.711 sang AAC. Giới hạn nằm ở đường mạng: 10 người xem hình 4 Mbps từ ngoài nhà cần 40 Mbps tải lên. Khi mạng yếu, ứng dụng tự chuyển sang hình nhẹ của camera. Proxy phía trước cần HTTP/2, Caddy đã có sẵn.
 
 ### Kubernetes
 
@@ -158,6 +158,7 @@ Trước khi gửi lên App Store:
 
 ```sh
 docker run -d --name buddy-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:5432:5432 postgres:19-alpine
+cd server/camera && cargo test # cần Rust, https://rustup.rs
 cd server && go vet ./... && go test -race ./... && node --test room.test.mjs i18n.test.mjs globals.test.mjs
 cd ios && xcodebuild test -scheme BuddyVision -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max'
 ```

@@ -22,6 +22,7 @@ import (
 	"github.com/bluenviron/gohlslib/v2/pkg/codecs"
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/h264"
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/h265"
+	"github.com/bluenviron/mediacommon/v2/pkg/codecs/mpeg4audio"
 	"github.com/bluenviron/mediacommon/v2/pkg/formats/mpegts"
 	tscodecs "github.com/bluenviron/mediacommon/v2/pkg/formats/mpegts/codecs"
 )
@@ -41,7 +42,7 @@ type liveManager struct {
 	mu      sync.Mutex
 	streams map[string]*stream
 	tickets map[string]*ticket
-	encode  map[string]bool // streams in a format that players do not know
+	reader  map[string]reader // streams that need another one than the first
 }
 
 type ticket struct {
@@ -56,6 +57,7 @@ type ticket struct {
 type source struct {
 	address  func(context.Context) (string, error)
 	keyframe func(context.Context) // asks the camera for a whole picture now; nil when it cannot
+	recorded bool                  // on the camera's card or a recorder, which only ffmpeg asks the right way
 }
 
 type stream struct {
@@ -70,7 +72,7 @@ type stream struct {
 }
 
 func newLiveManager() *liveManager {
-	m := &liveManager{streams: map[string]*stream{}, tickets: map[string]*ticket{}, encode: map[string]bool{}}
+	m := &liveManager{streams: map[string]*stream{}, tickets: map[string]*ticket{}, reader: map[string]reader{}}
 	go func() {
 		for range time.Tick(5 * time.Second) {
 			m.reap(time.Now())
@@ -104,7 +106,7 @@ func (m *liveManager) end(id string, t *ticket) {
 		s.cancel()
 	}
 	delete(m.streams, t.key)
-	delete(m.encode, t.key)
+	delete(m.reader, t.key)
 	delete(m.tickets, id)
 }
 
@@ -135,9 +137,9 @@ func (m *liveManager) drop(cameraID string) {
 			delete(m.tickets, id)
 		}
 	}
-	for key := range m.encode {
+	for key := range m.reader {
 		if strings.HasPrefix(key, cameraID+"/") {
-			delete(m.encode, key)
+			delete(m.reader, key)
 		}
 	}
 	for key, s := range m.streams {
@@ -238,33 +240,63 @@ var errOldFormat = errors.New("no H.264 or H.265 video")
 
 var urlPassword = regexp.MustCompile(`(rtsps?://)[^@\s]*@`)
 
+type reader int
+
+const (
+	byCamera reader = iota // bv-camera, the fastest
+	byCopy                 // ffmpeg, for cameras that it cannot read
+	byEncode               // ffmpeg, which also encodes: players do not know the camera's format
+)
+
+const readerTrial = time.Minute // a reader that gives up this early does not suit the camera
+
 // pull reads one camera profile until ctx ends. Video passes through untouched unless players do not know
 // its format, which shows only once it arrives; asking the camera first would double the wait.
 func (m *liveManager) pull(ctx context.Context, key string, s *stream, from source) error {
 	m.mu.Lock()
-	encode := m.encode[key]
+	by := m.reader[key]
 	m.mu.Unlock()
+	if from.recorded {
+		by = max(by, byCopy)
+	}
 	if from.keyframe != nil {
 		s.keyframe = func() { go from.keyframe(ctx) }
 	}
-	err := s.read(ctx, encode, from.address)
-	if errors.Is(err, errOldFormat) && !encode {
-		m.mu.Lock()
-		m.encode[key] = true
-		m.mu.Unlock()
-		err = s.read(ctx, true, from.address)
-	}
-	return err
-}
-
-func (s *stream) read(ctx context.Context, encode bool, address func(context.Context) (string, error)) error {
-	addr, err := address(ctx)
+	addr, err := from.address(ctx)
 	if err != nil {
 		return err
 	}
 	if u, err := url.Parse(addr); err != nil || (u.Scheme != "rtsp" && u.Scheme != "rtsps") {
 		return errUnsupported
 	}
+	next := func(to reader, err error) {
+		slog.Info("camera needs another reader", "stream", key, "why", err)
+		m.mu.Lock()
+		m.reader[key], by = to, to
+		m.mu.Unlock()
+	}
+	if by == byCamera {
+		began := time.Now()
+		err := s.readCamera(ctx, addr)
+		if ctx.Err() != nil || !errors.Is(err, errReader) {
+			return err
+		}
+		if closed(s.ready) && time.Since(began) > readerTrial {
+			return err
+		}
+		if next(byCopy, err); closed(s.ready) {
+			return err // its viewers start over
+		}
+	}
+	err = s.read(ctx, by == byEncode, addr)
+	if errors.Is(err, errOldFormat) && by != byEncode {
+		next(byEncode, errOldFormat)
+		err = s.read(ctx, true, addr)
+	}
+	return err
+}
+
+func (s *stream) read(ctx context.Context, encode bool, addr string) error {
 	video := []string{"-c:v", "copy", "-copyinkf"} // or it hides that the first frames are not whole pictures
 	if encode {
 		video = []string{"-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-g", "30"}
@@ -296,64 +328,111 @@ func (s *stream) serve(video io.Reader) error {
 	if err := in.Initialize(); err != nil {
 		return err
 	}
-	// Half-second parts put a player about 1.5 s behind the camera, enough to ride out an uneven mobile network.
-	out := &gohlslib.Muxer{PartMinDuration: 500 * time.Millisecond, OnEncodeError: func(err error) { slog.Debug("live stream", "err", err) }}
-	defer s.now.end()
-	// Most cameras send a whole picture only every few seconds, and nothing can be shown before one.
-	first := true
-	early := func(whole bool) {
-		if first && !whole && s.keyframe != nil {
-			s.keyframe()
-		}
-		first = false
-	}
+	var picture *tscodecs.H265
+	var sound *mpeg4audio.AudioSpecificConfig
+	var out *outlet
 	var clock mpegts.TimeDecoder
 	clock.Initialize()
+	show := func(pts, dts int64, frame [][]byte) error {
+		at := clock.Decode(pts)
+		return out.picture(at, at-(pts-dts), frame)
+	}
+	found := false
 	for _, t := range in.Tracks() {
 		switch codec := t.Codec.(type) {
 		case *tscodecs.H264:
-			track := &gohlslib.Track{Codec: &codecs.H264{}, ClockRate: 90000}
-			out.Tracks = append(out.Tracks, track)
-			in.OnDataH264(t, func(pts, dts int64, frame [][]byte) error {
-				early(h264.IsRandomAccess(frame))
-				at := clock.Decode(pts)
-				s.now.writeH264(at, at-(pts-dts), frame)
-				return out.WriteH264(track, time.Now(), at, frame)
-			})
+			found = true
+			in.OnDataH264(t, show)
 		case *tscodecs.H265:
-			track := &gohlslib.Track{Codec: &codecs.H265{}, ClockRate: 90000}
-			out.Tracks = append(out.Tracks, track)
-			in.OnDataH265(t, func(pts, dts int64, frame [][]byte) error {
-				early(h265.IsRandomAccess(frame))
-				at := clock.Decode(pts)
-				s.now.writeH265(at, at-(pts-dts), frame)
-				return out.WriteH265(track, time.Now(), at, frame)
-			})
+			found, picture = true, codec
+			in.OnDataH265(t, show)
 		case *tscodecs.MPEG4Audio:
-			track := &gohlslib.Track{Codec: &codecs.MPEG4Audio{Config: codec.Config}, ClockRate: codec.Config.SampleRate}
-			out.Tracks = append(out.Tracks, track)
-			s.now.setSound(codec.Config)
-			in.OnDataMPEG4Audio(t, func(pts int64, frames [][]byte) error {
-				at := clock.Decode(pts)
-				s.now.writeSound(at, frames)
-				return out.WriteMPEG4Audio(track, time.Now(), at*int64(track.ClockRate)/90000, frames)
-			})
+			sound = &codec.Config
+			in.OnDataMPEG4Audio(t, func(pts int64, frames [][]byte) error { return out.sound(clock.Decode(pts), frames) })
 		}
 	}
-	if !slices.ContainsFunc(out.Tracks, func(t *gohlslib.Track) bool { return t.Codec.IsVideo() }) {
+	if !found {
 		return errOldFormat
 	}
-	if err := out.Start(); err != nil {
+	out, err := s.outlet(picture != nil, sound)
+	if err != nil {
 		return err
 	}
-	defer out.Close() // answers everyone who still waits
-	s.muxer = out
-	close(s.ready)
+	defer out.close()
 	for {
 		if err := in.Read(); err != nil {
 			return err
 		}
 	}
+}
+
+// outlet is where the frames of a stream go: to HLS and to the viewers of now.mp4. Times are in 1/90000 s.
+type outlet struct {
+	s     *stream
+	h265  bool
+	first bool
+
+	mu     sync.Mutex // converted sound comes by itself
+	hls    *gohlslib.Muxer
+	video  *gohlslib.Track
+	audio  *gohlslib.Track
+	closed bool
+}
+
+func (s *stream) outlet(isH265 bool, sound *mpeg4audio.AudioSpecificConfig) (*outlet, error) {
+	o := &outlet{s: s, h265: isH265, first: true, video: &gohlslib.Track{Codec: &codecs.H264{}, ClockRate: videoRate}}
+	if isH265 {
+		o.video.Codec = &codecs.H265{}
+	}
+	// Half-second parts put a player about 1.5 s behind the camera, enough to ride out an uneven mobile network.
+	o.hls = &gohlslib.Muxer{Tracks: []*gohlslib.Track{o.video}, PartMinDuration: 500 * time.Millisecond, OnEncodeError: func(err error) { slog.Debug("live stream", "err", err) }}
+	if sound != nil {
+		o.audio = &gohlslib.Track{Codec: &codecs.MPEG4Audio{Config: *sound}, ClockRate: sound.SampleRate}
+		o.hls.Tracks = append(o.hls.Tracks, o.audio)
+		s.now.setSound(*sound)
+	}
+	if err := o.hls.Start(); err != nil {
+		return nil, err
+	}
+	s.muxer = o.hls
+	close(s.ready)
+	return o, nil
+}
+
+func (o *outlet) close() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.closed = true
+	o.s.now.end()
+	o.hls.Close() // answers everyone who still waits
+}
+
+func (o *outlet) picture(pts, dts int64, frame [][]byte) error {
+	// Most cameras send a whole picture only every few seconds, and nothing can be shown before one.
+	if o.first {
+		if whole := !o.h265 && h264.IsRandomAccess(frame) || o.h265 && h265.IsRandomAccess(frame); !whole && o.s.keyframe != nil {
+			o.s.keyframe()
+		}
+		o.first = false
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.h265 {
+		o.s.now.writeH265(pts, dts, frame)
+		return o.hls.WriteH265(o.video, time.Now(), pts, frame)
+	}
+	o.s.now.writeH264(pts, dts, frame)
+	return o.hls.WriteH264(o.video, time.Now(), pts, frame)
+}
+
+func (o *outlet) sound(pts int64, frames [][]byte) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.closed {
+		return nil
+	}
+	o.s.now.writeSound(pts, frames)
+	return o.hls.WriteMPEG4Audio(o.audio, time.Now(), pts*int64(o.audio.ClockRate)/videoRate, frames)
 }
 
 var liveFile = regexp.MustCompile(`^\w+\.(m3u8|mp4)$`)
