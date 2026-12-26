@@ -266,7 +266,7 @@ func logRequests(next http.Handler) http.Handler {
 		r.Body = http.MaxBytesReader(rec, r.Body, limit)
 		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
 		next.ServeHTTP(rec, r)
-		if took := time.Since(started); rec.status >= 500 || took > 5*time.Second {
+		if took := time.Since(started); rec.status >= 500 || took > 5*time.Second && !strings.HasSuffix(r.URL.Path, "/now.mp4") {
 			// r.Pattern, not the path: a live path holds a ticket.
 			slog.Warn("request", "route", r.Pattern, "status", rec.status, "ms", took.Milliseconds())
 		}
@@ -283,6 +283,9 @@ func (s *statusRecorder) WriteHeader(code int) {
 	s.status = code
 	s.ResponseWriter.WriteHeader(code)
 }
+
+// Unwrap lets the live stream send each frame at once.
+func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 type apiError struct {
 	status        int
@@ -370,14 +373,33 @@ func (a *app) deleteSession(w http.ResponseWriter, r *request) error {
 func (a *app) conn(ctx context.Context, id string) (*onvifConn, error) {
 	a.mu.Lock()
 	cached, ok := a.conns[id]
-	busy := a.upgrade != nil && a.upgrade.CameraID == id
-	a.mu.Unlock()
-	if busy {
+	if a.upgrade != nil && a.upgrade.CameraID == id {
+		a.mu.Unlock()
 		return nil, errUpgrading
 	}
-	if ok && time.Now().Before(cached.expires) {
+	late := ok && time.Now().After(cached.expires)
+	if late && time.Since(cached.expires) < connLife {
+		// Opening takes five questions, so whoever comes now uses the old one while the next is prepared.
+		late = false
+		a.conns[id] = cachedConn{cached.conn, time.Now().Add(time.Minute)} // one at a time
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if _, err := a.open(ctx, id); err != nil {
+				a.forget(id) // the next one asks the camera itself, and hears what is wrong
+			}
+		}()
+	}
+	a.mu.Unlock()
+	if ok && !late {
 		return cached.conn, nil
 	}
+	return a.open(ctx, id)
+}
+
+const connLife = 5 * time.Minute
+
+func (a *app) open(ctx context.Context, id string) (*onvifConn, error) {
 	cam, err := a.store.camera(id)
 	if err != nil {
 		return nil, err
@@ -401,7 +423,7 @@ func (a *app) conn(ctx context.Context, id string) (*onvifConn, error) {
 func (a *app) keep(conn *onvifConn) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.conns[conn.cam.ID] = cachedConn{conn, time.Now().Add(5 * time.Minute)}
+	a.conns[conn.cam.ID] = cachedConn{conn, time.Now().Add(connLife)}
 }
 
 func (a *app) forget(id string) {
@@ -439,16 +461,15 @@ func (a *app) getCamera(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	info, err := conn.info(r.Context())
+	d, err := conn.describe(r.Context())
 	if err != nil {
 		return err
 	}
-	panTilt, zoom := conn.movement(r.Context())
 	profiles := slices.Clone(conn.profiles)
 	for i := range profiles {
 		profiles[i].Name = said(w, profiles[i].Name)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"info": info, "profiles": profiles, "panTilt": panTilt, "zoom": zoom})
+	writeJSON(w, http.StatusOK, map[string]any{"info": d.info, "profiles": profiles, "panTilt": d.panTilt, "zoom": d.zoom})
 	return nil
 }
 
@@ -623,7 +644,8 @@ func (a *app) listBrands(w http.ResponseWriter, r *request) error {
 }
 
 func (a *app) getSnapshot(w http.ResponseWriter, r *request) error {
-	s := a.shot(r.PathValue("id"), r.URL.Query().Has("small"))
+	id := r.PathValue("id")
+	s := a.shot(id, r.URL.Query().Has("small"))
 	select {
 	case <-s.done:
 	case <-r.Context().Done():
@@ -631,6 +653,10 @@ func (a *app) getSnapshot(w http.ResponseWriter, r *request) error {
 	}
 	if s.err != nil {
 		return s.err
+	}
+	// Someone looks at this camera's tile, so its video may be next. Ready beforehand, it opens at once.
+	if conn, err := a.conn(r.Context(), id); err == nil {
+		a.live.warm(id, conn.profiles[0].Token, a.liveSource(id, conn.profiles[0].Token))
 	}
 	w.Header().Set("Content-Type", s.kind)
 	w.Header().Set("Cache-Control", "no-store")
@@ -680,7 +706,13 @@ func (a *app) shot(id string, small bool) *shot {
 			}
 			return
 		}
-		s.data, s.kind, s.err = conn.snapshot(ctx)
+		if key := a.live.lastKeyframe(id + "/" + conn.profiles[0].Token); conn.rtsp && key != nil {
+			// Its video is here already. Many of these cameras let only one or two in at a time.
+			s.data, s.err = decode(ctx, key)
+			s.kind = "image/jpeg"
+		} else {
+			s.data, s.kind, s.err = conn.snapshot(ctx)
+		}
 		if s.err != nil || !small || len(s.data) < 100<<10 {
 			return
 		}
@@ -714,15 +746,26 @@ func (a *app) startLive(w http.ResponseWriter, r *request) error {
 	if in.Light {
 		p = small
 	}
-	ticket := a.live.issue(r.session, id, p.Token, false, func(ctx context.Context) (string, error) {
-		conn, err := a.conn(ctx, id)
-		if err != nil {
-			return "", err
-		}
-		return conn.streamURL(ctx, p.Token)
-	})
-	writeJSON(w, http.StatusCreated, map[string]any{"path": "/live/" + ticket + "/index.m3u8", "lightest": p.Token == small.Token})
+	ticket := a.live.issue(r.session, id, p.Token, false, a.liveSource(id, p.Token))
+	writeJSON(w, http.StatusCreated, map[string]any{"path": "/live/" + ticket + "/index.m3u8", "now": "/live/" + ticket + "/now.mp4", "lightest": p.Token == small.Token})
 	return nil
+}
+
+func (a *app) liveSource(id, token string) source {
+	return source{
+		address: func(ctx context.Context) (string, error) {
+			conn, err := a.conn(ctx, id)
+			if err != nil {
+				return "", err
+			}
+			return conn.streamURL(ctx, token)
+		},
+		keyframe: func(ctx context.Context) {
+			if conn, err := a.conn(ctx, id); err == nil {
+				conn.keyframe(ctx, token)
+			}
+		},
+	}
 }
 
 func (a *app) moveCamera(w http.ResponseWriter, r *request) error {

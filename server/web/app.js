@@ -562,7 +562,7 @@ const alertCard = a => {
     h('div', {}, h('strong', {}, a.text), h('span', {}, a.takenBy ? tr`${a.mine ? tr('Bạn') : a.takenBy} đang lo việc này` : tr`${when(a.at)}, camera ${a.cameraName}`)),
     a.fromCameraId && state.cameras.some(c => c.id === a.fromCameraId) ? h('a', { className: 'button', href: cameraHref(a.cameraId, { with: a.fromCameraId }) }, icon('picture-in-picture-2'), tr('Xem cả hai camera'))
       : h('a', { className: 'button', href: cameraHref(a.cameraId) }, tr('Xem camera')),
-    a.mine && button('undo-2', tr('Nhờ người khác'), act('DELETE', tr('Cả nhà sẽ thấy việc này chưa có ai lo'))),
+    a.mine && button('undo-2', tr('Tôi không lo nữa'), act('DELETE', tr('Cả nhà sẽ thấy việc này chưa có ai lo'))),
     !a.takenBy && button('hand', tr('Để tôi lo'), act('POST', tr('Cả nhà sẽ thấy bạn đang lo việc này')), { className: 'primary' }));
 };
 
@@ -1378,7 +1378,7 @@ function livePlayer(path, repair, small = false) {
   if (!small) el.append(h('div', { className: 'controls' }, playButton(video), sound, iconButton('maximize', tr('Toàn màn hình'), () => { if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); else video.webkitEnterFullscreen?.(); })));
   const live = text => { mark.textContent = text; mark.classList.toggle('on', text === tr('Trực tiếp')); mark.hidden = !text || small && text === tr('Trực tiếp'); };
   live('');
-  let hls, turn = 0, profile = '', lightest = true, saving = false, retries = 0, retry;
+  let hls, turn = 0, quick = true, silent = true, held = false, profile = '', lightest = true, saving = false, retries = 0, retry;
   let at = 0, end = 0, paused = 0; // recordings: where this stream starts, where the last one ends, when it was paused
   const position = () => (at ? at + video.currentTime : 0);
   let shown = false, last = 0, still = 0, slow = 0; // seconds without a new frame, now and lately
@@ -1401,9 +1401,16 @@ function livePlayer(path, repair, small = false) {
   const lost = tr('Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại.');
   video.addEventListener('playing', () => { shown = true; say(); live(at ? tr('Xem lại') : tr('Trực tiếp')); });
   video.addEventListener('ended', () => { if (at) over(); });
-  video.addEventListener('play', () => { if (at && paused && Date.now() - paused > 10000) replay(position(), end); paused = 0; }); // the server lets go of a stream nobody reads
+  video.addEventListener('volumechange', () => { if (!video.muted && silent && hls?.now) open(); }); // the fast stream carries sound only for those who listen
+  video.addEventListener('play', () => { if (at && paused && Date.now() - paused > 10000) replay(position(), end); else if (held) open(); paused = 0; }); // the server lets go of a stream nobody reads
   video.addEventListener('waiting', () => { if (shown) live(tr('Đang chờ hình')); });
-  video.addEventListener('pause', () => { if (shown) { live(tr('Đã dừng')); paused = Date.now(); } });
+  video.addEventListener('pause', () => { if (!shown) return; live(tr('Đã dừng')); paused = Date.now(); if (hls?.now) { hls.destroy(); hls = undefined; held = true; } });
+  const lighter = () => {
+    if (at || profile || lightest || saving) return false;
+    saving = true;
+    toast(tr('Mạng đang yếu nên hình được giảm nhẹ để xem mượt hơn'));
+    return true;
+  };
   const watch = setInterval(() => {
     if (!shown || video.paused || document.hidden) { still = 0; return; }
     const moved = video.currentTime - last;
@@ -1414,32 +1421,45 @@ function livePlayer(path, repair, small = false) {
     if (still >= 5) { // stopped for good; a picture that keeps stopping is a weak network
       slow = 2;
       failed(lost);
-    } else if (slow >= 5 && !at && !profile && !lightest && !saving) {
-      [saving, slow] = [true, 0];
-      toast(tr('Mạng đang yếu nên hình được giảm nhẹ để xem mượt hơn'));
+    } else if (slow >= 5) {
+      if (!lighter()) { if (!hls?.now) return; quick = false; }
+      slow = 0;
       open();
     }
   }, 1000);
   function play(next = '') {
-    [profile, saving, retries, slow, at] = [next, small, 0, 0, 0];
+    [profile, saving, retries, slow, at, quick] = [next, small, 0, 0, 0, true];
     return open();
   }
   function replay(from, last) {
     [at, end, retries, slow, paused] = [from, last, 0, 0, 0];
     return open();
   }
+  const begin = mine => { video.play().catch(error => { if (error.name === 'NotAllowedError' && mine === turn) say(button('play', tr('Phát hình'), () => video.play(), { className: 'primary' })); }); }; // some browsers wait for a tap
   async function open() {
     const mine = ++turn;
     clearTimeout(retry);
     hls?.destroy();
     hls = undefined;
-    [shown, still] = [false, 0];
+    [shown, still, held, video.onerror] = [false, 0, false, null];
     if (!retries) say(h('p', { className: 'loading' }, small ? tr('Đang mở') : at ? tr('Đang mở bản ghi') : tr('Đang mở camera')));
     try {
-      const [{ path: url, lightest: least, at: start }, { default: Hls }] = await Promise.all([at ? api('POST', `${path}/playback`, { at: Math.floor(at) }) : api('POST', `${path}/live`, { profile, light: saving }), import('./vendor/hls.js')]);
+      const [{ path: url, now: nowUrl, lightest: least, at: start }, { playNow, supported }] = await Promise.all([at ? api('POST', `${path}/playback`, { at: Math.floor(at) }) : api('POST', `${path}/live`, { profile, light: saving }), import('./live.js')]);
       if (mine !== turn) return;
       lightest = least;
       if (at) [at, video.currentTime] = [start, 0];
+      if (nowUrl && quick && supported) {
+        silent = video.muted;
+        hls = playNow(video, nowUrl + (silent ? '' : '?sound'), why => {
+          if (mine !== turn) return;
+          if (why === 'ended' && (shown || retries)) return failed(lost);
+          if (why !== 'slow' || !lighter()) quick = false; // HLS copes with more browsers and weaker networks
+          open();
+        });
+        return begin(mine);
+      }
+      const { default: Hls } = await import('./vendor/hls.js');
+      if (mine !== turn) return;
       if (!Hls.isSupported()) {
         video.src = url;
         video.onerror = () => failed(lost);
@@ -1455,7 +1475,7 @@ function livePlayer(path, repair, small = false) {
       });
       hls.loadSource(url);
       hls.attachMedia(video);
-      video.play().catch(error => { if (error.name === 'NotAllowedError' && mine === turn) say(button('play', tr('Phát hình'), () => video.play(), { className: 'primary' })); }); // some browsers wait for a tap
+      begin(mine);
     } catch (error) { if (mine === turn) retries ? failed(error.message) : broken(error.message); }
   }
   play();

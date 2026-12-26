@@ -133,3 +133,14 @@ func frame(ctx context.Context, addr string) ([]byte, error) {
 	}
 	return out, nil
 }
+
+// decode turns the newest whole picture of a running stream into a JPEG.
+func decode(ctx context.Context, mp4 []byte) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "mp4", "-i", "pipe:0", "-frames:v", "1", "-q:v", "3", "-f", "mjpeg", "pipe:1")
+	cmd.Stdin = bytes.NewReader(mp4)
+	out, err := cmd.Output()
+	if err != nil || len(out) == 0 {
+		return nil, errCameraUnreachable
+	}
+	return out, nil
+}

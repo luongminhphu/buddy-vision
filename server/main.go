@@ -103,6 +103,7 @@ func start() error {
 
 	srv := &http.Server{Addr: firstNonEmpty(os.Getenv("BV_LISTEN"), ":8080"), Handler: a.routes(),
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	srv.RegisterOnShutdown(a.live.close) // live viewers would hold up the restart
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go a.watchEvents(ctx)

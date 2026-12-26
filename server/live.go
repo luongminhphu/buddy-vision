@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -19,6 +20,8 @@ import (
 
 	"github.com/bluenviron/gohlslib/v2"
 	"github.com/bluenviron/gohlslib/v2/pkg/codecs"
+	"github.com/bluenviron/mediacommon/v2/pkg/codecs/h264"
+	"github.com/bluenviron/mediacommon/v2/pkg/codecs/h265"
 	"github.com/bluenviron/mediacommon/v2/pkg/formats/mpegts"
 	tscodecs "github.com/bluenviron/mediacommon/v2/pkg/formats/mpegts/codecs"
 )
@@ -28,6 +31,7 @@ const (
 	ticketIdle   = 10 * time.Minute // a paused player can resume within this
 	streamWarmup = 20 * time.Second
 	restartAfter = 3 * time.Second
+	warmStreams  = 8 // cameras that send video before anyone opens them
 )
 
 // liveManager turns a camera's RTSP into Low-Latency HLS. However many people watch a profile,
@@ -45,13 +49,21 @@ type ticket struct {
 	lastUsed     time.Time
 	once         bool    // a recording: ends for good, for this viewer alone
 	played       *stream // of a recording
-	source       func(context.Context) (string, error)
+	source       source
+}
+
+// source is where a stream comes from.
+type source struct {
+	address  func(context.Context) (string, error)
+	keyframe func(context.Context) // asks the camera for a whole picture now; nil when it cannot
 }
 
 type stream struct {
 	cancel   context.CancelFunc
 	ready    chan struct{} // closed once muxer is set
 	muxer    *gohlslib.Muxer
+	now      nowFeed
+	keyframe func() // nil when the camera cannot be asked
 	done     chan struct{}
 	ended    time.Time // set before done is closed
 	lastUsed time.Time
@@ -67,9 +79,9 @@ func newLiveManager() *liveManager {
 	return m
 }
 
-func (m *liveManager) issue(session, cameraID, profileToken string, once bool, source func(context.Context) (string, error)) string {
+func (m *liveManager) issue(session, cameraID, profileToken string, once bool, from source) string {
 	id := rand.Text()
-	t := &ticket{key: cameraID + "/" + profileToken, session: session, lastUsed: time.Now(), once: once, source: source}
+	t := &ticket{key: cameraID + "/" + profileToken, session: session, lastUsed: time.Now(), once: once, source: from}
 	m.mu.Lock()
 	if once {
 		t.key += "/" + id
@@ -138,10 +150,13 @@ func (m *liveManager) drop(cameraID string) {
 
 func (m *liveManager) close() {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, s := range m.streams {
+	running := slices.Collect(maps.Values(m.streams))
+	m.mu.Unlock()
+	for _, s := range running {
 		s.cancel()
-		<-s.done
+	}
+	for _, s := range running {
+		<-s.done // it needs the lock to end
 	}
 }
 
@@ -187,35 +202,70 @@ func (m *liveManager) touch(t *ticket) *stream {
 	return s
 }
 
+// used keeps a stream alive for a viewer who asks for nothing more. Unlike touch it never starts one.
+func (m *liveManager) used(t *ticket) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t.lastUsed = time.Now()
+	if s := m.streams[t.key]; s != nil {
+		s.lastUsed = t.lastUsed
+	}
+}
+
+// lastKeyframe returns the newest whole picture of a running stream as a small MP4, or nil.
+func (m *liveManager) lastKeyframe(key string) []byte {
+	m.mu.Lock()
+	s := m.streams[key]
+	m.mu.Unlock()
+	if s == nil {
+		return nil
+	}
+	return s.now.keyframe()
+}
+
+// warm starts or keeps a stream that someone is likely to open next.
+func (m *liveManager) warm(cameraID, profileToken string, from source) {
+	key := cameraID + "/" + profileToken
+	m.mu.Lock()
+	full := m.streams[key] == nil && len(m.streams) >= warmStreams
+	m.mu.Unlock()
+	if !full {
+		m.touch(&ticket{key: key, source: from})
+	}
+}
+
 var errOldFormat = errors.New("no H.264 or H.265 video")
 
 var urlPassword = regexp.MustCompile(`(rtsps?://)[^@\s]*@`)
 
 // pull reads one camera profile until ctx ends. Video passes through untouched unless players do not know
 // its format, which shows only once it arrives; asking the camera first would double the wait.
-func (m *liveManager) pull(ctx context.Context, key string, s *stream, source func(context.Context) (string, error)) error {
+func (m *liveManager) pull(ctx context.Context, key string, s *stream, from source) error {
 	m.mu.Lock()
 	encode := m.encode[key]
 	m.mu.Unlock()
-	err := s.read(ctx, encode, source)
+	if from.keyframe != nil {
+		s.keyframe = func() { go from.keyframe(ctx) }
+	}
+	err := s.read(ctx, encode, from.address)
 	if errors.Is(err, errOldFormat) && !encode {
 		m.mu.Lock()
 		m.encode[key] = true
 		m.mu.Unlock()
-		err = s.read(ctx, true, source)
+		err = s.read(ctx, true, from.address)
 	}
 	return err
 }
 
-func (s *stream) read(ctx context.Context, encode bool, source func(context.Context) (string, error)) error {
-	addr, err := source(ctx)
+func (s *stream) read(ctx context.Context, encode bool, address func(context.Context) (string, error)) error {
+	addr, err := address(ctx)
 	if err != nil {
 		return err
 	}
 	if u, err := url.Parse(addr); err != nil || (u.Scheme != "rtsp" && u.Scheme != "rtsps") {
 		return errUnsupported
 	}
-	video := []string{"-c:v", "copy"}
+	video := []string{"-c:v", "copy", "-copyinkf"} // or it hides that the first frames are not whole pictures
 	if encode {
 		video = []string{"-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-g", "30"}
 	}
@@ -248,6 +298,15 @@ func (s *stream) serve(video io.Reader) error {
 	}
 	// Half-second parts put a player about 1.5 s behind the camera, enough to ride out an uneven mobile network.
 	out := &gohlslib.Muxer{PartMinDuration: 500 * time.Millisecond, OnEncodeError: func(err error) { slog.Debug("live stream", "err", err) }}
+	defer s.now.end()
+	// Most cameras send a whole picture only every few seconds, and nothing can be shown before one.
+	first := true
+	early := func(whole bool) {
+		if first && !whole && s.keyframe != nil {
+			s.keyframe()
+		}
+		first = false
+	}
 	var clock mpegts.TimeDecoder
 	clock.Initialize()
 	for _, t := range in.Tracks() {
@@ -255,20 +314,29 @@ func (s *stream) serve(video io.Reader) error {
 		case *tscodecs.H264:
 			track := &gohlslib.Track{Codec: &codecs.H264{}, ClockRate: 90000}
 			out.Tracks = append(out.Tracks, track)
-			in.OnDataH264(t, func(pts, _ int64, frame [][]byte) error {
-				return out.WriteH264(track, time.Now(), clock.Decode(pts), frame)
+			in.OnDataH264(t, func(pts, dts int64, frame [][]byte) error {
+				early(h264.IsRandomAccess(frame))
+				at := clock.Decode(pts)
+				s.now.writeH264(at, at-(pts-dts), frame)
+				return out.WriteH264(track, time.Now(), at, frame)
 			})
 		case *tscodecs.H265:
 			track := &gohlslib.Track{Codec: &codecs.H265{}, ClockRate: 90000}
 			out.Tracks = append(out.Tracks, track)
-			in.OnDataH265(t, func(pts, _ int64, frame [][]byte) error {
-				return out.WriteH265(track, time.Now(), clock.Decode(pts), frame)
+			in.OnDataH265(t, func(pts, dts int64, frame [][]byte) error {
+				early(h265.IsRandomAccess(frame))
+				at := clock.Decode(pts)
+				s.now.writeH265(at, at-(pts-dts), frame)
+				return out.WriteH265(track, time.Now(), at, frame)
 			})
 		case *tscodecs.MPEG4Audio:
 			track := &gohlslib.Track{Codec: &codecs.MPEG4Audio{Config: codec.Config}, ClockRate: codec.Config.SampleRate}
 			out.Tracks = append(out.Tracks, track)
+			s.now.setSound(codec.Config)
 			in.OnDataMPEG4Audio(t, func(pts int64, frames [][]byte) error {
-				return out.WriteMPEG4Audio(track, time.Now(), clock.Decode(pts)*int64(track.ClockRate)/90000, frames)
+				at := clock.Decode(pts)
+				s.now.writeSound(at, frames)
+				return out.WriteMPEG4Audio(track, time.Now(), at*int64(track.ClockRate)/90000, frames)
 			})
 		}
 	}
@@ -299,13 +367,7 @@ func (a *app) serveLive(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	// Signing out or losing access also ends what they are watching.
-	u, err := a.store.sessionUser(t.session)
-	var sees scope
-	if err == nil {
-		sees, err = a.store.scopeOf(u)
-	}
-	if camera, _, _ := strings.Cut(t.key, "/"); err != nil || !sees.sees(camera) {
+	if !a.mayWatch(t) {
 		http.NotFound(w, r)
 		return
 	}
@@ -325,11 +387,26 @@ func (a *app) serveLive(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "stream did not start", http.StatusGatewayTimeout)
 		return
 	}
+	if name == "now.mp4" && !t.once {
+		a.serveNow(w, r, t, s)
+		return
+	}
 	answer := &answerWriter{ResponseWriter: w}
 	s.muxer.Handle(answer, r)
 	if !answer.started { // a file of an earlier run
 		http.NotFound(w, r)
 	}
+}
+
+// mayWatch is asked again and again: signing out or losing access also ends what they are watching.
+func (a *app) mayWatch(t *ticket) bool {
+	u, err := a.store.sessionUser(t.session)
+	if err != nil {
+		return false
+	}
+	sees, err := a.store.scopeOf(u)
+	camera, _, _ := strings.Cut(t.key, "/")
+	return err == nil && sees.sees(camera)
 }
 
 func closed(c chan struct{}) bool {

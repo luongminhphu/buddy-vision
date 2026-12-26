@@ -27,8 +27,8 @@ func TestPresence(t *testing.T) {
 	}
 	never := func(context.Context) (string, error) { return "", context.Canceled }
 	session := hashToken(tokens["view@gmail.com"])
-	id := a.live.issue(session, "cam", "main", false, never)
-	a.live.issue(session, "cam", "sub", false, never) // the light picture of the same camera is one thing to watch
+	id := a.live.issue(session, "cam", "main", false, source{address: never})
+	a.live.issue(session, "cam", "sub", false, source{address: never}) // the light picture of the same camera is one thing to watch
 	get := func() map[string]presence {
 		t.Helper()
 		status, body := p.api("GET", "/api/presence", tokens["boss@gmail.com"], nil)

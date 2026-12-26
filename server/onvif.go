@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -153,6 +154,13 @@ type onvifConn struct {
 
 	mu       sync.Mutex
 	stopMove *time.Timer
+
+	traits atomic.Pointer[traits] // does not change while the camera stays open
+}
+
+type traits struct {
+	info          deviceInfo
+	panTilt, zoom bool
 }
 
 var cameraHTTP = &http.Client{
@@ -276,6 +284,23 @@ func (c *onvifConn) ptzProfile() (profile, error) {
 		}
 	}
 	return profile{}, errUnsupported
+}
+
+// describe asks once: every visit to the camera's screen waits for it.
+func (c *onvifConn) describe(ctx context.Context) (traits, error) {
+	if known := c.traits.Load(); known != nil {
+		return *known, nil
+	}
+	var d traits
+	var err error
+	done := make(chan struct{})
+	go func() { defer close(done); d.panTilt, d.zoom = c.movement(ctx) }()
+	d.info, err = c.info(ctx)
+	<-done
+	if err == nil && ctx.Err() == nil {
+		c.traits.Store(&d)
+	}
+	return d, err
 }
 
 // movement tells which ways the camera moves: some only turn, others only have a motorised lens.
@@ -517,6 +542,13 @@ func (c *onvifConn) streamURL(ctx context.Context, token string) (string, error)
 		u.User = url.UserPassword(c.cam.Username, c.cam.Password)
 	}
 	return u.String(), nil
+}
+
+// keyframe asks for a whole picture now. Cameras that do not know the question just go on.
+func (c *onvifConn) keyframe(ctx context.Context, token string) {
+	if !c.rtsp {
+		c.call(ctx, c.media, nsMedia, "SetSynchronizationPoint", `<ProfileToken>`+esc(token)+`</ProfileToken>`)
+	}
 }
 
 // moveTimeout stops a camera whose controlling phone went silent mid-move.
