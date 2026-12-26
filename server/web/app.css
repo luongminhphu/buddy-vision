@@ -100,7 +100,7 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: v
 .stack:not(.fit) { grid-template-columns: minmax(0, 1fr) }
 .stack > section, .stack > form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--near) }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 11rem), 50% - var(--near)), 1fr)); gap: var(--near) } /* two, or one where they would get too narrow */
-.pair:not(:has(> :not(:last-child:nth-child(odd)) small)) { align-items: end } /* a label on two lines leaves the boxes in one line */
+.pair:not(:has(.told, > :not(:last-child:nth-child(odd)) small:not([hidden]))) { align-items: end } /* a label on two lines leaves the boxes in one line */
 .pair > :last-child:nth-child(odd) { grid-column: 1 / -1 }
 .field { display: grid; gap: .3rem; align-content: start }
 .field > span { font-size: .9rem; font-weight: 550 }
@@ -265,7 +265,6 @@ main { padding: 1.5rem 2rem 2.5rem; min-width: 0; width: 100% }
 .menu { margin: .4rem 0; padding: .4rem; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: inherit; box-shadow: 0 12px 32px rgb(0 0 0 / .18) }
 .rare > button { width: 100% }
 .days + button { display: flex; margin-inline: auto }
-.pair:has(.told) { align-items: start }
 .menu:popover-open { display: grid }
 .menu button { border: 0; background: none; justify-content: flex-start }
 @supports (position-area: bottom) { .menu { inset: auto; position-area: bottom span-left } }
@@ -297,7 +296,7 @@ button[aria-pressed=true]:not(.swatch) { background: var(--ink); color: var(--bg
 .days .events li { break-inside: avoid; border-top: 1px solid var(--line) } /* on each, so that the columns get equal rows */
 .hour { display: grid; grid-template-columns: 4rem minmax(0, 1fr); gap: 0 .75rem }
 .hour h3 { font-size: .9rem; font-weight: 550; color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 1.2rem; align-content: start; align-items: start }
-.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); margin-bottom: 1rem }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin-bottom: 1rem }
 .filters select { width: 100% }
 .until input { flex: 1; min-width: 0 }
 main > p[role=status]:not(:empty) { margin-bottom: .6rem }
@@ -305,6 +304,9 @@ main > p[role=status]:not(:empty) { margin-bottom: .6rem }
 .past { margin-bottom: 1.25rem }
 .past details, details.past { border-top: 0; padding-block: .25rem }
 details.past > ul { max-width: none }
+details.past { gap: 0 }
+.stack > details.past { margin-bottom: 0 }
+.stack > details.past > summary { font-size: 1.05rem; font-weight: 650 } /* one title among the other cards' titles */
 
 /* places, access and names */
 .area { display: grid; gap: .75rem; align-content: start }
@@ -427,9 +429,12 @@ h2 > .square { margin-block: -.6rem; font-size: 1rem }
 @container (max-width: 520px) {
   .people.roomy li { flex-wrap: wrap; justify-content: flex-end }
   .people.roomy li > div:first-of-type { flex-basis: calc(100% - 3rem) }
+  .people.roomy .rare > button svg { display: none }
 }
 .people .plain.square > span { display: none }
 @container (min-width: 820px) { .people .plain.square { width: auto; padding-inline: .6rem } .people .plain.square > span { display: inline } }
+/* a row's own space at the foot of a card is not added to the card's */
+.card > :is(.people, .events, details:not([open])):last-child { margin-bottom: -.6rem }
 .told-by { display: flex; align-items: center; gap: .5rem; white-space: nowrap }
 .people li > .icon { color: var(--accent); margin-right: .4rem }
 .people li > .row { display: flex; flex: 0 1 auto }
@@ -545,7 +550,7 @@ dialog h2 { font-size: 1.25rem }
   h1 { font-size: 1.6rem }
   .home h1 { font-size: min(1.2rem, 4.8vw); line-height: 1.3; letter-spacing: -.01em }
   .home .map:has(.empty) .house { height: auto }
-  .bare .empty { padding: 1rem }
+  .bare .empty { padding: 1.1rem 1.25rem }
   .bare .empty > .row { grid-column: 1 / -1; grid-row: auto; margin-top: .6rem }
   .home > .top > .logo { display: block }
   .home > .top > .logo + div { flex: 1 }
@@ -561,7 +566,7 @@ dialog h2 { font-size: 1.25rem }
   .replay .stack .row .row { width: 100%; justify-content: space-between }
   .replay output { order: -1; flex: 1 0 100% }
   .keys { display: none }
-  form .row.end > button { flex: 1 1 8rem } /* what ends a form is as wide as its fields */
+  :is(form .row.end, .pairs) > button { flex: 1 1 8rem } /* what ends a form is as wide as its fields */
   .by-hand > * { flex: 1 1 100% }
   .top > :first-child { min-height: 44px; align-content: center }
   .top { row-gap: .6rem }
