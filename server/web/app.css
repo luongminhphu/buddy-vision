@@ -149,7 +149,7 @@ main { padding: 1.5rem 2rem 2.5rem; min-width: 0; width: 100% }
   .columns > div > :last-child, .columns .map .house { flex: 1 0 auto }
   .columns .map { display: flex; flex-direction: column }
 }
-.columns > .bare .house { height: auto; min-height: 0 }
+.columns .bare .house { height: auto; min-height: 0 }
 .bare .empty { grid-template-columns: auto minmax(0, 1fr) auto; gap: .1rem 1rem; padding: 1.25rem; align-items: center; text-align: left; justify-items: start }
 .bare .empty > :is(.icon, .row) { grid-row: 1 / span 2; margin: 0 }
 .bare .empty > .row { grid-column: 3 }
@@ -484,7 +484,7 @@ dialog h2 { font-size: 1.25rem }
 #toast.failed { background: var(--danger); color: light-dark(#fff, #2b0906) }
 
 @media (max-width: 1180px) {
-  #app { grid-template-columns: 76px 1fr }
+  #app { grid-template-columns: 92px 1fr }
   nav a, nav .look { position: relative; flex-direction: column; justify-content: center; gap: .15rem; padding: .5rem 0; white-space: nowrap; font-size: .8125rem }
   .count { position: absolute; top: .15rem; left: 58% }
   nav .brand span { display: none }
