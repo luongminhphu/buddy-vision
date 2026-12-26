@@ -125,4 +125,16 @@ func TestLanguageFollowsThePerson(t *testing.T) {
 	if u, _ = a.store.userByID(u.ID); u.Language != "en" {
 		t.Errorf("notifications would be in %q", u.Language)
 	}
+
+	// The iPhone app has no cookies of its own.
+	r := httptest.NewRequest("POST", "/api/language", strings.NewReader(`{"language":"vi"}`))
+	r.Header.Set("Authorization", "Bearer "+token)
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	if u, _ = a.store.userByID(u.ID); u.Language != "vi" {
+		t.Errorf("from the app, notifications would be in %q", u.Language)
+	}
+	page := send("GET", "/auth/nobody/start?lang=en", "", "")
+	if !strings.HasPrefix(page.Header().Get("Set-Cookie"), "bv_lang=en;") || !strings.Contains(page.Body.String(), `<html lang="en">`) {
+		t.Errorf("the app's sign-in page is %q %s", page.Header(), page.Body)
+	}
 }

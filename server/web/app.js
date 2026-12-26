@@ -193,13 +193,27 @@ async function poll() {
 
 let view = {}, nav, main;
 
+const isDark = () => (state.layout.theme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : state.layout.theme === 'dark');
+
+/** One tap between light and dark. Cài đặt shows the same choice, and can hand it back to the device. */
+function look() {
+  const dark = isDark(), text = dark ? tr('Nền sáng') : tr('Nền tối');
+  return h('button', { type: 'button', className: 'look', title: text, onclick: e => {
+    const top = e.currentTarget.closest('#look');
+    arrange(l => { l.theme = dark ? 'light' : 'dark'; }).then(() => view.looked?.());
+    (top ?? nav).querySelector('.look').focus(); // the button is a new one
+    view.tick?.();
+  } }, icon(dark ? 'sun' : 'moon'), h('span', {}, text));
+}
+
 function drawNav() {
   if (!nav) return;
   const here = { camera: 'cameras', known: 'events' }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
   const waiting = standing().filter(a => !a.takenBy).length;
   const link = (id, [text, name]) => h('a', { href: `#/${id}`, 'aria-current': here === id ? 'page' : undefined }, icon(name), h('span', {}, text), id === tabs()[0] && h('b', { className: 'count', hidden: !waiting, 'aria-label': tr`${waiting} việc cần xem` }, waiting));
   nav.replaceChildren(h('a', { href: '#/', className: 'brand' }, logo(36), h('span', {}, 'Buddy Vision')),
-    ...tabs().map(t => link(t, SCREENS[t])), h('div', { className: 'gap' }), link('settings', [tr('Cài đặt'), 'settings']));
+    ...tabs().map(t => link(t, SCREENS[t])), h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
+  document.getElementById('look').replaceChildren(look()); // on a phone it is at the top, the bar below is full
 }
 
 async function start() {
@@ -209,7 +223,7 @@ async function start() {
   try { ({ user: state.user, ai: state.ai, pushKey: state.pushKey } = await api('GET', '/api/session')); } catch { return login(); }
   nav = h('nav', { 'aria-label': tr('Chính') });
   main = h('main', { id: 'main', tabIndex: -1 }, h('p', { className: 'loading' }, tr('Đang tải nhà của bạn')));
-  app.replaceChildren(h('a', { className: 'skip', href: '#main', onclick: e => { e.preventDefault(); main.focus(); } }, tr('Tới nội dung chính')), nav, main,
+  app.replaceChildren(h('a', { className: 'skip', href: '#main', onclick: e => { e.preventDefault(); main.focus(); } }, tr('Tới nội dung chính')), nav, h('div', { id: 'look' }), main,
     h('p', { id: 'offline', role: 'status', hidden: true }, icon('wifi-off'), tr('Mất kết nối tới máy chủ. Đang thử lại.')));
   try { await loadAll(); } catch (error) {
     return main.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, button('refresh-cw', tr('Thử lại'), start, { className: 'primary' })));
@@ -271,7 +285,7 @@ function route() {
   view.leave?.();
   const [where, query] = location.hash.split('?'), [, name, id] = where.split('/');
   drawNav();
-  const screens = { home, cameras, events, settings, camera, known };
+  const screens = { home, cameras, events, settings, help, camera, known };
   view = (screens[name] ?? screens[tabs()[0]])(id && decodeURIComponent(id), new URLSearchParams(query)) ?? {};
   main.scrollTop = 0;
 }
@@ -283,7 +297,7 @@ setInterval(async () => {
   await poll();
   view.tick?.();
 }, 5000);
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyLook(); view.tick?.(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyLook(); drawNav(); view.tick?.(); });
 
 const heading = (title, ...actions) => h('header', { className: 'top' }, h('h1', {}, title), h('div', { className: 'row' }, actions));
 
@@ -500,14 +514,13 @@ const about = w => ({ laundry: tr`Báo khi có vẻ mưa mà đồ còn phơi, $
   ?? tr`Nhắc khi ${w.kind === 'light' ? tr('bật') : tr('mở')} ${w.minutes ? tr`quá ${w.minutes} phút` : ''}, ${hours(w)}`.replace(' ,', ',');
 
 const guard = box => section(box, tr('Giữ nhà'), () => api('GET', '/api/watches'), list => {
-  const again = () => guard(box), path = w => `/api/watches/${w.id}`, past = state.alerts.filter(a => a.endedAt).slice(0, 5);
+  const again = () => guard(box), path = w => `/api/watches/${w.id}`;
   box.replaceChildren(h('h2', {}, tr('Giữ nhà')), h('p', { className: 'muted' }, tr('Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người, có người đi từ nơi này sang nơi khác, có thể có người giao hàng hoặc trời mưa khi đồ còn phơi.')),
     h('ul', { className: 'people' }, list.map(w => {
       const on = h('input', { type: 'checkbox', className: 'switch', checked: w.enabled, disabled: !can('admin'), 'aria-label': tr`Bật nhắc: ${w.name}`, onchange: async () => { await run(on, () => api('PUT', path(w), { ...w, enabled: on.checked })); again(); } });
       return h('li', {}, icon(WATCHES[w.kind][1]), h('div', {}, h('strong', {}, w.name), h('small', {}, about(w))),
         can('admin') && [iconButton('pencil', tr`Sửa ${w.name}`, () => editWatch(w, again)), iconButton('trash-2', tr`Xoá ${w.name}`, async e => { const c = e.currentTarget; if (await confirm(tr`Xoá lời nhắc "${w.name}"?`, tr('Xoá'))) { await run(c, () => api('DELETE', path(w)), tr('Đã xoá lời nhắc')); again(); } })], on);
-    })), can('admin') && state.cameras.length > 0 ? button('plus', tr('Thêm lời nhắc'), () => editWatch({ kind: 'door', name: '', cameraId: sortedCameras()[0].id, minutes: 15, from: '', to: '', enabled: true }, again)) : '',
-    past.length > 0 ? h('details', {}, h('summary', {}, tr('Cảnh báo gần đây')), h('ul', {}, past.map(a => h('li', { className: 'line' }, a.text, h('small', {}, `${when(a.at)}${a.takenBy ? tr`, ${a.takenBy} đã lo` : ''}`))))) : '');
+    })), can('admin') && state.cameras.length > 0 ? button('plus', tr('Thêm lời nhắc'), () => editWatch({ kind: 'door', name: '', cameraId: sortedCameras()[0].id, minutes: 15, from: '', to: '', enabled: true }, again)) : '');
 });
 
 function editWatch(w, done) {
@@ -597,7 +610,7 @@ function home() {
   // One column keeps the person's own order, two put the pictures on the left.
   const wide = sections.filter(s => narrow.matches || s === 'map' || s === 'cameras'), side = sections.filter(s => !wide.includes(s));
   main.className = 'home';
-  main.replaceChildren(h('header', { className: 'top' }, logo(44), h('div', {}, title, note), h('div', { className: 'row' }, button('layout-dashboard', tr('Cá nhân hoá'), () => dialog(tr('Cá nhân hoá'), arranger(), route), { className: 'icon-only', title: tr('Cá nhân hoá') }))), alerts,
+  main.replaceChildren(h('header', { className: 'top' }, logo(44), h('div', {}, title, note), h('div', { className: 'row' }, button('layout-dashboard', tr('Cá nhân hoá'), () => { const { looks, order } = arranger(); dialog(tr('Cá nhân hoá'), h('div', { className: 'stack' }, looks, order), route); }, { className: 'icon-only', title: tr('Cá nhân hoá') }))), alerts,
     h('div', { className: 'columns' + (wide.length && side.length ? '' : ' single') },
       wide.length > 0 && h('div', {}, wide.map(s => make[s]())), side.length > 0 && h('div', {}, side.map(s => make[s]()))));
   const tick = () => {
@@ -1720,6 +1733,7 @@ function editCamera(cam) {
 /* ---------- events ---------- */
 
 function events(id) {
+  const past = state.alerts.filter(a => a.endedAt).slice(0, 5);
   let list = [], cam = '', type = '', date = '', subject = state.subjects.some(s => String(s.id) === id) ? id : '', end = false, turn = 0;
   const out = h('div', { className: 'days' }), clear = button('x', tr('Bỏ lọc'), () => { cam = type = date = subject = camPick.value = typePick.value = datePick.value = subjectPick.value = ''; load(); }, { hidden: true });
   const query = before => new URLSearchParams({ ...cam && { camera: cam }, ...type && { kind: type }, ...subject && { subject }, ...date && { until: Math.floor(new Date(`${date}T23:59:59`) / 1000) + 1 }, ...before && { before } });
@@ -1750,7 +1764,7 @@ function events(id) {
     more.hidden = end || !list.length;
     if (focused) out.querySelector(`[data-id='${focused}']`)?.focus({ preventScroll: true });
   }
-  main.replaceChildren(heading(tr('Sự kiện'), camPick, typePick, state.subjects.length > 0 && subjectPick, h('label', { className: 'until' }, tr('Đến ngày'), datePick), clear, h('a', { className: 'button', href: '#/known' }, icon('tags'), tr('Người và vật quen'))), out, more);
+  main.replaceChildren(...[heading(tr('Sự kiện'), camPick, typePick, state.subjects.length > 0 && subjectPick, h('label', { className: 'until' }, tr('Đến ngày'), datePick), clear, h('a', { className: 'button', href: '#/known' }, icon('tags'), tr('Người và vật quen'))), past.length > 0 && h('details', { className: 'card past' }, h('summary', {}, tr('Cảnh báo gần đây')), h('ul', {}, past.map(a => h('li', { className: 'line' }, a.text, h('small', {}, `${when(a.at)}${a.takenBy ? tr`, ${a.takenBy} đã lo` : ''}`))))), out, more].filter(Boolean));
   out.replaceChildren(h('p', { className: 'loading' }, tr('Đang tải sự kiện')));
   load();
   return { redraw: draw, tick: () => {
@@ -1779,15 +1793,15 @@ async function smallLogo(file) {
 
 /** What is shown, in which order and how it looks. The same for this person on every device. */
 function arranger() {
-  const el = h('div', { className: 'stack' });
+  const looks = h('div', { className: 'stack' }), order = h('div', { className: 'stack' }), parts = () => [...looks.children, ...order.children];
   const change = async work => {
     const controls = box => [...box?.querySelectorAll('button, select') ?? []], had = document.activeElement;
-    const part = [...el.children].findIndex(x => x.contains(had)), label = had?.getAttribute('aria-label'), at = controls(el.children[part]).indexOf(had);
+    const part = parts().findIndex(x => x.contains(had)), label = had?.getAttribute('aria-label'), at = controls(parts()[part]).indexOf(had);
     await arrange(work);
     draw();
     if (part < 0) return;
     // The controls are new: the keyboard stays on the same one, or on its row when that one is now off.
-    const list = controls(el.children[part]), other = label?.replace(new RegExp(`^(${tr('Ẩn')}|${tr('Hiện')})`), w => (w === tr('Ẩn') ? tr('Hiện') : tr('Ẩn')));
+    const list = controls(parts()[part]), other = label?.replace(new RegExp(`^(${tr('Ẩn')}|${tr('Hiện')})`), w => (w === tr('Ẩn') ? tr('Hiện') : tr('Ẩn')));
     const again = label ? list.find(b => [label, other].includes(b.getAttribute('aria-label'))) : list[Math.min(at, list.length - 1)];
     (again?.disabled ? again.closest('li').querySelector('button:enabled') : again)?.focus();
   };
@@ -1809,48 +1823,66 @@ function arranger() {
   } });
   function draw() {
     const l = state.layout;
-    el.replaceChildren(
-      h('section', {}, h('h3', {}, tr('Giao diện')), h('label', { className: 'line' }, h('span', {}, tr('Ngôn ngữ (Language)')), languagePick()), h('label', { className: 'line' }, h('span', {}, tr('Chế độ sáng tối')), select([['system', tr('Theo máy')], ['light', tr('Sáng (Light)')], ['dark', tr('Tối (Dark)')]], l.theme, v => change(x => { x.theme = v; }))), h('div', { className: 'line' }, h('span', {}, tr('Logo')), h('div', { className: 'row' }, logo(44), pick, button('', tr('Chọn ảnh'), () => pick.click()), l.logo && button('', tr('Dùng logo gốc'), () => change(x => { delete x.logo; }), { className: 'plain' }))),
+    looks.replaceChildren(
+      h('section', {}, h('label', { className: 'line' }, h('span', {}, tr('Ngôn ngữ (Language)')), languagePick()), h('label', { className: 'line' }, h('span', {}, tr('Chế độ sáng tối')), select([['system', tr('Theo máy')], ['light', tr('Sáng (Light)')], ['dark', tr('Tối (Dark)')]], l.theme, v => change(x => { x.theme = v; }))), h('div', { className: 'line' }, h('span', {}, tr('Logo')), h('div', { className: 'row' }, logo(44), pick, button('', tr('Chọn ảnh'), () => pick.click()), l.logo && button('', tr('Dùng logo gốc'), () => change(x => { delete x.logo; }), { className: 'plain' }))),
         h('label', { className: 'line' }, h('span', {}, tr('Ô camera')), select([['large', tr('Lớn')], ['compact', tr('Nhỏ')]], l.tile, v => change(x => { x.tile = v; }))),
-        h('div', { className: 'line' }, h('span', {}, tr('Màu nhấn')), h('div', { className: 'row' }, Object.entries(ACCENTS).map(([id, label]) => h('button', { type: 'button', className: 'swatch', 'data-accent': id, 'aria-label': label, title: label, 'aria-pressed': String(l.accent === id), onclick: () => change(x => { x.accent = id; }) }, l.accent === id && icon('check')))))),
+        h('div', { className: 'line' }, h('span', {}, tr('Màu nhấn')), h('div', { className: 'row' }, Object.entries(ACCENTS).map(([id, label]) => h('button', { type: 'button', className: 'swatch', 'data-accent': id, 'aria-label': label, title: label, 'aria-pressed': String(l.accent === id), onclick: () => change(x => { x.accent = id; }) }, l.accent === id && icon('check')))))));
+    order.replaceChildren(...[
       h('section', {}, h('h3', {}, tr('Màn hình nhà')), h('p', { className: 'muted' }, tr('Kéo để đổi thứ tự, bấm con mắt để ẩn. Trên màn hình rộng, bản đồ và camera nằm bên trái, phần còn lại bên phải.')), list('home', l.home, id => SECTIONS[id], 'home')),
       h('section', {}, h('h3', {}, tr('Thanh điều hướng')), h('p', { className: 'muted' }, tr('Mục đầu tiên mở khi bạn vào ứng dụng.')), list('tabs', l.tabs, id => SCREENS[id], 'tab')),
       state.cameras.length > 1 && h('section', {}, h('h3', {}, tr('Thứ tự camera')), list('cameras', sortedCameras().map(c => c.id), id => [names()[id], 'cctv'])),
-      h('div', {}, button('', tr('Về cách sắp xếp ban đầu'), async () => { if (await confirm(tr('Đặt lại toàn bộ cách sắp xếp và giao diện? Logo của bạn được giữ nguyên.'), tr('Đặt lại'))) change(x => Object.assign(x, structuredClone(INITIAL))); }, { className: 'plain' })));
+      h('div', {}, button('', tr('Về cách sắp xếp ban đầu'), async () => { if (await confirm(tr('Đặt lại toàn bộ cách sắp xếp và giao diện? Logo của bạn được giữ nguyên.'), tr('Đặt lại'))) change(x => Object.assign(x, structuredClone(INITIAL))); }, { className: 'plain' }))].filter(Boolean));
   }
   draw();
-  return el;
+  return { looks, order, draw };
 }
 
+/** Questions grouped the way people look for them. */
 const HELP = [
-  [tr('Camera báo không kết nối được'), tr('Kiểm tra camera có điện và cùng mạng với máy chủ. Mở camera đó, chọn Sửa kết nối để kiểm tra địa chỉ và mật khẩu.')],
-  [tr('Camera không báo sự kiện'), tr('Máy chủ xem được hình nhưng không nhận được tin khi có người. Thường do sai mật khẩu, hoặc tài khoản camera chưa có quyền dùng ONVIF. Mở camera đó, chọn Sửa kết nối. Vài camera không có tính năng này, khi đó bạn vẫn xem trực tiếp được.')],
-  [tr('Thêm camera của hãng khác nhau'), tr('Vào Camera, bấm Thêm camera. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera.')],
-  [tr('Bản đồ nhà hoạt động thế nào'), tr('Vùng màu vàng là nơi camera vừa phát hiện. Dấu chấm vàng nối các camera thấy người lần lượt. Trên điện thoại, vuốt ngang để xoay. Trên máy tính, kéo để xoay, giữ Ctrl và cuộn để phóng to. Bản đồ cho biết khu vực, không phải vị trí chính xác.')],
-  [tr('Trợ lý nhà nhìn thấy gì'), tr('Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.')],
-  [tr('Nhắc cửa, đèn và giao hàng'), tr('Trong Giữ nhà, quản trị viên chọn camera nhìn rõ cửa hoặc đèn rồi đặt thời gian. Khi có cảnh báo, cả nhà đều thấy. Ai bấm Để tôi lo thì người khác biết để khỏi lo nữa. Muốn được báo khi đã đóng trang, bật thông báo ở mục Trên thiết bị này.')],
-  [tr('Chia camera theo khu vực'), tr('Vào Camera, bấm Khu vực để tạo địa điểm, toà nhà, tầng, phòng hoặc sân vườn, rồi chọn nơi đặt từng camera.')],
-  [tr('Chỉ cho một người xem vài camera'), tr('Trong Người dùng, bấm hình camera cạnh tên. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.')],
-  [tr('Đặt tên cho người, xe, vật nuôi'), tr('Mở một sự kiện có ảnh rồi bấm Đặt tên. Nếu bật AI gợi ý, người chỉ được so bằng quần áo và dáng người, không nhận diện khuôn mặt.')],
-  [tr('Xem lại hình đã ghi'), tr('Mở camera, bấm Xem lại, chọn ngày rồi bấm vào thanh thời gian. Hình được đọc từ thẻ nhớ của camera hoặc đầu ghi, máy chủ không giữ bản sao.')],
-  [tr('Thời tiết hôm nay biết những gì'), tr('Đây không phải dự báo. Phần Mưa nhắc khi camera có vẻ thấy mưa mà đồ còn phơi, và cần dịch vụ AI. Phần Nắng không cần AI: quản trị viên vẽ tối đa 3 vùng trên hình của một camera đứng yên. Máy chủ so độ sáng của vùng đó với phần còn lại của hình, và cần ít nhất 3 ngày nắng để học. Khi nhiều mây, Buddy Vision nói chưa chắc thay vì đoán.')],
-  [tr('Mất điện thoại hoặc ứng dụng tạo mã đăng nhập'), tr('Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm hình chìa khoá cạnh tên bạn.')],
-  [tr('Ba vai trò khác nhau ra sao'), tr('Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh, đặt tên trong sự kiện và hỏi Trợ lý nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng.')],
+  [tr('Bắt đầu với camera'), 'cctv', [
+    [tr('Thêm camera của hãng khác nhau'), tr('Vào Camera, bấm Thêm camera. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera.')],
+    [tr('Chia camera theo khu vực'), tr('Vào Camera, bấm Khu vực để tạo địa điểm, toà nhà, tầng, phòng hoặc sân vườn, rồi chọn nơi đặt từng camera.')],
+    [tr('Camera báo không kết nối được'), tr('Kiểm tra camera có điện và cùng mạng với máy chủ. Mở camera đó, chọn Sửa kết nối để kiểm tra địa chỉ và mật khẩu.')],
+    [tr('Camera không báo sự kiện'), tr('Máy chủ xem được hình nhưng không nhận được tin khi có người. Thường do sai mật khẩu, hoặc tài khoản camera chưa có quyền dùng ONVIF. Mở camera đó, chọn Sửa kết nối. Vài camera không có tính năng này, khi đó bạn vẫn xem trực tiếp được.')],
+  ]],
+  [tr('Xem và tìm lại'), 'history', [
+    [tr('Xem lại hình đã ghi'), tr('Mở camera, bấm Xem lại, chọn ngày rồi bấm vào thanh thời gian. Hình được đọc từ thẻ nhớ của camera hoặc đầu ghi, máy chủ không giữ bản sao.')],
+    [tr('Bản đồ nhà hoạt động thế nào'), tr('Vùng màu vàng là nơi camera vừa phát hiện. Dấu chấm vàng nối các camera thấy người lần lượt. Trên điện thoại, vuốt ngang để xoay. Trên máy tính, kéo để xoay, giữ Ctrl và cuộn để phóng to. Bản đồ cho biết khu vực, không phải vị trí chính xác.')],
+    [tr('Đặt tên cho người, xe, vật nuôi'), tr('Mở một sự kiện có ảnh rồi bấm Đặt tên. Nếu bật AI gợi ý, người chỉ được so bằng quần áo và dáng người, không nhận diện khuôn mặt.')],
+  ]],
+  [tr('Trợ lý và nhắc việc'), 'sparkles', [
+    [tr('Trợ lý nhà nhìn thấy gì'), tr('Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.')],
+    [tr('Nhắc cửa, đèn và giao hàng'), tr('Trong Cài đặt, mục Giữ nhà, quản trị viên chọn camera nhìn rõ cửa hoặc đèn rồi đặt thời gian. Khi có cảnh báo, cả nhà đều thấy. Ai bấm Để tôi lo thì người khác biết để khỏi lo nữa. Muốn được báo khi đã đóng trang, bật thông báo ở mục Trên thiết bị này.')],
+    [tr('Thời tiết hôm nay biết những gì'), tr('Đây không phải dự báo. Phần Mưa nhắc khi camera có vẻ thấy mưa mà đồ còn phơi, và cần dịch vụ AI. Phần Nắng không cần AI: quản trị viên vẽ tối đa 3 vùng trên hình của một camera đứng yên. Máy chủ so độ sáng của vùng đó với phần còn lại của hình, và cần ít nhất 3 ngày nắng để học. Khi nhiều mây, Buddy Vision nói chưa chắc thay vì đoán.')],
+  ]],
+  [tr('Người dùng và đăng nhập'), 'users', [
+    [tr('Ba vai trò khác nhau ra sao'), tr('Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh, đặt tên trong sự kiện và hỏi Trợ lý nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng.')],
+    [tr('Chỉ cho một người xem vài camera'), tr('Trong Cài đặt, mục Người dùng, bấm hình camera cạnh tên. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.')],
+    [tr('Mất điện thoại hoặc ứng dụng tạo mã đăng nhập'), tr('Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm hình chìa khoá cạnh tên bạn.')],
+  ]],
 ];
 
+/** Only settings live here, in groups, so another source of devices becomes one more group. */
 function settings() {
-  const watch = h('section', { className: 'card' }), people = h('section', { className: 'card' }), model = h('section', { className: 'card' });
+  const watch = h('section', { className: 'card' }), people = h('section', { className: 'card' }), model = h('section', { className: 'card' }), { looks, order, draw } = arranger();
+  const group = (title, ...cards) => h('section', {}, h('h2', { className: 'group' }, title), h('div', {}, cards));
   main.className = 'settings';
-  main.replaceChildren(heading(tr('Cài đặt')), h('div', { className: 'columns even' },
-    h('div', {}, thisDevice(), h('section', { className: 'card' }, h('h2', {}, tr('Cá nhân hoá')), arranger())),
-    h('div', {}, h('section', { className: 'card' }, h('h2', {}, tr('Tài khoản')), h('dl', {}, h('dt', {}, tr('Tên')), h('dd', {}, state.user.name), h('dt', {}, tr('Vai trò')), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
-      button('log-out', tr('Đăng xuất'), e => run(e.currentTarget, async () => { await (await subscription())?.unsubscribe(); await api('DELETE', '/api/session'); location.hash = ''; start(); })),
-      button('user-x', tr('Xoá tài khoản của tôi'), async e => { const c = e.currentTarget; if (await confirm(tr('Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.'), tr('Xoá tài khoản'))) await run(c, async () => { await api('DELETE', '/api/me'); location.hash = ''; start(); }, tr('Đã xoá tài khoản')); }, { className: 'plain' })),
-    state.ai && consent(), can('admin') && model,
-    watch, can('admin') && people, h('section', { className: 'card' }, h('h2', {}, tr('Trợ giúp')), HELP.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a)))))));
+  main.replaceChildren(heading(tr('Cài đặt')), h('div', { className: 'groups' },
+    group(tr('Của bạn'), h('div', {}, thisDevice(), h('section', { className: 'card' }, h('h2', {}, tr('Giao diện')), looks), account()), h('section', { className: 'card' }, h('h2', {}, tr('Sắp xếp')), order)),
+    group(tr('Nhà và AI'), watch, state.ai && consent(), can('admin') && model),
+    can('admin') && group(tr('Người trong nhà'), people)));
   guard(watch);
   if (can('admin')) { users(people); aiSetup(model); }
-  return { leave: () => { main.className = ''; } };
+  return { looked: draw, leave: () => { main.className = ''; } };
+}
+
+const account = () => h('section', { className: 'card' }, h('h2', {}, tr('Tài khoản')), h('dl', {}, h('dt', {}, tr('Tên')), h('dd', {}, state.user.name), h('dt', {}, tr('Vai trò')), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
+  button('log-out', tr('Đăng xuất'), e => run(e.currentTarget, async () => { await (await subscription())?.unsubscribe(); await api('DELETE', '/api/session'); location.hash = ''; start(); })),
+  button('user-x', tr('Xoá tài khoản của tôi'), async e => { const c = e.currentTarget; if (await confirm(tr('Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.'), tr('Xoá tài khoản'))) await run(c, async () => { await api('DELETE', '/api/me'); location.hash = ''; start(); }, tr('Đã xoá tài khoản')); }, { className: 'plain' }));
+
+function help() {
+  main.replaceChildren(heading(tr('Trợ giúp')), h('div', { className: 'topics' }, HELP.map(([title, name, list]) => h('section', { className: 'card' }, h('h2', {}, icon(name), title),
+    h('div', {}, list.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a))))))));
 }
 
 function consent() {

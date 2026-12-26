@@ -177,6 +177,12 @@ func (a *app) loginFromCookie(r *http.Request) (*login, string) {
 }
 
 func (a *app) startLogin(w http.ResponseWriter, r *http.Request) {
+	if lang := r.URL.Query().Get("lang"); lang == "vi" || lang == "en" { // the iPhone app can't set a cookie in the browser it opens
+		setLanguageCookie(w, lang)
+		if rec, ok := w.(*statusRecorder); ok {
+			rec.language = lang
+		}
+	}
 	i := slices.IndexFunc(a.providers, func(p *provider) bool { return p.ID == r.PathValue("provider") })
 	challenge, web := r.URL.Query().Get("challenge"), r.URL.Query().Has("web")
 	if raw, err := base64.RawURLEncoding.DecodeString(challenge); i < 0 || !web && (err != nil || len(raw) != sha256.Size) {

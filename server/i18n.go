@@ -91,8 +91,12 @@ func (a *app) putLanguage(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, badRequest("Dữ liệu gửi lên không hợp lệ."))
 		return
 	}
-	if c, err := r.Cookie(sessionCookie); err == nil && http.NewCrossOriginProtection().Check(r) == nil {
-		if u, err := a.store.sessionUser(hashToken(c.Value)); err == nil {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if c, err := r.Cookie(sessionCookie); !ok && err == nil && http.NewCrossOriginProtection().Check(r) == nil {
+		token, ok = c.Value, true
+	}
+	if ok {
+		if u, err := a.store.sessionUser(hashToken(token)); err == nil {
 			if err := a.store.setLanguage(u.ID, in.Language); err != nil {
 				fail(w, r, err)
 				return

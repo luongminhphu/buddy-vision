@@ -107,21 +107,22 @@ nav [aria-current] { background: color-mix(in oklab, var(--alert) 24%, transpare
 .count { min-width: 24px; padding: 0 .4rem; margin-left: auto; border-radius: 12px; background: var(--alert); color: #241800; font-size: .85rem; line-height: 24px; text-align: center }
 #offline { position: fixed; top: 1rem; left: 50%; translate: -50%; z-index: 4; display: flex; align-items: center; gap: .6rem; padding: .7rem 1.1rem; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 550; box-shadow: 0 6px 24px rgb(0 0 0 / .25) }
 main .top > .logo { display: none }
+nav .look { justify-content: flex-start; gap: .75rem; min-height: 46px; padding: 0 .85rem; border: 0; background: none }
+#look { display: none }
 nav .brand { font-weight: 700; margin-bottom: 1rem; padding: 0 .6rem }
 .logo { border-radius: 24%; background: #fff; object-fit: contain; box-shadow: 0 0 0 1px var(--line); flex: none }
 .gap { flex: 1 }
-main { padding: 1.5rem 2rem 2.5rem; min-width: 0; max-width: 1760px; width: 100% }
+main { padding: 1.5rem 2rem 2.5rem; min-width: 0; width: 100% }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; min-height: 56px }
 .card { background: var(--surface); border-radius: var(--r); padding: 1.1rem 1.25rem; display: grid; gap: .75rem; align-content: start }
-.columns { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 1.25rem; align-items: start }
-.columns.even { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 1240px }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 25vw, 640px); gap: 1.25rem; align-items: start }
 .columns.single { grid-template-columns: minmax(0, 1fr) }
 .columns > div { display: grid; gap: 1.25rem; min-width: 0 }
 .columns section:not(.card) { display: grid; gap: .75rem }
 
 /* home */
 .map { position: relative; padding: 0; gap: 0; overflow: hidden }
-.house { height: min(62vh, 680px); min-height: 380px; position: relative; overflow: hidden; isolation: isolate; background: var(--surface) }
+.house { height: min(62vh, 1000px); min-height: 380px; position: relative; overflow: hidden; isolation: isolate; background: var(--surface) }
 .house canvas { display: block; position: absolute; inset: 0 }
 .scan-status { position: absolute; left: 1rem; bottom: 1rem; padding: .35rem .75rem; border-radius: 10px; background: var(--sunken); font-size: .9rem }
 .floors { position: absolute; top: 1rem; left: 1rem; max-width: 60% }
@@ -193,7 +194,7 @@ main { padding: 1.5rem 2rem 2.5rem; min-width: 0; max-width: 1760px; width: 100%
 .live.on::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: .5rem; rotate: 45deg; border-radius: 28%; background: #ff6b5e }
 .badge { display: inline-flex; align-items: center; gap: .35rem; background: var(--alert); color: #241800; border-radius: 99px; padding: .15rem .65rem; font-size: .85rem; font-weight: 600; white-space: nowrap }
 .badge.lost { background: var(--ink); color: var(--bg) }
-.camera { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto 1fr; gap: 1.25rem; align-items: start }
+.camera { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 25vw, 640px); grid-template-rows: auto 1fr; gap: 1.25rem; align-items: start }
 .camera > * { min-width: 0 }
 .side { display: grid; gap: 1.25rem; grid-area: 1 / 2 / span 2 }
 .player { position: relative; background: #000; border-radius: var(--r); overflow: hidden; aspect-ratio: 16 / 9; max-height: 74vh; width: 100% }
@@ -230,7 +231,12 @@ dd { overflow-wrap: anywhere; text-align: right }
 .until { display: flex; align-items: center; gap: .5rem; white-space: nowrap; color: var(--muted) }
 button[aria-disabled=true] { opacity: .5; cursor: default }
 button[aria-pressed=true]:not(.swatch) { background: var(--ink); color: var(--bg) }
-.days { display: grid; gap: 1.25rem; max-width: 860px; margin-bottom: 1.25rem }
+.days { display: grid; gap: 1.25rem; margin-bottom: 1.25rem }
+.days ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 0 2rem }
+.days li { border-top: 1px solid var(--line) }
+.past { margin-bottom: 1.25rem }
+.past details, details.past { border-top: 0; padding-block: .25rem }
+details.past > ul { max-width: none }
 
 /* places, access and names */
 .area { display: grid; gap: .75rem; align-content: start }
@@ -300,7 +306,26 @@ label.item > span { display: grid; line-height: 1.35 }
 .sun .needle { z-index: 2 }
 .sun strong { overflow-wrap: anywhere }
 
-/* settings */
+/* settings and help: more columns as the window grows */
+.groups { display: grid; gap: 1.25rem; align-items: start }
+.groups > section, .groups > section > div, .groups > section > div > div { display: grid; gap: 1.25rem; min-width: 0 }
+.groups > section { gap: .75rem }
+.group { color: var(--muted) }
+.settings .card > p, .settings .card > details { max-width: 75ch }
+@media (min-width: 1181px) {
+  .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr }
+  .groups > :first-child { grid-row: span 2 }
+}
+@media (min-width: 1700px) {
+  .groups { grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); grid-template-rows: none }
+  .groups > :first-child { grid-row: auto }
+}
+@media (min-width: 1960px) {
+  .groups > :first-child { grid-column: span 2 }
+  .groups > :first-child > div { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start }
+}
+.topics { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start }
+.topics details:first-child { border-top: 0 }
 .sort li { display: flex; align-items: center; gap: .6rem; min-height: 50px; border-top: 1px solid var(--line); cursor: grab }
 .sort li > span { flex: 1; font-weight: 550 }
 .sort li.off > span, .sort li.off > .icon { opacity: .6; text-decoration: line-through }
@@ -370,10 +395,10 @@ dialog h2 { font-size: 1.25rem }
 
 @media (max-width: 1180px) {
   #app { grid-template-columns: 76px 1fr }
-  nav a { position: relative; flex-direction: column; justify-content: center; gap: .15rem; padding: .5rem 0; font-size: .8125rem }
+  nav a, nav .look { position: relative; flex-direction: column; justify-content: center; gap: .15rem; padding: .5rem 0; font-size: .8125rem }
   .count { position: absolute; top: .15rem; left: 58% }
   nav .brand span { display: none }
-  .columns, .camera, .editor, .columns.even { grid-template-columns: minmax(0, 1fr) }
+  .columns, .camera, .editor { grid-template-columns: minmax(0, 1fr) }
   .editor .house { height: 34vh; min-height: 220px; z-index: 1; top: 60px }
   .side { grid-area: auto }
 }
@@ -382,8 +407,18 @@ dialog h2 { font-size: 1.25rem }
   .house { height: 360px; min-height: 0 }
   nav { position: fixed; inset: auto 0 0; height: auto; z-index: 3; flex-direction: row; background: var(--surface); padding: .25rem .5rem calc(.25rem + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line) }
   nav a { flex: 1 }
-  nav .brand, .gap { display: none }
+  nav .brand, .gap, nav .look { display: none }
+  main { position: relative }
+  #look { display: block; position: absolute; z-index: 1; top: calc(1rem + env(safe-area-inset-top)); right: 1rem }
+  #look .look { width: 44px; padding: 0 }
+  #look span { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%) }
+  .top > :first-child { padding-right: 52px }
+  .home > .top > :first-child { padding: 0 }
+  .home > .top > .row { margin-right: 52px }
+  .top > .row:not(:first-child) > :is(button, .button, select) { flex: 1 1 40% }
+  .home > .top > .row > button { flex: none !important }
   main { padding: 1rem }
+  .top { min-height: 44px }
   .top:has(.until) .row { width: 100% }
   .top:has(.until) .row > select { flex: 1 1 40%; min-width: 0 }
   .until { flex: 1 }
