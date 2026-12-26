@@ -297,7 +297,7 @@ func (c *onvifConn) ptzOptions(ctx context.Context) ([]option, error) {
 	var list []option
 	if r.text("PTZNode", "HomeSupported") == "true" {
 		position := func(id, label, button, op string, r role) option {
-			return option{ID: id, Group: "Quay quét", Label: label, Kind: "action", role: r, Choices: []choice{{"go", button}},
+			return option{ID: id, Group: "Quay quét", Label: label, Kind: "action", role: r, Confirm: id == "ptz/set-home", Choices: []choice{{"go", button}},
 				apply: func(ctx context.Context, _ string) error {
 					_, err := c.call(ctx, c.ptz, nsPTZ, op, token)
 					return err

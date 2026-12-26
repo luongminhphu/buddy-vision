@@ -91,6 +91,9 @@ func TestActivity(t *testing.T) {
 	if all := get(""); len(all) != 3 || len(get("?before="+jsonInt(all[0].ID))) != 2 {
 		t.Errorf("pages: %+v", all)
 	}
+	if list := get("?kind=change"); len(list) != 1 || list[0].Kind != "change" || len(get("?kind=watch")) != 2 || len(get("?kind=watch&until="+jsonInt(now.Unix()+60))) != 1 {
+		t.Errorf("filtered: %+v", list)
+	}
 
 	a.noteWatching(now.Add(activityRetention + 30*time.Minute))
 	if all := get(""); len(all) != 1 {

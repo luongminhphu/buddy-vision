@@ -178,12 +178,14 @@ func (s *store) cameraNames() (map[string]string, error) {
 	return names, err
 }
 
-// listActivity answers an admin with the newest entries, or those before one, of one person or everybody.
+// listActivity answers an admin with the newest entries, or those before one, by person, kind and time.
 func (a *app) listActivity(w http.ResponseWriter, r *request) error {
 	number := func(name string) int64 { n, _ := strconv.ParseInt(r.URL.Query().Get(name), 10, 64); return n }
 	rows, err := a.store.db.QueryContext(r.Context(), `SELECT x.id, x.user_id, u.name, x.what, x.about, x.at, x.ended_at
 		FROM activity x JOIN users u ON u.id = x.user_id
-		WHERE ($1 = 0 OR x.user_id = $1) AND ($2 = 0 OR x.id < $2) ORDER BY x.id DESC LIMIT $3`, number("user"), number("before"), activityPage)
+		WHERE ($1 = 0 OR x.user_id = $1) AND ($2 = 0 OR x.id < $2)
+			AND ($3 = '' OR x.what = $3 OR $3 = 'change' AND x.what LIKE '% %') AND ($4 = 0 OR x.at < $4)
+		ORDER BY x.id DESC LIMIT $5`, number("user"), number("before"), r.URL.Query().Get("kind"), number("until"), activityPage)
 	if err != nil {
 		return err
 	}
