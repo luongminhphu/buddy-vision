@@ -1,6 +1,6 @@
 # Buddy Vision
 
-Ứng dụng iPhone và giao diện web trên máy tính để quản lý camera của mọi hãng hỗ trợ ONVIF trên một giao diện, cùng máy chủ tự cài đặt bằng Docker hoặc Kubernetes.
+Giao diện web cho máy tính và điện thoại, cùng ứng dụng iPhone, để quản lý camera của mọi hãng hỗ trợ ONVIF trên một giao diện. Máy chủ tự cài đặt bằng Docker hoặc Kubernetes.
 
 - **Bản đồ nhà 3D sống**: quét nhà bằng LiDAR hoặc nhập kích thước phòng, đặt camera vào mô hình, khu vực có chuyển động sẽ sáng lên.
 - **Trợ lý Nhà**: hỏi "Cổng đã đóng chưa?" và nhận câu trả lời từ ảnh camera. Tính năng này tắt cho tới khi bạn cấu hình dịch vụ AI.
@@ -51,7 +51,7 @@ Caddy tự xin chứng chỉ HTTPS. Cách mặc định cần cổng 80 hoặc 4
 
 Nếu trang chưa mở được, chạy `docker compose ps` và `docker compose logs server` để xem lý do.
 
-Mở `https://<tên miền>` trên máy tính để dùng giao diện web, hoặc nhập địa chỉ đó vào ứng dụng iPhone.
+Mở `https://<tên miền>` trên máy tính hoặc điện thoại để dùng giao diện web, hoặc nhập địa chỉ đó vào ứng dụng iPhone.
 
 ### Camera Xiaomi
 
@@ -125,9 +125,11 @@ kubectl -n buddy-vision exec deploy/buddy-vision -- buddy-vision reset-mfa you@g
 
 Giữ nhà dùng cùng dịch vụ này. Trong khoảng giờ bạn đặt, mỗi cửa hoặc đèn tốn 12 lần hỏi mỗi giờ, nên hãy đặt khoảng giờ ngắn hoặc chọn mô hình rẻ. Lời nhắc giao hàng chỉ hỏi khi camera thấy chuyển động, nhiều nhất 3 phút một lần. Lời nhắc "Có người" dùng tính năng của camera và không cần AI. Khoảng giờ theo `TZ` của máy chủ.
 
-**Thông báo trên iPhone đang khoá** cần tài khoản Apple Developer. Tạo một khoá Apple Push Notifications service (tệp `.p8`) rồi đặt `BV_APNS_KEY`, `BV_APNS_KEY_ID` và `BV_APNS_TEAM_ID`. Nếu đổi bundle ID, đặt thêm `BV_APNS_TOPIC`. Khi chưa có khoá, cảnh báo vẫn hiện trong ứng dụng và trên web.
+**Thông báo qua trình duyệt** không cần cấu hình hay tài khoản nào. Mỗi người vào *Cài đặt*, *Trên thiết bị này* và bật *Báo khi trong nhà có việc*. Trên iPhone và iPad, trước đó hãy bấm *Chia sẻ*, *Thêm vào MH chính* rồi mở Buddy Vision từ biểu tượng mới. Máy chủ cần gửi được HTTPS ra Internet tới dịch vụ thông báo của Google, Apple, Mozilla hoặc Microsoft. Nội dung được mã hoá, các dịch vụ đó không đọc được. Nếu đổi `BV_SECRET_KEY`, mọi người cần tắt rồi bật lại.
 
-**Ảnh sự kiện**: khi camera báo có người, xe hay chuyển động, máy chủ lưu một ảnh lúc đó. Máy chủ giữ 5000 ảnh mới nhất, khoảng 200 MB, và tự xoá ảnh cũ hơn. Máy chủ cũng kiểm tra kết nối tới từng camera mỗi 30 giây và báo trong ứng dụng khi camera mất kết nối hoặc không gửi được sự kiện. Nếu đã cài thông báo đẩy, mọi iPhone nhận tin khi camera mất kết nối khoảng 2 phút và khi camera hoạt động lại, nhiều nhất mỗi giờ một lần cho một camera. Khi mạng internet hoặc điện của chính máy chủ bị mất, máy chủ không gửi thông báo được.
+**Thông báo trong ứng dụng iPhone** cần tài khoản Apple Developer. Tạo một khoá Apple Push Notifications service (tệp `.p8`) rồi đặt `BV_APNS_KEY`, `BV_APNS_KEY_ID` và `BV_APNS_TEAM_ID`. Nếu đổi bundle ID, đặt thêm `BV_APNS_TOPIC`. Khi chưa có khoá, cảnh báo vẫn hiện trong ứng dụng và trên web.
+
+**Ảnh sự kiện**: khi camera báo có người, xe hay chuyển động, máy chủ lưu một ảnh lúc đó. Máy chủ giữ 5000 ảnh mới nhất, khoảng 200 MB, và tự xoá ảnh cũ hơn. Máy chủ cũng kiểm tra kết nối tới từng camera mỗi 30 giây và báo trong ứng dụng khi camera mất kết nối hoặc không gửi được sự kiện. Mọi thiết bị đã bật thông báo nhận tin khi camera mất kết nối khoảng 2 phút và khi camera hoạt động lại, nhiều nhất mỗi giờ một lần cho một camera. Khi mạng internet hoặc điện của chính máy chủ bị mất, máy chủ không gửi thông báo được.
 
 **Đồ đang phơi gặp mưa**: lời nhắc này hỏi AI mỗi 15 phút xem có đồ đang phơi không, và mỗi 3 phút xem có mưa không khi đồ đang ở ngoài, nhiều nhất 250 lần mỗi ngày. Hết lượt thì app báo đã ngừng canh. App chỉ biết khi mưa đã rơi, và có thể không thấy mưa khi trời tối.
 

@@ -73,7 +73,11 @@ func start() error {
 	if len(a.providers) == 0 {
 		return errors.New("set GOOGLE_CLIENT_ID, ENTRA_CLIENT_ID or BV_SMTP_HOST")
 	}
-	if a.push, err = pusherFromEnv(); err != nil {
+	a.push = &pusher{}
+	if a.push.apple, err = applePusherFromEnv(); err != nil {
+		return err
+	}
+	if a.push.web, err = newWebPusher(key, public); err != nil {
 		return err
 	}
 	for _, entry := range strings.FieldsFunc(os.Getenv("BV_ADMINS"), func(r rune) bool { return r == ',' || r == ' ' }) {

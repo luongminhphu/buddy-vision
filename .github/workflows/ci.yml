@@ -69,18 +69,6 @@ jobs:
         with:
           name: screens
           path: ios/screens
-      - if: always()
-        run: |
-          python3 - <<'P'
-          import json, base64, subprocess
-          for t in json.load(open('screens/manifest.json')):
-              for a in t['attachments']:
-                  n = a['suggestedHumanReadableName'].split('_')[0]
-                  if not n[:2].isdigit(): continue
-                  subprocess.run(['sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '55', 'screens/' + a['exportedFileName'], '--out', 'o.jpg'], stdout=subprocess.DEVNULL)
-                  b = base64.b64encode(open('o.jpg', 'rb').read()).decode()
-                  for i in range(0, len(b), 8000): print('SHOT', n, b[i:i+8000])
-          P
 
   # The room scan only compiles for a real iPhone, not for the simulator.
   ios-device:

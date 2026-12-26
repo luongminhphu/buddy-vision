@@ -35,7 +35,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0 }
 ul { list-style: none }
 h1 { font-size: 1.9rem; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance }
 h2 { font-size: 1.05rem; line-height: 1.4; display: flex; align-items: center; gap: .5rem }
-h2 > a { margin-left: auto; font-size: .9rem; font-weight: 500; padding: .35rem 0 }
+h2 > a { margin-left: auto; font-size: .9rem; font-weight: 500; padding: .7rem 0; margin-block: -.7rem }
 h3 { font-size: 1rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem }
 a { color: var(--accent) }
 small, .muted { color: var(--muted); font-size: .9rem }
@@ -71,6 +71,7 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: v
 
 .row { display: flex; align-items: center; gap: .6rem }
 .row > input { flex: 1 }
+.top .row, .tools, .line:has(.swatch) { flex-wrap: wrap }
 .row > input[type=date], .row > input[type=search] { flex: 1 0 170px }
 .row > select { flex: 1 0 auto }
 .wrap { flex-wrap: wrap }
@@ -92,6 +93,7 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: v
 .empty p { max-width: 44ch; color: var(--muted) }
 
 /* frame */
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left) }
 #app { min-height: 100dvh; display: grid; grid-template-columns: 224px 1fr }
 #app:has(.login) { display: block }
 .skip { position: absolute; left: -999px }
@@ -370,31 +372,29 @@ dialog h2 { font-size: 1.25rem }
   .side { grid-area: auto }
 }
 @media (max-width: 640px) {
-  #app { display: block; padding-bottom: 72px }
+  #app { display: block; padding-bottom: calc(72px + env(safe-area-inset-bottom)) }
   .house { height: 360px; min-height: 0 }
-  nav { position: fixed; inset: auto 0 0; height: auto; z-index: 3; flex-direction: row; background: var(--surface); padding: .25rem .5rem; border: 0; border-top: 1px solid var(--line) }
+  nav { position: fixed; inset: auto 0 0; height: auto; z-index: 3; flex-direction: row; background: var(--surface); padding: .25rem .5rem calc(.25rem + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line) }
   nav a { flex: 1 }
   nav .brand, .gap { display: none }
   main { padding: 1rem }
-  .top .row { flex-wrap: wrap }
   .top:has(.until) .row { width: 100% }
   .top:has(.until) .row > select { flex: 1 1 40%; min-width: 0 }
   .until { flex: 1 }
-  .tools { flex-wrap: wrap }
   .tools > div:has(select), .tools > select { flex: 1 1 40%; min-width: 0 }
   .tools div select { width: 100% }
   .labelled { flex: 1; flex-direction: column; gap: 0; min-height: 52px; padding: .3rem .7rem; font-size: .8125rem }
   .home > .top { flex-wrap: nowrap; align-items: flex-start }
   .home > .top > .logo { display: block }
   .home > .top > .logo + div { flex: 1 }
-  .icon-only { width: 44px; padding: 0 }
-  .icon-only span { position: absolute; clip-path: inset(50%) } /* still read aloud */
+  .icon-only { position: relative; width: 44px; padding: 0 }
+  .icon-only span { position: absolute; left: 0; width: 1px; overflow: hidden; clip-path: inset(50%) } /* still read aloud */
   .legend { gap: 0 1rem; font-size: .8125rem }
   .tiles.compact { grid-template-columns: 1fr 1fr; gap: .75rem }
   .tiles.compact .caption { flex-wrap: wrap }
   .home .tiles.compact { grid: auto / auto-flow 72%; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -1rem; padding: 0 1rem .25rem; scroll-padding: 1rem }
   .home .tiles.compact .tile { scroll-snap-align: start }
-  #toast { bottom: 5.5rem }
+  #toast { bottom: calc(5.5rem + env(safe-area-inset-bottom)) }
   .pair { grid-template-columns: 1fr }
   .keys { display: none }
   .people.roomy li { flex-wrap: wrap; justify-content: flex-end }

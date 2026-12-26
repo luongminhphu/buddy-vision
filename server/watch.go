@@ -423,9 +423,9 @@ func (a *app) addDevice(w http.ResponseWriter, r *request) error {
 	if !deviceToken.MatchString(in.Token) {
 		return badRequest("Dữ liệu gửi lên không hợp lệ.")
 	}
-	if err := a.store.addDevice(in.Token, in.Sandbox, r.session); err != nil {
+	if err := a.store.addDevice(device{token: in.Token, sandbox: in.Sandbox}, r.session); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"push": a.push != nil})
+	writeJSON(w, http.StatusOK, map[string]bool{"push": a.push != nil && a.push.apple != nil})
 	return nil
 }

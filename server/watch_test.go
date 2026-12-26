@@ -92,10 +92,10 @@ func TestFamilyTakesAlertAndPhonesAreTold(t *testing.T) {
 	t.Setenv("BV_APNS_KEY_ID", "K")
 	t.Setenv("BV_APNS_TEAM_ID", "T")
 	var err error
-	if a.push, err = pusherFromEnv(); err != nil {
+	if a.push, err = testPusher(); err != nil {
 		t.Fatal(err)
 	}
-	a.push.hosts = map[bool]string{false: apple.URL}
+	a.push.apple.hosts = map[bool]string{false: apple.URL}
 
 	a.store.saveCamera(camera{ID: "c1", Name: "Sân", URL: "http://x/", Username: "u"})
 	p := newPhone(t, a)

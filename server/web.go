@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"image/png"
 	"io/fs"
+	"mime"
 	"net"
 	"net/http"
 	"slices"
@@ -34,6 +35,7 @@ func webUI() http.Handler {
 	})
 	// Embedded files have no date, so browsers check this instead of downloading them again.
 	tag := `"` + base64.RawURLEncoding.EncodeToString(sum.Sum(nil)[:12]) + `"`
+	mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	serve := http.FileServerFS(files)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()

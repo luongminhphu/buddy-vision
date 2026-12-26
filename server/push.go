@@ -23,9 +23,14 @@ import (
 
 var deviceToken = regexp.MustCompile(`^[0-9a-f]{64,200}$`)
 
-// pusher sends alerts to iPhones through Apple's push service. A nil pusher sends nothing: the
-// alerts still show in the app and the browser.
+// pusher sends alerts to browsers and iPhones. A nil pusher sends nothing.
 type pusher struct {
+	web   *webPusher
+	apple *applePusher // nil when Apple push is not set up
+}
+
+// applePusher reaches the iPhone app through Apple's push service.
+type applePusher struct {
 	signer      jose.Signer
 	team, topic string
 	hosts       map[bool]string // by "sandbox"
@@ -36,7 +41,7 @@ type pusher struct {
 	issued time.Time
 }
 
-func pusherFromEnv() (*pusher, error) {
+func applePusherFromEnv() (*applePusher, error) {
 	encoded := os.Getenv("BV_APNS_KEY")
 	if encoded == "" {
 		return nil, nil
@@ -61,13 +66,13 @@ func pusherFromEnv() (*pusher, error) {
 	if err != nil {
 		return nil, fmt.Errorf("BV_APNS_KEY: %w", err)
 	}
-	return &pusher{signer: signer, team: team, topic: firstNonEmpty(os.Getenv("BV_APNS_TOPIC"), "io.github.luongminhphu.buddyvision"),
+	return &applePusher{signer: signer, team: team, topic: firstNonEmpty(os.Getenv("BV_APNS_TOPIC"), "io.github.luongminhphu.buddyvision"),
 		hosts:  map[bool]string{false: "https://api.push.apple.com", true: "https://api.sandbox.push.apple.com"},
 		client: &http.Client{Timeout: 20 * time.Second}}, nil
 }
 
 // bearer reuses a token for 40 minutes: Apple refuses ones older than an hour or renewed too often.
-func (p *pusher) bearer() (string, error) {
+func (p *applePusher) bearer() (string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if time.Since(p.issued) < 40*time.Minute {
@@ -89,7 +94,7 @@ func (p *pusher) bearer() (string, error) {
 	return token, nil
 }
 
-// send reaches every signed-in phone except those of one person, without holding the caller up.
+// send reaches every signed-in phone and browser except those of one person, without holding the caller up.
 func (p *pusher) send(st *store, except int64, write func(scope) (title, body string)) {
 	if p == nil {
 		return
@@ -122,7 +127,8 @@ func (p *pusher) send(st *store, except int64, write func(scope) (title, body st
 }
 
 type device struct {
-	token   string
+	token   string // the browser's push address, or Apple's push token
+	keys    string // to encrypt for a browser
 	sandbox bool
 	user    user
 }
@@ -138,6 +144,16 @@ func about(title, body string, cameraIDs ...string) func(scope) (string, string)
 }
 
 func (p *pusher) deliver(d device, title, body string) (gone bool, err error) {
+	if d.keys != "" {
+		return p.web.deliver(d, title, body)
+	}
+	if p.apple == nil {
+		return false, nil
+	}
+	return p.apple.deliver(d, title, body)
+}
+
+func (p *applePusher) deliver(d device, title, body string) (gone bool, err error) {
 	token, err := p.bearer()
 	if err != nil {
 		return false, err
