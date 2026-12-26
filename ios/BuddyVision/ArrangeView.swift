@@ -76,7 +76,7 @@ struct ArrangeView: View {
                         }
                 }
             }
-            Button("Về cách sắp xếp ban đầu") { resetting = true }.confirmationDialog("Đặt lại thứ tự, màu và kiểu sáng tối? Logo của bạn được giữ nguyên.", isPresented: $resetting, titleVisibility: .visible) {
+            Button("Về cách sắp xếp ban đầu") { resetting = true }.confirmationDialog("Đặt lại toàn bộ cách sắp xếp và giao diện? Logo của bạn được giữ nguyên.", isPresented: $resetting, titleVisibility: .visible) {
                 Button("Đặt lại", role: .destructive) { save { [logo = session.layout.logo] in $0 = Layout(logo: logo) } }
             }
             .disabled(session.layout == Layout(logo: session.layout.logo))

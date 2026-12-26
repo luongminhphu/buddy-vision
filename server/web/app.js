@@ -222,7 +222,7 @@ async function login() {
   app.replaceChildren(box);
   try {
     const { providers } = await api('GET', '/api/info');
-    box.append(...providers.map(p => h('a', { className: 'button primary', href: `/auth/${p.id}/start?web` }, `Đăng nhập bằng ${p.name}`)),
+    box.append(...providers.map(p => h('a', { className: 'button', href: `/auth/${p.id}/start?web` }, `Đăng nhập bằng ${p.name}`)),
       h('small', {}, 'Bạn sẽ cần thêm mã từ ứng dụng xác thực. Chưa có quyền vào? Hãy nhờ quản trị viên thêm tài khoản của bạn.'));
   } catch (error) { box.append(h('p', { role: 'alert' }, error.message), button('refresh-cw', 'Thử lại', start, { className: 'primary' })); }
 }
@@ -868,11 +868,14 @@ async function smallLogo(file) {
 function arranger() {
   const el = h('div', { className: 'stack' });
   const change = async work => {
-    const label = document.activeElement?.getAttribute('aria-label');
+    const controls = box => [...box?.querySelectorAll('button, select') ?? []], had = document.activeElement;
+    const part = [...el.children].findIndex(x => x.contains(had)), label = had?.getAttribute('aria-label'), at = controls(el.children[part]).indexOf(had);
     await arrange(work);
     draw();
-    // The buttons are new: the keyboard stays on the same one, or on its row when that one is now off.
-    const again = label && [...el.querySelectorAll('button')].find(b => [label, label.replace(/^Ẩn/, 'Hiện'), label.replace(/^Hiện/, 'Ẩn')].includes(b.getAttribute('aria-label')));
+    if (part < 0) return;
+    // The controls are new: the keyboard stays on the same one, or on its row when that one is now off.
+    const list = controls(el.children[part]), other = label?.replace(/^(Ẩn|Hiện)/, w => (w === 'Ẩn' ? 'Hiện' : 'Ẩn'));
+    const again = label ? list.find(b => [label, other].includes(b.getAttribute('aria-label'))) : list[Math.min(at, list.length - 1)];
     (again?.disabled ? again.closest('li').querySelector('button:enabled') : again)?.focus();
   };
   const list = (key, items, info, toggle) => h('ul', { className: 'sort' }, items.map((id, i) => {
@@ -901,7 +904,7 @@ function arranger() {
         h('label', { className: 'line' }, h('span', {}, 'Ô camera'), select([['large', 'Lớn'], ['compact', 'Nhỏ']], l.tile, v => change(x => { x.tile = v; }))),
         h('div', { className: 'line' }, h('span', {}, 'Màu nhấn'), h('div', { className: 'row' }, Object.entries(ACCENTS).map(([id, label]) => h('button', { type: 'button', className: 'swatch', 'data-accent': id, 'aria-label': label, title: label, 'aria-pressed': String(l.accent === id), onclick: () => change(x => { x.accent = id; }) }, l.accent === id && icon('check')))))),
       state.cameras.length > 1 && h('section', {}, h('h3', {}, 'Thứ tự camera'), list('cameras', sortedCameras().map(c => c.id), id => [names()[id], 'cctv'])),
-      h('div', {}, button('', 'Về cách sắp xếp ban đầu', async () => { if (await confirm('Đặt lại thứ tự, màu và kiểu sáng tối? Logo của bạn được giữ nguyên.', 'Đặt lại')) change(x => Object.assign(x, structuredClone(INITIAL))); }, { className: 'plain' })));
+      h('div', {}, button('', 'Về cách sắp xếp ban đầu', async () => { if (await confirm('Đặt lại toàn bộ cách sắp xếp và giao diện? Logo của bạn được giữ nguyên.', 'Đặt lại')) change(x => Object.assign(x, structuredClone(INITIAL))); }, { className: 'plain' })));
   }
   draw();
   return el;

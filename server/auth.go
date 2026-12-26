@@ -379,11 +379,11 @@ type page struct {
 	Link, QR                 template.URL
 	AskCode, AskEmail        bool
 	MailedTo                 string // asks for the code sent there
-	Resent                   bool
+	Resent, SecondStep       bool
 }
 
 func codePage(u user, message string, web bool) page {
-	p := page{Error: message, AskCode: true}
+	p := page{Error: message, AskCode: true, SecondStep: u.Provider == "email"}
 	if u.TOTPLastStep == 0 {
 		p.Secret = base32.StdEncoding.EncodeToString(u.TOTPSecret)
 		p.Link = template.URL("otpauth://totp/" + url.PathEscape("Buddy Vision:"+u.Name) + "?issuer=Buddy%20Vision&secret=" + p.Secret)
@@ -421,6 +421,7 @@ small{color:var(--muted);font-size:.95rem}
 <h1>{{if .Secret}}Thiết lập xác thực hai lớp{{else if .AskCode}}Nhập mã xác thực{{else if .AskEmail}}Đăng nhập bằng email{{else if .MailedTo}}Nhập mã trong email{{else}}Không đăng nhập được{{end}}</h1>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
 {{with .Principal}}<code>{{.}}</code>{{end}}
+{{if .SecondStep}}<p><small>Bước 2 trong 2.</small></p>{{end}}
 {{if .QR}}<p>Mở Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự trên điện thoại rồi quét mã này.</p>
 <img class="qr" src="{{.QR}}" alt="Mã QR để thêm Buddy Vision vào ứng dụng xác thực"><p>Không quét được? Nhập khoá này:</p><code>{{.Secret}}</code>
 {{else if .Secret}}<p>Thêm Buddy Vision vào Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự, bằng nút dưới đây hoặc bằng cách nhập khoá.</p>
@@ -433,7 +434,7 @@ small{color:var(--muted);font-size:.95rem}
 <input id="email" name="email" type="email" autocomplete="email" required autofocus>
 <button>Gửi mã</button></form>
 {{else if .MailedTo}}<p><small>Bước 1 trong 2. Sau đó bạn nhập mã từ ứng dụng xác thực.</small></p>
-{{if .Resent}}<p role="status">Nếu địa chỉ đúng, mã mới đang được gửi. Hãy dùng mã trong thư mới nhất.</p>
+{{if .Resent}}<p role="status">Nếu địa chỉ đúng và bạn chưa xin mã quá nhiều lần, mã mới sẽ đến trong khoảng một phút. Hãy dùng mã trong thư mới nhất.</p>
 {{else}}<p>Nếu {{.MailedTo}} đã được cấp quyền, bạn sẽ nhận mã trong khoảng một phút.</p>{{end}}
 <form method="post" action="/auth/email/code"><p><label for="code">Mã 6 số trong email</label></p>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
