@@ -699,14 +699,20 @@ func (s *store) releaseAlert(id, userID int64) (alert, error) {
 
 // addDevice ties a phone to its session, so signing out also stops its notifications.
 func (s *store) addDevice(token string, sandbox bool, session string) error {
+	if _, err := s.db.Exec(`DELETE FROM devices WHERE session = $1 AND token <> $2`, session, token); err != nil { // one phone, one address
+		return err
+	}
 	_, err := s.db.Exec(`INSERT INTO devices (token, sandbox, session) VALUES ($1, $2, $3)
 		ON CONFLICT (token) DO UPDATE SET sandbox = excluded.sandbox, session = excluded.session`, token, sandbox, session)
 	return err
 }
 
 func (s *store) devices(exceptUser int64) ([]device, error) {
+	now := time.Now()
 	rows, err := s.db.Query(`SELECT d.token, d.sandbox, u.id, u.role, u.limited FROM devices d
-		JOIN sessions s ON s.token_hash = d.session JOIN users u ON u.id = s.user_id WHERE s.user_id <> $1`, exceptUser)
+		JOIN sessions s ON s.token_hash = d.session JOIN users u ON u.id = s.user_id
+		WHERE s.user_id <> $1 AND s.last_seen >= $2 AND s.created_at >= $3`,
+		exceptUser, now.Add(-sessionIdle).Unix(), now.Add(-sessionAbsolute).Unix())
 	if err != nil {
 		return nil, err
 	}

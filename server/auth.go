@@ -30,6 +30,8 @@ const (
 	loginTTL        = 10 * time.Minute
 	appCallback     = "buddyvision://auth"
 	maxCodeFailures = 5
+	maxLogins       = 10_000
+	maxAsks         = 30 // per person in failureWindow
 	failureWindow   = 15 * time.Minute
 )
 
@@ -77,10 +79,11 @@ type auth struct {
 	codes    map[string]*login // by one-time code, after MFA
 	failures map[int64][]time.Time
 	mails    map[string][]time.Time // codes sent, by member's address
+	asks     map[int64][]time.Time  // questions and searches that cost money, by person
 }
 
 func newAuth() *auth {
-	return &auth{logins: map[string]*login{}, codes: map[string]*login{}, failures: map[int64][]time.Time{}, mails: map[string][]time.Time{}}
+	return &auth{logins: map[string]*login{}, codes: map[string]*login{}, failures: map[int64][]time.Time{}, mails: map[string][]time.Time{}, asks: map[int64][]time.Time{}}
 }
 
 func (a *auth) add(m map[string]*login, l *login) string {
@@ -90,6 +93,12 @@ func (a *auth) add(m map[string]*login, l *login) string {
 	for k, old := range m {
 		if time.Now().After(old.expires) {
 			delete(m, k)
+		}
+	}
+	if len(m) >= maxLogins {
+		for k := range m { // anyone may start a sign-in, so a flood pushes out others instead of filling the memory
+			delete(m, k)
+			break
 		}
 	}
 	m[key] = l
@@ -120,6 +129,16 @@ func (a *auth) mayMail(to string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return allow(a.mails, to, maxMails)
+}
+
+// mayAsk limits what one person can spend on the AI. The reminders have limits of their own.
+func (a *auth) mayAsk(userID int64) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !allow(a.asks, userID, maxAsks) {
+		return apiError{http.StatusTooManyRequests, "busy", "Bạn đã hỏi nhiều lần liên tiếp. Hãy thử lại sau ít phút."}
+	}
+	return nil
 }
 
 // allow counts one more try and reports false once max were made within failureWindow.

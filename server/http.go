@@ -205,6 +205,7 @@ func (a *app) require(min role, h handler) http.HandlerFunc {
 func logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started, rec := time.Now(), &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		r.Body = http.MaxBytesReader(rec, r.Body, 2<<20) // the largest honest body is the house map
 		next.ServeHTTP(rec, r)
 		if took := time.Since(started); rec.status >= 500 || took > 5*time.Second {
 			// r.Pattern, not the path: a live path holds a ticket.
@@ -403,6 +404,9 @@ func (a *app) saveCamera(w http.ResponseWriter, r *request) error {
 			return err
 		}
 		if cam.Password == "" {
+			if old.Password != "" && hostOf(cam.URL) != hostOf(old.URL) {
+				return badRequest("Địa chỉ camera đã đổi. Hãy nhập lại mật khẩu.") // a saved password goes to no other device
+			}
 			cam.Password = old.Password
 		}
 		cam.PlaceID = old.PlaceID
@@ -497,13 +501,9 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	host := func(address string) string {
-		u, _ := url.Parse(address)
-		return u.Hostname()
-	}
 	// The camera's own announcement has its name, so it wins over a scan of the same host.
 	for _, d := range extra {
-		if !slices.ContainsFunc(list, func(e discovered) bool { return host(e.URL) == host(d.URL) }) {
+		if !slices.ContainsFunc(list, func(e discovered) bool { return hostOf(e.URL) == hostOf(d.URL) }) {
 			list = append(list, d)
 		}
 	}
@@ -822,4 +822,13 @@ func (a *app) changeUser(w http.ResponseWriter, r *request) error {
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// hostOf is for addresses that were checked before.
+func hostOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }

@@ -339,7 +339,7 @@ func recordedPicture(ctx context.Context, spans []span, at int64) ([]byte, error
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
 	if err := cmd.Run(); err != nil || out.Len() == 0 {
-		return nil, fmt.Errorf("recorded picture: %v: %s", err, urlPassword.ReplaceAllString(stderr.String()[max(0, stderr.Len()-300):], "$1"))
+		return nil, fmt.Errorf("recorded picture: %v: %s", err, lastWords(stderr.String(), 300))
 	}
 	return out.Bytes(), nil
 }
@@ -361,6 +361,9 @@ func (a *app) startLookback(w http.ResponseWriter, r *request) error {
 	}
 	if a.asker == nil {
 		return errNoAI
+	}
+	if err := a.auth.mayAsk(r.user.ID); err != nil {
+		return err
 	}
 	id := r.PathValue("id")
 	conn, err := a.conn(r.Context(), id)

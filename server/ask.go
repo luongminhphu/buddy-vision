@@ -284,6 +284,9 @@ func (a *app) refreshQuestion(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	if err := a.auth.mayAsk(r.user.ID); err != nil {
+		return err
+	}
 	if q, err = a.answerSaved(r.Context(), q); err != nil {
 		return err
 	}
@@ -310,6 +313,9 @@ func (a *app) askOnce(w http.ResponseWriter, r *request) error {
 	}
 	text, err := checkQuestion(in.Text)
 	if err != nil {
+		return err
+	}
+	if err := a.auth.mayAsk(r.user.ID); err != nil {
 		return err
 	}
 	got, err := a.answer(r.Context(), text, in.CameraID, r.scope)
