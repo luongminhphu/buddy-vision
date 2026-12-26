@@ -385,6 +385,11 @@ func addressesIn(frame []byte) (from, to netip.Addr, ok bool) {
 
 // keepFlows adds up what cameras exchanged with the internet, by the hour. Other devices are nobody's business here.
 func (s *store) keepFlows(list []passed, cameras map[netip.Addr]string, now time.Time) error {
+	tx, err := s.db.Begin() // a report shows whole or not at all
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	for _, p := range list {
 		id, sent, received, other := cameras[p.from], p.bytes, int64(0), p.to
 		if id == "" {
@@ -396,13 +401,13 @@ func (s *store) keepFlows(list []passed, cameras map[netip.Addr]string, now time
 		if id == "" || !isPublic(other) {
 			continue
 		}
-		if _, err := s.db.Exec(`INSERT INTO flows (camera_id, hour, address, sent, received, last) SELECT id, $2, $3, $4, $5, $6 FROM cameras WHERE id = $1
+		if _, err := tx.Exec(`INSERT INTO flows (camera_id, hour, address, sent, received, last) SELECT id, $2, $3, $4, $5, $6 FROM cameras WHERE id = $1
 			ON CONFLICT (camera_id, hour, address) DO UPDATE SET sent = flows.sent + excluded.sent, received = flows.received + excluded.received, last = excluded.last`,
 			id, now.Unix()/3600, other.String(), sent, received, now.Unix()); err != nil {
 			return err
 		}
 	}
-	return nil
+	return tx.Commit()
 }
 
 // destinations sums up by camera and country, the most sent first.
