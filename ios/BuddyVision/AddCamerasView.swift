@@ -40,7 +40,7 @@ struct AddCamerasView: View {
                 Section {
                     HStack {
                         TextField("192.168.1.20", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button("Thêm vào danh sách", action: addAddress).disabled(address.isEmpty)
+                        Button("Thêm vào danh sách", action: addAddress).disabled(address.isEmpty || found == nil)
                     }
                 } header: {
                     Text("Hoặc nhập địa chỉ")

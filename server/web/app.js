@@ -37,6 +37,12 @@ async function api(method, path, body) {
   if (response.ok) return response.headers.get('Content-Type')?.includes('json') ? response.json() : response;
   const error = await response.json().catch(() => ({ message: 'Máy chủ không trả lời đúng. Hãy thử lại sau.' }));
   if (error.code === 'signed_out' && state.user) { state.user = null; start(); }
+  if (error.code === 'ai_consent') {
+    if (!await confirm('Cho phép gửi hình tới dịch vụ AI?', 'Đồng ý', error.message)) throw new Refused('Bạn chưa cho phép gửi hình tới dịch vụ AI, nên việc này chưa làm được.');
+    await api('PUT', '/api/ai-consent', { allowed: true });
+    state.user.aiAllowed = true;
+    return api(method, path, body);
+  }
   throw Object.assign(new Refused(error.message), { code: error.code });
 }
 
@@ -85,9 +91,10 @@ function dialog(title, content, onclose, { guarded } = {}) {
   return el;
 }
 
-const confirm = (question, action) => new Promise(resolve => {
-  const el = dialog(question, h('div', { className: 'row end' }, button('', 'Huỷ', () => el.close()),
-    button('', action, () => { resolve(true); el.close(); }, { className: 'danger' })), () => resolve(false));
+/** Asks before something. With an explanation it is a request for consent, not a warning. */
+const confirm = (question, action, why) => new Promise(resolve => {
+  const el = dialog(question, h('div', { className: 'stack' }, why && h('p', {}, why), h('div', { className: 'row end' }, button('', why ? 'Không' : 'Huỷ', () => el.close()),
+    button('', action, () => { resolve(true); el.close(); }, { className: why ? 'primary' : 'danger' }))), () => resolve(false));
 });
 
 const clock = seconds => new Date(seconds * 1000).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -196,7 +203,7 @@ async function start() {
   view.leave?.();
   view = {};
   nav = null;
-  try { state.user = (await api('GET', '/api/session')).user; } catch { return login(); }
+  try { ({ user: state.user, ai: state.ai } = await api('GET', '/api/session')); } catch { return login(); }
   nav = h('nav', { 'aria-label': 'Chính' });
   main = h('main', { id: 'main', tabIndex: -1 }, h('p', { className: 'loading' }, 'Đang tải nhà của bạn'));
   app.replaceChildren(h('a', { className: 'skip', href: '#main', onclick: e => { e.preventDefault(); main.focus(); } }, 'Tới nội dung chính'), nav, main,
@@ -1555,11 +1562,23 @@ function settings() {
   main.replaceChildren(heading('Cài đặt'), h('div', { className: 'columns even' },
     h('div', {}, h('section', { className: 'card' }, h('h2', {}, 'Cá nhân hoá'), arranger())),
     h('div', {}, h('section', { className: 'card' }, h('h2', {}, 'Tài khoản'), h('dl', {}, h('dt', {}, 'Tên'), h('dd', {}, state.user.name), h('dt', {}, 'Vai trò'), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
-      button('log-out', 'Đăng xuất', e => run(e.currentTarget, async () => { await api('DELETE', '/api/session'); location.hash = ''; start(); }))),
+      button('log-out', 'Đăng xuất', e => run(e.currentTarget, async () => { await api('DELETE', '/api/session'); location.hash = ''; start(); })),
+      button('user-x', 'Xoá tài khoản của tôi', async e => { const c = e.currentTarget; if (await confirm('Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.', 'Xoá tài khoản')) await run(c, async () => { await api('DELETE', '/api/me'); location.hash = ''; start(); }, 'Đã xoá tài khoản'); }, { className: 'plain' })),
+    state.ai && consent(),
     watch, can('admin') && people, h('section', { className: 'card' }, h('h2', {}, 'Trợ giúp'), HELP.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a)))))));
   guard(watch);
   if (can('admin')) users(people);
   return { leave: () => { main.className = ''; } };
+}
+
+function consent() {
+  const on = h('input', { type: 'checkbox', className: 'switch', checked: state.user.aiAllowed, onchange: async () => {
+    const allowed = on.checked;
+    await run(on, async () => { await api('PUT', '/api/ai-consent', { allowed }); state.user.aiAllowed = allowed; });
+    on.checked = state.user.aiAllowed;
+  } });
+  return h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), 'Dịch vụ AI'), h('label', { className: 'line' }, h('span', {}, `Cho phép gửi hình tới ${state.ai}`), on),
+    h('p', { className: 'muted' }, 'Dùng cho Trợ lý Nhà, Rewind và các lời nhắc cần nhìn hình. Lời nhắc tự chạy khi có ít nhất một quản trị viên đồng ý.'));
 }
 
 const users = box => section(box, 'Người dùng', () => api('GET', '/api/users'), list => {

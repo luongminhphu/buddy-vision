@@ -45,7 +45,7 @@ func (a *app) lookForRain(ctx context.Context, w watch, now time.Time) {
 		}
 		return
 	}
-	if a.asker == nil {
+	if !a.mayLook() {
 		return
 	}
 	s := a.rain[w.ID]

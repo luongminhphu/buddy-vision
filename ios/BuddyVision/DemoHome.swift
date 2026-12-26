@@ -3,7 +3,7 @@ import UIKit
 /// A made-up home that answers like the server does. App Review and curious people can try
 /// everything in it without owning a camera.
 final class DemoHome {
-    let user = User(id: 1, provider: "google", principal: "demo@example.com", role: .admin, name: "Khách xem thử", protected: true)
+    private(set) var user = User(id: 1, provider: "google", principal: "demo@example.com", role: .admin, name: "Khách xem thử", protected: true)
     private var users: [User]
     private var cameras = [
         Camera(id: "gate", name: "Cổng", url: "http://192.168.1.21/onvif/device_service", username: "admin", placeId: 5),
@@ -82,7 +82,11 @@ final class DemoHome {
         func json(_ value: some Encodable) throws -> Data { try JSONEncoder().encode(value) }
         let id = parts.count > 1 ? parts[1] : ""
 
+        if method == "POST", parts.first == "ask" || parts.last == "lookback", user.aiAllowed != true {
+            throw APIError(code: "ai_consent", message: "Để làm việc này, máy chủ của bạn gửi hình từ camera và câu hỏi tới Anthropic (Claude). Trong hình có thể có người trong nhà. Bạn đổi ý lúc nào cũng được trong Cài đặt. Nhà mẫu không gửi gì đi.")
+        }
         switch (method, parts.first, parts.count > 2 ? parts[2] : nil) {
+        case ("PUT", "ai-consent", _): user.aiAllowed = body.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) }?["allowed"]
         case ("GET", "cameras", nil) where id.isEmpty: return try json(cameras)
         case ("GET", "cameras", nil):
             let maker = makers[id] ?? ("Camera", "Mẫu chung")

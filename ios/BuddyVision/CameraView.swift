@@ -19,6 +19,7 @@ struct CameraView: View {
     @State private var moment: CameraEvent?
     @State private var sun: Sun?
     @State private var rain: [Watch] = []
+    @Environment(\.verticalSizeClass) private var height
     @State private var editing = false
     @State private var removing = false
     @State private var error: Error?
@@ -59,11 +60,20 @@ struct CameraView: View {
 
     @ViewBuilder
     private var live: some View {
-        LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? [], turns: detail?.panTilt == true && session.role != .viewer).id(camera.id)
-            .overlay(alignment: .bottomTrailing) { if let second { small(second) } }
+        // On its side the phone is too low for a picture above the buttons.
+        let row = height == .compact ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        row {
+            LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? [], turns: detail?.panTilt == true && session.role != .viewer).id(camera.id)
+                .overlay(alignment: .bottomTrailing) { if let second { small(second) } }
+            VStack(spacing: 0) { below }
+        }
+    }
+
+    @ViewBuilder
+    private var below: some View {
         ViewThatFits(in: .horizontal) {
             HStack { actions }
-            VStack { actions }
+            ScrollView(.horizontal, showsIndicators: false) { HStack { actions } }
         }
         .padding([.horizontal, .top])
         Group {
@@ -206,6 +216,8 @@ struct LivePlayer: View {
     @State private var reconnecting = false
     @State private var muted = true
     @State private var full = false // the system's player, over the whole screen
+    @Environment(\.scenePhase) private var phase
+    @Environment(AppLock.self) private var lock
     @State private var saving = false // on "Tự động", the lighter profile is in use
 
     var body: some View {
@@ -252,6 +264,7 @@ struct LivePlayer: View {
             }
         }
         .task(id: "\(profile)#\(attempt)#\(camera.url)") { await play() }
+        .onChange(of: phase == .active && !lock.isLocked) { _, visible in if visible { player?.play() } } // iOS pauses it in the background
         .onDisappear { player?.pause(); player = nil }
     }
 

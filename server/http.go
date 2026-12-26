@@ -80,6 +80,8 @@ func (a *app) routes() http.Handler {
 	}{
 		{"GET /api/session", viewer, a.getSession},
 		{"DELETE /api/session", viewer, a.deleteSession},
+		{"DELETE /api/me", viewer, a.deleteMe},
+		{"PUT /api/ai-consent", viewer, a.putConsent},
 		{"GET /api/cameras", viewer, a.listCameras},
 		{"GET /api/cameras/{id}", viewer, a.getCamera},
 		{"GET /api/cameras/{id}/snapshot", viewer, a.getSnapshot},
@@ -287,7 +289,11 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 }
 
 func (a *app) getSession(w http.ResponseWriter, r *request) error {
-	writeJSON(w, http.StatusOK, map[string]any{"user": r.user})
+	ai := ""
+	if a.asker != nil {
+		ai = receiver()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": r.user, "ai": ai})
 	return nil
 }
 

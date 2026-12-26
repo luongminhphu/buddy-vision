@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UserNotifications
 
@@ -69,7 +70,7 @@ struct GuardView: View {
                         Text("Quản trị viên chưa đặt lời nhắc nào.").foregroundStyle(Color.muted)
                     }
                 } else {
-                    ProgressView()
+                    LoadingOrRetry { await load() }
                 }
             } footer: {
                 Text("Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người, có người đi từ camera này sang camera khác, có thể có người giao hàng hoặc trời mưa khi đồ còn phơi.")
@@ -285,6 +286,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        // Sound on is a choice made in the app, so it also plays with the ring switch off, and beside the person's music.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, options: .mixWithOthers)
         return true
     }
 

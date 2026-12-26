@@ -54,6 +54,7 @@ struct LoginView: View {
             .navigationTitle("Buddy Vision")
             .overlay { if busy { ProgressView() } }
             .errorAlert($error)
+            .onAppear { (error, session.notice) = (session.notice, nil) }
         }
     }
 

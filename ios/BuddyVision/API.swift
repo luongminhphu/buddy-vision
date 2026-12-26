@@ -12,6 +12,7 @@ final class API {
     var token: String?
     let demo: DemoHome?
     var onSignedOut: () -> Void = {}
+    var askConsent: (String) async -> Bool = { _ in false }
 
     init(base: URL, token: String? = nil, demo: DemoHome? = nil) {
         self.base = base
@@ -37,9 +38,19 @@ final class API {
     }
 
     func data(_ method: String, _ path: String, _ body: Data? = nil) async throws -> Data {
+        do { return try await answer(method, path, body) } catch let error as APIError where error.code == "ai_consent" {
+            guard await askConsent(error.message) else {
+                throw APIError(code: "declined", message: "Bạn chưa cho phép gửi hình tới dịch vụ AI, nên việc này chưa làm được.")
+            }
+            try await perform("PUT", "/api/ai-consent", ["allowed": true])
+            return try await answer(method, path, body)
+        }
+    }
+
+    private func answer(_ method: String, _ path: String, _ body: Data?) async throws -> Data {
         if let demo { return try demo.answer(method, path, body) }
         guard let url = URL(string: path, relativeTo: base) else { throw URLError(.badURL) }
-        var request = URLRequest(url: url, timeoutInterval: 130)
+        var request = URLRequest(url: url, timeoutInterval: path == "/api/ask" || path.hasSuffix("/refresh") ? 130 : 35) // only the AI may take longer
         request.httpMethod = method
         request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

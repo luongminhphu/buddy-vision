@@ -63,6 +63,7 @@ struct RewindView: View {
     @State private var search: Lookback?
     @State private var pictures: [String: UIImage] = [:]
     @State private var starting = false
+    @State private var loading = true
     @State private var error: Error?
 
     var body: some View {
@@ -107,7 +108,7 @@ struct RewindView: View {
                 .overlay { GeometryReader { frame(in: $0.size) } }
                 .clipShape(.rect(cornerRadius: 18))
                 .accessibilityElement(children: .contain)
-        } else if error == nil {
+        } else if loading {
             ProgressView("Đang lấy hình").frame(maxWidth: .infinity, minHeight: 220)
         } else {
             Button("Lấy lại hình") { Task { await loadNow() } }.buttonStyle(.bordered).frame(maxWidth: .infinity, minHeight: 220)
@@ -236,7 +237,8 @@ struct RewindView: View {
 
     private func loadNow() async {
         guard now == nil else { return }
-        error = nil
+        loading = true
+        defer { loading = false }
         do { now = UIImage(data: try await api.data("GET", "/api/cameras/\(camera.id)/snapshot")) } catch where !error.isCancellation { self.error = error } catch {}
     }
 

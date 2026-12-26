@@ -30,6 +30,9 @@ struct PlaybackView: View {
     @State private var dragged: Double?
     @State private var player: AVPlayer?
     @State private var paused = false
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(AppLock.self) private var lock
     @State private var muted = true
     @State private var opening = false
     @State private var finished = false
@@ -47,7 +50,8 @@ struct PlaybackView: View {
     private var moments: [Int] { ((recordings ?? []).filter(\.event).map(\.start) + events.map(\.at)).sorted() }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let row = height == .compact ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        row {
             picture
             ScrollView {
                 VStack(spacing: 18) {
@@ -79,6 +83,7 @@ struct PlaybackView: View {
         .task(id: day) { await load() }
         .task(id: start) { await play() }
         .onDisappear { player?.pause(); player = nil }
+        .onChange(of: phase == .active && !lock.isLocked) { _, visible in if visible, !paused { player?.play() } }
     }
 
     private var picture: some View {
@@ -143,6 +148,7 @@ struct PlaybackView: View {
             control("Tới 30 giây", "goforward.30", to: now + 30)
             control("Sự kiện sau", "forward.end.fill", to: moments.first { $0 > now + 10 })
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // five buttons in one row
     }
 
     private func control(_ label: String, _ symbol: String, to time: Int?) -> some View {

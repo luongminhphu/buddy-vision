@@ -359,10 +359,7 @@ func (a *app) startLookback(w http.ResponseWriter, r *request) error {
 	if in.Until < 0 || in.Until > now || in.Until > 0 && in.Until < now-lookbackWindow+60 {
 		return badRequest("Chỉ tìm được trong 24 giờ gần nhất.")
 	}
-	if a.asker == nil {
-		return errNoAI
-	}
-	if err := a.auth.mayAsk(r.user.ID); err != nil {
+	if err := a.useAI(r); err != nil {
 		return err
 	}
 	id := r.PathValue("id")

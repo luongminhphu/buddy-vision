@@ -206,6 +206,9 @@ func (a *app) watchQuestions(ctx context.Context) {
 			slog.Error("question watch", "err", err)
 			continue
 		}
+		if !a.mayLook() {
+			continue
+		}
 		for _, q := range list {
 			if q.EveryMinutes > 0 && time.Now().Unix() >= q.AnsweredAt+int64(q.EveryMinutes)*60 {
 				qctx, cancel := context.WithTimeout(ctx, askTimeout)
@@ -258,6 +261,11 @@ func (a *app) addQuestion(w http.ResponseWriter, r *request) error {
 			return err
 		}
 	}
+	if a.asker != nil {
+		if err := a.consented(r); err != nil {
+			return err
+		}
+	}
 	if err := a.store.addQuestion(q); err != nil {
 		return err
 	}
@@ -284,7 +292,7 @@ func (a *app) refreshQuestion(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	if err := a.auth.mayAsk(r.user.ID); err != nil {
+	if err := a.useAI(r); err != nil {
 		return err
 	}
 	if q, err = a.answerSaved(r.Context(), q); err != nil {
@@ -315,7 +323,7 @@ func (a *app) askOnce(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	if err := a.auth.mayAsk(r.user.ID); err != nil {
+	if err := a.useAI(r); err != nil {
 		return err
 	}
 	got, err := a.answer(r.Context(), text, in.CameraID, r.scope)

@@ -9,6 +9,8 @@ import UserNotifications
 final class Session {
     private(set) var api: API?
     private(set) var user: User?
+    private(set) var ai = "" // who gets pictures for AI features; empty when the server has none
+    var notice: Error? // why the login page came back
     var role: Role { user?.role ?? .viewer }
     var isDemo: Bool { api?.demo != nil }
     private(set) var layout = UserDefaults.standard.data(forKey: "layout").flatMap { try? JSONDecoder().decode(Layout.self, from: $0) } ?? Layout() {
@@ -64,7 +66,8 @@ final class Session {
     func refresh() async {
         guard let api else { return }
         if let saved: Layout = try? await api.get("/api/layout") { layout = saved }
-        if !isDemo, let reply: SessionReply = try? await api.get("/api/session") { user = reply.user }
+        if !isDemo, let reply: SessionReply = try? await api.get("/api/session") { (user, ai) = (reply.user, reply.ai ?? "") }
+        if isDemo, let demo = api.demo { (user, ai) = (demo.user, "Anthropic") }
         if !isDemo, await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .authorized {
             UIApplication.shared.registerForRemoteNotifications()
         }
@@ -95,17 +98,44 @@ final class Session {
     }
 
     func signOut() async {
-        try? await api?.perform("DELETE", "/api/session")
+        let old = api
+        forget() // the phone is signed out at once, also when the server cannot be reached
+        try? await old?.perform("DELETE", "/api/session")
+    }
+
+    func deleteAccount() async throws {
+        try await api?.perform("DELETE", "/api/me")
         forget()
     }
 
     private func connect(_ api: API) {
-        api.onSignedOut = { [weak self] in self?.forget() }
+        api.onSignedOut = { [weak self, weak api] in
+            guard let self, self.api === api else { return } // a late answer to an earlier session
+            forget()
+            notice = APIError(code: "signed_out", message: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.")
+        }
+        api.askConsent = { await Self.agrees(to: $0) }
         self.api = api
     }
 
+    /// Asks over whatever is on screen, sheets included.
+    private static func agrees(to text: String) async -> Bool {
+        var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        guard let top else { return false }
+        return await withCheckedContinuation { answer in
+            let alert = UIAlertController(title: "Cho phép gửi hình tới dịch vụ AI?", message: text, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Không", style: .cancel) { _ in answer.resume(returning: false) })
+            alert.addAction(UIAlertAction(title: "Đồng ý", style: .default) { _ in answer.resume(returning: true) })
+            top.present(alert, animated: true)
+        }
+    }
+
     private func forget() {
-        if !isDemo { Keychain.delete() }
+        if !isDemo {
+            Keychain.delete()
+            UIApplication.shared.unregisterForRemoteNotifications() // the server may not have heard of it
+        }
         api = nil
         user = nil
     }

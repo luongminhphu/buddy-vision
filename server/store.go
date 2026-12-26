@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS users (
   name           TEXT NOT NULL,
   subject        TEXT, -- the provider's account ID, bound at the first sign-in
   limited        BOOLEAN NOT NULL DEFAULT FALSE, -- sees only what the access table lists
+  ai_allowed     BOOLEAN NOT NULL DEFAULT FALSE, -- agreed that camera pictures go to the AI service
   totp_enc       BYTEA,
   totp_last_step BIGINT NOT NULL DEFAULT 0, -- 0 until the first code is accepted
   UNIQUE (provider, principal)
@@ -198,6 +199,7 @@ type user struct {
 	Role         role   `json:"role"`
 	Name         string `json:"name"`
 	Limited      bool   `json:"-"`
+	AIAllowed    bool   `json:"aiAllowed"`
 	Protected    bool   `json:"protected"` // named in BV_ADMINS, so it cannot be changed in the app
 	TOTPSecret   []byte `json:"-"`
 	TOTPLastStep int64  `json:"-"`
@@ -307,12 +309,12 @@ func (s *store) deleteCamera(id string) error {
 	return nil
 }
 
-const userColumns = `u.id, u.provider, u.principal, u.role, u.name, u.limited, u.totp_enc, u.totp_last_step`
+const userColumns = `u.id, u.provider, u.principal, u.role, u.name, u.limited, u.ai_allowed, u.totp_enc, u.totp_last_step`
 
 func (s *store) scanUser(row *sql.Row) (user, error) {
 	var u user
 	var enc []byte
-	err := row.Scan(&u.ID, &u.Provider, &u.Principal, &u.Role, &u.Name, &u.Limited, &enc, &u.TOTPLastStep)
+	err := row.Scan(&u.ID, &u.Provider, &u.Principal, &u.Role, &u.Name, &u.Limited, &u.AIAllowed, &enc, &u.TOTPLastStep)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, errNotFound
 	}
@@ -363,7 +365,7 @@ func (s *store) signIn(provider, principal, subject, name string) (user, error) 
 	rand.Read(secret)
 	return s.scanUser(s.db.QueryRow(`UPDATE users AS u SET subject = $1, name = $2, totp_enc = COALESCE(totp_enc, $3)
 		WHERE provider = $4 AND principal = $5 AND (subject IS NULL OR subject = $6)
-		RETURNING id, provider, principal, role, name, limited, totp_enc, totp_last_step`,
+		RETURNING id, provider, principal, role, name, limited, ai_allowed, totp_enc, totp_last_step`,
 		subject, name, s.seal(secret), provider, principal, subject))
 }
 

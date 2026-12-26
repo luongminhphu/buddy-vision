@@ -4,6 +4,7 @@ struct SettingsView: View {
     let api: API
     @Environment(Session.self) private var session
     @Environment(AppLock.self) private var lock
+    @State private var leaving = false
     @State private var error: Error?
 
     var body: some View {
@@ -23,6 +24,15 @@ struct SettingsView: View {
                 } footer: {
                     Text("Hỏi mỗi khi bạn mở lại ứng dụng trên iPhone này. Bạn vẫn đăng nhập như cũ.")
                 }
+                if !session.ai.isEmpty {
+                    Section {
+                        Toggle("Gửi hình tới \(session.ai)", isOn: Binding(get: { session.user?.aiAllowed == true }, set: { on in
+                            run { try await api.perform("PUT", "/api/ai-consent", ["allowed": on]); await session.refresh() }
+                        }))
+                    } footer: {
+                        Text("Dùng cho Trợ lý Nhà, Rewind và các lời nhắc cần nhìn hình. Lời nhắc tự chạy khi có ít nhất một quản trị viên đồng ý.")
+                    }
+                }
                 NavigationLink("Giữ nhà") { GuardView(api: api) }
                 NavigationLink("Người và đồ vật quen") { KnownView(api: api) }
                 NavigationLink("Cá nhân hoá") { ArrangeView(api: api) }
@@ -32,10 +42,18 @@ struct SettingsView: View {
                 }
                 NavigationLink("Trợ giúp") { HelpView() }
                 Button(session.isDemo ? "Thoát nhà mẫu" : "Đăng xuất", role: .destructive) { Task { await session.signOut() } }
+                if !session.isDemo { Button("Xoá tài khoản của tôi", role: .destructive) { leaving = true } }
             }
             .navigationTitle("Cài đặt")
+            .confirmationDialog("Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.", isPresented: $leaving, titleVisibility: .visible) {
+                Button("Xoá tài khoản", role: .destructive) { run { try await session.deleteAccount() } }
+            }
             .errorAlert($error)
         }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        Task { do { try await work() } catch { self.error = error } }
     }
 }
 

@@ -23,7 +23,7 @@ struct KnownView: View {
                 Text("Mở một sự kiện để đặt tên cho người, xe hay thú cưng trong ảnh. " + privacy)
             }
         }
-        .overlay { if known == nil, error == nil { ProgressView() } }
+        .overlay { if known == nil { LoadingOrRetry { await load() } } }
         .navigationTitle("Người và đồ vật quen")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { SubjectForm(api: api, kinds: Subject.kinds, subject: $0) { _ in } }

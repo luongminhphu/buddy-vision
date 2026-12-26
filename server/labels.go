@@ -217,7 +217,7 @@ Return only a JSON object: "answer" is the number of the matching reference, or 
 
 // suggest lets the AI put a name on a new event. It is a guess until a person confirms it.
 func (a *app) suggest(ctx context.Context, e event) {
-	if a.asker == nil {
+	if !a.mayLook() {
 		return
 	}
 	known, err := a.store.candidates(labelKinds(e.Kind), time.Now())
@@ -283,6 +283,11 @@ func (a *app) saveSubject(w http.ResponseWriter, r *request) error {
 		in.Kind = old.Kind
 	} else if !slices.Contains(subjectKinds, in.Kind) {
 		return badRequest("Loại đối tượng không hợp lệ.")
+	}
+	if in.Auto && a.asker != nil {
+		if err := a.consented(r); err != nil {
+			return err
+		}
 	}
 	var err error
 	if in.ID, err = a.store.saveSubject(in); err != nil {

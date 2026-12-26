@@ -27,6 +27,7 @@ nonisolated struct User: Codable, Identifiable {
     var role: Role
     var name: String
     var protected: Bool
+    var aiAllowed: Bool? // agreed that camera pictures go to the AI service
     var access: Access? // only in the list of people
 }
 
@@ -36,7 +37,7 @@ nonisolated struct Provider: Codable, Identifiable {
 }
 
 nonisolated struct ServerInfo: Codable { var providers: [Provider] }
-nonisolated struct SessionReply: Codable { var token: String?; var user: User }
+nonisolated struct SessionReply: Codable { var token: String?; var user: User; var ai: String? }
 
 nonisolated struct Camera: Codable, Identifiable, Hashable {
     var id: String

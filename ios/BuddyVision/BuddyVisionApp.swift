@@ -49,7 +49,12 @@ struct MainView: View {
             Tab("Cài đặt", systemImage: "gearshape.fill", value: "settings") { SettingsView(api: api) }
         }
         .task(id: phase) {
-            if phase == .active { await session.refresh() }
+            guard phase == .active else { return }
+            await session.refresh()
+            while session.user == nil, !Task.isCancelled { // without a role nobody could change anything
+                try? await Task.sleep(for: .seconds(5))
+                await session.refresh()
+            }
         }
     }
 }
@@ -63,6 +68,25 @@ struct ErrorAlert: ViewModifier {
             Button("Đóng", role: .cancel) {}
         } message: {
             Text(error?.localizedDescription ?? "")
+        }
+    }
+}
+
+/// Waits for a list, and offers another try when that takes long or has failed.
+struct LoadingOrRetry: View {
+    var load: () async -> Void
+    @State private var tries = 0
+    @State private var slow = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ProgressView()
+            if slow { Button("Thử lại") { slow = false; tries += 1; Task { await load() } } }
+        }
+        .frame(maxWidth: .infinity)
+        .task(id: tries) {
+            guard (try? await Task.sleep(for: .seconds(6))) != nil else { return }
+            slow = true
         }
     }
 }
