@@ -217,7 +217,7 @@ function route() {
   main.scrollTop = 0;
 }
 
-addEventListener('hashchange', route);
+addEventListener('hashchange', () => { for (const el of document.querySelectorAll('dialog[open]')) el.close(); route(); }); // the browser's Back leaves a dialog too
 narrow.addEventListener('change', () => { if (state.user && !document.querySelector('dialog[open]')) route(); });
 setInterval(async () => {
   if (!nav || document.hidden) return;
@@ -441,8 +441,8 @@ const guard = box => section(box, 'Giữ nhà', () => api('GET', '/api/watches')
       const on = h('input', { type: 'checkbox', className: 'switch', checked: w.enabled, disabled: !can('admin'), 'aria-label': `Bật nhắc: ${w.name}`, onchange: async () => { await run(on, () => api('PUT', path(w), { ...w, enabled: on.checked })); again(); } });
       return h('li', {}, icon(WATCHES[w.kind][1]), h('div', {}, h('strong', {}, w.name), h('small', {}, about(w))),
         can('admin') && [iconButton('pencil', `Sửa ${w.name}`, () => editWatch(w, again)), iconButton('trash-2', `Xoá ${w.name}`, async e => { const c = e.currentTarget; if (await confirm(`Xoá lời nhắc "${w.name}"?`, 'Xoá')) { await run(c, () => api('DELETE', path(w)), 'Đã xoá lời nhắc'); again(); } })], on);
-    })), can('admin') && state.cameras.length > 0 && button('plus', 'Thêm lời nhắc', () => editWatch({ kind: 'door', name: '', cameraId: sortedCameras()[0].id, minutes: 15, from: '', to: '', enabled: true }, again)),
-    past.length > 0 && h('details', {}, h('summary', {}, 'Cảnh báo gần đây'), h('ul', {}, past.map(a => h('li', { className: 'line' }, a.text, h('small', {}, `${when(a.at)}${a.takenBy ? `, ${a.takenBy} đã lo` : ''}`))))));
+    })), can('admin') && state.cameras.length > 0 ? button('plus', 'Thêm lời nhắc', () => editWatch({ kind: 'door', name: '', cameraId: sortedCameras()[0].id, minutes: 15, from: '', to: '', enabled: true }, again)) : '',
+    past.length > 0 ? h('details', {}, h('summary', {}, 'Cảnh báo gần đây'), h('ul', {}, past.map(a => h('li', { className: 'line' }, a.text, h('small', {}, `${when(a.at)}${a.takenBy ? `, ${a.takenBy} đã lo` : ''}`))))) : '');
 });
 
 function editWatch(w, done) {
