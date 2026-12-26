@@ -9,6 +9,10 @@
 	tls {
 		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
 		resolvers 1.1.1.1
+		# Some routers and providers answer DNS questions from an old copy, so Caddy would never see its own record.
+		# Wait a little instead and let Let's Encrypt look.
+		propagation_delay 30s
+		propagation_timeout -1
 	}
 	encode
 	reverse_proxy 127.0.0.1:8080
