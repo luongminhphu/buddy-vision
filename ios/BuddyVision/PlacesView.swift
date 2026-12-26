@@ -199,7 +199,7 @@ struct AccessView: View {
                     }
                     .pickerStyle(.inline).labelsHidden()
                 } footer: {
-                    Text(access.limited ? "\(user.name) xem được \(cameras.filter { seen($0) }.count) trên \(cameras.count) camera. Sự kiện, cảnh báo và Trợ lý Nhà cũng chỉ theo các camera này."
+                    Text(access.limited ? "\(user.name) xem được \(cameras.filter { seen($0) }.count) trên \(cameras.count) camera. Sự kiện, cảnh báo và Trợ lý nhà cũng chỉ theo các camera này."
                         : "\(user.name) xem được cả những camera thêm về sau.")
                 }
                 if access.limited {

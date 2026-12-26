@@ -1,32 +1,33 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#faf7f2, #1c1815);
-  --surface: light-dark(#fffdfa, #26211d);
-  --sunken: light-dark(#f3ede4, #342d27);
-  --ink: light-dark(#2e2620, #f3ece4);
-  --muted: light-dark(#6f6358, #bcafa2);
-  --line: light-dark(#e9e1d6, #3d352f);
-  --control: light-dark(#8f8073, #8f8073);
+  --bg: light-dark(#faf8f4, #161a22);
+  --surface: light-dark(#fff, #1f2530);
+  --sunken: light-dark(#f4f0e7, #2b323f);
+  --ink: light-dark(#1f2a40, #eef0f4);
+  --muted: light-dark(#5b6375, #b0b7c5);
+  --line: light-dark(#e8e3d8, #363e4c);
+  --control: light-dark(#868b98, #7c8596);
   --alert: light-dark(#e8b04a, #ecc077);
+  --gold: light-dark(#a87622, #ddb068);
   --alert-ink: light-dark(#7a4f08, #f0cb85);
   --danger: light-dark(#a93226, #f5a397);
-  --on-accent: light-dark(#fff, #2a1c12);
-  --accent: light-dark(#7a5238, #dcb999);
-  --wall: light-dark(#d3c5b4, #75675b);
-  --floor: light-dark(#fffefb, #3f3731);
-  --object: light-dark(#e5dacb, #6b5d51);
-  --door: light-dark(#c9a578, #a58a68);
-  --window: light-dark(#c8d1d0, #74878a);
+  --on-accent: light-dark(#fff, #101a2c);
+  --accent: light-dark(#305390, #a9c1ec);
+  --wall: light-dark(#b9c5da, #62708a);
+  --floor: light-dark(#fffdf8, #353d4b);
+  --object: light-dark(#e6ddcb, #6a6557);
+  --door: light-dark(#cc9942, #b08c4f);
+  --window: light-dark(#aac6e6, #5e81a6);
   --r: 20px;
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 :root[data-theme=light] { color-scheme: light }
 :root[data-theme=dark] { color-scheme: dark }
-[data-accent=brown] { --accent: light-dark(#7a5238, #dcb999) }
-[data-accent=clay] { --accent: light-dark(#964530, #eeb09c) }
+[data-accent=blue] { --accent: light-dark(#305390, #a9c1ec) }
 [data-accent=green] { --accent: light-dark(#55652f, #bdcb98) }
-[data-accent=navy] { --accent: light-dark(#40597a, #afc3dc) }
-[data-accent=graphite] { --accent: light-dark(#504a45, #cbc3bb) }
+[data-accent=clay] { --accent: light-dark(#964530, #eeb09c) }
+[data-accent=brown] { --accent: light-dark(#7a5238, #dcb999) }
+[data-accent=graphite] { --accent: light-dark(#45494f, #c5c9cf) }
 
 * { box-sizing: border-box }
 [hidden] { display: none !important }
@@ -35,6 +36,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0 }
 ul { list-style: none }
 h1 { font-size: 1.9rem; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance }
 h2 { font-size: 1.05rem; line-height: 1.4; display: flex; align-items: center; gap: .5rem }
+h2 > .icon { color: var(--gold) }
 h2 > a { margin-left: auto; font-size: .9rem; font-weight: 500; padding: .7rem 0; margin-block: -.7rem }
 h3 { font-size: 1rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem }
 a { color: var(--accent) }
@@ -101,7 +103,7 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-a
 nav { position: sticky; top: 0; height: 100dvh; padding: 1.25rem .75rem; display: flex; flex-direction: column; gap: .25rem; border-right: 1px solid var(--line) }
 nav a { display: flex; align-items: center; gap: .75rem; min-height: 46px; padding: 0 .85rem; border-radius: 12px; color: var(--ink); text-decoration: none; font-weight: 550 }
 nav a:not(.brand):hover { background: var(--sunken) }
-nav [aria-current] { background: color-mix(in oklab, var(--accent) 16%, transparent); color: var(--accent) }
+nav [aria-current] { background: color-mix(in oklab, var(--alert) 24%, transparent); color: var(--accent) }
 .count { min-width: 24px; padding: 0 .4rem; margin-left: auto; border-radius: 12px; background: var(--alert); color: #241800; font-size: .85rem; line-height: 24px; text-align: center }
 #offline { position: fixed; top: 1rem; left: 50%; translate: -50%; z-index: 4; display: flex; align-items: center; gap: .6rem; padding: .7rem 1.1rem; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 550; box-shadow: 0 6px 24px rgb(0 0 0 / .25) }
 main .top > .logo { display: none }
@@ -317,16 +319,16 @@ details ol { padding-left: 1.4rem }
 
 /* dialogs */
 dialog { border: 0; border-radius: 20px; padding: 0 1.5rem 1.5rem; width: min(620px, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); background: var(--surface); color: var(--ink); box-shadow: 0 24px 80px rgb(0 0 0 / .35) }
-dialog::backdrop { background: rgb(30 24 20 / .5) }
+dialog::backdrop { background: rgb(20 26 38 / .5) }
 dialog.wide { width: min(1240px, calc(100vw - 2rem)) }
 dialog.roomy { width: min(820px, calc(100vw - 2rem)) }
 .rewind .area { position: relative; border-radius: 14px; overflow: hidden; background: var(--sunken); touch-action: none; user-select: none; cursor: crosshair; min-height: 8rem }
 .rewind img { display: block; width: 100% }
 .rewind .area.wait { cursor: auto; display: grid; place-content: center; min-height: 13rem }
 .rewind .area.wait img { width: auto; max-width: 100%; max-height: 50dvh }
-.spot { position: absolute; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 1.5px rgb(30 24 20 / .8), 0 0 0 200vmax rgb(30 24 20 / .38); cursor: move }
+.spot { position: absolute; border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 1.5px rgb(20 26 38 / .8), 0 0 0 200vmax rgb(20 26 38 / .38); cursor: move }
 .spot i { position: absolute; right: -22px; bottom: -22px; width: 44px; height: 44px; cursor: nwse-resize }
-.spot i::after { content: ""; position: absolute; inset: 13px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(30 24 20 / .8) }
+.spot i::after { content: ""; position: absolute; inset: 13px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(20 26 38 / .8) }
 .narrowing { position: relative; height: 18px; border-radius: 9px; background: var(--sunken) }
 .narrowing i { position: absolute; top: 0; bottom: 0; min-width: 6px; border-radius: inherit; background: color-mix(in oklab, var(--accent) 55%, var(--sunken)); transition: left .4s, width .4s }
 .narrowing b { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--ink) }

@@ -203,7 +203,7 @@ struct HomeView: View {
                     Button { asking = true } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.title3)
-                            Text("Trợ lý Nhà").font(.headline)
+                            Text("Trợ lý nhà").font(.headline)
                         }
                         .frame(minHeight: 72, alignment: .topLeading)
                         .padding(14)
@@ -383,7 +383,7 @@ struct AskView: View {
                             Text("Chỉ khi bấm").tag(0)
                             ForEach([5, 15, 30, 60], id: \.self) { Text("Mỗi \($0) phút").tag($0) }
                         }
-                        Button("Ghim lên màn hình Nhà") {
+                        Button("Ghim lên màn hình nhà") {
                             run {
                                 try await api.perform("POST", "/api/questions", Question(text: text, cameraId: cameraId, everyMinutes: minutes))
                                 try await reload()
@@ -420,7 +420,7 @@ struct AskView: View {
                     }
                 }
             }
-            .navigationTitle("Trợ lý Nhà")
+            .navigationTitle("Trợ lý nhà")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Xong") { dismiss() } }
             .errorAlert($error)

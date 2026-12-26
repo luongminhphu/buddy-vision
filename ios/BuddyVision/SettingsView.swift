@@ -30,7 +30,7 @@ struct SettingsView: View {
                             run { try await api.perform("PUT", "/api/ai-consent", ["allowed": on]); await session.refresh() }
                         }))
                     } footer: {
-                        Text("Dùng cho Trợ lý Nhà, Rewind và các lời nhắc cần nhìn hình. Lời nhắc tự chạy khi có ít nhất một quản trị viên đồng ý.")
+                        Text("Dùng cho Trợ lý nhà, Rewind và các lời nhắc cần nhìn hình. Lời nhắc tự chạy khi có ít nhất một quản trị viên đồng ý.")
                     }
                 }
                 NavigationLink("Giữ nhà") { GuardView(api: api) }
@@ -195,13 +195,13 @@ struct HelpView: View {
         ("Thêm camera của hãng khác nhau", "Vào Camera, bấm dấu cộng. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera."),
         ("Sắp xếp ứng dụng theo ý mình", "Vào Cài đặt, Cá nhân hoá. Kéo để đổi thứ tự, tắt mục không dùng, chọn màu và kiểu sáng tối. Cách sắp xếp đi theo tài khoản của bạn, trên cả iPhone và trình duyệt."),
         ("Bản đồ nhà hoạt động thế nào", "Quản trị viên quét nhà bằng iPhone có LiDAR hoặc nhập kích thước phòng, rồi đặt camera vào mô hình. Vùng màu vàng là nơi camera vừa phát hiện chuyển động. Bấm mũi tên ở góc bản đồ để mở lớn và xoay. Bản đồ cho biết khu vực, không phải vị trí chính xác."),
-        ("Trợ lý Nhà nhìn thấy gì", "Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động."),
+        ("Trợ lý nhà nhìn thấy gì", "Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động."),
         ("Nhắc cửa, đèn và giao hàng", "Trong Giữ nhà, quản trị viên chọn camera nhìn rõ cửa hoặc đèn rồi đặt thời gian. Khi có cảnh báo, cả nhà đều thấy. Ai bấm Để tôi lo thì người khác biết để khỏi lo nữa."),
         ("Xem lại bản ghi", "Mở một camera rồi bấm Xem lại. Bản ghi nằm trên thẻ nhớ của camera hoặc đầu ghi, nên camera cần có thẻ nhớ và đang bật ghi hình. Kéo trên dòng thời gian để tới lúc cần xem, vạch vàng là lúc có sự kiện."),
         ("Chia camera theo khu vực", "Quản trị viên vào Cài đặt, Khu vực để lập cây gồm địa điểm, toà nhà, tầng, phòng. Trong Người dùng, bấm Được xem để cho một người xem vài khu vực hoặc vài camera."),
         ("Đặt tên cho người và xe", "Mở một sự kiện có ảnh rồi bấm Đặt tên. Nếu bật AI gợi ý, lần sau Buddy Vision đoán tên và chờ bạn xác nhận. Người chỉ được so theo quần áo và dáng người, không nhận diện khuôn mặt."),
         ("Mất điện thoại hoặc ứng dụng tạo mã đăng nhập", "Nhờ quản trị viên vào Cài đặt, Người dùng, bấm dấu ba chấm cạnh tên bạn và chọn Đặt lại mã đăng nhập."),
-        ("Ba vai trò khác nhau ra sao", "Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh và hỏi Trợ lý Nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng."),
+        ("Ba vai trò khác nhau ra sao", "Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh và hỏi Trợ lý nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng."),
     ]
 
     var body: some View {

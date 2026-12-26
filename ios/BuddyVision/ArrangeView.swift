@@ -10,7 +10,7 @@ struct ArrangeView: View {
     @State private var photo: PhotosPickerItem?
     @State private var error: Error?
 
-    private static let sections = ["map": ("Bản đồ nhà", "cube.transparent"), "assistant": ("Trợ lý Nhà", "bubble.left.and.text.bubble.right"),
+    private static let sections = ["map": ("Bản đồ nhà", "cube.transparent"), "assistant": ("Trợ lý nhà", "bubble.left.and.text.bubble.right"),
                                    "cameras": ("Camera", "web.camera"), "events": ("Vừa xảy ra", "clock")]
     private static let tabs = ["home": ("Nhà", "house"), "cameras": ("Camera", "web.camera"), "events": ("Sự kiện", "clock")]
 
@@ -20,7 +20,7 @@ struct ArrangeView: View {
                 ForEach(session.layout.home, id: \.self) { row("home:\($0)", Self.sections[$0]) }
                     .onMove { from, to in save { $0.home.move(fromOffsets: from, toOffset: to) } }
             } header: {
-                Text("Màn hình Nhà")
+                Text("Màn hình nhà")
             } footer: {
                 Text("Kéo tay nắm bên phải để đổi thứ tự. Tắt mục bạn không dùng.")
             }

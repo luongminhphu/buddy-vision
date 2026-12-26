@@ -46,7 +46,7 @@ final class DemoTests: XCTestCase {
     @MainActor
     func testEveryScreen() {
         let app = launch("-demo")
-        XCTAssertTrue(app.buttons["Trợ lý Nhà"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Trợ lý nhà"].waitForExistence(timeout: 20))
         sleep(3) // the 3D view draws its first frames
         shot("02-home")
         app.buttons["Để tôi lo"].tap()
@@ -64,8 +64,8 @@ final class DemoTests: XCTestCase {
         sleep(1)
         shot("15-home-lower")
         app.swipeDown()
-        app.buttons["Trợ lý Nhà"].tap()
-        XCTAssertTrue(app.navigationBars["Trợ lý Nhà"].waitForExistence(timeout: 5))
+        app.buttons["Trợ lý nhà"].tap()
+        XCTAssertTrue(app.navigationBars["Trợ lý nhà"].waitForExistence(timeout: 5))
         shot("03-assistant")
         app.buttons["Xong"].firstMatch.tap()
 
@@ -129,7 +129,7 @@ final class DemoTests: XCTestCase {
         app.buttons["Huỷ"].firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Cá nhân hoá"].firstMatch.tap()
-        XCTAssertTrue(app.switches["Trợ lý Nhà"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["Trợ lý nhà"].waitForExistence(timeout: 5))
         shot("14-arrange")
     }
 
@@ -249,7 +249,7 @@ final class DemoTests: XCTestCase {
     @MainActor
     func testDarkAndLargeText() {
         var app = launch("-demo", "-dark")
-        XCTAssertTrue(app.buttons["Trợ lý Nhà"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Trợ lý nhà"].waitForExistence(timeout: 20))
         sleep(3)
         shot("11-home-dark")
         app.tabBars.buttons["Camera"].tap()
@@ -258,7 +258,7 @@ final class DemoTests: XCTestCase {
         sleep(1)
         shot("12-advanced-dark")
         app = launch("-demo", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL")
-        XCTAssertTrue(app.buttons["Trợ lý Nhà"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Trợ lý nhà"].waitForExistence(timeout: 20))
         sleep(3)
         shot("13-home-large-text")
     }
@@ -278,19 +278,19 @@ final class DemoTests: XCTestCase {
         let app = launch("-demo")
         app.tabBars.buttons["Cài đặt"].tap()
         app.buttons["Cá nhân hoá"].firstMatch.tap()
-        let toggle = app.switches["Trợ lý Nhà"]
+        let toggle = app.switches["Trợ lý nhà"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         toggle.switches.firstMatch.tap()
         app.tabBars.buttons["Nhà"].tap()
         XCTAssertTrue(app.staticTexts["Vừa xảy ra"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Trợ lý Nhà"].exists)
+        XCTAssertFalse(app.buttons["Trợ lý nhà"].exists)
     }
 
     /// Lists what Apple's own accessibility audit finds on each tab.
     @MainActor
     func testAccessibilityAudit() throws {
         let app = launch("-demo")
-        XCTAssertTrue(app.buttons["Trợ lý Nhà"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Trợ lý nhà"].waitForExistence(timeout: 20))
         for tab in ["Nhà", "Camera", "Sự kiện", "Cài đặt"] {
             app.tabBars.buttons[tab].tap()
             sleep(2)

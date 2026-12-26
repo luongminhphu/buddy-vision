@@ -63,7 +63,7 @@ var brands = []brand{
 			"Bấm biểu tượng bánh răng, mở Local Server Settings và bật RTSP. Mẫu có ONVIF thì bật thêm ONVIF.",
 			"Nhập địa chỉ IP của camera vào Buddy Vision. Máy chủ tự tìm đường hình.",
 			"Camera dùng pin và một số chuông cửa bị hãng khoá RTSP nên không thêm được.",
-		}, Extras: "Mẫu có ONVIF báo được sự kiện. Mẫu chỉ có RTSP thì xem hình và hỏi Trợ lý Nhà được, không báo sự kiện"},
+		}, Extras: "Mẫu có ONVIF báo được sự kiện. Mẫu chỉ có RTSP thì xem hình và hỏi Trợ lý nhà được, không báo sự kiện"},
 	{ID: "imou", Name: "Imou", match: regexp.MustCompile(`(?i)imou|^ipc-[a-z]\d`),
 		Account: "Tên admin, mật khẩu là mã an toàn (Safety Code) trên nhãn camera, phân biệt chữ hoa và chữ thường",
 		Steps: []string{
@@ -84,7 +84,7 @@ var brands = []brand{
 			"Chạy máy chủ kèm go2rtc theo mục Xiaomi trong README, rồi mở trang go2rtc, chọn Add > Xiaomi và đăng nhập.",
 			"Thêm camera ở đó, rồi nhập vào Buddy Vision địa chỉ rtsp://127.0.0.1:8554/tên-camera.",
 			"Mỗi lần kết nối, go2rtc cần Internet để lấy khoá từ Xiaomi. Hình vẫn chạy trong mạng nhà.",
-		}, Extras: "Xem hình và hỏi Trợ lý Nhà. Không báo sự kiện, không quay quét"},
+		}, Extras: "Xem hình và hỏi Trợ lý nhà. Không báo sự kiện, không quay quét"},
 	{ID: "other", Name: "Hãng khác",
 		Account: "Tài khoản của camera dành cho ứng dụng khác (thường gọi là ONVIF)",
 		Steps: []string{

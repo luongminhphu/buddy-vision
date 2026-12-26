@@ -120,12 +120,12 @@ const SCREENS = { home: ['Nhà', 'house'], cameras: ['Camera', 'cctv'], events: 
 /** Places from large to small: one only holds smaller ones, and a level may be left out. */
 const PLACES = { site: ['Địa điểm', 'map-pin', 1], building: ['Toà nhà', 'building-2', 2], floor: ['Tầng', 'layers', 3], room: ['Phòng', 'door-closed', 4], open: ['Khoảng trống', 'trees', 4] };
 const SUBJECTS = { person: ['Người', 'person-standing', 'Đây là ai?'], vehicle: ['Xe', 'car', 'Đây là xe nào?'], pet: ['Vật nuôi', 'paw-print', 'Đây là con nào?'], object: ['Đồ vật', 'package', 'Đây là gì?'] };
-const SECTIONS = { map: ['Bản đồ nhà', 'box'], assistant: ['Trợ lý Nhà', 'sparkles'], cameras: ['Camera', 'cctv'], events: ['Vừa xảy ra', 'bell'] };
+const SECTIONS = { map: ['Bản đồ nhà', 'box'], assistant: ['Trợ lý nhà', 'sparkles'], cameras: ['Camera', 'cctv'], events: ['Vừa xảy ra', 'bell'] };
 const WATCHES = {
   door: ['Cửa, cổng', 'door-open'], shutter: ['Cửa cuốn', 'warehouse'], light: ['Đèn', 'lightbulb'], delivery: ['Giao hàng', 'package'], person: ['Có người', 'person-standing'], route: ['Đi từ camera này sang camera khác', 'footprints'], laundry: ['Đồ đang phơi gặp mưa', 'cloud-rain'],
 };
-const ACCENTS = { brown: 'Nâu ấm', clay: 'Đất nung', green: 'Xanh rêu', navy: 'Xanh đậm', graphite: 'Than chì' };
-const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidden: [], cameras: [], tile: 'large', theme: 'system', accent: 'brown' };
+const ACCENTS = { blue: 'Xanh logo', green: 'Xanh rêu', clay: 'Đất nung', brown: 'Nâu ấm', graphite: 'Than chì' };
+const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidden: [], cameras: [], tile: 'large', theme: 'system', accent: 'blue' };
 
 /** The person's own logo, or the app's. */
 const logo = (size, own = state.layout.logo) => h('img', { className: 'logo', src: own ? `data:image/png;base64,${own}` : 'icon.png', alt: '', width: size, height: size });
@@ -156,6 +156,7 @@ function applyLook() {
   const { theme, accent } = state.layout;
   document.documentElement.dataset.accent = accent;
   if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+  for (const bar of document.querySelectorAll('meta[name=theme-color]')) bar.content = getComputedStyle(document.body).backgroundColor; // the phone's status bar follows the chosen mode
 }
 
 async function arrange(change) {
@@ -280,7 +281,7 @@ setInterval(async () => {
   await poll();
   view.tick?.();
 }, 5000);
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => view.tick?.());
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyLook(); view.tick?.(); });
 
 const heading = (title, ...actions) => h('header', { className: 'top' }, h('h1', {}, title), h('div', { className: 'row' }, actions));
 
@@ -564,10 +565,10 @@ function home() {
       return el;
     },
     assistant() {
-      if (!state.questions.enabled) return can('admin') && h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), 'Trợ lý Nhà'), h('p', { className: 'muted' }, 'Đang tắt. Hãy đặt khoá dịch vụ AI trong cấu hình máy chủ để bật.'));
+      if (!state.questions.enabled) return can('admin') && h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), 'Trợ lý nhà'), h('p', { className: 'muted' }, 'Đang tắt. Hãy đặt khoá dịch vụ AI trong cấu hình máy chủ để bật.'));
       const answers = h('ul', { className: 'answers' });
       parts.push(() => refresh(answers, state.questions.questions, () => state.questions.questions.map(answerRow)));
-      return h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), 'Trợ lý Nhà'), can('operator') && askForm(), answers);
+      return h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), 'Trợ lý nhà'), can('operator') && askForm(), answers);
     },
     cameras() {
       const list = sortedCameras().slice(0, shown('tab', 'cameras') ? 6 : undefined).map(tile);
@@ -618,7 +619,7 @@ function answerRow(q) {
 }
 
 function askForm() {
-  const text = h('input', { type: 'text', placeholder: 'Có xe lạ trước nhà không?', 'aria-label': 'Câu hỏi cho Trợ lý Nhà', required: true, maxLength: 300 });
+  const text = h('input', { type: 'text', placeholder: 'Có xe lạ trước nhà không?', 'aria-label': 'Câu hỏi cho Trợ lý nhà', required: true, maxLength: 300 });
   const from = select([['', 'Mọi camera'], ...sortedCameras().map(c => [c.id, c.name])], '', () => {}, { 'aria-label': 'Nhìn từ' });
   const answer = h('p', { className: 'answer', role: 'status', hidden: true });
   const every = select([['0', 'Chỉ khi bấm'], ['5', 'Mỗi 5 phút'], ['15', 'Mỗi 15 phút'], ['30', 'Mỗi 30 phút'], ['60', 'Mỗi giờ']], '30', () => {}, { 'aria-label': 'Cập nhật' });
@@ -1577,12 +1578,11 @@ function arranger() {
   function draw() {
     const l = state.layout;
     el.replaceChildren(
-      h('section', {}, h('h3', {}, 'Màn hình Nhà'), h('p', { className: 'muted' }, 'Kéo để đổi thứ tự, bấm con mắt để ẩn. Trên màn hình rộng, bản đồ và camera nằm bên trái, phần còn lại bên phải.'), list('home', l.home, id => SECTIONS[id], 'home')),
-      h('section', {}, h('h3', {}, 'Thanh điều hướng'), h('p', { className: 'muted' }, 'Mục đầu tiên mở khi bạn vào ứng dụng.'), list('tabs', l.tabs, id => SCREENS[id], 'tab')),
-      h('section', {}, h('h3', {}, 'Giao diện'), h('div', { className: 'line' }, h('span', {}, 'Logo'), h('div', { className: 'row' }, logo(44), pick, button('', 'Chọn ảnh', () => pick.click()), l.logo && button('', 'Dùng logo gốc', () => change(x => { delete x.logo; }), { className: 'plain' }))),
-        h('label', { className: 'line' }, h('span', {}, 'Sáng tối'), select([['system', 'Theo máy'], ['light', 'Sáng'], ['dark', 'Tối']], l.theme, v => change(x => { x.theme = v; }))),
+      h('section', {}, h('h3', {}, 'Giao diện'), h('label', { className: 'line' }, h('span', {}, 'Chế độ sáng tối'), select([['system', 'Theo máy'], ['light', 'Sáng (Light)'], ['dark', 'Tối (Dark)']], l.theme, v => change(x => { x.theme = v; }))), h('div', { className: 'line' }, h('span', {}, 'Logo'), h('div', { className: 'row' }, logo(44), pick, button('', 'Chọn ảnh', () => pick.click()), l.logo && button('', 'Dùng logo gốc', () => change(x => { delete x.logo; }), { className: 'plain' }))),
         h('label', { className: 'line' }, h('span', {}, 'Ô camera'), select([['large', 'Lớn'], ['compact', 'Nhỏ']], l.tile, v => change(x => { x.tile = v; }))),
         h('div', { className: 'line' }, h('span', {}, 'Màu nhấn'), h('div', { className: 'row' }, Object.entries(ACCENTS).map(([id, label]) => h('button', { type: 'button', className: 'swatch', 'data-accent': id, 'aria-label': label, title: label, 'aria-pressed': String(l.accent === id), onclick: () => change(x => { x.accent = id; }) }, l.accent === id && icon('check')))))),
+      h('section', {}, h('h3', {}, 'Màn hình nhà'), h('p', { className: 'muted' }, 'Kéo để đổi thứ tự, bấm con mắt để ẩn. Trên màn hình rộng, bản đồ và camera nằm bên trái, phần còn lại bên phải.'), list('home', l.home, id => SECTIONS[id], 'home')),
+      h('section', {}, h('h3', {}, 'Thanh điều hướng'), h('p', { className: 'muted' }, 'Mục đầu tiên mở khi bạn vào ứng dụng.'), list('tabs', l.tabs, id => SCREENS[id], 'tab')),
       state.cameras.length > 1 && h('section', {}, h('h3', {}, 'Thứ tự camera'), list('cameras', sortedCameras().map(c => c.id), id => [names()[id], 'cctv'])),
       h('div', {}, button('', 'Về cách sắp xếp ban đầu', async () => { if (await confirm('Đặt lại toàn bộ cách sắp xếp và giao diện? Logo của bạn được giữ nguyên.', 'Đặt lại')) change(x => Object.assign(x, structuredClone(INITIAL))); }, { className: 'plain' })));
   }
@@ -1595,7 +1595,7 @@ const HELP = [
   ['Camera không báo sự kiện', 'Máy chủ xem được hình nhưng không nhận được tin khi có người. Thường do sai mật khẩu, hoặc tài khoản camera chưa có quyền dùng ONVIF. Mở camera đó, chọn Sửa kết nối. Vài camera không có tính năng này, khi đó bạn vẫn xem trực tiếp được.'],
   ['Thêm camera của hãng khác nhau', 'Vào Camera, bấm Thêm camera. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera.'],
   ['Bản đồ nhà hoạt động thế nào', 'Vùng màu vàng là nơi camera vừa phát hiện. Dấu chấm vàng nối các camera thấy người lần lượt. Trên điện thoại, vuốt ngang để xoay. Trên máy tính, kéo để xoay, giữ Ctrl và cuộn để phóng to. Bản đồ cho biết khu vực, không phải vị trí chính xác.'],
-  ['Trợ lý Nhà nhìn thấy gì', 'Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.'],
+  ['Trợ lý nhà nhìn thấy gì', 'Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.'],
   ['Nhắc cửa, đèn và giao hàng', 'Trong Giữ nhà, quản trị viên chọn camera nhìn rõ cửa hoặc đèn rồi đặt thời gian. Khi có cảnh báo, cả nhà đều thấy. Ai bấm Để tôi lo thì người khác biết để khỏi lo nữa. Muốn được báo khi đã đóng trang, bật thông báo ở mục Trên thiết bị này.'],
   ['Chia camera theo khu vực', 'Vào Camera, bấm Khu vực để tạo địa điểm, toà nhà, tầng, phòng hoặc sân vườn, rồi chọn nơi đặt từng camera.'],
   ['Chỉ cho một người xem vài camera', 'Trong Người dùng, bấm hình camera cạnh tên. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.'],
@@ -1603,7 +1603,7 @@ const HELP = [
   ['Xem lại hình đã ghi', 'Mở camera, bấm Xem lại, chọn ngày rồi bấm vào thanh thời gian. Hình được đọc từ thẻ nhớ của camera hoặc đầu ghi, máy chủ không giữ bản sao.'],
   ['Thời tiết hôm nay biết những gì', 'Đây không phải dự báo. Phần Mưa nhắc khi camera có vẻ thấy mưa mà đồ còn phơi, và cần dịch vụ AI. Phần Nắng không cần AI: quản trị viên vẽ tối đa 3 vùng trên hình của một camera đứng yên. Máy chủ so độ sáng của vùng đó với phần còn lại của hình, và cần ít nhất 3 ngày nắng để học. Khi nhiều mây, Buddy Vision nói chưa chắc thay vì đoán.'],
   ['Mất điện thoại hoặc ứng dụng tạo mã đăng nhập', 'Nhờ quản trị viên vào Cài đặt, Người dùng, và bấm hình chìa khoá cạnh tên bạn.'],
-  ['Ba vai trò khác nhau ra sao', 'Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh, đặt tên trong sự kiện và hỏi Trợ lý Nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng.'],
+  ['Ba vai trò khác nhau ra sao', 'Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh, đặt tên trong sự kiện và hỏi Trợ lý nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng.'],
 ];
 
 function settings() {
@@ -1628,7 +1628,7 @@ function consent() {
     on.checked = state.user.aiAllowed;
   } });
   return h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), 'Dịch vụ AI'), h('label', { className: 'line' }, h('span', {}, `Cho phép gửi hình tới ${state.ai}`), on),
-    h('p', { className: 'muted' }, 'Dùng cho Trợ lý Nhà, Rewind và các lời nhắc cần nhìn hình. Lời nhắc tự chạy khi có ít nhất một quản trị viên đồng ý.'));
+    h('p', { className: 'muted' }, 'Dùng cho Trợ lý nhà, Rewind và các lời nhắc cần nhìn hình. Lời nhắc tự chạy khi có ít nhất một quản trị viên đồng ý.'));
 }
 
 const users = box => section(box, 'Người dùng', () => api('GET', '/api/users'), list => {

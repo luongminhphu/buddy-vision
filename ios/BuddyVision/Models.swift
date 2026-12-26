@@ -273,7 +273,7 @@ nonisolated struct Layout: Codable, Equatable {
     var cameras: [String] = []
     var tile = "large"
     var theme = "system"
-    var accent = "brown"
+    var accent = "blue"
     var logo: Data? // a small PNG shown in place of the app's own
 
     var shownHome: [String] { home.filter { !hidden.contains("home:\($0)") } }

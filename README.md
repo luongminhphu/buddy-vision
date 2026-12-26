@@ -3,7 +3,7 @@
 Giao diện web cho máy tính và điện thoại, cùng ứng dụng iPhone, để quản lý camera của mọi hãng hỗ trợ ONVIF trên một giao diện. Máy chủ tự cài đặt bằng Docker hoặc Kubernetes.
 
 - **Bản đồ nhà 3D sống**: quét nhà bằng LiDAR hoặc nhập kích thước phòng, đặt camera vào mô hình, khu vực có chuyển động sẽ sáng lên.
-- **Trợ lý Nhà**: hỏi "Cổng đã đóng chưa?" và nhận câu trả lời từ ảnh camera. Tính năng này tắt cho tới khi bạn cấu hình dịch vụ AI.
+- **Trợ lý nhà**: hỏi "Cổng đã đóng chưa?" và nhận câu trả lời từ ảnh camera. Tính năng này tắt cho tới khi bạn cấu hình dịch vụ AI.
 - **Giữ nhà**: nhắc cả nhà khi cửa, cửa cuốn mở quá lâu, đèn còn sáng, có người hoặc có thể có người giao hàng. Ai bấm "Để tôi lo" thì người khác biết để khỏi lo nữa.
 - **Thời tiết hôm nay**: ở trang từng camera, gồm Nắng và Mưa. Phần Mưa nhắc cả nhà khi có vẻ đang mưa mà đồ còn phơi, và cần AI. Ở phần Nắng, quản trị viên vẽ tối đa 3 vùng, như dây phơi hay chỗ để xe, trên camera đứng yên. Sau ít nhất 3 ngày nắng, ứng dụng cho biết vùng đó thường có nắng lúc nào, không cần AI. Khi nhiều mây, ứng dụng nói chưa chắc. Giờ theo `TZ` của máy chủ.
 - **Cá nhân hoá**: mỗi người tự sắp xếp, ẩn hiện từng mục, chọn màu và kiểu sáng tối. Cách sắp xếp theo tài khoản, giống nhau trên iPhone và web.
@@ -15,7 +15,7 @@ Giao diện web cho máy tính và điện thoại, cùng ứng dụng iPhone, �
 | --- | --- | --- | --- |
 | Xem trực tiếp, sự kiện, bản đồ | Có | Có | Có |
 | Nhận cảnh báo, bấm "Để tôi lo", tự sắp xếp giao diện | Có | Có | Có |
-| Xoay camera, chỉnh hình ảnh, hỏi Trợ lý Nhà, gán tên | | Có | Có |
+| Xoay camera, chỉnh hình ảnh, hỏi Trợ lý nhà, gán tên | | Có | Có |
 | Luồng video, tính năng AI của camera, rơ-le, khởi động lại | | | Có |
 | Thêm camera, sửa bản đồ, khu vực, lời nhắc, người dùng | | | Có |
 
@@ -122,7 +122,7 @@ docker compose exec server buddy-vision reset-mfa you@gmail.com
 kubectl -n buddy-vision exec deploy/buddy-vision -- buddy-vision reset-mfa you@gmail.com   # Kubernetes
 ```
 
-## 3. Trợ lý Nhà và Giữ nhà
+## 3. Trợ lý nhà và Giữ nhà
 
 Đặt `ANTHROPIC_API_KEY` để bật. Mỗi lần hỏi, máy chủ gửi một ảnh từ camera tới dịch vụ đó. `BV_AI_MODEL` chọn mô hình rẻ hơn. Để ảnh không rời khỏi nhà, hãy trỏ `ANTHROPIC_BASE_URL` tới Ollama với một mô hình đọc được ảnh. AI có thể nhầm, nên đừng dùng thay cho báo động.
 
