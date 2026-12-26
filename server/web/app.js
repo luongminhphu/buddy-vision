@@ -1864,15 +1864,15 @@ const HELP = [
 
 /** Only settings live here, in groups, so another source of devices becomes one more group. */
 function settings() {
-  const watch = h('section', { className: 'card' }), people = h('section', { className: 'card' }), model = h('section', { className: 'card' }), { looks, order, draw } = arranger();
+  const watch = h('section', { className: 'card' }), people = h('section', { className: 'card' }), model = h('section', { className: 'card' }), domain = h('section', { className: 'card', hidden: true }), { looks, order, draw } = arranger();
   const group = (title, ...cards) => h('section', {}, h('h2', { className: 'group' }, title), h('div', {}, cards));
   main.className = 'settings';
   main.replaceChildren(heading(tr('Cài đặt')), h('div', { className: 'groups' },
     group(tr('Của bạn'), h('div', {}, thisDevice(), h('section', { className: 'card' }, h('h2', {}, tr('Giao diện')), looks), account()), h('section', { className: 'card' }, h('h2', {}, tr('Sắp xếp')), order)),
-    group(tr('Nhà và AI'), watch, state.ai && consent(), can('admin') && model),
+    group(tr('Nhà và AI'), watch, state.ai && consent(), can('admin') && model, can('admin') && domain),
     can('admin') && group(tr('Người trong nhà'), people)));
   guard(watch);
-  if (can('admin')) { users(people); aiSetup(model); }
+  if (can('admin')) { users(people); aiSetup(model); address(domain); }
   return { looked: draw, leave: () => { main.className = ''; } };
 }
 
@@ -1917,6 +1917,19 @@ const aiSetup = box => section(box, tr('Model và API key'), () => api('GET', '/
         const c = e.currentTarget;
         if (await confirm(tr('Xoá API key đã lưu? AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.'), tr('Xoá key đã lưu'))) await run(c, async () => { await api('DELETE', '/api/ai'); await reload(); }, tr('Đã xoá API key'));
       }, { className: 'plain' }), save)));
+});
+
+/** The domain follows the router's public address. Not shown where the server has no way to do it. */
+const address = box => section(box, tr('Tên miền và IP public'), () => api('GET', '/api/address'), d => {
+  box.hidden = !d.possible;
+  const on = h('input', { type: 'checkbox', className: 'switch', checked: d.on, onchange: async () => {
+    await run(on, () => api('PUT', '/api/address', { on: on.checked }), on.checked ? tr('Đã bật. Tên miền đang trỏ đúng IP public.') : tr('Đã tắt tự cập nhật tên miền'));
+    address(box);
+  } });
+  box.replaceChildren(...[h('h2', {}, tr('Tên miền và IP public')), h('label', { className: 'line' }, h('span', {}, tr`Tự cập nhật ${d.domain} khi IP đổi`), on),
+    d.on && h('dl', {}, h('dt', {}, tr('IP public hiện tại')), h('dd', {}, d.ip || tr('Chưa kiểm tra')), h('dt', {}, tr('Kiểm tra gần nhất')), h('dd', {}, d.checkedAt ? when(d.checkedAt) : tr('Chưa kiểm tra')), h('dt', {}, tr('Đổi IP gần nhất')), h('dd', {}, d.changedAt ? when(d.changedAt) : tr('Chưa đổi lần nào'))),
+    d.on && d.error && h('p', { className: 'failed', role: 'alert' }, d.error),
+    h('p', { className: 'muted' }, tr('Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.'))].filter(Boolean));
 });
 
 const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/users'), list => {

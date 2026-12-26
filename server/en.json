@@ -257,5 +257,13 @@
 "Dịch vụ AI không nhận API key này. Hãy kiểm tra lại API key.": "The AI service doesn't accept this API key. Check the key.",
 "API key này không dùng được model đã chọn. Hãy chọn model khác.": "This API key can't use the chosen model. Choose another one.",
 "Dịch vụ AI từ chối yêu cầu thử. Hãy kiểm tra số dư tài khoản hoặc chọn model khác.": "The AI service refused the test. Check your account balance or choose another model.",
-"Dịch vụ AI đang bận. Hãy thử lại sau ít phút.": "The AI service is busy. Try again in a few minutes."
+"Dịch vụ AI đang bận. Hãy thử lại sau ít phút.": "The AI service is busy. Try again in a few minutes.",
+"Chưa xác định chắc IP public của nhà bạn, nên tên miền được giữ nguyên.": "Your home's public IP isn't certain right now, so the domain was left as it is.",
+"Chưa kết nối được tới Cloudflare. Máy chủ sẽ tự thử lại.": "Couldn't reach Cloudflare. The server will try again by itself.",
+"Cloudflare từ chối token. Token cần quyền Zone:Read và DNS:Edit cho tên miền này.": "Cloudflare refused the token. It needs Zone:Read and DNS:Edit for this domain.",
+"Cloudflare đang bận. Máy chủ sẽ tự thử lại.": "Cloudflare is busy. The server will try again by itself.",
+"Token Cloudflare không thấy tên miền này. Token cần quyền Zone:Read và DNS:Edit cho tên miền này.": "The Cloudflare token can't see this domain. It needs Zone:Read and DNS:Edit for it.",
+"Tên miền cần có đúng một bản ghi A trên Cloudflare. Hãy kiểm tra lại, tên miền được giữ nguyên.": "The domain needs exactly one A record at Cloudflare. Please check it. The domain was left as it is.",
+"Tên miền đang trỏ tới một địa chỉ trong nhà hoặc Tailscale, nên được giữ nguyên.": "The domain points to a home or Tailscale address, so it was left as it is.",
+"Máy chủ chưa có token Cloudflare trong cấu hình.": "The server has no Cloudflare token in its configuration."
 }

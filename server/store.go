@@ -144,6 +144,12 @@ CREATE TABLE IF NOT EXISTS ai ( -- set in the app instead of the environment
   key_enc BYTEA, -- NULL: only the model was chosen here
   model   TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS address ( -- the domain follows the home's public address
+  id         BIGINT PRIMARY KEY CHECK (id = 1),
+  is_on      BOOLEAN NOT NULL,
+  changed_at BIGINT NOT NULL -- 0: never yet
+);
+INSERT INTO address VALUES (1, false, 0) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS questions (
   id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   text          TEXT NOT NULL CHECK (text <> ''),

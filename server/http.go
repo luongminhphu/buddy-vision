@@ -34,6 +34,7 @@ type app struct {
 
 	mu        sync.Mutex
 	conns     map[string]cachedConn
+	address   homeAddress                           // has its own locks
 	sendMail  func(to, code, language string) error // nil without sign-in by email
 	missed    map[string]int                        // failed health checks in a row, by camera
 	lookbacks lookbacks
@@ -141,6 +142,8 @@ func (a *app) routes() http.Handler {
 		{"GET /api/ai", admin, a.getAISetup},
 		{"PUT /api/ai", admin, a.putAISetup},
 		{"DELETE /api/ai", admin, a.removeAISetup},
+		{"GET /api/address", admin, a.getAddress},
+		{"PUT /api/address", admin, a.putAddress},
 		{"GET /api/brands", admin, a.listBrands},
 		{"PUT /api/map", admin, a.putMap},
 		{"POST /api/scans", admin, a.addScan},
@@ -201,7 +204,7 @@ func (a *app) require(min role, h handler) http.HandlerFunc {
 			return
 		}
 		limit := 30 * time.Second
-		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/questions") || r.URL.Path == "/api/ai" {
+		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/questions") || r.URL.Path == "/api/ai" || r.URL.Path == "/api/address" {
 			limit = askTimeout
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), limit)

@@ -690,5 +690,15 @@
 "Người trong nhà": "Household",
 "Sắp xếp": "Arrange",
 "Nền sáng": "Light mode",
-"Nền tối": "Dark mode"
+"Nền tối": "Dark mode",
+"Tên miền và IP public": "Domain and public IP",
+"Tự cập nhật {0} khi IP đổi": "Update {0} when the IP changes",
+"IP public hiện tại": "Current public IP",
+"Kiểm tra gần nhất": "Last check",
+"Đổi IP gần nhất": "Last IP change",
+"Chưa đổi lần nào": "No change so far",
+"Chưa kiểm tra": "Not checked yet",
+"Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.": "The server checks every 5 minutes. When the router gets a new IP, the domain's A record at Cloudflare is changed to match. Other records are never touched.",
+"Đã bật. Tên miền đang trỏ đúng IP public.": "On. The domain points to your public IP.",
+"Đã tắt tự cập nhật tên miền": "Domain updates are off"
 }
