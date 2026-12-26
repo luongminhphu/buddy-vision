@@ -13,9 +13,11 @@
 | --- | --- | --- | --- |
 | Xem trực tiếp, sự kiện, bản đồ | Có | Có | Có |
 | Nhận cảnh báo, bấm "Để tôi lo", tự sắp xếp giao diện | Có | Có | Có |
-| Xoay camera, chỉnh hình ảnh, hỏi Trợ lý Nhà | | Có | Có |
+| Xoay camera, chỉnh hình ảnh, hỏi Trợ lý Nhà, gán tên | | Có | Có |
 | Luồng video, tính năng AI của camera, rơ-le, khởi động lại | | | Có |
-| Thêm camera, sửa bản đồ, lời nhắc, người dùng | | | Có |
+| Thêm camera, sửa bản đồ, khu vực, lời nhắc, người dùng | | | Có |
+
+**Khu vực**: chia camera theo địa điểm, toà nhà, tầng, phòng hoặc khoảng sân. Có thể bỏ qua cấp không dùng. Quản trị viên cho mỗi người xem tất cả, vài khu vực, vài camera, hoặc kết hợp cả hai. Máy chủ chặn camera ngoài quyền ở mọi nơi, gồm hình, sự kiện, bản đồ, cảnh báo và thông báo đẩy.
 
 ## 1. Chuẩn bị đăng nhập
 
@@ -96,6 +98,10 @@ Giữ nhà dùng cùng dịch vụ này. Trong khoảng giờ bạn đặt, mỗ
 **Thông báo trên iPhone đang khoá** cần tài khoản Apple Developer. Tạo một khoá Apple Push Notifications service (tệp `.p8`) rồi đặt `BV_APNS_KEY`, `BV_APNS_KEY_ID` và `BV_APNS_TEAM_ID`. Nếu đổi bundle ID, đặt thêm `BV_APNS_TOPIC`. Khi chưa có khoá, cảnh báo vẫn hiện trong ứng dụng và trên web.
 
 **Ảnh sự kiện**: khi camera báo có người, xe hay chuyển động, máy chủ lưu một ảnh lúc đó. Máy chủ giữ 5000 ảnh mới nhất, khoảng 200 MB, và tự xoá ảnh cũ hơn. Máy chủ cũng kiểm tra kết nối tới từng camera mỗi 30 giây và báo trong ứng dụng khi camera mất kết nối hoặc không gửi được sự kiện. Nếu đã cài thông báo đẩy, mọi iPhone nhận tin khi camera mất kết nối khoảng 2 phút và khi camera hoạt động lại, nhiều nhất mỗi giờ một lần cho một camera. Khi mạng internet hoặc điện của chính máy chủ bị mất, máy chủ không gửi thông báo được.
+
+**Gán tên**: người vận hành đặt tên cho người, xe, vật nuôi hoặc đồ vật ngay trên ảnh sự kiện. Nếu bật gợi ý cho một tên, AI so ảnh sự kiện mới với ảnh đã gán và ghi "Có thể là", rồi chờ người xác nhận. Mỗi sự kiện như vậy tốn một lần hỏi AI. Người chỉ được so theo quần áo và dáng, với ảnh trong 18 giờ gần nhất, không nhận diện khuôn mặt. Ảnh đã gán được giữ tối đa 40 ảnh cho mỗi tên và không bị xoá theo ảnh sự kiện.
+
+**Đi từ camera này sang camera khác**: lời nhắc này báo khi có người ở camera A rồi có người ở camera B trong số phút bạn đặt. Khi có AI, máy chủ so thêm quần áo. Khi không có AI, máy chủ chỉ dựa vào thời gian nên có thể báo nhầm hai người khác nhau.
 
 ## 4. Ứng dụng iOS
 
