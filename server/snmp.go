@@ -152,21 +152,21 @@ func (c *counters) since(old *counters) (sent, received *int64) {
 	return rate(grown(c.sent, old.sent), c.at.Sub(old.at)), rate(grown(c.received, old.received), c.at.Sub(old.at))
 }
 
-// askSNMP reads a camera that is set up for it.
-func (a *app) askSNMP(ctx context.Context, c camera, v *vitals) (sent, received *int64) {
+// askSNMP reads a camera, if it is set up for that.
+func (a *app) askSNMP(ctx context.Context, c camera, v *vitals) (sent, received *int64, asked bool) {
 	set, err := a.store.snmp(c.ID)
 	if errors.Is(err, errNotFound) {
 		a.monitor.mu.Lock()
 		v.snmp = snmpState{}
 		a.monitor.mu.Unlock()
-		return nil, nil
+		return nil, nil, false
 	}
 	var now *counters
 	if err == nil {
 		now, err = readSNMP(ctx, hostOf(c.URL), set)
 	}
 	if ctx.Err() != nil {
-		return nil, nil
+		return nil, nil, true
 	}
 	a.monitor.mu.Lock()
 	defer a.monitor.mu.Unlock()
@@ -175,11 +175,11 @@ func (a *app) askSNMP(ctx context.Context, c camera, v *vitals) (sent, received 
 			slog.Info("no answer by SNMP", "camera", c.ID, "err", err)
 		}
 		v.snmp.failed, v.snmp.sent, v.snmp.received = snmpProblem(err), nil, nil
-		return nil, nil
+		return nil, nil, true
 	}
 	sent, received = now.since(v.snmp.last)
 	v.snmp = snmpState{last: now, sent: sent, received: received}
-	return sent, received
+	return sent, received, true
 }
 
 func snmpProblem(err error) string {

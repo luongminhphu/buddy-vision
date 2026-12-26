@@ -432,5 +432,17 @@
 "Camera bị che": "Camera covered",
 "Âm thanh bất thường": "Unusual sound",
 "Phát còi khi phát hiện": "Sound the siren on detection",
-"Nháy đèn khi phát hiện": "Flash the light on detection"
+"Nháy đèn khi phát hiện": "Flash the light on detection",
+"Sóng Wi-Fi yếu": "Weak Wi-Fi signal",
+"Đổi kết nối router": "Changed the router connection",
+"Gỡ kết nối router": "Removed the router connection",
+"UniFi không cho API key này đọc lưu lượng. Hãy tạo lại key, hoặc dùng tài khoản chỉ xem.": "UniFi does not let this API key read traffic. Create a new key, or use a view-only account.",
+"UniFi từ chối tài khoản này. Hãy kiểm tra tên và mật khẩu.": "UniFi refuses this account. Check the name and password.",
+"Tài khoản này cần xác thực hai lớp. Hãy tạo trong UniFi một tài khoản cục bộ, chỉ xem.": "This account needs two-step verification. Create a local, view-only account in UniFi.",
+"UniFi đang tạm chặn đăng nhập vì có quá nhiều lần thử. Máy chủ sẽ thử lại sau 15 phút.": "UniFi is blocking sign-ins for now after too many tries. The server will try again in 15 minutes.",
+"Chứng chỉ của UniFi đã đổi, nên máy chủ ngừng gửi mật khẩu tới đó. Nếu bạn vừa thay chứng chỉ hoặc cài lại UniFi, hãy lưu lại kết nối này.": "UniFi's certificate has changed, so the server stopped sending the password there. If you have just replaced the certificate or set up UniFi again, save this connection again.",
+"Chỉ kết nối tới UniFi bằng địa chỉ trong mạng nhà, như 192.168.0.1.": "Connect to UniFi only by an address on the home network, such as 192.168.0.1.",
+"Địa chỉ này không trả lời như UniFi. Hãy nhập địa chỉ bạn dùng để mở trang UniFi trong mạng nhà.": "This address does not answer like UniFi. Enter the address you use to open UniFi on the home network.",
+"Chưa kết nối được tới UniFi. Hãy kiểm tra địa chỉ và mạng của máy chủ.": "Couldn't connect to UniFi. Check the address and the server's network.",
+"Hãy nhập API key, hoặc tên và mật khẩu của tài khoản chỉ xem.": "Enter an API key, or the name and password of a view-only account."
 }

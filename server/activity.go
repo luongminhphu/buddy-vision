@@ -41,6 +41,8 @@ var deeds = map[string]string{
 	"DELETE /api/cameras/{id}":                 "Xoá camera",
 	"PUT /api/cameras/{id}/snmp":               "Đổi SNMP của camera",
 	"DELETE /api/cameras/{id}/snmp":            "Tắt SNMP của camera",
+	"PUT /api/router":                          "Đổi kết nối router",
+	"DELETE /api/router":                       "Gỡ kết nối router",
 	"POST /api/cameras/{id}/firmware":          "Nâng cấp firmware camera",
 	"PUT /api/cameras/{id}/firmware":           "Nâng cấp firmware camera bằng file",
 	"PUT /api/cameras/{id}/place":              "Đổi khu vực của camera",

@@ -23,6 +23,7 @@ const (
 type monitor struct {
 	mu      sync.Mutex
 	cameras map[string]*vitals
+	router  routerState
 }
 
 type vitals struct {
@@ -62,7 +63,11 @@ func (a *app) measure(ctx context.Context, c camera, answered bool, took time.Du
 
 	var sent, received *int64
 	if answered {
-		sent, received = a.askSNMP(ctx, c, v)
+		var asked bool
+		if sent, received, asked = a.askSNMP(ctx, c, v); !asked {
+			d, _ := a.monitor.onNetwork(c)
+			sent, received = d.sent, d.received
+		}
 	}
 	_, err := a.store.db.Exec(`INSERT INTO camera_samples (camera_id, at, ms, video, sent, received) SELECT id, $2, $3, $4, $5, $6 FROM cameras WHERE id = $1`,
 		c.ID, now.Unix(), ms, video, sent, received)
@@ -107,7 +112,9 @@ type monitored struct {
 	Video    *int64    `json:"video"`
 	Sent     *int64    `json:"sent"`
 	Received *int64    `json:"received"`
-	SNMP     *snmpView `json:"snmp"` // null while off
+	Source   string    `json:"source"` // of the two above: snmp, unifi, or empty while nobody counts
+	Signal   *int64    `json:"signal"` // of the Wi-Fi in dBm; null by cable or while unknown
+	SNMP     *snmpView `json:"snmp"`   // null while off
 	Points   []point   `json:"points"`
 }
 
@@ -150,7 +157,13 @@ func (a *app) getMonitor(w http.ResponseWriter, r *request) error {
 			v = *known
 		}
 		a.monitor.mu.Unlock()
+		if d, ok := a.monitor.onNetwork(c); ok {
+			if m.Source = "unifi"; !offline {
+				m.Sent, m.Received, m.Signal = d.sent, d.received, d.signal
+			}
+		}
 		if set, ok := snmp[c.ID]; ok {
+			m.Source, m.Sent, m.Received = "snmp", nil, nil
 			m.SNMP = v.snmp.view(set)
 			m.SNMP.Error = said(w, m.SNMP.Error)
 			if !offline {
@@ -173,6 +186,7 @@ func (a *app) getMonitor(w http.ResponseWriter, r *request) error {
 				{v.answer > float64(slowAnswer.Milliseconds()), "Trả lời chậm"},
 				{now.Sub(failed) < troubleFor && (v.video == nil || *v.video == 0), "Hình trực tiếp vừa bị ngắt"},
 				{m.Up != nil && *m.Up < .99, "Có lúc mất kết nối"},
+				{m.Signal != nil && *m.Signal < weakSignal, "Sóng Wi-Fi yếu"},
 				{m.SNMP != nil && m.SNMP.Error != "", "SNMP không trả lời"},
 			} {
 				if x.is && !offline {
@@ -188,7 +202,11 @@ func (a *app) getMonitor(w http.ResponseWriter, r *request) error {
 		}
 		out = append(out, m)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"from": now.Add(-period).Unix(), "until": now.Unix(), "cameras": out})
+	router, err := a.routerView(w)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"router": router, "from": now.Add(-period).Unix(), "until": now.Unix(), "cameras": out})
 	return nil
 }
 
