@@ -222,7 +222,12 @@ struct HomeView: View {
     }
 
     private func house(_ map: HouseMap) -> some View {
-        HouseScene(map: map, cameras: cameras, events: events, selected: nil, now: now, lost: lost) { id in opened = cameras.first { $0.id == id } }
+        Group {
+            // Only one 3D view at a time: a second one stops drawing, or never starts.
+            if turning || editing { Color.clear } else {
+                HouseScene(map: map, cameras: cameras, events: events, selected: nil, now: now, lost: lost) { id in opened = cameras.first { $0.id == id } }
+            }
+        }
             .accessibilityLabel("Mô hình 3D của nhà với \(map.pins.count) camera")
             .overlay(alignment: .topTrailing) {
                 Button { turning = true } label: {
