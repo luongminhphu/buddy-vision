@@ -224,11 +224,11 @@ dialog h2 { font-size: 1.25rem }
   nav a { flex-direction: column; justify-content: center; gap: .15rem; padding: .5rem 0; font-size: .75rem }
   nav .brand span { display: none }
   .columns, .camera, .editor, .columns.even { grid-template-columns: minmax(0, 1fr) }
-  .house { height: 360px; min-height: 0 }
   .editor .house { height: 45vh; position: static }
 }
 @media (max-width: 640px) {
   #app { display: block; padding-bottom: 72px }
+  .house { height: 360px; min-height: 0 }
   nav { position: fixed; inset: auto 0 0; height: auto; z-index: 3; flex-direction: row; background: var(--surface); padding: .25rem .5rem; border: 0; border-top: 1px solid var(--line) }
   nav a { flex: 1 }
   nav .brand, .gap { display: none }
