@@ -1,7 +1,6 @@
 import AuthenticationServices
-import AuthenticationServices
 import CryptoKit
-import Foundation
+import SwiftUI
 import Observation
 
 /// Who is signed in, and where.
