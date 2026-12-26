@@ -196,8 +196,14 @@ main { padding: 1.5rem 2rem 2.5rem; min-width: 0; max-width: 1760px; width: 100%
 .player { position: relative; background: #000; border-radius: var(--r); overflow: hidden; aspect-ratio: 16 / 9; max-height: 74vh; width: 100% }
 .player video { width: 100%; height: 100%; display: block }
 .player:not(.mini) video { transform-origin: 0 0 }
-.note:not([hidden]) ~ .lens { display: none }
-.lens { position: absolute; bottom: 3.6rem; right: .6rem; min-height: 44px; border: 0; background: rgb(0 0 0 / .68); color: #fff }
+.player:fullscreen { border-radius: 0; max-height: none }
+.note:not([hidden]) ~ .controls { display: none }
+.controls { position: absolute; bottom: .6rem; left: .6rem; display: flex; gap: .4rem }
+.controls button { min-height: 44px; border: 0; border-radius: 99px; background: rgb(0 0 0 / .68); color: #fff }
+.menu { margin: .4rem 0; padding: .4rem; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: inherit; box-shadow: 0 12px 32px rgb(0 0 0 / .18) }
+.menu:popover-open { display: grid }
+.menu button { border: 0; background: none; justify-content: flex-start }
+@supports (position-area: bottom) { .menu { inset: auto; position-area: bottom span-left } }
 .turning { position: absolute; inset: 0; margin: auto; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / .68); color: #fff; pointer-events: none }
 .turning .icon { width: 36px; height: 36px }
 .note { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 2rem; text-align: center; background: #000; color: #fff }
@@ -342,7 +348,8 @@ dialog h2 { font-size: 1.25rem }
   .top:has(.until) .row > select { flex: 1 1 40%; min-width: 0 }
   .until { flex: 1 }
   .tools { flex-wrap: wrap }
-  .tools > div:has(select), .tools select { width: 100% }
+  .tools > div:has(select), .tools > select { flex: 1 1 40%; min-width: 0 }
+  .tools div select { width: 100% }
   .labelled { flex: 1; flex-direction: column; gap: 0; min-height: 52px; padding: .3rem .7rem; font-size: .8125rem }
   .home > .top { flex-wrap: nowrap; align-items: flex-start }
   .home > .top > .logo { display: block }

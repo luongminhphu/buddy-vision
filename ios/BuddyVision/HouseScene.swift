@@ -5,6 +5,7 @@ import SwiftUI
 /// it sees, and the beam lights up while that camera is detecting something.
 struct HouseScene: View {
     var map: HouseMap
+    var cameras: [Camera]
     var events: [CameraEvent]
     var selected: String?
     var now: Date
@@ -19,6 +20,7 @@ struct HouseScene: View {
 
     static let activeFor: TimeInterval = 45
     static let trailFor: TimeInterval = 10 * 60
+    private static var names: [String: MeshResource] = [:] // text is slow to shape, and the scene is rebuilt often
 
     var body: some View {
         RealityView { content in
@@ -113,6 +115,17 @@ struct HouseScene: View {
         body.components.set(InputTargetComponent())
         group.addChild(body)
 
+        if let name = cameras.first(where: { $0.id == pin.cameraId })?.name {
+            let mesh = Self.names[name] ?? .generateText(name, extrusionDepth: 0.01, font: .systemFont(ofSize: 0.42, weight: .semibold))
+            Self.names[name] = mesh
+            let text = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: scheme == .dark ? .white : .black)])
+            text.position = [-mesh.bounds.center.x, 0, 0]
+            let sign = Entity() // turns on the middle of the name
+            sign.position.y = pin.y + 0.4
+            sign.components.set(BillboardComponent())
+            sign.addChild(text)
+            group.addChild(sign)
+        }
         if let mesh = try? MeshResource.beam(view: pin.view, range: pin.range) {
             let beam = ModelEntity(mesh: mesh, materials: [paint(color, opacity: active == nil ? 0.18 : 0.6)])
             beam.position.y = 0.06

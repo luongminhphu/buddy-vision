@@ -35,7 +35,7 @@ struct MapEditor: View {
                         Button("Nhập kích thước phòng") { addingRoom = true }
                     }
                 } else {
-                    HouseScene(map: map, events: [], selected: selected, now: .now, turns: true) { selected = $0 }
+                    HouseScene(map: map, cameras: cameras, events: [], selected: selected, now: .now, turns: true) { selected = $0 }
                         .accessibilityLabel("Mô hình 3D của nhà")
                     controls
                 }

@@ -31,6 +31,19 @@ final class DemoTests: XCTestCase {
     }
 
     @MainActor
+    func testMapEditorAlone() {
+        let app = launch("-demo")
+        XCTAssertTrue(app.buttons["Sửa bản đồ"].waitForExistence(timeout: 20))
+        app.buttons["Sửa bản đồ"].tap()
+        XCTAssertTrue(app.navigationBars["Sửa bản đồ"].waitForExistence(timeout: 5))
+        sleep(6)
+        shot("30-editor-first")
+        app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.2)
+        sleep(3)
+        shot("31-editor-moved")
+    }
+
+    @MainActor
     func testEveryScreen() {
         let app = launch("-demo")
         XCTAssertTrue(app.buttons["Trợ lý Nhà"].waitForExistence(timeout: 20))

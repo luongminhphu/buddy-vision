@@ -31,7 +31,7 @@ struct LoginView: View {
                 } header: {
                     Text("Địa chỉ máy chủ")
                 } footer: {
-                    Text("Máy chủ Buddy Vision chạy tại nhà bạn, trên Docker hoặc Kubernetes.")
+                    Text("Hỏi người đã cài Buddy Vision trong nhà bạn để lấy địa chỉ này.")
                 }
                 if !providers.isEmpty {
                     Section {

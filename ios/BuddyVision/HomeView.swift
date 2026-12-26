@@ -44,7 +44,7 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { LogoView(own: session.layout.logo, size: 34) }.sharedBackgroundVisibility(.hidden)
                 if session.role == .admin, map != nil {
-                    ToolbarItem { Button("Sửa bản đồ", systemImage: "square.and.pencil") { editing = true } }
+                    ToolbarItem { Button("Sửa bản đồ", systemImage: "pencil.and.ruler") { editing = true } }
                 }
             }
             .sheet(isPresented: $arranging) { NavigationStack { ArrangeView(api: api).toolbar { Button("Xong") { arranging = false } } } }
@@ -57,7 +57,7 @@ struct HomeView: View {
             .sheet(item: $moment) { event in EventDetail(api: api, events: events, event: event, watch: { id in opened = cameras.first { $0.id == id } }) }
             .fullScreenCover(isPresented: $turning) {
                 NavigationStack {
-                    HouseScene(map: map ?? HouseMap(), events: events, selected: nil, now: now, lost: lost, turns: true) { id in
+                    HouseScene(map: map ?? HouseMap(), cameras: cameras, events: events, selected: nil, now: now, lost: lost, turns: true) { id in
                         turning = false
                         opened = cameras.first { $0.id == id }
                     }
@@ -222,7 +222,7 @@ struct HomeView: View {
     }
 
     private func house(_ map: HouseMap) -> some View {
-        HouseScene(map: map, events: events, selected: nil, now: now, lost: lost) { id in opened = cameras.first { $0.id == id } }
+        HouseScene(map: map, cameras: cameras, events: events, selected: nil, now: now, lost: lost) { id in opened = cameras.first { $0.id == id } }
             .accessibilityLabel("Mô hình 3D của nhà với \(map.pins.count) camera")
             .overlay(alignment: .topTrailing) {
                 Button { turning = true } label: {

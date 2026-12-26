@@ -9,12 +9,12 @@ extension [CameraEvent] {
     }
 
     /// The same thing seen again by one camera is one row, and so are people seen by several cameras within minutes.
-    /// A camera that comes up again starts a new row, so a busy hour never hides who was at the gate.
+    /// No row covers more than ten minutes. A camera that comes up again starts a new row, so a busy hour never hides who was at the gate.
     var grouped: [[CameraEvent]] {
         reduce(into: []) { groups, event in
             if let group = groups.last, let before = group.last, before.kind == event.kind,
-               before.cameraId == event.cameraId ? before.at - event.at < 600
-               : event.kind == "person" && before.at - event.at < 180 && group[0].at - event.at < 600 && !group.contains(where: { $0.cameraId == event.cameraId }) {
+               group[0].at - event.at < 600, before.cameraId == event.cameraId
+               || event.kind == "person" && before.at - event.at < 180 && !group.contains(where: { $0.cameraId == event.cameraId }) {
                 groups[groups.count - 1].append(event)
             } else {
                 groups.append([event])
@@ -125,10 +125,14 @@ struct EventDetail: View {
                             .disabled(at == 0)
                     }
                     .buttonStyle(.bordered)
-                    Button { dismiss(); watch(event.cameraId) } label: { Label("Xem trực tiếp", systemImage: "web.camera").frame(maxWidth: .infinity, minHeight: 34) }
-                        .prominent()
                 }
                 .padding()
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button { dismiss(); watch(event.cameraId) } label: { Label("Xem trực tiếp", systemImage: "web.camera").frame(maxWidth: .infinity, minHeight: 34) }
+                    .prominent()
+                    .padding(.horizontal).padding(.vertical, 10)
+                    .background(Color.page)
             }
             .background(Color.page)
             .navigationTitle("Sự kiện")
@@ -140,6 +144,6 @@ struct EventDetail: View {
             events[i] = event
             changed(event)
         }
-        .presentationDetents([.fraction(0.72), .large])
+        .presentationDetents([.fraction(0.85), .large])
     }
 }

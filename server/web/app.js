@@ -281,14 +281,14 @@ function tile(cam) {
 
 /**
  * The same thing seen again by one camera is one row, and so are people seen by several cameras within minutes.
- * A camera that comes up again starts a new row, so a busy hour never hides who was at the gate.
+ * No row covers more than ten minutes. A camera that comes up again starts a new row, so a busy hour never hides who was at the gate.
  */
 function grouped(list) {
   const groups = [];
   for (const e of list) {
     const last = groups.at(-1), before = last?.at(-1);
-    const together = before?.kind === e.kind && (before.cameraId === e.cameraId ? before.at - e.at < 600
-      : e.kind === 'person' && before.at - e.at < 180 && last[0].at - e.at < 600 && !last.some(x => x.cameraId === e.cameraId));
+    const together = before?.kind === e.kind && last[0].at - e.at < 600 && (before.cameraId === e.cameraId
+      || e.kind === 'person' && before.at - e.at < 180 && !last.some(x => x.cameraId === e.cameraId));
     if (together) last.push(e); else groups.push([e]);
   }
   return groups;
@@ -741,10 +741,10 @@ function editAccess(u, done) {
       return [box(areas, p.id, [icon(PLACES[p.kind][1]), h('strong', {}, p.name)], given, depth), ...sortedCameras().filter(c => c.placeId === p.id).map(c => cameraBox(c, all, depth + 1)), ...branch(p.id, all, depth + 1)];
     });
     const loose = sortedCameras().filter(c => !placeOf(c)), sees = seen(chosen());
-    body.replaceChildren(h('div', { role: 'radiogroup', 'aria-label': 'Phạm vi' }, way(false, 'Mọi camera', 'Kể cả camera thêm sau này'), way(true, 'Chỉ nơi và camera được chọn', 'Chọn một khu vực là gồm mọi camera bên trong, kể cả camera chuyển vào sau')),
+    body.replaceChildren(h('div', { role: 'radiogroup', 'aria-label': 'Phạm vi' }, way(false, 'Mọi camera', 'Kể cả camera thêm sau này'), way(true, 'Chỉ khu vực và camera được chọn', 'Chọn một khu vực là gồm mọi camera bên trong, kể cả camera chuyển vào sau')),
       limited ? h('div', { className: 'tree checks', role: 'group', 'aria-label': 'Được xem' }, branch(0, false, 0), loose.map(c => cameraBox(c, false, 0))) : '',
       h('p', { role: 'status', className: sees.length ? '' : 'failed' }, !limited ? 'Xem được mọi camera.' : sees.length ? `Xem được ${sees.length} trên ${state.cameras.length} camera: ${sees.map(c => c.name).join(', ')}.` : 'Chưa chọn gì, nên người này không xem được camera nào.'),
-      h('small', {}, 'Sự kiện, cảnh báo, bản đồ và thông báo trên điện thoại cũng chỉ còn những camera này.'), h('div', { className: 'row end' }, save));
+      limited ? h('small', {}, 'Sự kiện, cảnh báo, bản đồ và thông báo trên điện thoại cũng chỉ còn những camera này.') : '', h('div', { className: 'row end' }, save));
     if (focus) body.querySelector(`[data-id="${CSS.escape(focus)}"]`)?.focus();
   }
   draw();
@@ -840,7 +840,8 @@ function camera(id, params) {
   const beside = others.length > 0 && select([['', second ? 'Chỉ một camera' : 'Xem thêm camera'], ...others.map(c => [c.id, c.name])], second?.id ?? '', v => go(id, v), { 'aria-label': 'Xem thêm camera' });
   const mini = second && livePlayer(`/api/cameras/${encodeURIComponent(second.id)}`, () => '', true);
   mini?.el.append(button('arrow-left-right', second.name, () => go(second.id, id), { className: 'swap', 'aria-label': `Đưa ${second.name} lên hình lớn`, title: `Đưa ${second.name} lên hình lớn` }), iconButton('x', `Đóng ${second.name}`, () => go(id)));
-  const back = recordings(path, player, +params.get('at')), replay = button('history', 'Xem lại', () => { replay.setAttribute('aria-expanded', back.toggle()); }, { className: 'labelled', 'aria-expanded': String(!!params.get('at')) });
+  let replaying = false; // the pad turns the real camera, which is not what a recording shows
+  const back = recordings(path, player, +params.get('at'), on => { if (on !== replaying) { replaying = on; if (current === 'basic') show('basic'); } }), replay = button('history', 'Xem lại', () => { replay.setAttribute('aria-expanded', back.toggle()); }, { className: 'labelled', 'aria-expanded': String(!!params.get('at')) });
   const repair = () => can('admin') && button('pencil', 'Sửa kết nối', () => editCamera(cam));
   const picture = lens(player.el);
   let detail, stopPad;
@@ -858,10 +859,10 @@ function camera(id, params) {
     stopPad = undefined;
     if (key === 'advanced') return body.replaceChildren(advanced(path));
     if (!detail) return body.replaceChildren(h('p', { className: 'loading' }, 'Đang hỏi camera'));
-    const pad = (detail.panTilt || detail.zoom) && can('operator') && movePad(path, detail);
-    stopPad = pad && (() => { pad.stop(); picture.turn = undefined; });
-    picture.turn = detail.panTilt && pad?.turn;
-    body.replaceChildren(...[pad?.el, h('section', { className: 'card' }, h('h2', {}, 'Thông tin'), h('dl', {},
+    const pad = !replaying && (detail.panTilt || detail.zoom) && can('operator') && movePad(path, detail);
+    stopPad = pad ? () => { pad.stop(); picture.turn = undefined; } : undefined;
+    picture.turn = pad && detail.panTilt ? pad.turn : undefined;
+    body.replaceChildren(...[pad && pad.el, h('section', { className: 'card' }, h('h2', {}, 'Thông tin'), h('dl', {},
       [['Hãng', detail.info.manufacturer], ['Mẫu', detail.info.model], ['Phiên bản', detail.info.firmware], ['Số máy', detail.info.serial]].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || 'Không rõ')])))].filter(Boolean));
   }
   const recent = h('ul', { className: 'events' }), quiet = h('div', { className: 'quiet' });
@@ -874,17 +875,19 @@ function camera(id, params) {
     refresh(recent, [list, !!activeEvent(id), silent], () => list.length ? eventRows(list, 5, true) : !silent && h('li', { className: 'muted' }, 'Chưa có sự kiện nào từ camera này.'));
   };
   side.append(can('operator') ? h('div', { role: 'tablist', className: 'tabs', 'aria-label': 'Chế độ' }, tabsRow.basic, tabsRow.advanced) : '', body);
+  const menu = h('div', { className: 'menu', popover: 'auto' }, button('pencil', 'Sửa kết nối', () => { menu.hidePopover(); editCamera(cam); }),
+    button('trash-2', 'Xoá camera', async e => {
+      const control = e.currentTarget;
+      menu.hidePopover();
+      if (await confirm(`Xoá ${cam.name}? Sự kiện và vị trí trên bản đồ cũng bị xoá.`, 'Xoá camera')) run(control, async () => { await api('DELETE', path); await reloadCameras(); location.hash = '#/cameras'; }, 'Đã xoá camera');
+    }));
   const tools = h('div', { className: 'row tools' }, beside, quality, replay,
       button('camera', 'Chụp ảnh', e => run(e.currentTarget, async () => {
         const url = URL.createObjectURL(await (await api('GET', `${path}/snapshot`)).blob());
         h('a', { href: url, download: `${cam.name} ${new Date().toLocaleString('sv').replaceAll(':', '-')}.jpg` }).click();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
       }, 'Đã lưu ảnh vào thư mục tải về'), { className: 'labelled' }),
-      can('admin') && button('pencil', 'Sửa kết nối', () => editCamera(cam), { className: 'labelled' }),
-      can('admin') && button('trash-2', 'Xoá', async e => {
-        const control = e.currentTarget;
-        if (await confirm(`Xoá ${cam.name}? Sự kiện và vị trí trên bản đồ cũng bị xoá.`, 'Xoá camera')) run(control, async () => { await api('DELETE', path); await reloadCameras(); location.hash = '#/cameras'; }, 'Đã xoá camera');
-      }, { className: 'labelled', 'aria-label': `Xoá ${cam.name}` }));
+      can('admin') && button('ellipsis', 'Khác', null, { className: 'labelled', popoverTargetElement: menu }), can('admin') && menu);
   main.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': 'Về danh sách camera', title: 'Về danh sách camera' }, icon('arrow-left')), h('div', {}, h('h1', {}, cam.name), placeOf(cam) > 0 && h('a', { className: 'where', href: `#/cameras/${cam.placeId}` }, placePath(cam.placeId).join(', '))), badge),
     !narrow.matches && tools),
   h('div', { className: 'camera' }, h('div', { className: 'stage' }, h('div', {}, player.el, mini?.el), back.el, narrow.matches && tools), side, h('section', { className: 'card' }, h('h2', {}, 'Vừa xảy ra'), quiet, recent)));
@@ -904,8 +907,11 @@ function camera(id, params) {
  * A small one sits over another picture: always light, without controls. replay(at) plays a recording instead.
  */
 function livePlayer(path, repair, small = false) {
-  const video = h('video', { muted: true, autoplay: true, playsInline: true, controls: !small, poster: `${path}/snapshot?small` });
+  const video = h('video', { muted: true, autoplay: true, playsInline: true, poster: `${path}/snapshot?small` });
   const note = h('div', { className: 'note', role: 'status' }), mark = h('span', { className: 'live' }), el = h('div', { className: small ? 'player mini' : 'player' }, video, mark, note);
+  const sound = iconButton('volume-x', 'Bật tiếng', () => { video.muted = !video.muted; });
+  video.addEventListener('volumechange', () => { sound.replaceChildren(icon(video.muted ? 'volume-x' : 'volume-2')); sound.ariaLabel = sound.title = video.muted ? 'Bật tiếng' : 'Tắt tiếng'; });
+  if (!small) el.append(h('div', { className: 'controls' }, playButton(video), sound, iconButton('maximize', 'Toàn màn hình', () => { if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); else video.webkitEnterFullscreen?.(); })));
   const live = text => { mark.textContent = text; mark.classList.toggle('on', text === 'Trực tiếp'); mark.hidden = !text || small && text === 'Trực tiếp'; };
   live('');
   let hls, turn = 0, profile = '', lightest = true, saving = false, retries = 0, retry;
@@ -985,18 +991,27 @@ function livePlayer(path, repair, small = false) {
       });
       hls.loadSource(url);
       hls.attachMedia(video);
-      video.play().catch(() => {}); // some browsers wait for a click; the controls are there
+      video.play().catch(error => { if (error.name === 'NotAllowedError' && mine === turn) say(button('play', 'Phát hình', () => video.play(), { className: 'primary' })); }); // some browsers wait for a tap
     } catch (error) { if (mine === turn) retries ? failed(error.message) : broken(error.message); }
   }
   play();
-  return { el, play, replay, position, playing: () => shown && !video.paused, stop: () => { turn = -1; clearInterval(watch); clearTimeout(retry); hls?.destroy(); video.removeAttribute('src'); video.load(); } };
+  return { el, video, play, replay, position, playing: () => shown && !video.paused, stop: () => { turn = -1; clearInterval(watch); clearTimeout(retry); hls?.destroy(); video.removeAttribute('src'); video.load(); } };
+}
+
+/** `first` may do something else than playing on; it returns true when it did not. */
+function playButton(video, first = () => true) {
+  const el = iconButton('pause', 'Tạm dừng', () => { if (first()) video.paused ? video.play().catch(() => {}) : video.pause(); });
+  const draw = () => { el.replaceChildren(icon(video.paused ? 'play' : 'pause')); el.ariaLabel = el.title = video.paused ? 'Phát' : 'Tạm dừng'; };
+  video.addEventListener('play', draw);
+  video.addEventListener('pause', draw);
+  return el;
 }
 
 /**
  * What the memory card or the recorder kept, one day at a time, on a bar to point at.
- * The live picture stays on until a moment is chosen.
+ * The live picture stays on until a moment is chosen; changed(true) says that a recording took its place.
  */
-function recordings(path, player, from) {
+function recordings(path, player, from, changed) {
   const today = () => new Date().toLocaleDateString('sv'), clockLong = s => new Date(s * 1000).toLocaleTimeString('vi-VN');
   let day = from ? new Date(from * 1000).toLocaleDateString('sv') : today(), list = [], start, length, turn = 0, cursor = 0, playing = false, drag = false;
   const shift = days => { const d = new Date(`${day}T12:00`); d.setDate(d.getDate() + days); return d.toLocaleDateString('sv'); };
@@ -1016,7 +1031,8 @@ function recordings(path, player, from) {
     const marks = list.some(r => r.event) ? list.filter(r => r.event) : list, next = step > 0 ? marks.find(r => r.start > cursor + 1) : marks.findLast(r => r.start < cursor - 5);
     if (next) seek(next.start); else toast(step > 0 ? 'Không còn đoạn nào sau lúc này' : 'Không còn đoạn nào trước lúc này');
   };
-  const steps = h('div', { className: 'row wrap' }, iconButton('skip-back', 'Đoạn trước', () => jump(-1)), iconButton('rewind', 'Lùi 10 giây', () => move(cursor - 10)), out, iconButton('fast-forward', 'Tới 10 giây', () => move(cursor + 10)), iconButton('skip-forward', 'Đoạn sau', () => jump(1)));
+  const hold = playButton(player.video, () => { if (playing) return true; seek(cursor || list[0].start); });
+  const steps = h('div', { className: 'row wrap' }, iconButton('skip-back', 'Đoạn trước', () => jump(-1)), iconButton('rewind', 'Lùi 10 giây', () => move(cursor - 10)), hold, out, iconButton('fast-forward', 'Tới 10 giây', () => move(cursor + 10)), iconButton('skip-forward', 'Đoạn sau', () => jump(1)));
   const key = (name, label) => h('span', {}, h('i', { className: name }), label);
   const track = h('div', { className: 'stack' }, h('div', {}, bar, ticks), h('div', { className: 'row wrap between' }, steps, h('div', { className: 'keysof' }, key('', 'Có bản ghi'), key('event', 'Có sự kiện'))));
   const el = h('section', { className: 'card replay', hidden: !from, 'aria-label': 'Xem lại' }, h('div', { className: 'row wrap between' }, h('h2', {}, icon('history'), 'Xem lại'), h('div', { className: 'row' }, earlier, pick, later), back), track, text);
@@ -1046,10 +1062,11 @@ function recordings(path, player, from) {
     cursor = Math.max(to, next.start);
     text.textContent = next.start > to ? `Lúc đó không có bản ghi. Phát từ ${clockLong(next.start)}.` : '';
     [playing, back.hidden] = [true, false];
+    changed(true);
     show();
     player.replay(cursor, list.at(-1).end);
   }
-  function stopReplay() { clearTimeout(typed); typed = 0; [playing, back.hidden, cursor, text.textContent] = [false, true, 0, list.length ? hint : '']; show(); }
+  function stopReplay() { clearTimeout(typed); typed = 0; [playing, back.hidden, cursor, text.textContent] = [false, true, 0, list.length ? hint : '']; changed(false); show(); }
   const hint = 'Bấm hoặc kéo trên thanh để chọn lúc muốn xem.';
   async function load(next, then) {
     const mine = ++turn;
@@ -1105,7 +1122,6 @@ function lens(el) {
     if (scale === 1) x = y = 0;
     video.style.transform = scale === 1 ? '' : `translate(${x * 100}%, ${y * 100}%) scale(${scale})`;
     touch();
-    video.controls = scale === 1; // they would grow with the picture
     const text = `${scale.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}×`;
     chip.lastChild.textContent = text;
     chip.setAttribute('aria-label', `Phóng hình, đang ${text}`);
@@ -1121,8 +1137,8 @@ function lens(el) {
     turn?.({ up: { tilt: 0.5 }, down: { tilt: -0.5 }, left: { pan: -0.5 }, right: { pan: 0.5 } }[to]);
   };
   video.addEventListener('pointerdown', e => {
+    if (e.button) return;
     const p = at(e);
-    if (e.button || scale === 1 && p[1] > 0.82) return; // the player's own controls
     fingers.set(e.pointerId, p);
     begin = { p, x, y, scale, gap: fingers.size === 2 ? gap() : 0 };
     dragged = false;
@@ -1142,11 +1158,11 @@ function lens(el) {
   const up = e => { if (fingers.delete(e.pointerId)) { head(); fingers.clear(); } };
   addEventListener('pointerup', up);
   addEventListener('pointercancel', up);
-  video.addEventListener('click', e => { if (dragged || scale > 1) e.preventDefault(); dragged = false; });
   video.addEventListener('dblclick', e => { e.preventDefault(); set(scale > 1 ? 1 : 2, ...at(e)); });
   el.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); set(scale * Math.exp(-e.deltaY / 100), ...at(e)); } }, { passive: false }); // a pinch on a trackpad
   set(1);
-  el.append(arrow, chip);
+  el.append(arrow);
+  el.querySelector('.controls').append(chip);
   self.stop = () => { head(); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
   return self;
 }
