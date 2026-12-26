@@ -128,14 +128,18 @@ func (a *app) sendEmailCode(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Error("sign-in failed", "err", err)
 	}
+	mailed := member && a.auth.mayMail(to)
 	a.auth.mu.Lock()
 	resent := l.email != ""
-	l.email, l.emailCode, l.guesses = to, code, 0
+	l.email, l.emailCode, l.guesses = to, "", 0
+	if mailed {
+		l.emailCode = code // only a mailed code can be guessed, and mails are limited
+	}
 	a.auth.mu.Unlock()
 	// The page is the same for a stranger, so nobody can learn who lives here.
 	if !member {
 		slog.Warn("no code sent: not a member", "provider", "email")
-	} else if !a.auth.mayMail(to) {
+	} else if !mailed {
 		slog.Warn("no code sent: too many in a short time", "provider", "email")
 	} else {
 		go func() {

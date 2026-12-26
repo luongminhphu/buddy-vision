@@ -125,7 +125,7 @@ func (a *app) look(ctx context.Context, w watch, now time.Time) {
 		}
 		return
 	}
-	if a.asker == nil || now.Unix() < w.checkedAt+int64(lookEvery.Seconds()) {
+	if now.Unix() < w.checkedAt+int64(lookEvery.Seconds()) || !a.mayLook() {
 		return
 	}
 	if ok, err := a.store.claimLook(w.ID, now, lookEvery); !ok || err != nil {
@@ -192,7 +192,7 @@ func (a *app) onEvent(ctx context.Context, cameraID, kind string, now time.Time)
 		if w.Kind == "person" && slices.Contains(peopleKinds, kind) {
 			a.raise(w, "Có người ở "+w.Name, now)
 		}
-		if w.Kind == "delivery" && a.asker != nil && (kind == "person" || kind == "vehicle" || kind == "motion") {
+		if w.Kind == "delivery" && (kind == "person" || kind == "vehicle" || kind == "motion") && a.mayLook() {
 			if ok, err := a.store.claimLook(w.ID, now, deliveryEvery); !ok || err != nil {
 				continue
 			}
@@ -216,8 +216,9 @@ const sameQuestion = "The first picture is from one camera, the second from anot
 // follow raises an alert when someone was at the first camera shortly before the second one saw somebody.
 // With AI the two pictures are compared by clothes, so that two different people do not count as one walk.
 func (a *app) follow(ctx context.Context, w watch, kind string, now time.Time) {
+	ai := a.mayLook()
 	counts := func(kind string) bool {
-		return slices.Contains(peopleKinds, kind) || a.asker != nil && kind == "motion" // the AI sees whether it was a person
+		return slices.Contains(peopleKinds, kind) || ai && kind == "motion" // the AI sees whether it was a person
 	}
 	if !counts(kind) {
 		return
@@ -232,7 +233,7 @@ func (a *app) follow(ctx context.Context, w watch, kind string, now time.Time) {
 		return
 	}
 	first, sure, same := list[i], kind != "motion" && list[i].Kind != "motion", "unknown"
-	if a.asker != nil && first.Picture {
+	if ai && first.Picture {
 		if ok, err := a.store.claimLook(w.ID, now, time.Minute); !ok || err != nil {
 			return
 		}
@@ -323,8 +324,10 @@ func (a *app) saveWatch(w http.ResponseWriter, r *request) error {
 	} else if _, err := a.store.camera(in.FromCameraID); err != nil {
 		return err
 	}
-	if a.asker == nil && in.Enabled && (in.looks() || in.Kind == "delivery" || in.Kind == "laundry") {
-		return errNoAI
+	if in.Enabled && in.asksAI() {
+		if err := a.consented(r); err != nil {
+			return err
+		}
 	}
 	if _, err := a.store.camera(in.CameraID); err != nil {
 		return err

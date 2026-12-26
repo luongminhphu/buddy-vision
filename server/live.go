@@ -237,7 +237,7 @@ func (s *stream) read(ctx context.Context, encode bool, source func(context.Cont
 	err = s.serve(out)
 	cmd.Process.Kill()
 	cmd.Wait()
-	return fmt.Errorf("%w: %s", err, urlPassword.ReplaceAllString(stderr.String()[max(0, stderr.Len()-500):], "$1"))
+	return fmt.Errorf("%w: %s", err, lastWords(stderr.String(), 500))
 }
 
 // serve cuts the video that ffmpeg writes into the parts that players ask for. It returns when the video ends.
@@ -350,4 +350,10 @@ type answerWriter struct {
 func (w *answerWriter) WriteHeader(status int) {
 	w.started = true
 	w.ResponseWriter.WriteHeader(status)
+}
+
+// lastWords is the end of what ffmpeg said. Passwords go first: a cut inside an address would hide it from the pattern.
+func lastWords(said string, n int) string {
+	said = urlPassword.ReplaceAllString(said, "$1")
+	return said[max(0, len(said)-n):]
 }

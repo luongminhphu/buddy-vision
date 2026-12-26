@@ -31,7 +31,7 @@ struct PlacesView: View {
                     ForEach(places.tree, id: \.0.id) { place, depth in row(place, depth) }
                     Button("Thêm khu vực", systemImage: "plus") { editing = Place(kind: places.isEmpty ? "building" : "room") }
                 } else {
-                    ProgressView()
+                    LoadingOrRetry { await load() }
                 }
             } footer: {
                 Text("Thứ tự từ lớn đến nhỏ là địa điểm, toà nhà, tầng, rồi phòng hoặc khoảng trống. Bạn có thể bỏ qua cấp không cần.")

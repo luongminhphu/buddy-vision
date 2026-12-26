@@ -86,7 +86,7 @@ struct MapEditor: View {
             }
             if let selected {
                 if let i = map.pins.firstIndex(where: { $0.cameraId == selected }) {
-                    let (low, high) = map.bounds
+                    let (low, high) = HouseMap(surfaces: map.surfaces).bounds // without the cameras, or the range would run from the finger
                     slider("Trái, phải", $map.pins[i].x, (low.x - 5) ... (high.x + 5), "m")
                     slider("Trước, sau", $map.pins[i].z, (low.z - 5) ... (high.z + 5), "m")
                     slider("Độ cao", $map.pins[i].y, 0 ... 12, "m")

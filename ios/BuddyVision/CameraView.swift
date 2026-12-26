@@ -11,7 +11,7 @@ struct CameraView: View {
     @State private var cameras: [Camera] = []
     @State private var places: [Place] = []
     @State private var playback = false
-    @State private var replayFrom: Int? // the moment Rewind found
+    @State private var found: RewindView.Found? // what Rewind found, to come back to from its recording
     @State private var rewinding = false
     @State private var detail: CameraDetail?
     @State private var advanced = false
@@ -20,6 +20,7 @@ struct CameraView: View {
     @State private var sun: Sun?
     @State private var rain: [Watch]?
     @State private var reminder: Watch?
+    @Environment(\.verticalSizeClass) private var height
     @State private var editing = false
     @State private var removing = false
     @State private var error: Error?
@@ -27,7 +28,7 @@ struct CameraView: View {
     var body: some View {
         VStack(spacing: 0) {
             if playback {
-                PlaybackView(api: api, camera: camera, from: replayFrom) { (playback, replayFrom) = (false, nil) }
+                PlaybackView(api: api, camera: camera, from: found.map { $0.search.from - 10 }, results: found == nil ? nil : { rewinding = true }) { (playback, found) = (false, nil) }.id(found?.search.id)
             } else {
                 live
             }
@@ -47,7 +48,7 @@ struct CameraView: View {
                 if let i = events.firstIndex(where: { $0.id == event.id }) { events[i] = event }
             }) { _ in }
         }
-        .sheet(isPresented: $rewinding) { RewindView(api: api, camera: camera) { (replayFrom, playback) = ($0, true) } }
+        .sheet(isPresented: $rewinding) { RewindView(api: api, camera: camera, found: found) { (found, playback) = ($0, true) } }
         .sheet(isPresented: $editing) { EditCameraView(api: api, camera: camera) { camera = $0; Task { await load() } } }
         .confirmationDialog("Xoá \(camera.name)? Sự kiện và vị trí trên bản đồ cũng bị xoá.", isPresented: $removing, titleVisibility: .visible) {
             Button("Xoá camera", role: .destructive) {
@@ -67,11 +68,20 @@ struct CameraView: View {
 
     @ViewBuilder
     private var live: some View {
-        LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? [], turns: detail?.panTilt == true && session.role != .viewer).id(camera.id)
-            .overlay(alignment: .bottomTrailing) { if let second { small(second) } }
+        // On its side the phone is too low for a picture above the buttons.
+        let row = height == .compact ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        row {
+            LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? [], turns: detail?.panTilt == true && session.role != .viewer).id(camera.id)
+                .overlay(alignment: .bottomTrailing) { if let second { small(second) } }
+            VStack(spacing: 0) { below }
+        }
+    }
+
+    @ViewBuilder
+    private var below: some View {
         ViewThatFits(in: .horizontal) {
             HStack { actions }
-            VStack { actions }
+            ScrollView(.horizontal, showsIndicators: false) { HStack { actions } }
         }
         .padding([.horizontal, .top])
         Group {
@@ -114,15 +124,19 @@ struct CameraView: View {
 
     @ViewBuilder
     private var actions: some View {
-        Button { playback = true } label: { Label("Xem lại", systemImage: "clock.arrow.circlepath").lineLimit(1).frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
+        Button { playback = true } label: { tool("Xem lại", "clock.arrow.circlepath") }.buttonStyle(.bordered)
         if session.role != .viewer {
-            Button { rewinding = true } label: { Label("Rewind", systemImage: "backward.circle").lineLimit(1).frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
+            Button { rewinding = true } label: { tool("Rewind", "viewfinder") }.buttonStyle(.bordered)
         }
         if cameras.count > 1 {
             Menu {
                 ForEach(cameras.filter { $0.id != camera.id }) { other in Button(other.name) { second = other } }
-            } label: { Label("Hai camera", systemImage: "pip").lineLimit(1).frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
+            } label: { tool("Hai camera", "pip") }.buttonStyle(.bordered)
         }
+    }
+
+    private func tool(_ title: String, _ symbol: String) -> some View {
+        VStack(spacing: 3) { Image(systemName: symbol); Text(title).font(.subheadline).lineLimit(1) }.frame(maxWidth: .infinity, minHeight: 44)
     }
 
     private var basic: some View {
@@ -210,6 +224,8 @@ struct LivePlayer: View {
     @State private var reconnecting = false
     @State private var muted = true
     @State private var full = false // the system's player, over the whole screen
+    @Environment(\.scenePhase) private var phase
+    @Environment(AppLock.self) private var lock
     @State private var saving = false // on "Tự động", the lighter profile is in use
 
     var body: some View {
@@ -256,6 +272,7 @@ struct LivePlayer: View {
             }
         }
         .task(id: "\(profile)#\(attempt)#\(camera.url)") { await play() }
+        .onChange(of: phase == .active && !lock.isLocked) { _, visible in if visible { player?.play() } } // iOS pauses it in the background
         .onDisappear { player?.pause(); player = nil }
     }
 

@@ -37,6 +37,12 @@ async function api(method, path, body) {
   if (response.ok) return response.headers.get('Content-Type')?.includes('json') ? response.json() : response;
   const error = await response.json().catch(() => ({ message: 'Máy chủ không trả lời đúng. Hãy thử lại sau.' }));
   if (error.code === 'signed_out' && state.user) { state.user = null; start(); }
+  if (error.code === 'ai_consent') {
+    if (!await confirm('Cho phép gửi hình tới dịch vụ AI?', 'Đồng ý', error.message)) throw new Refused('Bạn chưa cho phép gửi hình tới dịch vụ AI, nên việc này chưa làm được.');
+    await api('PUT', '/api/ai-consent', { allowed: true });
+    state.user.aiAllowed = true;
+    return api(method, path, body);
+  }
   throw Object.assign(new Refused(error.message), { code: error.code });
 }
 
@@ -85,9 +91,10 @@ function dialog(title, content, onclose, { guarded } = {}) {
   return el;
 }
 
-const confirm = (question, action) => new Promise(resolve => {
-  const el = dialog(question, h('div', { className: 'row end' }, button('', 'Huỷ', () => el.close()),
-    button('', action, () => { resolve(true); el.close(); }, { className: 'danger' })), () => resolve(false));
+/** Asks before something. With an explanation it is a request for consent, not a warning. */
+const confirm = (question, action, why) => new Promise(resolve => {
+  const el = dialog(question, h('div', { className: 'stack' }, why && h('p', {}, why), h('div', { className: 'row end' }, button('', why ? 'Không' : 'Huỷ', () => el.close()),
+    button('', action, () => { resolve(true); el.close(); }, { className: why ? 'primary' : 'danger' }))), () => resolve(false));
 });
 
 const clock = seconds => new Date(seconds * 1000).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -196,7 +203,7 @@ async function start() {
   view.leave?.();
   view = {};
   nav = null;
-  try { state.user = (await api('GET', '/api/session')).user; } catch { return login(); }
+  try { ({ user: state.user, ai: state.ai } = await api('GET', '/api/session')); } catch { return login(); }
   nav = h('nav', { 'aria-label': 'Chính' });
   main = h('main', { id: 'main', tabIndex: -1 }, h('p', { className: 'loading' }, 'Đang tải nhà của bạn'));
   app.replaceChildren(h('a', { className: 'skip', href: '#main', onclick: e => { e.preventDefault(); main.focus(); } }, 'Tới nội dung chính'), nav, main,
@@ -447,7 +454,7 @@ const guard = box => section(box, 'Giữ nhà', () => api('GET', '/api/watches')
 
 function editWatch(w, done) {
   const next = { ...w }, body = h('div', { className: 'stack' }), save = h('button', { className: 'primary' }, 'Lưu lời nhắc');
-  const name = h('input', { type: 'text', value: w.name, required: true, maxLength: 60, oninput: () => { next.name = name.value; } });
+  const name = h('input', { type: 'text', value: w.name, maxLength: 60, oninput: () => { next.name = name.value; } });
   function draw() {
     const route = next.kind === 'route', laundry = next.kind === 'laundry', looks = !['delivery', 'person', 'route', 'laundry'].includes(next.kind), timed = next.from !== '';
     const time = key => h('input', { type: 'time', value: next[key], required: true, onchange: e => { next[key] = e.target.value; } });
@@ -467,6 +474,7 @@ function editWatch(w, done) {
   draw();
   const el = dialog(w.id ? 'Sửa lời nhắc' : 'Thêm lời nhắc', h('form', { onsubmit: e => {
     e.preventDefault();
+    if (!next.name.trim()) next.name = name.placeholder; // the grey name is a real offer
     run(save, async () => { await api(w.id ? 'PUT' : 'POST', w.id ? `/api/watches/${w.id}` : '/api/watches', next); el.close(); done(); }, 'Đã lưu lời nhắc');
   } }, body), undefined, { guarded: true });
 }
@@ -925,7 +933,8 @@ function camera(id, params) {
   const mini = second && livePlayer(`/api/cameras/${encodeURIComponent(second.id)}`, () => '', true);
   mini?.el.append(button('arrow-left-right', second.name, () => go(second.id, id), { className: 'swap', 'aria-label': `Đưa ${second.name} lên hình lớn`, title: `Đưa ${second.name} lên hình lớn` }), iconButton('x', `Đóng ${second.name}`, () => go(id)));
   let replaying = false; // the pad turns the real camera, which is not what a recording shows
-  const back = recordings(path, player, +params.get('at'), on => { if (on !== replaying) { replaying = on; if (current === 'basic') show('basic'); } }), replay = button('history', 'Xem lại', () => { replay.setAttribute('aria-expanded', back.toggle()); }, { className: 'labelled', 'aria-expanded': String(!!params.get('at')) });
+  const back = recordings(path, player, +params.get('at'), on => { player.el.classList.toggle('replaying', on); if (on !== replaying) { replaying = on; if (current === 'basic') show('basic'); } }), replay = button('history', 'Xem lại', () => { replay.setAttribute('aria-expanded', back.toggle()); }, { className: 'labelled', 'aria-expanded': String(!!params.get('at')) });
+  if (rewound?.camera === id && params.get('at')) back.el.prepend(button('scan-search', 'Về kết quả Rewind', () => rewind(cam, rewound)));
   const repair = () => can('admin') && button('pencil', 'Sửa kết nối', () => editCamera(cam));
   const picture = lens(player.el);
   let detail, stopPad, sun;
@@ -1193,9 +1202,10 @@ function recordings(path, player, from, changed) {
  * Rewind: the person frames a spot, and the server walks back through the recordings to when it last changed.
  * The frame moves by hand or with the arrow keys; closing the window stops the search.
  */
-function rewind(cam) {
-  const path = `/api/cameras/${encodeURIComponent(cam.id)}`, box = { x: .4, y: .38, w: .2, h: .24 }, body = h('div', { className: 'stack rewind' });
-  let search, closed = false, timer;
+let rewound; // the last result, to come back to from its recording
+function rewind(cam, found) {
+  const path = `/api/cameras/${encodeURIComponent(cam.id)}`, box = found?.box ?? { x: .4, y: .38, w: .2, h: .24 }, body = h('div', { className: 'stack rewind' });
+  let search = found?.search, closed = false, timer;
   const picture = (name, version) => `/api/lookbacks/${search.id}/pictures/${name}?${version}`;
   const note = h('small', {}, 'Hình đã ghi quanh chỗ này được gửi tới dịch vụ AI để so sánh, nhiều nhất 60 lần. Rewind không nhận diện người, và có thể nhầm.');
 
@@ -1244,8 +1254,8 @@ function rewind(cam) {
 
   function look() {
     const shown = h('img', { alt: 'Hình đang xem', hidden: true }), title = h('p', { role: 'status', className: 'loading' }, 'Đang tua ngược'), range = h('i'), needle = h('b');
-    const span = h('div', { className: 'narrowing', 'aria-hidden': 'true' }, range, needle), small = h('small', { className: 'ends', 'aria-hidden': 'true' }, h('span', {}, '24 giờ trước'), h('span', {}, 'Bây giờ'));
-    body.replaceChildren(title, h('div', { className: 'area wait' }, shown), h('div', {}, span, small), h('div', { className: 'row end' }, button('square', 'Dừng', async e => { e.currentTarget.disabled = true; clearTimeout(timer); await stop(); choose(); })), note);
+    const span = h('div', { className: 'narrowing', 'aria-hidden': 'true' }, range, needle), left = h('p'), small = h('small', { className: 'ends', 'aria-hidden': 'true' }, h('span', {}, '24 giờ trước'), h('span', {}, 'Bây giờ'));
+    body.replaceChildren(title, h('div', { className: 'area wait' }, shown), h('div', {}, span, small), left, h('div', { className: 'row end' }, button('square', 'Dừng', async e => { e.currentTarget.disabled = true; clearTimeout(timer); await stop(); choose(); })), note);
     let failures = 0;
     const tick = async () => {
       try { search = await api('GET', `/api/lookbacks/${search.id}`); failures = 0; } catch (error) {
@@ -1256,6 +1266,7 @@ function rewind(cam) {
       const share = t => (t - search.start) / 864;
       range.style.left = `${share(search.from)}%`;
       range.style.width = `${share(search.until) - share(search.from)}%`;
+      left.textContent = search.from > search.start ? `Đổi trong khoảng ${when(search.from)} đến ${when(search.until)}, đang thu hẹp.` : search.looked ? `Từ ${clock(search.until)} đến giờ vẫn như hiện tại.` : 'Đang mở bản ghi.';
       needle.hidden = !search.at;
       needle.style.left = `${share(search.at)}%`;
       if (search.at) title.textContent = `Đang xem hình ${when(search.at)}`;
@@ -1279,10 +1290,10 @@ function rewind(cam) {
     const heading = h('h3', { tabIndex: -1 }, title);
     body.replaceChildren(heading, text ? h('p', {}, text) : '', some ? h('div', { className: 'pair' }, shot('before', `Trước, ${when(from)}`), shot('after', `Sau, ${when(until)}`)) : '',
       h('div', { className: 'row wrap end' }, some ? button('search', 'Chưa đúng, tìm sớm hơn', e => find(from, e.currentTarget)) : '', button('scan-search', 'Chọn chỗ khác', choose),
-        some ? button('play', 'Xem đoạn này', () => { el.close(); location.replace(cameraHref(cam.id, { at: from - 10 })); }, { className: 'primary' }) : ''));
+        some ? button('play', 'Xem đoạn này', () => { rewound = { camera: cam.id, search, box }; el.close(); location.replace(cameraHref(cam.id, { at: from - 10 })); }, { className: 'primary' }) : ''));
     heading.focus();
   }
-  choose();
+  if (search) result(); else choose();
   const el = dialog('Rewind: Tìm checkpoint', body, () => { closed = true; clearTimeout(timer); if (search?.state === 'running') stop(); });
   el.classList.add('roomy');
 }
@@ -1553,11 +1564,23 @@ function settings() {
   main.replaceChildren(heading('Cài đặt'), h('div', { className: 'columns even' },
     h('div', {}, h('section', { className: 'card' }, h('h2', {}, 'Cá nhân hoá'), arranger())),
     h('div', {}, h('section', { className: 'card' }, h('h2', {}, 'Tài khoản'), h('dl', {}, h('dt', {}, 'Tên'), h('dd', {}, state.user.name), h('dt', {}, 'Vai trò'), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
-      button('log-out', 'Đăng xuất', e => run(e.currentTarget, async () => { await api('DELETE', '/api/session'); location.hash = ''; start(); }))),
+      button('log-out', 'Đăng xuất', e => run(e.currentTarget, async () => { await api('DELETE', '/api/session'); location.hash = ''; start(); })),
+      button('user-x', 'Xoá tài khoản của tôi', async e => { const c = e.currentTarget; if (await confirm('Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.', 'Xoá tài khoản')) await run(c, async () => { await api('DELETE', '/api/me'); location.hash = ''; start(); }, 'Đã xoá tài khoản'); }, { className: 'plain' })),
+    state.ai && consent(),
     watch, can('admin') && people, h('section', { className: 'card' }, h('h2', {}, 'Trợ giúp'), HELP.map(([q, a]) => h('details', {}, h('summary', {}, q), h('p', {}, a)))))));
   guard(watch);
   if (can('admin')) users(people);
   return { leave: () => { main.className = ''; } };
+}
+
+function consent() {
+  const on = h('input', { type: 'checkbox', className: 'switch', checked: state.user.aiAllowed, onchange: async () => {
+    const allowed = on.checked;
+    await run(on, async () => { await api('PUT', '/api/ai-consent', { allowed }); state.user.aiAllowed = allowed; });
+    on.checked = state.user.aiAllowed;
+  } });
+  return h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), 'Dịch vụ AI'), h('label', { className: 'line' }, h('span', {}, `Cho phép gửi hình tới ${state.ai}`), on),
+    h('p', { className: 'muted' }, 'Dùng cho Trợ lý Nhà, Rewind và các lời nhắc cần nhìn hình. Lời nhắc tự chạy khi có ít nhất một quản trị viên đồng ý.'));
 }
 
 const users = box => section(box, 'Người dùng', () => api('GET', '/api/users'), list => {

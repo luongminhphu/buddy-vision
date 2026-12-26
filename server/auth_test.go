@@ -378,6 +378,30 @@ func TestCameraSecretsStayHidden(t *testing.T) {
 	}
 }
 
+// A saved password must not be sent to whatever address an edit names.
+func TestSavedPasswordStaysWithItsHost(t *testing.T) {
+	a := testApp(t)
+	asked := false
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = true }))
+	defer other.Close()
+	if err := a.store.saveCamera(camera{ID: "cam", Name: "Cổng", URL: "http://192.0.2.1/onvif", Username: "admin", Password: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	body := strings.NewReader(`{"name":"Cổng","url":"` + other.URL + `","username":"admin"}`)
+	r := httptest.NewRequest("PUT", "/api/cameras/cam", body)
+	r.SetPathValue("id", "cam")
+	err := a.saveCamera(httptest.NewRecorder(), &request{Request: r})
+	if err == nil || !strings.Contains(err.Error(), "mật khẩu") || asked {
+		t.Errorf("got %v, other host asked: %v", err, asked)
+	}
+}
+
+func TestFFmpegWordsHideThePassword(t *testing.T) {
+	if got := lastWords("open rtsp://admin:secret@10.0.0.9/live: refused", 30); strings.Contains(got, "secret") || strings.Contains(got, "ret@") {
+		t.Errorf("logged %q", got)
+	}
+}
+
 func TestEmailSignIn(t *testing.T) {
 	a := testApp(t)
 	a.providers = []*provider{{ID: "email", Name: "email"}}
@@ -446,5 +470,12 @@ func TestEmailSignIn(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if len(sent) != maxMails-2 {
 		t.Errorf("%d more mails, want %d", len(sent), maxMails-2)
+	}
+	a.auth.mu.Lock()
+	defer a.auth.mu.Unlock()
+	for _, l := range a.auth.logins {
+		if l.emailCode != "" && l.user == nil {
+			t.Error("a code that was never mailed can be guessed")
+		}
 	}
 }

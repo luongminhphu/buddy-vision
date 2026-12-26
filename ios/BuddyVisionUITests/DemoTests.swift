@@ -31,6 +31,22 @@ final class DemoTests: XCTestCase {
     }
 
     @MainActor
+    private func map(_ n: Int) {
+        let app = launch("-demo", "-maptest", "\(n)")
+        app.buttons["Mở bản đồ lớn để xoay"].firstMatch.tap()
+        sleep(6)
+        shot("9\(n)-map")
+    }
+
+    @MainActor func testMap0() { map(0) }
+    @MainActor func testMap1() { map(1) }
+    @MainActor func testMap2() { map(2) }
+    @MainActor func testMap3() { map(3) }
+    @MainActor func testMap4() { map(4) }
+    @MainActor func testMap5() { map(5) }
+    @MainActor func testMap6() { map(6) }
+
+    @MainActor
     func testMapEditorAlone() {
         let app = launch("-demo")
         XCTAssertTrue(app.buttons["Sửa bản đồ"].waitForExistence(timeout: 20))
@@ -83,7 +99,7 @@ final class DemoTests: XCTestCase {
         app.buttons["Thêm camera"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["ANNKE C800"].waitForExistence(timeout: 5))
         shot("06-add-cameras")
-        app.buttons["Xong"].firstMatch.tap()
+        app.buttons["Đóng"].firstMatch.tap()
 
         app.staticTexts["Phòng khách"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Phóng to"].waitForExistence(timeout: 5))
@@ -229,6 +245,9 @@ final class DemoTests: XCTestCase {
         app.buttons["Khung lớn hơn"].tap()
         shot("32-rewind")
         go.tap()
+        XCTAssertTrue(app.buttons["Đồng ý"].waitForExistence(timeout: 5))
+        shot("38-ai-consent")
+        app.buttons["Đồng ý"].tap()
         XCTAssertTrue(app.buttons["Dừng"].waitForExistence(timeout: 5))
         sleep(3)
         shot("33-rewind-search")
@@ -238,6 +257,8 @@ final class DemoTests: XCTestCase {
         open.tap()
         XCTAssertTrue(app.buttons["Tạm dừng"].waitForExistence(timeout: 10))
         shot("35-rewind-playing")
+        app.buttons["Về kết quả Rewind"].tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
     }
 
     @MainActor
