@@ -311,14 +311,16 @@ async function notify(on) {
 }
 
 function thisDevice() {
+  const blocked = canNotify && Notification.permission === 'denied';
   const on = h('input', { type: 'checkbox', className: 'switch', disabled: true, onchange: async () => {
     await run(on, () => notify(on.checked));
     on.checked = !!await subscription();
   } });
-  if (canNotify && state.pushKey) subscription().then(sub => { on.checked = !!sub; on.disabled = false; });
+  if (canNotify && state.pushKey) subscription().then(sub => { on.checked = !!sub; on.disabled = blocked && !sub; });
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   return h('section', { className: 'card' }, h('h2', {}, icon('bell'), tr('Trên thiết bị này'), helpLink('no-notifications')),
     canNotify ? h('label', { className: 'line' }, h('span', {}, tr('Báo khi trong nhà có việc')), on) : !appleHint && h('p', {}, tr('Trình duyệt này chưa hỗ trợ thông báo. Hãy thử Chrome, Edge, Firefox hoặc Safari.')),
+    blocked && h('p', { className: 'failed' }, tr('Trình duyệt đang chặn thông báo. Hãy cho phép Buddy Vision trong phần cài đặt trang web của trình duyệt.')),
     canNotify && h('p', { className: 'muted' }, tr('Cảnh báo tới cả khi bạn đã đóng Buddy Vision.')),
     !standalone && appleHint && h('p', {}, tr('Để nhận thông báo trên iPhone hoặc iPad: bấm Chia sẻ, chọn Thêm vào MH chính, rồi mở Buddy Vision từ biểu tượng mới.')),
     !standalone && install && button('plus', tr('Cài lên thiết bị'), async e => { const c = e.currentTarget; install.prompt(); if ((await install.userChoice).outcome === 'accepted') c.remove(); install = undefined; }));
@@ -450,7 +452,7 @@ const who = g => {
 };
 const places = g => [...new Set(g.toReversed().map(e => e.cameraName))].join(', ');
 
-const eventPicture = (e, props) => e.picture ? h('img', { src: `/api/events/${e.id}/picture`, ...props }) : icon(kind(e.kind)[1]);
+const eventPicture = (e, props) => e.picture ? h('img', { src: `/api/events/${e.id}/picture`, onerror: x => x.target.replaceWith(icon(kind(e.kind)[1])), ...props }) : icon(kind(e.kind)[1]);
 
 function eventRows(list, max = Infinity, here, groups = grouped(list)) {
   return groups.slice(0, max).map(g => h('li', {}, h('button', { type: 'button', 'data-id': g[0].id, className: now() - g[0].at < ACTIVE_FOR ? 'hot' : '', onclick: () => showEvent(list, list.indexOf(g[0])) },
@@ -543,7 +545,7 @@ const aiNote = k => tr`Khi bật, ảnh của sự kiện mới được gửi t
 
 /** Everyone and everything the household has given a name. */
 function known() {
-  const out = fit(h('div', { className: 'days' }), 460);
+  const out = h('div', { className: 'days' });
   const edit = s => { const el = dialog(s.id ? tr`Sửa ${s.name}` : tr('Thêm tên'), subjectForm(s, s.id ? [s.kind] : Object.keys(SUBJECTS), () => { el.close(); draw(); toast(tr('Đã lưu tên')); }), undefined, { guarded: true }); };
   const create = () => edit({ kind: 'person', name: '', note: '', auto: false });
   let ready = false;
@@ -593,12 +595,13 @@ const about = w => ({ laundry: tr`Báo khi có vẻ mưa mà đồ còn phơi, $
 
 const guard = box => section(box, tr('Lời nhắc trong nhà'), () => api('GET', '/api/watches'), list => {
   const again = () => guard(box), path = w => `/api/watches/${w.id}`;
+  const add = can('admin') && state.cameras.length > 0 && button('plus', tr('Thêm lời nhắc'), () => editWatch({ kind: 'door', name: '', cameraId: sortedCameras()[0].id, minutes: 15, from: '', to: '', enabled: true }, again), { className: 'primary' });
   box.replaceChildren(h('h2', {}, tr('Lời nhắc trong nhà'), helpLink('reminders')), h('p', { className: 'muted' }, tr('Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người, có người đi từ nơi này sang nơi khác, có thể có người giao hàng hoặc trời mưa khi đồ còn phơi.')),
     h('ul', { className: 'people' }, list.map(w => {
       const on = h('input', { type: 'checkbox', className: 'switch', checked: w.enabled, disabled: !can('admin'), 'aria-label': tr`Bật nhắc: ${w.name}`, onchange: async () => { await run(on, () => api('PUT', path(w), { ...w, enabled: on.checked })); again(); } });
       return h('li', {}, icon(WATCHES[w.kind][1]), h('div', {}, h('strong', {}, w.name), h('small', {}, about(w))),
         can('admin') && [iconButton('pencil', tr`Sửa ${w.name}`, () => editWatch(w, again)), iconButton('trash-2', tr`Xoá ${w.name}`, async e => { const c = e.currentTarget; if (await confirm(tr`Xoá lời nhắc "${w.name}"?`, tr('Xoá'))) { await run(c, () => api('DELETE', path(w)), tr('Đã xoá lời nhắc')); again(); } })], on);
-    })), !list.length && h('p', {}, tr('Chưa có lời nhắc nào.')), can('admin') && state.cameras.length > 0 ? h('div', { className: 'row end' }, button('plus', tr('Thêm lời nhắc'), () => editWatch({ kind: 'door', name: '', cameraId: sortedCameras()[0].id, minutes: 15, from: '', to: '', enabled: true }, again), { className: 'primary' })) : '');
+    })), !list.length && empty('bell', tr('Chưa có lời nhắc nào'), '', add), list.length > 0 && add ? h('div', { className: 'row end' }, add) : '');
 });
 
 function editWatch(w, done) {
@@ -681,7 +684,7 @@ function home() {
     },
     events() {
       const list = h('ul', { className: 'events' });
-      parts.push(() => refresh(list, [state.events, !!activeEvent()], () => state.events.length ? eventRows(state.events, 5) : h('li', { className: 'muted' }, tr('Chưa có sự kiện nào.'))));
+      parts.push(() => refresh(list, [state.events, !!activeEvent()], () => state.events.length ? eventRows(state.events, bare && !narrow.matches ? 4 : 5) : h('li', { className: 'muted' }, tr('Chưa có sự kiện nào.'))));
       return h('section', { className: 'card' }, h('h2', {}, icon('bell'), tr('Vừa xảy ra'), shown('tab', 'events') && h('a', { href: '#/events' }, tr('Xem tất cả'))), list);
     },
   };
@@ -697,8 +700,8 @@ function home() {
     h('div', { className: `columns${side.length ? '' : ' single'}${bare ? ' equal' : ''}` }, above && row,
       wide.length > 0 && h('div', {}, wide.map(s => make[s]())), side.length > 0 && h('div', {}, side.map(s => make[s]())), !above && row, bare && !narrow.matches && make.map()));
   const tick = () => {
-    const e = activeEvent(), dead = state.cameras.filter(c => c.offline), quiet = state.cameras.filter(c => !c.offline && c.events), broken = quiet.filter(c => c.events === 'failed' || quiet.length === state.cameras.length);
-    title.textContent = state.offline ? tr('Chưa rõ tình hình') : standing().some(a => !a.takenBy) ? tr('Có việc cần xem') : !state.cameras.length ? tr('Chưa có camera') : e ? tr`${who([e])} ở ${e.cameraName}` : dead.length ? (dead.length === 1 ? tr`${dead[0].name} mất kết nối` : tr`${dead.length} camera mất kết nối`)
+    const e = activeEvent(), dead = state.cameras.filter(c => c.offline), quiet = state.cameras.filter(c => !c.offline && c.events), broken = quiet.filter(c => c.events === 'failed' || quiet.length === state.cameras.length), waiting = standing().filter(a => !a.takenBy).length;
+    title.textContent = state.offline ? tr('Chưa rõ tình hình') : waiting ? e ? tr`${who([e])} ở ${e.cameraName}, ${waiting} việc cần xem` : tr('Có việc cần xem') : !state.cameras.length ? tr('Chưa có camera') : e ? tr`${who([e])} ở ${e.cameraName}` : dead.length ? (dead.length === 1 ? tr`${dead[0].name} mất kết nối` : tr`${dead.length} camera mất kết nối`)
       : standing().length ? tr('Đang có người lo việc nhà') : broken.length ? (broken.length === 1 ? tr`${broken[0].name} không báo sự kiện` : tr`${broken.length} camera không báo sự kiện`) : tr('Không có cảnh báo');
     const rest = list => (state.offline ? [] : list.map(c => c.name).filter(name => !title.textContent.includes(name))).join(', '), [unseen, unheard] = [rest(dead), rest(quiet)]; // the title may have said it
     const seen = !e && !unseen && !unheard && !dead.length && !broken.length && state.events.find(x => x.kind === 'person');
@@ -763,7 +766,7 @@ function askForm() {
     view.tick?.();
   }, tr('Đã ghim. Câu trả lời sẽ tự cập nhật.'))));
   const send = h('button', { className: 'primary' }, tr('Hỏi'));
-  const tries = !state.questions.questions.length && h('div', { className: 'even tries' }, [tr('Cổng đóng chưa?'), tr('Có ai ở ngoài sân không?')].map(q => button('', q, () => { text.value = q; text.focus(); })));
+  const tries = !state.questions.questions.length && h('div', { className: 'even tries' }, [tr('Cổng đóng chưa?'), tr('Có ai ở ngoài sân không?'), tr('Đèn còn bật không?'), tr('Xe đã về chưa?')].map(q => button('', q, () => { text.value = q; text.focus(); })));
   return h('form', { className: 'ask', onsubmit: e => {
     e.preventDefault();
     [answer.hidden, answer.textContent] = [false, tr('Đang xem hình từ camera')];
@@ -790,7 +793,7 @@ function editMap() {
     [changed, at, last] = [true, Date.now(), structuredClone(map)];
     undo.setAttribute('aria-disabled', 'false');
   }
-  const el = dialog(tr('Sửa bản đồ'), h('div', { className: 'editor' }, box, panel), () => house.dispose()), hint = empty('box', tr('Bản đồ đang trống'), tr('Quét phòng, nhập tệp GLB hoặc nhập kích thước phòng để bắt đầu.'));
+  const el = dialog(map.surfaces.length || map.scans?.length ? tr('Sửa bản đồ') : tr('Dựng bản đồ'), h('div', { className: 'editor' }, box, panel), () => house.dispose()), hint = empty('box', tr('Bản đồ đang trống'), tr('Quét phòng, nhập tệp GLB hoặc nhập kích thước phòng để bắt đầu.'));
   el.append(h('footer', { className: 'row end' }, undo, button('', tr('Lưu bản đồ'), e => run(e.currentTarget, async () => {
     const next = structuredClone({ ...map, scans: map.scans ?? [] });
     for (const s of next.scans) {
@@ -1176,17 +1179,16 @@ function monitor() {
   const card = c => {
     const [text, name] = CONDITIONS[c.state];
     const counted = c.source || c.points.some(p => p.sent !== null), traffic = counted ? [{ key: 'sent', name: 'one', text: tr('Gửi') }, { key: 'received', name: 'two', text: tr('Nhận') }] : [{ key: 'video', name: 'one', text: tr('Hình tới máy chủ') }];
-    const rows = [[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], [tr('Hình tới máy chủ'), speed(c.video)],
-      ...counted ? [[tr('Camera gửi đi'), speed(c.sent)], [tr('Camera nhận về'), speed(c.received)], ...c.source ? [[tr('Lưu lượng đo bởi'), c.source === 'snmp' ? 'SNMP' : 'UniFi']] : [], ...c.signal ? [[tr('Sóng Wi-Fi'), `${c.signal >= -60 ? tr('Tốt') : c.signal >= -70 ? tr('Vừa') : tr('Yếu')}, ${c.signal} dBm`]] : [], ...c.snmp?.uptime ? [[tr('Bật liên tục từ'), when(now() - c.snmp.uptime)]] : []] : [],
+    const rows = [[tr('Trả lời'), delay(c.answer), true], [tr('Có kết nối'), share(c.up), true], [tr('Hình tới máy chủ'), speed(c.video), !counted],
+      ...counted ? [[tr('Camera gửi đi'), speed(c.sent), true], [tr('Camera nhận về'), speed(c.received)], ...c.source ? [[tr('Lưu lượng đo bởi'), c.source === 'snmp' ? 'SNMP' : 'UniFi']] : [], ...c.signal ? [[tr('Sóng Wi-Fi'), `${c.signal >= -60 ? tr('Tốt') : c.signal >= -70 ? tr('Vừa') : tr('Yếu')}, ${c.signal} dBm`]] : [], ...c.snmp?.uptime ? [[tr('Bật liên tục từ'), when(now() - c.snmp.uptime)]] : []] : [],
       [tr('Địa chỉ'), c.host], [tr('Đo lần cuối'), c.checked ? when(c.checked) : tr('Chưa đo')]];
     const charts = c.points.length > 0 && [h('section', {}, h('div', { className: 'scale' }, h('h3', {}, tr('Kết nối')), h('small', { className: 'series' }, [['up', tr('Có kết nối')], ['none', tr('Bị mất')], ['blank', tr('Không đo')]].map(([key, text]) => h('span', {}, h('i', { className: key }), text)))), presenceStrip(c.points, data.from, data.until), axis(data.from, data.until)),
       c.points.some(p => traffic.some(s => p[s.key] !== null)) && h('section', {}, h('h3', {}, counted ? tr('Lưu lượng của camera') : tr('Hình tới máy chủ')), lines(c.points, data.from, data.until, traffic, speed), axis(data.from, data.until)),
-      whereTo(c, data, open),
-      c.points.some(p => p.answer !== null) && h('section', {}, h('h3', {}, tr('Thời gian trả lời')), lines(c.points, data.from, data.until, [{ key: 'answer', name: 'one', text: tr('Trả lời') }], delay), axis(data.from, data.until))];
+      c.points.some(p => p.answer !== null) && h('section', {}, h('h3', {}, tr('Thời gian trả lời')), lines(c.points, data.from, data.until, [{ key: 'answer', name: 'one', text: tr('Trả lời') }], delay), axis(data.from, data.until)), whereTo(c, data, open)];
     return h('details', { className: `card state-${c.state}`, open: open.has(c.id), ontoggle: e => { e.currentTarget.open ? open.add(c.id) : open.delete(c.id); } },
       h('summary', {}, icon(name), h('span', { className: 'who' }, h('strong', {}, c.name), h('small', {}, c.reasons.join(', ') || text)),
         ...[[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], counted ? [tr('Gửi đi'), speed(c.sent)] : [tr('Hình'), speed(c.video)]].map(([what, value]) => h('span', { className: 'stat' }, h('small', {}, what), h('b', {}, value)))),
-      h('div', { className: 'inside' }, h('div', { className: 'about' }, h('dl', {}, rows.map(([what, value]) => h('div', {}, h('dt', {}, what), h('dd', {}, value)))),
+      h('div', { className: 'inside' }, h('div', { className: 'about' }, h('dl', {}, rows.map(([what, value, said]) => h('div', { className: said ? 'said' : '' }, h('dt', {}, what), h('dd', {}, value)))),
         c.state === 'lost' && h('p', {}, h('a', { href: '#/help/camera-lost' }, tr('Camera báo không kết nối được: thử từng bước'))),
         c.bridged && h('p', { className: 'muted' }, tr('Camera này đi qua một cầu nối trên máy chủ, nên số liệu kết nối là của cầu nối.')),
         c.snmp?.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, c.snmp.error)),
@@ -2165,9 +2167,9 @@ function arranger() {
         h('div', { className: 'line' }, h('span', {}, tr('Màu nhấn')), h('div', { className: 'row' }, Object.entries(ACCENTS).map(([id, label]) => h('button', { type: 'button', className: 'swatch', 'data-accent': id, 'aria-label': label, title: label, 'aria-pressed': String(l.accent === id), onclick: () => change(x => { x.accent = id; }) }, l.accent === id && icon('check')))))));
     order.replaceChildren(...[
       h('section', {}, h('h3', {}, tr('Màn hình nhà')), h('p', { className: 'muted' }, tr('Kéo để đổi thứ tự, bấm con mắt để ẩn. Trên màn hình rộng, camera trải hết chiều ngang, bản đồ nằm bên trái và phần còn lại bên phải.')), list('home', l.home, id => SECTIONS[id], 'home')),
-      h('section', {}, h('h3', {}, tr('Thanh điều hướng')), h('p', { className: 'muted' }, tr('Mục đầu tiên mở khi bạn vào ứng dụng.')), list('tabs', l.tabs, id => SCREENS[id], 'tab')),
+      h('section', {}, h('h3', {}, tr('Thanh điều hướng')), h('p', { className: 'muted' }, tr('Mục đầu tiên mở khi bạn vào ứng dụng. Giám sát, Trợ giúp và Cài đặt luôn hiện, nên không có ở đây.')), list('tabs', l.tabs, id => SCREENS[id], 'tab')),
       state.cameras.length > 1 && h('section', {}, h('h3', {}, tr('Thứ tự camera')), list('cameras', sortedCameras().map(c => c.id), id => [names()[id], 'cctv'])),
-      h('div', { className: 'whole' }, button('rotate-ccw', tr('Về cách sắp xếp ban đầu'), async () => { if (await confirm(tr('Đặt lại toàn bộ cách sắp xếp và giao diện? Logo của bạn được giữ nguyên.'), tr('Đặt lại'))) change(x => Object.assign(x, structuredClone(INITIAL))); }))].filter(Boolean));
+      h('div', { className: 'whole' }, button('rotate-ccw', tr('Đặt lại sắp xếp và giao diện'), async () => { if (await confirm(tr('Đặt lại toàn bộ cách sắp xếp và giao diện? Logo của bạn được giữ nguyên.'), tr('Đặt lại'))) change(x => Object.assign(x, structuredClone(INITIAL))); }))].filter(Boolean));
   }
   draw();
   return { looks, order, draw };
@@ -2184,7 +2186,7 @@ const HELP = [
     ['firmware', tr('Nâng cấp firmware camera'), tr('Vào Cài đặt, chọn Firmware camera. Camera nào hỏi được hãng thì hiện bản mới ngay. Với camera khác, mở trang của hãng, tải file đúng model, đúng phiên bản phần cứng và đúng vùng bán, rồi bấm Tải file lên. Chỉ quản trị viên nâng cấp được, và phải xác nhận từng camera.'), can => can('admin') && [tr('Mở Firmware camera'), '#/settings/firmware']],
     ['no-events', tr('Camera không báo sự kiện'), tr('Máy chủ xem được hình nhưng không nhận được tin khi có người. Thường do sai mật khẩu, hoặc tài khoản camera chưa có quyền dùng ONVIF. Mở camera đó, chọn Sửa kết nối. Vài camera không có tính năng này, khi đó bạn vẫn xem trực tiếp được.')],
   ]],
-  [tr('Người dùng và đăng nhập'), 'users', [
+  [tr('Người dùng và quản trị'), 'users', [
     ['roles', tr('Ba vai trò khác nhau ra sao'), tr('Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh, đặt tên trong sự kiện và hỏi Trợ lý nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng.')],
     ['watching', tr('Ai đang xem camera nào'), tr('Quản trị viên xem được ở Cài đặt, mục Hoạt động: ai đang đăng nhập, đang xem camera nào, và lịch sử đăng nhập, xem camera, thay đổi của từng người trong 90 ngày. Lịch sử không ghi mật khẩu, mã, khoá hay câu hỏi gửi Trợ lý nhà. Xoá một người thì lịch sử của người đó cũng bị xoá.'), can => can('admin') && [tr('Mở Hoạt động'), '#/settings/activity']],
     ['access', tr('Chỉ cho một người xem vài camera'), tr('Trong Cài đặt, mục Người dùng, bấm Chọn camera ở dòng của người đó. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.'), can => can('admin') && [tr('Mở Người dùng'), '#/settings/users']],
@@ -2257,7 +2259,7 @@ const SETTINGS = [
     ['reminders', tr('Lời nhắc trong nhà'), 'house', tr('Cửa, đèn, giao hàng, có người, mưa')],
     ['channels', tr('Kênh cảnh báo'), 'send', tr('Email, Teams, Discord'), () => can('admin')],
     ['router', 'Router', 'router', tr('Lưu lượng, camera gửi tới nước nào'), () => can('admin')],
-    ['ai', tr('Dịch vụ AI'), 'sparkles', () => `${state.questions.enabled ? tr('Đang bật') : tr('Đang tắt')}, ${tr('model và API key')}`, () => state.ai || can('admin')],
+    ['ai', tr('Dịch vụ AI'), 'sparkles', () => `${!state.questions.enabled ? tr('Đang tắt') : state.user.aiAllowed ? tr('Đang bật') : tr('Bạn chưa cho phép gửi hình')}, ${tr('model và API key')}`, () => state.ai || can('admin')],
     ['domain', tr('Tên miền và IP public'), 'globe', tr('Tự cập nhật khi IP đổi'), () => can('admin') && state.domain],
     ['users', tr('Người dùng'), 'users', tr('Thêm người, vai trò, camera được xem'), () => can('admin')],
     ['diagnosis', tr('Chẩn đoán bằng Claude'), 'scan-search', tr('Cho Claude đọc số liệu của app'), () => can('admin')],
@@ -2277,7 +2279,7 @@ function settings(id) {
   main.className = 'settings';
   const leave = () => { main.className = ''; };
   if (!here) return main.replaceChildren(heading(tr('Cài đặt')), menu), { leave };
-  const card = (...parts) => h('section', { className: 'card' }, parts), filled = (fill, ...more) => { const box = card(); fill(box, ...more); return box; }, body = fit(h('div', { className: 'pages' }), 460);
+  const card = (...parts) => h('section', { className: 'card' }, parts), filled = (fill, ...more) => { const box = card(); fill(box, ...more); return box; }, body = h('div', { className: 'pages' });
   const alone = ['look', 'order'].includes(here[0]) ? arranger() : undefined;
   body.append(...{
     look: () => [card(h('h2', {}, tr('Giao diện')), alone.looks)],
@@ -2303,8 +2305,8 @@ function settings(id) {
 const account = () => h('section', { className: 'card' }, h('h2', {}, tr('Tài khoản')), h('dl', {}, h('dt', {}, tr('Tên')), h('dd', {}, state.user.name), h('dt', {}, tr('Vai trò')), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
   h('p', { className: 'muted' }, tr('Admin có thể xem được lịch sử đăng nhập và hoạt động của người dùng')),
   h('div', { className: 'line' }, h('span', {}, tr('Thiết bị này')), button('log-out', tr('Đăng xuất'), e => run(e.currentTarget, async () => { await (await subscription())?.unsubscribe(); await api('DELETE', '/api/session'); location.hash = ''; start(); }))),
-  h('div', { className: 'line apart' }, h('span', {}, tr('Rời khỏi máy chủ này')),
-    button('user-x', tr('Xoá tài khoản của tôi'), async e => { const c = e.currentTarget; if (await confirm(tr('Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.'), tr('Xoá tài khoản'))) await run(c, async () => { await api('DELETE', '/api/me'); location.hash = ''; start(); }, tr('Đã xoá tài khoản')); }, { className: 'plain risky' })));
+  h('div', { className: 'line apart' }, h('span', {}, tr('Xoá tài khoản')),
+    button('user-x', tr('Xoá'), async e => { const c = e.currentTarget; if (await confirm(tr('Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.'), tr('Xoá tài khoản'))) await run(c, async () => { await api('DELETE', '/api/me'); location.hash = ''; start(); }, tr('Đã xoá tài khoản')); }, { 'aria-label': tr('Xoá tài khoản của tôi'), className: 'plain risky' })));
 
 const passkeys = box => section(box, 'Passkey', () => api('GET', '/api/me/passkeys'), ({ possible, needsCode, passkeys: list }) => {
   let options; // kept, so trying again needs no new code
@@ -2396,7 +2398,7 @@ function consent() {
 const aiSetup = box => section(box, tr('Model AI và API key'), () => api('GET', '/api/ai'), ai => {
   const models = [['claude-opus-5-6', tr('Claude Opus 5.6, kỹ nhất')], ['claude-sonnet-5-6', tr('Claude Sonnet 5.6, cân bằng')], ['claude-haiku-5-5', tr('Claude Haiku 5.5, nhanh và rẻ nhất')]];
   if (!models.some(([id]) => id === ai.model)) models.unshift([ai.model, ai.model]);
-  const model = select(models, ai.model, () => {}), key = h('input', { type: 'password', autocomplete: 'off', spellcheck: false, 'data-asked': '', required: !ai.source, placeholder: ai.ending ? `••••${ai.ending}` : '' }), save = h('button', { className: 'primary' }, tr('Thử và lưu'));
+  const model = select(models, ai.model, () => {}), key = h('input', { type: 'password', autocomplete: 'off', spellcheck: false, 'data-asked': '', required: ai.source !== 'app', placeholder: ai.ending ? `••••${ai.ending}` : '' }), save = h('button', { className: 'primary' }, tr('Thử và lưu'));
   const reload = async () => {
     ({ ai: state.ai } = await api('GET', '/api/session'));
     state.questions = await api('GET', '/api/questions');
@@ -2409,7 +2411,7 @@ const aiSetup = box => section(box, tr('Model AI và API key'), () => api('GET',
         await api('PUT', '/api/ai', { model: model.value, key: key.value });
         await reload();
       }, state.user.aiAllowed ? tr('Đã lưu. AI trả lời được.') : tr('Đã lưu. Hãy bật Cho phép gửi hình để dùng AI.'));
-    } }, field(tr('Model AI'), model), field('API key', key, ai.source ? tr('Để trống nếu chỉ đổi model.') : ''),
+    } }, h('div', { className: 'pair' }, field(tr('Model AI'), model), field('API key', key, ai.source === 'app' ? tr('Để trống nếu chỉ đổi model.') : '')),
       h('p', { className: 'muted' }, tr('Dùng API key của Claude. Chi phí tính vào tài khoản của bạn. Máy chủ lưu key ở dạng mã hoá và không hiện lại.'), ' ', h('a', { href: 'https://platform.claude.com/settings/keys', target: '_blank', rel: 'noopener' }, tr('Lấy API key'))),
       h('div', { className: 'row end' }, ai.source === 'app' && button('', tr('Xoá key đã lưu'), async e => {
         const c = e.currentTarget;
@@ -2430,7 +2432,7 @@ const router = box => section(box, tr('Kết nối UniFi'), () => api('GET', '/a
     h('p', { className: 'muted' }, tr('UniFi đếm lưu lượng của từng thiết bị trong nhà, nên trang Giám sát biết mỗi camera gửi và nhận bao nhiêu. Máy chủ chỉ đọc, không đổi gì trong UniFi.')),
     d && h('dl', {}, h('dt', {}, tr('Đọc lần cuối')), h('dd', {}, d.checked ? when(d.checked) : tr('Chưa đọc')), h('dt', {}, tr('Nhận ra camera')), h('dd', {}, tr`${d.seen} trên ${state.cameras.length}`)),
     d?.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
-    h('details', { open: !!d?.error }, h('summary', {}, d ? tr('Đổi kết nối') : tr('Thiết lập')), h('form', { className: 'stack', onsubmit: e => {
+    h('details', { open: !!d?.error }, h('summary', {}, d ? tr('Đổi kết nối') : tr('Chưa kết nối. Bấm để kết nối UniFi')), h('form', { className: 'stack', onsubmit: e => {
       e.preventDefault();
       const named = way.value === 'account';
       run(save, async () => { await api('PUT', '/api/router', { kind: 'unifi', address: at.value, username: named ? user.value : '', password: named ? password.value : '', key: named ? '' : key.value }); router(box); }, tr('Đã kết nối UniFi. Lưu lượng sẽ có sau khoảng một phút.'));
@@ -2457,10 +2459,10 @@ const flowSource = box => section(box, tr('Camera gửi tới nước nào'), ()
   const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], codes = letters.flatMap(x => letters.map(y => x + y)).filter(x => x !== 'ZZ' && countryNames.of(x) !== x).map(x => [x, countryNames.of(x)]).sort((x, y) => x[1].localeCompare(y[1], locale));
   const home = select(codes, d?.country ?? new Intl.Locale(navigator.language).region ?? 'VN', () => {});
   box.replaceChildren(...[h('h2', {}, tr('Camera gửi tới nước nào'), helpLink('monitor')),
-    h('p', { className: 'muted' }, tr('Router báo cho máy chủ mỗi camera kết nối tới địa chỉ IP nào trên Internet, bằng NetFlow 9, IPFIX hoặc sFlow. Nước được tra ngay trong máy chủ này, không gửi địa chỉ nào ra ngoài.')),
+    h('p', { className: 'muted' }, tr('Cho biết mỗi camera gửi dữ liệu tới nước nào. Router báo việc này cho máy chủ bằng NetFlow 9, IPFIX hoặc sFlow. Nước được tra ngay trong máy chủ này, không gửi địa chỉ nào ra ngoài.')),
     d && h('dl', {}, h('dt', {}, tr('Nhận lần cuối')), h('dd', {}, d.last ? when(d.last) : tr('Chưa nhận được gì')), d.sampled > 1 && [h('dt', {}, tr('Router báo')), h('dd', {}, tr`1 trong ${d.sampled} kết nối`)]),
     d?.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
-    h('details', { open: !!d?.error }, h('summary', {}, d ? tr('Đổi cách nhận') : tr('Thiết lập')), h('form', { className: 'stack', onsubmit: e => {
+    h('details', { open: !!d?.error }, h('summary', {}, d ? tr('Đổi cách nhận') : tr('Chưa nhận dữ liệu. Bấm để thiết lập')), h('form', { className: 'stack', onsubmit: e => {
       e.preventDefault();
       run(save, async () => { await api('PUT', '/api/flows', { address: at.value, port: +port.value, country: home.value }); flowSource(box); }, tr('Đã lưu. Dữ liệu đầu tiên có thể mất vài phút.'));
     } }, h('div', { className: 'pair' }, field(tr('IP của router trong mạng nhà'), at), field(tr('Cổng nhận'), port), field(tr('Nhà bạn ở'), home, tr('Để biết nước nào là nước ngoài.'))),
@@ -2628,7 +2630,7 @@ function pastActivity() {
 const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/users'), list => {
   const roles = Object.entries(ROLES).map(([id, [text]]) => [id, text]), path = u => `/api/users/${u.id}`;
   const provider = select([['google', 'Google'], ['entra', 'Microsoft'], ['email', tr('Mã gửi qua email')]], 'google', v => { hint.textContent = v === 'google' ? tr('Địa chỉ email Google') : v === 'email' ? tr('Địa chỉ email') : tr('Mã người dùng Microsoft (Object ID), quản trị viên Entra ID xem được ở trang người dùng'); });
-  const hint = h('span', {}, tr('Địa chỉ email Google')), who = h('input', { type: 'text', required: true, autocomplete: 'off', spellcheck: false, 'data-asked': '' }), role = select(roles, 'viewer', () => {}), add = h('button', { className: 'primary' }, tr('Thêm người'));
+  const hint = h('span', {}, tr('Địa chỉ email Google')), who = h('input', { type: 'text', required: true, autocomplete: 'off', spellcheck: false, 'data-asked': '' }), does = h('small', {}, ROLES.viewer[1]), role = select(roles, 'viewer', v => { does.textContent = ROLES[v][1]; }), add = h('button', { className: 'primary' }, tr('Thêm người'));
   box.replaceChildren(h('h2', {}, tr('Người dùng'), helpLink('roles')), h('ul', { className: 'people roomy' }, list.map(u => {
     const pick = select(roles, u.role, async v => { if (await confirm(tr`Đổi vai trò của ${u.name} thành ${ROLES[v][0]}?`, tr('Đổi vai trò'), `${ROLES[v][1]}.`)) await run(pick, () => api('PUT', path(u), { role: v }), `${u.name}: ${ROLES[v][0]}`); users(box); }, { 'aria-label': tr`Vai trò của ${u.name}` });
     return h('li', {}, h('div', {}, h('strong', {}, u.name, u.id === state.user.id && ` ${tr('(bạn)')}`), h('small', {}, u.protected ? tr('Quản trị viên, đặt trong cấu hình máy chủ') : { google: 'Google', entra: 'Microsoft', email: tr('Mã gửi qua email') }[u.provider]), !u.protected && h('small', {}, aboutAccess(u.role === 'admin' ? { limited: false } : u.access))),
@@ -2637,7 +2639,7 @@ const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/u
   })), h('form', { onsubmit: e => {
     e.preventDefault();
     run(add, async () => { await api('POST', '/api/users', { provider: provider.value, principal: who.value, role: role.value }); await users(box); }, tr('Đã thêm người dùng'));
-  } }, h('h3', {}, tr('Thêm người')), h('div', { className: 'pair' }, field(tr('Đăng nhập bằng'), provider), h('label', { className: 'field' }, hint, who), field(tr('Vai trò'), role)), h('div', { className: 'row end' }, add)));
+  } }, h('h3', {}, tr('Thêm người')), h('div', { className: 'pair' }, field(tr('Đăng nhập bằng'), provider), h('label', { className: 'field' }, hint, who), h('div', {}, field(tr('Vai trò'), role), does)), h('div', { className: 'row end' }, add)));
 });
 
 start();
