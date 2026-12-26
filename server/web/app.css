@@ -126,6 +126,8 @@ main { padding: 1.5rem 2rem 2.5rem; min-width: 0; width: 100% }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 25vw, 640px); gap: 1.25rem; align-items: start }
 .columns.single { grid-template-columns: minmax(0, 1fr) }
 .columns > div { display: grid; gap: 1.25rem; min-width: 0 }
+.columns > section { grid-column: 1 / -1 }
+.home .tiles.compact { grid-template-columns: repeat(var(--across, 2), minmax(0, 1fr)); max-width: calc(var(--across, 2) * 860px) }
 .columns section:not(.card) { display: grid; gap: .75rem }
 
 /* home */

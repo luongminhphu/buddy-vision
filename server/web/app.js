@@ -627,7 +627,7 @@ async function section(box, title, load, draw) {
 
 function home() {
   const parts = [], tiles = [], title = h('h1'), note = h('p'), alerts = h('ul', { className: 'alerts', 'aria-live': 'polite', 'aria-label': tr('Cảnh báo cho cả nhà') });
-  let house;
+  let house, spread;
   const open = id => { location.hash = `#/camera/${encodeURIComponent(id)}`; };
   const make = {
     map() {
@@ -658,11 +658,13 @@ function home() {
       return h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Trợ lý nhà'), helpLink('assistant')), can('operator') && askForm(), answers);
     },
     cameras() {
-      const list = sortedCameras().slice(0, shown('tab', 'cameras') ? 6 : undefined).map(tile);
+      const list = sortedCameras().slice(0, shown('tab', 'cameras') ? 24 : undefined).map(tile), grid = h('div', { className: 'tiles compact' }, list.map(t => t.el));
+      spread = new ResizeObserver(([x]) => grid.style.setProperty('--across', across(list.length, x.contentRect.width)));
+      spread.observe(grid);
       tiles.push(...list);
       parts.push(() => list.forEach(t => t.tick()));
-      return h('section', {}, h('h2', {}, tr('Camera'), shown('tab', 'cameras') && h('a', { href: '#/cameras' }, tr('Xem tất cả'))),
-        list.length ? h('div', { className: 'tiles compact' }, list.map(t => t.el)) : noCameras());
+      return h('section', {}, h('h2', {}, tr('Camera'), shown('tab', 'cameras') && h('a', { href: '#/cameras' }, list.length < state.cameras.length ? tr`Xem tất cả (${state.cameras.length})` : tr('Xem tất cả'))),
+        list.length ? grid : noCameras());
     },
     events() {
       const list = h('ul', { className: 'events' });
@@ -671,12 +673,13 @@ function home() {
     },
   };
   const sections = state.layout.home.filter(s => shown('home', s));
-  // One column keeps the person's own order, two put the pictures on the left.
-  const wide = sections.filter(s => narrow.matches || s === 'map' || s === 'cameras'), side = sections.filter(s => !wide.includes(s));
+  // One column keeps the person's own order. On a wide window the cameras take the whole width, above or below the rest.
+  const rest = sections.filter(s => narrow.matches || s !== 'cameras'), first = rest.includes('map') ? 'map' : rest[0], wide = narrow.matches ? rest : rest.filter(s => s === first), side = rest.filter(s => !wide.includes(s));
+  const row = !narrow.matches && sections.includes('cameras') && make.cameras(), above = sections.indexOf('cameras') < sections.indexOf(first);
   main.className = 'home';
   main.replaceChildren(h('header', { className: 'top' }, logo(44), h('div', {}, title, note), h('div', { className: 'row' }, button('layout-dashboard', tr('Cá nhân hoá'), () => { const { looks, order } = arranger(); dialog(tr('Cá nhân hoá'), h('div', { className: 'stack' }, looks, order), route); }, { className: 'icon-only', title: tr('Cá nhân hoá') }))), alerts,
-    h('div', { className: 'columns' + (wide.length && side.length ? '' : ' single') },
-      wide.length > 0 && h('div', {}, wide.map(s => make[s]())), side.length > 0 && h('div', {}, side.map(s => make[s]()))));
+    h('div', { className: 'columns' + (side.length ? '' : ' single') }, above && row,
+      wide.length > 0 && h('div', {}, wide.map(s => make[s]())), side.length > 0 && h('div', {}, side.map(s => make[s]())), !above && row));
   const tick = () => {
     const e = activeEvent(), dead = state.cameras.filter(c => c.offline), quiet = state.cameras.filter(c => !c.offline && c.events), broken = quiet.filter(c => c.events === 'failed' || quiet.length === state.cameras.length);
     title.textContent = state.offline ? tr('Chưa rõ tình hình') : standing().some(a => !a.takenBy) ? tr('Có việc cần xem') : !state.cameras.length ? tr('Chưa có camera') : e ? tr`${who([e])} ở ${e.cameraName}` : dead.length ? (dead.length === 1 ? tr`${dead[0].name} mất kết nối` : tr`${dead.length} camera mất kết nối`)
@@ -689,7 +692,15 @@ function home() {
     parts.forEach(p => p());
   };
   tick();
-  return { tick, leave: () => { house?.dispose(); tiles.forEach(t => t.stop()); main.className = ''; } };
+  return { tick, leave: () => { house?.dispose(); spread?.disconnect(); tiles.forEach(t => t.stop()); main.className = ''; } };
+}
+
+/** How many pictures side by side: as many as fit, or a few less when that leaves no hole in the last row. */
+function across(count, width) {
+  const fit = Math.max(1, Math.floor((width + 16) / 246)), most = Math.min(fit, count), hole = n => (n - count % n) % n;
+  let best = most;
+  for (let n = most; n >= most / 2; n--) if (hole(n) < hole(best)) best = n;
+  return best;
 }
 
 const names = () => Object.fromEntries(state.cameras.map(c => [c.id, c.name]));
@@ -2092,7 +2103,7 @@ function arranger() {
         h('label', { className: 'line' }, h('span', {}, tr('Cỡ ô camera')), select([['large', tr('Ô lớn')], ['compact', tr('Ô nhỏ')]], l.tile, v => change(x => { x.tile = v; }))),
         h('div', { className: 'line' }, h('span', {}, tr('Màu nhấn')), h('div', { className: 'row' }, Object.entries(ACCENTS).map(([id, label]) => h('button', { type: 'button', className: 'swatch', 'data-accent': id, 'aria-label': label, title: label, 'aria-pressed': String(l.accent === id), onclick: () => change(x => { x.accent = id; }) }, l.accent === id && icon('check')))))));
     order.replaceChildren(...[
-      h('section', {}, h('h3', {}, tr('Màn hình nhà')), h('p', { className: 'muted' }, tr('Kéo để đổi thứ tự, bấm con mắt để ẩn. Trên màn hình rộng, bản đồ và camera nằm bên trái, phần còn lại bên phải.')), list('home', l.home, id => SECTIONS[id], 'home')),
+      h('section', {}, h('h3', {}, tr('Màn hình nhà')), h('p', { className: 'muted' }, tr('Kéo để đổi thứ tự, bấm con mắt để ẩn. Trên màn hình rộng, camera trải hết chiều ngang, bản đồ nằm bên trái và phần còn lại bên phải.')), list('home', l.home, id => SECTIONS[id], 'home')),
       h('section', {}, h('h3', {}, tr('Thanh điều hướng')), h('p', { className: 'muted' }, tr('Mục đầu tiên mở khi bạn vào ứng dụng.')), list('tabs', l.tabs, id => SCREENS[id], 'tab')),
       state.cameras.length > 1 && h('section', {}, h('h3', {}, tr('Thứ tự camera')), list('cameras', sortedCameras().map(c => c.id), id => [names()[id], 'cctv'])),
       h('div', {}, button('', tr('Về cách sắp xếp ban đầu'), async () => { if (await confirm(tr('Đặt lại toàn bộ cách sắp xếp và giao diện? Logo của bạn được giữ nguyên.'), tr('Đặt lại'))) change(x => Object.assign(x, structuredClone(INITIAL))); }, { className: 'plain' }))].filter(Boolean));
