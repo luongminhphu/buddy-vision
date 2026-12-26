@@ -71,7 +71,7 @@ Mỗi lần kết nối, go2rtc cần Internet để lấy khoá từ Xiaomi. H�
 
 ### Nhiều người xem cùng lúc
 
-Máy chủ chỉ đọc mỗi camera một lần rồi chia cho mọi người xem bằng Low-Latency HLS, hình trễ khoảng 1,5 giây sau camera. Hình được chuyển nguyên bản, không nén lại, nên tốn rất ít CPU. Giới hạn nằm ở đường mạng: 10 người xem hình 4 Mbps từ ngoài nhà cần 40 Mbps tải lên. Khi mạng yếu, ứng dụng tự chuyển sang hình nhẹ của camera. Proxy phía trước cần HTTP/2, Caddy đã có sẵn.
+Máy chủ chỉ đọc mỗi camera một lần rồi chia cho mọi người xem. Bản web nhận từng khung hình ngay khi có, trên cùng địa chỉ và cổng với phần còn lại, nên hình chỉ trễ vài phần mười giây (`server/now.go`). Trình duyệt hoặc mạng không theo kịp thì chuyển sang Low-Latency HLS, trễ khoảng 1,5 giây. Camera đang hiện trong danh sách được mở sẵn, tối đa 8 camera, để bấm vào là có hình. Hình được chuyển nguyên bản, không nén lại, nên tốn rất ít CPU. Giới hạn nằm ở đường mạng: 10 người xem hình 4 Mbps từ ngoài nhà cần 40 Mbps tải lên. Khi mạng yếu, ứng dụng tự chuyển sang hình nhẹ của camera. Proxy phía trước cần HTTP/2, Caddy đã có sẵn.
 
 ### Kubernetes
 
