@@ -59,7 +59,7 @@ Giữ một bản sao `BV_SECRET_KEY` ở nơi an toàn. Mất khoá này là m�
 Quản trị viên khác có thể đặt lại trong Cài đặt, Người dùng. Nếu không còn ai:
 
 ```sh
-docker compose exec server buddy-vision reset-mfa google:you@gmail.com
+docker compose exec server buddy-vision reset-mfa you@gmail.com
 ```
 
 ## 3. Trợ lý Nhà

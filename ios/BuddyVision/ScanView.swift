@@ -1,3 +1,4 @@
+import simd
 import SwiftUI
 #if !targetEnvironment(simulator)
 import RoomPlan

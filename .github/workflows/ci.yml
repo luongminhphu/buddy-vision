@@ -48,8 +48,6 @@ jobs:
         working-directory: ios
     steps:
       - uses: actions/checkout@v6
-      - name: Build for a real iPhone, without signing
-        run: xcodebuild build -scheme BuddyVision -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO -quiet
       - name: Test on iPhone 17 Pro Max
         run: xcodebuild test -scheme BuddyVision -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' -resultBundlePath result.xcresult | grep -E 'error:|warning:|AUDIT|Test Case|\*\*|failed' ; exit ${PIPESTATUS[0]}
       - if: always()
@@ -59,3 +57,11 @@ jobs:
         with:
           name: screens
           path: ios/screens
+
+  # The room scan only compiles for a real iPhone, not for the simulator.
+  ios-device:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: xcodebuild build -project ios/BuddyVision.xcodeproj -scheme BuddyVision -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO -quiet
