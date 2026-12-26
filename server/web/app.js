@@ -2517,7 +2517,7 @@ function firmwares() {
   let rows, jobs = [], was = false;
   const list = h('div', {}, h('p', { className: 'loading' }, tr('Đang hỏi từng camera. Có thể mất nửa phút.')));
   const recheck = button('refresh-cw', tr('Kiểm tra lại'), e => run(e.currentTarget, look));
-  const el = h('section', { className: 'card' }, h('div', { className: 'row between' }, h('h2', {}, tr('Firmware camera')), h('div', { className: 'row' }, recheck, helpLink('firmware'))),
+  const el = h('section', { className: 'card' }, h('div', { className: 'row between' }, h('h2', {}, tr('Phiên bản')), h('div', { className: 'row' }, recheck, helpLink('firmware'))),
     h('p', { className: 'muted' }, tr('App không tự nâng cấp. Quản trị viên xác nhận từng camera, mỗi lần một camera.')), list);
   const STEPS = { downloading: tr('Camera đang tải firmware từ hãng'), sending: tr('Đang gửi file tới camera'), installing: tr('Camera đang cài firmware'), restarting: tr('Camera đang khởi động lại') };
   const about = f => [f.manufacturer, f.model, f.hardware && tr`phần cứng ${f.hardware}`].filter(Boolean).join(', ');
