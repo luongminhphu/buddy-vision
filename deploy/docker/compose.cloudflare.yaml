@@ -1,0 +1,11 @@
+# HTTPS for a server that is not on the internet: the domain points to a private address and the
+# certificate comes through Cloudflare's DNS. Turn it on with COMPOSE_FILE in .env.
+services:
+  caddy:
+    build: caddy
+    image: buddy-vision-caddy
+    environment:
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_API_TOKEN in .env}
+      BV_BIND: ${BV_BIND:?set BV_BIND in .env}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro

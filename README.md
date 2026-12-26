@@ -45,7 +45,7 @@ cp .env.example .env     # điền tên miền, khoá và thông tin đăng nh�
 docker compose up -d --build
 ```
 
-Caddy tự xin chứng chỉ HTTPS. Cách mặc định cần cổng 80 hoặc 443 vào được từ Internet. Nếu chỉ dùng trong nhà, hãy cấu hình DNS challenge hoặc chứng chỉ riêng trong `Caddyfile`.
+Caddy tự xin chứng chỉ HTTPS. Cách mặc định cần cổng 80 hoặc 443 vào được từ Internet. Nếu không muốn mở máy chủ ra Internet và tên miền nằm trên Cloudflare, hãy bỏ dấu `#` trước ba dòng `COMPOSE_FILE`, `BV_BIND` và `CLOUDFLARE_API_TOKEN` trong `.env`. Với nơi quản lý tên miền khác, hãy cấu hình DNS challenge hoặc chứng chỉ riêng trong `Caddyfile`.
 
 Mở `https://<tên miền>` trên máy tính để dùng giao diện web, hoặc nhập địa chỉ đó vào ứng dụng iPhone.
 
