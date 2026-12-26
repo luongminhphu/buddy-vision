@@ -1,0 +1,17 @@
+# Set your domain, ingress class and certificate here.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: buddy-vision
+spec:
+  rules:
+    - host: camera.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: buddy-vision, port: {name: http}}
+  tls:
+    - hosts: [camera.example.com]
+      secretName: buddy-vision-tls

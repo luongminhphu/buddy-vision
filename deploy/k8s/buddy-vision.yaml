@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: buddy-vision
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: buddy-vision
+spec:
+  replicas: 1 # SQLite and sign-ins in progress live in one process: do not raise
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: buddy-vision}
+  template:
+    metadata:
+      labels: {app: buddy-vision}
+    spec:
+      automountServiceAccountToken: false
+      # Multicast discovery does not cross the pod network, but the network scan does. Uncomment
+      # to have both; the namespace must then allow host networking.
+      # hostNetwork: true
+      # dnsPolicy: ClusterFirstWithHostNet
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: server
+          image: ghcr.io/luongminhphu/buddy-vision
+          envFrom:
+            - configMapRef: {name: buddy-vision}
+            - secretRef: {name: buddy-vision}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: live, mountPath: /tmp}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: buddy-vision}
+        - name: live
+          emptyDir: {sizeLimit: 2Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: buddy-vision
+spec:
+  selector: {app: buddy-vision}
+  ports:
+    - {name: http, port: 80, targetPort: http}

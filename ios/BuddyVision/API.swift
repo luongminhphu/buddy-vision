@@ -1,0 +1,71 @@
+import Foundation
+
+struct APIError: LocalizedError, Decodable {
+    var code: String
+    var message: String
+    var errorDescription: String? { message }
+}
+
+/// Talks to the person's own server, or to the built-in demo home.
+final class API {
+    let base: URL
+    var token: String?
+    let demo: DemoHome?
+    var onSignedOut: () -> Void = {}
+
+    init(base: URL, token: String? = nil, demo: DemoHome? = nil) {
+        self.base = base
+        self.token = token
+        self.demo = demo
+    }
+
+    func get<T: Decodable>(_ path: String) async throws -> T {
+        try Self.decode(await data("GET", path))
+    }
+
+    func send<T: Decodable>(_ method: String, _ path: String, _ body: some Encodable) async throws -> T {
+        try Self.decode(await data(method, path, JSONEncoder().encode(body)))
+    }
+
+    func perform(_ method: String, _ path: String, _ body: some Encodable = [String: String]()) async throws {
+        _ = try await data(method, path, JSONEncoder().encode(body))
+    }
+
+    func data(_ method: String, _ path: String, _ body: Data? = nil) async throws -> Data {
+        if let demo { return try demo.answer(method, path, body) }
+        guard let url = URL(string: path, relativeTo: base) else { throw URLError(.badURL) }
+        var request = URLRequest(url: url, timeoutInterval: 130)
+        request.httpMethod = method
+        request.httpBody = body
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch let error as URLError where error.code != .cancelled {
+            throw APIError(code: "offline", message: "Không kết nối được tới máy chủ. Hãy kiểm tra mạng và địa chỉ máy chủ.")
+        }
+        guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode) else {
+            let error = (try? JSONDecoder().decode(APIError.self, from: data))
+                ?? APIError(code: "server", message: "Địa chỉ này không trả lời như một máy chủ Buddy Vision.")
+            if error.code == "signed_out" { onSignedOut() }
+            throw error
+        }
+        return data
+    }
+
+    private static func decode<T: Decodable>(_ data: Data) throws -> T {
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw APIError(code: "server", message: "Máy chủ trả về dữ liệu lạ. Hãy cập nhật ứng dụng hoặc máy chủ.")
+        }
+    }
+}
+
+extension Error {
+    /// A task that was cancelled because its screen went away is not something to show.
+    var isCancellation: Bool {
+        self is CancellationError || (self as? URLError)?.code == .cancelled
+    }
+}

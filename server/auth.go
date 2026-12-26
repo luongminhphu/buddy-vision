@@ -1,0 +1,381 @@
+package main
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha1"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base32"
+	"encoding/base64"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"html/template"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
+)
+
+const (
+	loginTTL        = 10 * time.Minute
+	appCallback     = "buddyvision://auth"
+	maxCodeFailures = 5
+	failureWindow   = 15 * time.Minute
+)
+
+type provider struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	issuer string
+	oauth  oauth2.Config
+
+	mu   sync.Mutex
+	oidc *oidc.Provider
+}
+
+// connect fetches the provider's metadata on first use, so the server starts without internet.
+func (p *provider) connect(ctx context.Context) (*oidc.Provider, *oauth2.Config, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.oidc == nil {
+		// The key set keeps this context, so it must outlive the request.
+		found, err := oidc.NewProvider(context.WithoutCancel(ctx), p.issuer)
+		if err != nil {
+			return nil, nil, err
+		}
+		p.oidc = found
+		p.oauth.Endpoint = found.Endpoint()
+	}
+	return p.oidc, &p.oauth, nil
+}
+
+// login is one sign-in in progress. It lives in memory: a restart only means signing in again.
+type login struct {
+	provider               *provider
+	state, nonce, verifier string
+	challenge              string // from the app; binds the final code to the phone that asked
+	user                   *user  // set once the provider has confirmed who this is
+	expires                time.Time
+}
+
+type auth struct {
+	mu       sync.Mutex
+	logins   map[string]*login // by cookie
+	codes    map[string]*login // by one-time code, after MFA
+	failures map[int64][]time.Time
+}
+
+func newAuth() *auth {
+	return &auth{logins: map[string]*login{}, codes: map[string]*login{}, failures: map[int64][]time.Time{}}
+}
+
+func (a *auth) add(m map[string]*login, l *login) string {
+	key := rand.Text()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k, old := range m {
+		if time.Now().After(old.expires) {
+			delete(m, k)
+		}
+	}
+	m[key] = l
+	return key
+}
+
+func (a *auth) find(m map[string]*login, key string, take bool) *login {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	l := m[key]
+	if l == nil || time.Now().After(l.expires) {
+		return nil
+	}
+	if take {
+		delete(m, key)
+	}
+	return l
+}
+
+// tryCode counts an attempt before it is checked, so parallel guesses cannot pass the limit.
+func (a *auth) tryCode(userID int64) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	recent := slices.DeleteFunc(a.failures[userID], func(t time.Time) bool { return time.Since(t) > failureWindow })
+	if len(recent) >= maxCodeFailures {
+		a.failures[userID] = recent
+		return false
+	}
+	a.failures[userID] = append(recent, time.Now())
+	return true
+}
+
+func (a *auth) codeAccepted(userID int64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.failures, userID)
+}
+
+const loginCookie = "__Host-bv_login"
+
+func (a *app) loginFromCookie(r *http.Request) (*login, string) {
+	c, err := r.Cookie(loginCookie)
+	if err != nil {
+		return nil, ""
+	}
+	return a.auth.find(a.auth.logins, c.Value, false), c.Value
+}
+
+func (a *app) startLogin(w http.ResponseWriter, r *http.Request) {
+	i := slices.IndexFunc(a.providers, func(p *provider) bool { return p.ID == r.PathValue("provider") })
+	challenge := r.URL.Query().Get("challenge")
+	if raw, err := base64.RawURLEncoding.DecodeString(challenge); i < 0 || err != nil || len(raw) != sha256.Size {
+		loginPage(w, http.StatusBadRequest, page{Error: "Yêu cầu đăng nhập không hợp lệ. Hãy mở lại từ ứng dụng."})
+		return
+	}
+	p := a.providers[i]
+	_, cfg, err := p.connect(r.Context())
+	if err != nil {
+		slog.Error("identity provider unreachable", "provider", p.ID, "err", err)
+		loginPage(w, http.StatusBadGateway, page{Error: "Máy chủ chưa kết nối được tới " + p.Name + ". Hãy thử lại sau."})
+		return
+	}
+	l := &login{provider: p, state: rand.Text(), nonce: rand.Text(), verifier: oauth2.GenerateVerifier(),
+		challenge: challenge, expires: time.Now().Add(loginTTL)}
+	http.SetCookie(w, &http.Cookie{Name: loginCookie, Value: a.auth.add(a.auth.logins, l), Path: "/", Secure: true,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(loginTTL.Seconds())})
+	http.Redirect(w, r, cfg.AuthCodeURL(l.state, oidc.Nonce(l.nonce), oauth2.S256ChallengeOption(l.verifier),
+		oauth2.SetAuthURLParam("prompt", "select_account")), http.StatusFound)
+}
+
+func (a *app) finishProvider(w http.ResponseWriter, r *http.Request) {
+	l, key := a.loginFromCookie(r)
+	if l == nil || l.user != nil || l.provider.ID != r.PathValue("provider") ||
+		subtle.ConstantTimeCompare([]byte(l.state), []byte(r.URL.Query().Get("state"))) != 1 {
+		loginPage(w, http.StatusBadRequest, page{Error: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại từ ứng dụng."})
+		return
+	}
+	id, err := l.provider.verify(r.Context(), r.URL.Query().Get("code"), l)
+	if err != nil {
+		slog.Warn("sign-in refused by provider check", "provider", l.provider.ID, "err", err)
+		loginPage(w, http.StatusForbidden, page{Error: "Không xác minh được tài khoản " + l.provider.Name + "."})
+		return
+	}
+	u, err := a.store.signIn(l.provider.ID, id.principal, id.subject, id.name)
+	if errors.Is(err, errNotFound) {
+		slog.Warn("sign-in refused: not a member", "provider", l.provider.ID, "principal", id.principal)
+		loginPage(w, http.StatusForbidden, page{Error: "Tài khoản này chưa được cấp quyền. Hãy gửi mã dưới đây cho quản trị viên.", Principal: id.principal})
+		return
+	}
+	if err != nil {
+		slog.Error("sign-in failed", "err", err)
+		loginPage(w, http.StatusInternalServerError, page{Error: "Máy chủ gặp lỗi. Hãy thử lại sau."})
+		return
+	}
+	a.auth.mu.Lock()
+	l.user = &u
+	a.auth.mu.Unlock()
+	if id.mfa {
+		a.finishLogin(w, r, l, key)
+		return
+	}
+	loginPage(w, http.StatusOK, codePage(u, ""))
+}
+
+type identity struct {
+	principal, subject, name string
+	mfa                      bool
+}
+
+func (p *provider) verify(ctx context.Context, code string, l *login) (identity, error) {
+	op, cfg, err := p.connect(ctx)
+	if err != nil {
+		return identity{}, err
+	}
+	token, err := cfg.Exchange(ctx, code, oauth2.VerifierOption(l.verifier))
+	if err != nil {
+		return identity{}, err
+	}
+	raw, _ := token.Extra("id_token").(string)
+	idToken, err := op.Verifier(&oidc.Config{ClientID: cfg.ClientID}).Verify(ctx, raw)
+	if err != nil {
+		return identity{}, err
+	}
+	if subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(l.nonce)) != 1 {
+		return identity{}, errors.New("nonce mismatch")
+	}
+	var claims struct {
+		Email    string   `json:"email"`
+		Verified bool     `json:"email_verified"`
+		ObjectID string   `json:"oid"`
+		Username string   `json:"preferred_username"`
+		AMR      []string `json:"amr"`
+	}
+	if err := idToken.Claims(&claims); err != nil {
+		return identity{}, err
+	}
+	if p.ID == "entra" {
+		// Microsoft says never to authorize on email: it is mutable. The object ID is not.
+		if claims.ObjectID == "" {
+			return identity{}, errors.New("no oid claim")
+		}
+		return identity{principal: strings.ToLower(claims.ObjectID), subject: idToken.Subject,
+			name: firstNonEmpty(claims.Username, claims.Email, claims.ObjectID), mfa: slices.Contains(claims.AMR, "mfa")}, nil
+	}
+	if claims.Email == "" || !claims.Verified {
+		return identity{}, errors.New("no verified email")
+	}
+	// Google does not say whether it asked for a second factor, so this server asks for one.
+	return identity{principal: strings.ToLower(claims.Email), subject: idToken.Subject, name: claims.Email}, nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func (a *app) checkCode(w http.ResponseWriter, r *http.Request) {
+	l, key := a.loginFromCookie(r)
+	a.auth.mu.Lock()
+	ready := l != nil && l.user != nil
+	a.auth.mu.Unlock()
+	if !ready {
+		loginPage(w, http.StatusBadRequest, page{Error: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại từ ứng dụng."})
+		return
+	}
+	u, err := a.store.userByID(l.user.ID)
+	if err != nil || u.TOTPSecret == nil {
+		loginPage(w, http.StatusForbidden, page{Error: "Quyền truy cập đã thay đổi. Hãy đăng nhập lại từ ứng dụng."})
+		return
+	}
+	if !a.auth.tryCode(u.ID) {
+		slog.Warn("MFA locked after repeated wrong codes", "user", u.ID)
+		loginPage(w, http.StatusTooManyRequests, page{Error: "Bạn đã nhập sai quá nhiều lần. Hãy thử lại sau 15 phút."})
+		return
+	}
+	step := matchTOTP(u.TOTPSecret, strings.ReplaceAll(r.FormValue("code"), " ", ""), time.Now())
+	fresh := false
+	if step > 0 {
+		if fresh, err = a.store.useTOTPStep(u.ID, step); err != nil {
+			slog.Error("MFA check failed", "err", err)
+		}
+	}
+	if !fresh {
+		slog.Warn("MFA code refused", "user", u.ID)
+		loginPage(w, http.StatusUnauthorized, codePage(u, "Mã chưa đúng hoặc đã dùng. Hãy nhập mã mới nhất trong ứng dụng xác thực."))
+		return
+	}
+	a.auth.codeAccepted(u.ID)
+	a.finishLogin(w, r, l, key)
+}
+
+// finishLogin sends a one-time code back to the app, which trades it for a session.
+func (a *app) finishLogin(w http.ResponseWriter, r *http.Request, l *login, key string) {
+	if a.auth.find(a.auth.logins, key, true) == nil {
+		loginPage(w, http.StatusBadRequest, page{Error: "Phiên đăng nhập đã được dùng. Hãy đăng nhập lại từ ứng dụng."})
+		return
+	}
+	done := *l
+	done.expires = time.Now().Add(time.Minute)
+	http.SetCookie(w, &http.Cookie{Name: loginCookie, Path: "/", Secure: true, HttpOnly: true, MaxAge: -1})
+	http.Redirect(w, r, appCallback+"?code="+url.QueryEscape(a.auth.add(a.auth.codes, &done)), http.StatusSeeOther)
+}
+
+func (a *app) createSession(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Code, Verifier string }
+	if !readJSON(w, r, &in) {
+		return
+	}
+	l := a.auth.find(a.auth.codes, in.Code, true)
+	sum := sha256.Sum256([]byte(in.Verifier))
+	if l == nil || subtle.ConstantTimeCompare([]byte(base64.RawURLEncoding.EncodeToString(sum[:])), []byte(l.challenge)) != 1 {
+		writeError(w, http.StatusUnauthorized, "signed_out", "Đăng nhập không thành công. Hãy thử lại.")
+		return
+	}
+	token, err := a.store.createSession(l.user.ID)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	slog.Info("signed in", "user", l.user.ID, "provider", l.provider.ID)
+	writeJSON(w, http.StatusCreated, map[string]any{"token": token, "user": l.user})
+}
+
+// matchTOTP returns the time step a code belongs to (RFC 6238, one step of drift), or 0.
+func matchTOTP(secret []byte, code string, now time.Time) int64 {
+	for _, drift := range []int64{0, -1, 1} {
+		step := now.Unix()/30 + drift
+		if subtle.ConstantTimeCompare([]byte(totp(secret, step)), []byte(code)) == 1 {
+			return step
+		}
+	}
+	return 0
+}
+
+func totp(secret []byte, step int64) string {
+	mac := hmac.New(sha1.New, secret)
+	binary.Write(mac, binary.BigEndian, step)
+	sum := mac.Sum(nil)
+	at := sum[len(sum)-1] & 0xf
+	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(sum[at:])&0x7fffffff)%1_000_000)
+}
+
+type page struct {
+	Error, Principal, Secret string
+	Link                     template.URL
+	AskCode                  bool
+}
+
+func codePage(u user, message string) page {
+	p := page{Error: message, AskCode: true}
+	if u.TOTPLastStep == 0 {
+		p.Secret = base32.StdEncoding.EncodeToString(u.TOTPSecret)
+		p.Link = template.URL("otpauth://totp/" + url.PathEscape("Buddy Vision:"+u.Name) + "?issuer=Buddy%20Vision&secret=" + p.Secret)
+	}
+	return p
+}
+
+var loginTemplate = template.Must(template.New("").Parse(`<!DOCTYPE html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buddy Vision</title>
+<style>
+:root{color-scheme:light dark}
+body{font:17px/1.5 -apple-system,system-ui,sans-serif;max-width:26rem;margin:0 auto;padding:2rem 1.25rem}
+h1{font-size:1.5rem;line-height:1.2}
+code{display:block;font:1.1rem/1.6 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all;padding:.75rem;border:1px solid GrayText;border-radius:.6rem}
+input,button,.button{box-sizing:border-box;width:100%;font:inherit;padding:.8rem;border-radius:.7rem;border:1px solid GrayText}
+input{font-size:1.5rem;letter-spacing:.3em;text-align:center}
+button,.button{display:block;margin-top:1rem;background:#0b57d0;color:#fff;border:0;font-weight:600;text-align:center;text-decoration:none}
+[role=alert]{border-left:4px solid #c5221f;padding-left:.75rem}
+</style>
+<h1>{{if .Secret}}Thiết lập xác thực hai lớp{{else if .AskCode}}Nhập mã xác thực{{else}}Không đăng nhập được{{end}}</h1>
+{{with .Error}}<p role="alert">{{.}}</p>{{end}}
+{{with .Principal}}<code>{{.}}</code>{{end}}
+{{if .Secret}}<p>Thêm Buddy Vision vào Google Authenticator, Microsoft Authenticator hoặc ứng dụng tương tự, bằng nút dưới đây hoặc bằng cách nhập khoá.</p>
+<a class="button" href="{{.Link}}">Mở ứng dụng xác thực</a><p>Khoá thiết lập:</p><code>{{.Secret}}</code>{{end}}
+{{if .AskCode}}<form method="post" action="/auth/code"><p><label for="code">Mã 6 số trong ứng dụng xác thực</label></p>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required autofocus>
+<button>Xác nhận</button></form>{{end}}
+</html>`))
+
+func loginPage(w http.ResponseWriter, status int, p page) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.WriteHeader(status)
+	if err := loginTemplate.Execute(w, p); err != nil {
+		slog.Info("login page not delivered", "err", err)
+	}
+}

@@ -1,0 +1,127 @@
+// Command buddy-vision is the server behind the Buddy Vision app: it signs people in and talks
+// ONVIF to the cameras on its network.
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/oauth2"
+)
+
+func main() {
+	if err := start(); err != nil {
+		slog.Error("stopped", "err", err)
+		os.Exit(1)
+	}
+}
+
+func start() error {
+	key, err := base64.StdEncoding.DecodeString(os.Getenv("BV_SECRET_KEY"))
+	if err != nil || len(key) != 32 {
+		return errors.New("BV_SECRET_KEY must be 32 bytes in base64: openssl rand -base64 32")
+	}
+	dataDir := firstNonEmpty(os.Getenv("BV_DATA_DIR"), "/data")
+	st, err := openStore(dataDir, key)
+	if err != nil {
+		return fmt.Errorf("open database in %s: %w", dataDir, err)
+	}
+	defer st.db.Close()
+
+	if len(os.Args) > 1 {
+		if len(os.Args) != 3 || os.Args[1] != "reset-mfa" {
+			return errors.New("usage: buddy-vision [reset-mfa <Google email or Entra object ID>]")
+		}
+		users, err := st.users()
+		if err != nil {
+			return err
+		}
+		for _, u := range users {
+			if strings.EqualFold(u.Principal, os.Args[2]) {
+				return st.resetMFA(u.ID)
+			}
+		}
+		return errNotFound
+	}
+
+	public := strings.TrimSuffix(os.Getenv("BV_PUBLIC_URL"), "/")
+	if !strings.HasPrefix(public, "https://") {
+		return errors.New("BV_PUBLIC_URL must be the https:// address the app uses")
+	}
+	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, asker: askerFromEnv()}
+	if a.providers, err = providersFromEnv(public); err != nil {
+		return err
+	}
+	for _, entry := range strings.FieldsFunc(os.Getenv("BV_ADMINS"), func(r rune) bool { return r == ',' || r == ' ' }) {
+		provider, principal, _ := strings.Cut(entry, ":")
+		principal, err := checkPrincipal(provider, principal)
+		if err != nil {
+			return fmt.Errorf("BV_ADMINS entry %q must be google:<email> or entra:<object ID>", entry)
+		}
+		if err := st.putUser(provider, principal, admin); err != nil {
+			return err
+		}
+		a.admins = append(a.admins, provider+":"+principal)
+	}
+	if len(a.admins) == 0 {
+		return errors.New("BV_ADMINS must name at least one admin, such as google:you@gmail.com")
+	}
+
+	liveDir, err := os.MkdirTemp("", "buddy-vision-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(liveDir)
+	a.live = newLiveManager(liveDir)
+	defer a.live.close()
+
+	srv := &http.Server{Addr: firstNonEmpty(os.Getenv("BV_LISTEN"), ":8080"), Handler: a.routes(),
+		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	go a.watchEvents(ctx)
+	go a.watchQuestions(ctx)
+	failed := make(chan error, 1)
+	go func() { failed <- srv.ListenAndServe() }()
+	slog.Info("listening", "addr", srv.Addr, "url", public)
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdown)
+}
+
+func providersFromEnv(public string) ([]*provider, error) {
+	var list []*provider
+	add := func(id, name, issuer, clientID, secret string) {
+		list = append(list, &provider{ID: id, Name: name, issuer: issuer, oauth: oauth2.Config{
+			ClientID: clientID, ClientSecret: secret, RedirectURL: public + "/auth/" + id + "/callback",
+			Scopes: []string{"openid", "email", "profile"}}})
+	}
+	if id := os.Getenv("GOOGLE_CLIENT_ID"); id != "" {
+		add("google", "Google", "https://accounts.google.com", id, os.Getenv("GOOGLE_CLIENT_SECRET"))
+	}
+	if id := os.Getenv("ENTRA_CLIENT_ID"); id != "" {
+		tenant := strings.ToLower(os.Getenv("ENTRA_TENANT_ID"))
+		if !objectID.MatchString(tenant) {
+			return nil, errors.New("ENTRA_TENANT_ID must be the tenant's ID, not common or a domain")
+		}
+		add("entra", "Microsoft Entra ID", "https://login.microsoftonline.com/"+tenant+"/v2.0", id, os.Getenv("ENTRA_CLIENT_SECRET"))
+	}
+	if len(list) == 0 {
+		return nil, errors.New("set GOOGLE_CLIENT_ID or ENTRA_CLIENT_ID")
+	}
+	return list, nil
+}

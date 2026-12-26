@@ -1,0 +1,166 @@
+import Foundation
+
+enum Role: String, Codable, CaseIterable, Identifiable {
+    case viewer, operate = "operator", admin
+
+    var id: Self { self }
+    var label: String {
+        switch self {
+        case .viewer: "Người xem"
+        case .operate: "Người vận hành"
+        case .admin: "Quản trị viên"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .viewer: "Chỉ xem, không thay đổi được gì"
+        case .operate: "Xem, quay camera và chỉnh hình ảnh"
+        case .admin: "Toàn quyền, gồm camera và người dùng"
+        }
+    }
+}
+
+struct User: Codable, Identifiable {
+    var id: Int
+    var provider: String
+    var principal: String
+    var role: Role
+    var name: String
+    var protected: Bool
+}
+
+struct Provider: Codable, Identifiable {
+    var id: String
+    var name: String
+}
+
+struct ServerInfo: Codable { var providers: [Provider] }
+struct SessionReply: Codable { var token: String?; var user: User }
+
+struct Camera: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
+    var url: String
+    var username: String
+}
+
+struct CameraDetail: Codable {
+    struct Info: Codable { var manufacturer, model, firmware, serial: String }
+    struct Profile: Codable, Hashable, Identifiable {
+        var token: String
+        var name: String
+        var width: Int
+        var height: Int
+        var id: String { token }
+    }
+    var info: Info
+    var profiles: [Profile]
+    var ptz: Bool
+}
+
+struct Choice: Codable, Hashable, Identifiable {
+    var value: String
+    var label: String
+    var id: String { value }
+}
+
+struct CameraOption: Codable, Identifiable {
+    var id: String
+    var group: String
+    var label: String
+    var kind: String
+    var value: String
+    var min: Double
+    var max: Double
+    var step: Double
+    var choices: [Choice]?
+    var confirm: Bool
+}
+
+struct Found: Codable, Identifiable {
+    var url: String
+    var name: String
+    var model: String
+    var brand: String
+    var added: Bool
+
+    var id: String { url }
+    var host: String { URL(string: url)?.host() ?? url }
+    var title: String { name.isEmpty ? (model.isEmpty ? "Camera \(host)" : model) : name }
+}
+
+struct Brand: Codable, Identifiable {
+    var id: String
+    var name: String
+    var account: String
+    var steps: [String]
+    var extras: String
+}
+
+struct CameraEvent: Codable, Identifiable {
+    var id: Int
+    var cameraId: String
+    var cameraName: String
+    var kind: String
+    var at: Int
+
+    var date: Date { Date(timeIntervalSince1970: TimeInterval(at)) }
+    var label: String {
+        switch kind {
+        case "person": "Có người"
+        case "vehicle": "Có xe"
+        case "pet": "Có thú cưng"
+        case "face": "Có khuôn mặt"
+        case "line": "Vượt hàng rào ảo"
+        case "intrusion": "Xâm nhập vùng"
+        case "tamper": "Camera bị che hoặc xoay"
+        default: "Có chuyển động"
+        }
+    }
+    var symbol: String {
+        switch kind {
+        case "person": "figure.walk"
+        case "vehicle": "car.fill"
+        case "pet": "pawprint.fill"
+        case "face": "face.smiling"
+        case "line": "line.diagonal"
+        case "intrusion": "square.dashed"
+        case "tamper": "exclamationmark.triangle.fill"
+        default: "waveform"
+        }
+    }
+}
+
+struct Question: Codable, Identifiable {
+    var id = 0
+    var text: String
+    var cameraId: String
+    var everyMinutes: Int
+    var answer = ""
+    var state = ""
+    var answeredAt = 0
+}
+
+struct Questions: Codable { var enabled: Bool; var questions: [Question] }
+struct Answer: Codable { var answer: String; var state: String }
+
+/// The scanned home, in metres with Y up, as RoomPlan reports it.
+struct HouseMap: Codable, Equatable {
+    struct Surface: Codable, Equatable {
+        var kind: String
+        var size: [Float]
+        var transform: [Float]
+    }
+    struct Pin: Codable, Equatable, Identifiable {
+        var cameraId: String
+        var x: Float = 0
+        var y: Float = 2.2
+        var z: Float = 0
+        var heading: Float = 0
+        var view: Float = 90
+        var range: Float = 5
+        var id: String { cameraId }
+    }
+    var surfaces: [Surface] = []
+    var pins: [Pin] = []
+}

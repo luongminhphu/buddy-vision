@@ -1,0 +1,153 @@
+import SwiftUI
+
+struct SettingsView: View {
+    let api: API
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Tài khoản", value: session.user?.name ?? "")
+                    LabeledContent("Vai trò", value: session.role.label)
+                    if !session.isDemo { LabeledContent("Máy chủ", value: api.base.host() ?? "") }
+                } footer: {
+                    Text(session.role.detail)
+                }
+                if session.role == .admin {
+                    NavigationLink("Người dùng") { UsersView(api: api) }
+                }
+                NavigationLink("Trợ giúp") { HelpView() }
+                Button(session.isDemo ? "Thoát nhà mẫu" : "Đăng xuất", role: .destructive) { Task { await session.signOut() } }
+            }
+            .navigationTitle("Cài đặt")
+        }
+    }
+}
+
+struct UsersView: View {
+    let api: API
+    @State private var users: [User] = []
+    @State private var adding = false
+    @State private var removing: User?
+    @State private var error: Error?
+
+    var body: some View {
+        List(users) { user in
+            VStack(alignment: .leading) {
+                Text(user.name)
+                Text(user.provider == "google" ? "Google" : "Entra ID").font(.caption).foregroundStyle(.secondary)
+                if user.protected {
+                    Text("Quản trị viên, đặt trong cấu hình máy chủ").font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    Picker("Vai trò", selection: Binding(get: { user.role }, set: { role in
+                        run { try await api.perform("PUT", "/api/users/\(user.id)", ["role": role]) }
+                    })) {
+                        ForEach(Role.allCases) { Text($0.label).tag($0) }
+                    }
+                }
+            }
+            .contextMenu {
+                if !user.protected {
+                    Button("Đặt lại MFA", systemImage: "key") { run { try await api.perform("POST", "/api/users/\(user.id)/reset-mfa") } }
+                    Button("Xoá người dùng", systemImage: "trash", role: .destructive) { removing = user }
+                }
+            }
+            .swipeActions {
+                if !user.protected {
+                    Button("Xoá", role: .destructive) { removing = user }
+                    Button("Đặt lại MFA") { run { try await api.perform("POST", "/api/users/\(user.id)/reset-mfa") } }
+                }
+            }
+        }
+        .navigationTitle("Người dùng")
+        .toolbar { Button("Thêm người", systemImage: "plus") { adding = true } }
+        .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) { AddUserView(api: api) }
+        .confirmationDialog("Xoá \(removing?.name ?? "")? Người này bị đăng xuất ngay.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { user in
+            Button("Xoá người dùng", role: .destructive) { run { try await api.perform("DELETE", "/api/users/\(user.id)") } }
+        }
+        .task { await load() }
+        .errorAlert($error)
+    }
+
+    private func load() async {
+        do { users = try await api.get("/api/users") } catch where !error.isCancellation { self.error = error } catch {}
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        Task {
+            do { try await work() } catch { self.error = error }
+            await load()
+        }
+    }
+}
+
+struct AddUserView: View {
+    let api: API
+    @Environment(\.dismiss) private var dismiss
+    @State private var provider = "google"
+    @State private var principal = ""
+    @State private var role = Role.viewer
+    @State private var error: Error?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("Đăng nhập bằng", selection: $provider) {
+                    Text("Google").tag("google")
+                    Text("Entra ID").tag("entra")
+                }
+                Section {
+                    TextField(provider == "google" ? "ten@gmail.com" : "Object ID", text: $principal)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .keyboardType(provider == "google" ? .emailAddress : .asciiCapable)
+                } footer: {
+                    if provider == "entra" { Text("Object ID nằm trong trang người dùng của Entra admin center. Người đó cũng thấy mã này khi thử đăng nhập.") }
+                }
+                Section {
+                    Picker("Vai trò", selection: $role) {
+                        ForEach(Role.allCases) { Text($0.label).tag($0) }
+                    }
+                } footer: {
+                    Text(role.detail)
+                }
+            }
+            .navigationTitle("Thêm người")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Thêm") {
+                        Task {
+                            do {
+                                try await api.perform("POST", "/api/users", ["provider": provider, "principal": principal, "role": role.rawValue])
+                                dismiss()
+                            } catch { self.error = error }
+                        }
+                    }
+                    .disabled(principal.isEmpty)
+                }
+            }
+            .errorAlert($error)
+        }
+    }
+}
+
+struct HelpView: View {
+    private let topics: [(String, String)] = [
+        ("Camera báo không kết nối được", "Kiểm tra camera có điện và cùng mạng với máy chủ. Vào Camera, mở camera đó, chọn Quản lý camera rồi Sửa kết nối để kiểm tra địa chỉ và mật khẩu."),
+        ("Thêm camera của hãng khác nhau", "Vào Camera, bấm dấu cộng. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera."),
+        ("Bản đồ nhà hoạt động thế nào", "Quản trị viên quét nhà bằng iPhone có LiDAR hoặc nhập kích thước phòng, rồi đặt camera vào mô hình. Vùng màu cam là nơi camera vừa phát hiện chuyển động. Bản đồ cho biết khu vực, không phải vị trí chính xác."),
+        ("Trợ lý Nhà nhìn thấy gì", "Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động."),
+        ("Mất điện thoại hoặc ứng dụng xác thực", "Nhờ quản trị viên vào Cài đặt, Người dùng, vuốt tên bạn sang trái và chọn Đặt lại MFA."),
+        ("Ba vai trò khác nhau ra sao", "Người xem chỉ xem. Người vận hành quay camera, chỉnh hình ảnh và hỏi Trợ lý Nhà. Quản trị viên quản lý camera, bản đồ và người dùng."),
+    ]
+
+    var body: some View {
+        List(topics, id: \.0) { topic in
+            DisclosureGroup(topic.0) { Text(topic.1).foregroundStyle(.secondary) }
+        }
+        .navigationTitle("Trợ giúp")
+    }
+}

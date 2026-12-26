@@ -1,0 +1,171 @@
+import SwiftUI
+
+/// Finds every maker's cameras at once and adds the chosen ones with a single account.
+struct AddCamerasView: View {
+    let api: API
+    @Environment(\.dismiss) private var dismiss
+    @State private var found: [Found]?
+    @State private var brands: [Brand] = []
+    @State private var chosen: Set<String> = []
+    @State private var results: [String: Result<Void, Error>] = [:]
+    @State private var username = "admin"
+    @State private var password = ""
+    @State private var address = ""
+    @State private var busy = false
+    @State private var error: Error?
+
+    private var pending: [Found] { (found ?? []).filter { chosen.contains($0.id) && !$0.added && !isDone($0.id) } }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if let found {
+                        ForEach(found) { row($0) }
+                        if found.isEmpty { Text("Chưa thấy camera nào. Hãy xem hướng dẫn theo hãng hoặc nhập địa chỉ bên dưới.") }
+                    } else {
+                        HStack { ProgressView(); Text("Đang tìm trong mạng nhà bạn").padding(.leading, 8) }
+                    }
+                } header: {
+                    HStack {
+                        Text("Camera tìm thấy")
+                        Spacer()
+                        Button("Tìm lại") { Task { await search() } }.disabled(found == nil || busy)
+                    }
+                }
+                Section {
+                    HStack {
+                        TextField("192.168.1.20", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Button("Thêm vào danh sách", action: addAddress).disabled(address.isEmpty)
+                    }
+                } header: {
+                    Text("Hoặc nhập địa chỉ")
+                } footer: {
+                    Text("Chỉ cần địa chỉ IP. Máy chủ tự tìm cổng ONVIF.")
+                }
+                Section {
+                    TextField("Tên đăng nhập", text: $username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("Mật khẩu", text: $password)
+                    Button(pending.count > 1 ? "Thêm \(pending.count) camera" : "Thêm camera") { Task { await addAll() } }
+                        .disabled(pending.isEmpty || busy)
+                } header: {
+                    Text("Tài khoản camera")
+                } footer: {
+                    Text("Dùng chung cho các camera đã chọn. Mỗi camera chỉ được thử một lần để không bị khoá tài khoản. Camera dùng tài khoản khác thì chọn và thêm riêng.")
+                }
+                Section("Hướng dẫn theo hãng") {
+                    ForEach(brands) { BrandGuide(brand: $0) }
+                }
+            }
+            .navigationTitle("Thêm camera")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Xong") { dismiss() } }
+            .overlay { if busy { ProgressView() } }
+            .task {
+                brands = (try? await api.get("/api/brands")) ?? []
+                await search()
+            }
+            .errorAlert($error)
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ item: Found) -> some View {
+        let done = item.added || isDone(item.id)
+        Button {
+            if chosen.remove(item.id) == nil { chosen.insert(item.id) }
+        } label: {
+            HStack {
+                Image(systemName: done ? "checkmark.circle.fill" : chosen.contains(item.id) ? "checkmark.circle" : "circle")
+                    .foregroundStyle(Color.accentColor)
+                VStack(alignment: .leading) {
+                    Text(item.title)
+                    Text(done ? "Đã thêm" : "\(brandName(item.brand)) · \(item.host)").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .foregroundStyle(.primary)
+        .disabled(done || busy)
+        .accessibilityAddTraits(chosen.contains(item.id) ? .isSelected : [])
+        if case .failure(let error)? = results[item.id] {
+            Label(error.localizedDescription, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
+            if let brand = brands.first(where: { $0.id == item.brand }) { BrandGuide(brand: brand) }
+        }
+    }
+
+    private func brandName(_ id: String) -> String { brands.first { $0.id == id }?.name ?? "Camera ONVIF" }
+
+    private func isDone(_ id: String) -> Bool {
+        if case .success? = results[id] { true } else { false }
+    }
+
+    private func search() async {
+        found = nil
+        do {
+            let list: [Found] = try await api.send("POST", "/api/discover", ["network": PhoneNetwork.current ?? ""])
+            found = list
+            chosen = Set(list.filter { !$0.added }.map(\.id))
+        } catch where !error.isCancellation {
+            found = []
+            self.error = error
+        } catch {}
+    }
+
+    private func addAddress() {
+        let item = Found(url: address.trimmingCharacters(in: .whitespaces), name: "Camera \(address)", model: "", brand: "other", added: false)
+        if found?.contains(where: { $0.id == item.id }) != true { found = (found ?? []) + [item] }
+        chosen.insert(item.id)
+        address = ""
+    }
+
+    private func addAll() async {
+        busy = true
+        defer { busy = false }
+        for item in pending {
+            do {
+                try await api.perform("POST", "/api/cameras", ["name": item.title, "url": item.url, "username": username, "password": password])
+                results[item.id] = .success(())
+            } catch {
+                results[item.id] = .failure(error)
+                chosen.remove(item.id) // adding again is a deliberate tap, not a repeat
+            }
+        }
+    }
+}
+
+struct BrandGuide: View {
+    var brand: Brand
+
+    var body: some View {
+        DisclosureGroup(brand.name) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Nhập: \(brand.account)").font(.subheadline.weight(.semibold))
+                ForEach(Array(brand.steps.enumerated()), id: \.offset) { i, step in
+                    Text("\(i + 1). \(step)").font(.subheadline)
+                }
+                Text("Có thêm: \(brand.extras)").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// The Wi-Fi network this phone is on, so the person never has to type one.
+enum PhoneNetwork {
+    static var current: String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(list) }
+        for item in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            guard String(cString: item.pointee.ifa_name) == "en0", let address = item.pointee.ifa_addr, let mask = item.pointee.ifa_netmask,
+                  address.pointee.sa_family == UInt8(AF_INET) else { continue }
+            func bits(_ p: UnsafeMutablePointer<sockaddr>) -> UInt32 {
+                p.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
+            }
+            let ip = bits(address)
+            let text = [24, 16, 8, 0].map { String(ip >> $0 & 255) }.joined(separator: ".")
+            // Larger networks are scanned only around the phone.
+            return "\(text)/\(max(bits(mask).nonzeroBitCount, 22))"
+        }
+        return nil
+    }
+}

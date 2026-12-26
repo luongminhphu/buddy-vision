@@ -1,0 +1,649 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"math"
+	"net/http"
+	"net/mail"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type app struct {
+	store     *store
+	auth      *auth
+	live      *liveManager
+	providers []*provider
+	asker     *asker   // nil when no AI is set up
+	admins    []string // "provider:principal" from BV_ADMINS
+
+	mu    sync.Mutex
+	conns map[string]cachedConn
+}
+
+type cachedConn struct {
+	conn    *onvifConn
+	expires time.Time
+}
+
+type request struct {
+	*http.Request
+	user    user
+	session string // hash of the bearer token
+}
+
+type handler func(http.ResponseWriter, *request) error
+
+func (a *app) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if err := a.store.db.PingContext(r.Context()); err != nil {
+			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+		}
+	})
+	mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"providers": a.providers})
+	})
+	mux.HandleFunc("GET /auth/{provider}/start", a.startLogin)
+	mux.HandleFunc("GET /auth/{provider}/callback", a.finishProvider)
+	mux.HandleFunc("POST /auth/code", a.checkCode)
+	mux.HandleFunc("POST /api/session", a.createSession)
+	mux.HandleFunc("GET /live/{ticket}/{file}", a.serveLive) // the ticket is the permission
+
+	// Everything else names the lowest role that may call it.
+	for _, rt := range []struct {
+		pattern string
+		min     role
+		h       handler
+	}{
+		{"GET /api/session", viewer, a.getSession},
+		{"DELETE /api/session", viewer, a.deleteSession},
+		{"GET /api/cameras", viewer, a.listCameras},
+		{"GET /api/cameras/{id}", viewer, a.getCamera},
+		{"GET /api/cameras/{id}/snapshot", viewer, a.getSnapshot},
+		{"POST /api/cameras/{id}/live", viewer, a.startLive},
+		{"GET /api/events", viewer, a.listEvents},
+		{"GET /api/map", viewer, a.getMap},
+		{"GET /api/questions", viewer, a.listQuestions},
+
+		{"POST /api/cameras/{id}/move", operator, a.moveCamera},
+		{"GET /api/cameras/{id}/presets", operator, a.listPresets},
+		{"POST /api/cameras/{id}/presets/goto", operator, a.gotoPreset},
+		{"GET /api/cameras/{id}/options", operator, a.listOptions},
+		{"PUT /api/cameras/{id}/options", operator, a.setOption},
+		// Every question costs AI usage, so viewers only read the answers.
+		{"POST /api/ask", operator, a.askOnce},
+		{"POST /api/questions/{id}/refresh", operator, a.refreshQuestion},
+
+		{"POST /api/cameras", admin, a.saveCamera},
+		{"PUT /api/cameras/{id}", admin, a.saveCamera},
+		{"DELETE /api/cameras/{id}", admin, a.removeCamera},
+		{"POST /api/discover", admin, a.discover},
+		{"GET /api/brands", admin, a.listBrands},
+		{"PUT /api/map", admin, a.putMap},
+		{"POST /api/questions", admin, a.addQuestion},
+		{"DELETE /api/questions/{id}", admin, a.removeQuestion},
+		{"GET /api/users", admin, a.listUsers},
+		{"POST /api/users", admin, a.addUser},
+		{"PUT /api/users/{id}", admin, a.changeUser},
+		{"DELETE /api/users/{id}", admin, a.changeUser},
+		{"POST /api/users/{id}/reset-mfa", admin, a.changeUser},
+	} {
+		mux.HandleFunc(rt.pattern, a.require(rt.min, rt.h))
+	}
+	return logRequests(mux)
+}
+
+func (a *app) require(min role, h handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "signed_out", "Bạn cần đăng nhập.")
+			return
+		}
+		session := hashToken(token)
+		u, err := a.store.sessionUser(session)
+		if errors.Is(err, errNotFound) {
+			writeError(w, http.StatusUnauthorized, "signed_out", "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.")
+			return
+		}
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		if !u.Role.allows(min) {
+			slog.Warn("forbidden", "user", u.ID, "role", u.Role, "method", r.Method, "path", r.URL.Path)
+			writeError(w, http.StatusForbidden, "forbidden", "Vai trò của bạn không được làm việc này.")
+			return
+		}
+		limit := 30 * time.Second
+		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/questions") {
+			limit = askTimeout
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), limit)
+		defer cancel()
+		if err := h(w, &request{r.WithContext(ctx), u, session}); err != nil {
+			fail(w, r, err)
+			return
+		}
+		if r.Method != http.MethodGet {
+			slog.Info("audit", "user", u.ID, "role", u.Role, "method", r.Method, "path", r.URL.Path)
+		}
+	}
+}
+
+// Live segments and moves come many times a second, so only slow or failed requests are logged.
+func logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started, rec := time.Now(), &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		if took := time.Since(started); rec.status >= 500 || took > 5*time.Second {
+			// r.Pattern, not the path: a live path holds a ticket.
+			slog.Warn("request", "route", r.Pattern, "status", rec.status, "ms", took.Milliseconds())
+		}
+	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+type apiError struct {
+	status        int
+	code, message string
+}
+
+func (e apiError) Error() string { return e.message }
+
+func badRequest(message string) error {
+	return apiError{http.StatusBadRequest, "invalid", message}
+}
+
+func fail(w http.ResponseWriter, r *http.Request, err error) {
+	var known apiError
+	var fault cameraFault
+	switch {
+	case errors.As(err, &known):
+		writeError(w, known.status, known.code, known.message)
+	case errors.Is(err, errNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "Không tìm thấy mục này. Có thể nó đã bị xoá.")
+	case errors.Is(err, errInvalidValue):
+		writeError(w, http.StatusBadRequest, "invalid", "Camera không nhận giá trị này.")
+	case errors.Is(err, errCameraAuth):
+		writeError(w, http.StatusBadGateway, "camera_auth", "Camera từ chối tên đăng nhập hoặc mật khẩu. Hãy kiểm tra tài khoản ONVIF trên camera.")
+	case errors.Is(err, errCameraUnreachable), errors.Is(err, context.DeadlineExceeded):
+		slog.Info("camera unreachable", "route", r.Pattern, "err", err)
+		writeError(w, http.StatusBadGateway, "camera_unreachable", "Không kết nối được tới camera. Hãy kiểm tra nguồn, mạng và địa chỉ.")
+	case errors.Is(err, errNotONVIF):
+		writeError(w, http.StatusBadGateway, "not_onvif", "Thiết bị ở địa chỉ này chưa bật ONVIF. Hãy xem hướng dẫn theo hãng.")
+	case errors.Is(err, errUnsupported):
+		writeError(w, http.StatusUnprocessableEntity, "unsupported", "Camera không hỗ trợ chức năng này.")
+	case errors.As(err, &fault):
+		slog.Info("camera fault", "route", r.Pattern, "err", err)
+		writeError(w, http.StatusBadGateway, "camera_fault", "Camera báo lỗi: "+fault.reason)
+	default:
+		slog.Error("request failed", "route", r.Pattern, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal", "Máy chủ gặp lỗi. Hãy thử lại sau.")
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, map[string]string{"code": code, "message": message})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid", "Dữ liệu gửi lên không hợp lệ.")
+		return false
+	}
+	return true
+}
+
+func (a *app) getSession(w http.ResponseWriter, r *request) error {
+	writeJSON(w, http.StatusOK, map[string]any{"user": r.user})
+	return nil
+}
+
+func (a *app) deleteSession(w http.ResponseWriter, r *request) error {
+	if err := a.store.deleteSession(r.session); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// conn returns an opened camera, reused for a few minutes so that moves feel immediate.
+func (a *app) conn(ctx context.Context, id string) (*onvifConn, error) {
+	a.mu.Lock()
+	cached, ok := a.conns[id]
+	a.mu.Unlock()
+	if ok && time.Now().Before(cached.expires) {
+		return cached.conn, nil
+	}
+	cam, err := a.store.camera(id)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := openCamera(ctx, cam)
+	if err != nil {
+		return nil, err
+	}
+	a.keep(conn)
+	return conn, nil
+}
+
+func (a *app) keep(conn *onvifConn) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.conns[conn.cam.ID] = cachedConn{conn, time.Now().Add(5 * time.Minute)}
+}
+
+func (a *app) forget(id string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.conns, id)
+}
+
+// forRole hides how a camera is reached from anyone who does not manage it.
+func (c camera) forRole(r role) camera {
+	if !r.allows(admin) {
+		c.URL, c.Username = "", ""
+	}
+	return c
+}
+
+func (a *app) listCameras(w http.ResponseWriter, r *request) error {
+	list, err := a.store.cameras()
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		list[i] = list[i].forRole(r.user.Role)
+	}
+	writeJSON(w, http.StatusOK, list)
+	return nil
+}
+
+func (a *app) getCamera(w http.ResponseWriter, r *request) error {
+	conn, err := a.conn(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	info, err := conn.info(r.Context())
+	if err != nil {
+		return err
+	}
+	_, ptzErr := conn.ptzProfile()
+	writeJSON(w, http.StatusOK, map[string]any{"info": info, "profiles": conn.profiles, "ptz": ptzErr == nil})
+	return nil
+}
+
+func (a *app) saveCamera(w http.ResponseWriter, r *request) error {
+	var in struct{ Name, URL, Username, Password string }
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	addr, err := deviceURL(in.URL)
+	if err != nil {
+		return badRequest("Địa chỉ camera không hợp lệ.")
+	}
+	if host, ok := bareHost(in.URL); ok {
+		if service, found := findService(r.Context(), host); found {
+			addr = service
+		}
+	}
+	cam := camera{ID: r.PathValue("id"), Name: strings.TrimSpace(in.Name), URL: addr, Username: in.Username, Password: in.Password}
+	if cam.Name == "" {
+		return badRequest("Hãy đặt tên cho camera.")
+	}
+	status := http.StatusOK
+	if cam.ID == "" {
+		cam.ID, status = rand.Text(), http.StatusCreated
+	} else {
+		old, err := a.store.camera(cam.ID)
+		if err != nil {
+			return err
+		}
+		if cam.Password == "" {
+			cam.Password = old.Password
+		}
+	}
+	existing, err := a.store.cameras()
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(existing, func(c camera) bool { return c.URL == cam.URL && c.ID != cam.ID }) {
+		return badRequest("Camera ở địa chỉ này đã có trong danh sách.")
+	}
+	conn, err := openCamera(r.Context(), cam) // saved only if it answers
+	if err != nil {
+		return err
+	}
+	if err := a.store.saveCamera(cam); err != nil {
+		return err
+	}
+	a.live.drop(cam.ID)
+	a.keep(conn)
+	writeJSON(w, status, cam)
+	return nil
+}
+
+func (a *app) removeCamera(w http.ResponseWriter, r *request) error {
+	id := r.PathValue("id")
+	if err := a.store.deleteCamera(id); err != nil {
+		return err
+	}
+	a.forget(id)
+	a.live.drop(id)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (a *app) listEvents(w http.ResponseWriter, r *request) error {
+	before := int64(math.MaxInt64)
+	if v := r.URL.Query().Get("before"); v != "" {
+		var err error
+		if before, err = strconv.ParseInt(v, 10, 64); err != nil {
+			return badRequest("Dữ liệu gửi lên không hợp lệ.")
+		}
+	}
+	list, err := a.store.events(before)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, list)
+	return nil
+}
+
+// discover finds cameras by multicast and by scanning the network the phone says it is on.
+func (a *app) discover(w http.ResponseWriter, r *request) error {
+	var in struct{ Network string }
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	scanned := make(chan []discovered, 1)
+	if network, ok := parseNetwork(in.Network); ok {
+		go func() { scanned <- scanNetwork(r.Context(), network) }()
+	} else {
+		scanned <- nil
+	}
+	list, err := discover(r.Context())
+	extra := <-scanned
+	if err != nil {
+		return err
+	}
+	host := func(address string) string {
+		u, _ := url.Parse(address)
+		return u.Hostname()
+	}
+	// The camera's own announcement has its name, so it wins over a scan of the same host.
+	for _, d := range extra {
+		if !slices.ContainsFunc(list, func(e discovered) bool { return host(e.URL) == host(d.URL) }) {
+			list = append(list, d)
+		}
+	}
+	saved, err := a.store.cameras()
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		d := &list[i]
+		d.Brand = brandOf(d.Name, d.Model)
+		d.Added = slices.ContainsFunc(saved, func(c camera) bool { return c.URL == d.URL })
+	}
+	slices.SortFunc(list, func(x, y discovered) int { return strings.Compare(x.URL, y.URL) })
+	writeJSON(w, http.StatusOK, list)
+	return nil
+}
+
+func (a *app) listBrands(w http.ResponseWriter, r *request) error {
+	writeJSON(w, http.StatusOK, brands)
+	return nil
+}
+
+func (a *app) getSnapshot(w http.ResponseWriter, r *request) error {
+	conn, err := a.conn(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	data, kind, err := conn.snapshot(r.Context())
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(data)
+	return nil
+}
+
+func (a *app) startLive(w http.ResponseWriter, r *request) error {
+	var in struct{ Profile string }
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	id := r.PathValue("id")
+	conn, err := a.conn(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	p, err := conn.profile(in.Profile)
+	if err != nil {
+		return err
+	}
+	ticket := a.live.issue(r.session, id, p.Token, func(ctx context.Context) (string, error) {
+		conn, err := a.conn(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		return conn.streamURL(ctx, p.Token)
+	})
+	writeJSON(w, http.StatusCreated, map[string]string{"path": "/live/" + ticket + "/index.m3u8"})
+	return nil
+}
+
+func (a *app) moveCamera(w http.ResponseWriter, r *request) error {
+	var in struct{ Pan, Tilt, Zoom float64 }
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	for _, v := range []float64{in.Pan, in.Tilt, in.Zoom} {
+		if v < -1 || v > 1 {
+			return errInvalidValue
+		}
+	}
+	conn, err := a.conn(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	if err := conn.move(r.Context(), in.Pan, in.Tilt, in.Zoom); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (a *app) listPresets(w http.ResponseWriter, r *request) error {
+	conn, err := a.conn(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	list, err := conn.presets(r.Context())
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, list)
+	return nil
+}
+
+func (a *app) gotoPreset(w http.ResponseWriter, r *request) error {
+	var in struct{ Token string }
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	conn, err := a.conn(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	if err := conn.gotoPreset(r.Context(), in.Token); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (a *app) listOptions(w http.ResponseWriter, r *request) error {
+	conn, err := a.conn(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	list, err := conn.optionsFor(r.Context(), r.user.Role)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, list)
+	return nil
+}
+
+func (a *app) setOption(w http.ResponseWriter, r *request) error {
+	var in struct{ ID, Value string }
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	conn, err := a.conn(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	if err := conn.setOption(r.Context(), r.user.Role, in.ID, in.Value); err != nil {
+		return err
+	}
+	slog.Info("camera option set", "user", r.user.ID, "camera", conn.cam.ID, "option", in.ID, "value", in.Value)
+	// The clock, resolution or the whole camera may have changed.
+	a.forget(conn.cam.ID)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (a *app) listUsers(w http.ResponseWriter, r *request) error {
+	list, err := a.store.users()
+	if err != nil {
+		return err
+	}
+	for i, u := range list {
+		list[i].Protected = a.protected(u)
+	}
+	writeJSON(w, http.StatusOK, list)
+	return nil
+}
+
+func (a *app) protected(u user) bool {
+	return slices.Contains(a.admins, u.Provider+":"+u.Principal)
+}
+
+var objectID = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
+// checkPrincipal returns the form a sign-in is matched against.
+func checkPrincipal(provider, principal string) (string, error) {
+	principal = strings.ToLower(strings.TrimSpace(principal))
+	switch provider {
+	case "google":
+		if parsed, err := mail.ParseAddress(principal); err != nil || parsed.Address != principal {
+			return "", badRequest("Hãy nhập đúng địa chỉ email Google.")
+		}
+	case "entra":
+		if !objectID.MatchString(principal) {
+			return "", badRequest("Hãy nhập Object ID của người dùng trong Entra ID.")
+		}
+	default:
+		return "", badRequest("Nhà cung cấp đăng nhập không hợp lệ.")
+	}
+	return principal, nil
+}
+
+func (a *app) addUser(w http.ResponseWriter, r *request) error {
+	var in struct {
+		Provider, Principal string
+		Role                role
+	}
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	principal, err := checkPrincipal(in.Provider, in.Principal)
+	if err != nil {
+		return err
+	}
+	if roleRank[in.Role] == 0 {
+		return badRequest("Vai trò không hợp lệ.")
+	}
+	list, err := a.store.users()
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(list, func(u user) bool { return u.Provider == in.Provider && u.Principal == principal }) {
+		return badRequest("Người này đã có trong danh sách.")
+	}
+	if err := a.store.putUser(in.Provider, principal, in.Role); err != nil {
+		return err
+	}
+	slog.Info("user added", "by", r.user.ID, "provider", in.Provider, "principal", principal, "role", in.Role)
+	w.WriteHeader(http.StatusCreated)
+	return nil
+}
+
+// changeUser sets a role, resets MFA or removes a person.
+func (a *app) changeUser(w http.ResponseWriter, r *request) error {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return errNotFound
+	}
+	u, err := a.store.userByID(id)
+	if err != nil {
+		return err
+	}
+	// Someone in BV_ADMINS always remains, so the app cannot lock every admin out.
+	if a.protected(u) {
+		return apiError{http.StatusForbidden, "forbidden", "Quản trị viên này được đặt trong cấu hình máy chủ nên không sửa được ở đây."}
+	}
+	switch r.Method {
+	case http.MethodPut:
+		var in struct{ Role role }
+		if !readJSON(w, r.Request, &in) {
+			return nil
+		}
+		if roleRank[in.Role] == 0 {
+			return badRequest("Vai trò không hợp lệ.")
+		}
+		err = a.store.putUser(u.Provider, u.Principal, in.Role)
+		slog.Info("role changed", "by", r.user.ID, "user", id, "from", u.Role, "to", in.Role, "err", err)
+	case http.MethodPost:
+		err = a.store.resetMFA(id)
+	case http.MethodDelete:
+		err = a.store.deleteUser(id)
+	}
+	if err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}

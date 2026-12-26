@@ -1,0 +1,357 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// option is one Advanced control. The app draws it from Kind alone, so a camera can offer
+// something new without an app update.
+type option struct {
+	ID      string   `json:"id"`
+	Group   string   `json:"group"`
+	Label   string   `json:"label"`
+	Kind    string   `json:"kind"` // range | choice | toggle | action | note
+	Value   string   `json:"value"`
+	Min     float64  `json:"min"`
+	Max     float64  `json:"max"`
+	Step    float64  `json:"step"`
+	Choices []choice `json:"choices"`
+	Confirm bool     `json:"confirm"`
+
+	role  role // the lowest role that may use it; empty means admin
+	apply func(ctx context.Context, value string) error
+}
+
+var errInvalidValue = errors.New("value is not allowed for this option")
+
+var valueLabels = map[string]string{
+	"ON": "Bật", "OFF": "Tắt", "AUTO": "Tự động", "MANUAL": "Thủ công",
+}
+
+func choices(values []string) []choice {
+	list := make([]choice, 0, len(values))
+	for _, v := range values {
+		label := valueLabels[v]
+		if label == "" {
+			// "tt:IRLamp|On" reads better as "IRLamp On".
+			label = strings.ReplaceAll(strings.TrimPrefix(v, "tt:"), "|", " ")
+		}
+		list = append(list, choice{v, label})
+	}
+	return list
+}
+
+func texts(nodes []*node) []string {
+	var list []string
+	for _, n := range nodes {
+		// Cameras send either repeated elements or one space-separated list.
+		list = append(list, strings.Fields(n.Text)...)
+	}
+	return list
+}
+
+func rangeOption(limits *node, current string) (option, bool) {
+	lo, err1 := strconv.ParseFloat(limits.text("Min"), 64)
+	hi, err2 := strconv.ParseFloat(limits.text("Max"), 64)
+	if err1 != nil || err2 != nil || current == "" || !(lo < hi) {
+		return option{}, false
+	}
+	step := 1.0
+	if hi-lo <= 2 {
+		step = (hi - lo) / 100
+	}
+	return option{Kind: "range", Value: current, Min: lo, Max: hi, Step: step}, true
+}
+
+// optionsFor returns the options a role may use. Operators get the picture, the movement and
+// the camera's own commands; anything that affects recording, doors or the system is admin's.
+func (c *onvifConn) optionsFor(ctx context.Context, r role) ([]option, error) {
+	list, err := c.options(ctx)
+	return slices.DeleteFunc(list, func(o option) bool { return !r.allows(cmp.Or(o.role, admin)) }), err
+}
+
+// options asks the camera what it supports. A service that fails is logged and left out, so
+// that one bad answer does not hide the rest.
+func (c *onvifConn) options(ctx context.Context) ([]option, error) {
+	list := []option{}
+	sources, encoders := []string{}, []string{}
+	for _, p := range c.profiles {
+		if p.sourceToken != "" && !slices.Contains(sources, p.sourceToken) {
+			sources = append(sources, p.sourceToken)
+		}
+		if p.encoderToken != "" && !slices.Contains(encoders, p.encoderToken) {
+			encoders = append(encoders, p.encoderToken)
+		}
+	}
+	parts := []func() ([]option, error){}
+	if c.imaging != "" {
+		for i, token := range sources {
+			group := "Hình ảnh"
+			if len(sources) > 1 {
+				group = fmt.Sprintf("Hình ảnh, ống kính %d", i+1)
+			}
+			parts = append(parts, func() ([]option, error) { return c.imagingOptions(ctx, token, group) })
+		}
+	}
+	for _, token := range encoders {
+		parts = append(parts, func() ([]option, error) { return c.encoderOptions(ctx, token) })
+	}
+	parts = append(parts,
+		func() ([]option, error) { return c.vendorOptions(ctx) },
+		func() ([]option, error) { return c.ptzOptions(ctx) },
+		func() ([]option, error) { return c.deviceOptions(ctx) },
+		func() ([]option, error) { return c.relayOptions(ctx) },
+	)
+	for _, part := range parts {
+		found, err := part()
+		if errors.Is(err, errCameraAuth) || errors.Is(err, errCameraUnreachable) {
+			return nil, err
+		}
+		if err != nil && !errors.Is(err, errUnsupported) {
+			slog.Info("camera option group skipped", "camera", c.cam.ID, "err", err)
+		}
+		list = append(list, found...)
+	}
+	return append(list, c.systemOptions()...), nil
+}
+
+func (c *onvifConn) setOption(ctx context.Context, r role, id, value string) error {
+	list, err := c.optionsFor(ctx, r)
+	if err != nil {
+		return err
+	}
+	for _, o := range list {
+		if o.ID != id {
+			continue
+		}
+		switch o.Kind {
+		case "toggle":
+			if value != "true" && value != "false" {
+				return errInvalidValue
+			}
+		case "range":
+			v, err := strconv.ParseFloat(value, 64)
+			if err != nil || math.IsNaN(v) || v < o.Min || v > o.Max {
+				return errInvalidValue
+			}
+			value = strconv.FormatFloat(v, 'f', -1, 64)
+		default:
+			if !slices.ContainsFunc(o.Choices, func(ch choice) bool { return ch.Value == value }) {
+				return errInvalidValue
+			}
+		}
+		return o.apply(ctx, value)
+	}
+	return errNotFound
+}
+
+func (c *onvifConn) imagingOptions(ctx context.Context, token, group string) ([]option, error) {
+	source := `<VideoSourceToken>` + esc(token) + `</VideoSourceToken>`
+	r, err := c.call(ctx, c.imaging, nsImaging, "GetImagingSettings", source)
+	if err != nil {
+		return nil, err
+	}
+	now := r.get("ImagingSettings")
+	if r, err = c.call(ctx, c.imaging, nsImaging, "GetOptions", source); err != nil {
+		return nil, err
+	}
+	limits := r.get("ImagingOptions")
+
+	var list []option
+	add := func(o option, field, label string, body func(value string) string) {
+		o.ID, o.Group, o.Label, o.role = "imaging/"+token+"/"+field, group, label, operator
+		o.apply = func(ctx context.Context, v string) error {
+			// Only the changed setting is sent; ONVIF keeps the ones left out.
+			_, err := c.call(ctx, c.imaging, nsImaging, "SetImagingSettings",
+				source+`<ImagingSettings>`+body(esc(v))+`</ImagingSettings><ForcePersistence>true</ForcePersistence>`)
+			return err
+		}
+		list = append(list, o)
+	}
+	for _, f := range [][2]string{{"Brightness", "Độ sáng"}, {"Contrast", "Độ tương phản"}, {"ColorSaturation", "Độ bão hoà màu"}, {"Sharpness", "Độ sắc nét"}} {
+		if o, ok := rangeOption(limits.get(f[0]), now.text(f[0])); ok {
+			add(o, f[0], f[1], func(v string) string { return "<tt:" + f[0] + ">" + v + "</tt:" + f[0] + ">" })
+		}
+	}
+	if modes := texts(limits.all("IrCutFilterModes")); len(modes) > 1 && now.get("IrCutFilter") != nil {
+		// The filter blocks infrared, so ON is the daytime picture.
+		o := option{Kind: "choice", Value: now.text("IrCutFilter"), Choices: choices(modes)}
+		for i, ch := range o.Choices {
+			o.Choices[i].Label = map[string]string{"ON": "Ban ngày", "OFF": "Ban đêm", "AUTO": "Tự động"}[ch.Value]
+			if o.Choices[i].Label == "" {
+				o.Choices[i].Label = ch.Label
+			}
+		}
+		add(o, "IrCutFilter", "Chế độ ngày đêm", func(v string) string { return "<tt:IrCutFilter>" + v + "</tt:IrCutFilter>" })
+	}
+	for _, f := range [][2]string{{"WideDynamicRange", "Chống ngược sáng (WDR)"}, {"BacklightCompensation", "Bù sáng nền"}, {"Exposure", "Phơi sáng"}, {"WhiteBalance", "Cân bằng trắng"}} {
+		wrap := func(inner string) string { return "<tt:" + f[0] + ">" + inner + "</tt:" + f[0] + ">" }
+		mode, level := now.text(f[0], "Mode"), now.text(f[0], "Level")
+		if modes := texts(limits.all(f[0], "Mode")); len(modes) > 1 && mode != "" {
+			add(option{Kind: "choice", Value: mode, Choices: choices(modes)}, f[0]+".Mode", f[1], func(v string) string {
+				keep := ""
+				if level != "" {
+					keep = "<tt:Level>" + esc(level) + "</tt:Level>"
+				}
+				return wrap("<tt:Mode>" + v + "</tt:Mode>" + keep)
+			})
+		}
+		if o, ok := rangeOption(limits.get(f[0], "Level"), level); ok && mode != "" {
+			add(o, f[0]+".Level", f[1]+", mức", func(v string) string {
+				return wrap("<tt:Mode>" + esc(mode) + "</tt:Mode><tt:Level>" + v + "</tt:Level>")
+			})
+		}
+	}
+	return list, nil
+}
+
+func (c *onvifConn) encoderOptions(ctx context.Context, token string) ([]option, error) {
+	ref := `<ConfigurationToken>` + esc(token) + `</ConfigurationToken>`
+	r, err := c.call(ctx, c.media, nsMedia, "GetVideoEncoderConfiguration", ref)
+	if err != nil {
+		return nil, err
+	}
+	cfg := r.get("Configuration")
+	if r, err = c.call(ctx, c.media, nsMedia, "GetVideoEncoderConfigurationOptions", ref); err != nil {
+		return nil, err
+	}
+	limits := r.get("Options")
+	encoding := cfg.text("Encoding")
+	codec, extended := limits.get(encoding), limits.get("Extension", encoding)
+
+	group := "Luồng video " + cfg.text("Name")
+	var list []option
+	add := func(o option, field, label string, set func(value string)) {
+		o.ID, o.Group, o.Label = "encoder/"+token+"/"+field, group, label
+		o.apply = func(ctx context.Context, v string) error {
+			set(v)
+			var b strings.Builder
+			for _, child := range cfg.Children {
+				child.write(&b, nsMedia)
+			}
+			_, err := c.call(ctx, c.media, nsMedia, "SetVideoEncoderConfiguration",
+				`<Configuration token="`+esc(token)+`">`+b.String()+`</Configuration><ForcePersistence>true</ForcePersistence>`)
+			return err
+		}
+		list = append(list, o)
+	}
+
+	width, height := cfg.get("Resolution", "Width"), cfg.get("Resolution", "Height")
+	var sizes []choice
+	for _, s := range codec.all("ResolutionsAvailable") {
+		v := s.text("Width") + "x" + s.text("Height")
+		sizes = append(sizes, choice{v, strings.Replace(v, "x", " × ", 1)})
+	}
+	if len(sizes) > 1 && width != nil && height != nil {
+		add(option{Kind: "choice", Value: width.text() + "x" + height.text(), Choices: sizes}, "Resolution", "Độ phân giải", func(v string) {
+			width.Text, height.Text, _ = strings.Cut(v, "x")
+		})
+	}
+	for _, f := range []struct {
+		target *node
+		limits *node
+		label  string
+	}{
+		{cfg.get("RateControl", "FrameRateLimit"), codec.get("FrameRateRange"), "Khung hình mỗi giây"},
+		{cfg.get("RateControl", "BitrateLimit"), extended.get("BitrateRange"), "Bitrate (kbps)"},
+		{cfg.get("Quality"), limits.get("QualityRange"), "Chất lượng"},
+	} {
+		if o, ok := rangeOption(f.limits, f.target.text()); ok {
+			if f.target.XMLName.Local != "Quality" {
+				o.Step = 1 // these two are integers in the schema, whatever their range
+			}
+			add(o, f.target.XMLName.Local, f.label, func(v string) { f.target.Text = v })
+		}
+	}
+	return list, nil
+}
+
+func (c *onvifConn) ptzOptions(ctx context.Context) ([]option, error) {
+	p, err := c.ptzProfile()
+	if err != nil {
+		return nil, err
+	}
+	r, err := c.call(ctx, c.ptz, nsPTZ, "GetNodes", "")
+	if err != nil {
+		return nil, err
+	}
+	token := `<ProfileToken>` + esc(p.Token) + `</ProfileToken>`
+	var list []option
+	if r.text("PTZNode", "HomeSupported") == "true" {
+		position := func(id, label, button, op string, r role) option {
+			return option{ID: id, Group: "Quay quét", Label: label, Kind: "action", role: r, Choices: []choice{{"go", button}},
+				apply: func(ctx context.Context, _ string) error {
+					_, err := c.call(ctx, c.ptz, nsPTZ, op, token)
+					return err
+				}}
+		}
+		list = append(list,
+			position("ptz/home", "Vị trí gốc", "Về vị trí gốc", "GotoHomePosition", operator),
+			position("ptz/set-home", "Đặt vị trí gốc", "Lưu vị trí hiện tại", "SetHomePosition", admin))
+	}
+	if commands := texts(r.all("PTZNode", "AuxiliaryCommands")); len(commands) > 0 {
+		list = append(list, option{ID: "ptz/aux", Group: "Quay quét", Label: "Lệnh riêng của camera", Kind: "action", role: operator, Choices: choices(commands),
+			apply: func(ctx context.Context, v string) error {
+				_, err := c.call(ctx, c.ptz, nsPTZ, "SendAuxiliaryCommand", token+`<AuxiliaryData>`+esc(v)+`</AuxiliaryData>`)
+				return err
+			}})
+	}
+	return list, nil
+}
+
+func (c *onvifConn) deviceOptions(ctx context.Context) ([]option, error) {
+	r, err := c.call(ctx, c.device, nsDevice, "GetServiceCapabilities", "")
+	commands := strings.Fields(r.get("Capabilities", "Misc").attr("AuxiliaryCommands"))
+	if err != nil || len(commands) == 0 {
+		return nil, err
+	}
+	return []option{{ID: "device/aux", Group: "Thiết bị", Label: "Lệnh riêng của camera", Kind: "action", role: operator, Choices: choices(commands),
+		apply: func(ctx context.Context, v string) error {
+			_, err := c.call(ctx, c.device, nsDevice, "SendAuxiliaryCommand", `<AuxiliaryCommand>`+esc(v)+`</AuxiliaryCommand>`)
+			return err
+		}}}, nil
+}
+
+func (c *onvifConn) relayOptions(ctx context.Context) ([]option, error) {
+	r, err := c.call(ctx, c.device, nsDevice, "GetRelayOutputs", "")
+	var list []option
+	for _, relay := range r.all("RelayOutputs") {
+		token := relay.attr("token")
+		list = append(list, option{ID: "relay/" + token, Group: "Thiết bị", Label: "Ngõ ra " + token, Kind: "action", Choices: []choice{{"active", "Bật"}, {"inactive", "Tắt"}},
+			apply: func(ctx context.Context, v string) error {
+				_, err := c.call(ctx, c.device, nsDevice, "SetRelayOutputState",
+					`<RelayOutputToken>`+esc(token)+`</RelayOutputToken><LogicalState>`+v+`</LogicalState>`)
+				return err
+			}})
+	}
+	return list, err
+}
+
+func (c *onvifConn) systemOptions() []option {
+	return []option{
+		{ID: "system/time", Group: "Hệ thống", Label: "Đồng hồ", Kind: "action", Choices: []choice{{"sync", "Đồng bộ giờ với máy chủ"}},
+			apply: func(ctx context.Context, _ string) error {
+				t := time.Now().UTC()
+				_, err := c.call(ctx, c.device, nsDevice, "SetSystemDateAndTime", fmt.Sprintf(
+					`<DateTimeType>Manual</DateTimeType><DaylightSavings>false</DaylightSavings><UTCDateTime>`+
+						`<tt:Time><tt:Hour>%d</tt:Hour><tt:Minute>%d</tt:Minute><tt:Second>%d</tt:Second></tt:Time>`+
+						`<tt:Date><tt:Year>%d</tt:Year><tt:Month>%d</tt:Month><tt:Day>%d</tt:Day></tt:Date></UTCDateTime>`,
+					t.Hour(), t.Minute(), t.Second(), t.Year(), t.Month(), t.Day()))
+				return err
+			}},
+		{ID: "system/reboot", Group: "Hệ thống", Label: "Khởi động lại", Kind: "action", Confirm: true, Choices: []choice{{"reboot", "Khởi động lại camera"}},
+			apply: func(ctx context.Context, _ string) error {
+				_, err := c.call(ctx, c.device, nsDevice, "SystemReboot", "")
+				return err
+			}},
+	}
+}

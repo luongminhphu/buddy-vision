@@ -1,0 +1,32 @@
+# Host networking lets the server find cameras by multicast. It needs Linux.
+services:
+  server:
+    build: ../../server
+    image: ghcr.io/luongminhphu/buddy-vision
+    restart: unless-stopped
+    network_mode: host
+    env_file: .env
+    environment:
+      BV_PUBLIC_URL: https://${BV_DOMAIN:?set BV_DOMAIN in .env}
+      BV_LISTEN: 127.0.0.1:8080 # only Caddy reaches it
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp # live video segments
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      BV_DOMAIN: ${BV_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes:
+  data:
+  caddy:

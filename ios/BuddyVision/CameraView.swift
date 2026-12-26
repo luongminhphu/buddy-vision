@@ -1,0 +1,382 @@
+import AVKit
+import SwiftUI
+
+struct CameraView: View {
+    let api: API
+    @State var camera: Camera
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var detail: CameraDetail?
+    @State private var advanced = false
+    @State private var editing = false
+    @State private var removing = false
+    @State private var error: Error?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? [])
+            // Viewers change nothing, so there is nothing under Nâng cao for them to open.
+            if session.role != .viewer {
+                Picker("Chế độ", selection: $advanced) {
+                    Text("Cơ bản").tag(false)
+                    Text("Nâng cao").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding()
+            }
+            if advanced { AdvancedView(api: api, camera: camera) } else { basic }
+        }
+        .navigationTitle(camera.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if session.role == .admin {
+                Menu("Quản lý camera", systemImage: "ellipsis.circle") {
+                    Button("Sửa kết nối", systemImage: "pencil") { editing = true }
+                    Button("Xoá camera", systemImage: "trash", role: .destructive) { removing = true }
+                }
+            }
+        }
+        .sheet(isPresented: $editing) { EditCameraView(api: api, camera: camera) { camera = $0; Task { await load() } } }
+        .confirmationDialog("Xoá \(camera.name)? Sự kiện và vị trí trên bản đồ cũng bị xoá.", isPresented: $removing, titleVisibility: .visible) {
+            Button("Xoá camera", role: .destructive) {
+                Task { do { try await api.perform("DELETE", "/api/cameras/\(camera.id)"); dismiss() } catch { self.error = error } }
+            }
+        }
+        .task { await load() }
+        .errorAlert($error)
+    }
+
+    private var basic: some View {
+        List {
+            if detail?.ptz == true, session.role != .viewer {
+                Section("Quay quét") { MovePad(api: api, camera: camera) }
+            }
+            if let info = detail?.info {
+                Section("Thông tin") {
+                    LabeledContent("Hãng", value: info.manufacturer)
+                    LabeledContent("Mẫu", value: info.model)
+                    LabeledContent("Phiên bản", value: info.firmware)
+                    LabeledContent("Số máy", value: info.serial)
+                }
+            }
+        }
+    }
+
+    private func load() async {
+        do { detail = try await api.get("/api/cameras/\(camera.id)") } catch where !error.isCancellation { self.error = error } catch {}
+    }
+}
+
+struct LivePlayer: View {
+    let api: API
+    var camera: Camera
+    var profiles: [CameraDetail.Profile]
+    @State private var profile = ""
+    @State private var player: AVPlayer?
+    @State private var problem: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        ZStack {
+            Color.black
+            if api.demo != nil {
+                Snapshot(api: api, camera: camera, refreshed: .distantPast)
+            } else if let problem {
+                VStack(spacing: 12) {
+                    Text(problem).multilineTextAlignment(.center)
+                    Button("Thử lại") { attempt += 1 }.buttonStyle(.borderedProminent)
+                }
+                .foregroundStyle(.white)
+                .padding()
+            } else if let player {
+                VideoPlayer(player: player)
+            } else {
+                ProgressView("Đang mở camera").tint(.white).foregroundStyle(.white)
+            }
+        }
+        .aspectRatio(16 / 9, contentMode: .fit)
+        .overlay(alignment: .topTrailing) {
+            if profiles.count > 1 {
+                Menu {
+                    Picker("Chất lượng", selection: $profile) {
+                        ForEach(profiles) { Text("\($0.name) (\($0.width) × \($0.height))").tag($0.token) }
+                    }
+                } label: {
+                    Image(systemName: "slider.horizontal.3").padding(10).background(.regularMaterial, in: .circle)
+                }
+                .accessibilityLabel("Chất lượng hình")
+                .padding(8)
+            }
+        }
+        .task(id: "\(profile)#\(attempt)#\(camera.url)") { await play() }
+        .onDisappear { player?.pause(); player = nil }
+    }
+
+    private func play() async {
+        guard api.demo == nil else { return }
+        player?.pause()
+        (player, problem) = (nil, nil)
+        do {
+            let live: [String: String] = try await api.send("POST", "/api/cameras/\(camera.id)/live", ["profile": profile])
+            guard let path = live["path"], let url = URL(string: path, relativeTo: api.base) else { throw URLError(.badURL) }
+            let item = AVPlayerItem(url: url.absoluteURL)
+            let player = AVPlayer(playerItem: item)
+            player.isMuted = true
+            self.player = player
+            player.play()
+            while !Task.isCancelled {
+                if item.status == .failed {
+                    problem = "Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại."
+                    return
+                }
+                try await Task.sleep(for: .seconds(1))
+            }
+        } catch where !error.isCancellation { problem = error.localizedDescription } catch {}
+    }
+}
+
+/// Moves while a button is held. The server also stops the camera if this phone goes silent.
+struct MovePad: View {
+    let api: API
+    var camera: Camera
+    @State private var presets: [Choice] = []
+    @State private var error: Error?
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 36) {
+                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                    GridRow { Color.clear.frame(width: 56, height: 56); hold("Lên", "chevron.up", tilt: 0.5); Color.clear.frame(width: 56, height: 56) }
+                    GridRow {
+                        hold("Trái", "chevron.left", pan: -0.5)
+                        Image(systemName: "web.camera").foregroundStyle(.secondary)
+                        hold("Phải", "chevron.right", pan: 0.5)
+                    }
+                    GridRow { Color.clear.frame(width: 56, height: 56); hold("Xuống", "chevron.down", tilt: -0.5); Color.clear.frame(width: 56, height: 56) }
+                }
+                VStack(spacing: 8) {
+                    hold("Phóng to", "plus.magnifyingglass", zoom: 0.5)
+                    hold("Thu nhỏ", "minus.magnifyingglass", zoom: -0.5)
+                }
+            }
+            if !presets.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(presets) { preset in
+                            Button(preset.label) { send { try await api.perform("POST", "/api/cameras/\(camera.id)/presets/goto", ["token": preset.value]) } }
+                                .buttonStyle(.bordered)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .task { presets = (try? await api.get("/api/cameras/\(camera.id)/presets")) ?? [] }
+        .errorAlert($error)
+    }
+
+    private func hold(_ label: String, _ symbol: String, pan: Double = 0, tilt: Double = 0, zoom: Double = 0) -> some View {
+        HoldButton(label: label, symbol: symbol) { moving in
+            try await api.perform("POST", "/api/cameras/\(camera.id)/move", moving ? ["pan": pan, "tilt": tilt, "zoom": zoom] : ["pan": 0, "tilt": 0, "zoom": 0])
+        } onError: { error = $0 }
+    }
+
+    private func send(_ work: @escaping () async throws -> Void) {
+        Task { do { try await work() } catch { self.error = error } }
+    }
+}
+
+private struct HoldButton: View {
+    var label: String
+    var symbol: String
+    var move: (Bool) async throws -> Void
+    var onError: (Error) -> Void
+    @State private var task: Task<Void, Never>?
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.title3.weight(.semibold))
+            .frame(width: 56, height: 56)
+            .background(task == nil ? Color(.tertiarySystemFill) : Color.accentColor.opacity(0.35), in: .rect(cornerRadius: 16))
+            .contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 0).onChanged { _ in start() }.onEnded { _ in stop() })
+            .onDisappear(perform: stop)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                start()
+                Task { try? await Task.sleep(for: .milliseconds(500)); stop() }
+            }
+    }
+
+    private func start() {
+        guard task == nil else { return }
+        task = Task {
+            do {
+                while !Task.isCancelled { // repeated within the server's 5-second limit
+                    try await move(true)
+                    try await Task.sleep(for: .seconds(2))
+                }
+            } catch where !error.isCancellation { onError(error) } catch {}
+        }
+    }
+
+    private func stop() {
+        guard let running = task else { return }
+        running.cancel()
+        task = nil
+        Task {
+            await running.value // or a late move could land after the stop
+            do { try await move(false) } catch { onError(error) }
+        }
+    }
+}
+
+/// Draws whatever this camera says it can do. Nothing here knows about makers.
+struct AdvancedView: View {
+    let api: API
+    var camera: Camera
+    @State private var options: [CameraOption]?
+    @State private var confirming: (CameraOption, Choice)?
+    @State private var busy = false
+    @State private var error: Error?
+
+    private var groups: [String] {
+        (options ?? []).reduce(into: []) { if !$0.contains($1.group) { $0.append($1.group) } }
+    }
+
+    var body: some View {
+        List {
+            ForEach(groups, id: \.self) { group in
+                Section(group) {
+                    ForEach((options ?? []).filter { $0.group == group }) { row($0) }
+                }
+            }
+        }
+        .disabled(busy)
+        .overlay {
+            if options == nil { ProgressView("Đang hỏi camera có những gì") }
+            if options?.isEmpty == true { ContentUnavailableView("Camera không có tuỳ chọn riêng", systemImage: "slider.horizontal.3") }
+        }
+        .confirmationDialog(confirming.map { "\($0.1.label)?" } ?? "", isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
+            if let (option, choice) = confirming { Button(choice.label, role: .destructive) { set(option, choice.value) } }
+        }
+        .task { await load() }
+        .errorAlert($error)
+    }
+
+    @ViewBuilder
+    private func row(_ option: CameraOption) -> some View {
+        switch option.kind {
+        case "range":
+            RangeRow(option: option) { set(option, $0) }
+        case "choice":
+            Picker(option.label, selection: Binding(get: { option.value }, set: { set(option, $0) })) {
+                ForEach(option.choices ?? []) { Text($0.label).tag($0.value) }
+            }
+        case "toggle":
+            Toggle(option.label, isOn: Binding(get: { option.value == "true" }, set: { set(option, $0 ? "true" : "false") }))
+        case "action":
+            VStack(alignment: .leading) {
+                Text(option.label).font(.subheadline).foregroundStyle(.secondary)
+                ForEach(option.choices ?? []) { choice in
+                    Button(choice.label, role: option.confirm ? .destructive : nil) {
+                        if option.confirm { confirming = (option, choice) } else { set(option, choice.value) }
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        case "note":
+            VStack(alignment: .leading, spacing: 4) {
+                Label(option.label, systemImage: "info.circle.fill").font(.headline)
+                Text(option.value).font(.subheadline).foregroundStyle(.secondary)
+            }
+        default:
+            EmptyView() // a newer server may send a kind this version does not know
+        }
+    }
+
+    private func load() async {
+        do { options = try await api.get("/api/cameras/\(camera.id)/options") } catch where !error.isCancellation {
+            options = options ?? []
+            self.error = error
+        } catch {}
+    }
+
+    private func set(_ option: CameraOption, _ value: String) {
+        busy = true
+        if let i = options?.firstIndex(where: { $0.id == option.id }), option.kind != "action" { options?[i].value = value }
+        Task {
+            defer { busy = false }
+            do { try await api.perform("PUT", "/api/cameras/\(camera.id)/options", ["id": option.id, "value": value]) } catch { self.error = error }
+            if option.id != "system/reboot" { await load() } // the camera has the last word on its value
+        }
+    }
+}
+
+private struct RangeRow: View {
+    var option: CameraOption
+    var onSet: (String) -> Void
+    @State private var value: Double
+
+    init(option: CameraOption, onSet: @escaping (String) -> Void) {
+        self.option = option
+        self.onSet = onSet
+        _value = State(initialValue: Double(option.value) ?? option.min)
+    }
+
+    private var text: String { value.formatted(.number.precision(.fractionLength(option.step < 1 ? 2 : 0))) }
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            LabeledContent(option.label, value: text).monospacedDigit()
+            Slider(value: $value, in: option.min ... option.max, step: option.step) { Text(option.label) } onEditingChanged: { editing in
+                if !editing { onSet(option.step < 1 ? String(format: "%.4f", value) : String(Int(value))) }
+            }
+            .accessibilityValue(text)
+        }
+        .onChange(of: option.value) { value = Double(option.value) ?? value }
+    }
+}
+
+struct EditCameraView: View {
+    let api: API
+    @State var camera: Camera
+    var onSave: (Camera) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var password = ""
+    @State private var busy = false
+    @State private var error: Error?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Tên", text: $camera.name)
+                TextField("Địa chỉ", text: $camera.url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Tên đăng nhập", text: $camera.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("Mật khẩu (để trống nếu không đổi)", text: $password)
+            }
+            .navigationTitle("Sửa kết nối")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Lưu", action: save).disabled(busy) }
+            }
+            .errorAlert($error)
+        }
+    }
+
+    private func save() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let saved: Camera = try await api.send("PUT", "/api/cameras/\(camera.id)",
+                                                       ["name": camera.name, "url": camera.url, "username": camera.username, "password": password])
+                onSave(saved)
+                dismiss()
+            } catch { self.error = error }
+        }
+    }
+}

@@ -1,0 +1,79 @@
+import AuthenticationServices
+import SwiftUI
+
+struct LoginView: View {
+    @Environment(Session.self) private var session
+    @Environment(\.webAuthenticationSession) private var browser
+    @State private var address = Session.savedServer?.absoluteString ?? ""
+    @State private var server: URL?
+    @State private var providers: [Provider] = []
+    @State private var busy = false
+    @State private var error: Error?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("camera.nhacuaban.vn", text: $address)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.continue)
+                        .onSubmit(findServer)
+                        .onChange(of: address) { providers = [] }
+                    if providers.isEmpty {
+                        Button("Tiếp tục", action: findServer).disabled(address.isEmpty || busy)
+                    }
+                } header: {
+                    Text("Địa chỉ máy chủ")
+                } footer: {
+                    Text("Máy chủ Buddy Vision chạy tại nhà bạn, trên Docker hoặc Kubernetes.")
+                }
+                if !providers.isEmpty {
+                    Section {
+                        ForEach(providers) { provider in
+                            Button("Đăng nhập bằng \(provider.name)") { signIn(provider) }.disabled(busy)
+                        }
+                    } footer: {
+                        Text("Bạn sẽ cần thêm mã từ ứng dụng xác thực.")
+                    }
+                }
+                Section {
+                    Button("Xem nhà mẫu") { session.startDemo() }
+                } footer: {
+                    Text("Thử mọi tính năng với dữ liệu mẫu, không cần máy chủ.")
+                }
+            }
+            .navigationTitle("Buddy Vision")
+            .overlay { if busy { ProgressView() } }
+            .errorAlert($error)
+        }
+    }
+
+    private func findServer() {
+        guard let url = Session.serverURL(address) else {
+            error = APIError(code: "address", message: "Hãy nhập địa chỉ bắt đầu bằng https://, ví dụ camera.nhacuaban.vn.")
+            return
+        }
+        run {
+            let info: ServerInfo = try await API(base: url).get("/api/info")
+            server = url
+            providers = info.providers
+        }
+    }
+
+    private func signIn(_ provider: Provider) {
+        guard let server else { return }
+        run { try await session.signIn(server: server, provider: provider, browser: browser) }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do { try await work() } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+                // Closing the sign-in page is a choice, not a failure.
+            } catch { self.error = error }
+        }
+    }
+}

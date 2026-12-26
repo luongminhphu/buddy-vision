@@ -1,0 +1,114 @@
+import XCTest
+
+/// Walks through the demo home, which needs no server, and keeps a picture of each screen.
+final class DemoTests: XCTestCase {
+    override func setUp() async throws { continueAfterFailure = true }
+
+    @MainActor
+    private func launch(_ arguments: String...) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = arguments + ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func shot(_ name: String) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
+    @MainActor
+    func testLoginRejectsPlainHTTP() {
+        let app = launch()
+        shot("01-login")
+        app.textFields.firstMatch.tap()
+        app.textFields.firstMatch.typeText("http://camera.local")
+        app.buttons["Tiếp tục"].firstMatch.tap()
+        XCTAssertTrue(app.alerts["Chưa làm được"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testEveryScreen() {
+        let app = launch("-demo")
+        XCTAssertTrue(app.buttons["Trợ lý Nhà"].waitForExistence(timeout: 20))
+        sleep(3) // the 3D view draws its first frames
+        shot("02-home")
+
+        app.buttons["Trợ lý Nhà"].tap()
+        XCTAssertTrue(app.navigationBars["Trợ lý Nhà"].waitForExistence(timeout: 5))
+        shot("03-assistant")
+        app.buttons["Xong"].firstMatch.tap()
+
+        app.buttons["Sửa bản đồ"].tap()
+        XCTAssertTrue(app.navigationBars["Sửa bản đồ"].waitForExistence(timeout: 5))
+        sleep(2)
+        shot("04-map-editor")
+        app.buttons["Huỷ"].firstMatch.tap()
+
+        app.tabBars.buttons["Camera"].tap()
+        XCTAssertTrue(app.navigationBars["Camera"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("05-cameras")
+
+        app.buttons["Thêm camera"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["ANNKE C800"].waitForExistence(timeout: 5))
+        shot("06-add-cameras")
+        app.buttons["Xong"].firstMatch.tap()
+
+        app.staticTexts["Phòng khách"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Phóng to"].waitForExistence(timeout: 5))
+        shot("07-camera-basic")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.staticTexts["Cổng"].firstMatch.tap()
+        app.buttons["Nâng cao"].firstMatch.tap()
+        XCTAssertTrue(app.switches["Vượt hàng rào ảo"].waitForExistence(timeout: 5))
+        shot("08-camera-advanced")
+
+        app.tabBars.buttons["Sự kiện"].tap()
+        XCTAssertTrue(app.navigationBars["Sự kiện"].waitForExistence(timeout: 5))
+        shot("09-events")
+
+        app.tabBars.buttons["Cài đặt"].tap()
+        app.buttons["Người dùng"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["An"].waitForExistence(timeout: 5))
+        shot("10-users")
+    }
+
+    @MainActor
+    func testDarkAndLargeText() {
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = .light }
+        var app = launch("-demo")
+        XCTAssertTrue(app.buttons["Trợ lý Nhà"].waitForExistence(timeout: 20))
+        sleep(3)
+        shot("11-home-dark")
+        app.tabBars.buttons["Camera"].tap()
+        app.staticTexts["Cổng"].firstMatch.tap()
+        app.buttons["Nâng cao"].firstMatch.tap()
+        sleep(1)
+        shot("12-advanced-dark")
+        XCUIDevice.shared.appearance = .light
+        app = launch("-demo", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL")
+        XCTAssertTrue(app.buttons["Trợ lý Nhà"].waitForExistence(timeout: 20))
+        sleep(3)
+        shot("13-home-large-text")
+    }
+
+    /// Lists what Apple's own accessibility audit finds on each tab.
+    @MainActor
+    func testAccessibilityAudit() throws {
+        let app = launch("-demo")
+        XCTAssertTrue(app.buttons["Trợ lý Nhà"].waitForExistence(timeout: 20))
+        for tab in ["Nhà", "Camera", "Sự kiện", "Cài đặt"] {
+            app.tabBars.buttons[tab].tap()
+            sleep(2)
+            try app.performAccessibilityAudit { issue in
+                print("AUDIT \(tab): \(issue.compactDescription) | \(issue.element?.label ?? "-")")
+                return true
+            }
+        }
+    }
+}

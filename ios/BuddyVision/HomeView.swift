@@ -1,0 +1,304 @@
+import SwiftUI
+
+struct HomeView: View {
+    let api: API
+    @Environment(Session.self) private var session
+    @State private var map: HouseMap?
+    @State private var cameras: [Camera] = []
+    @State private var events: [CameraEvent] = []
+    @State private var questions = Questions(enabled: true, questions: [])
+    @State private var now = Date()
+    @State private var offline = false
+    @State private var opened: Camera?
+    @State private var editing = false
+    @State private var asking = false
+    @State private var error: Error?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                status
+                answers
+                if let map {
+                    if map.surfaces.isEmpty { emptyMap } else { house(map) }
+                } else if offline {
+                    ContentUnavailableView {
+                        Label("Chưa tải được bản đồ", systemImage: "wifi.slash")
+                    } actions: {
+                        Button("Thử lại") { Task { await load() } }.buttonStyle(.borderedProminent)
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .navigationTitle("Nhà")
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                if session.role == .admin, map != nil {
+                    Button("Sửa bản đồ", systemImage: "square.and.pencil") { editing = true }
+                }
+            }
+            .navigationDestination(item: $opened) { CameraView(api: api, camera: $0) }
+            .sheet(isPresented: $asking, onDismiss: { Task { await load() } }) { AskView(api: api, cameras: cameras, saved: questions.questions) }
+            .fullScreenCover(isPresented: $editing) {
+                MapEditor(api: api, map: map ?? HouseMap(), cameras: cameras) { map = $0 }
+            }
+            .task {
+                await load()
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(5))
+                    await loadEvents()
+                }
+            }
+            .errorAlert($error)
+        }
+    }
+
+    private var active: [CameraEvent] {
+        events.filter { now.timeIntervalSince($0.date) < HouseScene.activeFor }
+    }
+
+    /// The one sentence a person opens the app for.
+    private var status: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(headline).font(.title.bold()).contentTransition(.opacity)
+            Label(offline ? "Mất kết nối tới máy chủ. Đang thử lại." : "Cập nhật lúc \(now.formatted(date: .omitted, time: .shortened))",
+                  systemImage: offline ? "wifi.slash" : "dot.radiowaves.left.and.right")
+                .font(.subheadline)
+                .foregroundStyle(offline ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal)
+        .accessibilityElement(children: .combine)
+        .animation(.default, value: headline)
+    }
+
+    private var headline: String {
+        if map == nil { return offline ? "Chưa xem được nhà" : "Đang xem nhà" }
+        if offline { return "Chưa rõ tình hình" } // silence must not read as calm
+        if cameras.isEmpty { return "Chưa có camera" }
+        guard let latest = active.first else { return "Nhà đang yên tĩnh" }
+        return "\(latest.label) ở \(latest.cameraName)"
+    }
+
+    private var answers: some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 12) {
+                if session.role != .viewer {
+                    Button { asking = true } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.title3)
+                            Text("Trợ lý Nhà").font(.headline)
+                        }
+                        .frame(minHeight: 72, alignment: .topLeading)
+                        .padding(14)
+                        .foregroundStyle(.white)
+                        .background(Color.accentColor, in: .rect(cornerRadius: 18))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Hỏi điều đang diễn ra trong nhà")
+                }
+                ForEach(questions.questions) { AnswerCard(question: $0, now: now) }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 12)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func house(_ map: HouseMap) -> some View {
+        HouseScene(map: map, events: events, selected: nil, now: now) { id in opened = cameras.first { $0.id == id } }
+            .accessibilityLabel("Mô hình 3D của nhà với \(map.pins.count) camera")
+            .overlay(alignment: .bottom) {
+                // The same cameras as buttons, for VoiceOver and for markers that hide behind walls.
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(cameras) { camera in
+                            let active = events.first { $0.cameraId == camera.id && now.timeIntervalSince($0.date) < HouseScene.activeFor }
+                            Button { opened = camera } label: {
+                                Label(active.map { "\(camera.name): \($0.label.lowercased())" } ?? camera.name, systemImage: active?.symbol ?? "web.camera")
+                                    .font(.subheadline.weight(.medium))
+                                    .padding(.horizontal, 14)
+                                    .frame(minHeight: 44)
+                                    .foregroundStyle(active == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.black))
+                                    .glassEffect(active == nil ? .regular.interactive() : .regular.tint(.orange).interactive(), in: .capsule)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+                .scrollIndicators(.hidden)
+                .padding(.bottom, 12)
+            }
+    }
+
+    private var emptyMap: some View {
+        ContentUnavailableView {
+            Label("Chưa có bản đồ nhà", systemImage: "cube.transparent")
+        } description: {
+            Text(session.role == .admin ? "Quét nhà bằng iPhone có LiDAR hoặc nhập kích thước phòng, rồi đặt camera vào mô hình."
+                : "Quản trị viên chưa dựng bản đồ. Bạn vẫn xem được camera ở mục Camera.")
+        } actions: {
+            if session.role == .admin { Button("Dựng bản đồ") { editing = true }.buttonStyle(.borderedProminent) }
+        }
+    }
+
+    private func load() async {
+        do {
+            async let map: HouseMap = api.get("/api/map")
+            async let cameras: [Camera] = api.get("/api/cameras")
+            async let questions: Questions = api.get("/api/questions")
+            (self.map, self.cameras, self.questions) = try await (map, cameras, questions)
+            await loadEvents()
+        } catch where !error.isCancellation {
+            offline = true
+            self.error = error
+        } catch {}
+    }
+
+    private func loadEvents() async {
+        do {
+            if map == nil { map = try await api.get("/api/map") }
+            if cameras.isEmpty { cameras = try await api.get("/api/cameras") }
+            events = try await api.get("/api/events")
+            questions = try await api.get("/api/questions")
+            now = Date()
+            offline = false
+        } catch where !error.isCancellation {
+            offline = true // shown in the headline; the next try is seconds away
+        } catch {}
+    }
+}
+
+struct AnswerCard: View {
+    var question: Question
+    var now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(question.text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Label {
+                Text(question.answer.isEmpty ? "Chưa hỏi lần nào" : question.answer).font(.headline).lineLimit(3)
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(tint)
+            }
+            if question.answeredAt > 0 {
+                Text(Date(timeIntervalSince1970: TimeInterval(question.answeredAt)), format: .relative(presentation: .named))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 230, alignment: .topLeading)
+        .frame(minHeight: 72, alignment: .topLeading)
+        .padding(14)
+        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 18))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var symbol: String {
+        switch question.state {
+        case "yes": "checkmark.circle.fill"
+        case "no": "xmark.circle.fill"
+        case "error": "exclamationmark.triangle.fill"
+        default: "questionmark.circle.fill"
+        }
+    }
+
+    private var tint: Color {
+        switch question.state {
+        case "yes": .accentColor
+        case "error": .orange
+        default: .secondary
+        }
+    }
+}
+
+struct AskView: View {
+    let api: API
+    var cameras: [Camera]
+    @State var saved: [Question]
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var cameraId = ""
+    @State private var minutes = 30
+    @State private var answer: Answer?
+    @State private var busy = false
+    @State private var error: Error?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Cổng đã đóng chưa?", text: $text, axis: .vertical).lineLimit(1 ... 4)
+                    Picker("Nhìn từ", selection: $cameraId) {
+                        Text("Mọi camera").tag("")
+                        ForEach(cameras) { Text($0.name).tag($0.id) }
+                    }
+                    Button("Hỏi ngay") {
+                        run { answer = try await api.send("POST", "/api/ask", ["text": text, "cameraId": cameraId]) }
+                    }
+                    .disabled(text.isEmpty || busy)
+                    if busy { ProgressView("Đang xem hình từ camera") }
+                    if let answer { Text(answer.answer).font(.title3.weight(.semibold)) }
+                } footer: {
+                    Text("Ảnh chụp từ camera được gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.")
+                }
+                if session.role == .admin {
+                    Section("Hỏi định kỳ") {
+                        Picker("Cập nhật", selection: $minutes) {
+                            Text("Chỉ khi bấm").tag(0)
+                            ForEach([5, 15, 30, 60], id: \.self) { Text("Mỗi \($0) phút").tag($0) }
+                        }
+                        Button("Ghim lên màn hình Nhà") {
+                            run {
+                                try await api.perform("POST", "/api/questions", Question(text: text, cameraId: cameraId, everyMinutes: minutes))
+                                try await reload()
+                            }
+                        }
+                        .disabled(text.isEmpty || busy)
+                    }
+                }
+                if !saved.isEmpty {
+                    Section("Đã ghim") {
+                        ForEach(saved) { question in
+                            VStack(alignment: .leading) {
+                                Text(question.text)
+                                if !question.answer.isEmpty { Text(question.answer).font(.subheadline).foregroundStyle(.secondary) }
+                            }
+                            .swipeActions {
+                                if session.role == .admin {
+                                    Button("Bỏ ghim", role: .destructive) {
+                                        run { try await api.perform("DELETE", "/api/questions/\(question.id)"); try await reload() }
+                                    }
+                                }
+                            }
+                            .swipeActions(edge: .leading) {
+                                Button("Hỏi lại") {
+                                    run { try await api.perform("POST", "/api/questions/\(question.id)/refresh"); try await reload() }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Trợ lý Nhà")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Xong") { dismiss() } }
+            .errorAlert($error)
+        }
+    }
+
+    private func reload() async throws {
+        let fresh: Questions = try await api.get("/api/questions")
+        saved = fresh.questions
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do { try await work() } catch where !error.isCancellation { self.error = error } catch {}
+        }
+    }
+}
