@@ -121,31 +121,13 @@ struct TopicView: View {
                 }
                 if let note = topic.note { Label { Text(note) } icon: { Image(systemName: "lightbulb").foregroundStyle(.tint) }.font(.subheadline) }
                 if let api, let page = topic.page, !page.forAdmins || session.role == .admin {
-                    NavigationLink { screen(page, api) } label: { Text("Mở \(String(localized: page.name))").frame(maxWidth: .infinity, minHeight: 30) }.prominent()
+                    NavigationLink { SettingsPage(api: api, now: page) } label: { Text("Mở \(String(localized: page.name))").frame(maxWidth: .infinity, minHeight: 30) }.prominent()
                 }
             }
             .padding()
         }
         .background(Color.page)
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    @ViewBuilder
-    private func screen(_ page: Guide.Page, _ api: API) -> some View {
-        switch page {
-        case .firmware: FirmwareView(api: api)
-        case .monitor: MonitorView(api: api)
-        case .known: KnownView(api: api)
-        case .notifications: NotificationsView(api: api)
-        case .ai: AIView(api: api)
-        case .reminders: GuardView(api: api)
-        case .channels: ChannelsView(api: api)
-        case .users: UsersView(api: api)
-        case .activity: ActivityView(api: api)
-        case .account: AccountView(api: api)
-        case .order: ArrangeView(api: api)
-        case .router: RouterView(api: api)
-        }
     }
 }
 

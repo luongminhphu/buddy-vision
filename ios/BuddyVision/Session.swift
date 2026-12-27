@@ -137,6 +137,12 @@ final class Session {
         forget()
     }
 
+    /// The server starts anew with the data of a backup, which knows nothing of this sign-in.
+    func restored() {
+        forget()
+        notice = Restored()
+    }
+
     private func connect(_ api: API) {
         api.onSignedOut = { [weak self, weak api] in
             guard let self, self.api === api else { return } // a late answer to an earlier session
@@ -180,6 +186,9 @@ final class Session {
         ScanModels.forget()
     }
 }
+
+/// Good news on the login page.
+struct Restored: LocalizedError { var errorDescription: String? { tr("Máy chủ đang khởi động lại với dữ liệu trong bản sao lưu. Hãy chờ khoảng một phút rồi đăng nhập lại.") } }
 
 private extension Data {
     var base64URL: String {

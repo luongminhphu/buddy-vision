@@ -42,6 +42,7 @@ struct EventRow: View {
                     if group.count > 1, let first = group.last {
                         Text("\(group.count) lần từ \(first.date.formatted(date: .omitted, time: .shortened))").font(.subheadline).foregroundStyle(Color.muted)
                     }
+                    if event.late == true { Text("Gửi bù sau khi mất mạng").font(.subheadline).foregroundStyle(Color.muted) }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer()
@@ -100,6 +101,7 @@ struct EventDetail: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(event.label) ở \(event.cameraName)").font(.title2.bold())
                         Text(verbatim: "\(event.date.formatted(date: .omitted, time: .shortened)), \(event.date.formatted(.dateTime.weekday(.wide).day().month()))").foregroundStyle(Color.muted)
+                        if event.late == true { Text("Gửi bù sau khi mất mạng").foregroundStyle(Color.muted) }
                         if event.picture != true { Text("Camera chưa gửi ảnh cho sự kiện này.").foregroundStyle(Color.muted) }
                     }
                     .accessibilityElement(children: .combine)

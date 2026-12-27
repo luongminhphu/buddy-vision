@@ -1,62 +1,136 @@
 import SwiftUI
 
-/// A menu of pages, so that more kinds of settings fit later.
+/// Eight pages, the same as on the web. Each holds what belongs together.
 struct SettingsView: View {
     let api: API
     @Environment(Session.self) private var session
     @State private var address: PublicAddress?
-    @State private var noAddress = false
+    @State private var newVersion = false
 
     var body: some View {
         NavigationStack {
             SoftForm {
-                Section("Của bạn") {
-                    link("Giao diện", "paintpalette", "Ngôn ngữ, sáng tối, logo và màu") { LookView() }
-                    link("Sắp xếp", "arrow.up.arrow.down", "Thứ tự và ẩn hiện các mục") { ArrangeView(api: api) }
-                    link("Thông báo", "bell", "Bật, tắt trên iPhone này") { NotificationsView(api: api) }
-                    link("Tài khoản", "person.crop.circle", "Khoá ứng dụng, passkey, đăng xuất") { AccountView(api: api) }
-                }
-                Section("Nhà") {
-                    link("Lời nhắc trong nhà", "shield", "Cửa, đèn, giao hàng, có người, mưa") { GuardView(api: api) }
-                    if session.role == .admin {
-                        link("Kênh cảnh báo", "paperplane", "Email, Teams và Discord") { ChannelsView(api: api) }
-                    }
-                    if session.role == .admin || !session.ai.isEmpty {
-                        link("Dịch vụ AI", "sparkles", session.ai.isEmpty ? "Đang tắt" : session.user?.aiAllowed == true ? "Đang bật" : "Bạn chưa cho phép gửi hình") { AIView(api: api) }
-                    }
-                    if session.role == .admin {
-                        link("Người dùng", "person.2", "Vai trò và camera được xem") { UsersView(api: api) }
-                    }
-                }
-                if session.role == .admin {
-                    Section("Hệ thống") {
-                        link("Giám sát camera", "waveform.path.ecg", "Tình trạng, băng thông từng camera") { MonitorView(api: api) }
-                        link("Router", "wifi.router", "Lưu lượng, camera gửi tới nước nào") { RouterView(api: api) }
-                        link("Firmware camera", "arrow.up.circle", "Phiên bản đang chạy, bản mới, nâng cấp") { FirmwareView(api: api) }
-                        if noAddress { RetryRow(text: "Chưa đọc được tên miền") { await load() } }
-                        if let address, address.possible {
-                            link("Tên miền và IP public", "globe", address.on ? "Đang tự cập nhật" : "Đang tắt") { AddressView(api: api, address: $address) }
+                ForEach(SettingsGroup.all, id: \.symbol) { group in
+                    let parts = group.parts(session, domain: address?.domain.isEmpty == false)
+                    if let first = parts.first {
+                        NavigationLink { SettingsPage(api: api, now: first, address: address) } label: {
+                            Label {
+                                Text(group.title)
+                                Text(newVersion && first == .update ? tr("Có bản mới") : parts.map { String(localized: $0.name) }.joined(separator: ", "))
+                            } icon: { Image(systemName: group.symbol) }
                         }
-                        link("Chẩn đoán bằng Claude", "stethoscope", "Cho Claude đọc số liệu của app") { DiagnosisView(api: api) }
-                        link("Hoạt động", "list.bullet.clipboard", "Ai đang xem, lịch sử 90 ngày") { ActivityView(api: api) }
                     }
                 }
             }
             .navigationTitle("Cài đặt")
             .toolbar { ThemeButton() }
-            .task { if session.role == .admin, !session.isDemo { await load() } } // the sample home has no domain
+            .task {
+                guard session.role == .admin, !session.isDemo else { return } // the sample home has no domain
+                if let update: ServerUpdate = try? await api.get("/api/update") { newVersion = update.isNew }
+                address = try? await api.get("/api/address")
+            }
+        }
+    }
+}
+
+struct SettingsGroup {
+    var title: LocalizedStringResource
+    var symbol: String
+    var pages: [Guide.Page]
+
+    static let all = [
+        SettingsGroup(title: "Cá nhân hoá", symbol: "paintpalette", pages: [.look, .order]),
+        SettingsGroup(title: "Tài khoản và thông báo", symbol: "person.crop.circle", pages: [.account, .notifications]),
+        SettingsGroup(title: "Nhà từ xa", symbol: "building.2", pages: [.homes, .rules]),
+        SettingsGroup(title: "Thiết bị và mạng", symbol: "web.camera", pages: [.gadgets, .monitor, .router, .firmware]),
+        SettingsGroup(title: "Cảnh báo và tự động", symbol: "bell", pages: [.reminders, .rhythm, .channels]),
+        SettingsGroup(title: "AI và chẩn đoán", symbol: "sparkles", pages: [.ai, .diagnosis]),
+        SettingsGroup(title: "Người dùng và đăng nhập", symbol: "person.2", pages: [.users, .signin, .activity]),
+        SettingsGroup(title: "Máy chủ", symbol: "server.rack", pages: [.update, .backup, .domain, .problems]),
+    ]
+
+    /// What this person may see.
+    func parts(_ session: Session, domain: Bool) -> [Guide.Page] {
+        pages.filter { $0 == .ai ? session.role == .admin || !session.ai.isEmpty : $0 == .domain ? session.role == .admin && domain : !$0.forAdmins || session.role == .admin }
+    }
+}
+
+/// One page of the settings. Its parts change places under a row of buttons, so nobody has to go back for the next one.
+struct SettingsPage: View {
+    let api: API
+    @State var now: Guide.Page
+    @State var address: PublicAddress?
+    @Environment(Session.self) private var session
+    @State private var unsaved = false
+    @State private var next: Guide.Page? // asked for while something typed is not saved
+
+    var body: some View {
+        let group = SettingsGroup.all.first { $0.pages.contains(now) }, parts = group?.parts(session, domain: address?.domain.isEmpty == false) ?? []
+        screen
+            .environment(\.unsaved, $unsaved)
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .top, spacing: 0) { if parts.count > 1 { switcher(parts) } }
+            .confirmationDialog("Bỏ các thay đổi chưa lưu?", isPresented: Binding(get: { next != nil }, set: { if !$0 { next = nil } }), titleVisibility: .visible, presenting: next) { page in
+                Button("Bỏ thay đổi", role: .destructive) { now = page }
+            }
+            .task {
+                if address == nil, group?.pages.contains(.domain) == true, session.role == .admin, !session.isDemo { address = try? await api.get("/api/address") }
+            }
+    }
+
+    private func switcher(_ parts: [Guide.Page]) -> some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(parts, id: \.self) { page in
+                        Button { if unsaved, page != now { next = page } else { now = page } } label: {
+                            Text(page.name).font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 44)
+                                .foregroundStyle(page == now ? AnyShapeStyle(Color.onAccent) : AnyShapeStyle(.primary))
+                                .background(page == now ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.card), in: .capsule)
+                        }
+                        .buttonStyle(.plain).accessibilityAddTraits(page == now ? .isSelected : []).id(page)
+                    }
+                }
+                .padding(.horizontal).padding(.vertical, 8)
+            }
+            .scrollIndicators(.hidden).background(Color.page)
+            .onChange(of: now, initial: true) { withAnimation { reader.scrollTo(now, anchor: .center) } }
         }
     }
 
-    private func load() async {
-        do { address = try await api.get("/api/address"); noAddress = false } catch { noAddress = !error.isCancellation }
-    }
-
-    private func link(_ title: LocalizedStringKey, _ symbol: String, _ detail: LocalizedStringKey, @ViewBuilder to screen: () -> some View) -> some View {
-        NavigationLink(destination: screen) {
-            Label { Text(title); Text(detail) } icon: { Image(systemName: symbol) }
+    @ViewBuilder
+    private var screen: some View {
+        switch now {
+        case .look: LookView()
+        case .order: ArrangeView(api: api)
+        case .account: AccountView(api: api)
+        case .notifications: NotificationsView(api: api)
+        case .homes: SpokesView(api: api)
+        case .rules: HomeRulesView(api: api)
+        case .gadgets: GadgetsView(api: api)
+        case .monitor: MonitorView(api: api)
+        case .router: RouterView(api: api)
+        case .firmware: FirmwareView(api: api)
+        case .reminders: GuardView(api: api)
+        case .rhythm: RhythmView(api: api)
+        case .channels: ChannelsView(api: api)
+        case .ai: AIView(api: api)
+        case .diagnosis: DiagnosisView(api: api)
+        case .users: UsersView(api: api)
+        case .signin: SignInsView(api: api)
+        case .activity: ActivityView(api: api)
+        case .update: UpdateView(api: api)
+        case .backup: BackupView(api: api)
+        case .domain: AddressView(api: api, address: $address)
+        case .problems: ProblemsView(api: api)
+        case .known: KnownView(api: api)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Tells the page around a form that something typed there is not saved.
+    @Entry var unsaved: Binding<Bool>?
 }
 
 struct AccountView: View {
@@ -132,6 +206,12 @@ struct AccountView: View {
 }
 
 func ago(_ at: Int) -> String { Date(timeIntervalSince1970: TimeInterval(at)).formatted(.relative(presentation: .named)) }
+
+/// The time alone for today, with the day for any other.
+nonisolated func when(_ date: Date) -> String {
+    Calendar.current.isDateInToday(date) ? tr("lúc \(date.formatted(date: .omitted, time: .shortened))") : date.formatted(.dateTime.day().month().hour().minute())
+}
+nonisolated func when(_ at: Int) -> String { when(Date(timeIntervalSince1970: TimeInterval(at))) }
 
 struct UsersView: View {
     let api: API

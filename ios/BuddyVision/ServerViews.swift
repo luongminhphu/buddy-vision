@@ -1,0 +1,556 @@
+import AuthenticationServices
+import SwiftUI
+import UniformTypeIdentifiers
+
+// What an admin does with the server itself: new versions, backups, the ways to sign in, and what went wrong.
+
+/// Copies a text and says so for a moment.
+struct CopyButton: View {
+    var title: LocalizedStringKey
+    var text: String
+    @State private var copied = 0
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = text
+            copied += 1
+            AccessibilityNotification.Announcement(tr("Đã sao chép")).post()
+        } label: { Label(copied > 0 ? "Đã sao chép" : title, systemImage: copied > 0 ? "checkmark" : "doc.on.doc").frame(maxWidth: .infinity, minHeight: 30) }
+        .task(id: copied) {
+            guard copied > 0, (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+            copied = 0
+        }
+    }
+}
+
+/// The wide button of a form, which shows that it is at work.
+struct GoButton: View {
+    var title: LocalizedStringKey
+    var busy: Bool
+    var role: ButtonRole?
+    var action: () -> Void
+
+    var body: some View {
+        Button(role: role, action: action) { if busy { ProgressView().frame(maxWidth: .infinity) } else { Text(title).frame(maxWidth: .infinity, minHeight: 30) } }.prominent()
+    }
+}
+
+// MARK: - New versions
+
+nonisolated struct ServerUpdate: Codable {
+    var possible: Bool // false in Kubernetes, which has its own way
+    var installed: Bool
+    var silent: Bool // the helper on the server stopped reporting
+    var phase: String // asked, fetching, building, restarting, done, failed or empty
+    var reason: String
+    var at, running, latest, checkedAt: Int
+    var changes: [String]
+    var isNew: Bool { installed && !changes.isEmpty }
+    var isBusy: Bool { ["asked", "fetching", "building", "restarting"].contains(phase) }
+}
+
+struct UpdateView: View {
+    let api: API
+    @State private var now: ServerUpdate?
+    @State private var waiting = 0 // for a look at new versions that began then
+    @State private var asking = false
+    @State private var sending = false
+    @State private var done = false
+    @State private var error: Error?
+
+    private static let command = "cd ~/buddy-vision/deploy/docker && git pull origin main && docker compose up -d --build && sh updater.sh install"
+
+    var body: some View {
+        SoftForm {
+            if let now {
+                if done { Label("Bản mới đã chạy.", systemImage: "checkmark.circle.fill") }
+                if !now.possible { Text("Máy chủ này chạy trong Kubernetes, nên được cập nhật ở đó.") } else if !now.installed {
+                    install("Máy chủ chưa có bộ cập nhật. Chỉ cần cài một lần, sau đó mọi bản mới đều cập nhật bằng một nút ở đây.")
+                } else { versions(now) }
+            } else { LoadingOrRetry { await load() } }
+        }
+        .navigationTitle("Cập nhật").navigationBarTitleDisplayMode(.inline).tip("update")
+        .confirmationDialog("Cập nhật Buddy Vision?", isPresented: $asking, titleVisibility: .visible) { Button("Cập nhật", action: start) } message: {
+            Text("Việc này mất khoảng 5 đến 15 phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.")
+        }
+        .errorAlert($error)
+        .task {
+            await load()
+            while (try? await Task.sleep(for: .seconds(3))) != nil {
+                if now?.isBusy == true || waiting > 0 { await load(quiet: true) } // no answer while it restarts
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func versions(_ now: ServerUpdate) -> some View {
+        Section {
+            LabeledContent("Đang dùng", value: tr("Bản \(when(now.running))"))
+            if now.isNew { LabeledContent("Bản mới", value: tr("Bản \(when(now.latest))")) }
+            LabeledContent("Kiểm tra gần nhất", value: when(now.checkedAt))
+            if now.isBusy {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(step(now.phase))
+                    ProgressView().progressViewStyle(.linear).accessibilityHidden(true)
+                    Text("Có thể đóng trang này. Máy chủ vẫn làm tiếp.").font(.footnote).foregroundStyle(Color.muted)
+                }
+            } else {
+                if now.phase == "failed" { Label { Text(verbatim: "\(tr("Lần cập nhật \(when(now.at)) không xong.")) \(now.reason)") } icon: { Image(systemName: "exclamationmark.triangle") } }
+                if now.isNew { GoButton(title: now.phase == "failed" ? "Thử lại" : "Cập nhật", busy: sending) { asking = true }.disabled(sending) } else { Label("Đang dùng bản mới nhất", systemImage: "checkmark.circle") }
+                Button { look() } label: {
+                    HStack {
+                        Label("Kiểm tra ngay", systemImage: "arrow.clockwise")
+                        if waiting > 0 { ProgressView().accessibilityLabel("Đang kiểm tra") }
+                    }
+                }
+                .disabled(waiting > 0)
+            }
+        }
+        if now.silent { install("Bộ cập nhật trên máy chủ đã ngừng trả lời. Hãy cài lại.") }
+        if now.isNew {
+            DisclosureGroup("Có gì mới (\(now.changes.count))") {
+                VStack(alignment: .leading, spacing: 8) { ForEach(now.changes.indices, id: \.self) { Text(verbatim: "• \(now.changes[$0])") } }
+                    .font(.subheadline).environment(\.locale, Locale(identifier: "en"))
+            }
+        }
+    }
+
+    private func install(_ why: LocalizedStringKey) -> some View {
+        Section {
+            Text(why)
+            Steps(list: [tr("Đăng nhập vào máy chủ như lúc cài đặt."), tr("Dán lệnh dưới đây. Máy hỏi mật khẩu của tài khoản máy chủ một lần.")]).font(.subheadline)
+            Text(verbatim: Self.command).font(.footnote.monospaced()).textSelection(.enabled)
+            ShareLink(item: Self.command) { Text("Gửi lệnh sang máy tính").frame(maxWidth: .infinity, minHeight: 30) }.prominent()
+        } footer: { Text("Nếu code nằm ở thư mục khác, hãy đổi phần đầu của lệnh.") }
+    }
+
+    private func step(_ phase: String) -> String {
+        switch phase {
+        case "asked": tr("Đang gửi yêu cầu")
+        case "fetching": tr("Đang tải bản mới")
+        case "building": tr("Đang dựng bản mới. Camera vẫn chạy.")
+        default: tr("Đang chuyển sang bản mới. Camera mất hình khoảng một phút.")
+        }
+    }
+
+    private func load(quiet: Bool = false) async {
+        do {
+            let fresh: ServerUpdate = try await api.get("/api/update")
+            if now?.isBusy == true, fresh.phase == "done" { done = true }
+            if fresh.checkedAt >= waiting || Int(Date().timeIntervalSince1970) - waiting > 90 { waiting = 0 }
+            now = fresh
+        } catch { if !quiet, !error.isCancellation { self.error = error } }
+    }
+
+    private func look() {
+        waiting = Int(Date().timeIntervalSince1970) - 5
+        Task { do { try await api.perform("POST", "/api/update/check") } catch { (waiting, self.error) = (0, error) } }
+    }
+
+    private func start() {
+        (sending, done) = (true, false)
+        Task {
+            defer { sending = false }
+            do { try await api.perform("POST", "/api/update"); await load() } catch { self.error = error }
+        }
+    }
+}
+
+// MARK: - Backups
+
+nonisolated struct Backups: Codable {
+    nonisolated struct Saved: Codable, Identifiable {
+        var name: String
+        var kind: String // night, or undo: made before something big
+        var at, size: Int
+        var id: String { name }
+    }
+
+    var possible: Bool // the server has a disk for them
+    var failed: Bool // the last nightly one
+    var askCode: Bool // otherwise the server wants a recent sign-in
+    var backups: [Saved]
+}
+
+struct BackupView: View {
+    let api: API
+    @State private var now: Backups?
+    @State private var restoring: Restoring?
+    @State private var busy = false
+    @State private var error: Error?
+
+    fileprivate struct Restoring: Identifiable {
+        var saved: Backups.Saved? // nil for a file
+        var id: String { saved?.name ?? "" }
+    }
+
+    var body: some View {
+        SoftForm {
+            if let now {
+                Section {
+                    if now.failed { Label("Lần tự sao lưu gần nhất không xong. Có thể ổ đĩa của máy chủ đã đầy.", systemImage: "exclamationmark.triangle") }
+                    if now.possible, now.backups.isEmpty { Text("Chưa có bản nào.").foregroundStyle(Color.muted) }
+                    ForEach(now.backups) { saved in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(Date(timeIntervalSince1970: TimeInterval(saved.at)).formatted(date: .abbreviated, time: .shortened))
+                                Text(verbatim: "\(saved.kind == "undo" ? tr("Trước khi khôi phục hoặc cập nhật") : tr("Sao lưu")), \(Int64(saved.size).formatted(.byteCount(style: .file)))").font(.subheadline).foregroundStyle(Color.muted)
+                            }
+                            Spacer()
+                            Button("Khôi phục") { restoring = Restoring(saved: saved) }.buttonStyle(.borderless).frame(minHeight: 44).accessibilityLabel("Khôi phục bản \(when(saved.at))")
+                        }
+                    }
+                    if now.possible {
+                        Button { make() } label: {
+                            HStack {
+                                Label("Sao lưu ngay", systemImage: "externaldrive.badge.plus")
+                                if busy { ProgressView().accessibilityLabel("Đang sao lưu") }
+                            }
+                        }
+                        .disabled(busy)
+                    }
+                } header: { Text("Bản sao lưu trên máy chủ") } footer: {
+                    Text(now.possible ? "Máy chủ tự sao lưu lúc 3 giờ sáng mỗi ngày và giữ 7 bản gần nhất." : "Máy chủ này chưa có chỗ để tự sao lưu. Hãy tải một bản về máy ở dưới.")
+                }
+                Section {
+                    NavigationLink("Tải bản sao lưu về máy") { DownloadBackup(api: api, askCode: now.askCode) }
+                    Button("Khôi phục từ file") { restoring = Restoring() }
+                } header: { Text("Tải về và khôi phục từ file") } footer: {
+                    Text("Bản trên máy chủ mất theo khi ổ đĩa hỏng. Hãy tải một bản về máy khác, và tải lại sau mỗi lần thay đổi lớn. File dùng được cả khi chuyển sang máy chủ mới.")
+                }
+            } else { LoadingOrRetry { await load() } }
+        }
+        .navigationTitle("Sao lưu và khôi phục").navigationBarTitleDisplayMode(.inline).tip("backup")
+        .refreshable { await load() }
+        .sheet(item: $restoring) { RestoreForm(api: api, saved: $0.saved, askCode: now?.askCode == true) }
+        .errorAlert($error)
+        .task { await load() }
+    }
+
+    private func load() async {
+        do { now = try await api.get("/api/backups") } catch where !error.isCancellation { self.error = error } catch {}
+    }
+
+    private func make() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do { try await api.perform("POST", "/api/backups") } catch { self.error = error }
+            await load()
+        }
+    }
+}
+
+/// All data leaves here, or is replaced, so the server asks who is there.
+private struct CodeField: View {
+    @Binding var code: String
+
+    var body: some View { TextField("Mã 6 số trong ứng dụng xác thực", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode).frame(minHeight: 34) }
+}
+
+private struct DownloadBackup: View {
+    let api: API
+    let askCode: Bool
+    @State private var password = ""
+    @State private var again = ""
+    @State private var code = ""
+    @State private var file: URL?
+    @State private var saving = false
+    @State private var saved = false
+    @State private var busy = false
+    @State private var error: Error?
+
+    var body: some View {
+        SoftForm {
+            Section {
+                SecureField("Đặt mật khẩu cho file", text: $password).textContentType(.newPassword).frame(minHeight: 34)
+                SecureField("Nhập lại mật khẩu", text: $again).textContentType(.newPassword).frame(minHeight: 34)
+                if askCode { CodeField(code: $code) }
+                GoButton(title: "Tải bản sao lưu", busy: busy, action: get).disabled(busy || password.count < 10 || again.isEmpty || askCode && code.isEmpty)
+                if saved { Label("Đã tải bản sao lưu", systemImage: "checkmark.circle.fill") }
+            } footer: { Text("Ít nhất 10 ký tự. Quên mật khẩu này thì không mở lại được file.") }
+        }
+        .navigationTitle("Tải bản sao lưu về máy").navigationBarTitleDisplayMode(.inline)
+        .fileMover(isPresented: $saving, file: file) { result in
+            switch result {
+            case .success: (saved, password, again, code) = (true, "", "", "")
+            case let .failure(failure): error = failure
+            }
+            clear()
+        } onCancellation: { clear() }
+        .errorAlert($error)
+    }
+
+    private func get() {
+        guard password == again else { return error = APIError(code: "password", message: tr("Hai mật khẩu chưa giống nhau.")) }
+        (busy, saved) = (true, false)
+        hideKeyboard()
+        Task {
+            defer { busy = false }
+            do {
+                let data = try await api.data("POST", "/api/backups/download", JSONEncoder().encode(["password": password, "code": code]))
+                let to = FileManager.default.temporaryDirectory.appending(path: "buddy-vision-\(Date().formatted(.iso8601.year().month().day())).bvbackup")
+                try data.write(to: to, options: [.atomic, .completeFileProtection])
+                (file, saving) = (to, true)
+            } catch { self.error = error }
+        }
+    }
+
+    private func clear() {
+        if let file { try? FileManager.default.removeItem(at: file) } // still there when nobody wanted it
+        file = nil
+    }
+}
+
+private struct RestoreForm: View {
+    let api: API
+    let saved: Backups.Saved?
+    let askCode: Bool
+    @Environment(Session.self) private var session
+    @State private var file: (name: String, data: Data)?
+    @State private var password = ""
+    @State private var code = ""
+    @State private var picking = false
+    @State private var sure = false
+    @State private var busy = false
+    @State private var error: Error?
+
+    private var missing: Bool { saved == nil && (file == nil || password.isEmpty) || askCode && code.isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            SoftForm {
+                if saved == nil {
+                    Section {
+                        Button(file?.name ?? tr("Chọn file sao lưu"), systemImage: "doc") { picking = true }
+                        SecureField("Mật khẩu của file", text: $password).frame(minHeight: 34)
+                    }
+                }
+                Section {
+                    Text("Camera, người dùng, khu vực, bản đồ và mọi cài đặt hiện tại được thay bằng dữ liệu trong bản sao lưu. Ảnh của các sự kiện cũ và số liệu giám sát sẽ mất. Máy chủ khởi động lại, camera mất hình khoảng một phút và mọi người phải đăng nhập lại.")
+                    if askCode { CodeField(code: $code) }
+                    Toggle("Tôi đồng ý thay toàn bộ dữ liệu hiện tại", isOn: $sure)
+                    GoButton(title: "Khôi phục", busy: busy, role: .destructive, action: restore).disabled(!sure || busy || missing)
+                }
+            }
+            .navigationTitle(saved.map { Text("Quay về \(when($0.at))?") } ?? Text("Khôi phục từ file")).navigationBarTitleDisplayMode(.inline)
+            .cancels(file != nil || !password.isEmpty || sure, busy: busy)
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { picked in
+                do {
+                    let url = try picked.get(), open = url.startAccessingSecurityScopedResource()
+                    defer { if open { url.stopAccessingSecurityScopedResource() } }
+                    file = (url.lastPathComponent, try Data(contentsOf: url))
+                } catch { self.error = error }
+            }
+            .errorAlert($error)
+        }
+    }
+
+    private func restore() {
+        busy = true
+        hideKeyboard()
+        Task {
+            defer { busy = false }
+            do {
+                if let saved { try await api.perform("POST", "/api/backups/saved/\(saved.name)/restore", ["code": code]) } else if let file {
+                    _ = try await api.data("POST", "/api/backups/restore", API.form(["code": code, "password": password], file: file.data))
+                }
+                await Session.closeEverything()
+                session.restored()
+            } catch { self.error = error }
+        }
+    }
+}
+
+// MARK: - Signing in with Google and Microsoft
+
+nonisolated struct SignInWay: Codable, Identifiable {
+    var id, name: String
+    var source: String // "app": entered here, "server": in the server's configuration, "": none
+    var clientId, tenant: String
+    var redirect: String // to paste at Google or Microsoft
+    var spare: Bool // the server's configuration has one too
+
+    var state: String { source == "app" ? tr("Đang dùng") : source.isEmpty ? tr("Chưa thiết lập") : tr("Đang dùng, đặt trong cấu hình máy chủ") }
+}
+
+struct SignInsView: View {
+    let api: API
+    @State private var ways: [SignInWay]?
+    @State private var error: Error?
+
+    var body: some View {
+        SoftForm {
+            if let ways {
+                Section {
+                    ForEach(ways) { way in
+                        NavigationLink { SignInForm(api: api, way: way) } label: { Label { Text(verbatim: way.name); Text(way.state) } icon: { Image(systemName: "person.badge.key") } }
+                    }
+                } footer: { Text("Các nút ở màn hình đăng nhập. Chỉ người bạn đã thêm vào nhà mới vào được, dù bật cách nào.") }
+            } else { LoadingOrRetry { await load() } }
+        }
+        .navigationTitle("Đăng nhập Google, Microsoft").navigationBarTitleDisplayMode(.inline).tip("signin")
+        .errorAlert($error)
+        .onAppear { Task { await load() } } // also on the way back
+    }
+
+    private func load() async {
+        do { ways = try await api.get("/api/signin") } catch where !error.isCancellation { self.error = error } catch {}
+    }
+}
+
+private struct SignInForm: View {
+    let api: API
+    @State var way: SignInWay
+    @State private var id = ""
+    @State private var tenant = ""
+    @State private var secret = ""
+    @State private var busy = false
+    @State private var saved = false
+    @State private var removing = false
+    @State private var error: Error?
+    @Environment(\.webAuthenticationSession) private var browser
+
+    private var google: Bool { way.id == "google" }
+
+    var body: some View {
+        SoftForm {
+            Section {
+                LabeledContent("Trạng thái", value: way.state)
+                if saved { Label("Đăng nhập thử thành công. Đã lưu.", systemImage: "checkmark.circle.fill") }
+                if way.source == "app" { Button("Gỡ", role: .destructive) { removing = true }.disabled(busy).removes().accessibilityLabel("Gỡ \(way.name)") }
+            }
+            Section {
+                Text("Địa chỉ cần dán vào trang đó (redirect URI):")
+                Text(verbatim: way.redirect).font(.footnote.monospaced()).textSelection(.enabled)
+                CopyButton(title: "Sao chép địa chỉ", text: way.redirect)
+                Link(google ? "Mở trang của Google" : "Mở trang của Microsoft", destination: URL(string: google ? "https://console.cloud.google.com/auth/clients" : "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade")!)
+                Steps(list: google ? [tr("Bấm Create client, chọn loại Web application. Lần đầu, Google hỏi thêm tên app và email của bạn."), tr("Dán địa chỉ ở trên vào Authorized redirect URIs, rồi bấm Create."), tr("Sao chép Client ID và Client secret vào đây.")]
+                    : [tr("Bấm New registration. Ở Redirect URI, chọn Web rồi dán địa chỉ ở trên."), tr("Ở trang Overview, sao chép Application (client) ID và Directory (tenant) ID vào đây."), tr("Vào Certificates & secrets, bấm New client secret, rồi sao chép cột Value.")]).font(.subheadline)
+            } header: { Text(way.source.isEmpty ? "Thiết lập" : "Đổi") }
+            Section {
+                field(google ? "Client ID" : "Application (client) ID", $id)
+                if !google { field("Directory (tenant) ID", $tenant) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "Client secret").font(.footnote).foregroundStyle(Color.muted).accessibilityHidden(true)
+                    SecureField(text: $secret, prompt: way.source.isEmpty ? nil : Text("Để trống nếu không đổi.")) { Text(verbatim: "Client secret") }.frame(minHeight: 30)
+                }
+                GoButton(title: "Đăng nhập thử và lưu", busy: busy, action: attempt).disabled(busy || id.isEmpty || !google && tenant.isEmpty || way.source.isEmpty && secret.isEmpty)
+            } footer: { Text("Trang \(way.name) mở ra để bạn đăng nhập thử. Cài đặt chỉ được lưu khi đăng nhập thử thành công, nên không ai bị khoá ngoài.") }
+        }
+        .navigationTitle(way.name).navigationBarTitleDisplayMode(.inline)
+        .keepsTyped(id != way.clientId || tenant != way.tenant || !secret.isEmpty)
+        .onAppear { if id.isEmpty { (id, tenant) = (way.clientId, way.tenant) } }
+        .confirmationDialog(Text(way.spare ? "Gỡ cài đặt \(way.name) đã lưu ở đây? Máy chủ dùng lại cài đặt trong cấu hình của nó." : "Gỡ đăng nhập bằng \(way.name)? Người đang dùng cách này không đăng nhập lại được."), isPresented: $removing, titleVisibility: .visible) {
+            Button("Gỡ", role: .destructive) { run { try await api.perform("DELETE", "/api/signin/\(way.id)") } }
+        }
+        .errorAlert($error)
+    }
+
+    private func field(_ title: String, _ text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: title).font(.footnote).foregroundStyle(Color.muted).accessibilityHidden(true)
+            TextField(text: text) { Text(verbatim: title) }.textInputAutocapitalization(.never).autocorrectionDisabled().frame(minHeight: 30)
+        }
+    }
+
+    /// The server saves these settings only once somebody has really signed in with them.
+    private func attempt() {
+        run {
+            let page: [String: String] = try await api.send("POST", "/api/signin/\(way.id)/try", ["clientId": id, "secret": secret, "tenant": google ? "" : tenant])
+            if api.demo == nil {
+                guard let url = URL(string: "\(page["url"] ?? "")&lang=\(appLanguage)", relativeTo: api.base) else { throw URLError(.badURL) }
+                let back = try await browser.authenticate(using: url.absoluteURL, callbackURLScheme: "buddyvision", preferredBrowserSession: nil)
+                guard URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems?.contains(where: { $0.name == "saved" && $0.value == way.id }) == true else {
+                    throw APIError(code: "sign_in", message: tr("Đăng nhập không thành công. Hãy thử lại."))
+                }
+            }
+            saved = true
+        }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        (busy, saved) = (true, false)
+        hideKeyboard()
+        Task {
+            defer { busy = false }
+            do {
+                try await work()
+                let fresh: [SignInWay] = try await api.get("/api/signin")
+                if let same = fresh.first(where: { $0.id == way.id }) { (way, id, tenant, secret) = (same, same.clientId, same.tenant, "") }
+            } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {} catch { self.error = error }
+        }
+    }
+}
+
+// MARK: - What went wrong
+
+nonisolated struct Problems: Codable {
+    nonisolated struct Problem: Codable {
+        var level, message: String
+        var details, reason: String?
+        var count, last: Int
+    }
+
+    var since: Int
+    var problems: [Problem]
+}
+
+struct ProblemsView: View {
+    let api: API
+    @State private var now: Problems?
+    @State private var report = ""
+    @State private var names: [String: String] = [:]
+    @State private var error: Error?
+
+    var body: some View {
+        SoftList {
+            if let now {
+                Section {
+                    if now.problems.isEmpty { Label("Chưa có lỗi nào.", systemImage: "checkmark.circle") }
+                    let copy = CopyButton(title: "Sao chép để gửi đi", text: report)
+                    if now.problems.isEmpty { copy } else { copy.prominent() }
+                } footer: { Text("Bản sao chép đã che mật khẩu, địa chỉ, tên người và tên camera.") }
+                if !now.problems.isEmpty {
+                    Section {
+                        ForEach(now.problems.indices, id: \.self) { i in
+                            let problem = now.problems[i], more = [named(problem.details), problem.reason ?? ""].filter { !$0.isEmpty }.joined(separator: ". ")
+                            Label {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(verbatim: problem.message).fontWeight(.semibold)
+                                    if !more.isEmpty { Text(verbatim: more).font(.subheadline) }
+                                    Text(problem.count > 1 ? tr("\(problem.count) lần, gần nhất \(when(problem.last))") : when(problem.last)).font(.subheadline).foregroundStyle(Color.muted)
+                                }
+                            } icon: { Image(systemName: problem.level == "ERROR" ? "exclamationmark.triangle" : "questionmark.circle") }
+                            .accessibilityElement(children: .combine)
+                        }
+                    } footer: { Text("Lỗi và cảnh báo từ khi máy chủ khởi động, \(when(now.since)). Lỗi giống nhau được gộp lại. Nội dung bằng tiếng Anh, dành cho người sửa app.") }
+                }
+            } else { LoadingOrRetry { await load() } }
+        }
+        .navigationTitle("Nhật ký lỗi").navigationBarTitleDisplayMode(.inline).tip("problems")
+        .refreshable { await load() }
+        .errorAlert($error)
+        .task { await load() }
+    }
+
+    /// The name of the camera only on this screen; the copy keeps the id.
+    private func named(_ details: String?) -> String {
+        (details ?? "").replacing(#/camera=(\S+)/#) { found in names[String(found.1)].map { tr("camera \($0)") } ?? String(found.0) }
+    }
+
+    private func load() async {
+        do {
+            let raw = try await api.data("GET", "/api/problems")
+            let fresh = try JSONDecoder().decode(Problems.self, from: raw)
+            let server = ((try JSONSerialization.jsonObject(with: raw) as? [String: Any])?["server"]).flatMap { try? JSONSerialization.data(withJSONObject: $0, options: .sortedKeys) } ?? Data()
+            let lines = fresh.problems.map { "\(Self.time($0.last)) x\($0.count) \($0.level) " + [$0.message, $0.details ?? "", $0.reason ?? ""].filter { !$0.isEmpty }.joined(separator: " | ") }
+            report = (["Buddy Vision, \(Date().formatted(.iso8601))", String(decoding: server, as: UTF8.self)] + lines).joined(separator: "\n")
+            now = fresh
+            let cameras: [Camera] = (try? await api.get("/api/cameras")) ?? []
+            names = Dictionary(cameras.map { ($0.id, $0.name) }) { $1 }
+        } catch where !error.isCancellation { self.error = error } catch {}
+    }
+
+    private static func time(_ at: Int) -> String { Date(timeIntervalSince1970: TimeInterval(at)).formatted(.iso8601) }
+}

@@ -85,7 +85,7 @@ struct ErrorAlert: ViewModifier {
     @Binding var error: Error?
 
     func body(content: Content) -> some View {
-        content.alert("Chưa làm được", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+        content.alert(Text(error is Restored ? "Đã khôi phục" : "Chưa làm được"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("Đóng", role: .cancel) {}
         } message: {
             Text(error?.localizedDescription ?? "")
@@ -113,12 +113,15 @@ private struct Cancels: ViewModifier {
 /// The back button of a pushed page asks first while something typed there is not saved.
 private struct KeepsTyped: ViewModifier {
     var changed: Bool
+    @Environment(\.unsaved) private var unsaved
     @Environment(\.dismiss) private var dismiss
     @State private var asking = false
 
     func body(content: Content) -> some View {
         content
             .navigationBarBackButtonHidden(changed)
+            .onChange(of: changed) { unsaved?.wrappedValue = changed }
+            .onDisappear { unsaved?.wrappedValue = false }
             .toolbar { if changed { ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { asking = true } } } }
             .confirmationDialog("Bỏ các thay đổi chưa lưu?", isPresented: $asking, titleVisibility: .visible) {
                 Button("Bỏ thay đổi", role: .destructive) { dismiss() }

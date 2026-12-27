@@ -44,6 +44,12 @@ final class DemoHome {
     private var layout = Layout()
     private var passkeys = [Passkeys.Key(id: "k1", name: "Laptop", createdAt: DemoHome.ago(3000), usedAt: DemoHome.ago(200))]
     private var model = "claude-opus-5-6"
+    private var rules = Homes.Rules(tellLost: true, lostMinutes: 5, keep: false, kinds: ["person", "vehicle"], days: 7)
+    private var ownRules: Homes.Rules?
+    private var gadgets = [Gadget(id: 1, name: tr("Đèn sân"), kind: "light", cameraId: "yard", option: "relay/1", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: DemoHome.ago(700), problem: "")]
+    private let siren = Gadget(id: 0, name: "2", kind: "", cameraId: "gate", option: "relay/2", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: 0, problem: "")
+    private var rhythm: Rhythm.Choice?
+    private var spokes = [Spoke(id: 1, name: tr("Nhà nghỉ Đà Lạt"), online: false, host: "raspberrypi", networks: ["192.168.5.0/24"], cameras: 0, joinedAt: DemoHome.ago(9000), lastSeen: DemoHome.ago(45), link: "", card: true)]
     private var outside = Channels(channels: [.init(kind: "email", on: true, target: "nha@example.com", sentAt: DemoHome.ago(95), error: ""), .init(kind: "teams", on: false, target: "", sentAt: 0, error: ""),
                                               .init(kind: "discord", on: false, target: "", sentAt: 0, error: "")],
                                    mail: .init(source: "app", server: "smtp.example.com:587", user: "nha@example.com", from: "nha@example.com"))
@@ -52,6 +58,10 @@ final class DemoHome {
     private let started = Date()
 
     private var upgrades: [Upgrade] = []
+    private var backups = [0, 1, 2].map { Backups.Saved(name: "night-\($0).bvbackup", kind: "night", at: DemoHome.ago(600 + $0 * 1440), size: 4_800_000 - $0 * 90_000) }
+    private var ways = [SignInWay(id: "google", name: "Google", source: "server", clientId: "123-mau.apps.googleusercontent.com", tenant: "", redirect: "https://nha.example/auth/google/callback", spare: true),
+                        SignInWay(id: "entra", name: "Microsoft", source: "", clientId: "", tenant: "", redirect: "https://nha.example/auth/entra/callback", spare: false)]
+    private var xiaomi = Xiaomi(possible: true, accounts: [])
 
     /// A stream for the tests to play. Without it the demo cameras show still pictures.
     let clip = ProcessInfo.processInfo.environment["NOW"].flatMap { Data(base64Encoded: $0) }
@@ -102,7 +112,7 @@ final class DemoHome {
     private static func ago(_ minutes: Int) -> Int { Int(Date().timeIntervalSince1970) - minutes * 60 }
 
     private struct Fields: Decodable {
-        var id, value, text, cameraId, name, url, username, provider, principal, model, target, server, user, from: String?
+        var did, clientId, tenant, id, value, text, cameraId, name, url, username, provider, principal, model, target, server, user, from: String?
         var on: Bool?
         var role: Role?
         var everyMinutes, placeId: Int?
@@ -157,13 +167,65 @@ final class DemoHome {
         case (_, "cameras", "snmp"): break
         case ("GET", "diagnosis", _): return Data(#"{"on":false,"createdAt":0,"expiresAt":0,"usedAt":0,"url":""}"#.utf8)
         case ("PUT", "diagnosis", _): return Data(#"{"on":true,"createdAt":\#(Self.ago(0)),"expiresAt":\#(Self.ago(-43200)),"usedAt":0,"url":"https://nha.example/mcp","key":"ma-mau"}"#.utf8)
+        case ("GET", "homes", _):
+            return try json(Homes(homes: [.init(id: 0, name: "", online: true, waiting: false, lastSeen: 0, cameras: cameras.map(\.id), own: false)]
+                + spokes.map { .init(id: $0.id, name: $0.name, online: $0.online, waiting: $0.joinedAt == 0, lastSeen: $0.lastSeen, cameras: [], rules: ownRules ?? rules, own: ownRules != nil) }, rules: rules))
+        case (_, "homes", _): // the common rules, or those of the one other home
+            let new = body.flatMap { try? JSONDecoder().decode(Homes.Rules.self, from: $0) }
+            if id == "rules" { rules = new ?? rules } else { ownRules = new }
+        case ("GET", "gadgets", _) where id == "found": return try json(GadgetsView.Search(found: gadgets.count > 1 ? [] : [siren], silent: []))
+        case ("GET", "gadgets", _): return try json(gadgets)
+        case ("POST", "gadgets", "switch"):
+            guard let i = gadgets.firstIndex(where: { String($0.id) == id }) else { break }
+            (gadgets[i].isOn, gadgets[i].switchedAt) = (fields?.on == true, Self.ago(0))
+        case ("DELETE", "gadgets", _): gadgets.removeAll { String($0.id) == id }
+        case (_, "gadgets", _):
+            guard let body, var gadget = try? JSONDecoder().decode(Gadget.self, from: body) else { break }
+            if let i = gadgets.firstIndex(where: { $0.id == gadget.id }) { gadgets[i] = gadget } else {
+                gadget.id = (gadgets.map(\.id).max() ?? 0) + 1
+                gadgets.append(gadget)
+            }
+        case ("GET", "rhythm", _):
+            func now(_ name: String) -> Rhythm.Now { .init(name: name, state: "started", usual: "06:10", at: Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970) + 6 * 3600 + 720, days: 7, needs: 7) }
+            return try json(Rhythm(mine: rhythm, now: rhythm == nil ? nil : now(user.name), people: users.dropFirst().map { .init(id: $0.id, name: $0.name) }, shared: [now(tr("Mẹ"))]))
+        case (_, "rhythm", _): rhythm = body.flatMap { try? JSONDecoder().decode(Rhythm.Choice.self, from: $0) }
+        case ("GET", "spokes", _): return try json(spokes)
+        case ("DELETE", "spokes", _): spokes.removeAll { String($0.id) == id }
+        case ("PUT", "spokes", _): if let i = spokes.firstIndex(where: { String($0.id) == id }) { spokes[i].name = fields?.name ?? spokes[i].name }
+        case ("POST", "spokes", _): // a link that leads nowhere
+            if id.isEmpty { spokes.append(Spoke(id: (spokes.map(\.id).max() ?? 0) + 1, name: fields?.name ?? "", online: false, host: "", cameras: 0, joinedAt: 0, lastSeen: 0, link: "", card: true)) }
+            guard var made = id.isEmpty ? spokes.last : spokes.first(where: { String($0.id) == id }) else { break }
+            made.link = "https://nha.example/spoke/MAU"
+            return try json(made)
         case ("GET", "router", _): return Data(#"{"router":null}"#.utf8)
         case ("GET", "flows", _): return Data(#"{"flows":null,"collector":"192.168.1.10"}"#.utf8)
+        case ("GET", "update", _): return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: "", reason: "", at: 0, running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(20),
+                                                                changes: ["Show recordings within seconds, at their real time", "Keep what each camera can do, and scan again on request"]))
+        case ("POST", "update", _): if id.isEmpty { throw APIError(code: "demo", message: tr("Nhà mẫu không có máy chủ thật nên không làm được việc này.")) }
+        case ("GET", "backups", _): return try json(Backups(possible: true, failed: false, askCode: true, backups: backups))
+        case ("POST", "backups", _):
+            guard id.isEmpty else { throw APIError(code: "demo", message: tr("Nhà mẫu không có máy chủ thật nên không làm được việc này.")) }
+            backups.insert(.init(name: "night-\(UUID().uuidString)", kind: "night", at: Self.ago(0), size: 4_900_000), at: 0)
+        case ("GET", "signin", _): return try json(ways)
+        case (_, "signin", _): // no real Google or Microsoft is asked from the demo home
+            guard let i = ways.firstIndex(where: { $0.id == id }) else { break }
+            (ways[i].source, ways[i].clientId, ways[i].tenant) = method == "DELETE" ? ("", "", "") : ("app", fields?.clientId ?? "", fields?.tenant ?? "")
+        case ("GET", "problems", _):
+            return Data(#"{"since":\#(Self.ago(3000)),"server":{"go":"demo"},"problems":[{"level":"ERROR","message":"alert not sent","details":"channel=discord","reason":"connection refused","count":2,"last":\#(Self.ago(95))},{"level":"WARN","message":"camera unreachable","details":"camera=yard","count":12,"last":\#(Self.ago(240))}]}"#.utf8)
+        case ("GET", "xiaomi", _): return try json(xiaomi)
+        case ("POST", "xiaomi", _):
+            if id == "cameras" { if let i = xiaomi.accounts.first?.cameras.firstIndex(where: { $0.did == fields?.did }) { xiaomi.accounts[0].cameras[i].cameraId = "x\(i)" } } else if fields?.username != nil {
+                return Data(#"{"step":"verify","sentTo":"0912***678"}"#.utf8)
+            } else {
+                xiaomi.accounts = [.init(id: "1234567890", failed: false, cameras: [.init(cameraId: "", did: "1", name: tr("Bếp"), model: "chuangmi.camera.v3", address: "192.168.1.41"), .init(cameraId: "", did: "2", name: tr("Hành lang"), model: "isa.camera.hlc7", address: "192.168.1.42")])]
+                return Data(#"{"step":"done"}"#.utf8)
+            }
+        case ("DELETE", "xiaomi", _): xiaomi.accounts = []
         case ("GET", "firmware", _) where id == "upgrades": return try json(upgrades)
         case ("GET", "firmware", _):
-            return try json([Firmware(cameraId: "gate", manufacturer: "Hikvision", model: "DS-2CD2143G2-I", firmware: "V5.7.15", hardware: "G2", state: upgrades.isEmpty ? "new" : "latest", latest: "V5.7.18", changes: tr("Sửa lỗi bảo mật và ổn định hơn khi mạng yếu.")),
-                             Firmware(cameraId: "yard", manufacturer: "Dahua", model: "IPC-HFW2431S", firmware: "2.800.0000", state: "file", upload: true, note: tr("Hãng không cho hỏi bản mới từ xa. Hãy tìm trên trang của hãng."), page: "https://www.dahuasecurity.com"),
-                             Firmware(cameraId: "living", manufacturer: "TP-Link", model: "Tapo C210", firmware: "1.4.7", hardware: "2.0", state: "latest")])
+            return try json([Firmware(cameraId: "gate", manufacturer: "Hikvision", model: "DS-2CD2143G2-I", firmware: "V5.7.15", hardware: "G2", state: upgrades.isEmpty ? "new" : "latest", latest: "V5.7.18", changes: tr("Sửa lỗi bảo mật và ổn định hơn khi mạng yếu."), checkedAt: Self.ago(200)),
+                             Firmware(cameraId: "yard", manufacturer: "Dahua", model: "IPC-HFW2431S", firmware: "2.800.0000", state: "found", latest: "2.840.0000", upload: true, page: "https://www.dahuasecurity.com", checkedAt: Self.ago(200)),
+                             Firmware(cameraId: "living", manufacturer: "TP-Link", model: "Tapo C210", firmware: "1.4.7", hardware: "2.0", state: "latest", checkedAt: Self.ago(200))])
         case (_, "cameras", "firmware"):
             upgrades = [Upgrade(cameraId: id, by: user.name, from: "V5.7.15", to: "V5.7.18", state: "done", percent: 100, message: "", startedAt: Self.ago(0), endedAt: Self.ago(0))]
         case ("POST", "cameras", "live"): return Data(#"{"path":"/","now":"/now","lightest":true}"#.utf8)
@@ -303,7 +365,7 @@ final class DemoHome {
                              Found(url: cameras.first?.url ?? "http://192.168.1.33/", name: tr("Cổng"), model: "", brand: "hikvision", added: true)])
         case ("GET", "brands", _):
             return try json([Brand(id: "tapo", name: "TP-Link Tapo", account: tr("Tài khoản camera, không phải tài khoản TP-Link"),
-                                   steps: [tr("Mở app Tapo, chọn camera, vào Cài đặt > Cài đặt nâng cao > Tài khoản camera."), tr("Tạo tên và mật khẩu, rồi nhập đúng tài khoản đó vào Buddy Vision.")],
+                                   steps: [tr("Mở app Tapo, chọn camera, vào Cài đặt > Cài đặt nâng cao > Tài khoản camera."), tr("Tạo tên và mật khẩu, mỗi thứ từ 6 đến 32 ký tự và khác mật khẩu TP-Link. Đặt giống nhau trên mọi camera Tapo để thêm tất cả một lần."), tr("Nhập đúng tài khoản đó vào Buddy Vision.")],
                                    extras: tr("Sự kiện người, thú cưng, xe từ camera"))])
         case ("GET", "users", _): return try json(users)
         case ("POST", "users", nil):

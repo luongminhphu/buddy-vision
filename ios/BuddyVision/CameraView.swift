@@ -705,7 +705,8 @@ struct AdvancedView: View {
     @State private var failed: String?
     @State private var confirming: (CameraOption, Choice)?
     @Environment(Session.self) private var session
-    @State private var saving: String? // the option on its way to the camera
+    @State private var saving: String? // the option on its way to the camera, or "scan"
+    @State private var asked = Date() // when the camera said all this
     @State private var error: Error?
 
     private var asks: String {
@@ -723,6 +724,13 @@ struct AdvancedView: View {
 
     var body: some View {
         SoftList {
+            if options?.isEmpty == false {
+                Section {
+                    Text("Đọc từ camera \(when(asked)). Quét lại khi thay camera khác hoặc vừa đổi cài đặt trong app của hãng.")
+                        .font(.footnote).foregroundStyle(Color.muted)
+                    rescan
+                }
+            }
             ForEach(groups, id: \.self) { group in
                 Section(group) {
                     ForEach((options ?? []).filter { $0.group == group }) { option in
@@ -747,7 +755,7 @@ struct AdvancedView: View {
                     } description: { Text(failed) } actions: { Button("Thử lại") { self.failed = nil; Task { await load() } }.prominent() }
                 } else { ProgressView("Đang hỏi camera có những gì") }
             }
-            if options?.isEmpty == true { ContentUnavailableView("Camera không có tuỳ chọn riêng", systemImage: "slider.horizontal.3") }
+            if options?.isEmpty == true { ContentUnavailableView { Label("Camera không có tuỳ chọn riêng", systemImage: "slider.horizontal.3") } actions: { rescan } }
         }
         .confirmationDialog(asks, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible) {
             if let (option, choice) = confirming { Button(choice.label, role: .destructive) { set(option, choice.value) } }
@@ -807,8 +815,29 @@ struct AdvancedView: View {
         } else { control() }
     }
 
-    private func load() async {
-        do { options = try await api.get("/api/cameras/\(camera.id)/options") } catch where !error.isCancellation {
+    private var rescan: some View {
+        Button { Task { await scan() } } label: {
+            HStack {
+                Label("Quét lại", systemImage: "arrow.clockwise")
+                if saving == "scan" { ProgressView().accessibilityLabel("Đang hỏi camera có những gì") }
+            }
+        }
+    }
+
+    /// The server keeps what the camera said, so only the first visit, a change and this wait for the camera.
+    private func scan() async {
+        saving = "scan"
+        defer { saving = nil }
+        await load("?scan")
+        if error == nil { AccessibilityNotification.Announcement(tr("Đã quét lại camera")).post() }
+    }
+
+    private func load(_ how: String = "") async {
+        do {
+            options = try await api.get("/api/cameras/\(camera.id)/options\(how)") { answer in
+                asked = answer.value(forHTTPHeaderField: "Last-Modified").flatMap { try? Date($0, strategy: .http) } ?? Date()
+            }
+        } catch where !error.isCancellation {
             if options == nil { failed = error.localizedDescription } else { self.error = error }
         } catch {}
     }
@@ -818,7 +847,12 @@ struct AdvancedView: View {
         if let i = options?.firstIndex(where: { $0.id == option.id }), option.kind != "action" { options?[i].value = value }
         Task {
             defer { saving = nil }
-            do { try await api.perform("PUT", "/api/cameras/\(camera.id)/options", ["id": option.id, "value": value]) } catch { self.error = error }
+            var change = ["id": option.id, "value": value]
+            if option.kind != "action" { change["was"] = option.value } // refused when somebody changed it meanwhile
+            do { try await api.perform("PUT", "/api/cameras/\(camera.id)/options", change) } catch {
+                self.error = error
+                if let i = options?.firstIndex(where: { $0.id == option.id }) { options?[i].value = option.value }
+            }
             if option.id != "system/reboot" { await load() } // the camera has the last word on its value
         }
     }
@@ -861,6 +895,7 @@ struct EditCameraView: View {
     @State var camera: Camera
     var onSave: (Camera) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var home = 0 // another home, whose number the address carries
     @State private var password = ""
     @State private var original: Camera?
     @State private var busy = false
@@ -880,7 +915,12 @@ struct EditCameraView: View {
                 ToolbarItem(placement: .confirmationAction) { SaveButton(busy: busy, action: save).disabled([camera.name, camera.url].contains { $0.trimmingCharacters(in: .whitespaces).isEmpty }) }
             }
             .cancels(original != nil && camera != original || !password.isEmpty, busy: busy)
-            .onAppear { original = original ?? camera }
+            .onAppear {
+                guard original == nil else { return }
+                home = Spoke.number(camera.url)
+                camera.url = Spoke.local(camera.url)
+                original = camera
+            }
             .errorAlert($error)
         }
     }
@@ -891,7 +931,7 @@ struct EditCameraView: View {
             defer { busy = false }
             do {
                 let saved: Camera = try await api.send("PUT", "/api/cameras/\(camera.id)",
-                                                       ["name": camera.name, "url": camera.url, "username": camera.username, "password": password])
+                                                       ["name": camera.name, "url": Spoke.address(camera.url.trimmingCharacters(in: .whitespaces), in: home), "username": camera.username, "password": password])
                 onSave(saved)
                 dismiss()
             } catch { self.error = error }
