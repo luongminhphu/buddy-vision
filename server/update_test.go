@@ -38,6 +38,21 @@ func TestUpdateFromTheApp(t *testing.T) {
 	if !s.Installed || s.Silent || s.Running != 100 || s.Latest != 200 || strings.Join(s.Changes, "|") != "Add a=b|Fix c" || s.Phase != "" {
 		t.Errorf("before: %+v", s)
 	}
+	if s.Version != appVersion || s.Next != "" || len(s.News) != 0 || len(s.Releases) != len(releases) || s.Releases[0].Version != appVersion {
+		t.Errorf("a helper that knows no release notes: %+v", s)
+	}
+	tell("releases", `{"version":"1.2.0","date":"2026-12-27T00:28:00+07:00","title":{"vi":"Cũ","en":"Old"}}
+{"version":"99.9.0","date":"2027-01-01T00:00:00+07:00","title":{"vi":"Chín","en":"Nine"},"new":[{"vi":"Một","en":"One"}]}{"version":"99.10.0","date":"2027-01-02T00:00:00+07:00","title":{"vi":"Mười","en":"Ten"}}`)
+	_, s = call("GET", "/api/update")
+	if s.Next != "99.10.0" || len(s.News) != 2 || s.News[0].Title != "Mười" || s.News[1].New[0] != "Một" {
+		t.Errorf("release notes: %+v", s.News)
+	}
+	r, w := newRequest("GET", "/api/update", "", token, "")
+	r.AddCookie(&http.Cookie{Name: languageCookie, Value: "en"})
+	a.routes().ServeHTTP(w, r)
+	if !strings.Contains(w.Body.String(), `"title":"Ten"`) {
+		t.Errorf("release notes in English: %s", w.Body)
+	}
 	a.upgrade = &upgrade{}
 	if code, _ := call("POST", "/api/update"); code != http.StatusUnprocessableEntity {
 		t.Errorf("updating while a camera gets firmware: %d", code)

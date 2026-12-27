@@ -3305,8 +3305,13 @@ const clouds = box => section(box, tr('Bản sao lưu trên cloud'), () => api('
 
 const newVersion = u => u?.installed && u.changes.length > 0;
 
+/** The notes of one version, folded under its number. */
+const release = (r, open) => h('details', { className: 'release', open }, h('summary', {}, h('strong', {}, r.version), h('span', {}, r.title), h('small', {}, new Date(r.date * 1000).toLocaleDateString(locale, { day: 'numeric', month: 'numeric', year: 'numeric' }))),
+  h('div', { className: 'stack' }, [[tr('Mới'), r.new], [tr('Cải thiện'), r.better], [tr('Đã sửa'), r.fixed]].filter(([, list]) => list.length).map(([title, list]) => h('div', {}, h('h4', {}, title), h('ul', { className: 'steps' }, list.map(x => h('li', {}, x)))))));
+
 function updates() {
   const el = h('section', { className: 'card' });
+  const SHOWN = 5; // versions, before the older ones are folded
   let seen, waiting = 0; // the answer to "look now" is newer than this
   const COMMAND = 'cd ~/buddy-vision/deploy/docker && git pull origin main && sh updater.sh install';
   const STEPS = { asked: tr('Đang gửi yêu cầu'), fetching: tr('Đang tải bản mới'), building: tr('Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.'), restarting: tr('Đang chuyển sang bản mới. Camera mất hình khoảng một phút.') };
@@ -3315,21 +3320,26 @@ function updates() {
     h('code', { className: 'command' }, COMMAND), h('div', {}, copyButton(tr('Sao chép lệnh'), COMMAND)), h('p', { className: 'muted' }, tr('Nếu code nằm ở thư mục khác, hãy đổi phần đầu của lệnh.')));
   const go = async e => {
     const c = e.currentTarget;
-    if (!await confirm(tr('Cập nhật Buddy Vision?'), tr('Cập nhật'), tr('Việc này thường mất vài phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.'))) return;
+    if (!await confirm(seen.next && seen.next !== seen.version ? tr`Cập nhật lên phiên bản ${seen.next}?` : tr('Cập nhật Buddy Vision?'), tr('Cập nhật'), tr('Việc này thường mất vài phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.'))) return;
     await run(c, async () => { await api('POST', '/api/update'); await load(); });
   };
   const draw = u => {
     state.update = u;
     const fresh = newVersion(u), busy = running(u), looking = waiting && u.checkedAt < waiting;
     refresh(el, [u, looking], () => [h('div', { className: 'row between' }, h('h2', {}, tr('Phiên bản'), helpLink('update')), u.installed && !busy && button('refresh-cw', tr('Kiểm tra ngay'), e => run(e.currentTarget, async () => { await api('POST', '/api/update/check'); waiting = now() - 5; await load(); }), { 'aria-busy': looking ? 'true' : undefined })),
+      h('dl', {}, h('dt', {}, tr('Đang dùng')), h('dd', {}, h('strong', {}, u.version)),
+        fresh && [h('dt', {}, tr('Bản mới')), h('dd', {}, !u.next ? tr`Bản ${when(u.latest)}` : u.next === u.version ? tr`Bản dựng lại của ${u.next}` : h('strong', {}, u.next))],
+        u.installed && [h('dt', {}, tr('Kiểm tra gần nhất')), h('dd', {}, when(u.checkedAt))]),
       !u.possible ? h('p', { className: 'muted' }, tr('Máy chủ này chạy trong Kubernetes, nên được cập nhật ở đó.'))
         : !u.installed ? install(tr('Máy chủ chưa có bộ cập nhật. Chỉ cần cài một lần, sau đó mọi bản mới đều cập nhật bằng một nút ở đây.'))
-        : [h('dl', {}, h('dt', {}, tr('Đang dùng')), h('dd', {}, tr`Bản ${when(u.running)}`), fresh && [h('dt', {}, tr('Bản mới')), h('dd', {}, tr`Bản ${when(u.latest)}`)], h('dt', {}, tr('Kiểm tra gần nhất')), h('dd', {}, when(u.checkedAt))),
-          busy && h('div', { className: 'upgrading', role: 'status' }, h('p', {}, STEPS[u.phase]), h('progress', { 'aria-label': tr('Đang cập nhật') }), h('p', { className: 'muted' }, tr('Có thể đóng trang này. Máy chủ vẫn làm tiếp.'))),
+        : [busy && h('div', { className: 'upgrading', role: 'status' }, h('p', {}, STEPS[u.phase]), h('progress', { 'aria-label': tr('Đang cập nhật') }), h('p', { className: 'muted' }, tr('Có thể đóng trang này. Máy chủ vẫn làm tiếp.'))),
           u.phase === 'failed' && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, `${tr`Lần cập nhật ${when(u.at)} không xong.`} ${u.reason}`)),
           u.silent && install(tr('Bộ cập nhật trên máy chủ đã ngừng trả lời. Hãy cài lại.')),
           !busy && (fresh ? h('div', { className: 'row end pairs' }, button('upload', u.phase === 'failed' ? tr('Thử lại') : tr('Cập nhật'), go, { className: 'primary' })) : h('p', { className: 'lamp on' }, tr('Đang dùng bản mới nhất'))),
-          fresh && h('details', {}, h('summary', {}, tr`Có gì mới (${u.changes.length})`), h('ul', { className: 'steps', lang: 'en' }, u.changes.map(c => h('li', {}, c))))]].flat(3).filter(Boolean));
+          fresh && u.next === u.version && h('p', { className: 'muted' }, tr('Bản này chỉ thay đổi bên trong, cách dùng không đổi.')),
+          u.news.length > 0 && h('div', {}, h('h3', {}, tr('Có gì trong bản mới')), u.news.map((r, i) => release(r, !i)))],
+      h('div', {}, h('h3', {}, tr('Ghi chú phát hành')), u.releases.slice(0, SHOWN).map((r, i) => release(r, !i && !u.news.length)),
+        u.releases.length > SHOWN && h('details', { className: 'older' }, h('summary', {}, tr`Các phiên bản trước (${u.releases.length - SHOWN})`), h('div', {}, u.releases.slice(SHOWN).map(r => release(r)))))].flat(3).filter(Boolean));
   };
   async function load() {
     const u = await api('GET', '/api/update');

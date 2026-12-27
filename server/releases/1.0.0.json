@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "date": "2026-12-26T22:30:00+07:00",
+  "title": {"vi": "Bản đầu tiên", "en": "First version"},
+  "new": [
+    {"vi": "Quản lý camera của nhiều hãng qua ONVIF: xem trực tiếp, xem lại, xoay và phóng to.", "en": "Manage cameras of many brands through ONVIF: live view, playback, pan, tilt and zoom."},
+    {"vi": "Bản đồ nhà 3D có vị trí từng camera, dựng được từ điện thoại.", "en": "A 3D map of the home with every camera in place, which a phone can build."},
+    {"vi": "Ba quyền: quản trị viên, người vận hành và người xem. Chọn được ai xem camera nào.", "en": "Three roles: admin, operator and viewer. You choose who sees which cameras."},
+    {"vi": "Đăng nhập bằng Google, Microsoft hoặc mã gửi qua email.", "en": "Sign in with Google, Microsoft or a code sent by email."},
+    {"vi": "Trợ lý nhà, Rewind tìm lúc một chỗ thay đổi, và Thời tiết hôm nay nhắc cất đồ phơi khi có mưa.", "en": "Home assistant, Rewind to find when a spot changed, and Weather today, which warns of rain on your laundry."},
+    {"vi": "Thông báo khi có người, khi camera mất kết nối. Tiếng Việt và tiếng Anh, nền sáng và nền tối.", "en": "Alerts when somebody appears or a camera goes offline. Vietnamese and English, light and dark."}
+  ]
+}

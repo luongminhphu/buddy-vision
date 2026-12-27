@@ -1,0 +1,16 @@
+{
+  "version": "1.1.0",
+  "date": "2026-12-27T00:01:00+07:00",
+  "title": {"vi": "Kênh cảnh báo và passkey", "en": "Alert channels and passkeys"},
+  "new": [
+    {"vi": "Nhận cảnh báo qua email, Teams và Discord.", "en": "Get alerts by email, Teams and Discord."},
+    {"vi": "Đăng nhập bằng khuôn mặt, vân tay hoặc mã PIN của thiết bị nhờ passkey.", "en": "Sign in with your device's face, fingerprint or PIN, using a passkey."},
+    {"vi": "Chọn mô hình AI và nhập khoá ngay trong Cài đặt.", "en": "Choose the AI model and enter its key in Settings."},
+    {"vi": "Tự tìm lại camera khi router đổi địa chỉ của nó, và tự giữ tên miền trỏ đúng về nhà.", "en": "Finds a camera again when the router changes its address, and keeps your domain pointing home."},
+    {"vi": "Quản trị viên xem được ai đang đăng nhập và lịch sử 90 ngày.", "en": "Admins can see who is signed in, and a 90-day history."}
+  ],
+  "better": [
+    {"vi": "Trợ giúp có trang riêng. Cài đặt chia thành từng nhóm.", "en": "Help has its own page. Settings are split into groups."},
+    {"vi": "Máy chủ được siết chặt hơn để mở ra Internet an toàn.", "en": "The server is hardened for use on the internet."}
+  ]
+}

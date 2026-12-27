@@ -41,3 +41,14 @@ Người dùng ít đọc chữ. Thêm một tính năng, hoặc đổi cách d�
 5. **iPhone**: cùng chủ đề, cùng lời trong `ios/BuddyVision/Guide.swift`, hình vẽ lại bằng `node ios/pictures.mjs`. Nếu phần iPhone do luồng khác làm thì bàn giao rõ chủ đề nào mới.
 
 Hình luôn dùng dữ liệu mẫu, không bao giờ dùng ảnh thật trong nhà, vì repo công khai. Trước khi coi là xong, mở trang Trợ giúp ở cỡ máy tính và điện thoại, nền sáng và nền tối, xem chữ trong hình có bị tràn không.
+
+## Mỗi lần đưa vào `main` là một phiên bản có ghi chú
+
+Người dùng thấy số phiên bản và ghi chú phát hành trong *Cài đặt*, *Cập nhật*. Khi thay đổi `server/` hoặc `deploy/docker/` theo cách người dùng nhận ra được, thêm một file trong cùng lần đưa vào `main`:
+
+1. Lấy `main` mới nhất, xem số lớn nhất bằng `ls server/releases | sort -V | tail -1`, rồi tạo `server/releases/<số kế tiếp>.json` theo mẫu của file đó. `date` là giờ hiện tại, múi giờ `+07:00`.
+2. **Số**: có tính năng mới thì tăng số giữa (`1.16.2` lên `1.17.0`). Chỉ sửa lỗi hoặc cải thiện thì tăng số cuối (`1.16.2` lên `1.16.3`). Số đầu chỉ tăng khi người dùng yêu cầu.
+3. **Ghi chú**: `title` ngắn, rồi `new`, `better`, `fixed`, bỏ nhóm trống. Mỗi dòng một câu, viết cho người dùng app: họ làm được gì, hết lỗi gì. Không nhắc tên file, hàm hay commit. Có cả tiếng Việt và tiếng Anh.
+4. Luồng khác đã lấy mất số đó thì đổi sang số kế tiếp và sửa `date`. Không sửa số hay ghi chú của phiên bản đã vào `main`.
+
+Thay đổi chỉ có bên trong (kiểm thử, dọn code, tài liệu) thì không cần file. App tự ghi đó là bản dựng lại của số hiện tại. Không có danh sách nào khác phải sửa: file có số lớn nhất là phiên bản của máy chủ, và `TestReleases` kiểm tra số, ngày và hai ngôn ngữ.

@@ -1,0 +1,12 @@
+{
+  "version": "1.16.0",
+  "date": "2026-12-27T17:58:00+07:00",
+  "title": {"vi": "Số phiên bản và ghi chú phát hành", "en": "Version numbers and release notes"},
+  "new": [
+    {"vi": "Mỗi phiên bản có số riêng và ghi chú phát hành bằng tiếng Việt và tiếng Anh.", "en": "Each version has its own number, with release notes in Vietnamese and English."},
+    {"vi": "Đọc ghi chú trước khi cập nhật, và xem lại mọi phiên bản trước.", "en": "Read the notes before you update, and look back at every earlier version."}
+  ],
+  "better": [
+    {"vi": "Xem lại bản ghi trên thẻ nhớ camera Imou ngay trong mạng nhà, không cần nối dịch vụ Imou.", "en": "Play an Imou camera's memory card over the home network, without connecting the Imou service."}
+  ]
+}

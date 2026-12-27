@@ -1,0 +1,14 @@
+{
+  "version": "1.3.0",
+  "date": "2026-12-27T04:35:00+07:00",
+  "title": {"vi": "Chẩn đoán bằng Claude", "en": "Diagnosis with Claude"},
+  "new": [
+    {"vi": "Quản trị viên cho Claude đọc tình trạng app để tìm lỗi. Hình, tên và mật khẩu không được gửi đi.", "en": "Admins can let Claude read how the app is doing to find problems. Pictures, names and passwords are never sent."}
+  ],
+  "better": [
+    {"vi": "Mọi trang được sắp lại cho gọn trên điện thoại, máy tính bảng và máy tính.", "en": "Every page is tidier on phones, tablets and computers."}
+  ],
+  "fixed": [
+    {"vi": "Nội dung đang nhập không còn bị mất khi huỷ, khi lỗi hoặc khi xoay điện thoại.", "en": "What you type is no longer lost when you cancel, when something fails or when you turn the phone."}
+  ]
+}

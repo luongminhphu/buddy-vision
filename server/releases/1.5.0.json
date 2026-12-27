@@ -1,0 +1,12 @@
+{
+  "version": "1.5.0",
+  "date": "2026-12-27T10:57:00+07:00",
+  "title": {"vi": "Cập nhật bằng một nút", "en": "Update with one button"},
+  "new": [
+    {"vi": "Cập nhật máy chủ ngay trong app. Bản mới không chạy thì tự quay lại bản cũ.", "en": "Update the server in the app. If the new version does not run, it goes back by itself."},
+    {"vi": "Tự sao lưu mỗi đêm, tải về và khôi phục trong app.", "en": "Backups every night, with download and restore in the app."},
+    {"vi": "Thêm camera Xiaomi bằng tài khoản Xiaomi.", "en": "Add Xiaomi cameras with a Xiaomi account."},
+    {"vi": "Mỗi ngày tự tìm firmware mới cho camera và báo quản trị viên.", "en": "Looks for new camera firmware every day and tells the admins."},
+    {"vi": "Nhật ký lỗi, và phần thiết lập đăng nhập Google, Microsoft trong app.", "en": "An error log, and Google and Microsoft sign-in set up in the app."}
+  ]
+}

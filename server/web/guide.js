@@ -298,8 +298,9 @@ export const HELP = [
     ] },
   ]],
   [tr('Máy chủ'), 'server', [
-    { id: 'update', name: tr('Phiên bản'), q: tr('Cập nhật Buddy Vision'), tip: tr('Một nút tải và cài bản mới. Bản mới không chạy thì máy chủ tự quay lại bản cũ.'), also: 'phien ban moi nang cap may chu', ...settings('update', tr('Cập nhật'), 'admin'), note: tr('Dữ liệu được sao lưu trước mỗi lần cập nhật.'), shots: [
+    { id: 'update', name: tr('Phiên bản'), q: tr('Cập nhật Buddy Vision'), tip: tr('Mỗi bản có một số và ghi chú phát hành. Một nút tải và cài bản mới, bản mới không chạy thì máy chủ tự quay lại bản cũ.'), also: 'phien ban moi nang cap may chu ghi chu phat hanh release notes so phien ban co gi moi', ...settings('update', tr('Cập nhật'), 'admin'), note: tr('Dữ liệu được sao lưu trước mỗi lần cập nhật. Số giữa tăng khi có tính năng mới, số cuối tăng khi chỉ sửa và cải thiện.'), shots: [
       [tr('Lần đầu, chép lệnh trong mục Cập nhật và dán vào máy chủ. Chỉ làm một lần.'), () => box(24, 30, 192, 92, ink, 10) + text(38, 58, '$ sh updater.sh install', { fill: paper, bold: true }) + words(38, 72, 120, muted) + words(38, 86, 90, muted) + yes(196, 104, 9)],
+      [tr('Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.'), () => page(tr('Ghi chú phát hành'), box(28, 42, 184, 52, soft, 7) + text(38, 57, '1.17.0', { bold: true }) + words(80, 52, 90, muted) + dot(42, 70, 2, blue) + words(50, 67, 130) + dot(42, 82, 2, blue) + words(50, 79, 100) + text(38, 111, '1.16.0', { bold: true }) + words(80, 106, 70) + text(38, 127, '1.15.0', { bold: true }) + words(80, 122, 90) + tap(58, 60))],
       [tr('Từ đó, có bản mới thì bấm Cập nhật.'), () => page(tr('Phiên bản'), text(32, 62, tr('Có bản mới'), { bold: true }) + words(32, 72, 120) + words(32, 82, 90) + press(120, 112, tr('Cập nhật'), { main: true, tapped: true }))],
       [tr('Máy chủ sao lưu, cài, rồi tự kiểm tra. Có trục trặc thì quay lại bản cũ.'), () => disc('hard-drive', 50, 62) + arrow(72, 62, 98, 62) + disc('server', 120, 62) + arrow(142, 62, 168, 62) + yes(190, 62, 16) + step('M190 88C176 118 70 118 54 90', gold) + sign('undo-2', 120, 124, 16, gold)],
     ] },

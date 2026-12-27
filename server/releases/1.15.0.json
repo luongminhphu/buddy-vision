@@ -1,0 +1,15 @@
+{
+  "version": "1.15.0",
+  "date": "2026-12-27T17:46:00+07:00",
+  "title": {"vi": "Xem nhiều camera cùng lúc", "en": "Several cameras at once"},
+  "new": [
+    {"vi": "Tới 3 khung nhỏ trên hình lớn.", "en": "Up to 3 small views over the large picture."},
+    {"vi": "Cửa sổ nổi tới 4 camera, nằm trên ứng dụng khác, trong Chrome và Edge trên máy tính.", "en": "A floating window with up to 4 cameras stays over other apps, in Chrome and Edge on a computer."}
+  ],
+  "better": [
+    {"vi": "Trang Các nhà đổi tên thành Địa điểm.", "en": "The Homes page is now called Sites."}
+  ],
+  "fixed": [
+    {"vi": "Hết lỗi lặp lại ở camera không có vị trí lưu sẵn hoặc không trả lời theo cách của hãng.", "en": "No more repeated errors from cameras without saved positions or without the maker's own interface."}
+  ]
+}

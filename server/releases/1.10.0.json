@@ -1,0 +1,10 @@
+{
+  "version": "1.10.0",
+  "date": "2026-12-27T14:48:00+07:00",
+  "title": {"vi": "Tự động hoá", "en": "Automations"},
+  "new": [
+    {"vi": "Tự tạo quy trình Khi, Nếu, Thì, có 18 mẫu sẵn, hoặc chỉ cần viết một câu.", "en": "Build your own When, If, Then flows, from 18 templates or a single sentence."},
+    {"vi": "Chạy thử một quy trình trên dữ liệu tuần qua, và tạm bỏ qua khi cần.", "en": "Try a flow on the last week, and skip it for a while when needed."},
+    {"vi": "Dùng tính năng nhận ra người có sẵn trong camera Dahua và Imou.", "en": "Uses the person detection built into Dahua and Imou cameras."}
+  ]
+}

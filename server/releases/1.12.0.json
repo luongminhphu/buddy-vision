@@ -1,0 +1,12 @@
+{
+  "version": "1.12.0",
+  "date": "2026-12-27T15:32:00+07:00",
+  "title": {"vi": "Kết nối sâu hơn với Imou, Tapo, Hikvision", "en": "Closer work with Imou, Tapo and Hikvision"},
+  "new": [
+    {"vi": "Kết nối dịch vụ Imou để bật nhận diện người và nhận sự kiện.", "en": "Connect the Imou service to switch on person detection and receive its events."},
+    {"vi": "Điều khiển camera Tapo qua mạng nhà.", "en": "Control Tapo cameras over the home network."},
+    {"vi": "Lọc người và xe trên camera Hikvision và Annke.", "en": "Tell people and vehicles apart on Hikvision and Annke cameras."},
+    {"vi": "Nhận ra khách quen đã đồng ý bằng khuôn mặt, xử lý ngay trên máy chủ.", "en": "Recognise regulars who agreed by their face, on the server itself."},
+    {"vi": "Gửi email cảnh báo bằng Zoho Mail.", "en": "Send alert emails with Zoho Mail."}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "version": "1.8.0",
+  "date": "2026-12-27T13:54:00+07:00",
+  "title": {"vi": "Sao lưu lên cloud", "en": "Backups in the cloud"},
+  "new": [
+    {"vi": "Gửi bản sao lưu đã mã hoá lên Google Drive, OneDrive hoặc kho S3, và khôi phục từ đó.", "en": "Send encrypted backups to Google Drive, OneDrive or S3 storage, and restore from there."}
+  ],
+  "fixed": [
+    {"vi": "Quy tắc của nhà này không còn lẫn sang nhà khác.", "en": "The rules of one home no longer mix with another's."}
+  ]
+}

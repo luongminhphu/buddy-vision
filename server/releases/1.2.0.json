@@ -1,0 +1,13 @@
+{
+  "version": "1.2.0",
+  "date": "2026-12-27T00:28:00+07:00",
+  "title": {"vi": "Xem trực tiếp gần như tức thì", "en": "Near-instant live view"},
+  "new": [
+    {"vi": "Cài đặt nâng cao và mục firmware cho từng camera.", "en": "Advanced settings and a firmware section for each camera."},
+    {"vi": "Giám sát sức khoẻ và băng thông của từng camera, kể cả nước mà camera kết nối tới.", "en": "Monitor each camera's health and bandwidth, and the countries it connects to."}
+  ],
+  "better": [
+    {"vi": "Hình trực tiếp hiện từng khung hình ngay khi camera gửi, nên trễ ít hơn nhiều.", "en": "Live video shows each frame as the camera sends it, with much less delay."},
+    {"vi": "Tìm camera trên toàn bộ mạng nhà, dù mạng lớn hay nhỏ.", "en": "Looks for cameras on the whole home network, whatever its size."}
+  ]
+}

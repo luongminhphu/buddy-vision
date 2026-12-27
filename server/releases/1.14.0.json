@@ -1,0 +1,12 @@
+{
+  "version": "1.14.0",
+  "date": "2026-12-27T16:18:00+07:00",
+  "title": {"vi": "Nhận ra người trong nhà", "en": "Knowing who is who"},
+  "new": [
+    {"vi": "Máy chủ tự tìm người trong ảnh, gom ảnh của cùng một người và cho bạn đặt tên.", "en": "The server finds people in pictures, groups those of the same person and lets you name them."},
+    {"vi": "Tự động hoá dùng được tên người vừa được thấy.", "en": "Automations can use the name of who was just seen."}
+  ],
+  "better": [
+    {"vi": "Trang camera trên điện thoại gọn hơn, nút không còn che hình.", "en": "The camera page on phones is tidier, and no button covers the picture."}
+  ]
+}
