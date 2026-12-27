@@ -44,7 +44,7 @@ func TestStrangersAround(t *testing.T) {
 	var broken error
 	a.people.prepare()
 	a.people.open = func(context.Context) (sceneReader, func(), error) {
-		return func([]byte, bool) (sceneSeen, error) { return scene, broken }, func() {}, nil
+		return func([]byte, byte) (sceneSeen, error) { return scene, broken }, func() {}, nil
 	}
 	gap := peopleGap
 	peopleGap = 0
