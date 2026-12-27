@@ -1299,12 +1299,12 @@
     }
    }
   },
-  "App nhận người theo quần áo trong ngày, nên người đưa bé thường hiện là chưa nhận ra cho tới khi bạn bấm tên họ. Hôm nào nghỉ, bấm Bỏ qua ở luồng này.": {
+  "App nhận người theo quần áo trong ngày, nên người đưa bé thường hiện là chưa nhận ra cho tới khi bạn bấm tên họ. Hôm nào bạn tự đón, bấm Bỏ qua ở luồng này.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The app knows people by today's clothes, so whoever brings your child is often shown as not recognised until you tap their name. On a day off, press Skip on this flow."
+      "value": "The app knows people by today's clothes, so whoever brings your child is often shown as not recognised until you tap their name. On a day you pick up yourself, press Skip on this flow."
      }
     }
    }
@@ -1799,22 +1799,22 @@
     }
    }
   },
-  "Bé về nhà": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Home from school"
-     }
-    }
-   }
-  },
   "Bé đang ở đâu": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Where now"
+     }
+    }
+   }
+  },
+  "Bé đi học về": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Home from school"
      }
     }
    }
@@ -5005,6 +5005,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Only between certain hours"
+     }
+    }
+   }
+  },
+  "Chỉ ở khu vực này": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Only in this area"
      }
     }
    }
@@ -9151,7 +9161,7 @@
     }
    }
   },
-  "Không cần. Bé về nhà đã có khung giờ và ngày riêng.": {
+  "Không cần. Bé đi học về đã có khung giờ và ngày riêng.": {
    "localizations": {
     "en": {
      "stringUnit": {
@@ -11189,6 +11199,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Everyone"
+     }
+    }
+   }
+  },
+  "Mọi nơi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Everywhere"
      }
     }
    }
@@ -15447,7 +15467,7 @@
     }
    }
   },
-  "Trong Cài đặt, Tự động hoá, chọn mẫu Bé về nhà rồi đặt giờ, ngày và camera ở cửa.": {
+  "Trong Cài đặt, Tự động hoá, chọn mẫu Bé đi học về rồi đặt giờ, ngày và camera ở cửa.": {
    "localizations": {
     "en": {
      "stringUnit": {
@@ -15527,22 +15547,12 @@
     }
    }
   },
-  "Trong khung giờ bạn đặt, app báo bé đã về cùng ai, hoặc hết giờ mà chưa thấy bé. Hôm nào nghỉ thì bấm Bỏ qua.": {
+  "Trong khung giờ bạn đặt, app báo bé đã về cùng ai, hoặc hết giờ mà chưa thấy bé. Hôm nào bạn tự đón thì bấm Bỏ qua.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "In the hours you set, the app tells you who your child came home with, or that time is up and your child wasn't seen. On a day off, press Skip."
-     }
-    }
-   }
-  },
-  "Trong khung giờ đưa bé về, báo khi camera thấy bé và ai đi cùng. Hết giờ mà chưa thấy bé thì báo ngay. Hôm nào nghỉ thì bấm Bỏ qua.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "In the hours your child is brought home, tells you when a camera sees your child and who is along. If time is up and your child wasn't seen, tells you at once. On a day off, press Skip."
+      "value": "In the hours you set, the app tells you who your child came home with, or that time is up and your child wasn't seen. On a day you pick up yourself, press Skip."
      }
     }
    }
@@ -19735,16 +19745,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Test sent to %@. Open it to see whether it arrived."
-     }
-    }
-   }
-  },
-  "Đã hết lượt hôm nay": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Used up for today"
      }
     }
    }

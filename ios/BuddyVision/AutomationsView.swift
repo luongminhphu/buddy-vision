@@ -132,7 +132,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         case "recognised": tr("Nhận ra ai, cái gì")
         case "stranger": tr("Thấy người chưa quen")
         case "child": tr("An toàn cho bé báo")
-        case "arrival": tr("Bé về nhà")
+        case "arrival": tr("Bé đi học về")
         case "checkin": tr("Khách quen tới quầy")
         case "time": tr("Tới giờ")
         case "hours": tr("Trong khung giờ")
@@ -383,6 +383,7 @@ struct AutomationsView: View {
     @State private var past: Flow?
     @State private var error: Error?
 
+    @State private var adding: Child? // the first one, asked for by a template
     private struct Editing: Identifiable { var id = UUID(); var flow: Flow; var notes: [String] = [] }
 
     var body: some View {
@@ -415,6 +416,7 @@ struct AutomationsView: View {
             } else { LoadingOrRetry { await load() } }
         }
         .navigationTitle("Tự động hoá").navigationBarTitleDisplayMode(.inline).tip(session.role == .admin ? "automations" : "counter")
+        .sheet(item: $adding, onDismiss: { Task { await load() } }) { ChildForm(api: api, cameras: home.cameras, child: $0, taken: []) }
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { FlowForm(api: api, home: home, ai: shelf?.ai == true, flow: $0.flow, notes: $0.notes) }
         .sheet(item: $skipping, onDismiss: { Task { await load() } }) { SkipView(api: api, flow: $0) }
         .sheet(item: $past) { PastView(api: api, flow: $0) }
@@ -468,6 +470,8 @@ struct AutomationsView: View {
             if !need.isEmpty { Label { Text(need) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.alert) }.font(.subheadline) }
             if let flow = one.automation {
                 Button { editing = Editing(flow: flow) } label: { Text("Dùng mẫu này").frame(minHeight: 30) }.buttonStyle(.bordered).accessibilityLabel("Dùng mẫu \(one.name)")
+            } else if !one.missing.isEmpty, one.href == "#/settings/children", home.children.isEmpty, !session.ai.isEmpty, !home.cameras.isEmpty {
+                Button("Thêm bé", systemImage: "plus") { adding = .new(home.cameras) }.buttonStyle(.bordered)
             } else if let page = Self.pages[one.href] {
                 NavigationLink { SettingsPage(api: api, now: page) } label: { Text(one.missing.isEmpty ? "Mở" : "Thiết lập trước").foregroundStyle(.tint) }
             }
@@ -584,7 +588,7 @@ private struct FlowForm: View {
                     }
                 } header: { Text("Khi") } footer: { if flow.when == nil { Text("Chọn một việc làm luồng bắt đầu.") } }
                 Section {
-                    if arrival { Text("Không cần. Bé về nhà đã có khung giờ và ngày riêng.").foregroundStyle(Color.muted) } else {
+                    if arrival { Text("Không cần. Bé đi học về đã có khung giờ và ngày riêng.").foregroundStyle(Color.muted) } else {
                         ForEach($flow.ifs) { one in
                             title(one.wrappedValue.kind) { flow.ifs.removeAll { $0.kind == one.wrappedValue.kind } }
                             condition(one)
@@ -863,7 +867,7 @@ private struct TriggerRows: View {
             Several(title: "Camera thấy bé về", none: tr("Mọi camera của bé"), items: home.cameras.filter { camera in kids.contains { $0.cameras[camera.id] != nil } }.map { ($0.id, $0.name, 0) }, chosen: $when.cameras) { home.mark($0, ["person"]) }
             if !known.isEmpty { Several(title: "Ai thường đưa bé về", none: tr("Chưa chọn"), items: known.map { ($0.id, $0.name, 0) }, chosen: $when.subjects) }
             Several(title: "Báo khi nào", none: tr("Cả hai"), items: Flow.arrivals.map { ($0, Flow.label($0), 0) }, chosen: $when.alerts)
-            note("App nhận người theo quần áo trong ngày, nên người đưa bé thường hiện là chưa nhận ra cho tới khi bạn bấm tên họ. Hôm nào nghỉ, bấm Bỏ qua ở luồng này.")
+            note("App nhận người theo quần áo trong ngày, nên người đưa bé thường hiện là chưa nhận ra cho tới khi bạn bấm tên họ. Hôm nào bạn tự đón, bấm Bỏ qua ở luồng này.")
         case "checkin":
             note("Chạy khi nhân viên nhập mã của khách hoặc bấm tên khách ở màn hình quầy. Khách phải đăng ký và đồng ý trước.")
             Several(title: "Camera nhận khuôn mặt khách", none: tr("Chỉ dùng mã"), items: home.cameras.map { ($0.id, $0.name, 0) }, chosen: $when.cameras)

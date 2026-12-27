@@ -43,6 +43,7 @@ nonisolated struct Child: Codable, Identifiable, Equatable {
     var last: Sighting?
     var path: [Sighting]? // today
     var blind: [Blind]?
+    func blindness(_ cameras: [Camera]) -> String { tr("Không theo dõi được ở: \((blind ?? []).map { b in "\(cameras.first { $0.id == b.cameraId }?.name ?? b.cameraId) (\(b.reason))" }.joined(separator: ", "))") }
     var home: [WayHome]? // the flows that wait for this child to come home
     var agreed: Bool? // sent when watching begins
 
@@ -211,7 +212,7 @@ struct ChildrenView: View {
             }
             .accessibilityElement(children: .combine)
             if child.enabled, !blind.isEmpty {
-                Warning(text: tr("Không theo dõi được ở: \(blind.map { b in "\(cameras.first { $0.id == b.cameraId }?.name ?? b.cameraId) (\(b.reason))" }.joined(separator: ", "))"))
+                Warning(text: child.blindness(cameras))
             }
             ForEach(child.home ?? []) { way in WayHomeRow(way: way) { skipping = Skippable(id: way.id, name: way.name, skips: way.skips) } }
             Text("Hành trình hôm nay").font(.headline).accessibilityAddTraits(.isHeader)
@@ -359,8 +360,7 @@ struct ChildSettingsView: View {
                         ForEach(kids.children) { row($0) }
                         Button("Thêm bé", systemImage: "plus") { editing = .new(cameras) }
                         if !kids.children.isEmpty {
-                            let spent = kids.looks >= kids.maxLooks
-                            Lamp(mark: !kids.on ? .quiet : spent ? .bad : .good, text: !kids.on ? tr("Đang tắt") : spent ? tr("Đã hết lượt hôm nay") : tr("Đang theo dõi"))
+                            Lamp(mark: !kids.on ? .quiet : kids.problem.isEmpty ? .good : .bad, text: !kids.on ? tr("Đang tắt") : kids.problem.isEmpty ? tr("Đang theo dõi") : kids.trouble)
                             LabeledContent("Số lần AI đã nhìn hôm nay", value: tr("\(String(kids.looks)) trên tối đa \(String(kids.maxLooks))"))
                             NavigationLink("Xem bé") { ChildrenView(api: api) }
                         }
@@ -392,6 +392,7 @@ struct ChildSettingsView: View {
             VStack(alignment: .leading) {
                 Text(child.name).font(.headline)
                 Text(child.enabled ? summary(child) : tr("Đang tắt")).font(.subheadline).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+                if child.enabled, child.blind?.isEmpty == false { Warning(text: child.blindness(cameras)).font(.subheadline) }
             }
             Spacer()
             Menu {
@@ -429,7 +430,7 @@ struct ChildSettingsView: View {
     }
 }
 
-private struct ChildForm: View {
+struct ChildForm: View {
     let api: API
     var cameras: [Camera]
     @State var child: Child

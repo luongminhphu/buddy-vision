@@ -59,7 +59,7 @@ final class DemoHome {
     private lazy var flows = [
         Flow(id: 1, name: tr("Bật đèn sân khi có người buổi tối"), when: .init(kind: "seen", cameras: ["yard"], sees: ["person"]), ifs: [.init(kind: "hours", from: "18:00", to: "06:00"), .init(kind: "gap", minutes: 1)],
              thens: [.init(kind: "switch", gadget: 1, seconds: 300)], lastAt: Self.ago(700)),
-        Flow(id: 2, name: tr("Bé về nhà"), when: .init(kind: "arrival", cameras: ["gate"], child: 40, from: "15:30", to: "17:30", days: [1, 2, 3, 4, 5]), thens: [.init(kind: "notify", text: "{note}")]),
+        Flow(id: 2, name: tr("Bé đi học về"), when: .init(kind: "arrival", cameras: ["gate"], child: 40, from: "15:30", to: "17:30", days: [1, 2, 3, 4, 5]), thens: [.init(kind: "notify", text: "{note}")]),
     ]
     private lazy var counter = Counter(cards: [.init(id: 1, flow: tr("Khách quen tới quầy"), text: tr("Chị Lan: cà phê sữa ít đường"), guess: false, at: Self.ago(1))],
                                        customers: [.init(id: 1, name: tr("Chị Lan"), note: tr("cà phê sữa ít đường"), code: "482160")], used: true, checkin: true)
@@ -70,7 +70,7 @@ final class DemoHome {
             return .init(id: id, group: group, name: name, about: about, missing: "", note: note, href: "", automation: flow)
         }
         return [
-            ready("child-home", "child", tr("Bé về nhà"), tr("Trong khung giờ đưa bé về, báo khi camera thấy bé và ai đi cùng. Hết giờ mà chưa thấy bé thì báo ngay. Hôm nào nghỉ thì bấm Bỏ qua."),
+            ready("child-home", "child", tr("Bé đi học về"), tr("Trong khung giờ đưa bé về, báo khi camera thấy bé và ai đi cùng. Hết giờ mà chưa thấy bé thì báo ngay. Hôm nào nghỉ thì bấm Bỏ qua."),
                   Flow(when: .init(kind: "arrival", cameras: ["gate"], from: "15:30", to: "17:30", days: [1, 2, 3, 4, 5]), thens: [.init(kind: "notify", text: "{note}")])),
             .init(id: "child-where", group: "child", name: tr("Bé đang ở đâu"), about: tr("Mở trang của bé để xem camera nào vừa thấy bé, và app chắc tới đâu."), missing: "", note: "", href: "#/children"),
             ready("night-indoor", "family", tr("Người lạ trong nhà ban đêm"), tr("Từ 0 giờ tới 6 giờ, camera trong nhà thấy ai không nhận ra là người nhà thì báo ngay. Camera thêm sau cũng được canh."),

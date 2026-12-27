@@ -268,8 +268,8 @@ enum Guide {
                 "Bấm tên của người đó.",
                 "Tới hết ngày, app biết bé đang ở cùng người nhà.",
             ]),
-            Topic(id: "way-home", name: "Bé về nhà", question: "Báo khi bé được đưa về nhà", tip: "Trong khung giờ bạn đặt, app báo bé đã về cùng ai, hoặc hết giờ mà chưa thấy bé. Hôm nào nghỉ thì bấm Bỏ qua.", note: "Camera có thể bỏ sót hoặc nhầm. App nhận người theo quần áo trong ngày, nên cần bấm tên người đưa bé khi họ tới lần đầu trong ngày. Chưa thấy bé về thì hãy gọi điện, đừng chỉ dựa vào app.", also: "don con di hoc ve co giao truong bo qua nghi phep skip school pickup", cover: 1, page: .child, shots: [
-                "Trong Cài đặt, Tự động hoá, chọn mẫu Bé về nhà rồi đặt giờ, ngày và camera ở cửa.",
+            Topic(id: "way-home", name: "Bé đi học về", question: "Báo khi bé được đưa về nhà", tip: "Trong khung giờ bạn đặt, app báo bé đã về cùng ai, hoặc hết giờ mà chưa thấy bé. Hôm nào bạn tự đón thì bấm Bỏ qua.", note: "Camera có thể bỏ sót hoặc nhầm. App nhận người theo quần áo trong ngày, nên cần bấm tên người đưa bé khi họ tới lần đầu trong ngày. Chưa thấy bé về thì hãy gọi điện, đừng chỉ dựa vào app.", also: "don con di hoc ve co giao truong bo qua nghi phep skip school pickup", cover: 1, page: .child, shots: [
+                "Trong Cài đặt, Tự động hoá, chọn mẫu Bé đi học về rồi đặt giờ, ngày và camera ở cửa.",
                 "Camera thấy bé: điện thoại báo bé đã về, và ai đi cùng.",
                 "Hết giờ mà chưa thấy bé, app báo ngay. Camera mất tín hiệu thì app nói là không biết.",
                 "Người đưa nghỉ, ba mẹ tự đón: bấm Bỏ qua hôm nay, hoặc chọn ngày giờ khác. Hết hạn thì tự chạy lại.",
