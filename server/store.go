@@ -722,6 +722,7 @@ type eventFilter struct {
 	camera, kind string
 	scope        scope
 	subject      int64 // 0 for any
+	id           int64 // this one only; 0 for any
 }
 
 // events returns up to 50 events, newest first.
@@ -730,8 +731,9 @@ func (s *store) events(f eventFilter) ([]event, error) {
 		FROM events e JOIN cameras c ON c.id = e.camera_id LEFT JOIN event_pictures p ON p.event_id = e.id
 		WHERE COALESCE((e.at, e.id) < (SELECT at, id FROM events WHERE id = $1), e.id < $1) AND e.at < $2 AND ($3 = '' OR e.camera_id = $4) AND ($5 = '' OR e.kind = $6)
 		AND ($7 OR e.camera_id = ANY($8))
+		AND ($11::BIGINT = 0 OR e.id = $11)
 		AND ($9::BIGINT = 0 OR e.id IN (SELECT event_id FROM labels WHERE subject_id = $10)) ORDER BY e.at DESC, e.id DESC LIMIT 50`,
-		f.before, f.until, f.camera, f.camera, f.kind, f.kind, f.scope.all, f.scope.list(), f.subject, f.subject)
+		f.before, f.until, f.camera, f.camera, f.kind, f.kind, f.scope.all, f.scope.list(), f.subject, f.subject, f.id)
 	if err != nil {
 		return nil, err
 	}

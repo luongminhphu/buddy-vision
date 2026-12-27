@@ -35,7 +35,7 @@ function strings(code) {
 
 test('every text has an English version', () => {
   let checked = 0;
-  for (const file of ['app.js', 'house.js', 'scan.js', 'room.js', 'guide.js']) {
+  for (const file of ['app.js', 'house.js', 'scan.js', 'room.js', 'guide.js', 'homes.js']) {
     for (const [text, wrapped] of strings(readFileSync(new URL(`./web/${file}`, import.meta.url), 'utf8'))) {
       if (wrapped) { checked++; assert.ok(text in english, `${file}: no English for "${text}"`); }
       else assert.ok(!vietnamese.test(text) || own.has(text), `${file}: "${text}" is not wrapped in tr`);

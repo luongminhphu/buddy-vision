@@ -223,7 +223,12 @@ func TestMessagesBetweenHubAndSpoke(t *testing.T) {
 	got := make(chan string, 2)
 	oldPolicy, oldConnected := spoke.Policy, spoke.Connected
 	t.Cleanup(func() { spoke.Policy, spoke.Connected = oldPolicy, oldConnected; delete(spokeCalls, "hello") })
-	spoke.Policy = func(data json.RawMessage) error { got <- string(data); return nil }
+	spoke.Policy = func(data json.RawMessage) error {
+		if data[0] == '[' { // the home's own rules, sent as it connects, are an object
+			got <- string(data)
+		}
+		return nil
+	}
 	spoke.Connected = func(ctx context.Context, tell func(context.Context, string, any) (json.RawMessage, error)) {
 		answer, err := tell(ctx, "hello", 7)
 		if _, unknown := tell(ctx, "nonsense", nil); err != nil || unknown == nil {

@@ -648,7 +648,7 @@ func (a *app) removeCamera(w http.ResponseWriter, r *request) error {
 func (a *app) listEvents(w http.ResponseWriter, r *request) error {
 	q := r.URL.Query()
 	f := eventFilter{before: math.MaxInt64, until: math.MaxInt64, camera: q.Get("camera"), kind: q.Get("kind"), scope: r.scope}
-	for name, into := range map[string]*int64{"before": &f.before, "until": &f.until, "subject": &f.subject} {
+	for name, into := range map[string]*int64{"before": &f.before, "until": &f.until, "subject": &f.subject, "id": &f.id} {
 		if v := q.Get(name); v != "" {
 			var err error
 			if *into, err = strconv.ParseInt(v, 10, 64); err != nil {
