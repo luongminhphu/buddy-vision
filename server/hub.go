@@ -72,6 +72,7 @@ type spokeLink struct {
 	since    time.Time
 	networks []string
 	macs     map[string]string
+	follows  bool // its rules, see homes.go
 }
 
 var hub = &spokeLinks{links: map[int64]*spokeLink{}, fresh: map[int64]bool{}}
@@ -652,6 +653,7 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session) {
 	defer cancel()
 	go func() {
 		hub.lookAt(ctx, l, false)
+		a.giveRules(ctx, l)
 		if fresh {
 			a.welcome(ctx, l)
 		}

@@ -19,15 +19,16 @@ import (
 // the camera sees movement. "person" needs no AI: the camera itself says someone is there.
 // "route" follows someone from one camera to another. "laundry" warns when rain starts on washing left outside.
 type watch struct {
-	ID           int64  `json:"id"`
-	Kind         string `json:"kind"` // door | shutter | light | delivery | person | route | laundry
-	Name         string `json:"name"` // "Cổng", "Đèn sân"
-	CameraID     string `json:"cameraId"`
-	FromCameraID string `json:"fromCameraId"` // route: where the person was seen first; laundry: the camera that sees the rain, if another
-	Minutes      int    `json:"minutes"`      // how long it may stay open or on; route: the longest walk between the cameras
-	From         string `json:"from"`         // "22:00"; empty From and To means all day
-	To           string `json:"to"`
-	Enabled      bool   `json:"enabled"`
+	ID           int64       `json:"id"`
+	Kind         string      `json:"kind"` // door | shutter | light | delivery | person | route | laundry
+	Name         string      `json:"name"` // "Cổng", "Đèn sân"
+	CameraID     string      `json:"cameraId"`
+	FromCameraID string      `json:"fromCameraId"` // route: where the person was seen first; laundry: the camera that sees the rain, if another
+	Minutes      int         `json:"minutes"`      // how long it may stay open or on; route: the longest walk between the cameras
+	From         string      `json:"from"`         // "22:00"; empty From and To means all day
+	To           string      `json:"to"`
+	Enabled      bool        `json:"enabled"`
+	Switches     []switching `json:"switches"` // lights and sirens to turn on as well; left out in a change: as before
 
 	openSince, checkedAt int64
 }
@@ -169,6 +170,10 @@ func (a *app) raise(w watch, text string, now time.Time) {
 		slog.Error("alert not saved", "watch", w.ID, "err", err)
 		return
 	}
+	// Someone who comes back within the same alert still gets light. A door that stays open rings once.
+	if id != 0 || w.Kind == "person" || w.Kind == "delivery" || w.Kind == "route" {
+		go a.react(w)
+	}
 	if id != 0 {
 		a.tell(0, func(s scope) message {
 			m := about(text, "Mở Buddy Vision để xem camera.", w.CameraID, w.FromCameraID)(s)
@@ -290,6 +295,15 @@ func (a *app) listWatches(w http.ResponseWriter, r *request) error {
 	list = slices.DeleteFunc(list, func(w watch) bool {
 		return !r.scope.sees(w.CameraID) || w.FromCameraID != "" && !r.scope.sees(w.FromCameraID)
 	})
+	gadgets, err := a.store.gadgets()
+	if err != nil {
+		return err
+	}
+	for i := range list { // one beside a camera that this person may not see stays unmentioned
+		list[i].Switches = slices.DeleteFunc(list[i].Switches, func(s switching) bool {
+			return !slices.ContainsFunc(gadgets, func(g gadget) bool { return g.ID == s.Gadget && r.scope.sees(g.CameraID) })
+		})
+	}
 	writeJSON(w, http.StatusOK, list)
 	return nil
 }
@@ -336,6 +350,9 @@ func (a *app) saveWatch(w http.ResponseWriter, r *request) error {
 		}
 	}
 	if _, err := a.store.camera(in.CameraID); err != nil {
+		return err
+	}
+	if err := a.checkSwitches(in.Switches); err != nil {
 		return err
 	}
 	if err := a.store.saveWatch(in); err != nil {

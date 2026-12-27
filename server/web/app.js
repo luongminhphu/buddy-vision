@@ -1,5 +1,6 @@
 import { House, ACTIVE_FOR, addRoom, bounds } from './house.js';
 import { HELP, TIPS, draw as picture, optionTip, topic } from './guide.js';
+import homesOf from './homes.js';
 import { icon } from './icons.js';
 import { inHome, localHost, spokes, whatIs } from './spokes.js';
 import { language, locale, tr } from './i18n.js';
@@ -202,7 +203,7 @@ const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidde
 /** The person's own logo, or the app's. */
 const logo = (size, own = state.layout.logo) => h('img', { className: 'logo', src: own ? `data:image/png;base64,${own}` : 'icon.png', alt: '', width: size, height: size });
 
-const state = { user: null, layout: INITIAL, cameras: [], places: [], subjects: [], events: [], questions: { enabled: false, questions: [] }, map: { surfaces: [], pins: [] }, alerts: [], updated: 0, offline: false };
+const state = { user: null, layout: INITIAL, cameras: [], places: [], subjects: [], events: [], questions: { enabled: false, questions: [] }, map: { surfaces: [], pins: [] }, alerts: [], updated: 0, offline: false, homes: { homes: [] }, gadgets: [], rhythm: { people: [], shared: [] }, homesAt: 0 };
 const app = document.getElementById('app');
 const can = role => ['viewer', 'operator', 'admin'].indexOf(state.user?.role) >= ['viewer', 'operator', 'admin'].indexOf(role);
 const shown = (area, name) => !state.layout.hidden.includes(`${area}:${name}`);
@@ -245,7 +246,7 @@ async function arrange(change) {
 async function loadAll() {
   [state.layout, state.cameras, state.map, state.places, state.subjects] = await Promise.all(['layout', 'cameras', 'map', 'places', 'subjects'].map(x => api('GET', `/api/${x}`)));
   applyLook();
-  await poll();
+  await Promise.all([poll(), homes.load().catch(() => {})]); // the rest works without it
 }
 
 /** The browser's tab says which screen it is, and how much is waiting. */
@@ -290,11 +291,11 @@ function look() {
 
 function drawNav() {
   if (!nav) return;
-  const here = { camera: 'cameras', known: 'events', ...phone.matches && { monitor: 'cameras' } }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
+  const here = { camera: 'cameras', known: 'events', ...phone.matches && { monitor: 'cameras', homes: 'home' } }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
   const waiting = standing().filter(a => !a.takenBy).length;
   const link = (id, [text, name]) => h('a', { href: `#/${id}`, 'aria-current': here === id ? 'page' : undefined }, icon(name), h('span', {}, text), id === tabs()[0] && h('b', { className: 'count', hidden: !waiting, 'aria-label': tr`${waiting} việc cần xem` }, waiting));
   nav.replaceChildren(h('a', { href: '#/', className: 'brand' }, logo(36), h('span', {}, 'Buddy Vision')),
-    ...tabs().map(t => link(t, SCREENS[t])), can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
+    ...tabs().map(t => link(t, SCREENS[t])), homes.worth() && !phone.matches ? link('homes', [tr('Các nhà'), 'map-pin']) : '', can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
   document.getElementById('look').replaceChildren(look()); // on a phone it is at the top, the bar below is full
 }
 
@@ -375,7 +376,7 @@ function route() {
   view = {};
   const [where, query] = location.hash.split('?'), [, name, id] = where.split('/');
   drawNav();
-  const screens = { home, cameras, events, settings, help, camera, known, ...can('admin') && { monitor } };
+  const screens = { home, cameras, events, settings, help, camera, known, homes: () => homes.page(main), ...can('admin') && { monitor } };
   keepFocus(main, () => { view = (name ? Object.hasOwn(screens, name) ? screens[name] : missing : screens[tabs()[0]])(id && decodeURIComponent(id), new URLSearchParams(query)) ?? {}; });
   main.dataset.title = view.title ?? (name && name !== 'home' ? main.querySelector('h1')?.textContent ?? '' : '');
   drawTitle();
@@ -514,7 +515,7 @@ const eventPicture = (e, props) => e.picture ? h('img', { src: `/api/events/${e.
 function eventRows(list, max = Infinity, here, groups = grouped(list)) {
   return groups.slice(0, max).map(g => h('li', {}, h('button', { type: 'button', 'data-id': g[0].id, className: now() - g[0].at < ACTIVE_FOR ? 'hot' : '', onclick: () => showEvent(list, list.indexOf(g[0])) },
     h('span', { className: 'thumb' }, eventPicture(g[0], { alt: '', loading: 'lazy' })),
-    h('span', { className: 'what' }, h('strong', {}, who(g)), !here && tr` ở ${places(g)}`, g.length > 1 && h('small', {}, tr`${g.length} lần từ ${clock(g.at(-1).at)}`)), h('time', {}, clock(g[0].at)))));
+    h('span', { className: 'what' }, h('strong', {}, who(g)), !here && tr` ở ${places(g)}`, g.length > 1 && h('small', {}, tr`${g.length} lần từ ${clock(g.at(-1).at)}`), g[0].late && h('small', {}, tr('Gửi bù sau khi mất mạng'))), h('time', {}, clock(g[0].at)))));
 }
 
 /** What the camera saw at that moment, with the events before and after it. */
@@ -528,7 +529,7 @@ function showEvent(list, at) {
     const e = list[at];
     await run(control, async () => {
       await work(e);
-      const [fresh] = await api('GET', `/api/events?${new URLSearchParams({ before: e.id + 1 })}`);
+      const [fresh] = await api('GET', `/api/events?id=${e.id}`);
       for (const x of [e, state.events.find(x => x.id === e.id)]) if (x && fresh?.id === e.id) x.labels = fresh.labels;
       state.subjects = await api('GET', '/api/subjects');
     }, done);
@@ -660,7 +661,7 @@ const guard = box => section(box, tr('Lời nhắc trong nhà'), () => api('GET'
   box.replaceChildren(h('h2', {}, tr('Lời nhắc trong nhà'), helpLink('reminders')), h('p', { className: 'muted' }, tr('Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người, có người đi từ nơi này sang nơi khác, có thể có người giao hàng hoặc trời mưa khi đồ còn phơi.')),
     h('ul', { className: 'people' }, list.map(w => {
       const on = h('input', { type: 'checkbox', className: 'switch', checked: w.enabled, disabled: !can('admin'), 'aria-label': tr`Bật nhắc: ${w.name}`, onchange: async () => { await run(on, () => api('PUT', path(w), { ...w, enabled: on.checked })); again(); } });
-      return h('li', {}, icon(WATCHES[w.kind][1]), h('div', {}, h('strong', {}, w.name), h('small', {}, about(w))),
+      return h('li', {}, icon(WATCHES[w.kind][1]), h('div', {}, h('strong', {}, w.name), h('small', {}, about(w) + homes.switched(w))),
         can('admin') && [iconButton('pencil', tr`Sửa ${w.name}`, () => editWatch(w, again)), iconButton('trash-2', tr`Xoá ${w.name}`, async e => { const c = e.currentTarget; if (await confirm(tr`Xoá lời nhắc "${w.name}"?`, tr('Xoá'))) { await run(c, () => api('DELETE', path(w)), tr('Đã xoá lời nhắc')); again(); } })], on);
     })), !list.length && empty('bell', tr('Chưa có lời nhắc nào'), '', add), list.length > 0 && add ? h('div', { className: 'row end' }, add) : '');
 });
@@ -681,6 +682,7 @@ function editWatch(w, done) {
     looks && field(tr`Nhắc khi ${next.kind === 'light' ? tr('bật') : tr('mở')} quá`, select([[0, tr('Ngay khi thấy')], [5, tr('5 phút')], [15, tr('15 phút')], [30, tr('30 phút')], [60, tr('1 giờ')], [120, tr('2 giờ')]], String(next.minutes), v => { next.minutes = +v; })),
     field(tr('Thời gian trông'), select([['', tr('Cả ngày')], ['x', tr('Trong khoảng giờ')]], timed ? 'x' : '', v => { [next.from, next.to] = v ? laundry ? ['08:00', '18:00'] : ['22:00', '06:00'] : ['', '']; draw(); })),
     timed && h('div', { className: 'pair' }, field(tr('Từ'), time('from')), field(tr('Đến'), time('to'))),
+    homes.switching(next),
     h('small', {}, route ? tr('Camera phải nhận ra người. Khi máy chủ có AI, hai ảnh được gửi tới dịch vụ AI để so quần áo và dáng người, không nhận diện khuôn mặt. Không có AI thì chỉ dựa vào thời gian, nên hai người khác nhau cũng có thể bị báo.') : next.kind === 'person' ? tr('Dùng tính năng phát hiện người của camera, không gửi ảnh đi đâu.') : laundry ? tr('Camera cần nhìn rõ chỗ phơi. Ảnh được gửi tới dịch vụ AI mỗi 15 phút để xem có đồ không, và mỗi 3 phút khi có đồ để xem có mưa không. App chỉ biết khi mưa đã rơi và có thể nhầm, nhất là khi trời tối.') : next.kind === 'delivery' ? tr('Khi camera thấy chuyển động, một ảnh được gửi tới dịch vụ AI. AI có thể nhầm shipper với khách.') : tr('Mỗi 5 phút trong thời gian trông, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động. Khoảng giờ ngắn giúp giảm chi phí AI.')),
     h('div', { className: 'row end' }, save)].filter(Boolean));
   }
@@ -706,7 +708,7 @@ async function section(box, title, load, draw) {
 /* ---------- home ---------- */
 
 function home() {
-  const parts = [], tiles = [], title = h('h1'), note = h('p'), alerts = h('ul', { className: 'alerts', 'aria-live': 'polite', 'aria-label': tr('Cảnh báo cho cả nhà') });
+  const parts = [], tiles = [], title = h('h1'), note = h('p'), alerts = h('ul', { className: 'alerts', 'aria-live': 'polite', 'aria-label': tr('Cảnh báo cho cả nhà') }), others = h('div', { className: 'others' });
   let house;
   const open = id => { location.hash = `#/camera/${encodeURIComponent(id)}`; };
   const make = {
@@ -760,7 +762,7 @@ function home() {
   const drawn = order.map(s => [s, make[s]()]).filter(([, el]) => el), pair = drawn.filter(([s]) => !large.includes(s)).length === 2;
   for (const [s, el] of drawn) if (large.includes(s) || !pair) el.classList.add('whole');
   main.className = 'home';
-  main.replaceChildren(h('header', { className: 'top' }, logo(44), h('div', {}, title, note), h('div', { className: 'row' }, button('layout-dashboard', tr('Cá nhân hoá'), () => { const { looks, order } = arranger(); dialog(tr('Cá nhân hoá'), h('div', { className: 'stack' }, looks, order), route); }, { className: 'icon-only', title: tr('Cá nhân hoá') }))), alerts,
+  main.replaceChildren(h('header', { className: 'top' }, logo(44), h('div', {}, title, note), h('div', { className: 'row' }, button('layout-dashboard', tr('Cá nhân hoá'), () => { const { looks, order } = arranger(); dialog(tr('Cá nhân hoá'), h('div', { className: 'stack' }, looks, order), route); }, { className: 'icon-only', title: tr('Cá nhân hoá') }))), alerts, others,
     h('div', { className: 'columns' }, drawn.map(([, el]) => el)));
   const tick = () => {
     const e = activeEvent(), dead = state.cameras.filter(c => c.offline), quiet = state.cameras.filter(c => !c.offline && c.events), broken = quiet.filter(c => c.events === 'failed' || quiet.length === state.cameras.length), waiting = standing().filter(a => !a.takenBy).length;
@@ -771,6 +773,8 @@ function home() {
     note.textContent = seen ? tr`Lần cuối có người: ${when(seen.at)}, ${seen.cameraName}` : tr`Cập nhật lúc ${clock(state.updated)}${unseen ? tr`. Không có hình từ ${unseen}` : ''}${unheard ? tr`. Không nhận được sự kiện từ ${unheard}` : ''}`;
     note.className = dead.length || broken.length ? 'failed' : 'muted';
     refresh(alerts, standing(), () => standing().map(alertCard));
+    refresh(others, [state.homes, state.rhythm], homes.strip);
+    if (Date.now() - state.homesAt > 60000) { state.homesAt = Date.now(); homes.load().catch(() => {}); }
     parts.forEach(p => p());
   };
   tick();
@@ -2377,13 +2381,20 @@ const SETTINGS = [
     ['notifications', tr('Thông báo'), 'bell', () => (globalThis.Notification?.permission === 'granted' ? tr('Trình duyệt này được phép báo') : tr('Thiết bị này chưa bật'))],
     ['account', tr('Tài khoản'), 'key-round', tr('Vai trò, passkey, đăng xuất')],
   ]],
-  [tr('Nhà'), [
+  [tr('Các nhà và thiết bị'), [
     ['homes', tr('Nhà từ xa'), 'building-2', tr('Camera ở nhà khác, qua thiết bị Spoke'), () => can('admin')],
+    ['rules', tr('Quy tắc cho các nhà'), 'shield-check', tr('Đặt một lần cho mọi nhà từ xa'), () => can('admin')],
+    ['gadgets', tr('Đèn, còi, khoá'), 'lightbulb', tr('Thiết bị nối vào camera'), () => can('admin')],
     ['firmware', tr('Firmware camera'), 'upload', tr('Phiên bản đang chạy, bản mới, nâng cấp'), () => can('admin')],
-    ['reminders', tr('Lời nhắc trong nhà'), 'house', tr('Cửa, đèn, giao hàng, có người, mưa')],
-    ['channels', tr('Kênh cảnh báo'), 'send', tr('Email, Teams, Discord'), () => can('admin')],
     ['router', 'Router', 'router', tr('Lưu lượng, camera gửi tới nước nào'), () => can('admin')],
+  ]],
+  [tr('Cảnh báo và tự động'), [
+    ['reminders', tr('Lời nhắc trong nhà'), 'bell', tr('Cửa, đèn, giao hàng, có người, mưa')],
+    ['rhythm', tr('Nếp nhà'), 'sun', () => (state.rhythm.mine ? tr('Đang bật') : tr('Để người thân yên tâm mỗi sáng'))],
+    ['channels', tr('Kênh cảnh báo'), 'send', tr('Email, Teams, Discord'), () => can('admin')],
     ['ai', tr('Dịch vụ AI'), 'sparkles', () => `${!state.questions.enabled ? tr('Đang tắt') : state.user.aiAllowed ? tr('Đang bật') : tr('Bạn chưa cho phép gửi hình')}, ${tr('model và API key')}`, () => state.ai || can('admin')],
+  ]],
+  [tr('Mọi người'), [
     ['users', tr('Người dùng'), 'users', tr('Thêm người, vai trò, camera được xem'), () => can('admin')],
     ['activity', tr('Hoạt động'), 'activity', tr('Ai đang xem, lịch sử 90 ngày'), () => can('admin')],
   ]],
@@ -2397,10 +2408,10 @@ const SETTINGS = [
   ]],
 ];
 
-const homes = spokes({ h, api, run, button, iconButton, dialog, confirm, field, section, when, copyButton, addCameras, helpLink: id => helpLink(id) });
+const links = spokes({ h, api, run, button, iconButton, dialog, confirm, field, section, when, copyButton, addCameras, helpLink: id => helpLink(id) });
 
 function settings(id) {
-  const groups = SETTINGS.map(([title, list]) => [title, list.filter(([, , , , may]) => !may || may())]), all = groups.flatMap(g => g[1]);
+  const groups = SETTINGS.map(([title, list]) => [title, list.filter(([, , , , may]) => !may || may())]).filter(([, list]) => list.length), all = groups.flatMap(g => g[1]);
   const here = all.find(([x]) => x === id) ?? (phone.matches ? undefined : all[0]);
   if (can('admin') && state.domain === undefined) {
     state.domain = false;
@@ -2422,13 +2433,16 @@ function settings(id) {
     order: () => [fit(alone.order, 460)],
     notifications: () => [thisDevice()],
     account: () => [account(), filled(passkeys)],
+    rules: () => [homes.rules()],
+    gadgets: () => [filled(homes.gadgets)],
+    rhythm: () => [filled(homes.rhythm)],
     reminders: () => [filled(guard)],
     channels: () => [channels()],
     ai: () => [state.ai && consent(), can('admin') && filled(aiSetup)],
     router: () => [filled(router), filled(flowSource)],
     domain: () => [filled(address)],
     diagnosis: () => [filled(diagnosis)],
-    homes: () => { const box = h('div', { className: 'pages' }); homes.page(box); return [box]; },
+    homes: () => { const box = h('div', { className: 'pages' }); links.page(box); return [box]; },
     firmware: () => [firmwares()],
     update: () => [updates()],
     backup: () => [filled(backups), filled(takeBackup)],
@@ -3072,5 +3086,10 @@ const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/u
     run(add, async () => { await api('POST', '/api/users', { provider: provider.value, principal: who.value, role: role.value }); await users(box); }, tr('Đã thêm người dùng'));
   } }, h('h3', {}, tr('Thêm người')), h('div', { className: 'pair three' }, field(tr('Đăng nhập bằng'), provider), h('label', { className: 'field' }, hint, who, where), field(tr('Vai trò'), role)), does, h('div', { className: 'row end' }, add)));
 });
+
+/* ---------- other homes ---------- */
+
+// Down here, since it takes what is defined above.
+const homes = homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone });
 
 start();

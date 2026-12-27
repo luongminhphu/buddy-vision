@@ -135,6 +135,11 @@ func (a *app) routes() http.Handler {
 		{"GET /api/scans/{id}", viewer, a.getScan},
 		{"GET /api/subjects", viewer, a.listSubjects},
 		{"GET /api/places", viewer, a.listPlaces},
+		{"GET /api/homes", viewer, a.listHomes},
+		{"GET /api/rhythm", viewer, a.listRhythm},
+		{"PUT /api/rhythm", viewer, a.putRhythm}, // each person's own
+		{"DELETE /api/rhythm", viewer, a.removeRhythm},
+		{"GET /api/gadgets", viewer, a.listGadgets},
 		{"GET /api/questions", viewer, a.listQuestions},
 		{"GET /api/watches", viewer, a.listWatches},
 		{"GET /api/alerts", viewer, a.listAlerts},
@@ -151,6 +156,7 @@ func (a *app) routes() http.Handler {
 		{"POST /api/cameras/{id}/presets/goto", operator, a.gotoPreset},
 		{"GET /api/cameras/{id}/options", operator, a.listOptions},
 		{"PUT /api/cameras/{id}/options", operator, a.setOption},
+		{"POST /api/gadgets/{id}/switch", operator, a.pressGadget}, // a lock asks for an admin
 		{"POST /api/subjects", operator, a.saveSubject},
 		{"PUT /api/subjects/{id}", operator, a.saveSubject},
 		{"PUT /api/events/{id}/labels/{subject}", operator, a.setLabel},
@@ -168,6 +174,13 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/cameras/{id}", admin, a.removeCamera},
 		{"PUT /api/cameras/{id}/place", admin, a.putCameraPlace},
 		{"DELETE /api/subjects/{id}", admin, a.removeSubject},
+		{"PUT /api/homes/rules", admin, a.putRules},
+		{"PUT /api/homes/{id}/rules", admin, a.putRules},
+		{"DELETE /api/homes/{id}/rules", admin, a.removeRules},
+		{"GET /api/gadgets/found", admin, a.findGadgets},
+		{"POST /api/gadgets", admin, a.saveGadget},
+		{"PUT /api/gadgets/{id}", admin, a.saveGadget},
+		{"DELETE /api/gadgets/{id}", admin, a.removeGadget},
 		{"POST /api/places", admin, a.savePlace},
 		{"PUT /api/places/{id}", admin, a.savePlace},
 		{"DELETE /api/places/{id}", admin, a.removePlace},
@@ -636,7 +649,7 @@ func (a *app) removeCamera(w http.ResponseWriter, r *request) error {
 func (a *app) listEvents(w http.ResponseWriter, r *request) error {
 	q := r.URL.Query()
 	f := eventFilter{before: math.MaxInt64, until: math.MaxInt64, camera: q.Get("camera"), kind: q.Get("kind"), scope: r.scope}
-	for name, into := range map[string]*int64{"before": &f.before, "until": &f.until, "subject": &f.subject} {
+	for name, into := range map[string]*int64{"before": &f.before, "until": &f.until, "subject": &f.subject, "id": &f.id} {
 		if v := q.Get(name); v != "" {
 			var err error
 			if *into, err = strconv.ParseInt(v, 10, 64); err != nil {
