@@ -2696,22 +2696,22 @@ const diagnosis = (box, made) => section(box, tr('Chẩn đoán bằng Claude'),
 function firmwares() {
   let rows, jobs = [], was = false;
   const list = h('div', {}, h('p', { className: 'loading' }, tr('Đang hỏi từng camera. Có thể mất nửa phút.')));
-  const recheck = button('refresh-cw', tr('Kiểm tra lại'), e => run(e.currentTarget, look));
+  const recheck = button('refresh-cw', tr('Kiểm tra lại'), e => run(e.currentTarget, () => look(true))), checked = h('p', { className: 'muted' }, tr('App tự tìm bản mới mỗi ngày.'));
   const el = h('section', { className: 'card' }, h('div', { className: 'row between' }, h('h2', {}, tr('Phiên bản'), helpLink('firmware')), recheck),
-    h('p', { className: 'muted' }, tr('App không tự nâng cấp. Quản trị viên xác nhận từng camera, mỗi lần một camera.')), list);
+    h('p', { className: 'muted' }, tr('App không tự nâng cấp. Quản trị viên xác nhận từng camera, mỗi lần một camera.')), checked, list);
   const STEPS = { downloading: tr('Camera đang tải firmware từ hãng'), sending: tr('Đang gửi file tới camera'), installing: tr('Camera đang cài firmware'), restarting: tr('Camera đang khởi động lại') };
   const about = f => [f.manufacturer, f.model, f.hardware && tr`phần cứng ${f.hardware}`].filter(Boolean).join(', ');
   const running = u => u && !u.endedAt;
   const draw = () => {
     if (!rows) return;
     const busy = jobs.some(running), notes = Object.entries(Object.groupBy(rows.filter(f => f.note), f => f.note)).filter(([, some]) => some.length > 1).map(([note]) => note); // said once for all of them
-    refresh(list, [rows, jobs, state.cameras.map(c => c.name)], () => (rows.length ? h('div', { className: 'stack' }, notes.map(note => h('p', { className: 'info' }, note)), h('ul', { className: 'people roomy' }, rows.toSorted((a, b) => (b.state === 'new') - (a.state === 'new')).map(f => {
+    refresh(list, [rows, jobs, state.cameras.map(c => c.name)], () => (rows.length ? h('div', { className: 'stack' }, notes.map(note => h('p', { className: 'info' }, note)), h('ul', { className: 'people roomy' }, rows.toSorted((a, b) => ['new', 'found'].includes(b.state) - ['new', 'found'].includes(a.state)).map(f => {
       const cam = state.cameras.find(c => c.id === f.cameraId), u = jobs.find(x => x.cameraId === f.cameraId), on = running(u), name = cam?.name ?? f.cameraId;
       const byHand = !['new', 'latest'].includes(f.state) || u?.state === 'failed'; // the maker's own answer comes first
-      return h('li', {}, icon({ new: 'upload', latest: 'check', lost: 'wifi-off' }[f.state] ?? 'cctv'),
+      return h('li', {}, icon({ new: 'upload', found: 'upload', latest: 'check', lost: 'wifi-off' }[f.state] ?? 'cctv'),
         h('div', {}, h('strong', {}, name), about(f) && h('small', {}, about(f)), f.firmware && h('small', {}, tr`Đang chạy ${f.firmware}`),
           on ? h('div', { className: 'upgrading', role: 'status' }, h('span', {}, `${STEPS[u.state] ?? STEPS.installing}${u.percent ? `, ${u.percent}%` : ''}. ${tr('Đừng tắt nguồn camera.')}`), h('progress', { max: 100, value: u.percent || undefined, 'aria-label': name }))
-            : [f.state === 'new' && h('small', {}, h('strong', {}, tr`Có bản mới ${f.latest}`)), f.state === 'latest' && h('small', {}, tr('Đã là bản mới nhất của hãng')), f.note && !notes.includes(f.note) && h('small', {}, f.note),
+            : [['new', 'found'].includes(f.state) && h('small', {}, h('strong', {}, tr`Có bản mới ${f.latest}`)), f.state === 'latest' && h('small', {}, tr('Đã là bản mới nhất của hãng')), f.note && !notes.includes(f.note) && h('small', {}, f.note),
               u?.state === 'done' && h('small', {}, tr`Đã nâng cấp từ ${u.from} lên ${u.to}, ${u.by} xác nhận ${when(u.startedAt)}`), u?.state === 'failed' && h('small', { className: 'failed' }, tr`Lần nâng cấp ${when(u.startedAt)} không xong. ${u.message}`)]),
         !on && h('div', { className: 'row wrap' }, f.state === 'new' && button('upload', tr('Nâng cấp'), () => upgrade(f, name), { className: 'primary', disabled: busy, 'aria-label': tr`Nâng cấp ${name}` }),
           byHand && f.upload && button('upload', tr('Tải file lên'), () => upgrade(f, name, true), { disabled: busy, 'aria-label': tr`Tải file firmware lên cho ${name}` }),
@@ -2719,8 +2719,9 @@ function firmwares() {
           f.device && h('a', { className: 'button', href: f.device, target: '_blank', rel: 'noopener noreferrer' }, tr('Trang của camera'))));
     }))) : h('p', { className: 'muted' }, tr('Chưa có camera nào.'))));
   };
-  const look = async () => {
-    const got = await api('GET', '/api/firmware'), before = rows ?? [];
+  const look = async scan => {
+    const got = await api('GET', `/api/firmware${scan ? '?scan' : ''}`), before = rows ?? [], times = got.map(f => f.checkedAt).filter(Boolean);
+    if (times.length) checked.textContent = tr`App tự tìm bản mới mỗi ngày. Lần gần nhất ${when(Math.min(...times))}.`;
     rows = got.map(f => (f.state === 'busy' ? { ...before.find(x => x.cameraId === f.cameraId), cameraId: f.cameraId, state: 'busy' } : f));
     draw();
   };
@@ -2754,7 +2755,7 @@ function firmwares() {
       h('label', { className: 'line sure' }, h('span', {}, byHand ? tr('Tôi đã đối chiếu model, phiên bản phần cứng và vùng bán của camera với file này') : tr('Tôi đồng ý nâng cấp camera này lên bản mới')), sure),
       h('div', { className: 'row end' }, button('', tr('Huỷ'), () => box.close()), go)));
   };
-  run(null, look).then(() => { if (!rows) list.replaceChildren(empty('wifi-off', tr('Chưa đọc được firmware'), '', again(() => run(null, look)))); });
+  run(null, () => look()).then(() => { if (!rows) list.replaceChildren(empty('wifi-off', tr('Chưa đọc được firmware'), '', again(() => run(null, () => look())))); });
   poll();
   const timer = setInterval(() => { if (!el.isConnected) clearInterval(timer); else if (!document.hidden) poll(); }, 3000);
   return el;

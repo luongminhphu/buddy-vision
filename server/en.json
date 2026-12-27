@@ -380,7 +380,6 @@
 "Tài khoản đang lưu không mở được API của hãng. Hãy sửa camera, nhập tài khoản quản trị của chính camera rồi xem lại.": "The saved account can't open the maker's API. Edit the camera, enter the camera's own admin account, then look again.",
 "Tìm đúng model trên trang của Hikvision, đọc và đồng ý giấy phép để tải file.": "Find the exact model on Hikvision's page, then read and accept the licence to download the file.",
 "Annke gửi firmware khi được yêu cầu. Mở bài hướng dẫn để xin file cho đúng model.": "Annke sends firmware on request. Open the guide to ask for the file for the exact model.",
-"Tìm đúng model trên trang của Dahua để tải file.": "Find the exact model on Dahua's page to download the file.",
 "Chọn đúng phiên bản phần cứng ghi trên nhãn camera, và trang của nước nơi bạn mua camera.": "Choose the hardware version on the camera's label, and the site of the country where you bought it.",
 "Hãng chỉ cập nhật camera này qua app Tapo.": "The maker updates this camera only through the Tapo app.",
 "Hãng chỉ cập nhật camera này qua app Ezviz.": "The maker updates this camera only through the Ezviz app.",
@@ -465,5 +464,11 @@
 "Claude đọc số liệu chẩn đoán": "Claude read the diagnostic figures",
 "Hãy nhập địa chỉ IP của router trong mạng nhà, như 192.168.0.1.": "Enter the router's IP address on the home network, such as 192.168.0.1.",
 "Hãy chọn cổng từ 1024 tới 65535.": "Choose a port from 1024 to 65535.",
-"Cài đặt này trên camera đã khác lúc bạn xem, nên chưa đổi gì. Hãy xem lại rồi chọn lại nếu cần.": "This setting on the camera is no longer what you saw, so nothing was changed. Look again and choose again if needed."
+"Cài đặt này trên camera đã khác lúc bạn xem, nên chưa đổi gì. Hãy xem lại rồi chọn lại nếu cần.": "This setting on the camera is no longer what you saw, so nothing was changed. Look again and choose again if needed.",
+"Khi ở cùng mạng với camera, mở Trang của camera, vào phần nâng cấp rồi bấm kiểm tra: camera tự hỏi Dahua. Hoặc tìm đúng model trên trang của hãng.": "On the same network as the camera, open the camera's page, go to its update section and press check: the camera asks Dahua itself. Or find the exact model on the maker's page.",
+"Chưa tải được file từ hãng. Camera chưa bị thay đổi.": "Couldn't download the file from the maker. The camera hasn't been changed.",
+"File tải từ hãng không khớp mã kiểm tra. Camera chưa bị thay đổi.": "The file from the maker doesn't match its checksum. The camera hasn't been changed.",
+"{0} có firmware mới": "{0} has new firmware",
+"{0} camera có firmware mới": "{0} cameras have new firmware",
+"Xem và xác nhận trong Cài đặt, mục Firmware camera.": "Look and confirm in Settings, under Camera firmware."
 }
