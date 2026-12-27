@@ -19,7 +19,7 @@ func TestDeeds(t *testing.T) {
 	notKept := []string{"DELETE /api/me", "POST /api/me/passkeys/start", "POST /api/router/test", "POST /api/cameras/{id}/warm", "POST /api/cameras/{id}/live", "POST /api/cameras/{id}/playback", // watching is kept by watchActivity
 		"POST /api/devices", "POST /api/browsers", "DELETE /api/browsers", "PUT /api/layout", "POST /api/ask", "POST /api/questions/{id}/refresh",
 		"DELETE /api/lookbacks/{id}", "POST /api/discover", "POST /api/channels/{kind}/test",
-		"POST /api/update/check", "POST /api/xiaomi/login", "POST /api/backups", "POST /api/backups/restore", "POST /api/backups/saved/{name}/restore"} // restoring is kept in what was restored
+		"POST /api/update/check", "POST /api/xiaomi/login", "POST /api/backups", "POST /api/backups/restore", "POST /api/backups/saved/{name}/restore", "POST /api/backups/clouds", "POST /api/backups/clouds/{kind}/restore"} // restoring is kept in what was restored
 	routes := map[string]bool{}
 	for _, m := range regexp.MustCompile(`"((?:POST|PUT|DELETE) /api/[^"]+)", (?:viewer|operator|admin),`).FindAllStringSubmatch(string(source), -1) {
 		routes[m[1]] = true

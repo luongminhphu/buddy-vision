@@ -73,6 +73,7 @@ type login struct {
 	passkey                *webauthn.SessionData // what the browser was asked to sign
 	user                   *user                 // set once the provider has confirmed who this is
 	trial                  *trial                // set when an admin tries new sign-in settings
+	cloud                  *cloudTrial           // set when an admin connects a cloud for backups, which signs nobody in
 	expires                time.Time
 }
 
@@ -80,7 +81,7 @@ type auth struct {
 	mu       sync.Mutex
 	logins   map[string]*login // by cookie
 	codes    map[string]*login // by one-time code, after MFA
-	trials   map[string]*login // by one-time code: new sign-in settings, not saved yet
+	trials   map[string]*login // by one-time code: new sign-in settings or a cloud, not saved yet
 	failures map[int64][]time.Time
 	mails    map[string][]time.Time          // codes sent, by member's address
 	asks     map[int64][]time.Time           // questions and searches that cost money, by person
@@ -231,10 +232,13 @@ func (a *app) startTrial(w http.ResponseWriter, r *http.Request, key string) {
 		loginPage(w, http.StatusBadRequest, page{Error: "Yêu cầu đăng nhập không hợp lệ. Hãy mở lại."})
 		return
 	}
-	_, cfg, err := l.provider.connect(r.Context())
-	if err != nil {
-		loginPage(w, http.StatusBadGateway, page{Error: "Máy chủ chưa kết nối được tới " + l.provider.Name + ". Hãy thử lại sau."})
-		return
+	cfg := &l.provider.oauth
+	if l.cloud == nil {
+		var err error
+		if _, cfg, err = l.provider.connect(r.Context()); err != nil {
+			loginPage(w, http.StatusBadGateway, page{Error: "Máy chủ chưa kết nối được tới " + l.provider.Name + ". Hãy thử lại sau."})
+			return
+		}
 	}
 	l.state, l.nonce, l.verifier, l.web = rand.Text(), rand.Text(), oauth2.GenerateVerifier(), r.URL.Query().Has("web")
 	http.SetCookie(w, &http.Cookie{Name: loginCookie, Value: a.auth.add(a.auth.logins, l), Path: "/", Secure: true,
@@ -243,8 +247,11 @@ func (a *app) startTrial(w http.ResponseWriter, r *http.Request, key string) {
 }
 
 func askProvider(w http.ResponseWriter, r *http.Request, cfg *oauth2.Config, l *login) {
-	http.Redirect(w, r, cfg.AuthCodeURL(l.state, oidc.Nonce(l.nonce), oauth2.S256ChallengeOption(l.verifier),
-		oauth2.SetAuthURLParam("prompt", "select_account")), http.StatusFound)
+	options := []oauth2.AuthCodeOption{oidc.Nonce(l.nonce), oauth2.S256ChallengeOption(l.verifier), oauth2.SetAuthURLParam("prompt", "select_account")}
+	if l.cloud != nil && l.provider.ID == "google" { // only a fresh consent brings a lasting permission
+		options = append(options, oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent select_account"))
+	}
+	http.Redirect(w, r, cfg.AuthCodeURL(l.state, options...), http.StatusFound)
 }
 
 func (a *app) finishProvider(w http.ResponseWriter, r *http.Request) {
@@ -252,6 +259,10 @@ func (a *app) finishProvider(w http.ResponseWriter, r *http.Request) {
 	if l == nil || l.user != nil || l.provider.ID != r.PathValue("provider") ||
 		subtle.ConstantTimeCompare([]byte(l.state), []byte(r.URL.Query().Get("state"))) != 1 {
 		loginPage(w, http.StatusBadRequest, page{Error: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại."})
+		return
+	}
+	if l.cloud != nil {
+		a.finishCloud(w, r, l, key)
 		return
 	}
 	id, err := l.provider.verify(r.Context(), r.URL.Query().Get("code"), l)
