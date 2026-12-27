@@ -39,6 +39,8 @@ type app struct {
 	admins      []string               // "provider:principal" from BV_ADMINS
 
 	shrinking chan struct{} // limits how many ffmpeg run at once
+	facing    sync.Map      // cameras where bv-face is looking
+	openFaces func(context.Context) (func([]byte) ([]face, error), func(), error)
 	learning  chan struct{} // held by whoever works out sun hours, and guards learned
 	learned   map[string]sunView
 
@@ -176,6 +178,8 @@ func (a *app) routes() http.Handler {
 		{"POST /api/customers", operator, a.saveCustomer},
 		{"PUT /api/customers/{id}", operator, a.saveCustomer},
 		{"DELETE /api/customers/{id}", operator, a.removeCustomer},
+		{"POST /api/customers/{id}/faces", operator, a.addFace},
+		{"DELETE /api/customers/{id}/faces", operator, a.removeFaces},
 		{"POST /api/subjects", operator, a.saveSubject},
 		{"PUT /api/subjects/{id}", operator, a.saveSubject},
 		{"PUT /api/events/{id}/labels/{subject}", operator, a.setLabel},
