@@ -428,6 +428,19 @@ for (const size of [narrow, phone]) size.addEventListener('change', () => {
   if (!state.user || document.querySelector('dialog[open]')) return;
   if (view.resized) { drawNav(); view.resized(); } else if (![...main.querySelectorAll('input, textarea')].some(x => x.value !== x.defaultValue)) route(); // nothing typed is lost
 });
+/** An installed app can stay open for weeks. After the server got a new version the page loads it by itself, when nothing would be lost. */
+let version;
+async function renew() {
+  if (document.hidden || state.offline) return;
+  const tag = await fetch('app.js', { method: 'HEAD', cache: 'no-store' }).then(r => (r.ok ? r.headers.get('ETag')?.replace('W/', '') : undefined), () => undefined);
+  version ??= tag;
+  if (tag && tag !== version && !unsaved() && !document.fullscreenElement && !document.querySelector('dialog[open], .replaying, input:focus, textarea:focus') && ![...document.querySelectorAll('input, textarea')].some(x => x.value !== x.defaultValue)) location.reload();
+}
+renew();
+setInterval(renew, 60000);
+document.addEventListener('visibilitychange', renew);
+addEventListener('recovered', renew);
+
 setInterval(async () => {
   if (!nav || document.hidden) return;
   await poll();
