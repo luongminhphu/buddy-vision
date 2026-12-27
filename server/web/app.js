@@ -787,6 +787,7 @@ function across(count, width, min = 230, gap = 16) {
  * hole beside it (pictures keep one size), and a .whole one stands on its own row. lay(el) again after some were hidden or shown.
  */
 const fits = new WeakMap(), widths = new ResizeObserver(list => list.forEach(e => lay(e.target)));
+const redrawn = new MutationObserver(list => new Set(list.map(e => e.target)).forEach(lay)); // new cards of the same size don't change the width
 function lay(el) {
   const { min, cards } = fits.get(el), shown = [...el.children].filter(c => !c.hidden && !c.matches('.whole')), width = el.clientWidth, n = across(shown.length, width, cards || width < 600 ? min : Math.min(min, width / 2 - 16)); // a tablet shows two pictures side by side
   el.style.setProperty('--across', n);
@@ -796,6 +797,7 @@ function fit(el, min, cards = true) {
   el.classList.add('fit');
   fits.set(el, { min, cards });
   widths.observe(el);
+  redrawn.observe(el, { childList: true });
   return el;
 }
 
