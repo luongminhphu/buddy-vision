@@ -62,10 +62,10 @@ func TestUpdateFromTheApp(t *testing.T) {
 	}
 	os.Remove(ask)
 	for status, want := range map[string]string{
-		fmt.Sprintf("phase=building\nreason=\nat=%d", now):      "building",
-		fmt.Sprintf("phase=building\nreason=\nat=%d", now-9000): "failed",
-		fmt.Sprintf("phase=failed\nreason=back\nat=%d", now):    "failed",
-		fmt.Sprintf("phase=done\nreason=\nat=%d", now):          "done",
+		fmt.Sprintf("phase=building\nreason=\nat=%d", now):       "building",
+		fmt.Sprintf("phase=building\nreason=\nat=%d", now-12000): "failed",
+		fmt.Sprintf("phase=failed\nreason=back\nat=%d", now):     "failed",
+		fmt.Sprintf("phase=done\nreason=\nat=%d", now):           "done",
 	} {
 		tell("status", status)
 		if _, s := call("GET", "/api/update"); s.Phase != want || (s.Reason != "") != (want == "failed") {

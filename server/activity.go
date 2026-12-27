@@ -80,6 +80,7 @@ var deeds = map[string]string{
 	"PUT /api/address":                         "Đổi cập nhật tên miền",
 	"PUT /api/diagnosis":                       "Tạo mã kết nối Claude",
 	"DELETE /api/diagnosis":                    "Tắt kết nối Claude",
+	"PUT /api/backups/plan":                    "Đổi lịch sao lưu",
 	"POST /api/backups/download":               "Tải bản sao lưu",
 	"POST /api/signin/{provider}/try":          "Đổi cách đăng nhập",
 	"DELETE /api/signin/{provider}":            "Gỡ cách đăng nhập",

@@ -3,6 +3,8 @@
 #   sh updater.sh install
 # The server can't do this itself, since whoever controls Docker controls the whole machine. All it can do is leave an empty
 # file in update/ask. That file only says "now": what is installed is always the main branch of this repository.
+# GitHub builds and tests every version, so this machine, often a Raspberry Pi, only downloads it. It builds one itself only
+# when there is none for its chip, or GitHub's registry does not answer.
 set -eu
 cd "$(dirname "$0")"
 here=$(pwd)
@@ -17,9 +19,31 @@ tell() {
 
 server() { docker compose ps -q server; }
 image() { docker inspect -f '{{.Image}}' "$(server)"; }
+name() { docker inspect -f '{{.Config.Image}}' "$(server)"; }
+
+ready() { # the newest of these commits that GitHub has built
+	name=$(name)
+	docker manifest inspect "$name:latest" >/dev/null 2>&1 || return 1
+	for commit in $(git rev-list -n 60 "$@"); do
+		if docker manifest inspect "$name:$commit" >/dev/null 2>&1; then echo "$commit"; return; fi
+	done
+	return 1
+}
+
+newest() { # what to update to
+	if git merge-base --is-ancestor HEAD FETCH_HEAD; then
+		if ready --ancestry-path HEAD..FETCH_HEAD || ready HEAD; then return; fi
+	fi
+	git rev-parse FETCH_HEAD
+}
+
+download() { # $1: the commit, $2: the name of the image in compose.yaml
+	docker pull -q "$2:$1" && docker tag "$2:$1" "$2" || return 1
+	docker image rm "$2:$1" >/dev/null || true
+}
 
 mark() { # which commit runs, and in which image
-	printf '%s %s\n' "$(git rev-parse HEAD)" "$(image)" >$state/.running
+	printf '%s %s\n' "${1:-$(git rev-parse HEAD)}" "$(image)" >$state/.running
 	mv $state/.running $state/running
 }
 
@@ -28,7 +52,7 @@ check() {
 	if [ ! -s $state/running ] || [ "$(cut -d' ' -f2 $state/running)" != "$(image)" ]; then mark; fi
 	running=$(cut -d' ' -f1 $state/running)
 	git fetch -q origin main
-	latest=$(git rev-parse FETCH_HEAD)
+	latest=$(newest)
 	{
 		echo "checked=$(date +%s)"
 		echo "running=$(git log -1 --format='%h %ct' "$running")"
@@ -56,15 +80,17 @@ start() { # $1: the commit before
 }
 
 update() {
-	before=$(git rev-parse HEAD) name=$(docker inspect -f '{{.Config.Image}}' "$(server)") old=buddy-vision:previous
-	docker tag "$(image)" $old # one without a name may be gone as soon as nothing runs it
+	before=$(git rev-parse HEAD) name=$(name) old=buddy-vision:previous
 	trap 'case $phase in done | failed) ;; *) tell failed stopped ;; esac' EXIT
 	trap 'exit 1' TERM INT
 	tell fetching
+	# An image without a name may be gone as soon as nothing runs it. It is gone already when the same version was built
+	# twice, and then the name leads to its twin.
+	docker tag "$(image)" $old || docker tag "$name" $old
 	git fetch -q origin main || { tell failed network; return; }
-	git merge -q --ff-only FETCH_HEAD || { tell failed changed; return; }
-	tell building
-	if ! docker compose build; then
+	target=$(newest)
+	git merge -q --ff-only "$target" || { tell failed changed; return; }
+	if ! download "$target" "$name" && { target='' && tell building && ! docker compose build; }; then
 		git reset -q --keep "$before"
 		docker tag $old "$name"
 		tell failed build
@@ -72,7 +98,7 @@ update() {
 	fi
 	tell restarting
 	if start "$before" && answers; then
-		mark
+		mark "$target"
 		docker image rm $old >/dev/null 2>&1 || true
 		check || true
 		tell done
@@ -97,6 +123,13 @@ install() {
 	sudo chmod 770 update/ask
 	sudo chown "$(id -u):$(id -g)" $state
 	sudo chmod 755 update $state
+	if commit=$(ready HEAD) && download "$commit" "$(name)"; then
+		docker compose up -d --no-build
+		mark "$commit"
+	else
+		echo "Chưa có bản dựng sẵn cho máy này nên máy tự dựng. Trên Raspberry Pi việc này có thể mất hơn một giờ."
+		docker compose up -d --build
+	fi
 	sudo tee /etc/systemd/system/buddy-vision-update.service >/dev/null <<UNIT
 [Unit]
 Description=Buddy Vision: look for a new version, or install it when asked in the app
@@ -108,7 +141,7 @@ Type=oneshot
 User=$(id -un)
 Environment="PATH=$PATH"
 ExecStart=/bin/sh "$here/updater.sh" run
-TimeoutStartSec=45min
+TimeoutStartSec=3h
 UNIT
 	sudo tee /etc/systemd/system/buddy-vision-update.path >/dev/null <<UNIT
 [Unit]

@@ -1183,9 +1183,11 @@ const speed = bits => bits === null ? tr('Chưa rõ') : bits >= 1e6 ? `${figure(
 const delay = ms => ms === null ? tr('Chưa rõ') : `${ms < 1 ? '< 1' : figure(ms, 0)} ms`;
 const share = part => part === null ? tr('Chưa rõ') : `${figure(part * 100, 2)}%`;
 
+const highest = (points, series) => Math.max(...points.flatMap(p => series.map(s => p[s.key] ?? 0)), 1);
+
 /** A line for each series over one scale. Where nothing was measured the line stops, so that no data never looks like zero. */
-function lines(points, from, until, series, unit) {
-  const W = 600, H = 120, step = (until - from) / 96, top = Math.max(...points.flatMap(p => series.map(s => p[s.key] ?? 0)), 1);
+function curves(points, from, until, series) {
+  const W = 600, H = 120, step = (until - from) / 96, top = highest(points, series);
   const x = p => (p.at + step / 2 - from) / (until - from) * W, y = v => H - v / top * (H - 4) - 2;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -1203,17 +1205,22 @@ function lines(points, from, until, series, unit) {
     path.setAttribute('class', s.name);
     svg.append(path);
   }
+  return svg;
+}
+
+function lines(points, from, until, series, unit) {
+  const step = (until - from) / 96, place = p => (p.at + step / 2 - from) / (until - from) * 100;
   const needle = h('i', { className: 'needle', hidden: true }), tip = h('p', { className: 'tip', hidden: true });
   const hide = () => { needle.hidden = tip.hidden = true; };
   const plot = h('div', { className: 'plot', onpointerleave: hide, onpointermove: e => {
     const box = plot.getBoundingClientRect(), at = from + (e.clientX - box.left) / box.width * (until - from), p = points.find(p => at >= p.at && at < p.at + step);
     if (!p) return hide();
     needle.hidden = tip.hidden = false;
-    needle.style.left = `${x(p) / W * 100}%`;
-    tip.style.left = `${Math.min(Math.max(x(p) / W * 100, 18), 82)}%`;
+    needle.style.left = `${place(p)}%`;
+    tip.style.left = `${Math.min(Math.max(place(p), 18), 82)}%`;
     tip.replaceChildren(h('strong', {}, when(p.at)), ...series.map(s => h('span', {}, series.length > 1 ? `${s.text}: ${unit(p[s.key])}` : unit(p[s.key]))));
-  } }, svg, needle, tip);
-  return h('div', {}, h('div', { className: 'scale' }, h('small', {}, tr`Cao nhất ${unit(top)}`), series.length > 1 && h('small', { className: 'series' }, series.map(s => h('span', {}, h('i', { className: s.name }), s.text)))), plot);
+  } }, curves(points, from, until, series), needle, tip);
+  return h('div', {}, h('div', { className: 'scale' }, h('small', {}, tr`Cao nhất ${unit(highest(points, series))}`), series.length > 1 && h('small', { className: 'series' }, series.map(s => h('span', {}, h('i', { className: s.name }), s.text)))), plot);
 }
 
 const axis = (from, until) => h('div', { className: 'ticks', 'aria-hidden': 'true' }, [0, .25, .5, .75, 1].map(part => {
@@ -1247,52 +1254,71 @@ function whereTo(c, data, open) {
   }) : h('p', { className: 'muted' }, none));
 }
 
-function monitor() {
-  let data, period = '1', asked = 0, turn = 0;
+/** What the last answer said, so that going from all cameras to one and back shows something at once. */
+let monitored;
+const flow = c => c.source || c.points.some(p => p.sent !== null) ? [{ key: 'sent', name: 'one', text: tr('Gửi') }, { key: 'received', name: 'two', text: tr('Nhận') }] : [{ key: 'video', name: 'one', text: tr('Hình tới máy chủ') }];
+
+/** The figures of one camera at a glance. What is wrong is marked where it stands. */
+function gauge(c, data) {
+  const [text, name] = CONDITIONS[c.state], traffic = flow(c), counted = traffic.length > 1, abroad = c.destinations.filter(d => d.abroad);
+  const where = !c.destinations.length ? c.tracked && data.flows?.hours ? tr('Chưa thấy') : tr('Chưa rõ') : !abroad.length ? c.destinations.some(d => !d.country) ? tr('Chưa rõ nước') : tr('Trong nước') : country(abroad[0].country) + (abroad.length > 1 ? `, +${abroad.length - 1}` : '');
+  const facts = [[tr('Trả lời'), delay(c.answer), c.answer > 500], [tr('Có kết nối'), share(c.up), c.up !== null && c.up < .99], counted ? [tr('Gửi đi'), speed(c.sent)] : [tr('Hình'), speed(c.video)],
+    ...c.signal ? [['Wi-Fi', `${c.signal} dBm`, c.signal < -75]] : [], ...data.flows ? [['Internet', where, abroad.length > 0]] : []];
+  return h('a', { className: `card gauge state-${c.state}`, href: `#/monitor/${encodeURIComponent(c.id)}` },
+    h('span', { className: 'who' }, icon(name), h('strong', {}, c.name), h('small', {}, c.reasons.join(', ') || text)),
+    h('dl', {}, facts.map(([what, value, wrong]) => h('div', { className: wrong ? 'wrong' : '' }, h('dt', {}, what), h('dd', {}, value)))),
+    c.points.length > 0 && h('span', { className: 'trend', 'aria-hidden': 'true' }, h('span', { className: 'plot' }, curves(c.points, data.from, data.until, traffic)), presenceStrip(c.points, data.from, data.until)));
+}
+
+function monitor(id) {
+  let period = monitored?.period ?? '1', asked = 0, turn = 0;
   const open = new Set(), box = h('div', { className: 'monitor' }, h('p', { className: 'loading' }, tr('Đang tải')));
   const pick = select([['1', tr('24 giờ qua')], ['7', tr('7 ngày qua')]], period, v => { period = v; load(); }, { 'aria-label': tr('Khoảng thời gian') });
-  const card = c => {
-    const [text, name] = CONDITIONS[c.state];
-    const counted = c.source || c.points.some(p => p.sent !== null), traffic = counted ? [{ key: 'sent', name: 'one', text: tr('Gửi') }, { key: 'received', name: 'two', text: tr('Nhận') }] : [{ key: 'video', name: 'one', text: tr('Hình tới máy chủ') }];
-    const rows = [[tr('Trả lời'), delay(c.answer), true], [tr('Có kết nối'), share(c.up), true], [tr('Hình tới máy chủ'), speed(c.video), !counted],
-      ...counted ? [[tr('Camera gửi đi'), speed(c.sent), true], [tr('Camera nhận về'), speed(c.received)], ...c.source ? [[tr('Lưu lượng đo bởi'), c.source === 'snmp' ? 'SNMP' : 'UniFi']] : [], ...c.signal ? [[tr('Sóng Wi-Fi'), `${c.signal >= -60 ? tr('Tốt') : c.signal >= -70 ? tr('Vừa') : tr('Yếu')}, ${c.signal} dBm`]] : [], ...c.snmp?.uptime ? [[tr('Bật liên tục từ'), when(now() - c.snmp.uptime)]] : []] : [],
+  const details = (c, data) => {
+    const [text, name] = CONDITIONS[c.state], traffic = flow(c), counted = traffic.length > 1;
+    const rows = [[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], [tr('Hình tới máy chủ'), speed(c.video)],
+      ...counted ? [[tr('Camera gửi đi'), speed(c.sent)], [tr('Camera nhận về'), speed(c.received)], ...c.source ? [[tr('Lưu lượng đo bởi'), c.source === 'snmp' ? 'SNMP' : 'UniFi']] : [], ...c.signal ? [[tr('Sóng Wi-Fi'), `${c.signal >= -60 ? tr('Tốt') : c.signal >= -70 ? tr('Vừa') : tr('Yếu')}, ${c.signal} dBm`]] : [], ...c.snmp?.uptime ? [[tr('Bật liên tục từ'), when(now() - c.snmp.uptime)]] : []] : [],
       [tr('Địa chỉ'), c.host], [tr('Đo lần cuối'), c.checked ? when(c.checked) : tr('Chưa đo')]];
     const charts = c.points.length > 0 && [h('section', {}, h('div', { className: 'scale' }, h('h3', {}, tr('Kết nối')), h('small', { className: 'series' }, [['up', tr('Có kết nối')], ['none', tr('Bị mất')], ['blank', tr('Không đo')]].map(([key, text]) => h('span', {}, h('i', { className: key }), text)))), presenceStrip(c.points, data.from, data.until), axis(data.from, data.until)),
       c.points.some(p => traffic.some(s => p[s.key] !== null)) && h('section', {}, h('h3', {}, counted ? tr('Lưu lượng của camera') : tr('Hình tới máy chủ')), lines(c.points, data.from, data.until, traffic, speed), axis(data.from, data.until)),
       c.points.some(p => p.answer !== null) && h('section', {}, h('h3', {}, tr('Thời gian trả lời')), lines(c.points, data.from, data.until, [{ key: 'answer', name: 'one', text: tr('Trả lời') }], delay), axis(data.from, data.until)), whereTo(c, data, open)];
-    return h('details', { className: `card state-${c.state}`, open: open.has(c.id), ontoggle: e => { e.currentTarget.open ? open.add(c.id) : open.delete(c.id); } },
-      h('summary', {}, icon(name), h('span', { className: 'who' }, h('strong', {}, c.name), h('small', {}, c.reasons.join(', ') || text)),
-        ...[[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], counted ? [tr('Gửi đi'), speed(c.sent)] : [tr('Hình'), speed(c.video)]].map(([what, value]) => h('span', { className: 'stat' }, h('small', {}, what), h('b', {}, value)))),
-      h('div', { className: 'inside' }, h('div', { className: 'about' }, h('dl', {}, rows.map(([what, value, said]) => h('div', { className: said ? 'said' : '' }, h('dt', {}, what), h('dd', {}, value)))),
+    return h('section', { className: `card state-${c.state}` }, h('p', { className: 'who' }, icon(name), h('strong', {}, c.reasons.join(', ') || text)),
+      h('div', { className: 'about' }, h('dl', {}, rows.map(([what, value]) => h('div', {}, h('dt', {}, what), h('dd', {}, value)))),
         c.state === 'lost' && h('p', {}, h('a', { href: '#/help/camera-lost' }, tr('Camera báo không kết nối được: thử từng bước'))),
         c.bridged && h('p', { className: 'muted' }, tr('Camera này đi qua một cầu nối trên máy chủ, nên số liệu kết nối là của cầu nối.')),
         c.snmp?.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, c.snmp.error)),
         h('div', { className: 'row wrap even' }, h('a', { className: 'button', href: cameraHref(c.id) }, tr('Mở camera')), !c.bridged && button('', c.snmp ? tr('Sửa SNMP') : tr('Thiết lập SNMP'), () => editSNMP(c, load)))),
-      h('div', { className: 'charts' }, charts || h('p', { className: 'muted' }, tr('Chưa có số liệu. Lần đo đầu tiên có trong vòng một phút.')))));
+      h('div', { className: 'charts' }, charts || h('p', { className: 'muted' }, tr('Chưa có số liệu. Lần đo đầu tiên có trong vòng một phút.'))));
   };
-  const draw = () => {
+  const overview = data => {
     const order = Object.keys(CONDITIONS), list = data.cameras.toSorted((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || a.name.localeCompare(b.name, locale));
-    const count = state => list.filter(c => c.state === state).length, total = list.reduce((sum, c) => sum + (c.video ?? 0), 0);
-    const said = [count('lost') && tr`${count('lost')} mất kết nối`, count('trouble') && tr`${count('trouble')} cần xem`, count('unknown') && tr`${count('unknown')} chưa đo`, count('good') && tr`${count('good')} ổn định`].filter(Boolean).join(', ');
-    const abroad = list.filter(c => c.destinations.some(d => d.abroad)), f = data.flows, settings = text => h('a', { href: '#/settings/router' }, text);
-    keepFocus(box, () => box.replaceChildren(...list.length ? [h('p', { className: 'lead' }, tr`${list.length} camera: ${said}. Máy chủ đang nhận ${speed(total)} hình.`), abroad.length > 0 && h('p', { className: 'lead' }, icon('globe'), h('span', {}, tr`Có kết nối ra nước ngoài: ${abroad.map(c => c.name).join(', ')}.`)), ...list.map(card),
+    const f = data.flows, abroad = list.filter(c => c.destinations.some(d => d.abroad)).length, settings = text => h('a', { href: '#/settings/router' }, text);
+    const count = (state, name, text) => { const n = list.filter(c => c.state === state).length; return n > 0 && h('li', { className: `state-${state}` }, icon(name), h('b', {}, n), text); };
+    return [h('ul', { className: 'tally' }, order.map(x => count(x, CONDITIONS[x][1], CONDITIONS[x][0])), h('li', {}, icon('activity'), h('b', {}, speed(list.reduce((sum, c) => sum + (c.video ?? 0), 0))), tr('máy chủ đang nhận')),
+      abroad > 0 && h('li', {}, icon('globe'), h('b', {}, abroad), tr('có kết nối ra nước ngoài'))),
+    fit(h('div', {}, list.map(c => gauge(c, data))), phone.matches ? 160 : 230),
       data.router?.error ? h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, data.router.error, ' ', h('a', { href: '#/settings/router' }, tr('Mở cài đặt router'))))
         : !data.router && h('p', { className: 'muted' }, tr('Nhà dùng UniFi thì biết được lưu lượng của mọi camera, kể cả camera không có SNMP.'), ' ', h('a', { href: '#/settings/router' }, tr('Kết nối UniFi'))),
       f?.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, f.error, ' ', settings(tr('Mở cài đặt router')))),
       f ? h('p', { className: 'muted' }, [tr('Kết nối ra Internet do router báo, chỉ tính IPv4. Nước được tra trong máy chủ này theo địa chỉ IP, nên có thể sai với dịch vụ có máy chủ ở nhiều nước.'),
         f.sampled > 1 && tr`Router chỉ báo khoảng 1 trong ${f.sampled} kết nối, nên có thể sót.`].filter(Boolean).join(' '))
-        : h('p', { className: 'muted' }, tr('Chưa biết camera gửi dữ liệu tới IP hay nước nào, vì dữ liệu đó đi thẳng qua router.'), ' ', settings(tr('Nhận dữ liệu từ router')))].filter(Boolean) : [noCameras()]));
+        : h('p', { className: 'muted' }, tr('Chưa biết camera gửi dữ liệu tới IP hay nước nào, vì dữ liệu đó đi thẳng qua router.'), ' ', settings(tr('Nhận dữ liệu từ router')))].filter(Boolean);
+  };
+  const draw = () => {
+    const { data } = monitored, c = data.cameras.find(x => x.id === id);
+    keepFocus(box, () => box.replaceChildren(...!data.cameras.length ? [noCameras()] : !id ? overview(data) : [c ? details(c, data) : empty('cctv', tr('Không tìm thấy camera'), tr('Có thể camera đã bị xoá.'), h('a', { className: 'button', href: '#/monitor' }, tr('Xem mọi camera')))]));
   };
   const load = async () => {
     const mine = ++turn;
     asked = now();
-    try { const got = await api('GET', `/api/monitor?days=${period}`); if (mine === turn) { data = got; draw(); } } catch (error) {
-      if (mine === turn && !data) box.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, again(load)));
+    try { const got = await api('GET', `/api/monitor?days=${period}`); if (mine === turn) { monitored = { period, data: got }; draw(); } } catch (error) {
+      if (mine === turn && !monitored) box.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, again(load)));
     }
   };
-  const title = [tr('Giám sát camera'), helpLink('monitor')], top = heading(title, pick);
-  if (phone.matches) top.firstChild.replaceWith(h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': tr('Về Camera'), title: tr('Về Camera') }, icon('arrow-left')), h('h1', {}, title)));
+  const title = id ? [state.cameras.find(c => c.id === id)?.name ?? tr('Giám sát camera')] : [tr('Giám sát camera'), helpLink('monitor')], top = heading(title, pick), back = id ? ['#/monitor', tr('Về Giám sát')] : ['#/cameras', tr('Về Camera')];
+  if (id || phone.matches) top.firstChild.replaceWith(h('div', { className: 'row' }, h('a', { className: 'button plain square', href: back[0], 'aria-label': back[1], title: back[1] }, icon('arrow-left')), h('h1', {}, title)));
   main.replaceChildren(top, box);
+  if (monitored) draw();
   load();
   return { tick: () => { if (now() - asked > 29 && !box.querySelector('.tip:not([hidden])')) load(); } };
 }
@@ -2769,32 +2795,77 @@ const address = box => section(box, tr('Tên miền và IP public'), () => api('
     d.token === 'app' && h('div', { className: 'row pairs' }, button('trash-2', tr('Gỡ token đã lưu'), async e => { const c = e.currentTarget; if (await confirm(d.spare ? tr('Gỡ token đã lưu ở đây? Máy chủ dùng lại token trong cấu hình của nó.') : tr('Gỡ token? Tên miền không còn tự đổi theo IP public.'), tr('Gỡ token đã lưu'))) await run(c, async () => { await api('DELETE', '/api/address'); await address(box); }, tr('Đã gỡ')); }, { className: 'plain risky' }))].filter(Boolean));
 });
 
-/** Lets Claude read how the app is doing. The key is shown once, when it is made. */
-const diagnosis = (box, made) => section(box, tr('Chẩn đoán bằng Claude'), () => api('GET', '/api/diagnosis'), d => {
-  const command = made && `claude mcp add --transport http --scope user buddy-vision ${made.url} --header "Authorization: Bearer ${made.key}"`;
-  const steps = () => h('ol', { className: 'steps' }, !command && h('li', {}, tr('Bấm Bật và tạo mã kết nối. App hiện một lệnh để sao chép.')), h('li', {}, command ? tr('Trên máy tính đã cài Claude Code, mở cửa sổ dòng lệnh và chạy lệnh dưới đây.') : tr('Trên máy tính đã cài Claude Code, mở cửa sổ dòng lệnh và chạy lệnh đó.')), h('li', {}, tr('Mở Claude Code trong thư mục code của Buddy Vision.')), h('li', {}, tr('Hỏi, ví dụ: Dùng buddy-vision để tìm lỗi và chỗ chậm nhất trong app.')));
-  const make = async e => {
-    const c = e.currentTarget;
-    if (d.on && !await confirm(tr('Tạo mã mới? Mã đang dùng ngừng hoạt động ngay.'), tr('Tạo mã mới'))) return;
-    await run(c, async () => { await diagnosis(box, await api('PUT', '/api/diagnosis')); });
+/** Lets Claude read how the app is doing, step by step until it has called. */
+const diagnosis = box => section(box, tr('Chẩn đoán bằng Claude'), () => api('GET', '/api/diagnosis'), d => {
+  const machine = select([['windows', 'Windows'], ['unix', tr('Mac hoặc Linux')]], /Mac|Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 'unix' : 'windows', () => fill(), { 'aria-label': tr('Máy tính của bạn') });
+  const away = appleHint && navigator.maxTouchPoints > 0 || /Android/.test(navigator.userAgent), connected = d.on && d.usedAt > 0;
+  const shell = h('strong'), open = h('p'), paste = h('p'), spare = h('div', { className: 'stack', hidden: true }), wait = h('p', { role: 'status' });
+  let made; // the key, which the server tells only once and this page never shows by itself
+  const fill = () => {
+    const windows = machine.value === 'windows';
+    shell.textContent = windows ? tr('Mở PowerShell') : tr('Mở Terminal');
+    open.textContent = windows ? tr('Bấm phím Windows, gõ PowerShell rồi bấm Enter.') : tr('Trên Mac, bấm Command và phím cách, gõ Terminal rồi bấm Enter.');
+    paste.textContent = windows ? tr('Bấm nút dưới đây, rồi bấm Ctrl+V và Enter trong PowerShell. Lệnh tự cài Claude Code nếu máy chưa có.') : tr('Bấm nút dưới đây, rồi dán vào Terminal và bấm Enter. Lệnh tự cài Claude Code nếu máy chưa có.');
+    spare.hidden = true;
   };
+  const waiting = () => wait.replaceChildren(h('span', { className: 'loading' }, tr('Đang chờ Claude kết nối. Trang này tự báo khi xong.')));
+  const copy = button('copy', tr('Chép lệnh kết nối'), async e => {
+    const c = e.currentTarget;
+    if (!made && connected && !await confirm(tr('Tạo mã mới? Mã đang dùng ngừng hoạt động ngay.'), tr('Tạo mã mới'))) return;
+    await run(c, async () => {
+      made ??= await api('PUT', '/api/diagnosis');
+      waiting();
+      const command = connectCommand(machine.value, made);
+      try { await navigator.clipboard.writeText(command); } catch {
+        spare.replaceChildren(h('code', { className: 'command' }, command), h('p', { className: 'muted' }, tr('Lệnh có mã kết nối, đừng gửi cho người khác.')));
+        spare.hidden = false;
+        throw new Refused(tr('Trình duyệt không cho sao chép. Hãy chọn chữ rồi sao chép bằng tay.'));
+      }
+    }, tr('Đã chép. Giờ dán vào cửa sổ vừa mở.'));
+  }, { className: connected ? '' : 'primary' });
+  fill();
+  if (d.on && !connected) waiting();
+  const timer = setInterval(async () => {
+    if (!wait.isConnected) return clearInterval(timer);
+    if (document.hidden || !made && (connected || !d.on)) return;
+    const now = await api('GET', '/api/diagnosis').catch(() => {}); // no answer now: asked again in a moment
+    if (!now?.usedAt || !wait.isConnected) return;
+    clearInterval(timer);
+    toast(tr('Claude đã kết nối'));
+    diagnosis(box);
+  }, 3000);
+  const connect = [h('li', {}, h('div', { className: 'row between' }, shell, machine), open, h('p', { className: 'muted' }, tr('Mở trên máy tính bạn đang ngồi, không phải cửa sổ đang SSH vào máy chủ.'))),
+    h('li', {}, h('strong', {}, tr('Dán lệnh kết nối')), paste, h('div', {}, copy), spare, wait)];
+  const ask = tag => h(tag, { className: tag === 'div' ? 'stack' : '' }, h('strong', {}, tr('Hỏi Claude')), h('p', {}, connected ? tr('Bấm nút dưới đây, rồi dán vào PowerShell hoặc Terminal và bấm Enter.') : tr('Khi trang này báo đã kết nối, bấm nút dưới đây, dán vào cùng cửa sổ đó và bấm Enter.')),
+    h('p', { className: 'muted' }, tr('Lần đầu, Claude Code mở trình duyệt để bạn đăng nhập tài khoản Claude.')),
+    h('div', {}, copyButton(tr('Chép câu hỏi mẫu'), `claude "${tr('Dùng buddy-vision để tìm lỗi và chỗ chậm nhất trong app đang chạy, rồi đề xuất cách sửa, việc quan trọng trước. Code ở https://github.com/luongminhphu/buddy-vision, nhánh main. Chưa sửa gì khi tôi chưa đồng ý.')}"`, { className: connected ? 'primary' : '', told: tr('câu hỏi mẫu') })));
+  const trouble = h('details', {}, h('summary', {}, tr('Không thấy báo đã kết nối?')), h('ul', { className: 'steps' },
+    h('li', {}, tr('Cửa sổ phải là của máy tính này. Nếu dòng chữ đầu là tên máy chủ, hãy mở cửa sổ mới.')),
+    h('li', {}, tr('Nếu có chữ đỏ về cài đặt, đóng cửa sổ, mở lại rồi dán lần nữa.')),
+    h('li', {}, tr('Nếu có chữ 401, bấm Chép lệnh kết nối lần nữa rồi dán lại.'))));
+  const off = button('', tr('Tắt kết nối'), async e => {
+    const c = e.currentTarget;
+    if (await confirm(tr('Tắt kết nối? Mã đang dùng ngừng hoạt động ngay.'), tr('Tắt'))) await run(c, async () => { await api('DELETE', '/api/diagnosis'); await diagnosis(box); }, tr('Đã tắt kết nối Claude'));
+  });
   box.replaceChildren(...[h('h2', {}, tr('Chẩn đoán bằng Claude'), helpLink('diagnosis')),
-    h('p', { className: 'muted' }, tr('Claude Code trên máy tính của bạn đọc số liệu của app đang chạy để tìm lỗi và chỗ chậm, rồi giúp bạn sửa code. Claude chỉ đọc, không đổi được gì.')),
-    h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, d.on ? tr`Đang bật, hết hạn ${when(d.expiresAt)}` : d.createdAt ? tr('Mã đã hết hạn') : tr('Đang tắt')),
-      d.on && [h('dt', {}, tr('Claude đọc lần cuối')), h('dd', {}, d.usedAt ? when(d.usedAt) : tr('Chưa đọc lần nào'))]),
-    command && h('div', { className: 'stack' }, steps(),
-      h('code', { className: 'command' }, command),
-      h('p', { className: 'muted' }, tr('Lệnh có mã kết nối và chỉ hiện một lần. Ai có mã này đều đọc được số liệu trên, nên đừng gửi cho người khác.')),
-      h('div', {}, copyButton(tr('Sao chép lệnh'), command, { className: 'primary' }))),
-    h('div', { className: 'row end pairs' }, d.on && button('', tr('Tắt'), async e => {
-      const c = e.currentTarget;
-      if (await confirm(tr('Tắt kết nối? Mã đang dùng ngừng hoạt động ngay.'), tr('Tắt'))) await run(c, async () => { await api('DELETE', '/api/diagnosis'); await diagnosis(box); }, tr('Đã tắt kết nối Claude'));
-    }), button('', d.createdAt ? tr('Tạo mã mới') : tr('Bật và tạo mã kết nối'), make, { className: d.on ? '' : 'primary' })),
-    h('p', { className: 'muted' }, tr('Mã dùng được 30 ngày. Mỗi lần Claude đọc đều hiện trong Hoạt động.')),
+    connected ? h('p', { className: 'linked', role: 'status' }, icon('check'), h('span', {}, h('strong', {}, tr('Đã kết nối')), h('small', {}, tr`Claude đọc lần cuối ${when(d.usedAt)}. Mã hết hạn ${when(d.expiresAt)}.`)))
+      : h('p', { className: 'muted' }, d.createdAt && !d.on ? tr('Mã đã hết hạn. Làm lại hai bước đầu để kết nối tiếp.') : tr('Claude Code trên máy tính của bạn đọc số liệu của app đang chạy để tìm lỗi và chỗ chậm, rồi giúp bạn sửa code. Claude chỉ đọc, không đổi được gì.')),
+    away && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, tr('Hãy mở trang này trên máy tính sẽ dùng Claude. Điện thoại không chạy được Claude Code.'))),
+    ...connected ? [ask('div'), h('details', {}, h('summary', {}, tr('Kết nối lại hoặc đổi máy tính')), h('ol', { className: 'guide' }, connect), trouble)] : [h('ol', { className: 'guide' }, connect, ask('li')), trouble],
     h('details', {}, h('summary', {}, tr('Claude đọc được gì')), h('p', {}, h('strong', {}, tr('Claude đọc được:')), ' ', tr('Lỗi, tốc độ xử lý, dung lượng và tốc độ cơ sở dữ liệu, tình trạng, hãng và firmware của camera.')),
-    h('p', {}, h('strong', {}, tr('Không gửi đi:')), ' ', tr('Hình, video, mật khẩu, API key, tên người, tên camera, địa chỉ, câu hỏi cho Trợ lý nhà và ai đã xem gì.'))),
-    !command && h('details', {}, h('summary', {}, tr('Cách kết nối')), steps())].filter(Boolean));
+      h('p', {}, h('strong', {}, tr('Không gửi đi:')), ' ', tr('Hình, video, mật khẩu, API key, tên người, tên camera, địa chỉ, câu hỏi cho Trợ lý nhà và ai đã xem gì.')),
+      h('p', { className: 'muted' }, tr('Mã dùng được 30 ngày. Mỗi lần Claude đọc đều hiện trong Hoạt động.'))),
+    d.on && h('div', { className: 'row end' }, off)].filter(Boolean));
 });
+
+/** One line that installs Claude Code where it is missing, replaces an older key and calls the server once, so that this page sees it. */
+function connectCommand(machine, { url, key }) {
+  const add = `mcp add --transport http --scope user buddy-vision ${url} --header "Authorization: Bearer ${key}"`;
+  if (machine === 'unix') return `export PATH="$HOME/.local/bin:$PATH"; command -v claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash; claude mcp remove --scope user buddy-vision >/dev/null 2>&1; claude ${add} && claude mcp get buddy-vision`;
+  // The .exe or .cmd, because Windows may forbid the .ps1 that npm puts beside them.
+  const find = '$c = (Get-Command claude.exe, claude.cmd -ErrorAction SilentlyContinue | Select-Object -First 1).Source';
+  return `$env:Path = "$env:USERPROFILE\\.local\\bin;$env:Path"; ${find}; if (!$c) { powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"; ${find} }; if ($c) { & $c mcp remove --scope user buddy-vision *> $null; & $c ${add}; & $c mcp get buddy-vision }`;
+}
 
 /** What each camera runs, and how to update it. Every update is confirmed here by an admin, one camera at a time. */
 /* ---------- the server itself ---------- */
@@ -2817,6 +2888,27 @@ function comeBack(title, why) {
 
 const KINDS_OF_BACKUP = { night: tr('Sao lưu'), undo: tr('Trước khi khôi phục hoặc cập nhật') };
 
+const HOW_OFTEN = [[-1, tr('Hằng ngày')], [1, tr('Thứ hai hằng tuần')], [2, tr('Thứ ba hằng tuần')], [3, tr('Thứ tư hằng tuần')], [4, tr('Thứ năm hằng tuần')], [5, tr('Thứ sáu hằng tuần')], [6, tr('Thứ bảy hằng tuần')], [0, tr('Chủ nhật hằng tuần')]];
+const oclock = hour => `${String(hour).padStart(2, '0')}:00`;
+/** When the server backs up by itself, and how many of those it keeps. */
+function backupPlan(d, saved) {
+  const next = { ...d.plan }, warn = h('p', { className: 'info', hidden: true, role: 'status' }), save = h('button', { className: 'primary' }, tr('Lưu'));
+  const gone = () => Math.max(0, d.backups.filter(b => b.kind === 'night').length - next.keep);
+  const set = key => v => { next[key] = +v; warn.hidden = !gone(); warn.textContent = tr`Khi lưu, ${gone()} bản cũ nhất trên máy chủ sẽ bị xoá.`; };
+  const on = h('input', { type: 'checkbox', className: 'switch', checked: next.on, onchange: () => { next.on = on.checked; } });
+  return h('details', {}, h('summary', {}, tr('Đổi lịch và số bản giữ lại')), h('form', { onsubmit: async e => {
+    e.preventDefault();
+    const n = gone();
+    if (n && !await confirm(tr`Xoá ${n} bản sao lưu cũ nhất?`, tr('Xoá và lưu'), tr`Máy chủ chỉ còn giữ ${next.keep} bản gần nhất. Các bản bị xoá không lấy lại được.`, true)) return;
+    run(save, async () => { await api('PUT', '/api/backups/plan', { ...next, remove: n }); await saved(); }, tr('Đã lưu'));
+  } }, h('label', { className: 'line' }, h('span', {}, tr('Tự sao lưu')), on),
+    h('div', { className: 'pair' },
+      field(tr('Bao lâu một lần'), select(HOW_OFTEN, String(next.weekday), set('weekday'))),
+      field(tr('Lúc mấy giờ'), select(Array.from({ length: 24 }, (_, i) => [i, oclock(i)]), String(next.hour), set('hour')), tr('Theo giờ của máy chủ.')),
+      field(tr('Giữ lại bao nhiêu bản'), select([...new Set([3, 7, 14, 30, 60, 90, next.keep])].sort((a, b) => a - b).map(n => [n, tr`${n} bản gần nhất`]), String(next.keep), set('keep')), tr('Tính cả bản do bạn bấm Sao lưu ngay.'))),
+    warn, h('div', { className: 'row end' }, save)));
+}
+
 const backups = box => section(box, tr('Bản sao lưu trên máy chủ'), () => api('GET', '/api/backups'), d => {
   const back = b => {
     const code = d.askCode && codeField(), sure = h('input', { type: 'checkbox', required: true }), go = h('button', { className: 'danger' }, tr('Khôi phục'));
@@ -2825,13 +2917,16 @@ const backups = box => section(box, tr('Bản sao lưu trên máy chủ'), () =>
       run(go, async () => { await api('POST', `/api/backups/saved/${encodeURIComponent(b.name)}/restore`, { code: code ? code.value : '' }); el.close(); restored(); });
     } }, whatIsLost(), code && field(tr('Mã 6 số trong ứng dụng xác thực'), code), agree(sure), h('div', { className: 'row end' }, button('', tr('Huỷ'), () => el.close()), go)));
   };
+  const rows = list => h('ul', { className: 'people' }, list.map(b => h('li', {}, icon('hard-drive'), h('div', {}, h('strong', {}, sentence(when(b.at))), h('small', {}, `${KINDS_OF_BACKUP[b.kind]}, ${size(b.size)}`)),
+    button('rotate-ccw', tr('Khôi phục'), () => back(b), { 'aria-label': tr`Khôi phục bản ${when(b.at)}` }))));
   box.replaceChildren(...[h('h2', {}, tr('Bản sao lưu trên máy chủ'), helpLink('backup')),
-    d.possible ? h('p', { className: 'muted' }, tr('Máy chủ tự sao lưu lúc 3 giờ sáng mỗi ngày và giữ 7 bản gần nhất.')) : h('p', { className: 'info' }, tr('Máy chủ này chưa có chỗ để tự sao lưu. Hãy tải một bản về máy ở dưới.')),
+    d.possible ? h('p', { className: 'muted' }, d.plan.on ? tr`Tự sao lưu: ${HOW_OFTEN.find(([v]) => v === d.plan.weekday)[1]}, ${oclock(d.plan.hour)}. Giữ ${d.plan.keep} bản gần nhất.` : tr('Tự sao lưu đang tắt. Máy chủ chỉ sao lưu khi bạn bấm, và trước mỗi lần cập nhật hoặc khôi phục.')) : h('p', { className: 'info' }, tr('Máy chủ này chưa có chỗ để tự sao lưu. Hãy tải một bản về máy ở dưới.')),
     d.failed && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, tr('Lần tự sao lưu gần nhất không xong. Có thể ổ đĩa của máy chủ đã đầy.'))),
     d.possible && !d.backups.length && h('p', { className: 'muted' }, tr('Chưa có bản nào.')),
-    d.backups.length > 0 && h('ul', { className: 'people' }, d.backups.map(b => h('li', {}, icon('hard-drive'), h('div', {}, h('strong', {}, sentence(when(b.at))), h('small', {}, `${KINDS_OF_BACKUP[b.kind]}, ${size(b.size)}`)),
-      button('rotate-ccw', tr('Khôi phục'), () => back(b), { 'aria-label': tr`Khôi phục bản ${when(b.at)}` })))),
-    d.possible && h('div', { className: 'row end pairs' }, button('', tr('Sao lưu ngay'), e => run(e.currentTarget, async () => { await api('POST', '/api/backups'); await backups(box); }, tr('Đã sao lưu')), { className: d.failed ? 'primary' : '' }))].filter(Boolean));
+    d.backups.length > 0 && rows(d.backups.slice(0, 7)),
+    d.backups.length > 7 && h('details', {}, h('summary', {}, tr`Các bản cũ hơn (${d.backups.length - 7})`), rows(d.backups.slice(7))),
+    d.possible && h('div', { className: 'row end pairs' }, button('', tr('Sao lưu ngay'), e => run(e.currentTarget, async () => { await api('POST', '/api/backups'); await backups(box); }, tr('Đã sao lưu')), { className: d.failed ? 'primary' : '' })),
+    d.possible && backupPlan(d, () => backups(box))].filter(Boolean));
 });
 const sentence = text => text[0].toUpperCase() + text.slice(1);
 const whatIsLost = () => h('p', {}, tr('Camera, người dùng, khu vực, bản đồ và mọi cài đặt hiện tại được thay bằng dữ liệu trong bản sao lưu. Ảnh của các sự kiện cũ và số liệu giám sát sẽ mất. Máy chủ khởi động lại, camera mất hình khoảng một phút và mọi người phải đăng nhập lại.'));
@@ -2875,14 +2970,14 @@ const newVersion = u => u?.installed && u.changes.length > 0;
 function updates() {
   const el = h('section', { className: 'card' });
   let seen, waiting = 0; // the answer to "look now" is newer than this
-  const COMMAND = 'cd ~/buddy-vision/deploy/docker && git pull origin main && docker compose up -d --build && sh updater.sh install';
-  const STEPS = { asked: tr('Đang gửi yêu cầu'), fetching: tr('Đang tải bản mới'), building: tr('Đang dựng bản mới. Camera vẫn chạy.'), restarting: tr('Đang chuyển sang bản mới. Camera mất hình khoảng một phút.') };
+  const COMMAND = 'cd ~/buddy-vision/deploy/docker && git pull origin main && sh updater.sh install';
+  const STEPS = { asked: tr('Đang gửi yêu cầu'), fetching: tr('Đang tải bản mới'), building: tr('Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.'), restarting: tr('Đang chuyển sang bản mới. Camera mất hình khoảng một phút.') };
   const running = u => u.phase in STEPS;
   const install = why => h('div', { className: 'stack' }, h('p', {}, why), h('ol', { className: 'steps' }, h('li', {}, tr('Đăng nhập vào máy chủ như lúc cài đặt.')), h('li', {}, tr('Dán lệnh dưới đây. Máy hỏi mật khẩu của tài khoản máy chủ một lần.'))),
     h('code', { className: 'command' }, COMMAND), h('div', {}, copyButton(tr('Sao chép lệnh'), COMMAND)), h('p', { className: 'muted' }, tr('Nếu code nằm ở thư mục khác, hãy đổi phần đầu của lệnh.')));
   const go = async e => {
     const c = e.currentTarget;
-    if (!await confirm(tr('Cập nhật Buddy Vision?'), tr('Cập nhật'), tr('Việc này mất khoảng 5 đến 15 phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.'))) return;
+    if (!await confirm(tr('Cập nhật Buddy Vision?'), tr('Cập nhật'), tr('Việc này thường mất vài phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.'))) return;
     await run(c, async () => { await api('POST', '/api/update'); await load(); });
   };
   const draw = u => {

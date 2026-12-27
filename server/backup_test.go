@@ -106,13 +106,17 @@ func TestBackupOfAnotherVersion(t *testing.T) {
 	a, _, u := backupHome(t)
 	var older, newer bytes.Buffer
 	ctx := context.Background()
-	a.store.db.Exec(`ALTER TABLE users DROP COLUMN language; DROP TABLE upgrades`)
+	a.store.db.Exec(`ALTER TABLE users DROP COLUMN language; DROP TABLE upgrades, backup_plan`)
 	if err := a.store.backup(ctx, &older, ""); err != nil {
 		t.Fatal(err)
 	}
 	a.store.db.Exec(schema)
+	a.store.db.Exec(`UPDATE backup_plan SET keep = 30`)
 	if err := a.store.restore(ctx, &older, "", u); err != nil {
 		t.Errorf("older: %v", err)
+	}
+	if plan, err := a.store.backupPlan(); err != nil || plan != (backupPlan{true, 3, -1, 30}) {
+		t.Errorf("the plan after an older one: %v %v", plan, err)
 	}
 	a.store.db.Exec(`ALTER TABLE cameras ADD COLUMN later TEXT`)
 	if err := a.store.backup(ctx, &newer, ""); err != nil {
@@ -141,7 +145,7 @@ func TestBackupsInTheApp(t *testing.T) {
 	a.store.putUser("google", "xem@nha.vn", operator)
 	other, _ := a.store.signIn("google", "xem@nha.vn", "g-2", "Xem")
 	theirs, _ := a.store.createSession(other.ID)
-	for _, x := range [][2]string{{"GET", "/api/backups"}, {"POST", "/api/backups"}, {"POST", "/api/backups/download"}, {"POST", "/api/backups/restore"}, {"POST", "/api/backups/saved/x/restore"}} {
+	for _, x := range [][2]string{{"GET", "/api/backups"}, {"POST", "/api/backups"}, {"PUT", "/api/backups/plan"}, {"POST", "/api/backups/download"}, {"POST", "/api/backups/restore"}, {"POST", "/api/backups/saved/x/restore"}} {
 		if status, _ := send(theirs, x[0], x[1], `{}`, ""); status != 403 {
 			t.Errorf("an operator may %s %s: %d", x[0], x[1], status)
 		}
@@ -233,17 +237,58 @@ func TestOldBackupsGo(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, _ := savedBackups()
-	if nights := len(list) - keptUndo; nights != keptBackups || list[0].Size == 0 {
+	if nights := len(list) - keptUndo; nights != 7 || list[0].Size == 0 {
 		t.Errorf("kept %v", list)
 	}
 	if _, err := os.Stat(filepath.Join(backupDir, "mine.txt")); err != nil {
 		t.Error("a file of somebody else was removed")
 	}
-	noon := time.Date(2026, 12, 27, 12, 0, 0, 0, time.Local)
-	if got := lastNight(noon); got.Day() != 27 || got.Hour() != backupHour {
-		t.Errorf("at noon: %v", got)
+	noon := time.Date(2026, 12, 27, 12, 0, 0, 0, time.Local) // a Sunday
+	for _, x := range []struct {
+		now       time.Time
+		hour, day int
+		want      string
+	}{
+		{noon, 3, -1, "27 03"}, {noon.Add(-10 * time.Hour), 3, -1, "26 03"}, {noon, 12, 0, "27 12"}, {noon, 13, 0, "20 13"}, {noon, 23, 1, "21 23"},
+	} {
+		if got := (backupPlan{Hour: x.hour, Weekday: x.day}).lastDue(x.now).Format("02 15"); got != x.want {
+			t.Errorf("%d on %d: %s, not %s", x.hour, x.day, got, x.want)
+		}
 	}
-	if got := lastNight(noon.Add(-10 * time.Hour)); got.Day() != 26 {
-		t.Errorf("at two: %v", got)
+}
+
+func TestBackupPlan(t *testing.T) {
+	a, token, _ := backupHome(t)
+	h := a.routes()
+	put := func(body string) int {
+		r, w := newRequest("PUT", "/api/backups/plan", body, token, "")
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for i := range 7 {
+		name := filepath.Join(backupDir, "night-"+string(rune('a'+i))+backupEnding)
+		os.WriteFile(name, nil, 0o600)
+		at := time.Now().Add(-time.Duration(i+1) * time.Hour)
+		os.Chtimes(name, at, at)
+	}
+	for _, bad := range []string{`{"on":true,"hour":24,"weekday":-1,"keep":7}`, `{"on":true,"hour":3,"weekday":7,"keep":7}`, `{"on":true,"hour":3,"weekday":-1,"keep":0,"remove":7}`} {
+		if status := put(bad); status != 400 {
+			t.Errorf("%s: %d", bad, status)
+		}
+	}
+	if status := put(`{"on":true,"hour":3,"weekday":-1,"keep":3,"remove":3}`); status != 422 {
+		t.Errorf("more would go than agreed: %d", status)
+	}
+	if list, _ := savedBackups(); len(list) != 7 {
+		t.Fatalf("left after a refusal: %v", list)
+	}
+	if status := put(`{"on":false,"hour":22,"weekday":0,"keep":3,"remove":4}`); status != 204 {
+		t.Errorf("saving: %d", status)
+	}
+	if list, _ := savedBackups(); len(list) != 3 || list[2].Name != "night-c"+backupEnding {
+		t.Errorf("kept: %v", list)
+	}
+	if plan, err := a.store.backupPlan(); err != nil || plan != (backupPlan{false, 22, 0, 3}) {
+		t.Errorf("saved: %v %v", plan, err)
 	}
 }
