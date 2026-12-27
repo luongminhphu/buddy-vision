@@ -29,7 +29,7 @@ func TestMe(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := a.store.addFace(household, id, faceOf(face), "admin"); err != nil {
+		if _, err := a.store.addFace(household, id, faceOf(face), "admin", false); err != nil {
 			t.Fatal(err)
 		}
 		return id

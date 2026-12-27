@@ -15,7 +15,7 @@ import (
 )
 
 func TestTellApart(t *testing.T) {
-	known := []knownFace{{named{1, "Lan", ""}, []float64{1, 0}}, {named{2, "Bi", ""}, []float64{0, 1}}}
+	known := []knownFace{{named{1, "Lan", ""}, []float64{1, 0}, taken}, {named{2, "Bi", ""}, []float64{0, 1}, taken}}
 	red, blue := []float32{1, 0, 0}, []float32{0, 1, 0}
 	at := func(x float64, look []float32) personSeen {
 		return personSeen{X: x, Y: 100, Width: 100, Height: 300, Look: look}
@@ -39,14 +39,207 @@ func TestTellApart(t *testing.T) {
 		"a face names a group":            {scene: sceneSeen{People: []personSeen{at(0, blue)}, Faces: []face{on(0, 0, 1)}}, looks: []lookSeen{{8, 0, blue}}, want: "8 2 true true"},
 		"two alike are two people":        {scene: sceneSeen{People: []personSeen{at(0, red), at(300, red)}}, looks: []lookSeen{{7, 1, red}, {9, 1, red}}, want: "7 1 false false, 0 0 false false"},
 		"a face belongs to whom it is on": {scene: sceneSeen{People: []personSeen{at(0, red), at(300, blue)}, Faces: []face{on(300, 1, 0)}}, want: "0 0 false false, 0 1 true true"},
+		"two sisters, more like Bi":       {scene: sceneSeen{People: []personSeen{at(0, red)}, Faces: []face{on(0, .5, .6)}}, want: "0 0 false true maybe 2"},
+		"two sisters, clearly Bi":         {scene: sceneSeen{People: []personSeen{at(0, red)}, Faces: []face{on(0, .5, .8)}}, want: "0 2 true true"},
+		"a small face names nobody":       {scene: sceneSeen{People: []personSeen{at(0, red)}, Faces: []face{{X: 10, Y: 110, Width: 45, Height: 50, Numbers: []float64{0, 1}}}}, want: "0 0 false false maybe 2"},
 	} {
 		var got []string
-		for _, x := range tellApart(c.scene, known, c.looks) {
+		for _, x := range tellApart(c.scene, known, c.looks, nil) {
 			got = append(got, fmt.Sprint(x.group, " ", x.subject, " ", x.face, " ", x.clear))
+			if x.maybe != 0 {
+				got[len(got)-1] += fmt.Sprint(" maybe ", x.maybe)
+			}
 		}
 		if s := strings.Join(got, ", "); s != c.want {
 			t.Errorf("%s: %q, want %q", name, s, c.want)
 		}
+	}
+}
+
+func TestLookedLike(t *testing.T) {
+	old := []lookSeen{{1, 1, []float32{1, 0}}, {2, 1, []float32{.6, .8}}, {3, 2, []float32{0, 1}}}
+	for name, c := range map[string]struct {
+		look []float32
+		face map[int64]float64
+		want int64
+	}{
+		"as on an earlier day":  {look: []float32{1, 0}, want: 1},
+		"like nobody":           {look: []float32{-1, 0}},
+		"two come close":        {look: []float32{.3, .95}},
+		"the face is another's": {look: []float32{1, 0}, face: map[int64]float64{1: .1}},
+	} {
+		if got := lookedLike(c.look, old, c.face); got != c.want {
+			t.Errorf("%s: %d, want %d", name, got, c.want)
+		}
+	}
+}
+
+// Somebody without a face is suggested on a later day, and nothing happens until a person says yes.
+func TestLongMemory(t *testing.T) {
+	a, f, call := flowHouse(t)
+	var picture bytes.Buffer
+	jpeg.Encode(&picture, image.NewGray(image.Rect(0, 0, 640, 480)), nil)
+	f.snapshot = picture.Bytes()
+	scene := sceneSeen{People: []personSeen{{X: 10, Y: 10, Width: 80, Height: 200, Look: []float32{1, 0}}}, Faces: []face{{X: 20, Y: 12, Width: 62, Height: 70, Numbers: []float64{1, 0}}}}
+	a.people.prepare()
+	a.people.open = func(context.Context) (sceneReader, func(), error) {
+		return func([]byte, bool) (sceneSeen, error) { return sceneSeen{People: scene.People}, nil }, func() {}, nil
+	}
+	a.openFaces = func(context.Context) (func([]byte) ([]face, error), func(), error) {
+		return func([]byte) ([]face, error) { return scene.Faces, nil }, func() {}, nil
+	}
+	gap := peopleGap
+	peopleGap = 0
+	t.Cleanup(func() { peopleGap = gap })
+	seen := func() (id int64, named bool) {
+		t.Helper()
+		a.lastSeen.Clear()
+		id, err := a.store.addEvent("cam", "person", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		named, _ = a.seekPeople(t.Context(), event{ID: id, CameraID: "cam", Kind: "person", At: time.Now().Unix()}, f.snapshot)
+		return id, named
+	}
+	groups := func() []peopleGroup {
+		t.Helper()
+		var got struct{ Groups []peopleGroup }
+		_, body := call(operator, "GET", "/api/people", nil)
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatal(body, err)
+		}
+		return got.Groups
+	}
+	lan := func() (x subject) {
+		t.Helper()
+		var list []subject
+		_, body := call(operator, "GET", "/api/subjects", nil)
+		if err := json.Unmarshal([]byte(body), &list); err != nil || len(list) != 1 {
+			t.Fatal(body, err)
+		}
+		return list[0]
+	}
+	nextDay := func() {
+		t.Helper()
+		if _, err := a.store.db.Exec(`UPDATE people SET at = at - 86400`); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.store.forgetPeople(time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	seen()
+	call(operator, "POST", "/api/subjects", subject{Kind: "person", Name: "Lan"})
+	nextDay()
+	if old, _ := a.store.oldLooks(time.Now()); len(old) != 0 {
+		t.Fatal("a stranger's look was kept")
+	}
+	if len(lan().FaceSeen) != 0 {
+		t.Error("pictures of a stranger are offered for Lan")
+	}
+
+	// A name given at the event counts for the only person there.
+	id, _ := seen()
+	if status, body := call(operator, "PUT", fmt.Sprintf("/api/events/%d/labels/%d", id, lan().ID), nil); status != 204 {
+		t.Fatal(status, body)
+	}
+	if g := groups(); g[0].Name != "Lan" || !g[0].Sure {
+		t.Errorf("the name of the event did not reach the person: %+v", g)
+	}
+	nextDay()
+	if lan().Looks != 1 {
+		t.Fatal("the look was not kept:", lan().Looks)
+	}
+
+	// Suggested, and nothing more
+	id, named := seen()
+	g := groups()[0]
+	if named || g.SubjectID != 0 || g.Maybe != "Lan" {
+		t.Errorf("not only a suggestion: %v %+v", named, g)
+	}
+	var labels int
+	a.store.db.QueryRow(`SELECT count(*) FROM labels WHERE event_id = $1`, id).Scan(&labels)
+	if labels != 0 {
+		t.Error("a suggestion became a name")
+	}
+	path := fmt.Sprintf("/api/people/%d", g.ID)
+	call(operator, "PUT", path, map[string]any{"subjectId": 0})
+	if g := groups()[0]; g.MaybeID != 0 {
+		t.Error("it is suggested again after a no")
+	}
+	if got, _ := a.store.scores(time.Now()); got[0] != (score{0, 1}) {
+		t.Error("the wrong guess is not counted once:", got)
+	}
+	call(operator, "PUT", path, map[string]any{"subjectId": lan().ID})
+	nextDay()
+	if lan().Looks != 2 {
+		t.Error("looks:", lan().Looks)
+	}
+	call(operator, "PUT", path, map[string]any{"subjectId": 0})
+	if lan().Looks != 1 {
+		t.Error("the look of somebody else stays with Lan:", lan().Looks)
+	}
+
+	// The face from pictures that somebody picked
+	x := lan()
+	if len(x.FaceSeen) != 1 {
+		t.Fatal("no pictures for the face:", x.FaceSeen)
+	}
+	url := fmt.Sprintf("/api/subjects/%d/faces?pictures=", x.ID)
+	if status, _ := call(operator, "POST", url+fmt.Sprint(x.FaceSeen[0]), nil); status != 400 {
+		t.Error("a face without consent:", status)
+	}
+	if status, _ := call(operator, "POST", url+fmt.Sprint(g.Pictures[0])+"&agreed=self", nil); status != 400 {
+		t.Error("the picture of somebody else was taken:", status)
+	}
+	if status, body := call(operator, "POST", url+fmt.Sprint(x.FaceSeen[0])+"&agreed=self", nil); status != 200 {
+		t.Error(status, body)
+	}
+	if len(lan().FaceSeen) != 0 {
+		t.Error("the face is asked for again")
+	}
+
+	// A yes teaches the face, though it was not clear enough to be known by itself.
+	scene.Faces[0].Numbers = []float64{.4, .9}
+	seen()
+	g = groups()[0]
+	a.store.db.Exec(`UPDATE people SET clear = TRUE`)
+	if g.Maybe != "Lan" {
+		t.Fatalf("%+v", g)
+	}
+	call(operator, "PUT", fmt.Sprintf("/api/people/%d", g.ID), map[string]any{"subjectId": g.MaybeID})
+	for range 100 {
+		if lan().Learned > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got, _ := a.store.scores(time.Now()); lan().Learned != 1 || got[0] != (score{1, 2}) {
+		t.Error("the yes was not learned from:", lan().Learned, got)
+	}
+	nextDay()
+
+	// A "no" at the event is not learned from, and a name takes everything with it.
+	before := lan().Looks
+	id, _ = seen()
+	call(operator, "PUT", fmt.Sprintf("/api/events/%d/labels/%d", id, x.ID), nil)
+	call(operator, "DELETE", fmt.Sprintf("/api/events/%d/labels/%d", id, x.ID), nil)
+	nextDay()
+	if lan().Looks != before {
+		t.Error("a wrong name was learned:", lan().Looks)
+	}
+	for range 4 {
+		nextDay()
+	}
+	var left int
+	a.store.db.QueryRow(`SELECT count(*) FROM people WHERE look_enc IS NOT NULL OR picture IS NOT NULL`).Scan(&left)
+	if left != 0 || lan().Looks != before {
+		t.Error("after three days only the named ones are remembered:", left, lan().Looks, before)
+	}
+	call(admin, "DELETE", fmt.Sprintf("/api/subjects/%d", x.ID), nil)
+	if old, _ := a.store.oldLooks(time.Now()); len(old) != 0 {
+		t.Error("the look outlives the name")
 	}
 }
 

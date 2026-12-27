@@ -1,0 +1,12 @@
+{
+  "version": "1.21.0",
+  "date": "2026-12-27T21:40:00+07:00",
+  "title": {"vi": "Nhớ người lâu hơn, không cần chụp ảnh", "en": "Remembers people for longer, no photos needed"},
+  "new": [
+    {"vi": "Khi camera đã thấy rõ mặt người bạn đặt tên, Nhận diện có nút Nhớ khuôn mặt. Xem lại ảnh, đánh dấu đồng ý là xong.", "en": "When a camera saw the face of somebody you named well, Recognition shows Remember the face. Check the pictures, tick that they agree, and it is done."},
+    {"vi": "Với người chưa nhớ khuôn mặt, app nhớ dáng và quần áo những ngày trước để gợi ý tên. Gợi ý chờ bạn xác nhận, không tắt cảnh báo nào.", "en": "For people without a remembered face, the app keeps how they looked on earlier days to suggest their name. A suggestion waits for you to confirm and silences no alert."}
+  ],
+  "better": [
+    {"vi": "Đặt tên ở một sự kiện chỉ có một người thì Nhận diện cũng nhớ luôn. Bỏ tên ở sự kiện thì app không học theo tên sai.", "en": "A name given at an event with one person now counts in Recognition too. Removing it there keeps the app from learning a wrong name."}
+  ]
+}

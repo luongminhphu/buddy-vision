@@ -21,6 +21,7 @@ mod people;
 type Model = Arc<TypedRunnableModel<TypedModel>>;
 
 const SIDE: usize = 640; // what YuNet looks at
+const HEAD: usize = 320; // of that for the upper part of one person, so that it sees four at once
 const FACE: usize = 112; // what SFace looks at
 const MOST: usize = 10; // faces in one picture
 
@@ -47,7 +48,9 @@ fn main() -> TractResult<()> {
         while input.read_exact(&mut wants).is_ok() {
             let Some(picture) = next(&mut input)? else { break };
             let mut list = Vec::new();
+            let mut heads = Vec::new();
             for p in people::find(&finder, &picture)? {
+                heads.push(head(p.frame));
                 let look = people::look(&looker, &picture, p.frame)?;
                 let [x, y, w, h] = p.frame;
                 list.push(format!(r#"{{"x":{x},"y":{y},"width":{w},"height":{h},"score":{},"look":{look:?}}}"#, p.score));
@@ -58,7 +61,8 @@ fn main() -> TractResult<()> {
                     readers = Some(faces()?);
                 }
                 let (finder, reader) = readers.as_ref().unwrap();
-                seen = faces_in(finder, reader, &picture)?;
+                // In a whole picture from a camera a face is too small once YuNet has shrunk it.
+                seen = numbers_of(reader, &picture, find(finder, HEAD, &picture, &heads)?)?;
             }
             writeln!(output, r#"{{"people":[{}],"faces":[{seen}]}}"#, list.join(","))?;
             output.flush()?;
@@ -67,7 +71,8 @@ fn main() -> TractResult<()> {
     }
     let (finder, reader) = faces()?;
     while let Some(picture) = next(&mut input)? {
-        writeln!(output, "[{}]", faces_in(&finder, &reader, &picture)?)?;
+        let whole = [0.0, 0.0, picture.width() as f32, picture.height() as f32];
+        writeln!(output, "[{}]", numbers_of(&reader, &picture, find(&finder, SIDE, &picture, &[whole])?)?)?;
         output.flush()?;
     }
     Ok(())
@@ -84,9 +89,15 @@ fn next(input: &mut impl Read) -> TractResult<Option<RgbImage>> {
     Ok(Some(decode(jpeg).unwrap_or_default()))
 }
 
-fn faces_in(finder: &Model, reader: &Model, picture: &RgbImage) -> TractResult<String> {
+/// Where the head of somebody is, with room for a bow and for a frame that is a little off.
+fn head([x, y, w, h]: [f32; 4]) -> [f32; 4] {
+    [x - w * 0.15, y - h * 0.05, w * 1.3, (h * 0.5).max(w)]
+}
+
+fn numbers_of(reader: &Model, picture: &RgbImage, mut faces: Vec<Face>) -> TractResult<String> {
+    faces.sort_by(|a, b| (b.frame[2] * b.frame[3]).total_cmp(&(a.frame[2] * a.frame[3])));
     let mut line = Vec::new();
-    for f in find(finder, picture)? {
+    for f in faces.into_iter().take(MOST) {
         let numbers = read(reader, picture, &f)?;
         let [x, y, w, h] = f.frame;
         line.push(format!(r#"{{"x":{x},"y":{y},"width":{w},"height":{h},"score":{},"turned":{},"numbers":{numbers:?}}}"#, f.score, turned(&f.marks)));
@@ -106,37 +117,36 @@ fn load(path: &Path, width: usize, height: usize) -> TractResult<Model> {
     tract_onnx::onnx().model_for_path(path)?.with_input_fact(0, f32::fact([1, 3, height, width]).into())?.into_optimized()?.into_runnable().map(Arc::new)
 }
 
-/// The faces in a picture, from large to small.
-fn find(model: &Model, picture: &RgbImage) -> TractResult<Vec<Face>> {
-    let (w, h) = picture.dimensions();
-    if w < 16 || h < 16 {
-        return Ok(vec![]);
-    }
-    let scale = (SIDE as f32 / w.max(h) as f32).min(1.0);
-    let small = imageops::thumbnail(picture, ((w as f32 * scale) as u32).max(1), ((h as f32 * scale) as u32).max(1));
-    let blob = tract_ndarray::Array4::from_shape_fn((1, 3, SIDE, SIDE), |(_, c, y, x)| {
-        if (x as u32) < small.width() && (y as u32) < small.height() { small.get_pixel(x as u32, y as u32)[2 - c] as f32 } else { 0.0 } // blue comes first
-    });
-    let out = model.run(tvec!(Tensor::from(blob).into()))?;
+/// The faces in some parts of a picture. The model sees each part as large as side, next to each other.
+fn find(model: &Model, side: usize, picture: &RgbImage, parts: &[[f32; 4]]) -> TractResult<Vec<Face>> {
+    let across = SIDE / side;
     let mut faces: Vec<Face> = vec![];
-    for (k, stride) in [8, 16, 32].into_iter().enumerate() {
-        let part = |i: usize| out[i * 3 + k].as_slice::<f32>();
-        let (class, object, frame, marks) = (part(0)?, part(1)?, part(2)?, part(3)?);
-        let (columns, s) = (SIDE / stride, stride as f32);
-        for i in 0..columns * columns {
-            let score = (class[i].clamp(0.0, 1.0) * object[i].clamp(0.0, 1.0)).sqrt();
-            if score < 0.8 {
-                continue;
+    for some in parts.chunks(across * across) {
+        let tiles: Vec<_> = some.iter().map(|part| tile(picture, *part, side)).collect();
+        let blob = tract_ndarray::Array4::from_shape_fn((1, 3, SIDE, SIDE), |(_, c, y, x)| {
+            let seen = tiles.get(y / side * across + x / side).and_then(|(small, ..)| small.get_pixel_checked((x % side) as u32, (y % side) as u32));
+            seen.map_or(0.0, |p| p[2 - c] as f32) // blue comes first
+        });
+        let out = model.run(tvec!(Tensor::from(blob).into()))?;
+        for (k, stride) in [8, 16, 32].into_iter().enumerate() {
+            let part = |i: usize| out[i * 3 + k].as_slice::<f32>();
+            let (class, object, frame, marks) = (part(0)?, part(1)?, part(2)?, part(3)?);
+            let (columns, s) = (SIDE / stride, stride as f32);
+            for i in 0..columns * columns {
+                let score = (class[i].clamp(0.0, 1.0) * object[i].clamp(0.0, 1.0)).sqrt();
+                let (column, row) = (i % columns * stride / side, i / columns * stride / side);
+                let Some((_, left, top, scale)) = tiles.get(row * across + column).filter(|_| score >= 0.8) else { continue };
+                let (x, y) = ((i % columns) as f32, (i / columns) as f32);
+                let b = &frame[i * 4..][..4];
+                let (fw, fh) = (b[2].exp() * s, b[3].exp() * s);
+                let at = |u: f32, v: f32| [(u - (column * side) as f32) / scale + left, (v - (row * side) as f32) / scale + top];
+                let [fx, fy] = at((x + b[0]) * s - fw / 2.0, (y + b[1]) * s - fh / 2.0);
+                faces.push(Face {
+                    frame: [fx, fy, fw / scale, fh / scale],
+                    marks: std::array::from_fn(|n| at((marks[i * 10 + n * 2] + x) * s, (marks[i * 10 + n * 2 + 1] + y) * s)),
+                    score,
+                });
             }
-            let (x, y) = ((i % columns) as f32, (i / columns) as f32);
-            let b = &frame[i * 4..][..4];
-            let (fw, fh) = (b[2].exp() * s, b[3].exp() * s);
-            let at = |v: f32| v / scale;
-            faces.push(Face {
-                frame: [at((x + b[0]) * s - fw / 2.0), at((y + b[1]) * s - fh / 2.0), at(fw), at(fh)],
-                marks: std::array::from_fn(|n| [at((marks[i * 10 + n * 2] + x) * s), at((marks[i * 10 + n * 2 + 1] + y) * s)]),
-                score,
-            });
         }
     }
     faces.sort_by(|a, b| b.score.total_cmp(&a.score));
@@ -146,9 +156,20 @@ fn find(model: &Model, picture: &RgbImage) -> TractResult<Vec<Face>> {
             kept.push(f);
         }
     }
-    kept.sort_by(|a, b| (b.frame[2] * b.frame[3]).total_cmp(&(a.frame[2] * a.frame[3])));
-    kept.truncate(MOST);
     Ok(kept)
+}
+
+/// A part of a picture, at most as large as side; where it starts, and how much smaller it became.
+fn tile(picture: &RgbImage, [x, y, w, h]: [f32; 4], side: usize) -> (RgbImage, f32, f32, f32) {
+    let edge = |v: f32, most: u32| (v.max(0.0) as u32).min(most);
+    let (left, top) = (edge(x, picture.width()), edge(y, picture.height()));
+    let (w, h) = (edge(x + w, picture.width()) - left, edge(y + h, picture.height()) - top);
+    if w < 16 || h < 16 {
+        return (RgbImage::default(), 0.0, 0.0, 1.0);
+    }
+    let scale = (side as f32 / w.max(h) as f32).min(1.0);
+    let small = |v: u32| ((v as f32 * scale) as u32).max(1);
+    (imageops::thumbnail(&*imageops::crop_imm(picture, left, top, w, h), small(w), small(h)), left as f32, top as f32, scale)
 }
 
 fn overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
@@ -230,6 +251,14 @@ mod tests {
         for (s, m) in STANDARD.iter().zip(&marks) {
             assert!((a * s[0] - b * s[1] + dx - m[0]).abs() < 0.01 && (b * s[0] + a * s[1] + dy - m[1]).abs() < 0.01);
         }
+    }
+
+    #[test]
+    fn a_part_of_a_picture_knows_its_place() {
+        let picture = RgbImage::new(1000, 800);
+        let (small, left, top, scale) = tile(&picture, [-10.0, 300.0, 650.0, 640.0], 320);
+        assert_eq!((small.width(), small.height(), left, top, scale), (320, 250, 0.0, 300.0, 0.5));
+        assert_eq!(tile(&picture, [995.0, 0.0, 50.0, 50.0], 320).0.width(), 0);
     }
 
     #[test]

@@ -30,6 +30,7 @@ const (
 	// same person fell below 0.45 in one of a hundred down to 70 pixels, in one of seven at 50.
 	sameFace     = 0.45
 	clearerFace  = 0.08 // than anybody else's
+	siblingFace  = 0.15 // than somebody it could be too, such as a sister; a guess, not measured
 	leastFace    = 60   // pixels across
 	enrolFace    = 100
 	mostTurned   = 0.6 // see bv-face
@@ -122,10 +123,11 @@ type named struct {
 type knownFace struct {
 	named
 	numbers []float64
+	source  string // taken, confirmed or learned, see learn.go
 }
 
 func (s *store) knownFaces(of faceOwner) ([]knownFace, error) {
-	rows, err := s.db.Query(`SELECT c.id, c.name, c.note, f.numbers_enc FROM ` + of.faces + ` f JOIN ` + of.owners + ` c ON c.id = f.` + of.column + ` WHERE c.face_agreed_at > 0 ORDER BY f.id`)
+	rows, err := s.db.Query(`SELECT c.id, c.name, c.note, f.numbers_enc, f.source FROM ` + of.faces + ` f JOIN ` + of.owners + ` c ON c.id = f.` + of.column + ` WHERE c.face_agreed_at > 0 ORDER BY f.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +136,7 @@ func (s *store) knownFaces(of faceOwner) ([]knownFace, error) {
 	for rows.Next() {
 		var k knownFace
 		var sealed []byte
-		if err := rows.Scan(&k.ID, &k.Name, &k.Note, &sealed); err != nil {
+		if err := rows.Scan(&k.ID, &k.Name, &k.Note, &sealed, &k.source); err != nil {
 			return nil, err
 		}
 		plain, err := s.open(sealed)
@@ -147,6 +149,17 @@ func (s *store) knownFaces(of faceOwner) ([]knownFace, error) {
 		list = append(list, k)
 	}
 	return list, rows.Err()
+}
+
+// likeliest finds who a face is most like, though it may be somebody who looks alike; 0 when it is like nobody.
+func likeliest(f face, known []knownFace) (id int64) {
+	best := sameFace
+	for _, k := range known {
+		if how := likeness(f.Numbers, k.numbers); how >= best {
+			best, id = how, k.ID
+		}
+	}
+	return id
 }
 
 // whose finds the one person this can only be; nil when nobody is, or two are alike.
@@ -163,7 +176,7 @@ func whose(f face, known []knownFace) *named {
 	}
 	if found != nil {
 		for id, how := range best {
-			if id != found.ID && how > best[found.ID]-clearerFace {
+			if id != found.ID && (how > best[found.ID]-clearerFace || how >= sameFace && how > best[found.ID]-siblingFace) {
 				return nil
 			}
 		}
@@ -188,21 +201,29 @@ func goodFace(seen []face) (face, error) {
 	return seen[0], nil
 }
 
-// addFace keeps one more face of somebody who agreed, and returns how many there are.
-func (s *store) addFace(of faceOwner, id int64, f face, by string) (int, error) {
+// addFace keeps one more face of somebody who agreed, and returns how many were taken like this. other says that a person
+// looked at it: this is not whom it looks like.
+func (s *store) addFace(of faceOwner, id int64, f face, by string, other bool) (int, error) {
 	known, err := s.knownFaces(of)
 	if err != nil {
 		return 0, err
 	}
-	mine, own := 0, 0.0
+	mine, own, before := 0, 0.0, false
+	alike, name := sameFace, ""
 	for _, k := range known {
 		if how := likeness(f.Numbers, k.numbers); k.ID == id {
-			mine, own = mine+1, max(own, how)
-		} else if how >= sameFace {
-			return 0, badRequest(fmt.Sprintf("Khuôn mặt này giống người đã đăng ký tên %s. Hãy kiểm tra lại trước khi thêm.", k.Name))
+			own, before = max(own, how), true
+			if k.source == taken {
+				mine++
+			}
+		} else if how >= alike {
+			alike, name = how, k.Name
 		}
 	}
-	if mine > 0 && own < sameFace {
+	if name != "" && alike >= own && !other {
+		return 0, apiError{http.StatusConflict, "looks_like", fmt.Sprintf("Khuôn mặt này giống %s, người đã đăng ký. Anh chị em ruột có thể giống nhau.", name)}
+	}
+	if before && own < sameFace {
 		return 0, badRequest("Khuôn mặt này không giống ảnh đã đăng ký của người này. Hãy chụp lại, hoặc xoá khuôn mặt cũ rồi đăng ký lại.")
 	}
 	raw, err := json.Marshal(f.Numbers)
@@ -225,7 +246,7 @@ func (s *store) addFace(of faceOwner, id int64, f face, by string) (int, error) 
 	if _, err := tx.Exec(`INSERT INTO `+of.faces+` (`+of.column+`, numbers_enc, at) VALUES ($1, $2, $3)`, id, s.seal(raw), now); err != nil {
 		return 0, err
 	}
-	if _, err := tx.Exec(`DELETE FROM `+of.faces+` WHERE `+of.column+` = $1 AND id NOT IN (SELECT id FROM `+of.faces+` WHERE `+of.column+` = $1 ORDER BY id DESC LIMIT $2)`, id, facesKept); err != nil {
+	if _, err := tx.Exec(`DELETE FROM `+of.faces+` WHERE `+of.column+` = $1 AND source = 'taken' AND id NOT IN (SELECT id FROM `+of.faces+` WHERE `+of.column+` = $1 AND source = 'taken' ORDER BY id DESC LIMIT $2)`, id, facesKept); err != nil {
 		return 0, err
 	}
 	return min(mine+1, facesKept), tx.Commit()
@@ -254,7 +275,7 @@ func (a *app) addFace(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	n, err := a.store.addFace(regulars, id, f, r.user.Name)
+	n, err := a.store.addFace(regulars, id, f, r.user.Name, r.URL.Query().Get("other") == "1")
 	if err != nil {
 		return err
 	}
