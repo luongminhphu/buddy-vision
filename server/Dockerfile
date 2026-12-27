@@ -5,6 +5,7 @@ RUN go mod download
 COPY *.go en.json ./
 COPY makers.txt ./
 COPY web ./web
+COPY releases ./releases
 COPY spoke ./spoke
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /buddy-vision . \
  && for t in linux-amd64 linux-arm64 linux-arm windows-amd64; do \

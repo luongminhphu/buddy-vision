@@ -508,6 +508,16 @@ summary::after { content: "+"; margin-left: auto; font-size: 1.3rem; color: var(
 details[open] > summary::after { content: "−" }
 details > :not(summary) { padding-bottom: .75rem; max-width: 68ch }
 summary + * { padding-top: .35rem }
+.release > summary { flex-wrap: wrap; align-items: baseline; column-gap: .75rem; row-gap: 0; position: relative; padding-right: 2.2rem }
+.release > summary::after { position: absolute; right: .6rem; top: .55rem }
+.release > summary > strong { min-width: 3.4rem; font-variant-numeric: tabular-nums }
+.release > summary > span { flex: 1 1 12rem; font-weight: 500 }
+.release > summary > small { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums }
+.release > div { display: grid; gap: .75rem; padding-top: 0 }
+.release h4 { margin-bottom: .3rem }
+.release .steps { list-style: disc }
+h3:has(+ .release) { margin-bottom: .5rem }
+.older > div { padding-bottom: 0 }
 details ol { padding-left: 1.4rem }
 
 /* the "?" beside things: a word or two on the spot */

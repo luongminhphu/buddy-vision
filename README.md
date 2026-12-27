@@ -72,6 +72,8 @@ sh updater.sh install
 
 Từ đó, quản trị viên bấm *Cập nhật* trong *Cài đặt*. Lệnh trên cài một chương trình nhỏ của systemd (`updater.sh`) chạy ngoài container. App chỉ gửi được hai yêu cầu, kiểm tra và cập nhật, không gửi được lệnh. GitHub dựng và kiểm thử sẵn từng phiên bản cho cả máy PC và Raspberry Pi (bản 64 bit), nên máy chủ chỉ tải về. Máy chỉ tự dựng khi chưa có bản dựng sẵn cho nó, và trên Raspberry Pi việc đó có thể mất hơn một giờ. Trước khi cập nhật, máy chủ tự sao lưu. Bản mới không chạy được thì máy quay lại bản cũ. `.env` được giữ nguyên.
 
+Mỗi phiên bản có số và ghi chú phát hành, đọc được trong app trước khi cập nhật. Ghi chú nằm ở `server/releases`, mỗi phiên bản một file.
+
 Trên Kubernetes, đổi tag ảnh trong `kustomization.yaml` như thường lệ.
 
 ### Camera Xiaomi

@@ -34,6 +34,11 @@ type updateState struct {
 	Latest    int64    `json:"latest"`
 	CheckedAt int64    `json:"checkedAt"`
 	Changes   []string `json:"changes"` // in the latest and not in the running one
+
+	Version  string         `json:"version"`
+	Next     string         `json:"next"`     // of the latest; the same number when nothing changed for the people who use it
+	News     []releaseNotes `json:"news"`     // of the versions after this one
+	Releases []releaseNotes `json:"releases"` // of this one and those before
 }
 
 var updateFailures = map[string]string{
@@ -93,6 +98,21 @@ func readUpdate(now time.Time) updateState {
 	return s
 }
 
+// knownReleases lists those of the latest version, which updater.sh takes from the repository. A helper from before 1.16.0 leaves none.
+func knownReleases() []release {
+	file, err := os.Open(filepath.Join(updateDir, "state", "releases"))
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	list, err := readReleases(file)
+	if err != nil {
+		slog.Error("release notes not read", "err", err)
+		return nil
+	}
+	return newestFirst(list)
+}
+
 func (s updateState) running() bool {
 	return slices.Contains([]string{"asked", "fetching", "building", "restarting"}, s.Phase)
 }
@@ -104,6 +124,11 @@ func updateRefusal(message string) error {
 func (a *app) getUpdate(w http.ResponseWriter, r *request) error {
 	s := readUpdate(time.Now())
 	s.Reason = said(w, s.Reason)
+	s.Version, s.News, s.Releases = appVersion, notesIn(w, nil), notesIn(w, releases)
+	if known := knownReleases(); len(known) > 0 {
+		s.Next = known[0].Version
+		s.News = notesIn(w, slices.DeleteFunc(known, func(r release) bool { return compareVersions(r.Version, appVersion) <= 0 }))
+	}
 	writeJSON(w, http.StatusOK, s)
 	return nil
 }

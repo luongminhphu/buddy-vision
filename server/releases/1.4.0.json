@@ -1,0 +1,17 @@
+{
+  "version": "1.4.0",
+  "date": "2026-12-27T09:05:00+07:00",
+  "title": {"vi": "Trợ giúp bằng hình", "en": "Help in pictures"},
+  "new": [
+    {"vi": "Nút ? cạnh mỗi mục giải thích ngay tại chỗ, và Trợ giúp là các hướng dẫn bằng hình.", "en": "A ? beside each section explains it on the spot, and Help is a set of picture guides."},
+    {"vi": "Logo mới, rõ trên thanh tác vụ.", "en": "A new logo that stays clear on the taskbar."}
+  ],
+  "better": [
+    {"vi": "Trang Nhà đặt bản đồ ở trên, camera ngay bên dưới.", "en": "The home page has the map on top and the cameras right below."},
+    {"vi": "Bản ghi hiện sau vài giây, đúng giờ thật và tự chạy tiếp sang đoạn sau.", "en": "Recordings appear within seconds, at their real time, and go on to the next one."}
+  ],
+  "fixed": [
+    {"vi": "Tìm được bản ghi trên các thiết bị Hikvision và Dahua mà trước đây tìm mãi không xong.", "en": "Recordings are now found on Hikvision and Dahua devices whose search never ended."},
+    {"vi": "Phát được bản ghi báo có tiếng nhưng thật ra không có.", "en": "Recordings that announce sound but have none now play."}
+  ]
+}

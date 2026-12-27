@@ -53,6 +53,9 @@ check() {
 	running=$(cut -d' ' -f1 $state/running)
 	git fetch -q origin main
 	latest=$(newest)
+	# The app shows the notes of versions that it does not have yet.
+	git ls-tree "$latest" "$here/../../server/releases/" | while read -r _ _ file _; do git cat-file blob "$file"; done >$state/.releases
+	mv $state/.releases $state/releases
 	{
 		echo "checked=$(date +%s)"
 		echo "running=$(git log -1 --format='%h %ct' "$running")"

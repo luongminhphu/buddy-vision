@@ -1,0 +1,12 @@
+{
+  "version": "1.9.0",
+  "date": "2026-12-27T14:26:00+07:00",
+  "title": {"vi": "An toàn cho bé", "en": "Child safety"},
+  "new": [
+    {"vi": "An toàn cho bé: bé đang ở đâu, khu vực cấm, có người lạ bên cạnh, giờ ngủ và lâu chưa thấy bé.", "en": "Child safety: where the child is, off-limits areas, strangers nearby, bedtime, and not seen for a while."},
+    {"vi": "Chọn nhiều camera để đổi khu vực, trong nhà hoặc ngoài trời cùng lúc.", "en": "Pick several cameras and set their area, or indoor and outdoor, at once."}
+  ],
+  "better": [
+    {"vi": "Quay lại trang Nhà là thấy ngay ảnh gần nhất của từng camera.", "en": "The home page shows each camera's last picture at once when you come back."}
+  ]
+}

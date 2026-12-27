@@ -1,0 +1,13 @@
+{
+  "version": "1.6.0",
+  "date": "2026-12-27T11:27:00+07:00",
+  "title": {"vi": "Camera ở nhiều nhà", "en": "Cameras in several homes"},
+  "new": [
+    {"vi": "Kết nối camera ở nhà khác qua Spoke, một máy nhỏ như Raspberry Pi, không cần mở cổng router.", "en": "Connect cameras in another home through a Spoke, a small computer such as a Raspberry Pi, with no open router port."},
+    {"vi": "Quy tắc riêng cho từng nhà, bật đèn hoặc còi khi có cảnh báo.", "en": "Rules for each home, and lights or sirens that switch on with an alert."},
+    {"vi": "Hoạt động thường nhật cho người thân biết hôm nay có giống mọi ngày không, không kèm hình.", "en": "Daily routine shows family whether today is like other days, without pictures."}
+  ],
+  "better": [
+    {"vi": "Khi thêm camera, bạn chọn tìm trong mạng hoặc tự nhập địa chỉ.", "en": "When adding cameras you choose between searching the network and typing an address."}
+  ]
+}

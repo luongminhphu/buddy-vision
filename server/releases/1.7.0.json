@@ -1,0 +1,14 @@
+{
+  "version": "1.7.0",
+  "date": "2026-12-27T13:35:00+07:00",
+  "title": {"vi": "Cài đặt gọn hơn, trang Nhà nhanh hơn", "en": "Simpler settings, a faster home page"},
+  "new": [
+    {"vi": "Chọn giờ sao lưu, hằng ngày hay hằng tuần, và số bản giữ lại.", "en": "Choose when to back up, daily or weekly, and how many backups to keep."},
+    {"vi": "Phân loại camera trong nhà và ngoài trời, để nắng mưa chỉ tính cho camera ngoài trời.", "en": "Sort cameras into indoor and outdoor, so that sun and rain only count outdoors."}
+  ],
+  "better": [
+    {"vi": "Cài đặt còn 8 trang thay vì 19.", "en": "Settings have 8 pages instead of 19."},
+    {"vi": "Ảnh ở trang Nhà hiện nhanh hơn và máy chủ làm việc nhẹ hơn.", "en": "Pictures on the home page come sooner, with less work for the server."},
+    {"vi": "Kết nối Claude qua ba bước tự kiểm tra.", "en": "Connect Claude in three steps that check themselves."}
+  ]
+}

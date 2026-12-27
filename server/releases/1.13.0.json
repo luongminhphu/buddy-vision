@@ -1,0 +1,12 @@
+{
+  "version": "1.13.0",
+  "date": "2026-12-27T16:07:00+07:00",
+  "title": {"vi": "Xem lại camera Imou", "en": "Playback for Imou cameras"},
+  "new": [
+    {"vi": "Xem lại bản ghi trên thẻ nhớ của camera Imou qua dịch vụ Imou.", "en": "Play an Imou camera's memory card through the Imou service."}
+  ],
+  "better": [
+    {"vi": "App đang mở tự tải bản mới sau khi máy chủ được cập nhật.", "en": "An open app loads the new version by itself after the server is updated."},
+    {"vi": "Nói rõ khi camera không cho xem bản ghi qua mạng nhà.", "en": "Says so when a camera keeps its recordings closed on the home network."}
+  ]
+}
