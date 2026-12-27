@@ -750,7 +750,7 @@ func firmwareNews(s scope, names []string, camera string) message {
 	if !s.admin || len(names) == 0 {
 		return message{}
 	}
-	m := message{title: names[0] + " có firmware mới", body: "Xem và xác nhận trong Cài đặt, mục Firmware camera.", camera: camera}
+	m := message{title: names[0] + " có firmware mới", body: "Xem và xác nhận trong Cài đặt, mục Firmware.", camera: camera}
 	if len(names) > 1 {
 		m.title, m.camera = fmt.Sprintf("%d camera có firmware mới", len(names)), ""
 	}

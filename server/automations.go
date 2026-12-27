@@ -823,10 +823,10 @@ func (h flowHome) problem(x automation) string {
 		}
 	case "stranger":
 		if !h.people {
-			return "Tự nhận ra người đang tắt, nên luồng này chưa chạy. Hãy bật ở trang Người và vật quen."
+			return "Tự nhận ra người đang tắt, nên luồng này chưa chạy. Hãy bật ở trang Nhận diện."
 		}
 		if !slices.ContainsFunc(h.subjects, func(s subject) bool { return s.Faces > 0 }) {
-			return "Chưa nhớ khuôn mặt ai trong nhà, nên app chưa phân biệt được người lạ. Hãy thêm khuôn mặt ở trang Người và vật quen."
+			return "Chưa nhớ khuôn mặt ai trong nhà, nên app chưa phân biệt được người lạ. Hãy thêm khuôn mặt ở trang Nhận diện."
 		}
 	case "child":
 		if !slices.ContainsFunc(h.children, func(c child) bool { return c.Enabled && (t.Child == 0 || t.Child == c.ID) }) {

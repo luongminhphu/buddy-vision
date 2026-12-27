@@ -85,14 +85,14 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
     name.focus();
   }
 
-  const gadgets = box => section(box, tr('Đèn, còi, khoá'), async () => { state.gadgets = await api('GET', '/api/gadgets'); }, () => {
+  const gadgets = box => section(box, tr('Thiết bị thông minh'), async () => { state.gadgets = await api('GET', '/api/gadgets'); }, () => {
     const list = state.gadgets, reload = () => gadgets(box), offer = h('div', { className: 'stack' });
     const find = button('search', tr('Tìm thiết bị'), e => run(e.currentTarget, async () => {
       const { found, silent } = await api('GET', '/api/gadgets/found');
       offer.replaceChildren(...[found.length ? h('ul', { className: 'people' }, found.map(g => h('li', {}, icon('plug'), h('div', {}, h('strong', {}, cameraName(g.cameraId)), h('small', {}, g.option.startsWith('relay/') ? tr`Ngõ ra ${g.name}` : tr`Lệnh ${g.name}`)), button('plus', tr('Thêm'), () => editGadget(g, reload), { 'aria-label': tr`Thêm ${g.name} của ${cameraName(g.cameraId)}` }))))
         : h('p', { className: 'info' }, tr('Không camera nào có thêm ngõ ra hoặc lệnh bật tắt.')), silent.length > 0 && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, tr`Chưa hỏi được: ${silent.map(cameraName).join(', ')}`))].filter(Boolean));
     }), { className: 'primary' });
-    box.replaceChildren(...[h('h2', {}, icon('lightbulb'), tr('Đèn, còi, khoá'), helpLink('gadgets')), h('p', { className: 'muted' }, tr('Thiết bị nối vào ngõ ra của camera, hoặc có sẵn trong camera. Lời nhắc bật được chúng, kể cả khi camera thấy người ở nhà khác.')),
+    box.replaceChildren(...[h('h2', {}, icon('lightbulb'), tr('Thiết bị thông minh'), helpLink('gadgets')), h('p', { className: 'muted' }, tr('Thiết bị nối vào ngõ ra của camera, hoặc có sẵn trong camera. Lời nhắc bật được chúng, kể cả khi camera thấy người ở nhà khác.')),
       h('ul', { className: 'people' }, list.map(g => h('li', {}, icon(GADGETS[g.kind][1]), h('div', {}, h('strong', {}, g.name), h('small', {}, `${GADGETS[g.kind][0]}, ${cameraName(g.cameraId)}`)), iconButton('pencil', tr`Sửa ${g.name}`, () => editGadget(g, reload)),
         iconButton('trash-2', tr`Gỡ ${g.name}`, async e => { const c = e.currentTarget; if (await confirm(tr`Gỡ ${g.name}? Lời nhắc sẽ không bật thiết bị này nữa.`, tr('Gỡ'))) { await run(c, () => api('DELETE', `/api/gadgets/${g.id}`), tr('Đã gỡ thiết bị')); reload(); } })))),
       !list.length && h('p', {}, tr('Chưa có thiết bị nào.')), h('div', { className: 'row end' }, find), offer,
@@ -134,7 +134,7 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
 
   function rules() {
     const box = h('div', { className: 'pages' });
-    const draw = () => section(box, tr('Quy tắc cho các nhà'), async () => { state.homes = await api('GET', '/api/homes'); }, () => {
+    const draw = () => section(box, tr('Quy tắc'), async () => { state.homes = await api('GET', '/api/homes'); }, () => {
       const homes = state.homes.homes.filter(x => x.id !== 0), open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.home));
       box.replaceChildren(h('section', { className: 'card' }, h('h2', {}, icon('shield-check'), tr('Quy tắc chung'), helpLink('rules')), h('p', { className: 'muted' }, tr('Đặt một lần, mọi nhà từ xa đều theo, kể cả nhà thêm sau này.')), rulesForm(state.homes.rules, '/api/homes/rules', draw)),
         h('section', { className: 'card' }, h('h2', {}, icon('house'), tr('Từng nhà')), homes.length ? homes.map(x => {

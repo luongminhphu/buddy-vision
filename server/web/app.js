@@ -729,7 +729,7 @@ function known() {
     add.hidden = !can('operator') || !state.subjects.length;
     help.hidden = !state.subjects.length;
   }
-  main.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/events', 'aria-label': tr('Về sự kiện'), title: tr('Về sự kiện') }, icon('arrow-left')), h('h1', {}, tr('Người và vật quen'), help)),
+  main.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/events', 'aria-label': tr('Về sự kiện'), title: tr('Về sự kiện') }, icon('arrow-left')), h('h1', {}, tr('Nhận diện'), help)),
     h('div', { className: 'row' }, find, add)),
   can('admin') && state.questions.enabled && !state.user.aiAllowed ? h('p', { className: 'muted note-above' }, tr('Bạn chưa cho phép gửi hình, nên AI chỉ gợi ý tên khi một quản trị viên khác đã cho phép.'), ' ', h('a', { href: '#/settings/ai' }, tr('Mở Dịch vụ AI'))) : '',
   seen.el, out, state.questions.enabled ? h('details', { className: 'card past' }, h('summary', {}, tr('AI gợi ý tên hoạt động thế nào')), h('p', {}, aiNote('person')), h('p', {}, tr('AI chỉ gợi ý khi có ít nhất một quản trị viên cho phép gửi hình.'))) : h('p', { className: 'muted lead' }, tr('Dịch vụ AI đang tắt, nên xe, vật nuôi và đồ vật chỉ có tên do người nhà đặt.')));
@@ -758,10 +758,10 @@ const about = w => ({ laundry: tr`Báo khi có vẻ mưa mà đồ còn phơi, $
   route: tr`Báo khi có người đi từ ${cameraName(w.fromCameraId)} tới ${cameraName(w.cameraId)} trong ${w.minutes} phút, ${hours(w)}` })[w.kind]
   ?? tr`Nhắc khi ${w.kind === 'light' ? tr('bật') : tr('mở')} ${w.minutes ? tr`quá ${w.minutes} phút` : ''}, ${hours(w)}`.replace(' ,', ',');
 
-const guard = box => section(box, tr('Lời nhắc trong nhà'), () => api('GET', '/api/watches'), list => {
+const guard = box => section(box, tr('Lời nhắc'), () => api('GET', '/api/watches'), list => {
   const again = () => guard(box), path = w => `/api/watches/${w.id}`;
   const add = can('admin') && state.cameras.length > 0 && button('plus', tr('Thêm lời nhắc'), () => editWatch({ kind: 'door', name: '', cameraId: sortedCameras()[0].id, minutes: 15, from: '', to: '', enabled: true }, again), { className: 'primary' });
-  box.replaceChildren(h('h2', {}, tr('Lời nhắc trong nhà'), helpLink('reminders')), h('p', { className: 'muted' }, tr('Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người, có người đi từ nơi này sang nơi khác, có thể có người giao hàng hoặc trời mưa khi đồ còn phơi.')),
+  box.replaceChildren(h('h2', {}, tr('Lời nhắc'), helpLink('reminders')), h('p', { className: 'muted' }, tr('Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người, có người đi từ nơi này sang nơi khác, có thể có người giao hàng hoặc trời mưa khi đồ còn phơi.')),
     h('ul', { className: 'people' }, list.map(w => {
       const on = h('input', { type: 'checkbox', className: 'switch', checked: w.enabled, disabled: !can('admin'), 'aria-label': tr`Bật nhắc: ${w.name}`, onchange: async () => { await run(on, () => api('PUT', path(w), { ...w, enabled: on.checked })); again(); } });
       return h('li', {}, icon(WATCHES[w.kind][1]), h('div', {}, h('strong', {}, w.name), h('small', {}, about(w) + homes.switched(w))),
@@ -1481,7 +1481,7 @@ function monitor(id) {
       if (mine === turn && !monitored) box.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, again(load)));
     }
   };
-  const title = id ? [state.cameras.find(c => c.id === id)?.name ?? tr('Giám sát camera')] : [tr('Giám sát camera'), helpLink('monitor')], top = heading(title, pick), back = id ? ['#/monitor', tr('Về Giám sát')] : ['#/cameras', tr('Về Camera')];
+  const title = id ? [state.cameras.find(c => c.id === id)?.name ?? tr('Giám sát')] : [tr('Giám sát'), helpLink('monitor')], top = heading(title, pick), back = id ? ['#/monitor', tr('Về Giám sát')] : ['#/cameras', tr('Về Camera')];
   if (id || phone.matches) top.firstChild.replaceWith(h('div', { className: 'row' }, h('a', { className: 'button plain square', href: back[0], 'aria-label': back[1], title: back[1] }, icon('arrow-left')), h('h1', {}, title)));
   main.replaceChildren(top, box);
   if (monitored) draw();
@@ -2449,7 +2449,7 @@ function advanced(path) {
     const part = ([group, list]) => list.every(seldom) ? h('details', { className: 'card past', open: opened.has(group), ontoggle: e => opened[e.currentTarget.open ? 'add' : 'delete'](group) }, h('summary', {}, group), h('div', {}, list.map(row)))
       : h('section', { className: 'card' }, h('h2', {}, group, helpLink(main === list[0] ? 'stream' : /Detect|VideoAnalyse/.test(list[0].id) ? 'chip' : 'advanced')), list.map(row));
     el.replaceChildren(h('div', { className: 'row wrap between' }, h('p', { className: 'muted' }, tr`Đọc từ camera ${when(asked)}. Quét lại khi thay camera khác hoặc vừa đổi cài đặt trong app của hãng.`), rescan()), ...Object.entries(Object.groupBy(options, o => o.group)).sort((x, y) => x[1].every(seldom) - y[1].every(seldom)).map(part),
-      ...(can('admin') ? [h('section', { className: 'card' }, h('h2', {}, 'Firmware'), h('div', { className: 'line' }, h('span', {}, tr('Xem phiên bản và nâng cấp')), h('a', { className: 'button', href: '#/settings/firmware' }, tr('Mở Firmware camera'))))] : []));
+      ...(can('admin') ? [h('section', { className: 'card' }, h('h2', {}, 'Firmware'), h('div', { className: 'line' }, h('span', {}, tr('Xem phiên bản và nâng cấp')), h('a', { className: 'button', href: '#/settings/firmware' }, tr('Mở Firmware'))))] : []));
   };
   const set = async (control, o, value) => {
     const sent = await run(control, () => api('PUT', `${path}/options`, { id: o.id, value, was: o.value }).catch(async e => { if (e.code === 'changed') await load(); throw e; }));
@@ -2543,7 +2543,7 @@ function events(id, params) {
     more.hidden = end || !list.length;
     if (focused) out.querySelector(`[data-id='${focused}']`)?.focus({ preventScroll: true });
   }
-  main.replaceChildren(...[heading([tr('Sự kiện'), helpLink('seen')], open, h('a', { className: 'button', href: '#/known' }, icon('tags'), tr('Người và vật quen'))), filters, past.length > 0 && h('details', { className: 'card past' }, h('summary', {}, tr('Cảnh báo gần đây')), h('ul', {}, past.map(a => h('li', { className: 'line' }, a.text, h('small', {}, `${when(a.at)}${a.takenBy ? tr`, ${a.takenBy} đã lo` : ''}`))))), h('div', { className: 'row wrap counted' }, count, clear), out, more].filter(Boolean));
+  main.replaceChildren(...[heading([tr('Sự kiện'), helpLink('seen')], open, h('a', { className: 'button', href: '#/known' }, icon('tags'), tr('Nhận diện'))), filters, past.length > 0 && h('details', { className: 'card past' }, h('summary', {}, tr('Cảnh báo gần đây')), h('ul', {}, past.map(a => h('li', { className: 'line' }, a.text, h('small', {}, `${when(a.at)}${a.takenBy ? tr`, ${a.takenBy} đã lo` : ''}`))))), h('div', { className: 'row wrap counted' }, count, clear), out, more].filter(Boolean));
   out.replaceChildren(h('p', { className: 'loading' }, tr('Đang tải sự kiện')));
   load();
   return { redraw: draw, tick: () => {
@@ -2710,40 +2710,40 @@ const SETTINGS = [
     ['look', tr('Giao diện')],
     ['order', tr('Sắp xếp')],
   ]],
-  [tr('Tài khoản và thông báo'), 'key-round', [
+  [tr('Tài khoản'), 'users', [
     ['account', tr('Tài khoản')],
-    ['notifications', tr('Thông báo')],
+    ['users', tr('Người dùng'), () => can('admin')],
+    ['signin', tr('Đăng nhập'), () => can('admin'), true],
+    ['activity', tr('Nhật ký hoạt động'), () => can('admin')],
   ]],
-  [tr('Nhà từ xa'), 'building-2', [
-    ['homes', tr('Nhà từ xa'), () => can('admin')],
-    ['rules', tr('Quy tắc cho các nhà'), () => can('admin')],
-  ]],
-  [tr('Thiết bị và mạng'), 'cctv', [
-    ['gadgets', tr('Đèn, còi, khoá'), () => can('admin')],
-    ['router', 'Router', () => can('admin'), true],
-    ['imou', 'Imou', () => can('admin')],
-    ['firmware', tr('Firmware camera'), () => can('admin'), true], // last: asking every camera takes long
-  ]],
-  [tr('Cảnh báo và tự động'), 'bell', [
-    ['automations', tr('Tự động hoá'), () => can('operator')],
-    ['reminders', tr('Lời nhắc trong nhà')],
-    ['children', tr('An toàn cho bé'), () => can('admin')],
-    ['rhythm', tr('Hoạt động thường nhật')],
+  [tr('Thông báo'), 'bell', [
+    ['notifications', tr('Trên thiết bị này')],
     ['channels', tr('Kênh cảnh báo'), () => can('admin'), true],
   ]],
-  [tr('AI và chẩn đoán'), 'sparkles', [
-    ['ai', tr('Dịch vụ AI'), () => state.ai || can('admin')],
-    ['diagnosis', tr('Chẩn đoán bằng Claude'), () => can('admin')],
+  [tr('Tự động hoá'), 'workflow', [
+    ['automations', tr('Tự động hoá'), () => can('operator')],
+    ['reminders', tr('Lời nhắc')],
+    ['children', tr('An toàn cho bé'), () => can('admin')],
+    ['rhythm', tr('Hoạt động thường nhật')],
   ]],
-  [tr('Người dùng và đăng nhập'), 'users', [
-    ['users', tr('Người dùng'), () => can('admin')],
-    ['signin', tr('Đăng nhập Google, Microsoft'), () => can('admin'), true],
-    ['activity', tr('Hoạt động'), () => can('admin')],
+  [tr('Địa điểm'), 'map-pin', [
+    ['homes', tr('Nhà từ xa'), () => can('admin')],
+    ['rules', tr('Quy tắc'), () => can('admin')],
+  ]],
+  [tr('Thiết bị'), 'cctv', [
+    ['gadgets', tr('Thiết bị thông minh'), () => can('admin')],
+    ['router', 'Router', () => can('admin'), true],
+    ['imou', 'Imou', () => can('admin')],
+    ['firmware', 'Firmware', () => can('admin'), true], // last: asking every camera takes long
+  ]],
+  ['AI', 'sparkles', [
+    ['ai', tr('Dịch vụ AI'), () => state.ai || can('admin')],
+    ['diagnosis', tr('Chẩn đoán'), () => can('admin')],
   ]],
   [tr('Máy chủ'), 'server', [
     ['update', tr('Cập nhật'), () => can('admin')],
-    ['backup', tr('Sao lưu và khôi phục'), () => can('admin')],
-    ['domain', tr('Tên miền và IP public'), () => can('admin') && state.domain],
+    ['backup', tr('Sao lưu'), () => can('admin')],
+    ['domain', tr('Tên miền'), () => can('admin') && state.domain],
     ['problems', tr('Nhật ký lỗi'), () => can('admin')],
   ]],
 ];
@@ -2951,7 +2951,7 @@ function consent() {
     h('p', { className: 'muted' }, tr('Dùng cho Trợ lý nhà, Rewind và các lời nhắc cần nhìn hình. Lời nhắc tự chạy khi có ít nhất một quản trị viên đồng ý.')));
 }
 
-const aiSetup = box => section(box, tr('Model AI và API key'), () => api('GET', '/api/ai'), ai => {
+const aiSetup = box => section(box, tr('Dịch vụ AI'), () => api('GET', '/api/ai'), ai => {
   const models = [['claude-opus-5-6', tr('Claude Opus 5.6, kỹ nhất')], ['claude-sonnet-5-6', tr('Claude Sonnet 5.6, cân bằng')], ['claude-haiku-5-5', tr('Claude Haiku 5.5, nhanh và rẻ nhất')]];
   if (!models.some(([id]) => id === ai.model)) models.unshift([ai.model, ai.model]);
   const model = select(models, ai.model, () => {}), key = h('input', { type: 'password', autocomplete: 'off', spellcheck: false, 'data-asked': '', required: !ai.source, placeholder: ai.ending ? `••••${ai.ending}` : '' }), save = h('button', { className: 'primary' }, tr('Thử và lưu'));
@@ -2960,7 +2960,7 @@ const aiSetup = box => section(box, tr('Model AI và API key'), () => api('GET',
     state.questions = await api('GET', '/api/questions');
     route();
   };
-  box.replaceChildren(h('h2', {}, icon('key-round'), tr('Model AI và API key'), helpLink('key')), h('p', { className: 'muted' }, (ai.source === 'app' ? tr('Đã có API key, lưu ở đây.') : ai.source ? tr('Đã có API key trong cấu hình máy chủ.') : tr('AI đang tắt vì chưa có API key.')) + (ai.source && !state.user.aiAllowed ? ` ${tr('AI chưa trả lời được cho bạn, vì bạn chưa cho phép gửi hình.')}` : '')),
+  box.replaceChildren(h('h2', {}, icon('key-round'), tr('Dịch vụ AI'), helpLink('key')), h('p', { className: 'muted' }, (ai.source === 'app' ? tr('Đã có API key, lưu ở đây.') : ai.source ? tr('Đã có API key trong cấu hình máy chủ.') : tr('AI đang tắt vì chưa có API key.')) + (ai.source && !state.user.aiAllowed ? ` ${tr('AI chưa trả lời được cho bạn, vì bạn chưa cho phép gửi hình.')}` : '')),
     h('form', { className: 'stack', onsubmit: e => {
       e.preventDefault();
       run(save, async () => {
@@ -3061,7 +3061,7 @@ const flowSource = box => section(box, tr('Camera gửi tới nước nào'), as
 });
 
 /** The domain follows the router's public address. Not shown where the server has no way to do it. */
-const address = box => section(box, tr('Tên miền và IP public'), () => api('GET', '/api/address'), d => {
+const address = box => section(box, tr('Tên miền'), () => api('GET', '/api/address'), d => {
   const on = h('input', { type: 'checkbox', className: 'switch', checked: d.on, onchange: async () => {
     await run(on, () => api('PUT', '/api/address', { on: on.checked }), on.checked ? tr('Đã bật. Tên miền đang trỏ đúng IP public.') : tr('Đã tắt tự cập nhật tên miền'));
     address(box);
@@ -3072,7 +3072,7 @@ const address = box => section(box, tr('Tên miền và IP public'), () => api('
     run(save, async () => { await api('PUT', '/api/address', { on: true, token: token.value }); await address(box); }, tr('Đã bật. Tên miền đang trỏ đúng IP public.'));
   } }, h('p', {}, tr('App cần một token của Cloudflare, nơi quản lý tên miền.')), h('a', { className: 'button', href: CLOUDFLARE, target: '_blank', rel: 'noopener noreferrer' }, tr('Mở trang tạo token')),
     h('ol', { className: 'steps' }, h('li', {}, tr('Trang đã điền sẵn hai quyền Zone:Read và DNS:Edit. Nên giới hạn ở đúng tên miền của bạn.')), h('li', {}, tr('Bấm Continue to summary, rồi Create Token, và sao chép token.'))), field('Token Cloudflare', token), h('div', { className: 'row end' }, save));
-  box.replaceChildren(...[h('h2', {}, icon('globe'), tr('Tên miền và IP public'), helpLink('domain')), d.possible && h('label', { className: 'line' }, h('span', {}, tr`Tự cập nhật ${d.domain} khi IP đổi`), on),
+  box.replaceChildren(...[h('h2', {}, icon('globe'), tr('Tên miền'), helpLink('domain')), d.possible && h('label', { className: 'line' }, h('span', {}, tr`Tự cập nhật ${d.domain} khi IP đổi`), on),
     d.on && h('dl', {}, h('dt', {}, tr('IP public hiện tại')), h('dd', {}, d.ip || tr('Chưa kiểm tra')), h('dt', {}, tr('Kiểm tra gần nhất')), h('dd', {}, d.checkedAt ? when(d.checkedAt) : tr('Chưa kiểm tra')), h('dt', {}, tr('Đổi IP gần nhất')), h('dd', {}, d.changedAt ? when(d.changedAt) : tr('Chưa đổi lần nào'))),
     d.on && d.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
     h('p', { className: 'muted' }, tr('Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.')),
@@ -3081,7 +3081,7 @@ const address = box => section(box, tr('Tên miền và IP public'), () => api('
 });
 
 /** Lets Claude read how the app is doing, step by step until it has called. */
-const diagnosis = box => section(box, tr('Chẩn đoán bằng Claude'), () => api('GET', '/api/diagnosis'), d => {
+const diagnosis = box => section(box, tr('Chẩn đoán'), () => api('GET', '/api/diagnosis'), d => {
   const machine = select([['windows', 'Windows'], ['unix', tr('Mac hoặc Linux')]], /Mac|Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 'unix' : 'windows', () => fill(), { 'aria-label': tr('Máy tính của bạn') });
   const away = appleHint && navigator.maxTouchPoints > 0 || /Android/.test(navigator.userAgent), connected = d.on && d.usedAt > 0;
   const shell = h('strong'), open = h('p'), paste = h('p'), spare = h('div', { className: 'stack', hidden: true }), wait = h('p', { role: 'status' });
@@ -3132,7 +3132,7 @@ const diagnosis = box => section(box, tr('Chẩn đoán bằng Claude'), () => a
     const c = e.currentTarget;
     if (await confirm(tr('Tắt kết nối? Mã đang dùng ngừng hoạt động ngay.'), tr('Tắt'))) await run(c, async () => { await api('DELETE', '/api/diagnosis'); await diagnosis(box); }, tr('Đã tắt kết nối Claude'));
   });
-  box.replaceChildren(...[h('h2', {}, tr('Chẩn đoán bằng Claude'), helpLink('diagnosis')),
+  box.replaceChildren(...[h('h2', {}, tr('Chẩn đoán'), helpLink('diagnosis')),
     connected ? h('p', { className: 'linked', role: 'status' }, icon('check'), h('span', {}, h('strong', {}, tr('Đã kết nối')), h('small', {}, tr`Claude đọc lần cuối ${when(d.usedAt)}. Mã hết hạn ${when(d.expiresAt)}.`)))
       : h('p', { className: 'muted' }, d.createdAt && !d.on ? tr('Mã đã hết hạn. Làm lại hai bước đầu để kết nối tiếp.') : tr('Claude Code trên máy tính của bạn đọc số liệu của app đang chạy để tìm lỗi và chỗ chậm, rồi giúp bạn sửa code. Claude chỉ đọc, không đổi được gì.')),
     away && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, tr('Hãy mở trang này trên máy tính sẽ dùng Claude. Điện thoại không chạy được Claude Code.'))),
@@ -3218,7 +3218,7 @@ const whatIsLost = () => h('p', {}, tr('Camera, người dùng, khu vực, bản
 const agree = sure => h('label', { className: 'line sure' }, h('span', {}, tr('Tôi đồng ý thay toàn bộ dữ liệu hiện tại')), sure);
 const restored = () => comeBack(tr('Đã khôi phục'), tr('Máy chủ đang khởi động lại với dữ liệu trong bản sao lưu. Sau đó hãy đăng nhập lại.'));
 
-const takeBackup = box => section(box, tr('Tải về và khôi phục từ file'), () => api('GET', '/api/backups'), d => {
+const takeBackup = box => section(box, tr('File sao lưu'), () => api('GET', '/api/backups'), d => {
   const password = () => h('input', { type: 'password', autocomplete: 'new-password', required: true, minLength: 10 });
   const mine = password(), again = password(), code = d.askCode && codeField(), get = h('button', { className: 'primary' }, tr('Tải bản sao lưu'));
   const down = h('form', { onsubmit: e => {
@@ -3246,7 +3246,7 @@ const takeBackup = box => section(box, tr('Tải về và khôi phục từ file
       restored();
     });
   } }, h('div', { className: 'pair' }, field(tr('File sao lưu'), pick), field(tr('Mật khẩu của file'), open), code2 && field(tr('Mã 6 số trong ứng dụng xác thực'), code2)), whatIsLost(), agree(sure), h('div', { className: 'row end' }, go));
-  box.replaceChildren(h('h2', {}, tr('Tải về và khôi phục từ file')), h('p', { className: 'muted' }, tr('Bản trên máy chủ mất theo khi ổ đĩa hỏng. Nếu không dùng cloud, hãy tải một bản về máy khác sau mỗi lần thay đổi lớn. File dùng được cả khi chuyển sang máy chủ mới.')),
+  box.replaceChildren(h('h2', {}, tr('File sao lưu')), h('p', { className: 'muted' }, tr('Bản trên máy chủ mất theo khi ổ đĩa hỏng. Nếu không dùng cloud, hãy tải một bản về máy khác sau mỗi lần thay đổi lớn. File dùng được cả khi chuyển sang máy chủ mới.')),
     h('details', {}, h('summary', {}, tr('Tải bản sao lưu về máy')), down), h('details', {}, h('summary', {}, tr('Khôi phục từ file')), up));
 });
 

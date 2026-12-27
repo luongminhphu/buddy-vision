@@ -190,7 +190,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
           if (!g) return [h('p', { className: 'info' }, tr('Chưa có đèn hoặc còi nào nối với app.'), h('a', { href: '#/settings/gadgets' }, tr('Tìm thiết bị')))];
           x.gadget = g.id;
           if (g.kind === 'siren' && x.seconds > 300) x.seconds = 60;
-          return [h('div', { className: 'pair' }, field(tr('Thiết bị'), select(usable.map(y => [String(y.id), y.name]), String(g.id), v => { x.gadget = +v; changed(); draw(); })), field(tr('Rồi tắt sau'), pick(x, 'seconds', [30, 60, 300, 900, 3600].filter(s => g.kind !== 'siren' || s <= 300), length)))];
+          return [h('div', { className: 'pair' }, field(tr('Thiết bị', 1), select(usable.map(y => [String(y.id), y.name]), String(g.id), v => { x.gadget = +v; changed(); draw(); })), field(tr('Rồi tắt sau'), pick(x, 'seconds', [30, 60, 300, 900, 3600].filter(s => g.kind !== 'siren' || s <= 300), length)))];
         },
         webhook: () => { const url = h('input', { type: 'url', value: x.url ?? '', required: !x.host, maxLength: 500, autocomplete: 'off', spellcheck: false, placeholder: x.host ? tr`Đang dùng ${x.host}. Dán vào đây để đổi` : 'https://', oninput: () => { x.url = url.value; changed(); } }); return [field(tr('Địa chỉ webhook'), url, tr('Dán địa chỉ https của phần mềm nhận, như máy bán hàng, Zapier hay Make. Địa chỉ được mã hoá và không hiện lại.'))]; },
       })[x.kind](),
@@ -272,8 +272,8 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
     let asked = 0;
     const tick = () => { if (Date.now() - asked > 9000) { asked = Date.now(); reload().catch(() => {}); } };
     tick();
-    main().replaceChildren(heading(tr('Luồng tự động')), box);
-    return { tick, title: tr('Luồng tự động') };
+    main().replaceChildren(heading(tr('Luồng')), box);
+    return { tick, title: tr('Luồng') };
   }
 
   /** On the page of the child: how today went, and the button to leave it out. */
@@ -334,7 +334,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
         h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Viết bằng lời')), ai ? h('form', { className: 'row words', onsubmit: e => { e.preventDefault(); run(send, async () => { const { automation, notes } = await api('POST', '/api/automations/draft', { text: words.value }); edit(automation, changed, notes); }); } }, words, send)
           : h('p', { className: 'muted' }, tr('Cần bật dịch vụ AI để viết luồng bằng lời.'), ' ', h('a', { href: '#/settings/ai' }, tr('Mở Dịch vụ AI')))),
         h('section', { className: 'stack' }, h('h2', {}, icon('layers'), tr('Mẫu làm sẵn')), chips, shelf),
-        h('p', { className: 'muted' }, tr('Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở'), ' ', h('a', { href: '#/settings/reminders' }, tr('Lời nhắc trong nhà')), '.'));
+        h('p', { className: 'muted' }, tr('Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở'), ' ', h('a', { href: '#/settings/reminders' }, tr('Lời nhắc')), '.'));
       fit(shelf, 270, false);
       const one = automations.find(a => a.id === skip); // from the button on a notification
       skip = 0;
