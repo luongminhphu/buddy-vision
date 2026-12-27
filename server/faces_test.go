@@ -12,7 +12,7 @@ import (
 
 func TestWhose(t *testing.T) {
 	lan, mai := named{ID: 1, Name: "Lan"}, named{ID: 2, Name: "Mai"}
-	known := []knownFace{{lan, []float64{1, 0, 0}}, {mai, []float64{0, 1, 0}}, {mai, []float64{0, .8, .6}}}
+	known := []knownFace{{lan, []float64{1, 0, 0}, taken}, {mai, []float64{0, 1, 0}, taken}, {mai, []float64{0, .8, .6}, taken}}
 	for _, x := range []struct {
 		numbers []float64
 		want    string
@@ -68,7 +68,7 @@ func TestFaces(t *testing.T) {
 	if status, body := call(operator, "POST", path, draw(front(0, 1))); status != 400 || !strings.Contains(body, "không giống ảnh đã đăng ký") {
 		t.Error("somebody else's face was added:", status, body)
 	}
-	if status, body := call(operator, "POST", fmt.Sprintf("/api/customers/%d/faces?agreed=1", other.ID), draw(front(1, 0))); status != 400 || !strings.Contains(body, "Chị Lan") {
+	if status, body := call(operator, "POST", fmt.Sprintf("/api/customers/%d/faces?agreed=1", other.ID), draw(front(1, 0))); status != 409 || !strings.Contains(body, "Chị Lan") {
 		t.Error("one face for two customers:", status, body)
 	}
 	for range 7 {

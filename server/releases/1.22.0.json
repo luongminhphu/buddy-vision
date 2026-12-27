@@ -1,0 +1,16 @@
+{
+  "version": "1.22.0",
+  "date": "2026-12-27T21:54:00+07:00",
+  "title": {"vi": "Bộ nhận diện tự học", "en": "Recognition that learns"},
+  "new": [
+    {"vi": "Bấm Đúng hoặc Không phải ở Nhận diện thì app học theo. Người đã đồng ý nhớ khuôn mặt được nhận ra tốt dần ở nhiều góc và ánh sáng.", "en": "Press Yes or No under Recognition and the app learns from it. People who agreed to have their face remembered are recognised better from more angles and in more light."},
+    {"vi": "Nhận diện cho biết tỉ lệ đoán đúng trong 7 ngày qua, so với 7 ngày trước đó.", "en": "Recognition shows how many guesses were right in the last 7 days, compared with the 7 days before."}
+  ],
+  "fixed": [
+    {"vi": "Thêm được khuôn mặt của anh chị em giống nhau. App hỏi lại một lần, rồi nhớ cả hai. Khi chưa chắc là ai, app chỉ gợi ý và chờ bạn xác nhận.", "en": "You can add the faces of siblings who look alike. The app asks once, then remembers both. When it isn't sure who it is, it only suggests and waits for you to confirm."}
+  ],
+  "better": [
+    {"vi": "Tìm được khuôn mặt nhỏ trong ảnh của camera có độ phân giải cao, trước đây hay bị bỏ sót.", "en": "Finds small faces in the pictures of high-resolution cameras, which were often missed."},
+    {"vi": "Đặt tên trễ vài ngày thì app vẫn học được. Người chưa đặt tên bị quên sau 3 ngày.", "en": "The app still learns when you give a name a few days later. People without a name are forgotten after 3 days."}
+  ]
+}
