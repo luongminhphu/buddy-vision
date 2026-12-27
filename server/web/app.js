@@ -1,6 +1,7 @@
 import { House, ACTIVE_FOR, addRoom, bounds } from './house.js';
 import { HELP, TIPS, draw as picture, optionTip, topic } from './guide.js';
 import homesOf from './homes.js';
+import automationsOf from './automations.js';
 import childrenOf, { CHILD_ALERTS } from './children.js';
 import { icon } from './icons.js';
 import { inHome, localHost, spokes, whatIs } from './spokes.js';
@@ -248,7 +249,7 @@ async function arrange(change) {
 async function loadAll() {
   [state.layout, state.cameras, state.map, state.places, state.subjects] = await Promise.all(['layout', 'cameras', 'map', 'places', 'subjects'].map(x => api('GET', `/api/${x}`)));
   applyLook();
-  await Promise.all([poll(), homes.load().catch(() => {}), children.load().catch(() => {})]); // the rest works without it
+  await Promise.all([poll(), homes.load().catch(() => {}), children.load().catch(() => {}), flows.load().catch(() => {})]); // the rest works without it
 }
 
 /** The browser's tab says which screen it is, and how much is waiting. */
@@ -293,11 +294,11 @@ function look() {
 
 function drawNav() {
   if (!nav) return;
-  const here = { camera: 'cameras', known: 'events', ...phone.matches && { monitor: 'cameras', homes: 'home', children: 'home' } }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
+  const here = { camera: 'cameras', known: 'events', ...can('admin') && { counter: 'settings' }, ...phone.matches && { monitor: 'cameras', homes: 'home', children: 'home', counter: 'settings' } }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
   const waiting = standing().filter(a => !a.takenBy).length;
   const link = (id, [text, name]) => h('a', { href: `#/${id}`, 'aria-current': here === id ? 'page' : undefined }, icon(name), h('span', {}, text), id === tabs()[0] && h('b', { className: 'count', hidden: !waiting, 'aria-label': tr`${waiting} việc cần xem` }, waiting));
   nav.replaceChildren(h('a', { href: '#/', className: 'brand' }, logo(36), h('span', {}, 'Buddy Vision')),
-    ...tabs().map(t => link(t, SCREENS[t])), children.worth() && !phone.matches ? link('children', [tr('An toàn cho bé'), 'baby']) : '', homes.worth() && !phone.matches ? link('homes', [tr('Các nhà'), 'map-pin']) : '', can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
+    ...tabs().map(t => link(t, SCREENS[t])), children.worth() && !phone.matches ? link('children', [tr('An toàn cho bé'), 'baby']) : '', homes.worth() && !phone.matches ? link('homes', [tr('Các nhà'), 'map-pin']) : '', can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', flows.pinned.length ? link('flows', [flows.pinned.length === 1 && !phone.matches ? flows.pinned[0].name : tr('Luồng'), 'workflow']) : '', !can('admin') && flows.used && !phone.matches ? link('counter', [tr('Màn hình quầy'), 'monitor']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
   document.getElementById('look').replaceChildren(look()); // on a phone it is at the top, the bar below is full
 }
 
@@ -379,7 +380,7 @@ function route() {
   view = {};
   const [where, query] = location.hash.split('?'), [, name, id] = where.split('/');
   drawNav();
-  const screens = { home, cameras, events, settings, help, camera, known, homes: () => homes.page(main), children: () => children.page(main), ...can('admin') && { monitor } };
+  const screens = { home, cameras, events, settings, help, camera, known, homes: () => homes.page(main), children: (id, q) => children.page(main, +q.get('skip')), skip: id => location.replace(`#/${can('admin') ? 'settings/automations' : 'children'}?skip=${id}`), flows: flows.menu, ...can('operator') && { counter: flows.counter }, ...can('admin') && { monitor } };
   keepFocus(main, () => { view = (name ? Object.hasOwn(screens, name) ? screens[name] : missing : screens[tabs()[0]])(id && decodeURIComponent(id), new URLSearchParams(query)) ?? {}; });
   main.dataset.title = view.title ?? (name && name !== 'home' ? main.querySelector('h1')?.textContent ?? '' : '');
   drawTitle();
@@ -1766,7 +1767,7 @@ function camera(id, params) {
   const stage = h('div', { className: 'stage' }, h('div', {}, player.el, mini?.el), back.el), resized = () => (narrow.matches ? stage : top).append(tools);
   resized();
   main.replaceChildren(top, h('div', { className: 'camera' }, h('div', { className: 'seen' }, stage, h('section', { className: 'card' }, h('h2', {}, icon('bell'), tr('Vừa xảy ra'), helpLink('recent')), quiet, recent)), side));
-  show('basic');
+  show(params.get('tab') === 'advanced' && can('operator') ? 'advanced' : 'basic');
   const ask = () => (async () => {
     detail = await api('GET', path);
     if (current === 'basic') show('basic');
@@ -2503,6 +2504,7 @@ const SETTINGS = [
     ['firmware', tr('Firmware camera'), () => can('admin'), true], // last: asking every camera takes long
   ]],
   [tr('Cảnh báo và tự động'), 'bell', [
+    ['automations', tr('Tự động hoá'), () => can('operator')],
     ['reminders', tr('Lời nhắc trong nhà')],
     ['children', tr('An toàn cho bé'), () => can('admin')],
     ['rhythm', tr('Hoạt động thường nhật')],
@@ -2556,6 +2558,7 @@ function settings(id) {
     children: () => [filled(children.settings)],
     rhythm: () => [filled(homes.rhythm)],
     reminders: () => [filled(guard)],
+    automations: () => [flows.part()],
     channels: () => [channels()],
     ai: () => [state.ai && consent(), can('admin') && filled(aiSetup)],
     router: () => [filled(router), filled(flowSource)],
@@ -3422,7 +3425,8 @@ const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/u
 /* ---------- other homes ---------- */
 
 // Down here, since it takes what is defined above.
-const children = childrenOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, clock, now, plain, refresh, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, standing, alertCard });
+const children = childrenOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, clock, now, plain, refresh, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, standing, alertCard, flows: () => flows });
 const homes = homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone });
+const flows = automationsOf({ h, main: () => main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, drawNav, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash });
 
 start();
