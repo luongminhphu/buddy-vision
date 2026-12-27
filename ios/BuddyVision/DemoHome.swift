@@ -89,6 +89,8 @@ final class DemoHome {
                                    mail: .init(source: "app", server: "smtp.example.com:587", user: "nha@example.com", from: "nha@example.com"))
     private var search: Lookback?
     private var options: [String: [CameraOption]] = [:]
+    private static let noImou = Imou(connected: false, appId: "", events: "", error: "", cameras: [])
+    private var imou = DemoHome.noImou
     private let started = Date()
 
     private var upgrades: [Upgrade] = []
@@ -296,6 +298,14 @@ final class DemoHome {
             guard var made = id.isEmpty ? spokes.last : spokes.first(where: { String($0.id) == id }) else { break }
             made.link = "https://nha.example/spoke/MAU"
             return try json(made)
+        case ("GET", "imou", _): return try json(imou)
+        case (_, "imou", _):
+            struct Wish: Decodable { var appId, deviceId, cameraId: String? }
+            let wish = body.flatMap { try? JSONDecoder().decode(Wish.self, from: $0) }
+            if method == "DELETE" { imou = Self.noImou } else if let app = wish?.appId {
+                imou = Imou(connected: true, appId: app, events: "", error: "", cameras: [.init(deviceId: "1A2B3C", deviceName: "Ranger", cameraId: "living"), .init(deviceId: "4D5E6F", deviceName: "Bullet", cameraId: "")])
+            } else if let i = imou.cameras.firstIndex(where: { $0.deviceId == wish?.deviceId }), let camera = wish?.cameraId { imou.cameras[i].cameraId = camera }
+            return Data()
         case ("GET", "router", _): return Data(#"{"router":null}"#.utf8)
         case ("GET", "flows", _): return Data(#"{"flows":null,"collector":"192.168.1.10"}"#.utf8)
         case ("GET", "update", _): return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: "", reason: "", at: 0, running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(20),
@@ -546,7 +556,7 @@ final class DemoHome {
             option("brightness", tr("Hình ảnh"), tr("Độ sáng"), "range", "50"),
             option("contrast", tr("Hình ảnh"), tr("Độ tương phản"), "range", "50"),
             option("ir", tr("Hình ảnh"), tr("Chế độ ngày đêm"), "choice", "AUTO", [.init(value: "ON", label: tr("Ban ngày")), .init(value: "OFF", label: tr("Ban đêm")), .init(value: "AUTO", label: tr("Tự động"))]),
-        ] + ai.map { option($0, tr("AI trên camera"), $0, "toggle", "true") } + [
+        ] + ai.map { option($0, tr("AI trên camera"), $0, "toggle", "true") } + (id == "living" ? [option("vendor/imou", tr("AI trên camera"), tr("Nhận diện người"), "note", tr("Camera Imou không mở mục này trong mạng nhà. Quản trị viên kết nối Imou một lần trong Cài đặt là bật tắt được tại đây."))] : []) + [
             option("system/time", tr("Hệ thống"), tr("Đồng hồ"), "action", "", [.init(value: "sync", label: tr("Đồng bộ giờ với máy chủ"))]),
             option("system/reboot", tr("Hệ thống"), tr("Khởi động lại"), "action", "", [.init(value: "reboot", label: tr("Khởi động lại camera"))], confirm: true),
         ]

@@ -23,7 +23,7 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, homes, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, counter
+        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, homes, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, counter, imou
 
         var name: LocalizedStringResource {
             switch self {
@@ -39,6 +39,7 @@ enum Guide {
             case .account: "Tài khoản"
             case .order: "Sắp xếp"
             case .router: "Router"
+            case .imou: "Imou"
             case .update: "Cập nhật"
             case .backup: "Sao lưu và khôi phục"
             case .signin: "Đăng nhập Google, Microsoft"
@@ -105,6 +106,11 @@ enum Guide {
                 "Chất lượng: càng nét thì thẻ nhớ càng mau đầy.",
                 "Ngõ ra: chỗ nối còi hoặc cổng điện vào camera.",
                 "Vị trí gốc: hướng camera quay về sau khi bạn điều khiển.",
+            ]),
+            Topic(id: "imou", question: "Nhận diện người trên camera Imou", tip: "Kết nối Imou một lần để bật tắt nhận diện người ngay trong app.", note: "Cần Internet, vì lệnh đi qua máy chủ của Imou. Mẫu nào Imou không cho phép thì app nói rõ, bạn chỉnh trong Imou Life.", also: "imou life lechange nguoi human person app id secret", page: .imou, shots: [
+                "Ở trang của Imou, chép App ID và App Secret.",
+                "Dán vào Cài đặt, bấm Thử và kết nối.",
+                "Mở Nâng cao của camera để bật tắt nhận diện người.",
             ]),
             Topic(id: "firmware", question: "Nâng cấp firmware camera", tip: "Bản mới sửa lỗi và vá bảo mật. Quản trị viên xác nhận từng camera.", also: "cap nhat phien ban", page: .firmware, shots: [
                 "Có bản mới thì app báo ngay ở Firmware camera.",
@@ -335,7 +341,7 @@ enum Guide {
         (#"powerLineFrequencyMode$"#, "Chọn 50 Hz ở Việt Nam để hình không nhấp nháy dưới đèn."),
         (#"(NoiseReduce/mode|noiseReduce.*mode)$"#, "Bớt hạt trên hình lúc tối. Mức cao có thể làm hình hơi mờ."),
         (#"supplementLightMode$"#, "Đèn trắng cho hình có màu ban đêm. Hồng ngoại thì kín đáo hơn."),
-        (#"(?i)^dahua/.*(Human|People|Person)"#, "Báo riêng khi thấy người, bớt báo nhầm vì cây lay hay ánh đèn. Trên một số camera phải bật cả Phát hiện chuyển động."),
+        (#"(?i)^(dahua|imou)/.*(Human|People|Person)"#, "Báo riêng khi thấy người, bớt báo nhầm vì cây lay hay ánh đèn. Trên một số camera phải bật cả Phát hiện chuyển động."),
         (#"SmartMotionDetect\[0\]\.Enable$"#, "Công tắc chung cho nhận diện người và xe."),
         (#"LeLensMask"#, "Che ống kính để không ai xem được, kể cả bạn."),
     ]

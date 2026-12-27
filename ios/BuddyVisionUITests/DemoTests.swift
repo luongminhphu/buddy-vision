@@ -16,7 +16,7 @@ final class DemoTests: XCTestCase {
     @MainActor
     private func setting(_ part: String, _ app: XCUIApplication) {
         let pages = ["Cá nhân hoá": ["Giao diện", "Sắp xếp"], "Tài khoản và thông báo": ["Tài khoản", "Thông báo"], "Nhà từ xa": ["Nhà từ xa", "Quy tắc cho các nhà"],
-                     "Thiết bị và mạng": ["Đèn, còi, khoá", "Giám sát camera", "Router", "Firmware camera"], "Cảnh báo và tự động": ["Tự động hoá", "Lời nhắc trong nhà", "An toàn cho bé", "Hoạt động thường nhật", "Kênh cảnh báo"],
+                     "Thiết bị và mạng": ["Đèn, còi, khoá", "Giám sát camera", "Router", "Imou", "Firmware camera"], "Cảnh báo và tự động": ["Tự động hoá", "Lời nhắc trong nhà", "An toàn cho bé", "Hoạt động thường nhật", "Kênh cảnh báo"],
                      "AI và chẩn đoán": ["Dịch vụ AI", "Chẩn đoán bằng Claude"], "Người dùng và đăng nhập": ["Người dùng", "Đăng nhập Google, Microsoft", "Hoạt động"], "Máy chủ": ["Cập nhật", "Sao lưu và khôi phục", "Nhật ký lỗi"]]
         guard let page = pages.first(where: { $0.value.contains(part) }) else { return XCTFail("no page has \(part)") }
         row(page.key, app).tap()
@@ -655,6 +655,37 @@ final class DemoTests: XCTestCase {
         app.buttons["Xem lại"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Về trực tiếp"].waitForExistence(timeout: 10))
         shot("143-covered-replay")
+    }
+
+    @MainActor
+    func testImouAndMailbox() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Cài đặt"].tap()
+        setting("Imou", app)
+        row("Kết nối một lần", app).tap()
+        let secret = app.secureTextFields["App Secret"]
+        XCTAssertTrue(secret.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Thử và kết nối"].isEnabled)
+        shot("144-imou-form")
+        app.textFields["App ID"].tap()
+        app.textFields["App ID"].typeText("lc1a2b3c4d")
+        secret.tap()
+        secret.typeText("mau")
+        app.buttons["Thử và kết nối"].tap()
+        let unknown = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Chưa biết là camera nào")).firstMatch
+        XCTAssertTrue(unknown.waitForExistence(timeout: 5))
+        unknown.tap()
+        app.buttons["Cổng"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Là camera Cổng")).firstMatch.waitForExistence(timeout: 5))
+        shot("145-imou")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        setting("Kênh cảnh báo", app)
+        row("Hộp thư gửi", app).tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Dịch vụ thư")).firstMatch.tap()
+        app.buttons["Zoho Mail, cá nhân hoặc gói miễn phí"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Xem máy chủ trong Zoho"].firstMatch.waitForExistence(timeout: 5))
+        shot("146-zoho")
     }
 
     @MainActor

@@ -42,7 +42,7 @@ struct SettingsGroup {
         SettingsGroup(title: "Cá nhân hoá", symbol: "paintpalette", pages: [.look, .order]),
         SettingsGroup(title: "Tài khoản và thông báo", symbol: "person.crop.circle", pages: [.account, .notifications]),
         SettingsGroup(title: "Nhà từ xa", symbol: "building.2", pages: [.homes, .rules]),
-        SettingsGroup(title: "Thiết bị và mạng", symbol: "web.camera", pages: [.gadgets, .monitor, .router, .firmware]),
+        SettingsGroup(title: "Thiết bị và mạng", symbol: "web.camera", pages: [.gadgets, .monitor, .router, .imou, .firmware]),
         SettingsGroup(title: "Cảnh báo và tự động", symbol: "bell", pages: [.automations, .reminders, .children, .rhythm, .channels]),
         SettingsGroup(title: "AI và chẩn đoán", symbol: "sparkles", pages: [.ai, .diagnosis]),
         SettingsGroup(title: "Người dùng và đăng nhập", symbol: "person.2", pages: [.users, .signin, .activity]),
@@ -110,6 +110,7 @@ struct SettingsPage: View {
         case .gadgets: GadgetsView(api: api)
         case .monitor: MonitorView(api: api)
         case .router: RouterView(api: api)
+        case .imou: ImouView(api: api)
         case .firmware: FirmwareView(api: api)
         case .reminders: GuardView(api: api)
         case .rhythm: RhythmView(api: api)

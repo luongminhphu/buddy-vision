@@ -820,6 +820,7 @@ struct AdvancedView: View {
                 Label(option.label, systemImage: "info.circle.fill").font(.headline)
                 Text(option.value).font(.subheadline).foregroundStyle(Color.muted)
             }
+            if option.id == "vendor/imou", session.role == .admin { NavigationLink("Kết nối Imou") { SettingsPage(api: api, now: .imou) } }
         default:
             EmptyView() // a newer server may send a kind this version does not know
         }

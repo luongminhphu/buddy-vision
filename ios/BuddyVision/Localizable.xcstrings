@@ -1399,6 +1399,16 @@
     }
    }
   },
+  "Báo khi thấy người": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "People seen"
+     }
+    }
+   }
+  },
   "Báo khi trong nhà có việc": {
    "localizations": {
     "en": {
@@ -2429,6 +2439,16 @@
     }
    }
   },
+  "Camera Imou không mở mục này trong mạng nhà. Quản trị viên kết nối Imou một lần trong Cài đặt là bật tắt được tại đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Imou cameras don't open this on the home network. Once an admin connects Imou in Settings, it can be switched here."
+     }
+    }
+   }
+  },
   "Camera bị che hoặc xoay": {
    "localizations": {
     "en": {
@@ -3149,6 +3169,16 @@
     }
    }
   },
+  "Chép App ID và App Secret vào đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Copy the App ID and App Secret here."
+     }
+    }
+   }
+  },
   "Chính": {
    "localizations": {
     "en": {
@@ -3175,6 +3205,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Which IP addresses or countries the cameras send to is not known yet, because that data goes straight through the router."
+     }
+    }
+   }
+  },
+  "Chưa biết là camera nào ở đây": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not matched to a camera here yet"
      }
     }
    }
@@ -3605,6 +3645,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "This camera's network card is not known yet, so the router's data can't be matched with it."
+     }
+    }
+   }
+  },
+  "Chưa nhận được": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not arriving"
      }
     }
    }
@@ -5419,6 +5469,16 @@
     }
    }
   },
+  "Cần Internet, vì lệnh đi qua máy chủ của Imou. Mẫu nào Imou không cho phép thì app nói rõ, bạn chỉnh trong Imou Life.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Needs the internet, because commands go through Imou's servers. If Imou doesn't allow it for a model, the app says so and you change it in Imou Life."
+     }
+    }
+   }
+  },
   "Cần bật %@": {
    "localizations": {
     "en": {
@@ -5695,6 +5755,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Paste the command below. It asks once for the password of your account on the server."
+     }
+    }
+   }
+  },
+  "Dán vào Cài đặt, bấm Thử và kết nối.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Paste them in Settings and press Test and connect."
      }
     }
    }
@@ -6457,6 +6527,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Disconnect"
+     }
+    }
+   }
+  },
+  "Gỡ kết nối Imou? Camera vẫn xem được, nhưng app không bật tắt được nhận diện người nữa.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Disconnect Imou? The cameras can still be watched, but the app can no longer switch person detection."
      }
     }
    }
@@ -8551,6 +8631,26 @@
     }
    }
   },
+  "Kết nối Imou": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Connect Imou"
+     }
+    }
+   }
+  },
+  "Kết nối Imou một lần để bật tắt nhận diện người ngay trong app.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Connect Imou once to switch person detection inside this app."
+     }
+    }
+   }
+  },
   "Kết nối UniFi": {
    "localizations": {
     "en": {
@@ -8577,6 +8677,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Reconnect %@"
+     }
+    }
+   }
+  },
+  "Kết nối một lần": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Connect once"
      }
     }
    }
@@ -8737,6 +8847,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "This flow is off"
+     }
+    }
+   }
+  },
+  "Là camera %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This is %@"
      }
     }
    }
@@ -10303,12 +10423,32 @@
     }
    }
   },
+  "Mở Nâng cao": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Advanced"
+     }
+    }
+   }
+  },
   "Mở Nâng cao của %@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Open Advanced for %@"
+     }
+    }
+   }
+  },
+  "Mở Nâng cao của camera để bật tắt nhận diện người.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open the camera's Advanced page to switch person detection."
      }
     }
    }
@@ -10489,6 +10629,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open Google's page"
+     }
+    }
+   }
+  },
+  "Mở trang của Imou": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Imou's page"
+     }
+    }
+   }
+  },
+  "Mở trang của Imou, đăng nhập bằng đúng tài khoản của app Imou Life.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Imou's page and sign in with the same account as the Imou Life app."
      }
     }
    }
@@ -11169,6 +11329,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Person detection"
+     }
+    }
+   }
+  },
+  "Nhận diện người trên camera Imou": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Person detection on Imou cameras"
      }
     }
    }
@@ -13807,6 +13977,16 @@
     }
    }
   },
+  "Thử và kết nối": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Test and connect"
+     }
+    }
+   }
+  },
   "Thử và lưu": {
    "localizations": {
     "en": {
@@ -14263,6 +14443,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "%1$@ account at %2$@"
+     }
+    }
+   }
+  },
+  "Tài khoản Imou này không có camera nào. Hãy dùng đúng tài khoản của app Imou Life.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This Imou account has no cameras. Use the account of the Imou Life app."
      }
     }
    }
@@ -15403,6 +15593,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Go to Certificates & secrets, press New client secret and copy the Value column."
+     }
+    }
+   }
+  },
+  "Vào Control board, mở App Information. Chưa có ứng dụng nào thì tạo một cái.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Go to Control board, then App Information. If there is no app yet, create one."
      }
     }
    }
@@ -17297,6 +17497,16 @@
     }
    }
   },
+  "Đang nhận": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Arriving"
+     }
+    }
+   }
+  },
   "Đang nhận dữ liệu": {
    "localizations": {
     "en": {
@@ -18469,6 +18679,16 @@
     }
    }
   },
+  "Để bật tắt nhận diện người trên camera Imou và biết khi camera thấy người. Lệnh và báo sự kiện đi qua máy chủ của Imou, hình thì không.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Switches person detection on Imou cameras and tells the app when they see a person. Commands and events go through Imou's servers, video does not."
+     }
+    }
+   }
+  },
   "Để làm việc này, máy chủ của bạn gửi hình từ camera và câu hỏi tới Anthropic (Claude). Trong hình có thể có người trong nhà. Bạn đổi ý lúc nào cũng được trong Cài đặt. Nhà mẫu không gửi gì đi.": {
    "localizations": {
     "en": {
@@ -18775,6 +18995,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Change the look and arrange the screens"
+     }
+    }
+   }
+  },
+  "Đổi kết nối": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Change the connection"
      }
     }
    }
@@ -19215,6 +19445,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "On the Overview page, copy the Application (client) ID here."
+     }
+    }
+   }
+  },
+  "Ở trang của Imou, chép App ID và App Secret.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On Imou's page, copy the App ID and App Secret."
      }
     }
    }
