@@ -1,8 +1,8 @@
 {
   "version": "1.19.2",
-  "date": "2026-12-27T21:25:31+07:00",
-  "title": {"vi": "Logo bo tròn gọn gàng", "en": "A cleaner rounded logo"},
-  "better": [
-    {"vi": "Logo gốc của app bo tròn 4 góc, không còn viền trắng, rõ trên cả nền sáng và nền tối.", "en": "The app's original logo has four rounded corners and no white edge, clear on light and dark backgrounds."}
+  "date": "2026-12-27T20:50:00+07:00",
+  "title": {"vi": "Xem lại camera Imou trong mạng nhà", "en": "Imou playback on the home network"},
+  "fixed": [
+    {"vi": "Tìm và phát bản ghi theo từng tệp trên thẻ nhớ của camera Imou, cho camera đang dùng với DMSS.", "en": "Finds and plays recordings file by file from an Imou camera's memory card, for cameras used with DMSS."}
   ]
 }
