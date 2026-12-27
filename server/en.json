@@ -186,6 +186,7 @@
 "Có vẻ đang mưa, đồ còn phơi ở {0}": "It seems to be raining and laundry is still out at {0}",
 "Hôm nay đã ngừng canh mưa cho {0}": "Stopped watching for rain at {0} today",
 "Đã hết số lần hỏi AI trong ngày. Ngày mai sẽ canh lại.": "Today's AI questions are used up. Watching starts again tomorrow.",
+"Camera không trả lời khi app hỏi bản ghi qua mạng nhà. Hãy xem bản ghi trong app của hãng.": "The camera doesn't answer when the app asks for its recordings over the home network. Watch the recordings in the maker's app.",
 "Camera hoặc đầu ghi tìm bản ghi quá lâu. Hãy đợi một phút rồi thử lại.": "The camera or recorder is taking too long to search its recordings. Wait a minute, then try again.",
 "Chưa đọc được video đã ghi. Hãy kiểm tra camera có thẻ nhớ, hoặc thêm kênh của đầu ghi vào ứng dụng.": "Couldn't read the recordings. Check that the camera has a memory card, or add the recorder's channel to the app.",
 "Tài khoản này không được xem video đã ghi. Hãy cấp quyền xem lại cho tài khoản trên camera, hoặc sửa camera và nhập tài khoản quản trị.": "This account may not watch recordings. Give it playback rights on the camera, or edit the camera and enter its admin account.",
