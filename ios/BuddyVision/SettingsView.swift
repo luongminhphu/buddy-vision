@@ -133,6 +133,11 @@ struct AccountView: View {
 
 func ago(_ at: Int) -> String { Date(timeIntervalSince1970: TimeInterval(at)).formatted(.relative(presentation: .named)) }
 
+/// The time alone for today, with the day for any other.
+func when(_ date: Date) -> String {
+    Calendar.current.isDateInToday(date) ? tr("lúc \(date.formatted(date: .omitted, time: .shortened))") : date.formatted(.dateTime.day().month().hour().minute())
+}
+
 struct UsersView: View {
     let api: API
     @State private var users: [User]?

@@ -170,6 +170,8 @@ final class DemoTests: XCTestCase {
         app.buttons["Đã gửi, đóng trang này"].firstMatch.tap()
         row("Firmware camera", app).tap()
         XCTAssertTrue(app.buttons["Nâng cấp Cổng"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Có bản mới 2.840.0000'")).firstMatch.exists)
+        XCTAssertFalse(app.buttons["Nâng cấp Sân trước"].exists) // the server cannot fetch that one
         shot("75-firmware")
         app.buttons["Nâng cấp Cổng"].tap()
         XCTAssertTrue(app.buttons["Xác nhận nâng cấp"].waitForExistence(timeout: 5))

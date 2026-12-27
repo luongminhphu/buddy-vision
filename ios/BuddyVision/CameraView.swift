@@ -726,7 +726,7 @@ struct AdvancedView: View {
         SoftList {
             if options?.isEmpty == false {
                 Section {
-                    Text("Đọc từ camera \(Calendar.current.isDateInToday(asked) ? tr("lúc \(asked.formatted(date: .omitted, time: .shortened))") : asked.formatted(.dateTime.day().month().hour().minute())). Quét lại khi thay camera khác hoặc vừa đổi cài đặt trong app của hãng.")
+                    Text("Đọc từ camera \(when(asked)). Quét lại khi thay camera khác hoặc vừa đổi cài đặt trong app của hãng.")
                         .font(.footnote).foregroundStyle(Color.muted)
                     rescan
                 }

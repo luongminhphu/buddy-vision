@@ -589,6 +589,26 @@
     }
    }
   },
+  "App tự tìm bản mới mỗi ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app looks for new versions every day."
+     }
+    }
+   }
+  },
+  "App tự tìm bản mới mỗi ngày. Lần gần nhất %@.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app looks for new versions every day. Last checked %@."
+     }
+    }
+   }
+  },
   "App đã hết lượt tìm. Bạn có thể tìm lại với khung sát hơn.": {
    "localizations": {
     "en": {
@@ -3875,16 +3895,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "What the maker says about this version"
-     }
-    }
-   }
-  },
-  "Hãng không cho hỏi bản mới từ xa. Hãy tìm trên trang của hãng.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "The maker can't be asked for new versions. Look on its page."
      }
     }
    }

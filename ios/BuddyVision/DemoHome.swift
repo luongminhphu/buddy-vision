@@ -161,9 +161,9 @@ final class DemoHome {
         case ("GET", "flows", _): return Data(#"{"flows":null,"collector":"192.168.1.10"}"#.utf8)
         case ("GET", "firmware", _) where id == "upgrades": return try json(upgrades)
         case ("GET", "firmware", _):
-            return try json([Firmware(cameraId: "gate", manufacturer: "Hikvision", model: "DS-2CD2143G2-I", firmware: "V5.7.15", hardware: "G2", state: upgrades.isEmpty ? "new" : "latest", latest: "V5.7.18", changes: tr("Sửa lỗi bảo mật và ổn định hơn khi mạng yếu.")),
-                             Firmware(cameraId: "yard", manufacturer: "Dahua", model: "IPC-HFW2431S", firmware: "2.800.0000", state: "file", upload: true, note: tr("Hãng không cho hỏi bản mới từ xa. Hãy tìm trên trang của hãng."), page: "https://www.dahuasecurity.com"),
-                             Firmware(cameraId: "living", manufacturer: "TP-Link", model: "Tapo C210", firmware: "1.4.7", hardware: "2.0", state: "latest")])
+            return try json([Firmware(cameraId: "gate", manufacturer: "Hikvision", model: "DS-2CD2143G2-I", firmware: "V5.7.15", hardware: "G2", state: upgrades.isEmpty ? "new" : "latest", latest: "V5.7.18", changes: tr("Sửa lỗi bảo mật và ổn định hơn khi mạng yếu."), checkedAt: Self.ago(200)),
+                             Firmware(cameraId: "yard", manufacturer: "Dahua", model: "IPC-HFW2431S", firmware: "2.800.0000", state: "found", latest: "2.840.0000", upload: true, page: "https://www.dahuasecurity.com", checkedAt: Self.ago(200)),
+                             Firmware(cameraId: "living", manufacturer: "TP-Link", model: "Tapo C210", firmware: "1.4.7", hardware: "2.0", state: "latest", checkedAt: Self.ago(200))])
         case (_, "cameras", "firmware"):
             upgrades = [Upgrade(cameraId: id, by: user.name, from: "V5.7.15", to: "V5.7.18", state: "done", percent: 100, message: "", startedAt: Self.ago(0), endedAt: Self.ago(0))]
         case ("POST", "cameras", "live"): return Data(#"{"path":"/","now":"/now","lightest":true}"#.utf8)

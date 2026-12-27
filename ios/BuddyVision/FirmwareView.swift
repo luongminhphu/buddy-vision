@@ -8,14 +8,16 @@ nonisolated struct Firmware: Codable, Identifiable, Equatable {
     var model = ""
     var firmware = ""
     var hardware = ""
-    var state = "" // new, latest, file, none, lost or busy
+    var state = "" // new, found (the server cannot fetch it), latest, file, none, lost or busy
     var latest = ""
     var changes = "" // the maker's own words
     var upload = false // takes a file from here
     var note = ""
     var page = "" // the maker's page for it
     var device = "" // the camera's own page
+    var checkedAt: Int? // 0 when the camera was not reached
     var id: String { cameraId }
+    var newer: Bool { ["new", "found"].contains(state) }
 
     /// A file for another model can ruin a camera, so its name is compared before it is sent.
     func looksWrong(_ file: String) -> Bool {
@@ -46,6 +48,7 @@ struct FirmwareView: View {
     @State private var failed: String?
     @State private var away = false // the upgrades could not be asked about just now
     @State private var chosen: Chosen?
+    @State private var scanning = false
 
     fileprivate struct Chosen: Identifiable {
         var firmware: Firmware
@@ -57,6 +60,23 @@ struct FirmwareView: View {
     var body: some View {
         SoftList {
             if rows != nil, let failed { Label(failed, systemImage: "wifi.slash") } else if rows != nil, away { Label("Mất liên lạc với máy chủ. Đang thử lại.", systemImage: "wifi.slash") }
+            if let rows, !rows.isEmpty {
+                Section {
+                    Group {
+                        if let last = rows.compactMap(\.checkedAt).filter({ $0 > 0 }).min() {
+                            Text("App tự tìm bản mới mỗi ngày. Lần gần nhất \(when(Date(timeIntervalSince1970: TimeInterval(last)))).")
+                        } else { Text("App tự tìm bản mới mỗi ngày.") }
+                    }
+                    .font(.footnote).foregroundStyle(Color.muted)
+                    Button { Task { await look("?scan") } } label: {
+                        HStack {
+                            Label("Kiểm tra lại", systemImage: "arrow.clockwise")
+                            if scanning { ProgressView().accessibilityLabel("Đang hỏi từng camera. Có thể mất nửa phút.") }
+                        }
+                    }
+                    .disabled(scanning)
+                }
+            }
             ForEach(rows ?? []) { row in Section { camera(row) } }
         }
         .overlay {
@@ -69,7 +89,7 @@ struct FirmwareView: View {
             } else if rows?.isEmpty == true { ContentUnavailableView("Chưa có camera", systemImage: "web.camera") }
         }
         .navigationTitle("Firmware camera").navigationBarTitleDisplayMode(.inline).tip("firmware")
-        .refreshable { await look() }
+        .refreshable { await look("?scan") }
         .sheet(item: $chosen) { chosen in UpgradeForm(api: api, chosen: chosen) { await poll() } }
         .task { await look() }
         .task {
@@ -85,14 +105,14 @@ struct FirmwareView: View {
         let name = cameras.first { $0.id == row.cameraId }?.name ?? row.cameraId, job = jobs.first { $0.cameraId == row.cameraId }
         let byHand = !["new", "latest"].contains(row.state) || job?.state == "failed" // the maker's own answer comes first
         VStack(alignment: .leading, spacing: 6) {
-            Label(name, systemImage: ["new": "arrow.up.circle", "latest": "checkmark.circle", "lost": "wifi.slash"][row.state] ?? "web.camera").font(.headline)
+            Label(name, systemImage: ["new": "arrow.up.circle", "found": "arrow.up.circle", "latest": "checkmark.circle", "lost": "wifi.slash"][row.state] ?? "web.camera").font(.headline)
             if !row.about.isEmpty { Text(row.about).font(.subheadline).foregroundStyle(Color.muted) }
             if !row.firmware.isEmpty { Text("Đang chạy \(row.firmware)").font(.subheadline).foregroundStyle(Color.muted) }
             if let job, job.running {
                 Text(step(job) + (job.percent > 0 ? ", \(job.percent)%" : "") + ". " + tr("Đừng tắt nguồn camera."))
                 if job.percent > 0 { ProgressView(value: Double(min(job.percent, 100)), total: 100) } else { ProgressView() }
             } else {
-                if row.state == "new" { Text("Có bản mới \(row.latest)").fontWeight(.semibold) }
+                if row.newer { Text("Có bản mới \(row.latest)").fontWeight(.semibold) }
                 if row.state == "latest" { Text("Đã là bản mới nhất của hãng") }
                 if !row.note.isEmpty { Text(row.note) }
                 if let job, job.state == "done" { Text("Đã nâng cấp từ \(job.from) lên \(job.to), \(job.by) xác nhận \(ago(job.startedAt))").font(.subheadline).foregroundStyle(Color.muted) }
@@ -120,11 +140,13 @@ struct FirmwareView: View {
         }
     }
 
-    private func look() async {
+    private func look(_ how: String = "") async {
+        scanning = !how.isEmpty
+        defer { scanning = false }
         do {
             cameras = try await api.get("/api/cameras")
-            let got: [Firmware] = try await api.get("/api/firmware")
-            rows = got.map { row in // a camera at work says nothing about itself
+            let got: [Firmware] = try await api.get("/api/firmware\(how)")
+            rows = (got.filter(\.newer) + got.filter { !$0.newer }).map { row in // a camera at work says nothing about itself
                 guard row.state == "busy", var before = rows?.first(where: { $0.id == row.id }) else { return row }
                 before.state = "busy"
                 return before
