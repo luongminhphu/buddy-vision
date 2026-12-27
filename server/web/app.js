@@ -2769,32 +2769,77 @@ const address = box => section(box, tr('Tên miền và IP public'), () => api('
     d.token === 'app' && h('div', { className: 'row pairs' }, button('trash-2', tr('Gỡ token đã lưu'), async e => { const c = e.currentTarget; if (await confirm(d.spare ? tr('Gỡ token đã lưu ở đây? Máy chủ dùng lại token trong cấu hình của nó.') : tr('Gỡ token? Tên miền không còn tự đổi theo IP public.'), tr('Gỡ token đã lưu'))) await run(c, async () => { await api('DELETE', '/api/address'); await address(box); }, tr('Đã gỡ')); }, { className: 'plain risky' }))].filter(Boolean));
 });
 
-/** Lets Claude read how the app is doing. The key is shown once, when it is made. */
-const diagnosis = (box, made) => section(box, tr('Chẩn đoán bằng Claude'), () => api('GET', '/api/diagnosis'), d => {
-  const command = made && `claude mcp add --transport http --scope user buddy-vision ${made.url} --header "Authorization: Bearer ${made.key}"`;
-  const steps = () => h('ol', { className: 'steps' }, !command && h('li', {}, tr('Bấm Bật và tạo mã kết nối. App hiện một lệnh để sao chép.')), h('li', {}, command ? tr('Trên máy tính đã cài Claude Code, mở cửa sổ dòng lệnh và chạy lệnh dưới đây.') : tr('Trên máy tính đã cài Claude Code, mở cửa sổ dòng lệnh và chạy lệnh đó.')), h('li', {}, tr('Mở Claude Code trong thư mục code của Buddy Vision.')), h('li', {}, tr('Hỏi, ví dụ: Dùng buddy-vision để tìm lỗi và chỗ chậm nhất trong app.')));
-  const make = async e => {
-    const c = e.currentTarget;
-    if (d.on && !await confirm(tr('Tạo mã mới? Mã đang dùng ngừng hoạt động ngay.'), tr('Tạo mã mới'))) return;
-    await run(c, async () => { await diagnosis(box, await api('PUT', '/api/diagnosis')); });
+/** Lets Claude read how the app is doing, step by step until it has called. */
+const diagnosis = box => section(box, tr('Chẩn đoán bằng Claude'), () => api('GET', '/api/diagnosis'), d => {
+  const machine = select([['windows', 'Windows'], ['unix', tr('Mac hoặc Linux')]], /Mac|Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? 'unix' : 'windows', () => fill(), { 'aria-label': tr('Máy tính của bạn') });
+  const away = appleHint && navigator.maxTouchPoints > 0 || /Android/.test(navigator.userAgent), connected = d.on && d.usedAt > 0;
+  const shell = h('strong'), open = h('p'), paste = h('p'), spare = h('div', { className: 'stack', hidden: true }), wait = h('p', { role: 'status' });
+  let made; // the key, which the server tells only once and this page never shows by itself
+  const fill = () => {
+    const windows = machine.value === 'windows';
+    shell.textContent = windows ? tr('Mở PowerShell') : tr('Mở Terminal');
+    open.textContent = windows ? tr('Bấm phím Windows, gõ PowerShell rồi bấm Enter.') : tr('Trên Mac, bấm Command và phím cách, gõ Terminal rồi bấm Enter.');
+    paste.textContent = windows ? tr('Bấm nút dưới đây, rồi bấm Ctrl+V và Enter trong PowerShell. Lệnh tự cài Claude Code nếu máy chưa có.') : tr('Bấm nút dưới đây, rồi dán vào Terminal và bấm Enter. Lệnh tự cài Claude Code nếu máy chưa có.');
+    spare.hidden = true;
   };
+  const waiting = () => wait.replaceChildren(h('span', { className: 'loading' }, tr('Đang chờ Claude kết nối. Trang này tự báo khi xong.')));
+  const copy = button('copy', tr('Chép lệnh kết nối'), async e => {
+    const c = e.currentTarget;
+    if (!made && connected && !await confirm(tr('Tạo mã mới? Mã đang dùng ngừng hoạt động ngay.'), tr('Tạo mã mới'))) return;
+    await run(c, async () => {
+      made ??= await api('PUT', '/api/diagnosis');
+      waiting();
+      const command = connectCommand(machine.value, made);
+      try { await navigator.clipboard.writeText(command); } catch {
+        spare.replaceChildren(h('code', { className: 'command' }, command), h('p', { className: 'muted' }, tr('Lệnh có mã kết nối, đừng gửi cho người khác.')));
+        spare.hidden = false;
+        throw new Refused(tr('Trình duyệt không cho sao chép. Hãy chọn chữ rồi sao chép bằng tay.'));
+      }
+    }, tr('Đã chép. Giờ dán vào cửa sổ vừa mở.'));
+  }, { className: connected ? '' : 'primary' });
+  fill();
+  if (d.on && !connected) waiting();
+  const timer = setInterval(async () => {
+    if (!wait.isConnected) return clearInterval(timer);
+    if (document.hidden || !made && (connected || !d.on)) return;
+    const now = await api('GET', '/api/diagnosis').catch(() => {}); // no answer now: asked again in a moment
+    if (!now?.usedAt || !wait.isConnected) return;
+    clearInterval(timer);
+    toast(tr('Claude đã kết nối'));
+    diagnosis(box);
+  }, 3000);
+  const connect = [h('li', {}, h('div', { className: 'row between' }, shell, machine), open, h('p', { className: 'muted' }, tr('Mở trên máy tính bạn đang ngồi, không phải cửa sổ đang SSH vào máy chủ.'))),
+    h('li', {}, h('strong', {}, tr('Dán lệnh kết nối')), paste, h('div', {}, copy), spare, wait)];
+  const ask = tag => h(tag, { className: tag === 'div' ? 'stack' : '' }, h('strong', {}, tr('Hỏi Claude')), h('p', {}, connected ? tr('Bấm nút dưới đây, rồi dán vào PowerShell hoặc Terminal và bấm Enter.') : tr('Khi trang này báo đã kết nối, bấm nút dưới đây, dán vào cùng cửa sổ đó và bấm Enter.')),
+    h('p', { className: 'muted' }, tr('Lần đầu, Claude Code mở trình duyệt để bạn đăng nhập tài khoản Claude.')),
+    h('div', {}, copyButton(tr('Chép câu hỏi mẫu'), `claude "${tr('Dùng buddy-vision để tìm lỗi và chỗ chậm nhất trong app đang chạy, rồi đề xuất cách sửa, việc quan trọng trước. Code ở https://github.com/luongminhphu/buddy-vision, nhánh main. Chưa sửa gì khi tôi chưa đồng ý.')}"`, { className: connected ? 'primary' : '', told: tr('câu hỏi mẫu') })));
+  const trouble = h('details', {}, h('summary', {}, tr('Không thấy báo đã kết nối?')), h('ul', { className: 'steps' },
+    h('li', {}, tr('Cửa sổ phải là của máy tính này. Nếu dòng chữ đầu là tên máy chủ, hãy mở cửa sổ mới.')),
+    h('li', {}, tr('Nếu có chữ đỏ về cài đặt, đóng cửa sổ, mở lại rồi dán lần nữa.')),
+    h('li', {}, tr('Nếu có chữ 401, bấm Chép lệnh kết nối lần nữa rồi dán lại.'))));
+  const off = button('', tr('Tắt kết nối'), async e => {
+    const c = e.currentTarget;
+    if (await confirm(tr('Tắt kết nối? Mã đang dùng ngừng hoạt động ngay.'), tr('Tắt'))) await run(c, async () => { await api('DELETE', '/api/diagnosis'); await diagnosis(box); }, tr('Đã tắt kết nối Claude'));
+  });
   box.replaceChildren(...[h('h2', {}, tr('Chẩn đoán bằng Claude'), helpLink('diagnosis')),
-    h('p', { className: 'muted' }, tr('Claude Code trên máy tính của bạn đọc số liệu của app đang chạy để tìm lỗi và chỗ chậm, rồi giúp bạn sửa code. Claude chỉ đọc, không đổi được gì.')),
-    h('dl', {}, h('dt', {}, tr('Trạng thái')), h('dd', {}, d.on ? tr`Đang bật, hết hạn ${when(d.expiresAt)}` : d.createdAt ? tr('Mã đã hết hạn') : tr('Đang tắt')),
-      d.on && [h('dt', {}, tr('Claude đọc lần cuối')), h('dd', {}, d.usedAt ? when(d.usedAt) : tr('Chưa đọc lần nào'))]),
-    command && h('div', { className: 'stack' }, steps(),
-      h('code', { className: 'command' }, command),
-      h('p', { className: 'muted' }, tr('Lệnh có mã kết nối và chỉ hiện một lần. Ai có mã này đều đọc được số liệu trên, nên đừng gửi cho người khác.')),
-      h('div', {}, copyButton(tr('Sao chép lệnh'), command, { className: 'primary' }))),
-    h('div', { className: 'row end pairs' }, d.on && button('', tr('Tắt'), async e => {
-      const c = e.currentTarget;
-      if (await confirm(tr('Tắt kết nối? Mã đang dùng ngừng hoạt động ngay.'), tr('Tắt'))) await run(c, async () => { await api('DELETE', '/api/diagnosis'); await diagnosis(box); }, tr('Đã tắt kết nối Claude'));
-    }), button('', d.createdAt ? tr('Tạo mã mới') : tr('Bật và tạo mã kết nối'), make, { className: d.on ? '' : 'primary' })),
-    h('p', { className: 'muted' }, tr('Mã dùng được 30 ngày. Mỗi lần Claude đọc đều hiện trong Hoạt động.')),
+    connected ? h('p', { className: 'linked', role: 'status' }, icon('check'), h('span', {}, h('strong', {}, tr('Đã kết nối')), h('small', {}, tr`Claude đọc lần cuối ${when(d.usedAt)}. Mã hết hạn ${when(d.expiresAt)}.`)))
+      : h('p', { className: 'muted' }, d.createdAt && !d.on ? tr('Mã đã hết hạn. Làm lại hai bước đầu để kết nối tiếp.') : tr('Claude Code trên máy tính của bạn đọc số liệu của app đang chạy để tìm lỗi và chỗ chậm, rồi giúp bạn sửa code. Claude chỉ đọc, không đổi được gì.')),
+    away && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, tr('Hãy mở trang này trên máy tính sẽ dùng Claude. Điện thoại không chạy được Claude Code.'))),
+    ...connected ? [ask('div'), h('details', {}, h('summary', {}, tr('Kết nối lại hoặc đổi máy tính')), h('ol', { className: 'guide' }, connect), trouble)] : [h('ol', { className: 'guide' }, connect, ask('li')), trouble],
     h('details', {}, h('summary', {}, tr('Claude đọc được gì')), h('p', {}, h('strong', {}, tr('Claude đọc được:')), ' ', tr('Lỗi, tốc độ xử lý, dung lượng và tốc độ cơ sở dữ liệu, tình trạng, hãng và firmware của camera.')),
-    h('p', {}, h('strong', {}, tr('Không gửi đi:')), ' ', tr('Hình, video, mật khẩu, API key, tên người, tên camera, địa chỉ, câu hỏi cho Trợ lý nhà và ai đã xem gì.'))),
-    !command && h('details', {}, h('summary', {}, tr('Cách kết nối')), steps())].filter(Boolean));
+      h('p', {}, h('strong', {}, tr('Không gửi đi:')), ' ', tr('Hình, video, mật khẩu, API key, tên người, tên camera, địa chỉ, câu hỏi cho Trợ lý nhà và ai đã xem gì.')),
+      h('p', { className: 'muted' }, tr('Mã dùng được 30 ngày. Mỗi lần Claude đọc đều hiện trong Hoạt động.'))),
+    d.on && h('div', { className: 'row end' }, off)].filter(Boolean));
 });
+
+/** One line that installs Claude Code where it is missing, replaces an older key and calls the server once, so that this page sees it. */
+function connectCommand(machine, { url, key }) {
+  const add = `mcp add --transport http --scope user buddy-vision ${url} --header "Authorization: Bearer ${key}"`;
+  if (machine === 'unix') return `export PATH="$HOME/.local/bin:$PATH"; command -v claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash; claude mcp remove --scope user buddy-vision >/dev/null 2>&1; claude ${add} && claude mcp get buddy-vision`;
+  // The .exe or .cmd, because Windows may forbid the .ps1 that npm puts beside them.
+  const find = '$c = (Get-Command claude.exe, claude.cmd -ErrorAction SilentlyContinue | Select-Object -First 1).Source';
+  return `$env:Path = "$env:USERPROFILE\\.local\\bin;$env:Path"; ${find}; if (!$c) { powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"; ${find} }; if ($c) { & $c mcp remove --scope user buddy-vision *> $null; & $c ${add}; & $c mcp get buddy-vision }`;
+}
 
 /** What each camera runs, and how to update it. Every update is confirmed here by an admin, one camera at a time. */
 /* ---------- the server itself ---------- */
