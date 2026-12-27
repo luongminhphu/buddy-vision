@@ -154,6 +154,7 @@ type onvifConn struct {
 
 	mu       sync.Mutex
 	stopMove *time.Timer
+	kept     keptRecordings
 
 	traits atomic.Pointer[traits] // does not change while the camera stays open
 }

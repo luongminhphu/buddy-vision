@@ -355,3 +355,78 @@ func TestServeStream(t *testing.T) {
 		}
 	}
 }
+
+// Some devices answer "Searching" for as long as they are asked.
+func TestSearchThatNeverEnds(t *testing.T) {
+	from, until := time.Now().Add(-10*time.Hour).Truncate(time.Second), time.Now().Add(-time.Hour)
+	ended := false // guarded by the fake's lock
+	open := func(t *testing.T, stream string) (*onvifConn, *fakeCamera) {
+		f := newFakeCamera(t, "ANNKE")
+		f.clock = 0
+		stamp := func(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05Z") }
+		service := func(ns, path string) string {
+			return `<x:Service><x:Namespace>` + ns + `</x:Namespace><x:XAddr>` + f.URL + path + `</x:XAddr></x:Service>`
+		}
+		found := `<tt:RecordingInformation><tt:RecordingToken>rec1</tt:RecordingToken><tt:EarliestRecording>` + stamp(from) + `</tt:EarliestRecording><tt:LatestRecording>` + stamp(until) + `</tt:LatestRecording></tt:RecordingInformation>`
+		f.extra = func(w http.ResponseWriter, r *http.Request, body string) bool {
+			results := func(op, list string) bool {
+				time.Sleep(50 * time.Millisecond)
+				return soapAnswer(w, op, `<x:ResultList><tt:SearchState>Searching</tt:SearchState>`+list+`</x:ResultList>`)
+			}
+			switch {
+			case strings.Contains(body, "<GetServices"):
+				return soapAnswer(w, "GetServices", service(nsSearch, "/search")+service(nsReplay, "/replay"))
+			case strings.Contains(body, "<FindRecordings"):
+				return soapAnswer(w, "FindRecordings", `<x:SearchToken>s1</x:SearchToken>`)
+			case strings.Contains(body, "<FindEvents"):
+				return soapAnswer(w, "FindEvents", `<x:SearchToken>s2</x:SearchToken>`)
+			case strings.Contains(body, "<GetRecordingSearchResults"):
+				list := found
+				found = ""
+				return results("GetRecordingSearchResults", list)
+			case strings.Contains(body, "<GetEventSearchResults"):
+				return results("GetEventSearchResults", "")
+			case strings.Contains(body, "<EndSearch"):
+				ended = true
+				return soapAnswer(w, "EndSearch", "")
+			case strings.Contains(body, "<GetStreamUri"):
+				return soapAnswer(w, "GetStreamUri", `<x:MediaUri><tt:Uri>rtsp://10.9.9.9:554`+stream+`</tt:Uri></x:MediaUri>`)
+			case r.URL.Path == "/ISAPI/System/time" && f.digestOK(w, r):
+				fmt.Fprintf(w, `<Time><localTime>%s</localTime></Time>`, stamp(time.Now()))
+			case r.URL.Path == "/ISAPI/ContentMgmt/search" && f.digestOK(w, r):
+				fmt.Fprintf(w, `<CMSearchResult><responseStatusStrg>OK</responseStatusStrg><matchList><matchElement><timeSpan><startTime>%s</startTime><endTime>%s</endTime></timeSpan></matchElement></matchList></CMSearchResult>`, stamp(from), stamp(until))
+			case strings.HasPrefix(r.URL.Path, "/ISAPI/"):
+			default:
+				return false
+			}
+			return true
+		}
+		return mustOpen(t, f.camera()), f
+	}
+	old := searchWait
+	searchWait = time.Second
+	defer func() { searchWait = old }()
+	for name, stream := range map[string]string{"maker's own API": "/Streaming/Channels/101", "ONVIF alone": "/live"} {
+		t.Run(name, func(t *testing.T) {
+			c, f := open(t, stream)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			list, err := c.recordings(ctx, from, until)
+			if err != nil || len(list) != 1 || max(list[0].Start-from.Unix(), from.Unix()-list[0].Start) > 2 {
+				t.Fatalf("%s, %v", short(list), err)
+			}
+			if stream == "/live" {
+				f.mu.Lock()
+				if !ended {
+					t.Error("a search was left behind: devices have room for only a few")
+				}
+				f.mu.Unlock()
+			}
+			// A seek within the day just listed asks the device nothing.
+			f.Close()
+			if got := c.recentRecordings(from.Add(time.Hour)); len(got) != 1 {
+				t.Errorf("kept %s", short(got))
+			}
+		})
+	}
+}

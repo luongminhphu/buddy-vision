@@ -52,7 +52,7 @@ type problem struct {
 type noteLog struct{ slog.Handler }
 
 // Other details, such as an account or the path of a request, are not kept.
-var plainDetails = []string{"camera", "provider", "route", "status", "channel", "role", "method", "watch"}
+var plainDetails = []string{"camera", "provider", "route", "status", "channel", "role", "method", "watch", "source"}
 
 func (h noteLog) Handle(ctx context.Context, r slog.Record) error {
 	key, trouble := problemKey{level: r.Level.String(), message: r.Message}, r.Level >= slog.LevelWarn

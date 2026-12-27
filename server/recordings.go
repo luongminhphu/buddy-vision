@@ -21,7 +21,8 @@ import (
 )
 
 // Playback reads what the camera's memory card or the recorder keeps: this server stores no video.
-// ONVIF Profile G is asked first, then the maker's own API for Hikvision and Dahua hardware.
+// Hikvision and Dahua hardware is asked through the maker's own API first, which is quick and exact; the rest,
+// and what that API does not answer, through ONVIF Profile G.
 
 const (
 	nsSearch = "http://www.onvif.org/ver10/search/wsdl"
@@ -30,6 +31,8 @@ const (
 	longestSearch = 25 * time.Hour // a day, also when clocks change
 	searchPages   = 20             // at 100 results each
 )
+
+var searchWait = 7 * time.Second // for one ONVIF search; a variable for the tests
 
 var errNoRecordings = error(apiError{http.StatusBadRequest, "no_recordings",
 	"Chưa đọc được video đã ghi. Hãy kiểm tra camera có thẻ nhớ, hoặc thêm kênh của đầu ghi vào ứng dụng."})
@@ -65,35 +68,69 @@ func joinSpans(list []span, from, until time.Time) []span {
 
 type refusedReplay camera // a key in vendorRefused beside the maker's own API
 
+var errSlowSearch = error(apiError{http.StatusGatewayTimeout, "slow_search",
+	"Camera hoặc đầu ghi tìm bản ghi quá lâu. Hãy đợi một phút rồi thử lại."})
+
+// keptRecordings is the last list read, so that playing a moment out of it does not search the device again.
+type keptRecordings struct {
+	list        []span
+	from, until time.Time
+}
+
+// recentRecordings returns the last list when it covers this moment, or nil. A connection lives for minutes only.
+func (c *onvifConn) recentRecordings(at time.Time) []span {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if at.Before(c.kept.from) || !at.Before(c.kept.until) {
+		return nil
+	}
+	return c.kept.list
+}
+
 func (c *onvifConn) recordings(ctx context.Context, from, until time.Time) ([]span, error) {
-	refused := false
+	refused, empty, failure := false, false, errNoRecordings
 	for _, source := range []struct {
+		name string
 		key  any
 		find func(context.Context, time.Time, time.Time) ([]span, error)
-	}{{refusedReplay(c.cam), c.onvifRecordings}, {c.cam, c.vendorRecordings}} {
+	}{{"maker", c.cam, c.vendorRecordings}, {"onvif", refusedReplay(c.cam), c.onvifRecordings}} {
 		if _, known := vendorRefused.Load(source.key); known {
 			refused = true
 			continue
 		}
-		list, err := source.find(ctx, from, until)
+		began := time.Now()
+		part, cancel := context.WithTimeout(ctx, 2*searchWait) // or the first would leave no time for the second
+		list, err := source.find(part, from, until)
+		cancel()
 		switch {
-		case err == nil:
+		case err == nil && len(list) > 0:
+			c.mu.Lock()
+			c.kept = keptRecordings{list, from, until}
+			c.mu.Unlock()
 			return list, nil
+		case err == nil:
+			empty = true
 		case ctx.Err() != nil:
 			return nil, ctx.Err()
-		case errors.Is(err, errCameraUnreachable) && !c.rtsp: // a camera known by its stream alone may have no web port
-			return nil, err
 		case errors.Is(err, errCameraAuth):
 			vendorRefused.Store(source.key, struct{}{}) // failed logins in a row lock the account
 			refused = true
 		case !errors.Is(err, errUnsupported):
-			slog.Info("no recordings", "camera", c.cam.ID, "err", err)
+			slog.Info("no recordings", "camera", c.cam.ID, "source", source.name, "ms", time.Since(began).Milliseconds(), "err", err)
+			if errors.Is(err, errSlowSearch) || errors.Is(err, context.DeadlineExceeded) {
+				failure = errSlowSearch
+			} else if errors.Is(err, errCameraUnreachable) && !c.rtsp { // a camera known by its stream alone may have no web port
+				failure = err
+			}
 		}
 	}
-	if refused {
+	switch {
+	case empty:
+		return []span{}, nil
+	case refused:
 		return nil, errRecordingAuth
 	}
-	return nil, errNoRecordings
+	return nil, failure
 }
 
 func (c *onvifConn) onvifRecordings(ctx context.Context, from, until time.Time) ([]span, error) {
@@ -115,7 +152,7 @@ func (c *onvifConn) onvifRecordings(ctx context.Context, from, until time.Time) 
 
 	found, err := c.searchAll(ctx, search, "FindRecordings", `<Scope/><KeepAliveTime>PT30S</KeepAliveTime>`,
 		"GetRecordingSearchResults", "RecordingInformation")
-	if err != nil {
+	if err != nil && (len(found) == 0 || !errors.Is(err, errSlowSearch)) {
 		return nil, err
 	}
 	oneCamera := !slices.ContainsFunc(c.profiles, func(p profile) bool { return p.sourceToken != c.profiles[0].sourceToken })
@@ -177,10 +214,8 @@ func (c *onvifConn) recordedParts(ctx context.Context, search string, rec *node,
 			`<SearchFilter><TopicExpression xmlns="`+nsNotification+`" xmlns:tns1="http://www.onvif.org/ver10/topics" Dialect="http://www.onvif.org/ver10/tev/topicExpression/ConcreteSet">tns1:RecordingHistory/Track/State</TopicExpression></SearchFilter>`+
 			`<IncludeStartState>true</IncludeStartState><KeepAliveTime>PT30S</KeepAliveTime>`,
 		"GetEventSearchResults", "Result")
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
 	if err != nil {
+		changes = nil // half a history would show gaps that are not there
 		slog.Info("no recording history", "camera", c.cam.ID, "err", err)
 	}
 	type change struct {
@@ -219,31 +254,41 @@ func (c *onvifConn) recordedParts(ctx context.Context, search string, rec *node,
 	return out, nil
 }
 
-// searchAll runs one ONVIF search to its end and returns the elements called item.
+// searchAll runs one ONVIF search and returns the elements called item. Some devices say "Searching" for ever:
+// after searchWait it returns what came so far, with errSlowSearch.
 func (c *onvifConn) searchAll(ctx context.Context, search, find, body, results, item string) ([]*node, error) {
-	r, err := c.call(ctx, search, nsSearch, find, body)
+	part, cancel := context.WithTimeout(ctx, searchWait)
+	defer cancel()
+	slow := func(err error) error {
+		if part.Err() != nil {
+			return errSlowSearch
+		}
+		return err
+	}
+	r, err := c.call(part, search, nsSearch, find, body)
 	if err != nil {
-		return nil, err
+		return nil, slow(err)
 	}
 	token := `<SearchToken>` + esc(r.text("SearchToken")) + `</SearchToken>`
 	var list []*node
-	for range searchPages {
-		r, err := c.call(ctx, search, nsSearch, results, token+`<MinResults>1</MinResults><MaxResults>100</MaxResults><WaitTime>PT5S</WaitTime>`)
-		if err != nil {
-			return nil, err
+	for {
+		r, err := c.call(part, search, nsSearch, results, token+`<MinResults>1</MinResults><MaxResults>100</MaxResults><WaitTime>PT2S</WaitTime>`)
+		if err == nil {
+			page := r.all("ResultList", item)
+			list = append(list, page...)
+			if r.text("ResultList", "SearchState") == "Completed" {
+				return list, nil
+			}
+			if len(page) > 0 || sleep(part, 200*time.Millisecond) {
+				continue
+			}
 		}
-		page := r.all("ResultList", item)
-		list = append(list, page...)
-		if r.text("ResultList", "SearchState") == "Completed" {
-			return list, nil
-		}
-		if len(page) == 0 && !sleep(ctx, 200*time.Millisecond) {
-			return nil, ctx.Err()
-		}
+		// Devices keep only a few searches at once.
+		end, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		c.call(end, search, nsSearch, "EndSearch", token)
+		return list, slow(err)
 	}
-	// Devices keep only a few searches at once.
-	c.call(ctx, search, nsSearch, "EndSearch", token)
-	return list, nil
 }
 
 func later(x, y time.Time) time.Time {
@@ -583,11 +628,13 @@ func (a *app) startPlayback(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	at := time.Unix(in.At, 0)
-	list, err := conn.recordings(r.Context(), at, at.Add(longestSearch))
-	if err != nil {
-		return err
+	list := joinSpans(conn.recentRecordings(at), at, at.Add(longestSearch))
+	if len(list) == 0 {
+		if list, err = conn.recordings(r.Context(), at, at.Add(longestSearch)); err != nil {
+			return err
+		}
+		list = joinSpans(list, at, at.Add(longestSearch))
 	}
-	list = joinSpans(list, at, at.Add(longestSearch))
 	if len(list) == 0 {
 		return apiError{http.StatusBadRequest, "no_recordings", "Không có video nào được ghi từ thời điểm này trong một ngày sau đó."}
 	}
