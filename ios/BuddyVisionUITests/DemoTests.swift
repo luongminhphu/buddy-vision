@@ -95,6 +95,13 @@ final class DemoTests: XCTestCase {
         shot("05-cameras")
 
         app.buttons["Thêm camera"].firstMatch.tap()
+        XCTAssertTrue(row("Tự nhập địa chỉ", app).exists)
+        XCTAssertFalse(app.staticTexts["ANNKE C800"].exists) // nothing is scanned before the person asks
+        shot("98-add-ways")
+        row("Tự nhập địa chỉ", app).tap()
+        XCTAssertTrue(app.textFields["192.168.1.20"].waitForExistence(timeout: 5))
+        row("Cách khác", app).tap()
+        row("Tự tìm trong mạng", app).tap()
         XCTAssertTrue(app.staticTexts["ANNKE C800"].waitForExistence(timeout: 5))
         shot("06-add-cameras")
         app.textFields["192.168.1.20"].tap()

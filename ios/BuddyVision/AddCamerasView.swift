@@ -1,20 +1,23 @@
 import Network
 import SwiftUI
 
-/// Finds every maker's cameras at once and adds the chosen ones, with one account for each brand.
+/// Finds every maker's cameras at once, or takes their addresses, and adds the chosen ones, with one account for each brand.
 struct AddCamerasView: View {
     let api: API
     @Environment(\.dismiss) private var dismiss
+    @State private var way: Way? // nothing is scanned before the person asks
     @State private var found: [Found]?
     @State private var brands: [Brand] = []
     @State private var chosen: Set<String> = []
-    @State private var results: [String: Result<Void, Error>] = [:]
+    @State private var outcomes: [String: Result<Void, Error>] = [:]
     @State private var logins: [String: Login] = [:] // each brand has its own account
     @State private var address = ""
     @State private var busy = false
     @State private var leaving = false
     @State private var withoutPassword = false
     @State private var error: Error?
+
+    private enum Way { case scan, type }
 
     private struct Login { var username = "admin"; var password = "" }
 
@@ -28,31 +31,18 @@ struct AddCamerasView: View {
     var body: some View {
         NavigationStack {
             SoftForm {
-                Section {
-                    if let found {
-                        ForEach(found) { row($0) }
-                        if found.isEmpty { Text("Chưa thấy camera nào. Hãy xem hướng dẫn theo hãng hoặc nhập địa chỉ bên dưới.") }
-                    } else {
-                        HStack { ProgressView(); Text("Đang tìm trong mạng nhà bạn").padding(.leading, 8) }
-                    }
-                } header: {
-                    HStack {
-                        Text("Camera tìm thấy")
-                        Spacer()
-                        Button("Tìm lại") { Task { await search() } }.disabled(found == nil || busy)
-                    }
+                switch way {
+                case nil: choices
+                case .scan:
+                    results
+                    typing
+                case .type:
+                    typing
+                    if found?.isEmpty == false { results }
                 }
-                Section {
-                    HStack {
-                        TextField("192.168.1.20", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button("Thêm vào danh sách", action: addAddress).disabled(address.isEmpty || found == nil)
-                    }
-                } header: {
-                    Text("Hoặc nhập địa chỉ")
-                } footer: {
-                    Text("Chỉ cần địa chỉ IP. Máy chủ tự tìm phần còn lại.")
+                if way != nil { Section { Button("Cách khác", systemImage: "arrow.uturn.backward") { (way, found) = (nil, nil) }.disabled(busy) } } else {
+                    Section { NavigationLink("Thêm camera Xiaomi, IMILAB") { XiaomiView(api: api) } }
                 }
-                Section { NavigationLink("Thêm camera Xiaomi, IMILAB") { XiaomiView(api: api) } }
                 ForEach(pending.map(\.brand).unique, id: \.self) { id in
                     Section {
                         TextField("Tên đăng nhập", text: login(id).username).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -63,9 +53,9 @@ struct AddCamerasView: View {
                         if let brand = brands.first(where: { $0.id == id }) { Text(brand.account) }
                     }
                 }
-                Section {} footer: {
+                if way != nil { Section {} footer: {
                     Text("Camera cùng hãng dùng chung một tài khoản. Nếu khác nhau, hãy chọn và thêm từng nhóm. Mỗi camera chỉ được thử một lần để không bị khoá tài khoản.")
-                }
+                } }
                 Section("Hướng dẫn theo hãng") {
                     ForEach(brands) { BrandGuide(brand: $0) }
                 }
@@ -92,9 +82,49 @@ struct AddCamerasView: View {
             .overlay { if busy { ProgressView() } }
             .task {
                 brands = (try? await api.get("/api/brands")) ?? []
-                await search()
             }
             .errorAlert($error)
+        }
+    }
+
+    private var choices: some View {
+        Section {
+            choice("Tự tìm trong mạng", "Máy chủ quét mạng nhà, thường mất dưới 15 giây.", "dot.radiowaves.left.and.right") { way = .scan; Task { await search() } }
+            choice("Tự nhập địa chỉ", "Khi bạn đã biết địa chỉ IP hoặc tên miền của camera.", "keyboard") { (way, found) = (.type, []) }
+        }
+    }
+
+    private func choice(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label { VStack(alignment: .leading) { Text(title).foregroundStyle(Color.primary); Text(detail).font(.caption).foregroundStyle(Color.muted) } } icon: { Image(systemName: symbol) } }
+    }
+
+    private var typing: some View {
+        Section {
+            HStack {
+                TextField("192.168.1.20", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button("Thêm vào danh sách", action: addAddress).disabled(address.isEmpty || found == nil)
+            }
+        } header: {
+            Text(way == .scan ? "Hoặc nhập địa chỉ" : "Nhập địa chỉ camera")
+        } footer: {
+            Text("Chỉ cần địa chỉ IP. Máy chủ tự tìm phần còn lại.")
+        }
+    }
+
+    private var results: some View {
+        Section {
+            if let found {
+                ForEach(found) { row($0) }
+                if found.isEmpty { Text("Chưa thấy camera nào. Hãy xem hướng dẫn theo hãng hoặc nhập địa chỉ bên dưới.") }
+            } else {
+                HStack { ProgressView(); Text("Đang tìm trong mạng nhà bạn").padding(.leading, 8) }
+            }
+        } header: {
+            HStack {
+                Text(way == .scan ? "Camera tìm thấy" : "Camera đã nhập")
+                Spacer()
+                if way == .scan { Button("Tìm lại") { Task { await search() } }.disabled(found == nil || busy) }
+            }
         }
     }
 
@@ -116,7 +146,7 @@ struct AddCamerasView: View {
         .foregroundStyle(.primary)
         .disabled(done || busy)
         .accessibilityAddTraits(chosen.contains(item.id) ? .isSelected : [])
-        if case .failure(let error)? = results[item.id] {
+        if case .failure(let error)? = outcomes[item.id] {
             Label(error.localizedDescription, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.primary)
             if let brand = brands.first(where: { $0.id == item.brand }) { BrandGuide(brand: brand) }
         }
@@ -129,16 +159,18 @@ struct AddCamerasView: View {
     }
 
     private func isDone(_ id: String) -> Bool {
-        if case .success? = results[id] { true } else { false }
+        if case .success? = outcomes[id] { true } else { false }
     }
 
     private func search() async {
         found = nil
         do {
             let list: [Found] = try await api.send("POST", "/api/discover", ["network": PhoneNetwork.current ?? ""])
+            guard way == .scan else { return } // too late, the person took the other way
             found = list
             chosen = Set(list.filter { !$0.added }.map(\.id))
         } catch where !error.isCancellation {
+            guard way == .scan else { return }
             found = []
             self.error = error
         } catch {}
@@ -170,9 +202,9 @@ struct AddCamerasView: View {
         for item in pending {
             do {
                 try await api.perform("POST", "/api/cameras", ["name": item.title, "url": item.url, "username": login(item.brand).wrappedValue.username, "password": login(item.brand).wrappedValue.password])
-                results[item.id] = .success(())
+                outcomes[item.id] = .success(())
             } catch {
-                results[item.id] = .failure(error)
+                outcomes[item.id] = .failure(error)
                 chosen.remove(item.id) // adding again is a deliberate tap, not a repeat
             }
         }

@@ -1699,6 +1699,16 @@
     }
    }
   },
+  "Camera đã nhập": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cameras you entered"
+     }
+    }
+   }
+  },
   "Camera đã xoay, không so được": {
    "localizations": {
     "en": {
@@ -2905,6 +2915,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The Advanced options"
+     }
+    }
+   }
+  },
+  "Cách khác": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Another way"
      }
     }
    }
@@ -4719,6 +4739,16 @@
     }
    }
   },
+  "Khi bạn đã biết địa chỉ IP hoặc tên miền của camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When you already know the camera's IP address or domain name."
+     }
+    }
+   }
+  },
   "Khi camera phát hiện người, xe hay chuyển động, bạn sẽ thấy ở đây.": {
    "localizations": {
     "en": {
@@ -5885,6 +5915,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "This server runs in Kubernetes, so it is updated there."
+     }
+    }
+   }
+  },
+  "Máy chủ quét mạng nhà, thường mất dưới 15 giây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server scans the home network, usually in under 15 seconds."
      }
     }
    }
@@ -7137,6 +7177,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Enter that same account in Buddy Vision."
+     }
+    }
+   }
+  },
+  "Nhập địa chỉ camera": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Enter the camera's address"
      }
     }
    }
@@ -9875,12 +9925,32 @@
     }
    }
   },
+  "Tự nhập địa chỉ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Enter the address"
+     }
+    }
+   }
+  },
   "Tự sao lưu mỗi đêm, tải về, quay lại bản cũ": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Nightly backups, download, go back"
+     }
+    }
+   }
+  },
+  "Tự tìm trong mạng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Scan the network"
      }
     }
    }

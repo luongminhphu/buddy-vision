@@ -86,7 +86,7 @@ struct CamerasView: View {
                     } description: {
                         Text(session.role == .admin ? "Buddy Vision tự tìm camera của mọi hãng trong mạng nhà bạn." : "Quản trị viên chưa thêm camera nào.")
                     } actions: {
-                        if session.role == .admin { Button("Tìm camera") { adding = true }.prominent() }
+                        if session.role == .admin { Button("Thêm camera") { adding = true }.prominent() }
                     }
                 }
             }
