@@ -10,6 +10,7 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -51,6 +52,13 @@ type personSeen struct {
 type sceneSeen struct {
 	People []personSeen
 	Faces  []face
+}
+
+// cameraLook is what others at the same camera wait for.
+type cameraLook struct {
+	done   chan struct{}
+	last   int64 // when its latest picture was taken
+	onlyMe bool
 }
 
 type sceneReader = func(jpeg []byte, faces bool) (sceneSeen, error)
@@ -356,34 +364,61 @@ func (a *app) watchPeople(ctx context.Context) {
 
 // seekPeople looks for people after an event and for their names, in a few pictures. It reports whether somebody has a name,
 // and always ends by starting the flows that waited for it.
-func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named bool) {
-	reported := e.Kind
+// onlyMe says that nobody was there but admins who marked themselves, and that this is certain.
+func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onlyMe bool) {
+	reported, mes := e.Kind, a.mes()
 	defer func() {
+		if onlyMe {
+			if _, err := a.store.db.Exec(`UPDATE events SET only_me = TRUE WHERE id = $1`, e.ID); err != nil {
+				slog.Error("event not saved", "err", err)
+			}
+		}
+		if e.Kind != reported && len(mes) > 0 { // it waited for the answer
+			go a.onEvent(ctx, e.CameraID, e.Kind, time.Now(), onlyMe)
+		}
 		for _, kind := range slices.Compact([]string{reported, e.Kind}) { // one event starts a flow only once
-			a.automate(occurrence{kind: "seen", cameraID: e.CameraID, sees: kind, eventID: e.ID, at: time.Unix(e.At, 0), looked: true})
+			a.automate(occurrence{kind: "seen", cameraID: e.CameraID, sees: kind, eventID: e.ID, at: time.Unix(e.At, 0), looked: true, me: onlyMe})
 		}
 	}()
 	if first == nil {
-		return false
+		return false, false
 	}
-	if _, busy := a.people.cameras.LoadOrStore(e.CameraID, true); busy { // the same people, most likely
-		return false
+	mine := &cameraLook{done: make(chan struct{})}
+	for {
+		was, busy := a.people.cameras.LoadOrStore(e.CameraID, mine)
+		if !busy {
+			break
+		}
+		if len(mes) == 0 { // the same people, most likely
+			return false, false
+		}
+		other := was.(*cameraLook)
+		<-other.done
+		if other.last >= e.At {
+			return false, other.onlyMe
+		}
 	}
-	defer a.people.cameras.Delete(e.CameraID)
+	mine.last = e.At
+	defer func() {
+		mine.onlyMe = onlyMe
+		a.people.cameras.Delete(e.CameraID)
+		close(mine.done)
+	}()
 	select {
 	case a.people.waiting <- struct{}{}:
 		defer func() { <-a.people.waiting }()
 	default:
 		a.people.leftOut()
-		return false
+		return false, false
 	}
 	known, err := a.store.knownFaces(household)
 	if err != nil {
 		slog.Error("faces", "err", err)
-		return false
+		return false, false
 	}
 	told := map[int64]string{}      // by subject
 	unnamed := map[int64]*spotted{} // by group
+	certain, doubt, broken := map[int64]bool{}, false, false
 	started := time.Now()
 	picture := first
 	for n := range peopleLooks {
@@ -393,7 +428,10 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named bool
 			}
 			conn, err := a.conn(ctx, e.CameraID)
 			if err == nil {
-				picture, _, err = conn.snapshot(ctx) // refuses a covered camera
+				now := time.Now().Unix()
+				if picture, _, err = conn.snapshot(ctx); err == nil { // refuses a covered camera
+					mine.last = now
+				}
 			}
 			if err != nil {
 				break
@@ -401,33 +439,43 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named bool
 		}
 		got, err := a.people.see(picture, len(known) > 0)
 		if err != nil {
+			broken = true
 			break
 		}
 		if a.hidden(e.CameraID) != nil { // covered meanwhile
-			return false
+			return false, false
 		}
 		looks, err := a.store.looks(time.Now())
 		if err != nil {
 			slog.Error("people", "err", err)
+			broken = true
 			break
 		}
 		list := tellApart(got, known, looks)
+		doubt = doubt || len(list) < len(got.People) // somebody too far away to tell
 		if len(list) == 0 {
 			continue
 		}
 		if e.Kind == "motion" {
-			a.foundPerson(ctx, &e)
+			a.foundPerson(ctx, &e, len(mes) > 0)
 		}
 		whole, err := jpeg.Decode(bytes.NewReader(picture))
 		if err != nil {
 			slog.Info("picture not cut", "camera", e.CameraID, "err", err)
+			broken = true
 			break
 		}
 		for _, x := range list {
 			group, err := a.store.addPerson(e, x, a.cutPerson(ctx, whole, x.personSeen))
 			if err != nil {
 				slog.Error("person not saved", "err", err)
+				broken = true
 				continue
+			}
+			if m, ok := mes[x.subject]; !ok {
+				doubt = doubt || x.subject != 0
+			} else if !certain[x.subject] {
+				certain[x.subject] = a.surelyMe(x, m, e.At)
 			}
 			if x.subject == 0 {
 				if old := unnamed[group]; old != nil {
@@ -447,7 +495,8 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named bool
 			}
 			go a.recognised(e, x.subject, true)
 		}
-		if len(unnamed) == 0 || len(known) == 0 { // nothing more to learn
+		sure := doubt || !slices.Contains(slices.Collect(maps.Values(certain)), false)
+		if len(unnamed) == 0 && sure || len(known) == 0 { // nothing more to learn
 			break
 		}
 	}
@@ -458,11 +507,13 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named bool
 		}
 		go a.automate(occurrence{kind: "stranger", cameraID: e.CameraID, sees: "person", eventID: e.ID, clear: clear, at: time.Unix(e.At, 0)})
 	}
-	return len(told) > 0
+	onlyMe = len(certain) > 0 && len(unnamed) == 0 && !doubt && !broken && !slices.Contains(slices.Collect(maps.Values(certain)), false)
+	return len(told) > 0, onlyMe
 }
 
 // foundPerson makes a movement into somebody seen, unless the camera said so itself.
-func (a *app) foundPerson(ctx context.Context, e *event) {
+// waits leaves telling it to the caller.
+func (a *app) foundPerson(ctx context.Context, e *event, waits bool) {
 	now := time.Now()
 	last, told := a.lastSeen.Swap([2]string{e.CameraID, "person"}, now)
 	if told && now.Sub(last.(time.Time)) < sameEventWithin {
@@ -473,7 +524,9 @@ func (a *app) foundPerson(ctx context.Context, e *event) {
 		return
 	}
 	e.Kind = "person"
-	go a.onEvent(ctx, e.CameraID, "person", now)
+	if !waits {
+		go a.onEvent(ctx, e.CameraID, "person", now, false)
+	}
 }
 
 // cutPerson returns the picture of one person, with a little around them; nil when that fails.
@@ -612,6 +665,9 @@ func (a *app) namePerson(w http.ResponseWriter, r *request) error {
 		if x.Kind != "person" {
 			return badRequest("Hãy chọn tên của một người.")
 		}
+		if err := x.guarded(r); err != nil {
+			return err
+		}
 	}
 	events, old, err := a.store.sightingsOf(group, r.scope)
 	if err != nil {
@@ -676,6 +732,9 @@ func (a *app) addSubjectFace(w http.ResponseWriter, r *request) error {
 	}
 	if x.Kind != "person" {
 		return badRequest("Hãy chọn tên của một người.")
+	}
+	if err := x.guarded(r); err != nil {
+		return err
 	}
 	var agreed int64
 	var child bool
@@ -757,6 +816,13 @@ func (a *app) facesOf(r *request, group int64) ([]face, error) {
 
 func (a *app) removeSubjectFaces(w http.ResponseWriter, r *request) error {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	x, err := a.store.subject(id)
+	if err == nil {
+		err = x.guarded(r)
+	}
+	if err != nil {
+		return err
+	}
 	if err := a.store.removeFaces(household, id); err != nil {
 		return err
 	}

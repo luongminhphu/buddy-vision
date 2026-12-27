@@ -164,10 +164,10 @@ func (a *app) switchOffDue(ctx context.Context, now time.Time) {
 }
 
 // react switches on what a watch asks for.
-func (a *app) react(w watch) {
+func (a *app) react(w watch, kinds ...string) {
 	for _, x := range w.Switches {
 		g, err := a.store.gadget(x.Gadget)
-		if err != nil || g.Kind == "lock" || g.IsOn && g.OffAt == 0 { // somebody wants it on for longer
+		if err != nil || !slices.Contains(kinds, g.Kind) || g.IsOn && g.OffAt == 0 { // somebody wants it on for longer
 			continue
 		}
 		go func() {

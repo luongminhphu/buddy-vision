@@ -172,7 +172,7 @@ func (a *app) raise(w watch, text string, now time.Time) {
 	}
 	// Someone who comes back within the same alert still gets light. A door that stays open rings once.
 	if id != 0 || w.Kind == "person" || w.Kind == "delivery" || w.Kind == "route" {
-		go a.react(w)
+		go a.react(w, "light", "siren")
 	}
 	if id != 0 {
 		a.tell(0, func(s scope) message {
@@ -187,7 +187,8 @@ func (a *app) raise(w watch, text string, now time.Time) {
 }
 
 // onEvent runs the watches that wait for a camera to see something.
-func (a *app) onEvent(ctx context.Context, cameraID, kind string, now time.Time) {
+// onlyMe: nobody but an admin who marked themselves, so nobody is told and only lights go on.
+func (a *app) onEvent(ctx context.Context, cameraID, kind string, now time.Time, onlyMe bool) {
 	list, err := a.store.watches()
 	if err != nil {
 		slog.Error("house watch", "err", err)
@@ -195,6 +196,12 @@ func (a *app) onEvent(ctx context.Context, cameraID, kind string, now time.Time)
 	}
 	for _, w := range list {
 		if w.CameraID != cameraID || !w.active(now) {
+			continue
+		}
+		if onlyMe {
+			if w.Kind == "person" && slices.Contains(peopleKinds, kind) {
+				a.react(w, "light")
+			}
 			continue
 		}
 		if w.Kind == "route" {

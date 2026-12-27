@@ -645,7 +645,7 @@ function showEvent(list, at) {
     named.querySelector('button')?.focus();
   };
   const label = (method, id, done) => c => relabel(c.currentTarget, e => api(method, `/api/events/${e.id}/labels/${id}`), done);
-  const drawNames = e => named.replaceChildren(...[(e.labels ?? []).map(l => h('span', { className: `chip${l.guess ? ' guess' : ''}` }, icon(l.guess ? 'sparkles' : SUBJECTS[l.kind][1]), h('span', {}, l.guess ? tr`Có thể là ${l.name}` : l.name),
+  const drawNames = e => named.replaceChildren(...[(e.labels ?? []).map(l => h('span', { className: `chip${l.guess ? ' guess' : ''}` }, icon(l.guess ? 'sparkles' : SUBJECTS[l.kind][1]), h('span', {}, l.guess ? tr`Có thể là ${l.name}` : l.name, ' ', people.mark(l.subjectId)),
     can('operator') && (l.guess ? [button('check', tr('Đúng'), label('PUT', l.subjectId, tr`Đã ghi là ${l.name}`)), button('x', tr('Không phải'), label('DELETE', l.subjectId, tr('Đã bỏ gợi ý')))] : iconButton('x', tr`Bỏ tên ${l.name}`, label('DELETE', l.subjectId, tr('Đã bỏ tên')))))),
     can('operator') && e.picture && button('tag', e.labels?.length ? tr('Thêm tên') : tr('Đặt tên'), c => nameEvent(e, subject => relabel(c.target, x => api('PUT', `/api/events/${x.id}/labels/${subject.id}`), tr`Đã ghi là ${subject.name}`)))].flat().filter(Boolean));
   const before = button('chevron-left', tr('Trước đó'), () => go(1)), after = button('chevron-right', tr('Sau đó'), () => go(-1));
@@ -653,7 +653,7 @@ function showEvent(list, at) {
     const e = state.events.find(x => x.id === list[at].id) ?? list[at]; // its picture may have come later
     picture.replaceChildren(e.picture ? eventPicture(e, { alt: tr`${who([e])} ở ${e.cameraName}` }) : h('p', {}, tr('Camera chưa gửi ảnh cho sự kiện này.')));
     const said = tr`${who([e])} ở ${e.cameraName}`;
-    text.replaceChildren(`${clock(e.at)}, ${dayName(e.at)}`);
+    text.replaceChildren(`${clock(e.at)}, ${dayName(e.at)}`, e.onlyMe ? h('small', { className: 'only' }, tr('Chỉ có người đánh dấu Tôi, nên app không gửi cảnh báo có người.')) : '');
     if (el) { el.querySelector('h2').textContent = said; el.setAttribute('aria-label', said); }
     drawNames(e);
     const visit = grouped(list).find(g => g.includes(list[at])).toReversed();
@@ -720,10 +720,10 @@ function known() {
   const first = () => fresh().catch(error => { if (!ready) out.replaceChildren(empty('wifi-off', tr('Chưa tải được tên'), error.message, again(first))); });
   const row = s => {
     const auto = h('input', { type: 'checkbox', className: 'switch', checked: s.auto, disabled: !can('operator'), 'aria-label': tr`AI gợi ý tên ${s.name}`, onchange: () => run(auto, async () => { try { await api('PUT', `/api/subjects/${s.id}`, { kind: s.kind, name: s.name, note: s.note, auto: auto.checked }); } catch (error) { auto.checked = !auto.checked; if (error instanceof Refused) error.message = `${tr('Chưa đổi được.')} ${error.message}`; throw error; } await fresh(); }) });
-    return h('li', {}, icon(SUBJECTS[s.kind][1]), h('div', {}, h('strong', {}, s.name), s.note && h('span', {}, s.note),
+    return h('li', {}, icon(SUBJECTS[s.kind][1]), h('div', {}, h('strong', {}, s.name, ' ', people.mark(s.id)), s.note && h('span', {}, s.note),
       h('small', {}, s.samples ? tr`${s.samples} ảnh đã đặt tên${s.seen ? tr`, gần nhất ${when(s.seen)}` : ''}` : can('operator') ? tr('Chưa có ảnh. Mở một sự kiện và bấm Đặt tên.') : tr('Chưa có ảnh')), s.kind === 'person' && h('small', {}, s.faces ? tr('Đã nhớ khuôn mặt') : tr('Chưa nhớ khuôn mặt, nên chỉ nhận ra trong ngày'))),
     h('div', { className: 'row' }, h('a', { className: 'button', href: `#/events/${s.id}`, 'aria-label': tr`Xem sự kiện của ${s.name}` }, tr('Sự kiện')),
-      can('operator') && rare(s, button('pencil', tr('Sửa'), () => edit(s), { 'aria-label': tr`Sửa ${s.name}` }), s.kind === 'person' && button('scan-face', tr('Khuôn mặt'), () => people.face(s, fresh), { 'aria-label': tr`Khuôn mặt của ${s.name}` }),
+      can('operator') && rare(s, button('pencil', tr('Sửa'), () => edit(s), { 'aria-label': tr`Sửa ${s.name}` }), can('admin') && s.kind === 'person' && [0, state.user.id].includes(s.adminId) && !state.children.children.some(c => c.id === s.id) && button('user-check', tr('Đây là tôi'), () => people.me(s, fresh), { 'aria-label': tr`${s.name} là tôi` }), s.kind === 'person' && (can('admin') || !s.adminId) && button('scan-face', tr('Khuôn mặt'), () => people.face(s, fresh), { 'aria-label': tr`Khuôn mặt của ${s.name}` }),
         can('admin') && button('trash-2', tr('Xoá'), async e => { const c = e.currentTarget; if (await confirm(tr`Xoá ${s.name}?`, tr('Xoá'), tr('Ảnh đã đặt tên và tên trên các sự kiện cũng bị xoá.'), true)) run(c, async () => { await api('DELETE', `/api/subjects/${s.id}`); await fresh(); }, tr('Đã xoá')); }, { 'aria-label': tr`Xoá ${s.name}`, className: 'risky' }))),
     state.questions.enabled && h('label', { className: 'told-by' }, h('small', {}, tr('AI gợi ý')), auto));
   };

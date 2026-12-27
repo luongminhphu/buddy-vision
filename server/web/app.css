@@ -953,7 +953,8 @@ input[type=url] { width: 100% }
 .spotted .who img { width: 100%; height: 100%; object-fit: cover; object-position: top }
 .spotted article > div:nth-child(2) { display: grid; align-content: center; gap: .15rem; line-height: 1.35; overflow-wrap: anywhere }
 section:has(> .spotted) { margin-bottom: 1rem }
-section:has(> .spotted) .line small { display: block }
+section:has(> .spotted) .line small, .stack > .line span > small { display: block }
+.moment small.only { display: block }
 .spotted small { color: var(--muted) }
 .spotted article > .row { grid-column: 1 / -1 }
 .spotted article > .row > button:not(.square) { flex: 1 }

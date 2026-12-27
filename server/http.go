@@ -188,6 +188,8 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/people/{group}", operator, a.removePeople},
 		{"POST /api/subjects/{id}/faces", operator, a.addSubjectFace},
 		{"DELETE /api/subjects/{id}/faces", operator, a.removeSubjectFaces},
+		{"PUT /api/subjects/{id}/me", admin, a.putMe},
+		{"DELETE /api/subjects/{id}/me", admin, a.removeMe},
 		{"POST /api/subjects", operator, a.saveSubject},
 		{"PUT /api/subjects/{id}", operator, a.saveSubject},
 		{"PUT /api/events/{id}/labels/{subject}", operator, a.setLabel},

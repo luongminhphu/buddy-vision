@@ -1,0 +1,9 @@
+{
+  "version": "1.20.0",
+  "date": "2026-12-27T21:30:00+07:00",
+  "title": {"vi": "Không cảnh báo khi chỉ có bạn", "en": "No alerts about yourself"},
+  "new": [
+    {"vi": "Quản trị viên đánh dấu một tên trong Nhận diện là Tôi. Khi app chắc chắn chỉ có bạn trước camera, lời nhắc có người và luồng tự động bỏ qua bạn. Sự kiện vẫn được lưu. Khi đã có người đánh dấu Tôi, cảnh báo có người tới chậm hơn vài giây.", "en": "An admin can mark a name under Recognition as Me. When the app is certain that only you are in front of a camera, reminders about people and automations leave you out. The event is still kept. Once somebody is marked as Me, alerts about people come a few seconds later."},
+    {"vi": "Trong Tự động hoá, mỗi luồng chọn được bỏ qua Tôi hay vẫn chạy.", "en": "In Automations each flow can skip Me or still run."}
+  ]
+}

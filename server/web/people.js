@@ -17,6 +17,20 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
       loses: tr('Từ ngày mai app không tự nhận ra người này nữa. Tên trên các sự kiện cũ vẫn còn.') });
   }
 
+  /** Tells which name is an admin: the one who looks at it, or another. */
+  const mark = id => { const admin = state.subjects.find(s => s.id === id)?.adminId; return admin ? h('span', { className: 'badge ok' }, admin === state.user.id ? tr('Tôi') : tr('Quản trị viên')) : ''; };
+
+  /** An admin says which name is their own, so that no alert is sent about them. */
+  function me(s, done) {
+    const mine = s.adminId === state.user.id, clothes = h('input', { type: 'checkbox', className: 'switch', checked: mine && s.meByClothes, 'aria-label': tr('Nhận theo quần áo cả ngày') });
+    const keep = button('', mine ? tr('Lưu') : tr('Đánh dấu là Tôi'), () => run(keep, async () => { await api('PUT', `/api/subjects/${s.id}/me`, { meByClothes: clothes.checked }); d.close(); await done(); if (!s.faces) face(state.subjects.find(x => x.id === s.id) ?? s, done); }, tr('Đã lưu')), { className: 'primary' });
+    const gone = mine && button('x', tr('Bỏ đánh dấu Tôi'), () => run(gone, async () => { await api('DELETE', `/api/subjects/${s.id}/me`); d.close(); await done(); }, tr('Đã bỏ đánh dấu Tôi')));
+    const d = dialog(tr`${s.name} là tôi`, h('div', { className: 'stack' }, h('div', { className: 'row' }, h('p', {}, tr('Khi chắc chắn chỉ có bạn trước camera, app không gửi cảnh báo có người. Sự kiện vẫn được lưu.')), helpLink('me')),
+      h('p', { className: 'info' }, tr('Có người khác đi cùng, hoặc app chưa chắc, thì vẫn cảnh báo. An toàn cho bé không thay đổi. Cảnh báo có người tới chậm hơn vài giây, lâu nhất khoảng 20 giây.')),
+      h('label', { className: 'line' }, h('span', {}, tr('Nhận theo quần áo cả ngày'), h('small', {}, tr('Tắt: sau khi thấy rõ mặt, quần áo chỉ có giá trị trong 30 phút. Bật khi camera ở xa, nhưng người mặc giống bạn cũng bị bỏ qua.'))), clothes),
+      h('div', { className: 'row end wrap' }, gone, keep)));
+  }
+
   /** What the known page shows on top. changed tells it that the names are new. */
   function section(changed) {
     const box = h('div', { className: 'spotted' }), more = h('div', {}), told = h('div', { className: 'stack' }), el = h('section', { className: 'card' }, h('h2', {}, icon('scan-face'), tr('Camera vừa thấy ai'), helpLink('people')), told, box, more);
@@ -30,7 +44,7 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
         const now = state.subjects.find(x => x.id === s.id);
         if (now && !now.faces) face(now, fresh, g.clear && g.id);
       };
-      const known = state.subjects.filter(s => s.kind === 'person');
+      const known = state.subjects.filter(s => s.kind === 'person' && (can('admin') || !s.adminId));
       const d = dialog(tr('Đây là ai?'), h('div', { className: 'stack' }, h('div', { className: 'strip faces' }, g.pictures.map(id => picture(id, { alt: '' }))),
         known.length > 0 && h('div', { className: 'row wrap' }, known.map(s => button('user', s.name, () => pick(s)))),
         subjectForm({ kind: 'person', name: '', note: '', auto: false }, ['person'], pick, known.length ? tr('Hoặc thêm tên mới') : '')));
@@ -40,8 +54,8 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
       const known = g.subjectId > 0, text = known ? g.sure ? g.name : tr`Có thể là ${g.name}` : tr('Chưa rõ là ai');
       const why = known && !g.sure && (g.face ? tr('nhận ra khuôn mặt') : tr('giống quần áo hôm nay'));
       return h('article', { className: known ? '' : 'unknown' }, h('div', { className: 'who' }, g.pictures.length ? picture(g.pictures[0], { alt: text }) : icon('user')),
-        h('div', {}, h('strong', {}, text), why && h('small', {}, why), h('small', {}, g.count > 1 ? tr`${g.count} lần, gần nhất ${when(g.at)}` : when(g.at)), h('small', {}, g.cameras.map(cameraName).join(', '))),
-        can('operator') && h('div', { className: 'row wrap' }, ...(known && !g.sure ? [button('check', tr('Đúng'), e => run(e.currentTarget, async () => { await put(g, g.subjectId); await fresh(); }, tr`Đã ghi là ${g.name}`), { 'aria-label': tr`Đúng là ${g.name}` }), button('x', tr('Không phải'), e => run(e.currentTarget, async () => { await put(g, 0); await fresh(); }, tr('Đã bỏ tên')), { 'aria-label': tr`Không phải ${g.name}` })]
+        h('div', {}, h('strong', {}, text, ' ', mark(g.subjectId)), why && h('small', {}, why), h('small', {}, g.count > 1 ? tr`${g.count} lần, gần nhất ${when(g.at)}` : when(g.at)), h('small', {}, g.cameras.map(cameraName).join(', '))),
+        can('operator') && h('div', { className: 'row wrap' }, ...(known && !g.sure ? [(can('admin') || !state.subjects.find(s => s.id === g.subjectId)?.adminId) && button('check', tr('Đúng'), e => run(e.currentTarget, async () => { await put(g, g.subjectId); await fresh(); }, tr`Đã ghi là ${g.name}`), { 'aria-label': tr`Đúng là ${g.name}` }), button('x', tr('Không phải'), e => run(e.currentTarget, async () => { await put(g, 0); await fresh(); }, tr('Đã bỏ tên')), { 'aria-label': tr`Không phải ${g.name}` })]
           : [button(known ? 'pencil' : 'tag', known ? tr('Đổi tên') : tr('Đặt tên'), () => name(g))]),
         iconButton('trash-2', tr('Xoá ảnh này'), async e => { const b = e.currentTarget; if (await confirm(tr('Xoá ảnh của người này?'), tr('Xoá'), tr('App quên các ảnh đã gom của lần này. Sự kiện vẫn còn.'), true)) await run(b, async () => { await api('DELETE', `/api/people/${g.id}`); await fresh(); }, tr('Đã xoá')); })));
     };
@@ -69,5 +83,5 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
     return { el, start };
   }
 
-  return { section, face };
+  return { section, face, me, mark };
 }
