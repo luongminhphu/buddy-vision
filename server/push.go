@@ -190,6 +190,8 @@ func (p *applePusher) deliver(d device, m message) (gone bool, err error) {
 	aps := map[string]any{"alert": map[string]string{"title": m.title, "body": m.body}, "sound": "default", "interruption-level": "time-sensitive"}
 	if m.alert != 0 {
 		aps["category"] = "alert"
+	} else if m.flow != 0 {
+		aps["category"] = "flow" // the app shows the button that skips today
 	}
 	payload, err := json.Marshal(m.data(map[string]any{"aps": aps}))
 	if err != nil {
