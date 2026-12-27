@@ -2420,7 +2420,7 @@ function topics() {
   none.hidden = true;
   const groups = HELP.map(([title, name, list]) => {
     const items = list.map(t => ({ words: plain([t.q, t.tip, t.also, t.note, ...t.shots.map(s => s[0])].join(' ')), el: h('li', {}, h('a', { className: 'topic', href: `#/help/${t.id}` }, picture(t.shots[t.cover ?? 0]), h('strong', {}, t.q))) }));
-    return { items, el: h('section', {}, h('h2', {}, icon(name), title), fit(h('ul', {}, items.map(x => x.el)), phone.matches ? 150 : 230, false)) };
+    return { items, el: h('section', {}, h('h2', {}, icon(name), title), h('ul', { className: 'topics' }, items.map(x => x.el))) };
   });
   const find = h('input', { type: 'search', placeholder: slash(tr('Tìm trong trợ giúp')), 'aria-label': tr('Tìm trong trợ giúp'), oninput: () => {
     const typed = plain(find.value).split(/\s+/).filter(Boolean), items = groups.flatMap(g => g.items), all = items.filter(x => typed.every(w => x.words.includes(w)));
