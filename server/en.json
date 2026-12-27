@@ -827,7 +827,7 @@
 "Người": "People",
 "Xe": "Vehicles",
 "Người và xe": "People and vehicles",
-"Camera Imou không cho xem bản ghi qua mạng nhà. Quản trị viên kết nối Imou một lần trong Cài đặt là xem lại được tại đây.": "Imou cameras don't show their recordings on the home network. Once an admin connects Imou in Settings, they play here.",
+"Chưa đọc được bản ghi của camera Imou qua mạng nhà. Nếu camera đang nằm trong app Imou, quản trị viên kết nối Imou trong Cài đặt để xem lại tại đây.": "Couldn't read this Imou camera's recordings over the home network. If the camera is in the Imou app, an admin can connect Imou in Settings to play them here.",
 "Camera đang mất kết nối với Imou. Hãy xem camera có Internet không.": "The camera has lost its connection to Imou. Check that it has internet.",
 "Imou báo camera chưa có thẻ nhớ.": "Imou says the camera has no memory card.",
 "Camera đang mã hoá video trong app Imou Life. Hãy tắt mục đó để xem lại tại đây.": "The camera encrypts its video in the Imou Life app. Turn that off to play recordings here.",

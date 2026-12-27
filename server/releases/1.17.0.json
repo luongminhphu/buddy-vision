@@ -1,0 +1,11 @@
+{
+  "version": "1.17.0",
+  "date": "2026-12-27T18:50:00+07:00",
+  "title": {"vi": "Phát tất cả camera cùng lúc", "en": "Play all cameras at once"},
+  "new": [
+    {"vi": "Nút Phát tất cả ở trang Camera: xem trực tiếp mọi camera trên một màn hình, bằng hình nhẹ nhất của từng camera.", "en": "Play all on the Cameras page: watch every camera live on one screen, each with its lightest video."}
+  ],
+  "fixed": [
+    {"vi": "Camera có hai ống kính không còn bị nhảy sang ống kính kia khi giảm chất lượng hình.", "en": "A camera with two lenses no longer switches to the other lens when the picture quality is lowered."}
+  ]
+}

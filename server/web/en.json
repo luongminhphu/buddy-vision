@@ -2298,5 +2298,14 @@
 "Có gì trong bản mới": "What's in the new version",
 "Ghi chú phát hành": "Release notes",
 "Các phiên bản trước ({0})": "Earlier versions ({0})",
-"Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.": "Read the notes to see what is new. Press a number to open that version."
+"Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.": "Read the notes to see what is new. Press a number to open that version.",
+"Phát tất cả": "Play all",
+"Dừng tất cả": "Stop all",
+"Kết nối này chỉ phát được {0} camera cùng lúc. Các camera khác hiện ảnh chụp.": "This connection can play only {0} cameras at once. The others show still pictures.",
+"Xem toàn cảnh mọi camera": "See every camera at once",
+"Phát hình trực tiếp của mọi camera trên một màn hình, bằng hình nhẹ nhất của từng camera.": "Plays every camera live on one screen, each with its lightest video.",
+"Hình nhẹ nên không nét bằng khi mở riêng một camera, và không có tiếng. Camera mất kết nối hoặc đang che riêng tư thì không phát. Nhiều camera cùng phát tốn nhiều dữ liệu hơn khi dùng 4G.": "The light video is less sharp than a camera opened by itself, and has no sound. A camera that is offline or covered for privacy doesn't play. Many cameras at once use more mobile data.",
+"Ở trang Camera, bấm Phát tất cả.": "On the Cameras page, press Play all.",
+"Mọi camera cùng phát, xếp vừa một màn hình.": "All cameras play together, fitted to one screen.",
+"Bấm một hình để xem nét. Quay lại thì mọi camera phát tiếp.": "Press a picture to see it sharp. Go back and all cameras play on."
 }

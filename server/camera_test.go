@@ -686,6 +686,32 @@ func TestTilePicture(t *testing.T) {
 	}
 }
 
+func TestLightLive(t *testing.T) {
+	a, f := testApp(t), newFakeCamera(t, "Generic")
+	f.extra = func(w http.ResponseWriter, r *http.Request, body string) bool {
+		one := func(token, source string, width, height int) string {
+			return fmt.Sprintf(`<x:Profiles token="%s"><tt:Name>n</tt:Name><tt:VideoSourceConfiguration token="v"><tt:SourceToken>%s</tt:SourceToken></tt:VideoSourceConfiguration><tt:VideoEncoderConfiguration token="e"><tt:Encoding>H264</tt:Encoding><tt:Resolution><tt:Width>%d</tt:Width><tt:Height>%d</tt:Height></tt:Resolution></tt:VideoEncoderConfiguration></x:Profiles>`, token, source, width, height)
+		}
+		return strings.Contains(body, "<GetProfiles") && soapAnswer(w, "GetProfiles", one("main", "src", 1920, 1080)+one("light", "src", 704, 576)+one("other lens", "src2", 640, 360))
+	}
+	a.store.saveCamera(f.camera())
+	p, looks := newPhone(t, a), signedIn(t, a, viewer)
+	for want, in := range map[string]map[string]any{"cam/main": {}, "cam/light": {"light": true}, "cam/other lens": {"light": true, "profile": "other lens"}} {
+		status, body := p.api("POST", "/api/cameras/cam/live", looks, in)
+		var got struct {
+			Path string
+			Wide bool
+		}
+		json.Unmarshal([]byte(body), &got)
+		a.live.mu.Lock()
+		playing := a.live.tickets[strings.Split(got.Path+"//", "/")[2]]
+		a.live.mu.Unlock()
+		if status != 201 || playing == nil || playing.key != want || !got.Wide {
+			t.Errorf("%v: %d %s, want %s", in, status, body, want)
+		}
+	}
+}
+
 func TestSnapshotAddressThatExpires(t *testing.T) {
 	f := newFakeCamera(t, "Generic")
 	asked := 0

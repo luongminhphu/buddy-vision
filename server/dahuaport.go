@@ -250,6 +250,19 @@ func (d *dahuaConn) tell(lines string) error {
 	return d.send(dahuaHead{0: dahuaText}, fmt.Appendf(nil, "TransactionID:%d\r\n%s\r\n", id, lines))
 }
 
+// wallAhead is wallClock by what this port says. Not every camera tells its local time over ONVIF.
+func (d *dahuaConn) wallAhead() (time.Duration, error) {
+	answer, err := d.call("global.getCurrentTime", nil, nil)
+	if err != nil {
+		return 0, err
+	}
+	var now struct{ Time string }
+	if answer.no() || json.Unmarshal(answer.Params, &now) != nil {
+		return 0, cameraFault{"app port: no clock"}
+	}
+	return wallClock(imouTime, now.Time)
+}
+
 // dahuaFile is a recording on the card. Times are the camera's own, read as if they were UTC.
 type dahuaFile struct {
 	StartTime, EndTime string
@@ -326,15 +339,18 @@ func (c *onvifConn) portRecordings(ctx context.Context, from, until time.Time) (
 	if err != nil || channel < 1 || channel > 255 {
 		return nil, errUnsupported
 	}
-	wall, err := c.wallAhead(ctx)
-	if err != nil {
-		return nil, err
-	}
 	d, err := openDahua(ctx, u.Hostname(), c.cam)
 	if err != nil {
 		return nil, err
 	}
 	defer d.Close()
+	wall, err := d.wallAhead()
+	if errors.As(err, new(cameraFault)) {
+		wall, err = c.wallAhead(ctx)
+	}
+	if err != nil {
+		return nil, err
+	}
 	files, err := d.files(channel-1, from.Add(wall).UTC(), until.Add(wall).UTC())
 	if err != nil {
 		return nil, err

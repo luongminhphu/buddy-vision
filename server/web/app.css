@@ -373,6 +373,28 @@ label.item > span { display: grid; line-height: 1.35 }
 .asked > .ask-tip, .stage > .tools .asked > .ask-tip { flex: none; width: 44px; margin-right: -.25rem }
 [aria-pressed=true]:has(> .icon):is(.asked > *) { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
 
+/* Phát tất cả: one screen of pictures without areas, as large as fits. The name stands on the picture. */
+.wall { display: grid; grid-template-columns: repeat(var(--across), var(--tile)); gap: 8px; justify-content: center; margin-inline: auto }
+.wall :is(.areas, .area, .tiles) { display: contents }
+.wall { scroll-margin-top: 12px }
+.wall h2 { display: none }
+.wall .tile { aspect-ratio: 16 / 9; border-radius: 14px; background: #000 }
+.wall .tile > a { position: absolute; inset: 0; display: block; border-radius: 14px }
+.wall .picture { height: 100%; border-radius: 14px }
+.wall .picture p { padding: .4rem; padding-bottom: 2rem; font-size: .85rem; line-height: 1.3 }
+.wall .tile .picture time { inset: .4rem auto auto .4rem; translate: none; font-size: .75rem }
+.wall .mini { position: absolute; inset: 0; height: 100%; box-shadow: none }
+.wall :is(img, video) { object-fit: contain }
+.wall .wide video { object-fit: fill } /* what a light profile squeezed gets its shape back */
+.wall .mini { container-type: size }
+.wall .note { padding: .3rem .5rem 1.6rem }
+.wall .note p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden } /* opening the camera tells the rest */
+@container (height < 150px) { .wall .note p { -webkit-line-clamp: 1 } }
+.wall .caption { position: absolute; inset: auto 0 0; padding: 1.4rem .6rem .4rem; min-height: 0; border-radius: 0 0 14px 14px; background: linear-gradient(transparent, rgb(0 0 0 / .72)); color: #fff; font-size: .85rem }
+.wall .tile:has(> .eye) .caption { padding-right: 3.4rem }
+.wall .caption strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.wall .badge { position: absolute; right: .4rem; bottom: calc(var(--tile) * 9 / 16 - 2rem); font-size: .75rem }
+
 /* the floating window: one camera, two side by side or under each other, or two by two */
 .floating { padding: 0; background: #000; overflow: hidden }
 .four { height: 100vh; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); grid-auto-rows: auto; gap: 2px }
@@ -677,6 +699,8 @@ dialog h2 { font-size: 1.25rem }
   .legend { gap: 0 1rem; font-size: .8125rem }
   .tiles.compact { grid-template-columns: 1fr 1fr; gap: var(--near) }
   .tiles.compact .caption { flex-wrap: wrap }
+  .top .asked { flex: 1 1 40% }
+  .top .asked > button:first-child { flex: 1 }
   .tiles.compact .picture time { padding-inline: .4rem; font-size: .75rem; white-space: nowrap }
   #toast { bottom: calc(5.5rem + env(safe-area-inset-bottom)) }
   .pair { grid-template-columns: 1fr }
