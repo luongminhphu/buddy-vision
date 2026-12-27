@@ -1000,6 +1000,10 @@ func (a *app) listOptions(w http.ResponseWriter, r *request) error {
 		if err := a.store.saveOptions(id, list, at); err != nil {
 			return err
 		}
+	} else if old, err := a.store.oldOptions(id); err != nil {
+		return err
+	} else if old {
+		go a.renewOptions(context.WithoutCancel(r.Context()), id, at)
 	}
 	list = forRole(list, r.user.Role)
 	w.Header().Set("Last-Modified", at.UTC().Format(http.TimeFormat))

@@ -278,10 +278,6 @@ CREATE TABLE IF NOT EXISTS camera_options ( -- what each camera last said it can
   list       JSONB NOT NULL,
   scanned_at BIGINT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS options_build ( -- the server that asked them
-  one   BOOLEAN PRIMARY KEY CHECK (one),
-  build TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS sign_in ( -- set in the app instead of the environment
   provider   TEXT PRIMARY KEY CHECK (provider IN ('google', 'entra')),
   client_id  TEXT NOT NULL CHECK (client_id <> ''),
@@ -365,6 +361,8 @@ ALTER TABLE events ADD COLUMN IF NOT EXISTS late_key TEXT; -- a home kept this o
 CREATE UNIQUE INDEX IF NOT EXISTS events_late ON events(camera_id, late_key) WHERE late_key IS NOT NULL;
 ALTER TABLE address ADD COLUMN IF NOT EXISTS token_enc BYTEA; -- NULL: the environment's
 ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT '';
+ALTER TABLE camera_options ADD COLUMN IF NOT EXISTS build TEXT NOT NULL DEFAULT ''; -- the server that read it
+DROP TABLE IF EXISTS options_build;
 ALTER TABLE watches DROP CONSTRAINT IF EXISTS watches_kind_check,
   ADD CONSTRAINT watches_kind_check CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person', 'route', 'laundry'));
 `
@@ -378,9 +376,10 @@ const (
 var errNotFound = errors.New("not found")
 
 type store struct {
-	db   *sql.DB
-	key  []byte
-	aead cipher.AEAD
+	db    *sql.DB
+	key   []byte
+	aead  cipher.AEAD
+	build string // which server this is
 }
 
 type camera struct {

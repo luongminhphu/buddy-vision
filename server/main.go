@@ -41,11 +41,7 @@ func start() error {
 	if err := st.endLostUpgrades(); err != nil {
 		return err
 	}
-	build, err := thisBuild()
-	if err != nil {
-		return err
-	}
-	if err := st.forgetOldOptions(build); err != nil {
+	if st.build, err = thisBuild(); err != nil {
 		return err
 	}
 
