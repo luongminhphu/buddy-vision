@@ -298,8 +298,9 @@ enum Guide {
             ]),
         ]),
         Chapter(title: "Máy chủ", symbol: "server.rack", topics: [
-            Topic(id: "update", name: "Phiên bản", question: "Cập nhật Buddy Vision", tip: "Một nút tải và cài bản mới. Bản mới không chạy thì máy chủ tự quay lại bản cũ.", note: "Dữ liệu được sao lưu trước mỗi lần cập nhật.", also: "phien ban moi nang cap may chu", page: .update, shots: [
+            Topic(id: "update", name: "Phiên bản", question: "Cập nhật Buddy Vision", tip: "Mỗi bản có một số và ghi chú phát hành. Một nút tải và cài bản mới, bản mới không chạy thì máy chủ tự quay lại bản cũ.", note: "Dữ liệu được sao lưu trước mỗi lần cập nhật. Số giữa tăng khi có tính năng mới, số cuối tăng khi chỉ sửa và cải thiện.", also: "phien ban moi nang cap may chu", page: .update, shots: [
                 "Lần đầu, chép lệnh trong mục Cập nhật và dán vào máy chủ. Chỉ làm một lần.",
+                "Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.",
                 "Từ đó, có bản mới thì bấm Cập nhật.",
                 "Máy chủ sao lưu, cài, rồi tự kiểm tra. Có trục trặc thì quay lại bản cũ.",
             ]),

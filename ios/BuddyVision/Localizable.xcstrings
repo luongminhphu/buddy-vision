@@ -1799,6 +1799,16 @@
     }
    }
   },
+  "Bản dựng lại của %lld": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A new build of %lld"
+     }
+    }
+   }
+  },
   "Bản ghi bị ngắt. Hãy thử lại.": {
    "localizations": {
     "en": {
@@ -1845,6 +1855,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The new version is running."
+     }
+    }
+   }
+  },
+  "Bản này chỉ thay đổi bên trong, cách dùng không đổi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This one only changes things inside. You use the app as before."
      }
     }
    }
@@ -5349,6 +5369,16 @@
     }
    }
   },
+  "Các phiên bản trước (%@)": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Earlier versions (%@)"
+     }
+    }
+   }
+  },
   "Các tuỳ chọn Nâng cao": {
    "localizations": {
     "en": {
@@ -5505,6 +5535,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "What's new (%lld)"
+     }
+    }
+   }
+  },
+  "Có gì trong bản mới": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "What's in the new version"
      }
     }
    }
@@ -5859,6 +5899,16 @@
     }
    }
   },
+  "Cải thiện": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Improved"
+     }
+    }
+   }
+  },
   "Cảnh báo của An toàn cho bé vẫn gửi như cũ. Luồng này làm thêm việc bạn chọn ở dưới, không thay người trông trẻ.": {
    "localizations": {
     "en": {
@@ -5995,6 +6045,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Update Buddy Vision?"
+     }
+    }
+   }
+  },
+  "Cập nhật lên phiên bản %lld?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Update to version %lld?"
      }
     }
    }
@@ -6531,12 +6591,12 @@
     }
    }
   },
-  "Dữ liệu được sao lưu trước mỗi lần cập nhật.": {
+  "Dữ liệu được sao lưu trước mỗi lần cập nhật. Số giữa tăng khi có tính năng mới, số cuối tăng khi chỉ sửa và cải thiện.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Your data is backed up before every update."
+      "value": "Your data is backed up before every update. The middle number goes up with new features, the last one with fixes and improvements only."
      }
     }
    }
@@ -6637,6 +6697,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The note is the whole news: who your child came home with, not seen yet, or the app doesn't know."
+     }
+    }
+   }
+  },
+  "Ghi chú phát hành": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Release notes"
      }
     }
    }
@@ -10803,6 +10873,16 @@
     }
    }
   },
+  "Mỗi bản có một số và ghi chú phát hành. Một nút tải và cài bản mới, bản mới không chạy thì máy chủ tự quay lại bản cũ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Each version has a number and release notes. One button downloads and installs the new one. If it doesn't run, the server goes back by itself."
+     }
+    }
+   }
+  },
   "Mỗi chiều từ 1 đến 50 mét. Phòng mới nằm cạnh phòng trước.": {
    "localizations": {
     "en": {
@@ -10913,22 +10993,22 @@
     }
    }
   },
-  "Một nút tải và cài bản mới. Bản mới không chạy thì máy chủ tự quay lại bản cũ.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "One button downloads and installs the new version. If it doesn't run, the server goes back by itself."
-     }
-    }
-   }
-  },
   "Một số camera không cho app khác đọc bản ghi.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Some cameras don't let other apps read their recordings."
+     }
+    }
+   }
+  },
+  "Mới": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "New"
      }
     }
    }
@@ -19069,6 +19149,16 @@
     }
    }
   },
+  "Đã sửa": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Fixed"
+     }
+    }
+   }
+  },
   "Đã thêm": {
    "localizations": {
     "en": {
@@ -19945,6 +20035,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Reading the house map"
+     }
+    }
+   }
+  },
+  "Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Read the notes to see what is new. Press a number to open that version."
      }
     }
    }

@@ -93,6 +93,11 @@ final class DemoHome {
         .init(id: 1, subjectId: 0, name: "", face: false, clear: true, count: 4, at: DemoHome.ago(12), cameras: ["gate"], pictures: [1], sure: false),
         .init(id: 2, subjectId: 1, name: tr("Ba"), face: true, clear: true, count: 2, at: DemoHome.ago(35), cameras: ["yard", "gate"], pictures: [2], sure: false),
     ])
+    private static let notes: [ServerUpdate.Notes] = [
+        .init(version: "1.17.0", date: ago(300), title: tr("Xem nhiều camera cùng lúc"), new: [tr("Cửa sổ nổi luôn nằm trên ứng dụng khác, tới 2 camera.")]),
+        .init(version: "1.16.0", date: ago(3000), title: tr("Ghi chú phát hành"), new: [tr("Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.")]),
+        .init(version: "1.15.0", date: ago(6000), title: tr("Thời tiết hôm nay"), new: [tr("Nhắc cất đồ khi mưa, và cho biết chỗ nào thường có nắng lúc nào.")]),
+    ]
     private static let noImou = Imou(connected: false, appId: "", events: "", error: "", cameras: [])
     private var imou = DemoHome.noImou
     private let started = Date()
@@ -332,7 +337,8 @@ final class DemoHome {
         case ("GET", "router", _): return Data(#"{"router":null}"#.utf8)
         case ("GET", "flows", _): return Data(#"{"flows":null,"collector":"192.168.1.10"}"#.utf8)
         case ("GET", "update", _): return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: "", reason: "", at: 0, running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(20),
-                                                                changes: ["Show recordings within seconds, at their real time", "Keep what each camera can do, and scan again on request"]))
+                                                                changes: ["Show recordings within seconds, at their real time", "Keep what each camera can do, and scan again on request"],
+                                                                version: "1.16.0", next: "1.17.0", news: [Self.notes[0]], releases: Array(Self.notes.dropFirst())))
         case ("POST", "update", _): if id.isEmpty { throw APIError(code: "demo", message: tr("Nhà mẫu không có máy chủ thật nên không làm được việc này.")) }
         case ("GET", "backups", _) where parts.last == "files":
             return try json([Clouds.File(id: "1", home: "nha.example", mine: true, at: Self.ago(600), size: 4_800_000), Clouds.File(id: "2", home: "nha-cu.example", mine: false, at: Self.ago(9000), size: 4_100_000)])

@@ -892,6 +892,7 @@ final class DemoTests: XCTestCase {
         app.tabBars.buttons["Cài đặt"].tap()
         setting("Cập nhật", app)
         XCTAssertTrue(app.buttons["Cập nhật"].waitForExistence(timeout: 5))
+        XCTAssertTrue(said("1.17.0", app).exists)
         shot("90-update")
         app.navigationBars.buttons.firstMatch.tap()
 

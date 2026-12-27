@@ -38,6 +38,14 @@ struct GoButton: View {
 // MARK: - New versions
 
 nonisolated struct ServerUpdate: Codable {
+    nonisolated struct Notes: Codable, Identifiable {
+        var version: String
+        var date: Int
+        var title: String
+        var new, better, fixed: [String]?
+        var id: String { version }
+        var groups: [(String, [String])] { [(tr("Mới"), new ?? []), (tr("Cải thiện"), better ?? []), (tr("Đã sửa"), fixed ?? [])].filter { !$0.1.isEmpty } }
+    }
     var possible: Bool // false in Kubernetes, which has its own way
     var installed: Bool
     var silent: Bool // the helper on the server stopped reporting
@@ -45,6 +53,11 @@ nonisolated struct ServerUpdate: Codable {
     var reason: String
     var at, running, latest, checkedAt: Int
     var changes: [String]
+    // Numbers came with 1.16.0.
+    var version: String?
+    var next: String? // empty from an older helper on the server; the same number when only the inside changed
+    var news: [Notes]? // of the versions after this one
+    var releases: [Notes]? // of this one and those before
     var isNew: Bool { installed && !changes.isEmpty }
     var isBusy: Bool { ["asked", "fetching", "building", "restarting"].contains(phase) }
 }
@@ -58,19 +71,26 @@ struct UpdateView: View {
     @State private var done = false
     @State private var error: Error?
 
-    private static let command = "cd ~/buddy-vision/deploy/docker && git pull origin main && docker compose up -d --build && sh updater.sh install"
+    private static let command = "cd ~/buddy-vision/deploy/docker && git pull origin main && sh updater.sh install"
 
     var body: some View {
         SoftForm {
             if let now {
                 if done { Label("Bản mới đã chạy.", systemImage: "checkmark.circle.fill") }
+                if !now.possible || !now.installed, let version = now.version { LabeledContent("Đang dùng", value: version) }
                 if !now.possible { Text("Máy chủ này chạy trong Kubernetes, nên được cập nhật ở đó.") } else if !now.installed {
                     install("Máy chủ chưa có bộ cập nhật. Chỉ cần cài một lần, sau đó mọi bản mới đều cập nhật bằng một nút ở đây.")
                 } else { versions(now) }
+                if let all = now.releases, !all.isEmpty {
+                    Section("Ghi chú phát hành") {
+                        ForEach(all.prefix(5)) { Release(notes: $0, isOpen: $0.id == all[0].id && now.news?.isEmpty != false) }
+                        if all.count > 5 { DisclosureGroup("Các phiên bản trước (\(String(all.count - 5)))") { ForEach(all.dropFirst(5)) { Release(notes: $0) } } }
+                    }
+                }
             } else { LoadingOrRetry { await load() } }
         }
         .navigationTitle("Cập nhật").navigationBarTitleDisplayMode(.inline).tip("update")
-        .confirmationDialog("Cập nhật Buddy Vision?", isPresented: $asking, titleVisibility: .visible) { Button("Cập nhật", action: start) } message: {
+        .confirmationDialog(now.flatMap { $0.next == $0.version ? nil : $0.next }.flatMap { $0.isEmpty ? nil : tr("Cập nhật lên phiên bản \($0)?") } ?? tr("Cập nhật Buddy Vision?"), isPresented: $asking, titleVisibility: .visible) { Button("Cập nhật", action: start) } message: {
             Text("Việc này thường mất vài phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.")
         }
         .errorAlert($error)
@@ -85,8 +105,8 @@ struct UpdateView: View {
     @ViewBuilder
     private func versions(_ now: ServerUpdate) -> some View {
         Section {
-            LabeledContent("Đang dùng", value: tr("Bản \(when(now.running))"))
-            if now.isNew { LabeledContent("Bản mới", value: tr("Bản \(when(now.latest))")) }
+            LabeledContent("Đang dùng", value: now.version ?? tr("Bản \(when(now.running))"))
+            if now.isNew { LabeledContent("Bản mới", value: now.next.flatMap { $0.isEmpty ? nil : $0 == now.version ? tr("Bản dựng lại của \($0)") : $0 } ?? tr("Bản \(when(now.latest))")) }
             LabeledContent("Kiểm tra gần nhất", value: when(now.checkedAt))
             if now.isBusy {
                 VStack(alignment: .leading, spacing: 8) {
@@ -97,6 +117,7 @@ struct UpdateView: View {
             } else {
                 if now.phase == "failed" { Label { Text(verbatim: "\(tr("Lần cập nhật \(when(now.at)) không xong.")) \(now.reason)") } icon: { Image(systemName: "exclamationmark.triangle") } }
                 if now.isNew { GoButton(title: now.phase == "failed" ? "Thử lại" : "Cập nhật", busy: sending) { asking = true }.disabled(sending) } else { Label("Đang dùng bản mới nhất", systemImage: "checkmark.circle") }
+                if now.isNew, now.next == now.version, now.version != nil { Text("Bản này chỉ thay đổi bên trong, cách dùng không đổi.").font(.subheadline).foregroundStyle(Color.muted) }
                 Button { look() } label: {
                     HStack {
                         Label("Kiểm tra ngay", systemImage: "arrow.clockwise")
@@ -107,7 +128,9 @@ struct UpdateView: View {
             }
         }
         if now.silent { install("Bộ cập nhật trên máy chủ đã ngừng trả lời. Hãy cài lại.") }
-        if now.isNew {
+        if let news = now.news, !news.isEmpty {
+            Section("Có gì trong bản mới") { ForEach(news) { Release(notes: $0, isOpen: $0.id == news[0].id) } }
+        } else if now.isNew, now.version == nil {
             DisclosureGroup("Có gì mới (\(now.changes.count))") {
                 VStack(alignment: .leading, spacing: 8) { ForEach(now.changes.indices, id: \.self) { Text(verbatim: "• \(now.changes[$0])") } }
                     .font(.subheadline).environment(\.locale, Locale(identifier: "en"))
@@ -152,6 +175,31 @@ struct UpdateView: View {
         Task {
             defer { sending = false }
             do { try await api.perform("POST", "/api/update"); await load() } catch { self.error = error }
+        }
+    }
+}
+
+private struct Release: View {
+    var notes: ServerUpdate.Notes
+    @State var isOpen = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isOpen) {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(notes.groups, id: \.0) { title, list in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(title).font(.subheadline.weight(.semibold))
+                        ForEach(list, id: \.self) { Text(verbatim: "• \($0)").font(.subheadline) }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack { Text(verbatim: notes.version).font(.headline); Spacer(); Text(Date(timeIntervalSince1970: TimeInterval(notes.date)).formatted(date: .numeric, time: .omitted)).font(.footnote).foregroundStyle(Color.muted) }
+                Text(verbatim: notes.title).font(.subheadline)
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 }
