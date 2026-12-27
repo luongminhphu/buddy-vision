@@ -63,6 +63,7 @@ type condition struct {
 	CameraID string  `json:"cameraId"` // ask: which one to look at when the flow starts by the clock
 	Subjects []int64 `json:"subjects"` // who: seen in the last minutes, empty for anyone with a name
 	Not      bool    `json:"not"`      // who: not seen
+	Here     bool    `json:"here"`     // who: at the camera that started the flow
 }
 
 type action struct {
@@ -411,7 +412,7 @@ func (a *app) start(x automation, o occurrence) {
 		return
 	}
 	if c, ok := x.condition("who"); ok {
-		if yes, err := a.whoHolds(c, o.at); err != nil || !yes {
+		if yes, err := a.whoHolds(c, o.at, o.cameraID); err != nil || !yes {
 			if err != nil {
 				slog.Error("automation", "id", x.ID, "err", err)
 			}
@@ -771,7 +772,7 @@ func (x *automation) check() error {
 				return badRequest("Thời gian nghỉ cần từ 1 đến 1440 phút.")
 			}
 		case "who":
-			*c = condition{Kind: c.Kind, Subjects: was.Subjects, Minutes: was.Minutes, Not: was.Not}
+			*c = condition{Kind: c.Kind, Subjects: was.Subjects, Minutes: was.Minutes, Not: was.Not, Here: was.Here && !was.Not && slices.Contains([]string{"seen", "recognised", "stranger"}, t.Kind)}
 			if c.Minutes < 1 || c.Minutes > 24*60 || len(c.Subjects) > 200 {
 				return badRequest("Hãy chọn trong bao nhiêu phút vừa qua, từ 1 đến 1440.")
 			}
@@ -850,6 +851,44 @@ func (a *app) flowHome() (h flowHome, err error) {
 	return h, errors.Join(append(errs[:], err)...)
 }
 
+const (
+	cameraIdle = "Camera của luồng này đang tắt tìm người. Hãy chọn lại camera ở trang Nhận diện."
+	peopleOff  = "Tự nhận ra người đang tắt, nên luồng này chưa chạy. Hãy bật ở trang Nhận diện."
+)
+
+func (h flowHome) awaited(t trigger) []child {
+	return t.awaited(h.children, h.subjects, h.cameras, h.unwatched)
+}
+
+// strangers says why nobody can be told from the household yet.
+func (h flowHome) strangers() string {
+	if !h.people {
+		return peopleOff
+	}
+	if !slices.ContainsFunc(h.subjects, func(s subject) bool { return s.Faces > 0 }) {
+		return "Chưa nhớ khuôn mặt ai trong nhà, nên app chưa phân biệt được người lạ. Hãy thêm khuôn mặt ở trang Nhận diện."
+	}
+	return ""
+}
+
+// cantTell says why none of these names comes by itself. followed counts the children An toàn cho bé looks for too.
+func (h flowHome) cantTell(ids []int64, followed bool) string {
+	why := ""
+	for _, s := range h.subjects {
+		if !slices.Contains(ids, s.ID) {
+			continue
+		}
+		if s.Kind != "person" || s.Auto || h.people && s.Faces > 0 || followed && slices.ContainsFunc(h.children, func(c child) bool { return c.ID == s.ID && c.Enabled }) {
+			return ""
+		}
+		why = "App chưa nhớ khuôn mặt của người trong luồng này, nên chưa tự nhận ra họ. Bấm Sửa rồi bấm Nhớ khuôn mặt."
+		if !h.people {
+			why = peopleOff
+		}
+	}
+	return why
+}
+
 // problem says why a flow can't work as it is, or nothing.
 func (h flowHome) problem(x automation) string {
 	hasCamera := func(id string) bool { return slices.ContainsFunc(h.cameras, func(c camera) bool { return c.ID == id }) }
@@ -864,28 +903,23 @@ func (h flowHome) problem(x automation) string {
 			return "Tên mà luồng này chờ không còn. Hãy chọn lại."
 		}
 	case "stranger":
-		if !h.people {
-			return "Tự nhận ra người đang tắt, nên luồng này chưa chạy. Hãy bật ở trang Nhận diện."
-		}
-		if !slices.ContainsFunc(h.subjects, func(s subject) bool { return s.Faces > 0 }) {
-			return "Chưa nhớ khuôn mặt ai trong nhà, nên app chưa phân biệt được người lạ. Hãy thêm khuôn mặt ở trang Nhận diện."
+		if why := h.strangers(); why != "" && !t.Sure { // a sure one keeps silent until then, the others would tell about everybody
+			return why
 		}
 		if !slices.ContainsFunc(h.cameras, func(c camera) bool { return !slices.Contains(h.unwatched, c.ID) && t.looksAt(c.ID, h.areas) }) {
 			if t.Around != "" && !slices.ContainsFunc(h.cameras, func(c camera) bool { return t.looksAt(c.ID, h.areas) }) {
 				return map[string]string{indoor: "Chưa có camera nào được xếp là trong nhà. Hãy xếp ở trang Camera.", outdoor: "Chưa có camera nào được xếp là ngoài trời. Hãy xếp ở trang Camera."}[t.Around]
 			}
-			return "Camera của luồng này đang tắt tìm người. Hãy chọn lại camera ở trang Nhận diện."
-		}
-	case "child":
-		if !slices.ContainsFunc(h.children, func(c child) bool { return c.Enabled && (t.Child == 0 || t.Child == c.ID) }) {
-			return "An toàn cho bé đang tắt, nên luồng này chưa chạy."
+			return cameraIdle
 		}
 	case "arrival":
-		if !slices.ContainsFunc(h.children, t.waitsFor) {
-			return "An toàn cho bé đang tắt, nên luồng này chưa chạy."
-		}
-		if !slices.ContainsFunc(h.children, func(c child) bool { return t.waitsFor(c) && t.seenBy(c, scope{all: true}) }) {
-			return "An toàn cho bé chưa theo dõi camera của luồng này. Hãy chọn camera khác, hoặc thêm camera vào An toàn cho bé."
+		switch kids := h.awaited(t); {
+		case len(kids) == 0 && t.Child == 0:
+			return "Hãy chọn bé mà luồng này chờ trong ô Khi."
+		case len(kids) == 0:
+			return "Tên mà luồng này chờ không còn. Hãy chọn lại."
+		case len(kids[0].Cameras) == 0:
+			return cameraIdle
 		}
 	}
 	if c, ok := x.condition("who"); ok && len(c.Subjects) > 0 && !slices.ContainsFunc(h.subjects, func(s subject) bool { return slices.Contains(c.Subjects, s.ID) }) {
@@ -943,14 +977,32 @@ func (h flowHome) trouble(x automation) string {
 	if why := h.problem(x); why != "" || !x.Enabled {
 		return why
 	}
-	if why := h.waits(x.When); why != "" {
+	t, asks := x.When, ""
+	who, _ := x.condition("who")
+	why := h.cantTell(who.Subjects, true)
+	switch t.Kind {
+	case "child":
+		if why = h.waits(t); !slices.ContainsFunc(h.children, t.waitsFor) {
+			why = "An toàn cho bé đang tắt, nên luồng này chưa chạy."
+		}
+	case "recognised":
+		why = cmp.Or(h.cantTell(t.Subjects, false), why)
+	case "stranger":
+		why = cmp.Or(h.strangers(), why)
+	case "arrival":
+		if c := h.awaited(t)[0]; c.local {
+			why = h.cantTell([]int64{c.ID}, false)
+			if why == "" && c.faceless { // the AI's guesses at names don't count as having come home
+				why = "App chưa nhớ khuôn mặt của người trong luồng này, nên chưa tự nhận ra họ. Bấm Sửa rồi bấm Nhớ khuôn mặt."
+			}
+		}
+	}
+	if why != "" {
 		return why
 	}
-	t, asks := x.When, ""
 	if c, ok := x.condition("ask"); ok {
 		asks = c.CameraID
 	}
-	who, _ := x.condition("who")
 	for id := range h.covers {
 		sees := who.Not
 		switch t.Kind {
@@ -958,7 +1010,9 @@ func (h flowHome) trouble(x automation) string {
 			sees = sees || t.looksAt(id, h.areas)
 		case "checkin":
 			sees = slices.Contains(t.Cameras, id)
-		case "child", "arrival":
+		case "arrival":
+			sees = slices.ContainsFunc(h.awaited(t), func(c child) bool { return t.watches(id) && c.Cameras[id] != "" })
+		case "child":
 			sees = t.looksAt(id, h.areas) && slices.ContainsFunc(h.children, func(c child) bool { return t.waitsFor(c) && c.Cameras[id] != "" })
 		}
 		if sees || id == asks {
@@ -1086,7 +1140,7 @@ func (a *app) listAutomations(w http.ResponseWriter, r *request) error {
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"automations": list, "templates": ready, "ai": a.asker.Load() != nil, "unwatched": h.unwatched})
+	writeJSON(w, http.StatusOK, map[string]any{"automations": list, "templates": ready, "ai": a.asker.Load() != nil, "unwatched": h.unwatched, "people": h.people})
 	return nil
 }
 
@@ -1252,7 +1306,7 @@ func (a *app) tryAutomation(w http.ResponseWriter, r *request) error {
 			continue
 		}
 		if c, ok := x.condition("who"); ok {
-			if yes, err := a.whoHolds(c, p.at); err != nil {
+			if yes, err := a.whoHolds(c, p.at, p.cameraID); err != nil {
 				return err
 			} else if !yes {
 				continue
@@ -1447,6 +1501,9 @@ func (a *app) draftAutomation(w http.ResponseWriter, r *request) error {
 	}
 	if x.When.Kind == "seen" && len(x.When.Cameras)+len(x.When.Places) == 0 {
 		notes = append(notes, said(w, "Chưa rõ camera nào. Hãy chọn trong ô Khi."))
+	}
+	if x.When.Kind == "arrival" && len(h.awaited(x.When)) == 0 {
+		notes = append(notes, said(w, "Chưa rõ bé nào. Hãy chọn trong ô Khi."))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"automation": x, "notes": notes})
 	return nil
@@ -1679,6 +1736,7 @@ type readyFlow struct {
 	Missing    string      `json:"missing"` // what the home needs first
 	Note       string      `json:"note"`    // why it may do nothing, though it can be used
 	Href       string      `json:"href"`    // the page to open instead of the editor
+	Child      bool        `json:"child"`   // which child has to be chosen first
 	Automation *automation `json:"automation,omitempty"`
 }
 
@@ -1708,18 +1766,27 @@ func (h flowHome) templates(seen map[string]bool, ai bool) []readyFlow {
 		light = h.gadgets[i]
 	}
 	schoolDays := []int{1, 2, 3, 4, 5}
-	baby := func(alert, text string) *automation {
-		return &automation{When: trigger{Kind: "child", Alerts: []string{alert}}, Thens: []action{screen(text, 30)}}
+	var kid int64 // when there is only one it could be
+	if len(h.children) == 1 {
+		kid = h.children[0].ID
 	}
-	doors := slices.DeleteFunc(cameras("cua", "cong", "san", "gate", "door", "entrance", "yard"), func(id string) bool {
-		return !slices.ContainsFunc(h.children, func(c child) bool { return c.Enabled && c.Cameras[id] != "" })
-	})
+	named := []int64{}
+	if kid != 0 {
+		named = []int64{kid}
+	}
+	outside := []string{} // of the bedrooms
+	for _, c := range h.cameras {
+		if name := plainWords(c.Name); !slices.ContainsFunc([]string{" ngu ", " bedroom ", " bed "}, func(word string) bool { return strings.Contains(name, word) }) {
+			outside = append(outside, c.ID)
+		}
+	}
+	const follows = "Phần này cần bật An toàn cho bé, vì app phải nhìn camera liên tục bằng dịch vụ AI để biết bé ở đâu. Các mẫu khác không cần."
 	list := []readyFlow{
-		{ID: "child-home", Group: "child", Name: "Bé đi học về", About: "Khi cô giáo hoặc người nhà đưa bé từ trường về, app báo bé đã về tới nhà và về cùng ai. Quá giờ mà chưa thấy bé thì app báo ngay. Hôm nào bạn tự đón thì bấm Bỏ qua.", Automation: &automation{When: trigger{Kind: "arrival", Cameras: doors, From: "15:30", To: "17:30", Days: schoolDays}, Thens: []action{notify("{note}")}}},
-		{ID: "child-avoid", Group: "child", Name: "Bé tới khu vực cần tránh", About: "Khi bé tới nơi bạn đã chọn là khu vực cần tránh, như cửa ra ngoài hay bếp. Điện thoại đã có cảnh báo sẵn, mẫu này làm thêm việc bạn chọn: bật đèn, bật còi, hiện lên màn hình.", Automation: baby("child_avoid", "{name} tới khu vực cần tránh, {camera}")},
-		{ID: "child-stranger", Group: "child", Name: "Bé đi cùng người lạ", About: "Khi camera thấy bé ở cạnh hoặc được bế bởi người app chưa nhận ra. Điện thoại đã có cảnh báo sẵn, mẫu này làm thêm việc bạn chọn.", Automation: baby("child_stranger", "{name} ở cạnh người chưa nhận ra, {camera}")},
-		{ID: "child-unseen", Group: "child", Name: "Lâu không thấy bé", About: "Khi quá thời gian bạn đặt mà không camera nào thấy bé. Điện thoại đã có cảnh báo sẵn, mẫu này làm thêm việc bạn chọn.", Automation: baby("child_unseen", "Lâu không thấy {name}, lần cuối ở {camera}")},
-		{ID: "child-bedtime", Group: "child", Name: "Bé rời phòng trong giờ ngủ", About: "Khi camera ngoài phòng ngủ thấy bé trong giờ ngủ, bật đèn hành lang cho bé hoặc làm việc khác bạn chọn. Điện thoại đã có cảnh báo sẵn.", Automation: baby("child_bedtime", "{name} rời phòng trong giờ ngủ, {camera}")},
+		{ID: "child-home", Group: "child", Name: "Bé đi học về", About: "Khi cô giáo hoặc người nhà đưa bé từ trường về, app báo bé đã về tới nhà và về cùng ai. Quá giờ mà chưa thấy bé thì app báo ngay. Hôm nào bạn tự đón thì bấm Bỏ qua.", Automation: &automation{When: trigger{Kind: "arrival", Child: kid, Cameras: cameras("cua", "cong", "san", "gate", "door", "entrance", "yard"), From: "15:30", To: "17:30", Days: schoolDays}, Thens: []action{notify("{note}")}}},
+		{ID: "child-avoid", Group: "child", Name: "Bé tới khu vực cần tránh", About: "Khi camera bạn chọn nhận ra bé, như ở bếp, ban công hay cầu thang, app báo ngay. Bật thêm đèn hoặc còi cũng được.", Automation: &automation{When: trigger{Kind: "recognised", Subjects: named, Cameras: cameras("bep", "ban cong", "ho boi", "cau thang", "kitchen", "balcony", "pool", "stairs")}, Ifs: []condition{gap(5)}, Thens: []action{notify("{name} tới khu vực cần tránh, {camera} lúc {time}")}}},
+		{ID: "child-stranger", Group: "child", Name: "Bé đi cùng người lạ", About: "Khi cùng một camera vừa thấy bé, vừa thấy rõ mặt một người app không nhận ra là ai trong nhà.", Automation: &automation{When: trigger{Kind: "stranger", Sure: true}, Ifs: []condition{{Kind: "who", Subjects: named, Minutes: 2, Here: true}, gap(5)}, Thens: []action{notify("Có người chưa nhận ra ở cùng chỗ với bé, {camera} lúc {time}")}}},
+		{ID: "child-unseen", Group: "child", Name: "Lâu không thấy bé", About: "App chỉ xem một lần, vào giờ và ngày bạn chọn. Lúc đó mà camera chưa thấy bé suốt khoảng thời gian bạn đặt thì app báo. Bé đi học cả ngày thì app không báo gì.", Automation: &automation{When: trigger{Kind: "time", At: "19:00"}, Ifs: []condition{{Kind: "who", Subjects: named, Minutes: 60, Not: true}}, Thens: []action{notify("Tới {time} mà camera vẫn chưa thấy bé")}}},
+		{ID: "child-bedtime", Group: "child", Name: "Bé rời phòng trong giờ ngủ", About: "Trong giờ ngủ bạn chọn, camera ngoài phòng ngủ nhận ra bé thì app báo. Ngoài giờ đó app không báo gì.", Automation: &automation{When: trigger{Kind: "recognised", Subjects: named, Cameras: outside}, Ifs: []condition{hours("21:00", "06:00"), gap(30)}, Thens: []action{notify("{name} rời phòng trong giờ ngủ, {camera} lúc {time}")}}},
 		{ID: "child-where", Group: "child", Name: "Bé đang ở đâu", About: "Mở trang của bé để xem camera nào vừa thấy bé, và app chắc tới đâu.", Href: "#/children"},
 		{ID: "child-path", Group: "child", Name: "Hành trình trong ngày", About: "Mở trang của bé để xem hôm nay bé đã qua những đâu, lúc nào và cùng ai.", Href: "#/children"},
 
@@ -1741,10 +1808,10 @@ func (h flowHome) templates(seen map[string]bool, ai bool) []readyFlow {
 	}
 	for i := range list {
 		t := &list[i]
-		if t.Group == "child" && !slices.ContainsFunc(h.children, func(c child) bool { return c.Enabled }) {
-			t.Missing, t.Href = "Cần bật An toàn cho bé trước.", "#/settings/children"
-			continue
+		if t.Href != "" && !slices.ContainsFunc(h.children, func(c child) bool { return c.Enabled }) {
+			t.Note = follows
 		}
+		t.Child = t.Group == "child" && t.Automation != nil && kid == 0
 		x := t.Automation
 		if x == nil {
 			continue
@@ -1755,16 +1822,22 @@ func (h flowHome) templates(seen map[string]bool, ai bool) []readyFlow {
 			t.Missing, t.Href = "Cần bật dịch vụ AI trước.", "#/settings/ai"
 		} else if slices.ContainsFunc(x.Thens, func(d action) bool { return d.Kind == "switch" }) && light.ID == 0 {
 			t.Missing, t.Href = "Cần một chiếc đèn nối với camera và thêm vào app trước.", "#/settings/gadgets"
+		} else if t.Group == "child" { // the editor asks for what is still missing
+			followed := x.When.Kind == "arrival" && kid != 0 && !slices.ContainsFunc(h.awaited(x.When), func(c child) bool { return c.local })
+			switch {
+			case !h.people && !followed:
+				t.Note = "Tự nhận ra người đang tắt. Hãy bật ở trang Nhận diện để luồng này chạy được."
+			case x.When.Kind == "arrival" && len(x.When.Cameras) == 0:
+				t.Note = "App chưa biết camera nào ở cửa. Khi dùng mẫu, hãy chọn camera nơi bé bước vào nhà, để bé đang ở trong nhà không bị tính là vừa về."
+			case t.ID == "child-avoid" && len(x.When.Cameras) == 0:
+				t.Note = "Khi dùng mẫu, hãy chọn camera nhìn nơi bé cần tránh. Để trống thì app báo ở mọi camera."
+			}
 		} else if x.When.Kind == "recognised" && len(h.subjects) == 0 {
 			t.Missing, t.Href = "Cần đặt tên cho người nhà trước.", "#/known"
 		} else if _, who := x.condition("who"); (who || x.When.Kind == "stranger") && (!h.people || !slices.ContainsFunc(h.subjects, func(s subject) bool { return s.Faces > 0 })) {
 			t.Missing, t.Href = "Cần nhớ khuôn mặt người nhà trước.", "#/known"
 		} else if around := x.When.Around; around != "" && !slices.ContainsFunc(h.cameras, func(c camera) bool { return x.When.looksAt(c.ID, h.areas) }) {
 			t.Missing, t.Href = map[string]string{indoor: "Cần xếp camera nào là trong nhà trước.", outdoor: "Cần xếp camera nào là ngoài trời trước."}[around], "#/cameras"
-		} else if x.When.Kind == "child" {
-			t.Note = h.waits(x.When)
-		} else if x.When.Kind == "arrival" && len(x.When.Cameras) == 0 {
-			t.Note = "App chưa biết camera nào ở cửa. Khi dùng mẫu, hãy chọn camera nơi bé bước vào nhà, để bé đang ở trong nhà không bị tính là vừa về."
 		} else if x.When.Kind == "seen" && len(h.cameras) == 0 {
 			t.Missing, t.Href = "Cần thêm camera trước.", "#/cameras"
 		} else if x.When.Kind == "seen" && !slices.ContainsFunc(slices.Collect(maps.Keys(seen)), func(kind string) bool { return matchesKind(x.When.Sees, kind) }) {

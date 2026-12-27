@@ -17,7 +17,7 @@ import (
 )
 
 // Bé đi học về: the flow that waits for a child in certain hours, on the days somebody brings the child home. An toàn cho bé
-// does the seeing. Not seeing is told as "not seen", and as "unknown" when a camera or the AI was out, never as calm.
+// does the seeing where it is on; elsewhere the server recognises the child by the face, as it does the household. Not seeing is told as "not seen", and as "unknown" when a camera or the AI was out, never as calm.
 // Any flow can be left out for a while: a day off, a holiday, a parent who fetches the child.
 
 const (
@@ -38,7 +38,81 @@ func (t trigger) waitsFor(c child) bool {
 	return c.Enabled && (t.Child == 0 || t.Child == c.ID)
 }
 
-// arrived is told of every certain sighting. It counts in the hours, and later that day when the child was missed before.
+// awaited gives the children a way home waits for. One that An toàn cho bé doesn't follow at these cameras is recognised by the server.
+func (t trigger) awaited(kids []child, subjects []subject, cameras []camera, off []string) []child {
+	out := []child{}
+	for _, c := range kids {
+		if t.waitsFor(c) && t.seenBy(c, scope{all: true}) {
+			out = append(out, c)
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	for _, s := range subjects {
+		if s.ID != t.Child || s.Kind != "person" {
+			continue
+		}
+		c := child{ID: s.ID, Name: s.Name, Cameras: map[string]string{}, local: true, faceless: s.Faces == 0}
+		for _, x := range cameras {
+			if t.watches(x.ID) && !slices.Contains(off, x.ID) {
+				c.Cameras[x.ID] = roleInside
+			}
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+func (a *app) awaited(t trigger) ([]child, error) {
+	kids, err := a.store.children()
+	if err != nil {
+		return nil, err
+	}
+	subjects, err := a.store.subjects(scope{all: true})
+	if err != nil {
+		return nil, err
+	}
+	cameras, err := a.store.cameras()
+	if err != nil {
+		return nil, err
+	}
+	setup, err := a.store.peopleSetup()
+	return t.awaited(kids, subjects, cameras, setup.Off), err
+}
+
+// recognitions gives when the server recognised somebody, the first time first, and who was in the same pictures. Clothes alone
+// are not certain. event 0 is every event; usual are those to name before others.
+func (s *store) recognitions(id, since, event int64, usual []int64) ([]sighting, error) {
+	rows, err := s.db.Query(`WITH p AS (SELECT p.*, `+certainPerson+` certain FROM people p WHERE p.at >= $2 AND ($3::BIGINT = 0 OR p.event_id = $3))
+		SELECT p.camera_id, c.name, p.at, p.certain, COALESCE(o.company, ''), COALESCE(o.subject_id, 0), COALESCE(o.name, '') FROM p JOIN cameras c ON c.id = p.camera_id LEFT JOIN LATERAL (
+			SELECT CASE WHEN q.certain THEN 'known' WHEN q.subject_id IS NULL AND q.clear THEN 'stranger' ELSE 'unclear' END company, q.subject_id, s.name
+			FROM p q LEFT JOIN subjects s ON s.id = q.subject_id WHERE q.event_id = p.event_id AND q.subject_id IS DISTINCT FROM p.subject_id AND NOT EXISTS (SELECT 1 FROM children k WHERE k.subject_id = q.subject_id)
+			ORDER BY q.certain AND q.subject_id = ANY($4) DESC, q.subject_id IS NULL AND q.clear DESC, q.certain DESC, q.id LIMIT 1) o ON TRUE
+		WHERE p.subject_id = $1 ORDER BY p.at, p.id`, id, since, event, orEmpty(usual))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []sighting{}
+	for rows.Next() {
+		x := sighting{childID: id}
+		if err := rows.Scan(&x.CameraID, &x.CameraName, &x.At, &x.Sure, &x.With, &x.adultID, &x.Adult); err != nil {
+			return nil, err
+		}
+		list = append(list, x)
+	}
+	return list, rows.Err()
+}
+
+// cameBySight tells the ways home that the server itself recognised somebody.
+func (a *app) cameBySight(e event, subjectID int64) {
+	if at := time.Unix(e.At, 0); time.Since(at) <= labelsFresh {
+		a.arrived(child{ID: subjectID, local: true}, sighting{ID: e.ID, CameraID: e.CameraID}, at)
+	}
+}
+
+// arrived is told of every certain sighting, or for a local child of an event by its id. It counts in the hours, and later that day when the child was missed before.
 func (a *app) arrived(c child, x sighting, now time.Time) {
 	list, err := a.store.automations()
 	if err != nil {
@@ -47,7 +121,7 @@ func (a *app) arrived(c child, x sighting, now time.Time) {
 	}
 	for _, f := range list {
 		t := f.When
-		if !f.Enabled || t.Kind != "arrival" || !t.waitsFor(c) || !onDay(t.Days, now) || !t.watches(x.CameraID) {
+		if !f.Enabled || t.Kind != "arrival" || t.Child != 0 && t.Child != c.ID || !onDay(t.Days, now) || !t.watches(x.CameraID) {
 			continue
 		}
 		from, to := t.window(now)
@@ -60,7 +134,20 @@ func (a *app) arrived(c child, x sighting, now time.Time) {
 				continue
 			}
 		}
-		if o := t.cameHome(c, x, now); f.fits(o, nil) {
+		kids, err := a.awaited(t)
+		i := slices.IndexFunc(kids, func(k child) bool { return k.ID == c.ID && k.local == c.local })
+		if err != nil || i < 0 {
+			continue
+		}
+		seen := x
+		if c.local {
+			list, err := a.store.recognitions(c.ID, 0, x.ID, t.Subjects)
+			if err != nil || len(list) == 0 || !list[0].Sure {
+				continue
+			}
+			seen = list[0]
+		}
+		if o := t.cameHome(kids[i], seen, now); f.fits(o, nil) {
 			a.start(f, o)
 		}
 	}
@@ -91,11 +178,16 @@ func (t trigger) cameHome(c child, x sighting, at time.Time) occurrence {
 
 // sum tells how the hours of one day ended for one child, from what was written down.
 func (a *app) sum(t trigger, c child, from, to time.Time) (o occurrence, unsure bool, err error) {
-	seen, err := a.store.sightings(c.ID, from, scope{all: true})
+	var seen []sighting // the first one counts
+	if c.local {
+		seen, err = a.store.recognitions(c.ID, from.Unix(), 0, t.Subjects)
+	} else {
+		seen, err = a.store.sightings(c.ID, from, scope{all: true})
+		slices.Reverse(seen)
+	}
 	if err != nil {
 		return o, false, err
 	}
-	slices.Reverse(seen) // the first one counts
 	var doubt *sighting
 	for i, x := range seen {
 		if x.At >= to.Unix() || !t.watches(x.CameraID) {
@@ -122,6 +214,18 @@ func (a *app) sum(t trigger, c child, from, to time.Time) (o occurrence, unsure 
 
 // blind says why not seeing a child in these hours, which end now, means nothing. "" when everything was looking.
 func (a *app) blind(t trigger, c child, from, to time.Time) (string, error) {
+	if c.local {
+		setup, err := a.store.peopleSetup()
+		if err != nil {
+			return "", err
+		}
+		if a.people.open == nil || !setup.On {
+			return fmt.Sprintf("Không biết %s đã về chưa: tự nhận ra người đang tắt", c.Name), nil
+		}
+		if c.faceless {
+			return fmt.Sprintf("Không biết %s đã về chưa: app chưa nhớ khuôn mặt của bé", c.Name), nil
+		}
+	}
 	for id := range c.Cameras {
 		if !t.watches(id) {
 			continue
@@ -144,6 +248,9 @@ func (a *app) blind(t trigger, c child, from, to time.Time) (string, error) {
 			return fmt.Sprintf("Không biết %s đã về chưa: app không theo dõi được đủ khung giờ", c.Name), nil
 		}
 	}
+	if c.local {
+		return "", nil
+	}
 	looks, err := a.store.childLooks(to)
 	if err != nil {
 		return "", err
@@ -159,14 +266,14 @@ func (a *app) blind(t trigger, c child, from, to time.Time) (string, error) {
 
 // endArrival runs when the hours are over.
 func (a *app) endArrival(x automation, due time.Time) {
-	kids, err := a.store.children()
+	kids, err := a.awaited(x.When)
 	if err != nil {
 		slog.Error("children", "err", err)
 		return
 	}
 	from, to := x.When.window(due)
 	for _, c := range kids {
-		if !x.When.waitsFor(c) || c.since >= to.Unix() {
+		if c.since >= to.Unix() {
 			continue
 		}
 		o, unsure, err := a.sum(x.When, c, from, to)
@@ -264,11 +371,14 @@ func (a *app) sharesArrival(x automation, sees scope) (bool, error) {
 	if x.When.Kind != "arrival" {
 		return false, nil
 	}
-	kids, err := a.store.children()
-	return slices.ContainsFunc(kids, func(c child) bool { return x.When.waitsFor(c) && x.When.seenBy(c, sees) }), err
+	kids, err := a.awaited(x.When)
+	return slices.ContainsFunc(kids, func(c child) bool { return x.When.seenBy(c, sees) }), err
 }
 
 func (t trigger) seenBy(c child, sees scope) bool {
+	if c.local { // any of these cameras may be the one, so all of them count
+		return len(c.Cameras) > 0 && sees.sees(slices.Collect(maps.Keys(c.Cameras))...)
+	}
 	for id := range c.Cameras {
 		if t.watches(id) && sees.sees(id) {
 			return true
@@ -297,12 +407,19 @@ func (a *app) waysHome(w http.ResponseWriter, c child, sees scope, now time.Time
 	}
 	for _, x := range list {
 		t := x.When
-		if !x.Enabled || t.Kind != "arrival" || !t.waitsFor(c) || !t.seenBy(c, sees) {
+		if !x.Enabled || t.Kind != "arrival" {
+			continue
+		}
+		kids, err := a.awaited(t)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(kids, func(k child) bool { return k.ID == c.ID && t.seenBy(k, sees) }) {
 			continue
 		}
 		h := wayHome{ID: x.ID, Name: x.Name, From: t.From, To: t.To, Days: t.Days, Skips: x.Skips}
 		from, _ := t.window(now)
-		err := a.store.db.QueryRow(`SELECT about, substr(alert, 6) FROM automation_runs WHERE automation_id = $1 AND subject_id = $2 AND NOT test AND at >= $3 ORDER BY at DESC, id DESC LIMIT 1`, x.ID, c.ID, from.Unix()).Scan(&h.Today, &h.State)
+		err = a.store.db.QueryRow(`SELECT about, substr(alert, 6) FROM automation_runs WHERE automation_id = $1 AND subject_id = $2 AND NOT test AND at >= $3 ORDER BY at DESC, id DESC LIMIT 1`, x.ID, c.ID, from.Unix()).Scan(&h.Today, &h.State)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
@@ -314,15 +431,22 @@ func (a *app) waysHome(w http.ResponseWriter, c child, sees scope, now time.Time
 
 // tryArrival goes through the days of the last week, as far as anybody was looking.
 func (a *app) tryArrival(w http.ResponseWriter, x automation, now time.Time) error {
-	kids, err := a.store.children()
+	kids, err := a.awaited(x.When)
 	if err != nil {
 		return err
+	}
+	for i := range kids {
+		if c := &kids[i]; c.local { // nobody could be recognised before the face was remembered
+			if err := a.store.db.QueryRow(`SELECT COALESCE(MIN(at), $1) FROM subject_faces WHERE subject_id = $2`, now.Unix(), c.ID).Scan(&c.since); err != nil {
+				return err
+			}
+		}
 	}
 	times, t := []tried{}, x.When
 	for day := now; day.After(now.Add(-tryBack)); day = day.AddDate(0, 0, -1) {
 		from, to := t.window(day)
 		for _, c := range kids {
-			if to.After(now) || !onDay(t.Days, day) || !t.waitsFor(c) || c.since > from.Unix() || now.Sub(from) > sightingsKept {
+			if to.After(now) || !onDay(t.Days, day) || c.since > from.Unix() || now.Sub(from) > sightingsKept {
 				continue
 			}
 			o, _, err := a.sum(t, c, from, to)

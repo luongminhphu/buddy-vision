@@ -10,8 +10,8 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
   const picture = (id, props) => h('img', { src: `/api/people/pictures/${id}`, loading: 'lazy', onerror: e => e.target.replaceWith(icon('user')), ...props });
 
   /** The face of somebody in the household. */
-  function face(s, done) {
-    const child = state.children.children.some(c => c.id === s.id);
+  function face(s, done, kid = false) {
+    const child = kid || state.children.children.some(c => c.id === s.id);
     const guardian = ['guardian', tr`${s.name} là trẻ em. Tôi là bố mẹ hoặc người giám hộ và đồng ý cho app nhớ khuôn mặt của bé.`];
     takeFaces({ who: s, url: `/api/subjects/${s.id}/faces`, seen: s.faceSeen ?? [], done, consents: child ? [guardian] : [['self', tr`${s.name} là người lớn và đã đồng ý cho app nhớ khuôn mặt.`], guardian],
       notes: [h('div', { className: 'row' }, h('small', {}, tr('App chỉ giữ dãy số mô tả khuôn mặt, đã mã hoá, trên máy chủ này. Không gửi đi đâu.')), helpLink('people'))],

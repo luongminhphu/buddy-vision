@@ -53,6 +53,8 @@ type child struct {
 	SleepFrom     string            `json:"sleepFrom"` // both empty: off
 	SleepTo       string            `json:"sleepTo"`
 	since         int64
+	local         bool // not followed by An toàn cho bé here: only known when the server recognises them, see trigger.awaited
+	faceless      bool // local, and no face is remembered
 }
 
 type sighting struct {
