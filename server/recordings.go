@@ -38,7 +38,7 @@ var errNoRecordings = error(apiError{http.StatusBadRequest, "no_recordings",
 	"Chưa đọc được video đã ghi. Hãy kiểm tra camera có thẻ nhớ, hoặc thêm kênh của đầu ghi vào ứng dụng."})
 
 var errClosedRecordings = error(apiError{http.StatusBadRequest, "no_recordings",
-	"Camera không trả lời khi app hỏi bản ghi qua mạng nhà. Nhiều camera Imou đóng phần này, nên hãy xem bản ghi trong app của hãng."})
+	"Camera không trả lời khi app hỏi bản ghi qua mạng nhà. Hãy xem bản ghi trong app của hãng."})
 
 var errRecordingAuth = error(apiError{http.StatusBadGateway, "camera_auth",
 	"Tài khoản này không được xem video đã ghi. Hãy cấp quyền xem lại cho tài khoản trên camera, hoặc sửa camera và nhập tài khoản quản trị."})
