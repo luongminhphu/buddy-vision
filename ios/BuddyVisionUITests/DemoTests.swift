@@ -12,6 +12,15 @@ final class DemoTests: XCTestCase {
         return app
     }
 
+    /// A row whose label goes on with its details.
+    @MainActor
+    private func row(_ name: String, _ app: XCUIApplication) -> XCUIElement {
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        _ = row.waitForExistence(timeout: 2)
+        for i in 0 ..< 6 where !row.exists || !row.isHittable { if i < 3 { app.swipeUp() } else { app.swipeDown() } } // a long list makes only the rows on screen
+        return row
+    }
+
     @MainActor
     private func shot(_ name: String) {
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -41,6 +50,9 @@ final class DemoTests: XCTestCase {
         app.sliders.firstMatch.adjust(toNormalizedSliderPosition: 0.2)
         sleep(3)
         shot("31-editor-moved")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.35)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.35)))
+        sleep(2)
+        shot("39-editor-turned")
     }
 
     @MainActor
@@ -53,12 +65,14 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Bạn đang lo việc này'")).firstMatch.waitForExistence(timeout: 5))
         shot("16-home-taken")
         app.buttons["Mở bản đồ lớn để xoay"].tap()
-        XCTAssertTrue(app.navigationBars["Bản đồ nhà"].waitForExistence(timeout: 5))
-        sleep(6)
+        XCTAssertTrue(app.buttons["Thu nhỏ bản đồ"].waitForExistence(timeout: 5))
+        sleep(2)
         shot("19-map-large")
-        sleep(6)
-        shot("37-map-large-later")
-        app.buttons["Xong"].firstMatch.tap()
+        let map = app.scrollViews.firstMatch
+        map.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4)).press(forDuration: 0.05, thenDragTo: map.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4)))
+        sleep(1)
+        shot("37-map-large-turned")
+        app.buttons["Thu nhỏ bản đồ"].tap()
 
         app.swipeUp()
         sleep(1)
@@ -83,6 +97,11 @@ final class DemoTests: XCTestCase {
         app.buttons["Thêm camera"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["ANNKE C800"].waitForExistence(timeout: 5))
         shot("06-add-cameras")
+        app.textFields["192.168.1.20"].tap()
+        app.textFields["192.168.1.20"].typeText("192.168.1")
+        app.buttons["Thêm vào danh sách"].tap()
+        XCTAssertTrue(app.alerts["Chưa làm được"].waitForExistence(timeout: 5))
+        app.alerts.buttons["Đóng"].tap()
         app.buttons["Đóng"].firstMatch.tap()
 
         app.staticTexts["Phòng khách"].firstMatch.tap()
@@ -107,16 +126,63 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Xem trực tiếp"].waitForExistence(timeout: 5))
         sleep(1)
         shot("20-event")
+        app.buttons["Xem đoạn này"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Về trực tiếp"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("72-event-replay")
+        app.buttons["Đóng"].firstMatch.tap()
         app.buttons["Xong"].firstMatch.tap()
 
         app.tabBars.buttons["Cài đặt"].tap()
         sleep(1)
         shot("22-settings")
-        app.buttons["Người dùng"].firstMatch.tap()
+        row("Người dùng", app).tap()
         XCTAssertTrue(app.staticTexts["An"].waitForExistence(timeout: 5))
         shot("10-users")
         app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["Giữ nhà"].firstMatch.tap()
+        row("Giám sát camera", app).tap()
+        XCTAssertTrue(app.staticTexts["Cổng"].firstMatch.waitForExistence(timeout: 5))
+        shot("77-monitor")
+        app.staticTexts["Cổng"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Có kết nối"].waitForExistence(timeout: 5))
+        shot("78-monitored-camera")
+        app.buttons["Số liệu chi tiết"].tap()
+        XCTAssertTrue(app.staticTexts["Camera gửi đi"].waitForExistence(timeout: 5))
+        app.buttons["Số liệu chi tiết"].tap()
+        app.swipeUp()
+        shot("79-destinations")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        row("Router", app).tap()
+        row("Camera gửi tới nước nào", app).tap()
+        XCTAssertTrue(app.staticTexts["Cài đặt trong router"].waitForExistence(timeout: 5))
+        shot("80-flows")
+        app.buttons["Huỷ"].firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        row("Chẩn đoán bằng Claude", app).tap()
+        app.buttons["Bật và tạo mã kết nối"].tap()
+        XCTAssertTrue(app.buttons["Gửi lệnh sang máy tính"].waitForExistence(timeout: 5))
+        shot("81-diagnosis")
+        app.navigationBars.buttons["Đóng"].tap()
+        app.buttons["Đã gửi, đóng trang này"].firstMatch.tap()
+        row("Firmware camera", app).tap()
+        XCTAssertTrue(app.buttons["Nâng cấp Cổng"].waitForExistence(timeout: 5))
+        shot("75-firmware")
+        app.buttons["Nâng cấp Cổng"].tap()
+        XCTAssertTrue(app.buttons["Xác nhận nâng cấp"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Xác nhận nâng cấp"].isEnabled) // not before the tick
+        app.switches.firstMatch.switches.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Xác nhận nâng cấp"].isEnabled)
+        shot("76-upgrade")
+        app.buttons["Xác nhận nâng cấp"].tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Đã nâng cấp từ V5.7.15'")).firstMatch.waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        row("Hoạt động", app).tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Đang xem Cổng'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Đổi vai trò: An'")).firstMatch.exists)
+        shot("71-activity")
+        app.navigationBars.buttons.firstMatch.tap()
+        row("Lời nhắc trong nhà", app).tap()
         XCTAssertTrue(app.buttons["Thêm lời nhắc"].waitForExistence(timeout: 5))
         shot("17-guard")
         app.buttons["Thêm lời nhắc"].tap()
@@ -127,10 +193,42 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Nhìn mưa từ"].firstMatch.waitForExistence(timeout: 5))
         shot("36-guard-rain")
         app.buttons["Huỷ"].firstMatch.tap()
+        app.buttons["Bỏ thay đổi"].firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["Cá nhân hoá"].firstMatch.tap()
+        row("Sắp xếp", app).tap()
         XCTAssertTrue(app.switches["Trợ lý nhà"].waitForExistence(timeout: 5))
         shot("14-arrange")
+        app.navigationBars.buttons.firstMatch.tap()
+        row("Dịch vụ AI", app).tap()
+        XCTAssertTrue(app.buttons["Thử và lưu"].waitForExistence(timeout: 5))
+        shot("50-ai")
+        app.navigationBars.buttons.firstMatch.tap()
+        row("Giao diện", app).tap()
+        XCTAssertTrue(app.buttons["Chọn logo"].waitForExistence(timeout: 5))
+        shot("58-look")
+        app.navigationBars.buttons.firstMatch.tap()
+        row("Tài khoản", app).tap()
+        XCTAssertTrue(app.buttons["Gỡ passkey Laptop"].waitForExistence(timeout: 5))
+        shot("70-account")
+        app.navigationBars.buttons.firstMatch.tap()
+        row("Kênh cảnh báo", app).tap()
+        row("Discord", app).tap()
+        XCTAssertTrue(app.buttons["Gửi thử và lưu"].waitForExistence(timeout: 5))
+        let address = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch // it grows with its text
+        address.tap()
+        address.typeText("https://discord.example.com/x")
+        app.buttons["Gửi thử và lưu"].tap()
+        XCTAssertTrue(app.switches["Gửi cảnh báo tới đây"].waitForExistence(timeout: 5))
+        shot("59-channel")
+
+        app.tabBars.buttons["Trợ giúp"].tap()
+        XCTAssertTrue(app.navigationBars["Trợ giúp"].waitForExistence(timeout: 5))
+        shot("51-help")
+        app.tabBars.buttons["Nhà"].tap()
+        app.buttons["Nền tối"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Nền sáng"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Trợ giúp"].tap()
+        shot("52-help-dark")
     }
 
     /// The sun hours of two places, and drawing a third.
@@ -202,16 +300,18 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Bỏ tên Ba"].waitForExistence(timeout: 5))
         app.buttons["Xong"].firstMatch.tap()
 
-        app.tabBars.buttons["Cài đặt"].tap()
-        app.buttons["Người và đồ vật quen"].firstMatch.tap()
+        row("Người và vật quen", app).tap()
         XCTAssertTrue(app.staticTexts["Xe nhà"].waitForExistence(timeout: 5))
         shot("26-known")
         app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["Khu vực"].firstMatch.tap()
+        app.tabBars.buttons["Camera"].tap()
+        let areas = app.buttons["Sửa khu vực"]
+        for _ in 0 ..< 3 where !areas.exists { app.navigationBars.buttons.firstMatch.tap() }
+        areas.firstMatch.tap()
         XCTAssertTrue(app.buttons["Thêm khu vực"].waitForExistence(timeout: 5))
         shot("27-areas")
-        app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["Người dùng"].firstMatch.tap()
+        app.tabBars.buttons["Cài đặt"].tap()
+        row("Người dùng", app).tap()
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "1 khu vực")).firstMatch.tap()
         XCTAssertTrue(app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Tầng 1")).firstMatch.waitForExistence(timeout: 5))
         shot("28-access")
@@ -270,6 +370,8 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(unlock.waitForExistence(timeout: 20))
         shot("21-lock")
         app.buttons["Đăng xuất"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Đăng xuất khỏi iPhone này"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Đăng xuất khỏi iPhone này"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Xem nhà mẫu"].waitForExistence(timeout: 5))
     }
 
@@ -277,7 +379,7 @@ final class DemoTests: XCTestCase {
     func testHidingASection() {
         let app = launch("-demo")
         app.tabBars.buttons["Cài đặt"].tap()
-        app.buttons["Cá nhân hoá"].firstMatch.tap()
+        row("Sắp xếp", app).tap()
         let toggle = app.switches["Trợ lý nhà"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         toggle.switches.firstMatch.tap()
@@ -286,12 +388,100 @@ final class DemoTests: XCTestCase {
         XCTAssertFalse(app.buttons["Trợ lý nhà"].exists)
     }
 
+    /// A real notification from this iPhone itself, tapped while the app is in the background.
+    @MainActor
+    func testNotificationOpensItsCamera() {
+        let app = launch("-demo"), phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        app.tabBars.buttons["Cài đặt"].tap()
+        row("Thông báo", app).tap()
+        let toggle = app.switches["Báo khi trong nhà có việc"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        for _ in 0 ..< 3 where toggle.value as? String == "0" { // a tap while the page still slides in is lost
+            toggle.switches.firstMatch.tap()
+            let question = phone.alerts.firstMatch
+            if question.waitForExistence(timeout: 40) { question.buttons.element(boundBy: question.buttons.count - 1).tap() }
+        }
+        let sample = app.buttons["Xem thử thông báo"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 10))
+        shot("53-notifications")
+        let banner = phone.otherElements["NotificationShortLookView"].firstMatch
+        for _ in 0 ..< 3 where !banner.exists { // a slow Mac can leave the app after the notification has already come
+            app.activate()
+            sample.tap()
+            sleep(3) // iOS has to take it in before the app sleeps
+            XCUIDevice.shared.press(.home)
+            _ = banner.waitForExistence(timeout: 20)
+        }
+        XCTAssertTrue(banner.exists)
+        shot("54-notification")
+        banner.tap()
+        XCTAssertTrue(app.navigationBars["Cổng"].waitForExistence(timeout: 10))
+        shot("55-notification-opened")
+        app.buttons["Đóng"].firstMatch.tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(sample.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testFastStream() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launchEnvironment = ["NOW": clipMP4.replacingOccurrences(of: "\n", with: "")]
+        app.launch()
+        app.tabBars.buttons["Camera"].tap()
+        app.staticTexts["Cổng"].firstMatch.tap()
+        let live = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Trực tiếp'")).firstMatch
+        XCTAssertTrue(live.waitForExistence(timeout: 10))
+        sleep(3)
+        shot("73-fast-stream")
+        app.buttons["Bật tiếng"].tap()
+        XCTAssertTrue(live.waitForExistence(timeout: 10))
+        app.buttons["Toàn màn hình"].tap()
+        sleep(1)
+        shot("74-fast-stream-full")
+        app.buttons["Đóng"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Tắt tiếng"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testScanOnTheMap() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launchEnvironment = ["SCAN": roomGLB]
+        app.launch()
+        XCTAssertTrue(app.buttons["Sửa bản đồ"].waitForExistence(timeout: 20))
+        sleep(4)
+        XCTAssertFalse(app.staticTexts["Chưa tải được mô hình nhà."].exists)
+        shot("56-scan-home")
+        app.buttons["Sửa bản đồ"].tap()
+        app.buttons["Mô hình 3D"].firstMatch.tap()
+        XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout: 5))
+        sleep(3)
+        shot("57-scan-editor")
+    }
+
+    @MainActor
+    func testEnglish() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Home assistant"].waitForExistence(timeout: 20))
+        sleep(3)
+        shot("60-home-en")
+        for (n, tab) in ["Cameras", "Events", "Help", "Settings"].enumerated() {
+            app.tabBars.buttons[tab].tap()
+            XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5))
+            shot("6\(n + 1)-\(tab.lowercased())-en")
+        }
+    }
+
     /// Lists what Apple's own accessibility audit finds on each tab.
     @MainActor
     func testAccessibilityAudit() throws {
         let app = launch("-demo")
         XCTAssertTrue(app.buttons["Trợ lý nhà"].waitForExistence(timeout: 20))
-        for tab in ["Nhà", "Camera", "Sự kiện", "Cài đặt"] {
+        for tab in ["Nhà", "Camera", "Sự kiện", "Trợ giúp", "Cài đặt"] {
             app.tabBars.buttons[tab].tap()
             sleep(2)
             try app.performAccessibilityAudit { issue in

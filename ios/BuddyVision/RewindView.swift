@@ -17,32 +17,32 @@ nonisolated struct Lookback: Codable, Equatable {
     /// Whether there is a stretch of time worth playing.
     var hasMoment: Bool { ["found", "gap", "blocked"].contains(state) || state == "unfinished" && from > start }
     var title: String {
-        let between = "Đổi trong khoảng \(Self.clock(from)) đến \(Self.clock(until))"
+        let between = tr("Đổi trong khoảng \(Self.clock(from)) đến \(Self.clock(until))")
         return switch state {
-        case "found": "\(sure ? "Đổi" : "Có thể đổi") lúc khoảng \(Self.clock(until))"
+        case "found": tr("\(sure ? tr("Đổi") : tr("Có thể đổi")) lúc khoảng \(Self.clock(until))")
         case "gap", "blocked": between
-        case "unfinished": hasMoment ? between : "Chưa tìm ra"
-        case "none": "Không thấy khác ở các mốc đã xem"
-        case "moved": "Camera đã xoay, không so được"
-        case "unclear": "Không thấy rõ chỗ này"
-        default: "Chưa tìm được"
+        case "unfinished": hasMoment ? between : tr("Chưa tìm ra")
+        case "none": tr("Không thấy khác ở các mốc đã xem")
+        case "moved": tr("Camera đã xoay, không so được")
+        case "unclear": tr("Không thấy rõ chỗ này")
+        default: tr("Chưa tìm được")
         }
     }
     var note: String {
         switch state {
-        case "found": sure ? "" : "App không chắc. Hãy xem đoạn này để kiểm tra."
-        case "gap": "Lúc đó camera không ghi hình."
-        case "blocked": "Lúc đó chỗ này bị che nên không thấy rõ."
-        case "unfinished": "App đã hết lượt tìm. Bạn có thể tìm lại với khung sát hơn."
-        case "none": "Có thể món đồ bị lấy rồi trả lại trong thời gian ngắn, hoặc đã đổi từ hơn 24 giờ trước."
-        case "moved": "Hãy đưa camera về hướng cũ rồi thử lại."
-        case "unclear": "Khung nhỏ quá, tối hoặc bị che. Hãy khoanh rộng hơn."
-        default: message ?? "Hãy thử lại sau."
+        case "found": sure ? "" : tr("App không chắc. Hãy xem đoạn này để kiểm tra.")
+        case "gap": tr("Lúc đó camera không ghi hình.")
+        case "blocked": tr("Lúc đó chỗ này bị che nên không thấy rõ.")
+        case "unfinished": tr("App đã hết lượt tìm. Bạn có thể tìm lại với khung sát hơn.")
+        case "none": tr("Có thể món đồ bị lấy rồi trả lại trong thời gian ngắn, hoặc đã đổi từ hơn 24 giờ trước.")
+        case "moved": tr("Hãy đưa camera về hướng cũ rồi thử lại.")
+        case "unclear": tr("Khung nhỏ quá, tối hoặc bị che. Hãy khoanh rộng hơn.")
+        default: message ?? tr("Hãy thử lại sau.")
         }
     }
     static func clock(_ time: Int) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(time))
-        return date.formatted(.dateTime.hour().minute()) + (Calendar.current.isDateInToday(date) ? "" : " hôm qua")
+        return date.formatted(.dateTime.hour().minute()) + (Calendar.current.isDateInToday(date) ? "" : tr(" hôm qua"))
     }
 }
 
@@ -69,7 +69,7 @@ struct RewindView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 20) {
                     if let search {
                         if search.state == "running" { progress(search) } else { result(search) }
                     } else {
@@ -77,9 +77,11 @@ struct RewindView: View {
                     }
                     Text("Hình đã ghi quanh chỗ này được gửi tới dịch vụ AI để so sánh, nhiều nhất 60 lần. Rewind không nhận diện người, và có thể nhầm.")
                         .font(.footnote).foregroundStyle(Color.muted)
+                    HelpLink(.rewind)
                 }
                 .padding()
             }
+            .background(Color.page)
             .navigationTitle("Rewind")
             .navigationSubtitle("Tìm checkpoint")
             .navigationBarTitleDisplayMode(.inline)
@@ -213,8 +215,8 @@ struct RewindView: View {
         }
         if search.hasMoment {
             HStack(alignment: .top, spacing: 12) {
-                side("before", "Trước, \(Lookback.clock(search.from))")
-                side("after", "Sau, \(Lookback.clock(search.until))")
+                side("before", tr("Trước, \(Lookback.clock(search.from))"))
+                side("after", tr("Sau, \(Lookback.clock(search.until))"))
             }
             Button { play(Found(search: search, spot: spot)); dismiss() } label: { Label("Xem đoạn này", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 34) }.prominent()
             Button { find(until: search.from) } label: { Text("Chưa đúng, tìm sớm hơn").frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered).disabled(starting)

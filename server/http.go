@@ -372,11 +372,11 @@ func (a *app) getSession(w http.ResponseWriter, r *request) error {
 	if a.asker.Load() != nil {
 		ai = receiver()
 	}
-	key := ""
+	key, phones := "", false
 	if a.push != nil {
-		key = a.push.web.public
+		key, phones = a.push.web.public, a.push.apple != nil
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user": r.user, "ai": ai, "pushKey": key})
+	writeJSON(w, http.StatusOK, map[string]any{"user": r.user, "ai": ai, "pushKey": key, "push": phones})
 	return nil
 }
 

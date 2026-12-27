@@ -34,7 +34,7 @@ struct WeatherSection: View {
                     Image(systemName: Watch.symbol(watch.kind)).foregroundStyle(.tint).frame(width: 32).accessibilityHidden(true)
                     VStack(alignment: .leading) {
                         Text(watch.name).font(.headline)
-                        Text(watch.enabled ? watch.summary : "Đang tắt").fixedSize(horizontal: false, vertical: true).font(.subheadline).foregroundStyle(Color.muted)
+                        Text(watch.enabled ? watch.summary : tr("Đang tắt")).fixedSize(horizontal: false, vertical: true).font(.subheadline).foregroundStyle(Color.muted)
                     }
                     Spacer()
                     if session.role == .admin {
@@ -82,7 +82,7 @@ private struct SunBar: View {
             .font(.caption).monospacedDigit().foregroundStyle(Color.muted)
         }
         .accessibilityElement()
-        .accessibilityLabel("Thường có nắng " + hours.map { "từ \(clock($0.from)) đến \(clock($0.to))" }.joined(separator: ", "))
+        .accessibilityLabel(tr("Thường có nắng") + " " + hours.map { tr("từ \(clock($0.from)) đến \(clock($0.to))") }.joined(separator: ", "))
     }
 
     private func share(_ minute: Int) -> CGFloat { min(max(CGFloat(minute - 360) / 720, 0), 1) }
@@ -103,6 +103,8 @@ struct SunEditor: View {
     var saved: (Sun) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var picture: UIImage?
+    @Environment(Session.self) private var session
+    @State private var original: [SunArea]?
     @State private var known = false // something was drawn before
     @State private var relearn = false
     @State private var saving = false
@@ -124,7 +126,7 @@ struct SunEditor: View {
                         }
                         if areas.count < 3 { Button("Thêm vùng", systemImage: "plus") { add() } }
                     } footer: {
-                        Text("Kéo khung tới chỗ cần xem nắng, kéo góc để đổi cỡ." + (moves ? " Mỗi lần xoay camera này, việc học bắt đầu lại từ đầu." : ""))
+                        Text(tr("Kéo khung tới chỗ cần xem nắng, kéo góc để đổi cỡ.") + (moves ? tr(" Mỗi lần xoay camera này, việc học bắt đầu lại từ đầu.") : ""))
                     }
                     Section {
                         if known { Toggle("Camera đã đổi hướng, học lại từ đầu", isOn: $relearn) }
@@ -137,19 +139,21 @@ struct SunEditor: View {
             .navigationTitle("Vẽ vùng nắng")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Lưu") { save() }.disabled(saving || picture == nil || areas.contains { $0.name.trimmingCharacters(in: .whitespaces).isEmpty })
+                    SaveButton(busy: saving) { save() }.disabled(picture == nil || areas.contains { $0.name.trimmingCharacters(in: .whitespaces).isEmpty })
                 }
             }
+            .cancels(original != nil && areas != original || relearn, busy: saving)
         }
-        .interactiveDismissDisabled()
+        .tint(session.accent) // not the colour of the row that opened it
+        .interactiveDismissDisabled() // a drag on the picture must not pull the page down
         .task {
             known = !areas.isEmpty
             if areas.isEmpty { add() }
+            original = areas
             do {
                 picture = UIImage(data: try await api.data("GET", "/api/cameras/\(camera.id)/snapshot?small"))
-                if picture == nil { throw APIError(code: "camera", message: "Không đọc được ảnh từ camera.") }
+                if picture == nil { throw APIError(code: "camera", message: tr("Không đọc được ảnh từ camera.")) }
             } catch where !error.isCancellation { self.error = error } catch {}
         }
         .errorAlert($error)
@@ -237,7 +241,7 @@ struct SunEditor: View {
     }
 
     private func add() {
-        areas.append(SunArea(name: ["Dây phơi", "Chỗ để xe", "Chậu cây"].first { name in !areas.contains { $0.name == name } } ?? ""))
+        areas.append(SunArea(name: [tr("Dây phơi"), tr("Chỗ để xe"), tr("Chậu cây")].first { name in !areas.contains { $0.name == name } } ?? ""))
     }
 
     private func save() {

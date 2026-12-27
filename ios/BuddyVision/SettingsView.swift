@@ -1,78 +1,159 @@
 import SwiftUI
 
+/// A menu of pages, so that more kinds of settings fit later.
 struct SettingsView: View {
     let api: API
     @Environment(Session.self) private var session
-    @Environment(AppLock.self) private var lock
-    @State private var leaving = false
-    @State private var error: Error?
+    @State private var address: PublicAddress?
+    @State private var noAddress = false
 
     var body: some View {
         NavigationStack {
             SoftForm {
-                Section {
-                    LabeledContent("Tài khoản", value: session.user?.name ?? "")
-                    LabeledContent("Vai trò", value: session.role.label)
-                    if !session.isDemo { LabeledContent("Máy chủ", value: api.base.host() ?? "") }
-                } footer: {
-                    Text(session.role.detail)
+                Section("Của bạn") {
+                    link("Giao diện", "paintpalette", "Ngôn ngữ, sáng tối, logo và màu") { LookView() }
+                    link("Sắp xếp", "arrow.up.arrow.down", "Thứ tự và ẩn hiện các mục") { ArrangeView(api: api) }
+                    link("Thông báo", "bell", "Bật, tắt trên iPhone này") { NotificationsView(api: api) }
+                    link("Tài khoản", "person.crop.circle", "Khoá ứng dụng, passkey, đăng xuất") { AccountView(api: api) }
                 }
-                Section {
-                    Toggle("Mở khoá bằng \(lock.method)", isOn: Binding(get: { lock.isOn }, set: { on in
-                        Task { do { try await lock.set(on) } catch let error as APIError { self.error = error } catch {} } // cancelled: the switch stays
-                    }))
-                } footer: {
-                    Text("Hỏi mỗi khi bạn mở lại ứng dụng trên iPhone này. Bạn vẫn đăng nhập như cũ.")
-                }
-                if !session.ai.isEmpty {
-                    Section {
-                        Toggle("Gửi hình tới \(session.ai)", isOn: Binding(get: { session.user?.aiAllowed == true }, set: { on in
-                            run { try await api.perform("PUT", "/api/ai-consent", ["allowed": on]); await session.refresh() }
-                        }))
-                    } footer: {
-                        Text("Dùng cho Trợ lý nhà, Rewind và các lời nhắc cần nhìn hình. Lời nhắc tự chạy khi có ít nhất một quản trị viên đồng ý.")
+                Section("Nhà") {
+                    link("Lời nhắc trong nhà", "shield", "Cửa, đèn, giao hàng, có người, mưa") { GuardView(api: api) }
+                    if session.role == .admin {
+                        link("Kênh cảnh báo", "paperplane", "Email, Teams và Discord") { ChannelsView(api: api) }
+                    }
+                    if session.role == .admin || !session.ai.isEmpty {
+                        link("Dịch vụ AI", "sparkles", session.ai.isEmpty ? "Đang tắt" : session.user?.aiAllowed == true ? "Đang bật" : "Bạn chưa cho phép gửi hình") { AIView(api: api) }
+                    }
+                    if session.role == .admin {
+                        link("Người dùng", "person.2", "Vai trò và camera được xem") { UsersView(api: api) }
                     }
                 }
-                NavigationLink("Giữ nhà") { GuardView(api: api) }
-                NavigationLink("Người và đồ vật quen") { KnownView(api: api) }
-                NavigationLink("Cá nhân hoá") { ArrangeView(api: api) }
                 if session.role == .admin {
-                    NavigationLink("Khu vực") { PlacesView(api: api) }
-                    NavigationLink("Người dùng") { UsersView(api: api) }
+                    Section("Hệ thống") {
+                        link("Giám sát camera", "waveform.path.ecg", "Tình trạng, băng thông từng camera") { MonitorView(api: api) }
+                        link("Router", "wifi.router", "Lưu lượng, camera gửi tới nước nào") { RouterView(api: api) }
+                        link("Firmware camera", "arrow.up.circle", "Phiên bản đang chạy, bản mới, nâng cấp") { FirmwareView(api: api) }
+                        if noAddress { RetryRow(text: "Chưa đọc được tên miền") { await load() } }
+                        if let address, address.possible {
+                            link("Tên miền và IP public", "globe", address.on ? "Đang tự cập nhật" : "Đang tắt") { AddressView(api: api, address: $address) }
+                        }
+                        link("Chẩn đoán bằng Claude", "stethoscope", "Cho Claude đọc số liệu của app") { DiagnosisView(api: api) }
+                        link("Hoạt động", "list.bullet.clipboard", "Ai đang xem, lịch sử 90 ngày") { ActivityView(api: api) }
+                    }
                 }
-                NavigationLink("Trợ giúp") { HelpView() }
-                Button(session.isDemo ? "Thoát nhà mẫu" : "Đăng xuất", role: .destructive) { Task { await session.signOut() } }
-                if !session.isDemo { Button("Xoá tài khoản của tôi", role: .destructive) { leaving = true } }
             }
             .navigationTitle("Cài đặt")
-            .confirmationDialog("Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.", isPresented: $leaving, titleVisibility: .visible) {
-                Button("Xoá tài khoản", role: .destructive) { run { try await session.deleteAccount() } }
-            }
-            .errorAlert($error)
+            .toolbar { ThemeButton() }
+            .task { if session.role == .admin, !session.isDemo { await load() } } // the sample home has no domain
         }
     }
 
-    private func run(_ work: @escaping () async throws -> Void) {
-        Task { do { try await work() } catch { self.error = error } }
+    private func load() async {
+        do { address = try await api.get("/api/address"); noAddress = false } catch { noAddress = !error.isCancellation }
+    }
+
+    private func link(_ title: LocalizedStringKey, _ symbol: String, _ detail: LocalizedStringKey, @ViewBuilder to screen: () -> some View) -> some View {
+        NavigationLink(destination: screen) {
+            Label { Text(title); Text(detail) } icon: { Image(systemName: symbol) }
+        }
     }
 }
 
+struct AccountView: View {
+    let api: API
+    @Environment(Session.self) private var session
+    @Environment(AppLock.self) private var lock
+    @State private var leaving = false
+    @State private var goingOut = false
+    @State private var keys: Passkeys?
+    @State private var removing: Passkeys.Key?
+    @State private var error: Error?
+
+    var body: some View {
+        SoftForm {
+            Section {
+                LabeledContent("Tên", value: session.user?.name ?? "")
+                LabeledContent("Vai trò", value: session.role.label)
+                if !session.isDemo { LabeledContent("Máy chủ", value: api.base.host() ?? "") }
+            } footer: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(session.role.detail)
+                    Text("Admin có thể xem được lịch sử đăng nhập và hoạt động của người dùng")
+                }
+            }
+            Section {
+                Toggle(isOn: Binding(get: { lock.isOn }, set: { on in
+                    Task { do { try await lock.set(on) } catch let error as APIError { self.error = error } catch {} } // cancelled: the switch stays
+                })) { Label("Mở khoá bằng \(lock.method)", systemImage: "lock") }
+            } footer: {
+                Text("Hỏi mỗi khi bạn mở lại ứng dụng trên iPhone này. Bạn vẫn đăng nhập như cũ.")
+            }
+            if let keys, keys.possible {
+                Section {
+                    ForEach(keys.passkeys) { key in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(key.name)
+                                Text(key.usedAt > 0 ? "Dùng gần nhất \(ago(key.usedAt))" : "Thêm \(ago(key.createdAt)), chưa dùng lần nào").font(.subheadline).foregroundStyle(Color.muted)
+                            }
+                            Spacer()
+                            Button("Gỡ", role: .destructive) { removing = key }.buttonStyle(.borderless).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Gỡ passkey \(key.name)")
+                        }
+                    }
+                    Link("Thêm passkey trên trang web", destination: api.base)
+                } header: {
+                    Text(verbatim: "Passkey")
+                } footer: {
+                    Text("Đăng nhập bằng khuôn mặt, vân tay hoặc mã PIN của máy. Passkey thay cho cả tài khoản lẫn mã xác thực, nên chỉ thêm trên máy của riêng bạn.")
+                }
+            }
+            Section {
+                Button(session.isDemo ? "Thoát nhà mẫu" : "Đăng xuất") { if session.isDemo { Task { await session.signOut() } } else { goingOut = true } }
+                if !session.isDemo { Button("Xoá tài khoản của tôi", role: .destructive) { leaving = true }.removes() }
+            }
+        }
+        .navigationTitle("Tài khoản").navigationBarTitleDisplayMode(.inline)
+        .task { keys = try? await api.get("/api/me/passkeys") } // an older server has none
+        .confirmationDialog("Gỡ passkey \(removing?.name ?? "")? Máy đó không đăng nhập bằng passkey này được nữa.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { key in
+            Button("Gỡ passkey", role: .destructive) {
+                Task {
+                    do { try await api.perform("DELETE", "/api/me/passkeys/\(key.id)") } catch { self.error = error }
+                    if let fresh: Passkeys = try? await api.get("/api/me/passkeys") { keys = fresh }
+                }
+            }
+        }
+        .confirmationDialog("Đăng xuất khỏi iPhone này? Lần tới bạn phải đăng nhập lại.", isPresented: $goingOut, titleVisibility: .visible) {
+            Button("Đăng xuất khỏi iPhone này", role: .destructive) { Task { await session.signOut() } }
+        }
+        .confirmationDialog("Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.", isPresented: $leaving, titleVisibility: .visible) {
+            Button("Xoá tài khoản", role: .destructive) { Task { do { try await session.deleteAccount() } catch { self.error = error } } }
+        }
+        .errorAlert($error)
+    }
+}
+
+func ago(_ at: Int) -> String { Date(timeIntervalSince1970: TimeInterval(at)).formatted(.relative(presentation: .named)) }
+
 struct UsersView: View {
     let api: API
-    @State private var users: [User] = []
+    @State private var users: [User]?
     @State private var adding = false
     @State private var removing: User?
     @State private var resetting: User?
     @State private var limiting: User?
+    @State private var promoting: (user: User, role: Role)?
     @State private var error: Error?
 
     var body: some View {
-        SoftList { ForEach(users) { user in
+        SoftList {
+            if users == nil { LoadingOrRetry { await load() } }
+            ForEach(users ?? []) { user in
             VStack(alignment: .leading) {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(user.name).font(.headline)
-                        Text(["google": "Google", "entra": "Microsoft"][user.provider] ?? "Mã gửi qua email").font(.subheadline).foregroundStyle(Color.muted)
+                        Text(["google": "Google", "entra": "Microsoft"][user.provider] ?? tr("Mã gửi qua email")).font(.subheadline).foregroundStyle(Color.muted)
                     }
                     Spacer()
                     if !user.protected {
@@ -87,9 +168,7 @@ struct UsersView: View {
                 if user.protected {
                     Text("Quản trị viên, đặt trong cấu hình máy chủ").font(.subheadline).foregroundStyle(Color.muted)
                 } else {
-                    Picker("Vai trò", selection: Binding(get: { user.role }, set: { role in
-                        run { try await api.perform("PUT", "/api/users/\(user.id)", ["role": role]) }
-                    })) {
+                    Picker("Vai trò", selection: Binding(get: { user.role }, set: { if $0 != user.role { promoting = (user, $0) } })) {
                         ForEach(Role.allCases) { Text($0.label).tag($0) }
                     }
                     if user.role != .admin {
@@ -101,7 +180,8 @@ struct UsersView: View {
                     }
                 }
             }
-        } }
+        }
+        }
         .navigationTitle("Người dùng")
         .toolbar { Button("Thêm người", systemImage: "plus") { adding = true } }
         .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) { AddUserView(api: api) }
@@ -110,7 +190,10 @@ struct UsersView: View {
                             titleVisibility: .visible, presenting: removing) { user in
             Button("Xoá người dùng", role: .destructive) { run { try await api.perform("DELETE", "/api/users/\(user.id)") } }
         }
-        .confirmationDialog("Đặt lại mã đăng nhập cho \(resetting?.name ?? "")? Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực.",
+        .confirmationDialog("Đổi vai trò của \(promoting?.user.name ?? "") thành \(promoting?.role.label ?? "")?", isPresented: Binding(get: { promoting != nil }, set: { if !$0 { promoting = nil } }), titleVisibility: .visible) {
+            if let (user, role) = promoting { Button("Đổi") { run { try await api.perform("PUT", "/api/users/\(user.id)", ["role": role]) } } }
+        } message: { Text(promoting?.role.detail ?? "") }
+        .confirmationDialog("Đặt lại mã đăng nhập cho \(resetting?.name ?? "")? Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực. Passkey của họ cũng bị xoá.",
                             isPresented: Binding(get: { resetting != nil }, set: { if !$0 { resetting = nil } }), titleVisibility: .visible, presenting: resetting) { user in
             Button("Đặt lại mã đăng nhập") { run { try await api.perform("POST", "/api/users/\(user.id)/reset-mfa") } }
         }
@@ -119,9 +202,9 @@ struct UsersView: View {
     }
 
     private func sees(_ user: User) -> String {
-        guard let access = user.access, access.limited else { return "Mọi camera" }
-        let parts = [access.places.isEmpty ? nil : "\(access.places.count) khu vực", access.cameras.isEmpty ? nil : "\(access.cameras.count) camera"].compactMap(\.self)
-        return parts.isEmpty ? "Chưa có camera nào" : parts.joined(separator: ", ")
+        guard let access = user.access, access.limited else { return tr("Mọi camera") }
+        let parts = [access.places.isEmpty ? nil : tr("\(access.places.count) khu vực"), access.cameras.isEmpty ? nil : tr("\(access.cameras.count) camera")].compactMap(\.self)
+        return parts.isEmpty ? tr("Chưa có camera nào") : parts.joined(separator: ", ")
     }
 
     private func load() async {
@@ -142,6 +225,8 @@ struct AddUserView: View {
     @State private var provider = "google"
     @State private var principal = ""
     @State private var role = Role.viewer
+    @State private var asking = false
+    @State private var busy = false
     @State private var error: Error?
 
     var body: some View {
@@ -170,44 +255,25 @@ struct AddUserView: View {
             .navigationTitle("Thêm người")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Thêm") {
-                        Task {
-                            do {
-                                try await api.perform("POST", "/api/users", ["provider": provider, "principal": principal, "role": role.rawValue])
-                                dismiss()
-                            } catch { self.error = error }
-                        }
-                    }
-                    .disabled(principal.isEmpty)
+                    if busy { ProgressView() } else { Button("Thêm") { if role == .admin { asking = true } else { add() } }.disabled(principal.isEmpty) }
                 }
             }
+            .cancels(!principal.isEmpty, busy: busy)
+            .confirmationDialog("Thêm \(principal) làm quản trị viên?", isPresented: $asking, titleVisibility: .visible) { Button("Thêm người") { add() } } message: { Text(role.detail) }
             .errorAlert($error)
+        }
+    }
+
+    private func add() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await api.perform("POST", "/api/users", ["provider": provider, "principal": principal, "role": role.rawValue])
+                dismiss()
+            } catch { self.error = error }
         }
     }
 }
 
-struct HelpView: View {
-    private let topics: [(String, String)] = [
-        ("Camera báo không kết nối được", "Kiểm tra camera có điện và cùng mạng với máy chủ. Vào Camera, mở camera đó, chọn Quản lý camera rồi Sửa kết nối để kiểm tra địa chỉ và mật khẩu. Muốn iPhone báo khi camera mất kết nối, vào Giữ nhà và chọn Bật thông báo."),
-        ("Camera không báo sự kiện", "Máy chủ xem được hình nhưng không nhận được tin khi có người. Thường do sai mật khẩu, hoặc tài khoản camera chưa có quyền dùng ONVIF. Mở camera đó, chọn Sửa kết nối. Vài camera không có tính năng này, khi đó bạn vẫn xem trực tiếp được."),
-        ("Thêm camera của hãng khác nhau", "Vào Camera, bấm dấu cộng. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera."),
-        ("Sắp xếp ứng dụng theo ý mình", "Vào Cài đặt, Cá nhân hoá. Kéo để đổi thứ tự, tắt mục không dùng, chọn màu và kiểu sáng tối. Cách sắp xếp đi theo tài khoản của bạn, trên cả iPhone và trình duyệt."),
-        ("Bản đồ nhà hoạt động thế nào", "Quản trị viên quét nhà bằng iPhone có LiDAR hoặc nhập kích thước phòng, rồi đặt camera vào mô hình. Vùng màu vàng là nơi camera vừa phát hiện chuyển động. Bấm mũi tên ở góc bản đồ để mở lớn và xoay. Bản đồ cho biết khu vực, không phải vị trí chính xác."),
-        ("Trợ lý nhà nhìn thấy gì", "Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động."),
-        ("Nhắc cửa, đèn và giao hàng", "Trong Giữ nhà, quản trị viên chọn camera nhìn rõ cửa hoặc đèn rồi đặt thời gian. Khi có cảnh báo, cả nhà đều thấy. Ai bấm Để tôi lo thì người khác biết để khỏi lo nữa."),
-        ("Xem lại bản ghi", "Mở một camera rồi bấm Xem lại. Bản ghi nằm trên thẻ nhớ của camera hoặc đầu ghi, nên camera cần có thẻ nhớ và đang bật ghi hình. Kéo trên dòng thời gian để tới lúc cần xem, vạch vàng là lúc có sự kiện."),
-        ("Chia camera theo khu vực", "Quản trị viên vào Cài đặt, Khu vực để lập cây gồm địa điểm, toà nhà, tầng, phòng. Trong Người dùng, bấm Được xem để cho một người xem vài khu vực hoặc vài camera."),
-        ("Đặt tên cho người và xe", "Mở một sự kiện có ảnh rồi bấm Đặt tên. Nếu bật AI gợi ý, lần sau Buddy Vision đoán tên và chờ bạn xác nhận. Người chỉ được so theo quần áo và dáng người, không nhận diện khuôn mặt."),
-        ("Mất điện thoại hoặc ứng dụng tạo mã đăng nhập", "Nhờ quản trị viên vào Cài đặt, Người dùng, bấm dấu ba chấm cạnh tên bạn và chọn Đặt lại mã đăng nhập."),
-        ("Ba vai trò khác nhau ra sao", "Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh và hỏi Trợ lý nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng."),
-    ]
-
-    var body: some View {
-        SoftList { ForEach(topics, id: \.0) { topic in
-            DisclosureGroup(topic.0) { Text(topic.1).foregroundStyle(Color.muted) }
-        } }
-        .navigationTitle("Trợ giúp")
-    }
-}

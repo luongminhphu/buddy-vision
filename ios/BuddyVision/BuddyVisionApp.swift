@@ -23,7 +23,11 @@ struct BuddyVisionApp: App {
                 lock.follow(phase, session: session, starting: starting)
                 starting = false
             }
-            .onAppear { delegate.onToken = { token in Task { await session.register(token) } } }
+            .onAppear {
+                delegate.onToken = { token in Task { await session.register(token) } }
+                delegate.onFailure = { session.pushFailed = true }
+                delegate.onTap = { session.wanted = $0 }
+            }
             .tint(session.accent)
             .preferredColorScheme(session.layout.theme == "dark" ? .dark : session.layout.theme == "light" ? .light : nil)
         }
@@ -46,8 +50,10 @@ struct MainView: View {
                 default: Tab("Sự kiện", systemImage: "clock.fill", value: name) { EventsView(api: api) }
                 }
             }
+            Tab("Trợ giúp", systemImage: "questionmark.circle.fill", value: "help") { HelpView() }
             Tab("Cài đặt", systemImage: "gearshape.fill", value: "settings") { SettingsView(api: api) }
         }
+        .modifier(OpensWanted(api: api))
         .task(id: phase) {
             guard phase == .active else { return }
             await session.refresh()
@@ -56,6 +62,21 @@ struct MainView: View {
                 await session.refresh()
             }
         }
+    }
+}
+
+/// Switches between light and dark at once. Following the phone again is a choice in Giao diện.
+struct ThemeButton: View {
+    @Environment(Session.self) private var session
+    @Environment(\.colorScheme) private var scheme
+    @State private var error: Error?
+
+    var body: some View {
+        let dark = scheme == .dark
+        Button(dark ? "Nền sáng" : "Nền tối", systemImage: dark ? "sun.max" : "moon") {
+            Task { do { try await session.arrange { $0.theme = dark ? "light" : "dark" } } catch { self.error = error } }
+        }
+        .errorAlert($error)
     }
 }
 
@@ -68,6 +89,61 @@ struct ErrorAlert: ViewModifier {
             Button("Đóng", role: .cancel) {}
         } message: {
             Text(error?.localizedDescription ?? "")
+        }
+    }
+}
+
+/// The Huỷ of a form. It asks first when something was typed, and a swipe can't throw that away.
+private struct Cancels: ViewModifier {
+    var changed: Bool
+    var busy: Bool // what was asked for is on its way and can't be called back
+    @Environment(\.dismiss) private var dismiss
+    @State private var asking = false
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { if changed { asking = true } else { dismiss() } }.disabled(busy) } }
+            .interactiveDismissDisabled(changed || busy)
+            .confirmationDialog("Bỏ các thay đổi chưa lưu?", isPresented: $asking, titleVisibility: .visible) {
+                Button("Bỏ thay đổi", role: .destructive) { dismiss() }
+            }
+    }
+}
+
+/// The back button of a pushed page asks first while something typed there is not saved.
+private struct KeepsTyped: ViewModifier {
+    var changed: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var asking = false
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(changed)
+            .toolbar { if changed { ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { asking = true } } } }
+            .confirmationDialog("Bỏ các thay đổi chưa lưu?", isPresented: $asking, titleVisibility: .visible) {
+                Button("Bỏ thay đổi", role: .destructive) { dismiss() }
+            }
+    }
+}
+
+/// The Lưu of a form, which shows that it is at work.
+struct SaveButton: View {
+    var busy: Bool
+    var action: () -> Void
+
+    var body: some View { if busy { ProgressView() } else { Button("Lưu", action: action) } }
+}
+
+/// One part of a page that did not load, while the rest did.
+struct RetryRow: View {
+    var text: LocalizedStringKey
+    var retry: () async -> Void
+
+    var body: some View {
+        HStack {
+            Label(text, systemImage: "wifi.slash")
+            Spacer()
+            Button("Thử lại") { Task { await retry() } }.buttonStyle(.borderless).frame(minHeight: 44)
         }
     }
 }
@@ -91,6 +167,11 @@ struct LoadingOrRetry: View {
     }
 }
 
+/// So that the answer to what was typed can be seen.
+func hideKeyboard() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+
 extension View {
     func errorAlert(_ error: Binding<Error?>) -> some View { modifier(ErrorAlert(error: error)) }
+    func cancels(_ changed: Bool, busy: Bool = false) -> some View { modifier(Cancels(changed: changed, busy: busy)) }
+    func keepsTyped(_ changed: Bool) -> some View { modifier(KeepsTyped(changed: changed)) }
 }
