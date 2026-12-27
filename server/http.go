@@ -60,6 +60,8 @@ type app struct {
 	restoring    sync.Mutex
 	sending      sync.Mutex // held while backups go to the clouds
 	xiaomi       xiaomiBridge
+	imou         imouToken
+	lastSeen     sync.Map      // [camera, kind of event] -> time.Time
 	lenses       chan struct{} // wakes watchCovers
 	restart      func()        // ends the server, which its supervisor starts again
 	seen         sync.Map      // when each session last asked for something, for getPresence
@@ -108,6 +110,8 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /spoke-program/{target}", a.spokeUpdate)
 	mux.HandleFunc("POST /spoke/join", a.joinSpoke)
 	mux.HandleFunc("GET /spoke/link", a.linkSpoke)
+	mux.HandleFunc("POST /imou/{key}", a.hookImou) // the key is the permission
+	mux.HandleFunc("GET /imou/{key}", a.hookImou)
 	mux.Handle("GET /", webUI())
 
 	// Everything else names the lowest role that may call it.
@@ -243,6 +247,11 @@ func (a *app) routes() http.Handler {
 		{"POST /api/signin/{provider}/try", admin, a.trySignIn},
 		{"DELETE /api/signin/{provider}", admin, a.removeSignIn},
 		{"DELETE /api/address", admin, a.removeAddressToken},
+		{"GET /api/imou", admin, a.getImou},
+		{"PUT /api/imou", admin, a.putImou},
+		{"DELETE /api/imou", admin, a.removeImou},
+		{"POST /api/imou/check", admin, a.checkImou},
+		{"PUT /api/imou/cameras", admin, a.putImouCamera},
 		{"GET /api/xiaomi", admin, a.listXiaomi},
 		{"POST /api/xiaomi/login", admin, a.loginXiaomi},
 		{"DELETE /api/xiaomi/{account}", admin, a.removeXiaomi},
@@ -337,7 +346,7 @@ func (a *app) require(min role, h handler) http.HandlerFunc {
 			return
 		}
 		limit := 30 * time.Second
-		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/automations/") || strings.HasPrefix(r.URL.Path, "/api/questions") || r.URL.Path == "/api/ai" || r.URL.Path == "/api/address" || r.URL.Path == "/api/mail" || strings.HasPrefix(r.URL.Path, "/api/xiaomi") || strings.HasPrefix(r.URL.Path, "/api/channels") {
+		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/automations/") || strings.HasPrefix(r.URL.Path, "/api/questions") || r.URL.Path == "/api/ai" || r.URL.Path == "/api/address" || r.URL.Path == "/api/mail" || strings.HasPrefix(r.URL.Path, "/api/xiaomi") || strings.HasPrefix(r.URL.Path, "/api/imou") || strings.HasPrefix(r.URL.Path, "/api/channels") {
 			limit = askTimeout
 		} else if strings.HasPrefix(r.URL.Path, "/api/backups") || r.URL.Path == "/api/update" {
 			limit = 2 * backupWait
@@ -525,6 +534,9 @@ func (a *app) open(ctx context.Context, id string) (*onvifConn, error) {
 	}
 	conn, err := openCamera(ctx, cam)
 	if err != nil {
+		return nil, err
+	}
+	if conn.more, err = a.imouOptions(id); err != nil {
 		return nil, err
 	}
 	if cam.MAC == "" {

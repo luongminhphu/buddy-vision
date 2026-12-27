@@ -2337,7 +2337,7 @@ function advanced(path) {
       const control = e.currentTarget;
       if (!o.confirm || await confirm({ 'system/reboot': tr('Khởi động lại camera?'), 'ptz/set-home': tr('Đặt hướng đang nhìn làm vị trí gốc?') }[o.id] ?? `${c.label}?`, c.label, { 'system/reboot': tr('Hình sẽ mất khoảng 1 đến 2 phút.'), 'ptz/set-home': tr('Vị trí gốc cũ bị thay.') }[o.id] ?? (o.id.startsWith('relay/') && tr`${o.label}. Nếu ngõ ra này nối với khoá cửa hoặc còi, nó có tác dụng ngay.`))) set(control, o, c.value);
     }))));
-    if (o.kind === 'note') return h('div', { className: 'info' }, h('strong', {}, o.label), h('p', {}, o.value));
+    if (o.kind === 'note') return h('div', { className: 'info' }, h('strong', {}, o.label), h('p', {}, o.value), o.id === 'vendor/imou' && can('admin') && h('a', { className: 'button', href: '#/settings/imou' }, tr('Kết nối Imou')));
   };
   load();
   return el;
@@ -2578,6 +2578,7 @@ const SETTINGS = [
   [tr('Thiết bị và mạng'), 'cctv', [
     ['gadgets', tr('Đèn, còi, khoá'), () => can('admin')],
     ['router', 'Router', () => can('admin'), true],
+    ['imou', 'Imou', () => can('admin')],
     ['firmware', tr('Firmware camera'), () => can('admin'), true], // last: asking every camera takes long
   ]],
   [tr('Cảnh báo và tự động'), 'bell', [
@@ -2642,6 +2643,7 @@ function settings(id) {
     domain: () => [filled(address)],
     diagnosis: () => [filled(diagnosis)],
     homes: () => { const box = h('div', { className: 'pages' }); links.page(box); return [box]; },
+    imou: () => [filled(imou)],
     firmware: () => [firmwares()],
     update: () => [updates()],
     backup: () => [filled(backups), filled(clouds), filled(takeBackup)],
@@ -3326,6 +3328,30 @@ function signIns() {
 const CLOUDFLARE = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: JSON.stringify([{ key: 'zone', type: 'read' }, { key: 'dns', type: 'edit' }]), accountId: '*', zoneId: 'all', name: 'Buddy Vision' })}`;
 
 /** Signing in to Xiaomi takes up to three steps, and which ones is up to Xiaomi. */
+/** Imou keeps person detection closed on the home network, so its own service switches it. */
+const imou = box => section(box, tr('Kết nối Imou'), () => api('GET', '/api/imou'), d => {
+  const id = h('input', { type: 'text', value: d.appId, required: true, autocomplete: 'off', spellcheck: false, 'data-asked': '' }), secret = h('input', { type: 'password', required: true, autocomplete: 'off', placeholder: d.connected ? '••••••••' : '' }), save = h('button', { className: 'primary' }, tr('Thử và kết nối'));
+  const free = state.cameras.filter(c => !d.cameras.some(x => x.cameraId === c.id));
+  box.replaceChildren(...[h('h2', {}, icon('cctv'), tr('Kết nối Imou'), helpLink('imou')),
+    h('p', { className: 'muted' }, tr('Để bật tắt nhận diện người trên camera Imou và biết khi camera thấy người. Lệnh và báo sự kiện đi qua máy chủ của Imou, hình thì không.')),
+    h('dl', {}, condition(!d.connected ? 'off' : d.error ? 'bad' : 'on', !d.connected ? tr('Chưa kết nối') : d.error ? tr('Không đọc được') : tr('Đã kết nối')),
+      d.connected && !d.error && [h('dt', {}, tr('Báo khi thấy người')), h('dd', {}, d.events ? tr('Chưa nhận được') : tr('Đang nhận'))]),
+    (d.error || d.events) && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error || d.events)),
+    d.connected && !d.error && !d.cameras.length && h('p', { className: 'info' }, tr('Tài khoản Imou này không có camera nào. Hãy dùng đúng tài khoản của app Imou Life.')),
+    d.cameras.length > 0 && h('ul', { className: 'people roomy' }, d.cameras.map(x => h('li', {}, icon('cctv'), h('div', {}, h('strong', {}, x.deviceName || x.deviceId), h('small', {}, x.cameraId ? tr`Là camera ${names()[x.cameraId] ?? ''}` : tr('Chưa biết là camera nào ở đây'))),
+      x.cameraId ? h('a', { className: 'button', href: cameraHref(x.cameraId, { tab: 'advanced' }) }, tr('Mở Nâng cao'))
+        : free.length > 0 && select([['', tr('Chọn camera')], ...free.map(c => [c.id, c.name])], '', v => v && run(null, async () => { await api('PUT', '/api/imou/cameras', { deviceId: x.deviceId, cameraId: v }); await imou(box); }), { 'aria-label': tr`Camera của ${x.deviceName || x.deviceId}` })))),
+    d.connected && h('div', { className: 'row pairs' }, button('refresh-cw', tr('Kiểm tra lại'), e => run(e.currentTarget, async () => { await api('POST', '/api/imou/check'); await imou(box); }, tr('Đã hỏi lại Imou'))), button('trash-2', tr('Gỡ kết nối'), async e => {
+      const c = e.currentTarget;
+      if (await confirm(tr('Gỡ kết nối Imou? Camera vẫn xem được, nhưng app không bật tắt được nhận diện người nữa.'), tr('Gỡ kết nối'))) await run(c, async () => { await api('DELETE', '/api/imou'); await imou(box); }, tr('Đã gỡ kết nối Imou'));
+    }, { className: 'plain risky' })),
+    h('details', { open: !d.connected }, h('summary', {}, d.connected ? tr('Đổi kết nối') : tr('Kết nối một lần')), h('form', { className: 'stack', onsubmit: e => {
+      e.preventDefault();
+      run(save, async () => { await api('PUT', '/api/imou', { appId: id.value, secret: secret.value }); await imou(box); }, tr('Đã kết nối Imou'));
+    } }, h('ol', { className: 'steps' }, [tr('Mở trang của Imou, đăng nhập bằng đúng tài khoản của app Imou Life.'), tr('Vào Control board, mở App Information. Chưa có ứng dụng nào thì tạo một cái.'), tr('Chép App ID và App Secret vào đây.')].map(x => h('li', {}, x))),
+      h('div', { className: 'row' }, outside('globe', 'https://open.imoulife.com', tr('Mở trang của Imou'))), h('div', { className: 'pair' }, field('App ID', id), field('App Secret', secret)), h('div', { className: 'row end' }, save)))].filter(Boolean));
+});
+
 function xiaomi() {
   const box = h('div', { className: 'stack' });
   const ask = (parts, read, text) => {

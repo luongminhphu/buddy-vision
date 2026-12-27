@@ -73,33 +73,31 @@ func sleep(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func (a *app) watchCamera(ctx context.Context, id string) {
-	var mu sync.Mutex
-	last := map[string]time.Time{}
-	found := func(kind string) {
-		if err := a.hidden(id); err != nil {
-			if !errors.Is(err, errCovered) {
-				slog.Error("event left out", "camera", id, "err", err)
-			}
-			return
+// noticed keeps a detection and tells whoever wants to know. Every way of hearing a camera ends here.
+func (a *app) noticed(ctx context.Context, id, kind string) {
+	if err := a.hidden(id); err != nil {
+		if !errors.Is(err, errCovered) {
+			slog.Error("event left out", "camera", id, "err", err)
 		}
-		now := time.Now()
-		go a.seekChildren(ctx, id, kind) // also when repeated: it keeps its own pace
-		mu.Lock()
-		repeated := now.Sub(last[kind]) < sameEventWithin
-		last[kind] = now
-		mu.Unlock()
-		if repeated {
-			return
-		}
-		if event, err := a.store.addEvent(id, kind, now); err != nil {
-			slog.Error("event not saved", "camera", id, "err", err)
-		} else {
-			go a.picture(ctx, id, event, kind)
-			go a.automate(occurrence{kind: "seen", cameraID: id, sees: kind, eventID: event, at: now})
-		}
-		go a.onEvent(ctx, id, kind, now)
+		return
 	}
+	now := time.Now()
+	go a.seekChildren(ctx, id, kind) // also when repeated: it keeps its own pace
+	last, known := a.lastSeen.Swap([2]string{id, kind}, now)
+	if known && now.Sub(last.(time.Time)) < sameEventWithin {
+		return
+	}
+	if event, err := a.store.addEvent(id, kind, now); err != nil {
+		slog.Error("event not saved", "camera", id, "err", err)
+	} else {
+		go a.picture(ctx, id, event, kind)
+		go a.automate(occurrence{kind: "seen", cameraID: id, sees: kind, eventID: event, at: now})
+	}
+	go a.onEvent(ctx, id, kind, now)
+}
+
+func (a *app) watchCamera(ctx context.Context, id string) {
+	found := func(kind string) { a.noticed(ctx, id, kind) }
 	go a.watchMaker(ctx, id, found)
 	for wait := 5 * time.Second; ; wait = min(wait*2, 5*time.Minute) {
 		started := time.Now()

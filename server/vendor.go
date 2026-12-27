@@ -65,6 +65,13 @@ func (c *onvifConn) vendorOptions(ctx context.Context) ([]option, error) {
 		if errors.Is(err, errCameraUnreachable) {
 			return nil, errUnsupported // ONVIF answers, so only the maker's API is off
 		}
+		if brandOf(info.Manufacturer) == "imou" {
+			for i := range list {
+				if list[i].ID == "vendor/person" {
+					list[i].ID, list[i].Value = "vendor/imou", "Camera Imou không mở mục này trong mạng nhà. Quản trị viên kết nối Imou một lần trong Cài đặt là bật tắt được tại đây."
+				}
+			}
+		}
 		return list, err
 	}
 	return nil, errUnsupported

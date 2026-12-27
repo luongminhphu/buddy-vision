@@ -249,6 +249,9 @@ func (c *onvifConn) options(ctx context.Context) ([]option, error) {
 		}
 		list = append(list, found...)
 	}
+	if c.more != nil {
+		list = append(slices.DeleteFunc(list, func(o option) bool { return o.ID == "vendor/imou" }), c.more(ctx)...)
+	}
 	return append(list, c.systemOptions()...), nil
 }
 
