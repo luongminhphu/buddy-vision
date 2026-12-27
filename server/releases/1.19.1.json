@@ -1,0 +1,8 @@
+{
+  "version": "1.19.1",
+  "date": "2026-12-27T19:51:00+07:00",
+  "title": {"vi": "Hình trợ giúp gọn lại", "en": "A tidier help picture"},
+  "fixed": [
+    {"vi": "Chữ trong hình trợ giúp về xem nhiều camera không còn tràn ra ngoài ô.", "en": "Text in the help picture about watching several cameras no longer runs out of its box."}
+  ]
+}
