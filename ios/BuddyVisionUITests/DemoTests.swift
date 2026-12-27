@@ -98,6 +98,7 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["ANNKE C800"].waitForExistence(timeout: 5))
         shot("06-add-cameras")
         app.textFields["192.168.1.20"].tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { app.textFields["192.168.1.20"].tap() } // cameras still coming in moved it
         app.textFields["192.168.1.20"].typeText("192.168.1")
         app.buttons["Thêm vào danh sách"].tap()
         XCTAssertTrue(app.alerts["Chưa làm được"].waitForExistence(timeout: 5))
@@ -118,6 +119,8 @@ final class DemoTests: XCTestCase {
         app.buttons["Nâng cao"].firstMatch.tap()
         XCTAssertTrue(app.switches["Vượt hàng rào ảo"].waitForExistence(timeout: 5))
         shot("08-camera-advanced")
+        app.buttons["Quét lại"].tap()
+        XCTAssertTrue(app.switches["Vượt hàng rào ảo"].waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Sự kiện"].tap()
         XCTAssertTrue(app.navigationBars["Sự kiện"].waitForExistence(timeout: 5))

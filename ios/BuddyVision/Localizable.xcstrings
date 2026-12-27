@@ -6771,6 +6771,16 @@
     }
    }
   },
+  "Quét lại": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Scan again"
+     }
+    }
+   }
+  },
   "Quét lại nhà": {
    "localizations": {
     "en": {
@@ -9725,6 +9735,16 @@
     }
    }
   },
+  "lúc %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@"
+     }
+    }
+   }
+  },
   "mật mã": {
    "localizations": {
     "en": {
@@ -10325,6 +10345,16 @@
     }
    }
   },
+  "Đã quét lại camera": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Scanned the camera again"
+     }
+    }
+   }
+  },
   "Đã thêm": {
    "localizations": {
     "en": {
@@ -10891,6 +10921,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Last read"
+     }
+    }
+   }
+  },
+  "Đọc từ camera %@. Quét lại khi thay camera khác hoặc vừa đổi cài đặt trong app của hãng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Read from the camera %@. Scan again after replacing the camera or changing settings in the maker's app."
      }
     }
    }
