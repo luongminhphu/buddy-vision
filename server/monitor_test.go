@@ -147,13 +147,13 @@ func TestMonitor(t *testing.T) {
 
 	ctx, start := context.Background(), time.Now().Add(-time.Minute)
 	agent.set(1000, 1000, 4294967000) // about to start again from 0
-	a.measure(ctx, cam, true, 12*time.Millisecond, start)
+	a.store.keepSamples(a.measure(ctx, cam, true, 12*time.Millisecond, start))
 	a.live.mu.Lock()
 	a.live.tally("cam/main").Write(make([]byte, 375000))
 	a.live.mu.Unlock()
 	a.monitor.cameras["cam"].snmp.last.at = time.Now().Add(-10 * time.Second)
 	agent.set(4000, 2000, 124704) // 1000 bytes in, 125000 out
-	a.measure(ctx, cam, true, 12*time.Millisecond, start.Add(30*time.Second))
+	a.store.keepSamples(a.measure(ctx, cam, true, 12*time.Millisecond, start.Add(30*time.Second)))
 	got := get()
 	if got.State != "good" || got.Up == nil || *got.Up != 1 || got.Answer == nil || *got.Answer < 11 || *got.Answer > 13 || got.SNMP == nil || got.SNMP.Uptime != 40 {
 		t.Errorf("healthy camera: %+v", got)
@@ -166,12 +166,12 @@ func TestMonitor(t *testing.T) {
 	}
 
 	agent.set(10, 5, 5) // it restarted
-	a.measure(ctx, cam, true, 12*time.Millisecond, start.Add(40*time.Second))
+	a.store.keepSamples(a.measure(ctx, cam, true, 12*time.Millisecond, start.Add(40*time.Second)))
 	if got := get(); got.Sent != nil {
 		t.Errorf("a restart counted as traffic: %d", *got.Sent)
 	}
 
-	a.measure(ctx, cam, false, 5*time.Second, start.Add(50*time.Second))
+	a.store.keepSamples(a.measure(ctx, cam, false, 5*time.Second, start.Add(50*time.Second)))
 	if got := get(); got.State != "trouble" || *got.Up != .75 {
 		t.Errorf("one lost check: %+v", got)
 	}
@@ -215,5 +215,67 @@ func TestSNMPForgottenWithAddress(t *testing.T) {
 	save(strings.Replace(cam.URL, "127.0.0.1", "localhost", 1))
 	if _, err := a.store.snmp("cam"); err != errNotFound {
 		t.Errorf("SNMP settings kept for another address: %v", err)
+	}
+}
+
+func TestOneRoundOfSamplesIsOneWrite(t *testing.T) {
+	a := testApp(t)
+	a.store.saveCamera(camera{ID: "gate", Name: "Cổng", URL: "http://gate/"})
+	a.store.saveCamera(camera{ID: "yard", Name: "Sân", URL: "http://yard/"})
+	ms := int64(7)
+	a.store.keepSamples()
+	a.store.keepSamples(&sample{camera: "gate", at: 100, ms: &ms}, nil, &sample{camera: "removed", at: 100}, &sample{camera: "yard", at: 100})
+	var rows, writes, answered int
+	if err := a.store.db.QueryRow(`SELECT count(*), count(DISTINCT xmin::TEXT), count(ms) FROM camera_samples`).Scan(&rows, &writes, &answered); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 2 || writes != 1 || answered != 1 {
+		t.Errorf("%d rows in %d writes, %d answered", rows, writes, answered)
+	}
+}
+
+func TestOldPicturesMakeRoom(t *testing.T) {
+	a := testApp(t)
+	defer func(old int64) { keepPictures = old }(keepPictures)
+	keepPictures = 250
+	a.store.saveCamera(camera{ID: "gate", Name: "Cổng", URL: "http://gate/"})
+	var ids []int64
+	for range 4 {
+		id, err := a.store.addEvent("gate", "person", time.Now())
+		if err == nil {
+			err = a.store.addEventPicture(id, make([]byte, 100))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	for i, id := range ids {
+		if _, _, err := a.store.eventPicture(id); (err == nil) != (i >= 2) {
+			t.Errorf("picture %d of 4: %v", i+1, err)
+		}
+	}
+}
+
+func TestATileAloneStartsNoVideo(t *testing.T) {
+	a, f := testApp(t), newFakeCamera(t, "Generic")
+	a.store.saveCamera(f.camera())
+	a.store.putUser("google", "view@gmail.com", viewer)
+	u, err := a.store.signIn("google", "view@gmail.com", "v", "v")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _ := a.store.createSession(u.ID)
+	p := newPhone(t, a)
+	running := func() int {
+		a.live.mu.Lock()
+		defer a.live.mu.Unlock()
+		return len(a.live.streams)
+	}
+	if status, body := p.api("GET", "/api/cameras/cam/snapshot?small", token, nil); status != 200 || running() != 0 {
+		t.Errorf("a picture: %d %s, %d streams", status, body, running())
+	}
+	if status, body := p.api("POST", "/api/cameras/cam/warm", token, nil); status != 204 || running() != 1 {
+		t.Errorf("pointing at it: %d %s, %d streams", status, body, running())
 	}
 }

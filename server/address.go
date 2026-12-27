@@ -85,6 +85,9 @@ func askAddress(ctx context.Context, service string) (ip netip.Addr) {
 		return
 	}
 	res, err := onlyIPv4.Do(req)
+	if errors.Is(err, context.Canceled) {
+		return // two others agreed already
+	}
 	if err != nil {
 		slog.Info("public address not told", "service", service, "err", err)
 		return

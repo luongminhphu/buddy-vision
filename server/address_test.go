@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -97,6 +99,21 @@ func TestDomainFollowsThePublicAddress(t *testing.T) {
 	}
 	if _, raw = p.api("GET", "/api/address", token, nil); !strings.Contains(raw, "Chưa xác định chắc") {
 		t.Errorf("the error is not shown: %s", raw)
+	}
+}
+
+func TestAServiceNobodyWaitsForIsNoProblem(t *testing.T) {
+	var log strings.Builder
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(old)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if askAddress(ctx, "http://127.0.0.1:1"); log.Len() > 0 {
+		t.Errorf("two others agreed already, and it was logged: %s", log.String())
+	}
+	if askAddress(t.Context(), "http://127.0.0.1:1"); !strings.Contains(log.String(), "public address not told") {
+		t.Error("a service that does not answer was not logged")
 	}
 }
 

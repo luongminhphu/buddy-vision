@@ -684,10 +684,9 @@ func (s *store) deleteSession(h string) error {
 	return err
 }
 
-const (
-	eventRetention = 30 * 24 * time.Hour
-	keepPictures   = 5000 // about 200 MB
-)
+const eventRetention = 30 * 24 * time.Hour
+
+var keepPictures int64 = 600 << 20 // bytes; tests replace it
 
 type event struct {
 	ID         int64   `json:"id"`
@@ -711,7 +710,9 @@ func (s *store) addEvent(cameraID, kind string, at time.Time) (int64, error) {
 
 // addEventPicture keeps what the camera saw, for the newest events only.
 func (s *store) addEventPicture(id int64, picture []byte) error {
-	if _, err := s.db.Exec(`DELETE FROM event_pictures WHERE event_id <= $1`, id-keepPictures); err != nil {
+	if _, err := s.db.Exec(`DELETE FROM event_pictures WHERE event_id <= (SELECT max(event_id) FROM
+		(SELECT event_id, sum(octet_length(picture)) OVER (ORDER BY event_id DESC) AS size FROM event_pictures) p WHERE size > $1)`,
+		keepPictures-int64(len(picture))); err != nil {
 		return err
 	}
 	_, err := s.db.Exec(`INSERT INTO event_pictures (event_id, picture) VALUES ($1, $2)`, id, picture)

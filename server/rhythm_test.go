@@ -81,10 +81,13 @@ func TestRhythmIsTheirOwn(t *testing.T) {
 	for i := range 10 { // before she agreed: none of our business
 		a.store.addEvent("kitchen", "person", dayOf(now).AddDate(0, 0, -i-1).Add(2*time.Hour))
 	}
-	for _, bad := range []rhythm{{Cameras: []string{"other"}, People: []int64{sonID}}, {Cameras: []string{"kitchen"}}, {People: []int64{sonID}}} {
+	for _, bad := range []rhythm{{Cameras: []string{"other"}, People: []int64{sonID}}, {People: []int64{sonID}}} {
 		if status, _ := p.api("PUT", "/api/rhythm", mum, bad); status != 400 && status != 404 {
 			t.Errorf("%+v: %d", bad, status)
 		}
+	}
+	if status, body := p.api("PUT", "/api/rhythm", mum, rhythm{Cameras: []string{"kitchen"}}); status != 204 || see(mum).Mine == nil || len(see(son).Shared) != 0 {
+		t.Errorf("turned on before anybody may see it: %d %s", status, body)
 	}
 	if status, body := p.api("PUT", "/api/rhythm", mum, rhythm{Cameras: []string{"kitchen"}, People: []int64{sonID}}); status != 204 {
 		t.Fatalf("%d %s", status, body)

@@ -26,30 +26,32 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
     started: tr`Đã bắt đầu ngày mới, thấy có người từ ${clock(r.at)}`, waiting: tr`Chưa thấy ai, vẫn trong giờ thường lệ`, late: tr`Hôm nay khác mọi ngày: chưa thấy ai`,
     learning: tr`Đang làm quen, mới có ${r.days} trên ${r.needs} ngày`, unknown: tr`Không biết: camera không nhìn thấy trọn buổi sáng`,
   })[r.state];
-  const rhythmRow = r => h('li', {}, icon('sun'), h('div', {}, h('strong', {}, tr`Nhà của ${r.name}`), h('small', {}, h('span', { className: `lamp ${MOODS[r.state]}` }, mood(r), '.'), r.usual && [' ', tr`Thường từ khoảng ${r.usual}.`])));
+  const rhythmRow = r => h('li', {}, icon('sun'), h('div', {}, h('strong', {}, r.name ? tr`Nhà của ${r.name}` : tr('Nhà của bạn')), h('small', {}, h('span', { className: `lamp ${MOODS[r.state]}` }, mood(r), '.'), r.usual && [' ', tr`Thường từ khoảng ${r.usual}.`])));
 
   function chooseRhythm(done) {
     const mine = state.rhythm.mine ?? { cameras: [], people: [] }, next = { cameras: new Set(mine.cameras), people: new Set(mine.people) };
     const save = h('button', { className: 'primary' }, state.rhythm.mine ? tr('Lưu') : tr('Tôi đồng ý bật'));
-    const check = () => { save.disabled = !next.cameras.size || !next.people.size; };
+    const hint = h('p', { className: 'muted', id: 'rhythm-hint', role: 'status' });
+    save.setAttribute('aria-describedby', hint.id);
+    const check = () => { save.disabled = !next.cameras.size; hint.textContent = save.disabled ? tr('Hãy chọn ít nhất một camera ở trên.') : ''; };
     const list = (set, items) => h('div', { className: 'checks' }, items.map(([id, name, sign]) => h('label', {}, h('input', { type: 'checkbox', checked: set.has(id), onchange: e => { set[e.target.checked ? 'add' : 'delete'](id); check(); } }), icon(sign), h('span', {}, name))));
     check();
     const el = dialog(tr('Hoạt động thường nhật của tôi'), h('form', { onsubmit: e => {
       e.preventDefault();
       run(save, async () => { await api('PUT', '/api/rhythm', { cameras: [...next.cameras], people: [...next.people] }); el.close(); await done(); }, tr('Đã lưu hoạt động thường nhật'));
     } }, h('div', { className: 'stack' },
-      h('p', {}, tr('Người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Hoạt động thường nhật không gửi hình và không cho biết ai làm gì.')),
+      h('p', {}, tr('Bạn và người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Hoạt động thường nhật không gửi hình và không cho biết ai làm gì.')),
       h('section', {}, h('h3', {}, tr('Camera nơi bạn hay đi qua buổi sáng')), list(next.cameras, sortedCameras().map(c => [c.id, c.name, 'cctv'])), h('small', {}, tr('Camera phải tự nhận ra người. Phòng khách hoặc bếp là hợp nhất.'))),
-      h('section', {}, h('h3', {}, tr('Ai được xem')), state.rhythm.people.length ? list(next.people, state.rhythm.people.map(p => [p.id, p.name, 'user'])) : h('p', { className: 'muted' }, tr('Chưa có ai khác từng đăng nhập vào nhà này.'))),
-      h('div', { className: 'row end' }, save))), undefined, { guarded: true });
+      h('section', {}, h('h3', {}, tr('Cho ai khác xem, không bắt buộc')), state.rhythm.people.length ? list(next.people, state.rhythm.people.map(p => [p.id, p.name, 'user'])) : h('p', { className: 'muted' }, tr('Bạn luôn xem được của mình. Người thân hiện ở đây sau khi được thêm và đăng nhập lần đầu.'), can('admin') && [' ', h('a', { href: '#/settings/users' }, tr('Thêm người'))])),
+      hint, h('div', { className: 'row end' }, save))), undefined, { guarded: true });
   }
 
   const rhythm = box => section(box, tr('Hoạt động thường nhật của tôi'), async () => { state.rhythm = await api('GET', '/api/rhythm'); }, () => {
     const { mine, now } = state.rhythm, reload = () => rhythm(box);
     box.replaceChildren(...[h('h2', {}, icon('sun'), tr('Hoạt động thường nhật của tôi'), helpLink('rhythm')),
-      h('p', { className: 'muted' }, tr('Để người thân ở xa yên tâm mỗi sáng mà không cần xem camera nhà bạn. Chỉ chính bạn bật được, không ai bật thay, kể cả quản trị viên.')),
-      mine ? [h('dl', {}, condition('on', tr('Đang bật')), h('dt', {}, tr('Người khác đang thấy')), h('dd', {}, mood(now)), h('dt', {}, tr('Ai được xem')), h('dd', {}, state.rhythm.people.filter(p => mine.people.includes(p.id)).map(p => p.name).join(', ') || tr('Không còn ai')), h('dt', {}, 'Camera'), h('dd', {}, mine.cameras.map(cameraName).join(', ') || tr('Không còn camera nào'))),
-        h('p', { className: 'info' }, tr('App cần 7 ngày để làm quen. Chưa có thông báo đẩy: người được chọn xem ở trang Các nhà.')),
+      h('p', { className: 'muted' }, tr('Mỗi sáng người thân biết nhà bạn đã bắt đầu ngày mới, không cần xem camera. Bật được ở nhà này và ở nhà từ xa. Mỗi người tự bật trên tài khoản của mình, không ai bật thay, kể cả quản trị viên.')),
+      mine ? [h('dl', {}, condition('on', tr('Đang bật')), h('dt', {}, tr('Hôm nay')), h('dd', {}, mood(now)), h('dt', {}, tr('Ai được xem')), h('dd', {}, state.rhythm.people.filter(p => mine.people.includes(p.id)).map(p => p.name).join(', ') || tr('Chỉ mình bạn')), h('dt', {}, 'Camera'), h('dd', {}, mine.cameras.map(cameraName).join(', ') || tr('Không còn camera nào'))),
+        h('p', { className: 'info' }, tr('App cần 7 ngày để làm quen. Chưa có thông báo đẩy, hãy xem ở trang Các nhà.')),
         h('div', { className: 'row pairs' }, button('pencil', tr('Đổi lựa chọn'), () => chooseRhythm(reload)),
           button('x', tr('Tắt'), e => run(e.currentTarget, async () => { await api('DELETE', '/api/rhythm'); await reload(); }, tr('Đã tắt. Không ai còn thấy hoạt động thường nhật của bạn.')), { className: 'plain risky' }))]
         : [h('dl', {}, condition('off', tr('Đang tắt'))), state.cameras.length ? h('div', { className: 'row end' }, button('sun', tr('Bật hoạt động thường nhật'), () => chooseRhythm(reload), { className: 'primary' })) : h('p', { className: 'muted' }, tr('Bạn chưa được xem camera nào.'))]].flat());
@@ -159,7 +161,7 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
   function page(main) {
     const body = h('div', { className: 'stack' });
     const draw = () => {
-      const shared = state.rhythm.shared, homes = state.homes.homes.filter(x => can('admin') || x.cameras.length > 0);
+      const { shared: theirs, now } = state.rhythm, shared = now ? [{ ...now, name: '' }, ...theirs] : theirs, homes = state.homes.homes.filter(x => can('admin') || x.cameras.length > 0);
       body.replaceChildren(...[h('section', { className: 'card' }, h('h2', {}, icon('sun'), tr('Hoạt động thường nhật'), helpLink('rhythm'), h('a', { href: '#/settings/rhythm' }, state.rhythm.mine ? tr('Của tôi') : tr('Bật cho nhà tôi'))),
         shared.length ? h('ul', { className: 'people' }, shared.map(rhythmRow)) : h('p', { className: 'muted' }, tr('Chưa ai chia sẻ hoạt động thường nhật với bạn. Người sống ở đó tự bật trong Cài đặt của họ.'))),
       homes.length ? fit(h('div', {}, homes.map(x => homeCard(x, reload))), 340) : empty('house', tr('Chưa có nhà nào'), tr('Bạn chưa được xem camera ở nhà nào.')),

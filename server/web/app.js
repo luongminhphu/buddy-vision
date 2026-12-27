@@ -486,8 +486,13 @@ function drawBadge(el, id) {
 }
 
 function tile(cam) {
+  // Whoever points at a camera is likely to open it, and its video takes a moment to come.
+  // Passing over it on the way elsewhere, or scrolling, is not pointing.
+  let resting;
+  const leave = () => clearTimeout(resting);
+  const warm = () => { leave(); resting = setTimeout(() => { if (!lost(cam.id)) api('POST', `/api/cameras/${encodeURIComponent(cam.id)}/warm`).catch(() => {}); }, 200); };
   const pic = snapshot(cam), badge = h('span', { className: 'badge', hidden: true });
-  const el = h('a', { className: 'tile', href: `#/camera/${encodeURIComponent(cam.id)}` }, pic.el, h('div', { className: 'caption' }, h('strong', {}, cam.name), badge));
+  const el = h('a', { className: 'tile', href: `#/camera/${encodeURIComponent(cam.id)}`, onpointerenter: warm, onpointerleave: leave, onfocus: warm, onblur: leave }, pic.el, h('div', { className: 'caption' }, h('strong', {}, cam.name), badge));
   const tick = () => drawBadge(badge, cam.id);
   tick();
   return { el, tick, stop: pic.stop };
@@ -2418,7 +2423,7 @@ function topics() {
   none.hidden = true;
   const groups = HELP.map(([title, name, list]) => {
     const items = list.map(t => ({ words: plain([t.q, t.tip, t.also, t.note, ...t.shots.map(s => s[0])].join(' ')), el: h('li', {}, h('a', { className: 'topic', href: `#/help/${t.id}` }, picture(t.shots[t.cover ?? 0]), h('strong', {}, t.q))) }));
-    return { items, el: h('section', {}, h('h2', {}, icon(name), title), fit(h('ul', {}, items.map(x => x.el)), phone.matches ? 150 : 230, false)) };
+    return { items, el: h('section', {}, h('h2', {}, icon(name), title), h('ul', { className: 'topics' }, items.map(x => x.el))) };
   });
   const find = h('input', { type: 'search', placeholder: slash(tr('Tìm trong trợ giúp')), 'aria-label': tr('Tìm trong trợ giúp'), oninput: () => {
     const typed = plain(find.value).split(/\s+/).filter(Boolean), items = groups.flatMap(g => g.items), all = items.filter(x => typed.every(w => x.words.includes(w)));

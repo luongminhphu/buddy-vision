@@ -123,7 +123,8 @@ func start() error {
 	go a.watchHomes(ctx)
 	go a.watchGadgets(ctx)
 	go a.watchRouter(ctx)
-	go a.watchFlows(ctx)
+	flowsKept := make(chan struct{})
+	go func() { a.watchFlows(ctx); close(flowsKept) }()
 	go a.watchSun(ctx)
 	go a.watchAddress(ctx)
 	go a.watchActivity(ctx)
@@ -138,5 +139,10 @@ func start() error {
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second) // Docker kills after 10
 	defer cancel()
-	return srv.Shutdown(shutdown)
+	err = srv.Shutdown(shutdown)
+	select {
+	case <-flowsKept: // the last reports from the router are written
+	case <-shutdown.Done():
+	}
+	return err
 }
