@@ -423,6 +423,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var known apiError
 	var fault cameraFault
 	switch {
+	case r.Context().Err() != nil && errors.Is(err, context.Canceled):
+		w.WriteHeader(499) // the page was closed or loaded again: nobody reads this, and nothing failed
 	case errors.As(err, &known):
 		writeError(w, known.status, known.code, known.message)
 	case errors.Is(err, errNotFound):
