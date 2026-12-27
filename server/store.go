@@ -552,11 +552,15 @@ ALTER TABLE subject_faces ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 
 CREATE TABLE IF NOT EXISTS people_answers ( -- whether a guess was right, when somebody said so; see learn.go
   id    BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   at    BIGINT NOT NULL,
-  how   TEXT NOT NULL, -- face | clothes | earlier
+  how   TEXT NOT NULL, -- as in people
   is_right BOOLEAN NOT NULL
 );
 CREATE INDEX IF NOT EXISTS people_answers_at ON people_answers(at);
 ALTER TABLE people ADD COLUMN IF NOT EXISTS maybe_id BIGINT REFERENCES subjects(id) ON DELETE SET NULL; -- who looked like this on an earlier day; only shown, never used
+ALTER TABLE people ADD COLUMN IF NOT EXISTS how TEXT NOT NULL DEFAULT '', -- where the name comes from: face | alike | clothes | earlier, see learn.go
+  ADD COLUMN IF NOT EXISTS match REAL; -- how alike it was
+ALTER TABLE people_answers ADD COLUMN IF NOT EXISTS match REAL, ADD COLUMN IF NOT EXISTS subject_id BIGINT REFERENCES subjects(id) ON DELETE SET NULL; -- whom the app guessed
+CREATE INDEX IF NOT EXISTS people_answers_subject ON people_answers(subject_id);
 CREATE INDEX IF NOT EXISTS people_maybe ON people(maybe_id);
 ALTER TABLE events ADD COLUMN IF NOT EXISTS only_me BOOLEAN NOT NULL DEFAULT FALSE; -- nobody but admins who marked themselves, for certain
 `
