@@ -31,6 +31,16 @@
     }
    }
   },
+  " ở %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": " at %@"
+     }
+    }
+   }
+  },
   "%@ (bản ghi)": {
    "localizations": {
     "en": {
@@ -101,6 +111,16 @@
     }
    }
   },
+  "%@ và %lld nơi khác": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%1$@ and %2$lld more"
+     }
+    }
+   }
+  },
   "%@ xem được %lld trên %lld camera. Sự kiện, cảnh báo và Trợ lý nhà cũng chỉ theo các camera này.": {
    "localizations": {
     "en": {
@@ -167,6 +187,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "%@ is connected."
+     }
+    }
+   }
+  },
+  "%@ đã tới": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ has arrived"
+     }
+    }
+   }
+  },
+  "%@ đặt": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "set by %@"
      }
     }
    }
@@ -749,6 +789,26 @@
     }
    }
   },
+  "AI nhìn và trả lời có": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "AI looks and says yes"
+     }
+    }
+   }
+  },
+  "AI thấy đúng: %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "AI says yes to: %@"
+     }
+    }
+   }
+  },
   "AI trên camera": {
    "localizations": {
     "en": {
@@ -769,12 +829,42 @@
     }
    }
   },
+  "AI đang tắt trên máy chủ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "AI is off on the server."
+     }
+    }
+   }
+  },
   "AI đang tắt vì chưa có API key.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "AI is off because there is no API key yet."
+     }
+    }
+   }
+  },
+  "AI đoán tên này, chưa ai xác nhận.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The AI guessed this name. Nobody has confirmed it."
+     }
+    }
+   }
+  },
+  "AI đã dựng bản nháp này. Hãy xem lại trước khi lưu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The AI made this draft. Check it before you save."
      }
     }
    }
@@ -805,6 +895,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Someone presses I'll handle it, and everyone knows it is taken care of."
+     }
+    }
+   }
+  },
+  "Ai thường đưa bé về": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Who usually brings your child home"
      }
     }
    }
@@ -869,6 +969,16 @@
     }
    }
   },
+  "Ai, cái gì": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Who or what"
+     }
+    }
+   }
+  },
   "An toàn cho bé": {
    "localizations": {
     "en": {
@@ -879,12 +989,32 @@
     }
    }
   },
+  "An toàn cho bé báo": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Child safety alert"
+     }
+    }
+   }
+  },
   "An toàn cho bé báo những gì": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "What Child safety tells you about"
+     }
+    }
+   }
+  },
+  "An toàn cho bé báo: %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Child safety alert: %@"
      }
     }
    }
@@ -905,6 +1035,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Something is wrong. What to send for help"
+     }
+    }
+   }
+  },
+  "App chưa tự nhận ra khách qua camera. Chỉ lưu khách đã đồng ý, và xoá ngay khi họ yêu cầu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app doesn't recognise customers by camera. Only save customers who agreed, and delete them as soon as they ask."
      }
     }
    }
@@ -945,6 +1085,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The app isn't sure. Watch this part to check."
+     }
+    }
+   }
+  },
+  "App nhận người theo quần áo trong ngày, nên người đưa bé thường hiện là chưa nhận ra cho tới khi bạn bấm tên họ. Hôm nào nghỉ, bấm Bỏ qua ở luồng này.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app knows people by today's clothes, so whoever brings your child is often shown as not recognised until you tap their name. On a day off, press Skip on this flow."
      }
     }
    }
@@ -1139,6 +1289,16 @@
     }
    }
   },
+  "Báo khi bé được đưa về nhà": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Know when your child is brought home"
+     }
+    }
+   }
+  },
   "Báo khi camera thấy người, %@": {
    "localizations": {
     "en": {
@@ -1209,12 +1369,32 @@
     }
    }
   },
+  "Báo khi nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When to tell"
+     }
+    }
+   }
+  },
   "Báo khi trong nhà có việc": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Alert me when something happens at home"
+     }
+    }
+   }
+  },
+  "Báo món quen ra quầy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Show the usual order at the counter"
      }
     }
    }
@@ -1259,6 +1439,16 @@
     }
    }
   },
+  "Bé nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Which child"
+     }
+    }
+   }
+  },
   "Bé trông thế nào": {
    "localizations": {
     "en": {
@@ -1275,6 +1465,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Your child reaches an off-limits area alone: the whole family is notified."
+     }
+    }
+   }
+  },
+  "Bé về nhà": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Home from school"
      }
     }
    }
@@ -1559,6 +1759,26 @@
     }
    }
   },
+  "Bấm Camera làm được gì để biết khu vực nào dùng được, camera nào cần bật thêm.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press What cameras can do to see which areas work and which cameras need something turned on."
+     }
+    }
+   }
+  },
+  "Bấm Chạy thử để biết 7 ngày qua luồng sẽ chạy mấy lần. Không ai bị báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Try to see how often it would have run in the last 7 days. Nobody is alerted."
+     }
+    }
+   }
+  },
   "Bấm Continue to summary, rồi Create Token, và sao chép token.": {
    "localizations": {
     "en": {
@@ -1819,6 +2039,16 @@
     }
    }
   },
+  "Bật luồng. Gạt Hiện ở trang Nhà nếu muốn mở nhanh hằng ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn the flow on. Switch on Show on Home to open it quickly every day."
+     }
+    }
+   }
+  },
   "Bật lại": {
    "localizations": {
     "en": {
@@ -1869,6 +2099,26 @@
     }
    }
   },
+  "Bật đèn hoặc còi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on a light or siren"
+     }
+    }
+   }
+  },
+  "Bật đèn sân khi có người buổi tối": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Yard light when somebody comes at night"
+     }
+    }
+   }
+  },
   "Bật đăng nhập Google hoặc Microsoft": {
    "localizations": {
     "en": {
@@ -1885,6 +2135,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Turn them on to know at once when something happens at home, even with the app closed."
+     }
+    }
+   }
+  },
+  "Bắt đầu chờ từ %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Starts waiting at %@"
      }
     }
    }
@@ -1925,6 +2185,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Lost"
+     }
+    }
+   }
+  },
+  "Bỏ %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove %@"
      }
     }
    }
@@ -1999,6 +2269,56 @@
     }
    }
   },
+  "Bỏ qua": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Skip"
+     }
+    }
+   }
+  },
+  "Bỏ qua \"%@\"": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Skip \"%@\""
+     }
+    }
+   }
+  },
+  "Bỏ qua %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Skip %@"
+     }
+    }
+   }
+  },
+  "Bỏ qua hôm nay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Skip today"
+     }
+    }
+   }
+  },
+  "Bỏ qua khoảng này": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Skip this time"
+     }
+    }
+   }
+  },
   "Bỏ thay đổi": {
    "localizations": {
     "en": {
@@ -2049,6 +2369,16 @@
     }
    }
   },
+  "CN": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sun"
+     }
+    }
+   }
+  },
   "Camera": {
    "localizations": {
     "en": {
@@ -2095,6 +2425,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Cameras have blind spots and the AI can be wrong. This helps you, it doesn't replace a carer."
+     }
+    }
+   }
+  },
+  "Camera có thể bỏ sót hoặc nhầm. App nhận người theo quần áo trong ngày, nên cần bấm tên người đưa bé khi họ tới lần đầu trong ngày. Chưa thấy bé về thì hãy gọi điện, đừng chỉ dựa vào app.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cameras can miss things or be wrong. The app knows people by today's clothes, so tap the name of whoever brings your child the first time they come each day. If your child wasn't seen, call. Don't rely on the app alone."
      }
     }
    }
@@ -2229,6 +2569,16 @@
     }
    }
   },
+  "Camera làm được gì": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "What cameras can do"
+     }
+    }
+   }
+  },
   "Camera mất hình vài phút và tự khởi động lại. Đừng tắt nguồn cho tới khi xong. Mất điện giữa chừng hoặc sai file có thể làm hỏng camera.": {
    "localizations": {
     "en": {
@@ -2335,6 +2685,46 @@
      "stringUnit": {
       "state": "translated",
       "value": "Pan and tilt camera"
+     }
+    }
+   }
+  },
+  "Camera thấy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A camera sees"
+     }
+    }
+   }
+  },
+  "Camera thấy %@ ở %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A camera sees %1$@ at %2$@"
+     }
+    }
+   }
+  },
+  "Camera thấy bé về": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cameras that see the child come home"
+     }
+    }
+   }
+  },
+  "Camera thấy bé: điện thoại báo bé đã về, và ai đi cùng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A camera sees your child: phones tell you, and who is along."
      }
     }
    }
@@ -2659,6 +3049,16 @@
     }
    }
   },
+  "Chèn vào lời nhắn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Insert into the message"
+     }
+    }
+   }
+  },
   "Chính": {
    "localizations": {
     "en": {
@@ -2699,6 +3099,46 @@
     }
    }
   },
+  "Chưa bật luồng nào cho khách quen, nên bấm Đã tới chưa có tác dụng. Hãy bật mẫu Khách quen tới quầy trong Tự động hoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No flow for regulars is on, so Arrived does nothing yet. Turn on the Regular at the counter template in Automations."
+     }
+    }
+   }
+  },
+  "Chưa bật luồng nào cho khách quen, nên bấm Đã tới chưa có tác dụng. Hãy nhờ quản trị viên bật mẫu Khách quen tới quầy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No flow for regulars is on, so Arrived does nothing yet. Ask an admin to turn on the Regular at the counter template."
+     }
+    }
+   }
+  },
+  "Chưa camera nào hỗ trợ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No camera supports this"
+     }
+    }
+   }
+  },
+  "Chưa chạy lần nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Hasn't run yet"
+     }
+    }
+   }
+  },
   "Chưa chạy: bản Spoke hiện nay chưa tự nhận ra người và xe. Lựa chọn được lưu sẵn và có hiệu lực khi Spoke làm được.": {
    "localizations": {
     "en": {
@@ -2719,12 +3159,32 @@
     }
    }
   },
+  "Chưa chọn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not chosen"
+     }
+    }
+   }
+  },
   "Chưa có": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "None yet"
+     }
+    }
+   }
+  },
+  "Chưa có ai được đặt tên. Mở một sự kiện có ảnh rồi bấm Đặt tên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Nobody has a name yet. Open an event with a picture and press Name."
      }
     }
    }
@@ -2779,12 +3239,32 @@
     }
    }
   },
+  "Chưa có camera nào ở đây chắc chắn báo được khi có người.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No camera here is known to tell when there is a person."
+     }
+    }
+   }
+  },
   "Chưa có camera nào ở đây.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "No cameras here yet."
+     }
+    }
+   }
+  },
+  "Chưa có camera, nên chưa có luồng nào nhìn được ở đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No camera here, so no flow can see this area."
      }
     }
    }
@@ -2799,12 +3279,52 @@
     }
    }
   },
+  "Chưa có gì cần chuẩn bị": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Nothing to prepare"
+     }
+    }
+   }
+  },
   "Chưa có hoạt động nào.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "No activity yet."
+     }
+    }
+   }
+  },
+  "Chưa có khách quen nào. Thêm khách khi họ đồng ý.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No regulars yet. Add a customer when they agree."
+     }
+    }
+   }
+  },
+  "Chưa có luồng nào ở trang Nhà": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No flows on Home"
+     }
+    }
+   }
+  },
+  "Chưa có luồng nào. Chọn một mẫu ở dưới, viết bằng lời, hoặc tự ghép từ khối trống.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No flows yet. Pick a template below, describe one in words, or build one from blocks."
      }
     }
    }
@@ -2875,6 +3395,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "No devices yet."
+     }
+    }
+   }
+  },
+  "Chưa có đèn hoặc còi nào nối với app.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No light or siren is connected to the app yet."
      }
     }
    }
@@ -3015,6 +3545,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Unknown"
+     }
+    }
+   }
+  },
+  "Chưa rõ camera nào hỗ trợ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not known which cameras support this"
+     }
+    }
+   }
+  },
+  "Chưa rõ nghĩa là camera không nói. Tính năng đó vẫn có thể chạy, hãy bấm Chạy thử để biết.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Unknown means the camera doesn't say. It may still work: press Try to find out."
      }
     }
    }
@@ -3399,6 +3949,46 @@
     }
    }
   },
+  "Chạy gần nhất %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Last ran %@"
+     }
+    }
+   }
+  },
+  "Chạy khi nhân viên nhập mã của khách hoặc bấm tên khách ở màn hình quầy. Khách phải đăng ký và đồng ý trước.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Runs when staff enter a customer's code or tap their name on the counter screen. The customer must have signed up and agreed first."
+     }
+    }
+   }
+  },
+  "Chạy lại": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Run again"
+     }
+    }
+   }
+  },
+  "Chạy thử trên 7 ngày qua": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Try on the last 7 days"
+     }
+    }
+   }
+  },
   "Chấm vàng: có người đi từ camera này sang camera khác.": {
    "localizations": {
     "en": {
@@ -3549,6 +4139,16 @@
     }
    }
   },
+  "Chỉ hiện %lld lần gần nhất.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Only the latest %lld are shown."
+     }
+    }
+   }
+  },
   "Chỉ hiện những gì camera này hỗ trợ. Đổi nhầm thì chọn lại giá trị cũ.": {
    "localizations": {
     "en": {
@@ -3595,6 +4195,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Only between certain hours"
+     }
+    }
+   }
+  },
+  "Chị Lan": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Lan"
+     }
+    }
+   }
+  },
+  "Chị Lan: cà phê sữa ít đường": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Lan: iced milk coffee, less sugar"
      }
     }
    }
@@ -3749,6 +4369,16 @@
     }
    }
   },
+  "Chọn khối Khi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose a When block"
+     }
+    }
+   }
+  },
   "Chọn logo": {
    "localizations": {
     "en": {
@@ -3789,6 +4419,36 @@
     }
    }
   },
+  "Chọn một luồng mẫu. An toàn cho bé nằm đầu danh sách.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Pick a template. Child safety comes first."
+     }
+    }
+   }
+  },
+  "Chọn một việc làm luồng bắt đầu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose what starts the flow."
+     }
+    }
+   }
+  },
+  "Chọn ngày giờ khác": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose other dates and times"
+     }
+    }
+   }
+  },
   "Chọn ngày, rồi bấm vào thanh thời gian. Vạch vàng là lúc có sự kiện.": {
    "localizations": {
     "en": {
@@ -3815,6 +4475,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Select all"
+     }
+    }
+   }
+  },
+  "Chọn ít nhất một việc cần làm.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose at least one thing to do."
      }
     }
    }
@@ -3865,6 +4535,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Parking spot"
+     }
+    }
+   }
+  },
+  "Chờ %@ về từ %@ đến %@%@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Expects %1$@ home from %2$@ to %3$@%4$@"
      }
     }
    }
@@ -3965,6 +4645,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The community works like a password for reading the figures."
+     }
+    }
+   }
+  },
+  "Cà phê sữa ít đường": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Milk coffee, less sugar"
      }
     }
    }
@@ -4109,6 +4799,16 @@
     }
    }
   },
+  "Các việc trong ô Thì được làm thật một lần với dữ liệu mẫu: cả nhà nhận cảnh báo, đèn hoặc còi bật lên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Everything under Then is really done once with sample data: the household gets the alert, and lights or sirens turn on."
+     }
+    }
+   }
+  },
   "Cách khác": {
    "localizations": {
     "en": {
@@ -4135,6 +4835,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "How to sign in"
+     }
+    }
+   }
+  },
+  "Câu hỏi có hoặc không": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Yes or no question"
      }
     }
    }
@@ -4239,6 +4949,16 @@
     }
    }
   },
+  "Có hơn ba người đang đứng chờ không?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Are more than three people waiting?"
+     }
+    }
+   }
+  },
   "Có hộp thư thì người trong nhà cũng đăng nhập được bằng mã gửi qua email.": {
    "localizations": {
     "en": {
@@ -4295,6 +5015,56 @@
      "stringUnit": {
       "state": "translated",
       "value": "Someone is there but no event comes: the password is wrong, or the account may not use ONVIF."
+     }
+    }
+   }
+  },
+  "Có người ngoài cổng ban đêm": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Somebody at the gate at night"
+     }
+    }
+   }
+  },
+  "Có người sau giờ đóng cửa": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Somebody after closing time"
+     }
+    }
+   }
+  },
+  "Có người ở cổng sau 22 giờ thì bật đèn sân và báo cả nhà": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When somebody is at the gate after 22:00, turn on the yard light and tell everyone"
+     }
+    }
+   }
+  },
+  "Có người ở {camera} lúc {giờ}": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Somebody is at {camera} at {time}"
+     }
+    }
+   }
+  },
+  "Có người ở {camera} lúc {time}, sau giờ đóng cửa": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Somebody at {camera} at {time}, after closing time"
      }
     }
    }
@@ -4499,6 +5269,16 @@
     }
    }
   },
+  "Cả hai": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Both"
+     }
+    }
+   }
+  },
   "Cả nhà": {
    "localizations": {
     "en": {
@@ -4519,6 +5299,16 @@
     }
    }
   },
+  "Cảnh báo của An toàn cho bé vẫn gửi như cũ. Luồng này làm thêm việc bạn chọn ở dưới, không thay người trông trẻ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Child safety still sends its own alerts. This flow does what you choose below as well. It doesn't replace somebody watching your child."
+     }
+    }
+   }
+  },
   "Cảnh báo gần đây": {
    "localizations": {
     "en": {
@@ -4535,6 +5325,56 @@
      "stringUnit": {
       "state": "translated",
       "value": "Alerts and automation"
+     }
+    }
+   }
+  },
+  "Cần bật %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on %@"
+     }
+    }
+   }
+  },
+  "Cần bật dịch vụ AI để viết luồng bằng lời.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on the AI service to describe a flow in words."
+     }
+    }
+   }
+  },
+  "Cần bật thêm": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on first"
+     }
+    }
+   }
+  },
+  "Cần bật thêm ở %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on first at %@"
+     }
+    }
+   }
+  },
+  "Cần chuẩn bị": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "To prepare"
      }
     }
    }
@@ -4729,6 +5569,16 @@
     }
    }
   },
+  "Cửa hàng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Shop"
+     }
+    }
+   }
+  },
   "Cửa, cổng": {
    "localizations": {
     "en": {
@@ -4765,6 +5615,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Paste them into the app and press Try signing in and save."
+     }
+    }
+   }
+  },
+  "Dán địa chỉ https của phần mềm nhận, như máy bán hàng, Zapier hay Make. Địa chỉ được mã hoá và không hiện lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Paste the https address of the software that receives it, such as your till, Zapier or Make. It is stored encrypted and never shown again."
      }
     }
    }
@@ -4901,6 +5761,26 @@
     }
    }
   },
+  "Dùng mẫu %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Use the %@ template"
+     }
+    }
+   }
+  },
+  "Dùng mẫu này": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Use this template"
+     }
+    }
+   }
+  },
   "Dùng tài khoản của app Xiaomi Home. Máy chủ không giữ mật khẩu, chỉ giữ khoá mà Xiaomi cấp, ở dạng mã hoá.": {
    "localizations": {
     "en": {
@@ -4917,6 +5797,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Uses the camera's own person detection. No pictures are sent anywhere."
+     }
+    }
+   }
+  },
+  "Dùng được": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Works"
+     }
+    }
+   }
+  },
+  "Dùng được %@/%lld camera": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%1$@ of %2$lld cameras work"
+     }
+    }
+   }
+  },
+  "Dùng được ở %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Works at %@"
      }
     }
    }
@@ -5021,6 +5931,16 @@
     }
    }
   },
+  "Dựng luồng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Build flow"
+     }
+    }
+   }
+  },
   "Dựng mô hình nhà": {
    "localizations": {
     "en": {
@@ -5081,6 +6001,26 @@
     }
    }
   },
+  "Ghi chú": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Note"
+     }
+    }
+   }
+  },
+  "Ghi chú là cả bản tin: bé đã về cùng ai, chưa thấy bé về, hoặc app không biết.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The note is the whole news: who your child came home with, not seen yet, or the app doesn't know."
+     }
+    }
+   }
+  },
   "Ghi file vào thẻ nhớ bằng Raspberry Pi Imager.": {
    "localizations": {
     "en": {
@@ -5107,6 +6047,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Pin to the home screen"
+     }
+    }
+   }
+  },
+  "Ghép ba phần: Khi có việc gì, Nếu đúng điều kiện, Thì làm gì.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Put three parts together: When something happens, If it fits, Then do this."
+     }
+    }
+   }
+  },
+  "Gia đình": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Family"
      }
     }
    }
@@ -5147,6 +6107,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "About: %@"
+     }
+    }
+   }
+  },
+  "Giờ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Time"
      }
     }
    }
@@ -5207,6 +6177,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Hold a button, or hold and drag on the picture towards what you want to see."
+     }
+    }
+   }
+  },
+  "Giữ trên màn hình": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Keep on the screen"
      }
     }
    }
@@ -5531,6 +6511,16 @@
     }
    }
   },
+  "Gửi cảnh báo": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Send an alert"
+     }
+    }
+   }
+  },
   "Gửi cảnh báo tới đây": {
    "localizations": {
     "en": {
@@ -5631,6 +6621,16 @@
     }
    }
   },
+  "Gửi sang phần mềm khác": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Send to other software"
+     }
+    }
+   }
+  },
   "Gửi thêm cảnh báo của nhà tới email, Teams hoặc Discord.": {
    "localizations": {
     "en": {
@@ -5657,6 +6657,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Send a test"
+     }
+    }
+   }
+  },
+  "Gửi thử \"%@\"?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Send a test of \"%@\"?"
+     }
+    }
+   }
+  },
+  "Gửi thử ngay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Send a test now"
      }
     }
    }
@@ -5751,6 +6771,26 @@
     }
    }
   },
+  "Hiện lên màn hình quầy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Show on the counter screen"
+     }
+    }
+   }
+  },
+  "Hiện ở trang Nhà": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Show on Home"
+     }
+    }
+   }
+  },
   "Hoàn tác": {
    "localizations": {
     "en": {
@@ -5817,6 +6857,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Or type an address"
+     }
+    }
+   }
+  },
+  "Hoặc viết một câu rồi bấm Dựng luồng. AI ghép giúp, bạn xem lại rồi mới lưu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Or write a sentence and press Build flow. The AI makes it, you check it before saving."
      }
     }
    }
@@ -5981,6 +7031,26 @@
     }
    }
   },
+  "Hãy thêm một khối vào ô Khi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add a block under When."
+     }
+    }
+   }
+  },
+  "Hãy thêm ít nhất một việc vào ô Thì.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add at least one block under Then."
+     }
+    }
+   }
+  },
   "Hãy thử lại sau.": {
    "localizations": {
     "en": {
@@ -5997,6 +7067,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Turn the camera back and try again."
+     }
+    }
+   }
+  },
+  "Hãy đặt tên cho luồng ở trên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Give the flow a name above."
      }
     }
    }
@@ -6091,12 +7171,32 @@
     }
    }
   },
+  "Hôm nay ba mẹ tự đón": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "We are picking up today"
+     }
+    }
+   }
+  },
   "Hôm nay chưa camera nào thấy bé.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "No camera has seen your child today."
+     }
+    }
+   }
+  },
+  "Hôm nay chưa có tin": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No news today yet"
      }
     }
    }
@@ -6117,6 +7217,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Different from other days: nobody seen yet"
+     }
+    }
+   }
+  },
+  "Hôm nay không chờ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not expected today"
      }
     }
    }
@@ -6177,6 +7287,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Narrower"
+     }
+    }
+   }
+  },
+  "Hết giờ mà chưa thấy bé, app báo ngay. Camera mất tín hiệu thì app nói là không biết.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Time is up and your child wasn't seen: the app tells you at once. If a camera lost its signal, it says it doesn't know."
+     }
+    }
+   }
+  },
+  "Hết giờ mà chưa thấy bé, hoặc không biết": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not seen in time, or the app doesn't know"
      }
     }
    }
@@ -6321,6 +7451,16 @@
     }
    }
   },
+  "Khi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When"
+     }
+    }
+   }
+  },
   "Khi bạn đã biết địa chỉ IP hoặc tên miền của camera.": {
    "localizations": {
     "en": {
@@ -6347,6 +7487,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "When the camera sees motion, one picture is sent to the AI service. The AI may take a visitor for a delivery."
+     }
+    }
+   }
+  },
+  "Khi camera thấy một điều, nếu đúng lúc, thì app tự làm việc bạn chọn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When a camera sees something, if the time is right, the app does what you chose."
      }
     }
    }
@@ -6387,6 +7537,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Saving this deletes the %@ oldest on the server."
+     }
+    }
+   }
+  },
+  "Kho": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Warehouse"
      }
     }
    }
@@ -6531,12 +7691,72 @@
     }
    }
   },
+  "Khách quen tới quầy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Regular at the counter"
+     }
+    }
+   }
+  },
+  "Khách quen tới thì tên và món quen hiện ở đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When a regular arrives, their name and usual order appear here."
+     }
+    }
+   }
+  },
+  "Khách tới quầy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Customer at the counter"
+     }
+    }
+   }
+  },
+  "Khách tới, đọc mã 6 số. Bạn gõ mã, hoặc bấm Đã tới cạnh tên khách.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The customer says their code. Type it, or press Arrived next to their name."
+     }
+    }
+   }
+  },
   "Khách xem thử": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Demo guest"
+     }
+    }
+   }
+  },
+  "Khách đọc mã 6 số hoặc nhân viên bấm tên. Quầy thấy ngay tên khách và món quen để chuẩn bị.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The customer says a 6-digit code or staff tap their name. The counter sees the name and usual order at once."
+     }
+    }
+   }
+  },
+  "Khách đồng ý cho quán lưu tên và món quen để phục vụ nhanh hơn. Khách đòi xoá lúc nào cũng được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The customer agrees that we keep their name and usual order to serve them faster. They can have it deleted at any time."
      }
     }
    }
@@ -6661,6 +7881,16 @@
     }
    }
   },
+  "Không bắt buộc. Có nhiều điều kiện thì phải đúng tất cả.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Optional. With several conditions, all must be true."
+     }
+    }
+   }
+  },
   "Không camera nào có thêm ngõ ra hoặc lệnh bật tắt.": {
    "localizations": {
     "en": {
@@ -6741,12 +7971,42 @@
     }
    }
   },
+  "Không có khách nào dùng mã này. Hãy hỏi lại khách.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No customer has this code. Ask the customer again."
+     }
+    }
+   }
+  },
+  "Không có khách nào khớp.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No customer matches."
+     }
+    }
+   }
+  },
   "Không có sự kiện khớp bộ lọc": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "No events match the filters"
+     }
+    }
+   }
+  },
+  "Không cần. Bé về nhà đã có khung giờ và ngày riêng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not needed. Home from school has its own hours and days."
      }
     }
    }
@@ -6801,6 +8061,16 @@
     }
    }
   },
+  "Không hỗ trợ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not supported"
+     }
+    }
+   }
+  },
   "Không kết nối được tới máy chủ. Hãy kiểm tra mạng và địa chỉ máy chủ.": {
    "localizations": {
     "en": {
@@ -6817,6 +8087,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Couldn't save your sign-in on this device."
+     }
+    }
+   }
+  },
+  "Không lặp lại": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Don't repeat"
      }
     }
    }
@@ -7221,6 +8501,16 @@
     }
    }
   },
+  "Kết quả gửi thử": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Test result"
+     }
+    }
+   }
+  },
   "Loại": {
    "localizations": {
     "en": {
@@ -7231,12 +8521,102 @@
     }
    }
   },
+  "Loại cảnh báo": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Kinds of alert"
+     }
+    }
+   }
+  },
   "Loại tài khoản": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Kind of account"
+     }
+    }
+   }
+  },
+  "Luồng không bao giờ mở khoá cửa và không nhận diện khuôn mặt. Camera có thể nhầm, nên đừng để luồng thay người trông trẻ hay chuông báo cháy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A flow never opens a door lock and never recognises faces. Cameras can be wrong, so don't let a flow replace somebody watching a child or a fire alarm."
+     }
+    }
+   }
+  },
+  "Luồng mới": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "New flow"
+     }
+    }
+   }
+  },
+  "Luồng sẽ chạy %@ lần trong 7 ngày qua": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The flow would have run %@ times in the last 7 days"
+     }
+    }
+   }
+  },
+  "Luồng sẽ không chạy lần nào trong 7 ngày qua": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The flow would not have run in the last 7 days"
+     }
+    }
+   }
+  },
+  "Luồng sẽ làm như sau": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "What the flow will do"
+     }
+    }
+   }
+  },
+  "Luồng trống": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Empty flow"
+     }
+    }
+   }
+  },
+  "Luồng tự động": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Flows"
+     }
+    }
+   }
+  },
+  "Luồng đang tắt": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This flow is off"
      }
     }
    }
@@ -7257,6 +8637,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "No camera has seen your child for a while: the app asks you to go and look."
+     }
+    }
+   }
+  },
+  "Lâu không thấy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not seen for a while"
      }
     }
    }
@@ -7331,6 +8721,16 @@
     }
    }
   },
+  "Lý do, không bắt buộc": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Reason, optional"
+     }
+    }
+   }
+  },
   "Lưu": {
    "localizations": {
     "en": {
@@ -7377,6 +8777,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Save rules"
+     }
+    }
+   }
+  },
+  "Lưu và bật": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Save and turn on"
      }
     }
    }
@@ -7551,12 +8961,32 @@
     }
    }
   },
+  "Lịch sử": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "History"
+     }
+    }
+   }
+  },
   "Lịch sử bé đã ở đâu và ảnh của bé trong mục này cũng bị xoá.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "The history of where your child was, and the pictures of your child kept here, are deleted too."
+     }
+    }
+   }
+  },
+  "Lịch sử chạy của luồng này cũng bị xoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The history of this flow is deleted too."
      }
     }
    }
@@ -7577,6 +9007,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Sign-ins, cameras watched and changes over 90 days."
+     }
+    }
+   }
+  },
+  "Lịch sử: %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "History: %@"
      }
     }
    }
@@ -7661,6 +9101,16 @@
     }
    }
   },
+  "Lời nhắn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Message"
+     }
+    }
+   }
+  },
   "Model AI": {
    "localizations": {
     "en": {
@@ -7707,6 +9157,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Home screen"
+     }
+    }
+   }
+  },
+  "Màn hình quầy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Counter screen"
      }
     }
    }
@@ -7951,6 +9411,16 @@
     }
    }
   },
+  "Mã của %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Code of %@"
+     }
+    }
+   }
+  },
   "Mã dùng được 30 ngày. Mỗi lần Claude đọc đều hiện trong Hoạt động.": {
    "localizations": {
     "en": {
@@ -7971,6 +9441,16 @@
     }
    }
   },
+  "Mã khách 6 số": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "6-digit customer code"
+     }
+    }
+   }
+  },
   "Mã xác nhận": {
    "localizations": {
     "en": {
@@ -7987,6 +9467,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "The key has expired"
+     }
+    }
+   }
+  },
+  "Món quen hiện lên quầy. Pha xong bấm Xong.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The usual order appears at the counter. Press Done when it's made."
+     }
+    }
+   }
+  },
+  "Món quen, ghi chú": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Usual order, note"
      }
     }
    }
@@ -8039,6 +9539,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Model being edited"
+     }
+    }
+   }
+  },
+  "Mô tả luồng bằng lời": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Describe the flow in words"
      }
     }
    }
@@ -8153,6 +9663,16 @@
     }
    }
   },
+  "Mẫu làm sẵn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Templates"
+     }
+    }
+   }
+  },
   "Mẫu và số máy cần khi tìm firmware hoặc hỏi hãng.": {
    "localizations": {
     "en": {
@@ -8253,12 +9773,32 @@
     }
    }
   },
+  "Mọi bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every child"
+     }
+    }
+   }
+  },
   "Mọi camera": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "All cameras"
+     }
+    }
+   }
+  },
+  "Mọi camera của bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "All of the child's cameras"
      }
     }
    }
@@ -8349,6 +9889,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Each side from 1 to 50 metres. The new room goes next to the last one."
+     }
+    }
+   }
+  },
+  "Mỗi lần luồng chạy được ghi ở đây trong 30 ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every run is kept here for 30 days."
      }
     }
    }
@@ -8573,6 +10123,16 @@
     }
    }
   },
+  "Mở Màn hình quầy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Counter screen"
+     }
+    }
+   }
+  },
   "Mở Network-wide, General, Reporting và bật NetFlow traffic reporting.": {
    "localizations": {
     "en": {
@@ -8589,6 +10149,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open the Error log, press Copy to send, and paste it to whoever fixes the app."
+     }
+    }
+   }
+  },
+  "Mở Nâng cao của %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Advanced for %@"
      }
     }
    }
@@ -8723,6 +10293,16 @@
     }
    }
   },
+  "Mở một luồng trong Cài đặt rồi gạt Hiện ở trang Nhà.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open a flow in Settings and switch on Show on Home."
+     }
+    }
+   }
+  },
   "Mở một lời nhắc, chọn thiết bị ở ô Bật thêm.": {
    "localizations": {
     "en": {
@@ -8773,6 +10353,26 @@
     }
    }
   },
+  "Mở trang của bé để xem camera nào vừa thấy bé, và app chắc tới đâu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Opens your child's page to see which camera saw them last, and how sure the app is."
+     }
+    }
+   }
+  },
+  "Mở trang này trên máy tính bảng ở quầy. Khách quen đọc mã 6 số là hiện món quen.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open this page on a tablet at the counter. A regular says their 6-digit code and their usual order appears."
+     }
+    }
+   }
+  },
   "Mở trang tạo token": {
    "localizations": {
     "en": {
@@ -8799,6 +10399,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open Microsoft sign-in"
+     }
+    }
+   }
+  },
+  "Mở để bật": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open to turn on"
      }
     }
    }
@@ -8849,6 +10459,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "As soon as it's seen"
+     }
+    }
+   }
+  },
+  "Nghỉ giữa hai lần chạy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Rest between two runs"
      }
     }
    }
@@ -8909,6 +10529,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Playback day"
+     }
+    }
+   }
+  },
+  "Ngày, để trống là mọi ngày": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Days, leave empty for every day"
      }
     }
    }
@@ -9133,6 +10763,16 @@
     }
    }
   },
+  "Người đưa nghỉ, ba mẹ tự đón: bấm Bỏ qua hôm nay, hoặc chọn ngày giờ khác. Hết hạn thì tự chạy lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Picking up your child yourself? Press Skip today, or choose other dates and times. It starts again by itself."
+     }
+    }
+   }
+  },
   "Ngắt": {
    "localizations": {
     "en": {
@@ -9353,6 +10993,16 @@
     }
    }
   },
+  "Nhóm mẫu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Template group"
+     }
+    }
+   }
+  },
   "Nhận": {
    "localizations": {
     "en": {
@@ -9393,12 +11043,42 @@
     }
    }
   },
+  "Nhận ra %@%@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Recognises %1$@%2$@"
+     }
+    }
+   }
+  },
+  "Nhận ra ai, cái gì": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Somebody is recognised"
+     }
+    }
+   }
+  },
   "Nhận ra camera": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Cameras recognised"
+     }
+    }
+   }
+  },
+  "Nhập": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Enter"
      }
     }
    }
@@ -9539,6 +11219,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Reminds you to bring in the laundry when it rains, and shows when a spot usually gets sun."
+     }
+    }
+   }
+  },
+  "Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở Lời nhắc trong nhà.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Reminders about a door left open, a light left on or rain on the laundry are under Home reminders."
      }
     }
    }
@@ -9713,6 +11403,26 @@
     }
    }
   },
+  "Nằm ở Cài đặt, mục Cảnh báo và tự động. Chọn một mẫu hoặc tả bằng lời, thử rồi mới bật.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Settings, under Alerts and automation. Pick a template or describe a flow in words, and try it before you turn it on."
+     }
+    }
+   }
+  },
+  "Nếu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If"
+     }
+    }
+   }
+  },
   "Nếu code nằm ở thư mục khác, hãy đổi phần đầu của lệnh.": {
    "localizations": {
     "en": {
@@ -9859,6 +11569,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Play"
+     }
+    }
+   }
+  },
+  "Phát hiện chuyển động": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Motion detection"
      }
     }
    }
@@ -10033,6 +11753,16 @@
     }
    }
   },
+  "Quán cà phê": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Coffee shop"
+     }
+    }
+   }
+  },
   "Quét lại": {
    "localizations": {
     "en": {
@@ -10149,6 +11879,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "An admin chooses a camera that sees the door or light well, then sets the time."
+     }
+    }
+   }
+  },
+  "Quản trị viên chọn luồng nào hiện ở đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "An admin chooses which flows appear here."
      }
     }
    }
@@ -10349,6 +12089,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Wider"
+     }
+    }
+   }
+  },
+  "Rời phòng trong giờ ngủ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Out of the bedroom at bedtime"
      }
     }
    }
@@ -10643,6 +12393,16 @@
     }
    }
   },
+  "Sẽ bỏ qua %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Will skip %@"
+     }
+    }
+   }
+  },
   "Sẽ xem được thêm: %@.": {
    "localizations": {
     "en": {
@@ -10823,6 +12583,16 @@
     }
    }
   },
+  "Sửa trong Cài đặt": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Edit in Settings"
+     }
+    }
+   }
+  },
   "Sự kiện": {
    "localizations": {
     "en": {
@@ -10859,6 +12629,66 @@
      "stringUnit": {
       "state": "translated",
       "value": "Previous event"
+     }
+    }
+   }
+  },
+  "T2": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Mon"
+     }
+    }
+   }
+  },
+  "T3": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tue"
+     }
+    }
+   }
+  },
+  "T4": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Wed"
+     }
+    }
+   }
+  },
+  "T5": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Thu"
+     }
+    }
+   }
+  },
+  "T6": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Fri"
+     }
+    }
+   }
+  },
+  "T7": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sat"
      }
     }
    }
@@ -11063,6 +12893,16 @@
     }
    }
   },
+  "Thiết lập trước": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Set up first"
+     }
+    }
+   }
+  },
   "Thiếu camera trong danh sách? Có thể nó cắm vào switch không phải của UniFi.": {
    "localizations": {
     "en": {
@@ -11255,6 +13095,36 @@
     }
    }
   },
+  "Thêm khách": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add customer"
+     }
+    }
+   }
+  },
+  "Thêm khách quen": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add a regular"
+     }
+    }
+   }
+  },
+  "Thêm khách quen: tên gọi, món quen, và hỏi khách có đồng ý lưu không.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add a regular: name, usual order, and ask whether they agree to be saved."
+     }
+    }
+   }
+  },
   "Thêm không mật khẩu": {
    "localizations": {
     "en": {
@@ -11355,6 +13225,16 @@
     }
    }
   },
+  "Thêm việc cần làm": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add an action"
+     }
+    }
+   }
+  },
   "Thêm vào danh sách": {
    "localizations": {
     "en": {
@@ -11371,6 +13251,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Add spot"
+     }
+    }
+   }
+  },
+  "Thêm điều kiện": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add a condition"
+     }
+    }
+   }
+  },
+  "Thì": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Then"
+     }
+    }
+   }
+  },
+  "Thì %@.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Then %@."
      }
     }
    }
@@ -11517,6 +13427,26 @@
     }
    }
   },
+  "Thấy bé về, kèm ai đi cùng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Your child is seen coming home, and with whom"
+     }
+    }
+   }
+  },
+  "Thấy gì": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sees what"
+     }
+    }
+   }
+  },
   "Thấy rõ cả chỗ tối lẫn chỗ nắng. Hợp với cửa ra vào.": {
    "localizations": {
     "en": {
@@ -11533,6 +13463,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Seen on camera"
+     }
+    }
+   }
+  },
+  "Thẻ hiện ở đây khi khách quen tới quầy hoặc một luồng gửi lên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cards appear here when a regular arrives or a flow sends one."
      }
     }
    }
@@ -11757,6 +13697,16 @@
     }
    }
   },
+  "Trong Cài đặt, Tự động hoá, chọn mẫu Bé về nhà rồi đặt giờ, ngày và camera ở cửa.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Settings, Automations, pick the Home from school template and set the hours, days and door camera."
+     }
+    }
+   }
+  },
   "Trong Discord, mở Edit Channel (hình bánh răng cạnh tên kênh), chọn Integrations.": {
    "localizations": {
     "en": {
@@ -11783,6 +13733,46 @@
      "stringUnit": {
       "state": "translated",
       "value": "In UniFi, open Admins & Users and add a new admin."
+     }
+    }
+   }
+  },
+  "Trong khung giờ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Between hours"
+     }
+    }
+   }
+  },
+  "Trong khung giờ bạn đặt, app báo bé đã về cùng ai, hoặc hết giờ mà chưa thấy bé. Hôm nào nghỉ thì bấm Bỏ qua.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In the hours you set, the app tells you who your child came home with, or that time is up and your child wasn't seen. On a day off, press Skip."
+     }
+    }
+   }
+  },
+  "Trong khung giờ đưa bé về, báo khi camera thấy bé và ai đi cùng. Hết giờ mà chưa thấy bé thì báo ngay. Hôm nào nghỉ thì bấm Bỏ qua.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In the hours your child is brought home, tells you when a camera sees your child and who is along. If time is up and your child wasn't seen, tells you at once. On a day off, press Skip."
+     }
+    }
+   }
+  },
+  "Trong lúc bỏ qua, luồng này không báo gì. Hết giờ thì tự chạy lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "While skipped, this flow tells you nothing. It starts again by itself afterwards."
      }
     }
    }
@@ -11913,6 +13903,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Front, back"
+     }
+    }
+   }
+  },
+  "Trường học": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "School"
      }
     }
    }
@@ -12147,6 +14147,26 @@
     }
    }
   },
+  "Tên khách": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Customer's name"
+     }
+    }
+   }
+  },
+  "Tên luồng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Flow name"
+     }
+    }
+   }
+  },
   "Tên miền và IP public": {
    "localizations": {
     "en": {
@@ -12197,6 +14217,16 @@
     }
    }
   },
+  "Tên, món quen, mã và lịch sử của khách bị xoá hẳn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The customer's name, usual order, code and history are deleted for good."
+     }
+    }
+   }
+  },
   "Tìm camera": {
    "localizations": {
     "en": {
@@ -12213,6 +14243,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Find the checkpoint"
+     }
+    }
+   }
+  },
+  "Tìm khách": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Find a customer"
      }
     }
    }
@@ -12283,6 +14323,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Including those you make with Back up now."
+     }
+    }
+   }
+  },
+  "Tính cả tên AI đoán": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Count names the AI guessed"
+     }
+    }
+   }
+  },
+  "Tính riêng cho từng người, từng khách.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Counted for each person and each customer."
      }
     }
    }
@@ -12717,6 +14777,16 @@
     }
    }
   },
+  "Tới %@%@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "At %1$@%2$@"
+     }
+    }
+   }
+  },
   "Tới 30 giây": {
    "localizations": {
     "en": {
@@ -12727,12 +14797,32 @@
     }
    }
   },
+  "Tới giờ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "At a time"
+     }
+    }
+   }
+  },
   "Tới hết ngày, app biết bé đang ở cùng người nhà.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "For the rest of the day the app knows your child is with family."
+     }
+    }
+   }
+  },
+  "Tới khu vực cần tránh": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In an off-limits area"
      }
     }
    }
@@ -12753,6 +14843,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Same as now since %@"
+     }
+    }
+   }
+  },
+  "Từ 22 giờ tới 6 giờ sáng, thấy người trong cửa hàng thì báo ngay.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "From 22:00 to 6:00, tells you at once when somebody is in the shop."
      }
     }
    }
@@ -12907,6 +15007,16 @@
     }
    }
   },
+  "Tự tạo luồng Khi, Nếu, Thì": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Make your own When, If, Then flows"
+     }
+    }
+   }
+  },
   "Tự tắt sau nhiều nhất 5 phút.": {
    "localizations": {
     "en": {
@@ -12923,6 +15033,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Automatic"
+     }
+    }
+   }
+  },
+  "Tự động hoá": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Automations"
      }
     }
    }
@@ -12953,6 +15073,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Your role decides what you can do. Admins change roles under People."
+     }
+    }
+   }
+  },
+  "Viết bằng lời": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Describe it in words"
      }
     }
    }
@@ -13597,6 +15727,16 @@
     }
    }
   },
+  "Xong: %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Done: %@"
+     }
+    }
+   }
+  },
   "Xoá": {
    "localizations": {
     "en": {
@@ -13613,6 +15753,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Delete the %@ oldest backups?"
+     }
+    }
+   }
+  },
+  "Xoá %@?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Delete %@?"
      }
     }
    }
@@ -13693,6 +15843,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Delete area"
+     }
+    }
+   }
+  },
+  "Xoá luồng \"%@\"?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Delete flow \"%@\"?"
      }
     }
    }
@@ -13907,12 +16067,42 @@
     }
    }
   },
+  "bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "your child"
+     }
+    }
+   }
+  },
+  "bất kỳ ai đã đặt tên": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "anyone with a name"
+     }
+    }
+   }
+  },
   "bật": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "on"
+     }
+    }
+   }
+  },
+  "bật %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "turn on %@"
      }
     }
    }
@@ -13933,6 +16123,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "camera.yourhome.com"
+     }
+    }
+   }
+  },
+  "cà phê sữa ít đường": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "milk coffee, less sugar"
+     }
+    }
+   }
+  },
+  "cách nhau ít nhất %lld": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "at least %lld apart"
      }
     }
    }
@@ -14007,6 +16217,46 @@
     }
    }
   },
+  "gửi cảnh báo": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "send an alert"
+     }
+    }
+   }
+  },
+  "gửi tới %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "send to %@"
+     }
+    }
+   }
+  },
+  "hiện lên màn hình quầy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "show on the counter screen"
+     }
+    }
+   }
+  },
+  "hết hôm nay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "the rest of today"
+     }
+    }
+   }
+  },
   "iCloud: mở Đăng nhập và bảo mật, tạo mật khẩu dành riêng cho ứng dụng rồi dán vào ô Mật khẩu.": {
    "localizations": {
     "en": {
@@ -14077,6 +16327,16 @@
     }
    }
   },
+  "khu vực đã xoá": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "deleted area"
+     }
+    }
+   }
+  },
   "không báo sự kiện": {
    "localizations": {
     "en": {
@@ -14137,6 +16397,16 @@
     }
    }
   },
+  "mã %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "code %@"
+     }
+    }
+   }
+  },
   "mất kết nối": {
    "localizations": {
     "en": {
@@ -14187,12 +16457,32 @@
     }
    }
   },
+  "phần mềm khác": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "other software"
+     }
+    }
+   }
+  },
   "ten@gmail.com": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "name@gmail.com"
+     }
+    }
+   }
+  },
+  "tên đã xoá": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "deleted name"
      }
     }
    }
@@ -14207,12 +16497,72 @@
     }
    }
   },
+  "từ %@ đến %@%@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "from %1$@ to %2$@%3$@"
+     }
+    }
+   }
+  },
   "từ máy chủ %@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "from the server %@"
+     }
+    }
+   }
+  },
+  "{camera}": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "{camera}"
+     }
+    }
+   }
+  },
+  "{ghi chú}": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "{note}"
+     }
+    }
+   }
+  },
+  "{giờ}": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "{time}"
+     }
+    }
+   }
+  },
+  "{tên}": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "{name}"
+     }
+    }
+   }
+  },
+  "{tên}: {ghi chú}": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "{name}: {note}"
      }
     }
    }
@@ -14273,6 +16623,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "On, turns off by itself at %@"
+     }
+    }
+   }
+  },
+  "Đang bỏ qua %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Skipping %@"
      }
     }
    }
@@ -14347,6 +16707,16 @@
     }
    }
   },
+  "Đang chờ bé về": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Waiting for your child"
+     }
+    }
+   }
+  },
   "Đang chờ router gửi": {
    "localizations": {
     "en": {
@@ -14383,6 +16753,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "In use"
+     }
+    }
+   }
+  },
+  "Đang dùng %@. Dán vào đây để đổi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Using %@. Paste here to change it"
      }
     }
    }
@@ -14807,6 +17187,26 @@
     }
    }
   },
+  "Đang đọc camera %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Reading camera %@"
+     }
+    }
+   }
+  },
+  "Đi cùng người lạ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "With a stranger"
+     }
+    }
+   }
+  },
   "Đi quanh nhà và hướng iPhone vào tường, cửa, đồ đạc.": {
    "localizations": {
     "en": {
@@ -15039,6 +17439,16 @@
     }
    }
   },
+  "Đã làm xong": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Done"
+     }
+    }
+   }
+  },
   "Đã lưu mật khẩu": {
    "localizations": {
     "en": {
@@ -15135,6 +17545,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "%@ is off"
+     }
+    }
+   }
+  },
+  "Đã tới": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Arrived"
      }
     }
    }
@@ -15439,6 +17859,16 @@
     }
    }
   },
+  "Đưa mã này cho khách. Lần sau khách chỉ cần đọc mã ở quầy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Give this code to the customer. Next time they just say it at the counter."
+     }
+    }
+   }
+  },
   "Đường dẫn nhận tin của kênh (webhook URL)": {
    "localizations": {
     "en": {
@@ -15669,6 +18099,16 @@
     }
    }
   },
+  "Đến hết": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Until"
+     }
+    }
+   }
+  },
   "Đến ngày": {
    "localizations": {
     "en": {
@@ -15879,6 +18319,16 @@
     }
    }
   },
+  "Địa chỉ webhook": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Webhook address"
+     }
+    }
+   }
+  },
   "Địa điểm": {
    "localizations": {
     "en": {
@@ -15995,6 +18445,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Change the look and arrange the screens"
+     }
+    }
+   }
+  },
+  "Đổi lần bỏ qua": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Change skip"
+     }
+    }
+   }
+  },
+  "Đổi lần bỏ qua %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Change the skip of %@"
      }
     }
    }
@@ -16199,6 +18669,16 @@
     }
    }
   },
+  "Ảnh hiện tại được gửi tới dịch vụ AI, nhiều nhất 3 phút một lần. AI có thể nhầm.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The current picture is sent to the AI service, at most once every 3 minutes. The AI can be wrong."
+     }
+    }
+   }
+  },
   "Ảnh mới nhất từ %@": {
    "localizations": {
     "en": {
@@ -16269,6 +18749,16 @@
     }
    }
   },
+  "Ở camera": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "At cameras"
+     }
+    }
+   }
+  },
   "Ở cổng của mạng camera, chạy ip flow monitor cho cả input và output.": {
    "localizations": {
     "en": {
@@ -16285,6 +18775,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "On your row, press the three dots and choose Reset sign-in code."
+     }
+    }
+   }
+  },
+  "Ở khu vực": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In areas"
      }
     }
    }

@@ -50,12 +50,35 @@ final class DemoHome {
     private let siren = Gadget(id: 0, name: "2", kind: "", cameraId: "gate", option: "relay/2", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: 0, problem: "")
     private var rhythm: Rhythm.Choice?
     private lazy var kids: [Child] = {
-        func seen(_ id: Int, _ camera: String, _ from: Int, _ to: Int, sure: Bool = true, with: String = "", adult: String = "") -> Sighting {
+        @MainActor func seen(_ id: Int, _ camera: String, _ from: Int, _ to: Int, sure: Bool = true, with: String = "", adult: String = "") -> Sighting {
             Sighting(id: id, cameraId: camera, cameraName: cameras.first { $0.id == camera }?.name ?? "", at: Self.ago(from), until: Self.ago(to), sure: sure, with: with, held: false, adult: adult, picture: true)
         }
         let path = [seen(4, "living", 12, 0, with: "known", adult: tr("Ba")), seen(3, "yard", 31, 24, with: "stranger"), seen(2, "yard", 58, 57, sure: false), seen(1, "living", 95, 70)]
         return [Child(id: 40, name: tr("Bi"), note: tr("3 tuổi, cao ngang bàn ăn"), cameras: ["gate": "avoid", "yard": "inside", "living": "inside"], last: path[0], path: path, blind: [])]
     }()
+    private lazy var flows = [
+        Flow(id: 1, name: tr("Bật đèn sân khi có người buổi tối"), when: .init(kind: "seen", cameras: ["yard"], sees: ["person"]), ifs: [.init(kind: "hours", from: "18:00", to: "06:00"), .init(kind: "gap", minutes: 1)],
+             thens: [.init(kind: "switch", gadget: 1, seconds: 300)], lastAt: Self.ago(700)),
+        Flow(id: 2, name: tr("Bé về nhà"), when: .init(kind: "arrival", cameras: ["gate"], child: 40, from: "15:30", to: "17:30", days: [1, 2, 3, 4, 5]), thens: [.init(kind: "notify", text: "{note}")]),
+    ]
+    private lazy var counter = Counter(cards: [.init(id: 1, flow: tr("Khách quen tới quầy"), text: tr("Chị Lan: cà phê sữa ít đường"), guess: false, at: Self.ago(1))],
+                                       customers: [.init(id: 1, name: tr("Chị Lan"), note: tr("cà phê sữa ít đường"), code: "482160")], used: true, checkin: true)
+    private var shelf: [Flow.Ready] {
+        func ready(_ id: String, _ group: String, _ name: String, _ about: String, note: String = "", _ flow: Flow) -> Flow.Ready {
+            var flow = flow
+            flow.name = name
+            return .init(id: id, group: group, name: name, about: about, missing: "", note: note, href: "", automation: flow)
+        }
+        return [
+            ready("child-home", "child", tr("Bé về nhà"), tr("Trong khung giờ đưa bé về, báo khi camera thấy bé và ai đi cùng. Hết giờ mà chưa thấy bé thì báo ngay. Hôm nào nghỉ thì bấm Bỏ qua."),
+                  Flow(when: .init(kind: "arrival", cameras: ["gate"], from: "15:30", to: "17:30", days: [1, 2, 3, 4, 5]), thens: [.init(kind: "notify", text: "{note}")])),
+            .init(id: "child-where", group: "child", name: tr("Bé đang ở đâu"), about: tr("Mở trang của bé để xem camera nào vừa thấy bé, và app chắc tới đâu."), missing: "", note: "", href: "#/children"),
+            ready("regular", "cafe", tr("Khách quen tới quầy"), tr("Khách đọc mã 6 số hoặc nhân viên bấm tên. Quầy thấy ngay tên khách và món quen để chuẩn bị."),
+                  Flow(when: .init(kind: "checkin"), thens: [.init(kind: "screen", text: "{name}: {note}", minutes: 10)])),
+            ready("closed", "shop", tr("Có người sau giờ đóng cửa"), tr("Từ 22 giờ tới 6 giờ sáng, thấy người trong cửa hàng thì báo ngay."),
+                  Flow(when: .init(kind: "seen", cameras: ["gate"], sees: ["person"]), ifs: [.init(kind: "hours", from: "22:00", to: "06:00"), .init(kind: "gap", minutes: 10)], thens: [.init(kind: "notify", text: tr("Có người ở {camera} lúc {time}, sau giờ đóng cửa"))])),
+        ]
+    }
     private lazy var clouds = Clouds(askCode: false, password: false, plan: plan, clouds: [.init(kind: "google", name: "Google Drive", ready: true, clientId: "123-mau.apps.googleusercontent.com", redirect: "https://nha.example/auth/google/callback"),
                                                                                            .init(kind: "onedrive", name: "OneDrive", redirect: "https://nha.example/auth/entra/callback"), .init(kind: "s3", name: "S3")])
     private var linked = true // Claude on a computer
@@ -203,6 +226,9 @@ final class DemoHome {
             for i in kids.indices { // the first camera keeps seeing the child
                 if kids[i].last?.id == 4 { kids[i].last?.until = Self.ago(0); kids[i].path?[0].until = Self.ago(0) }
             }
+            for i in kids.indices {
+                kids[i].home = flows.filter { $0.enabled && $0.when?.kind == "arrival" }.map { .init(id: $0.id, name: $0.name, from: $0.when?.from ?? "", to: $0.when?.to ?? "", days: $0.when?.days ?? [], skips: $0.skips, today: "", state: "") }
+            }
             return try json(Children(children: kids, adults: subjects.filter { $0.kind == "person" }.map { .init(id: $0.id, name: $0.name, today: $0.id == 1) }, looks: 212, maxLooks: 1500))
         case ("DELETE", "children", _): kids.removeAll { String($0.id) == id }
         case (_, "children", _):
@@ -211,6 +237,44 @@ final class DemoHome {
                 kid.id = 41 + kids.count
                 kids.append(kid)
             }
+        case ("GET", "menu", _): return try json(flows.filter(\.menu).map { Flow.Pinned(id: $0.id, name: $0.name, kind: $0.when?.kind ?? "", enabled: $0.enabled, problem: "", skips: $0.skips, maySkip: true, runs: $0.lastAt > 0 ? [.init(at: $0.lastAt, about: tr("Sân trước"), failed: "", test: false)] : []) })
+        case ("GET", "capabilities", _): return try json(cameras.map(able))
+        case ("GET", "automations", "runs"): return try json(flows.filter { String($0.id) == id && $0.lastAt > 0 }.map { Flow.Run(at: $0.lastAt, about: tr("Sân trước"), failed: "", test: false) })
+        case ("GET", "automations", _): return try json(Flow.Shelf(automations: flows, templates: shelf, ai: true))
+        case ("PUT", "automations", "skips"):
+            guard let i = flows.firstIndex(where: { String($0.id) == id }), let body else { break }
+            flows[i].skips = try JSONDecoder().decode([Skip].self, from: body)
+            for n in flows[i].skips.indices { flows[i].skips[n].by = flows[i].skips[n].by ?? user.name }
+            return try json(flows[i].skips)
+        case ("POST", "automations", "run"): return try json(Flow.Done(done: flows.first { String($0.id) == id }?.thens.map { .init(kind: $0.kind, failed: "") } ?? []))
+        case ("POST", "automations", _) where id == "try":
+            let seen = events.prefix(3).map { Flow.Trial.Time(at: $0.at, camera: $0.cameraName, text: "", event: $0) }
+            return try json(Flow.Trial(total: seen.count, times: Array(seen), note: ""))
+        case ("POST", "automations", _) where id == "draft":
+            return try json(Flow.Draft(automation: Flow(name: tr("Có người ngoài cổng ban đêm"), when: .init(kind: "seen", cameras: ["gate"], sees: ["person"]), ifs: [.init(kind: "hours", from: "22:00", to: "06:00")], thens: [.init(kind: "switch", gadget: 1, seconds: 300), .init(kind: "notify")]), notes: []))
+        case ("DELETE", "automations", _): flows.removeAll { String($0.id) == id }
+        case (_, "automations", _):
+            guard let body, var flow = try? JSONDecoder().decode(Flow.self, from: body) else { break }
+            if let i = flows.firstIndex(where: { $0.id == flow.id }) { flow.skips = flows[i].skips; flows[i] = flow } else {
+                flow.id = (flows.map(\.id).max() ?? 0) + 1
+                flows.append(flow)
+            }
+            return try json(["id": flow.id])
+        case ("GET", "counter", _): return try json(counter)
+        case ("POST", "counter", "done"): counter.cards.removeAll { String($0.id) == id }
+        case ("POST", "counter", _):
+            struct Who: Decodable { var id: Int; var code: String }
+            let who = body.flatMap { try? JSONDecoder().decode(Who.self, from: $0) }
+            guard let one = counter.customers.first(where: { $0.code == who?.code || $0.id == who?.id }) else { throw APIError(code: "invalid", message: tr("Không có khách nào dùng mã này. Hãy hỏi lại khách.")) }
+            counter.cards.append(.init(id: (counter.cards.map(\.id).max() ?? 0) + 1, flow: tr("Khách quen tới quầy"), text: "\(one.name): \(one.note)", guess: false, at: Self.ago(0)))
+        case ("DELETE", "customers", _): counter.customers.removeAll { String($0.id) == id }
+        case (_, "customers", _):
+            guard let body, var one = try? JSONDecoder().decode(Counter.Customer.self, from: body) else { break }
+            if let i = counter.customers.firstIndex(where: { $0.id == one.id }) { counter.customers[i] = one } else {
+                (one.id, one.code) = ((counter.customers.map(\.id).max() ?? 0) + 1, "731904")
+                counter.customers.append(one)
+            }
+            return try json(one)
         case ("GET", "sightings", "picture"):
             let one = kids.lazy.flatMap { $0.path ?? [] }.first { String($0.id) == id }
             return picture(one?.cameraName ?? "", of: one?.cameraId ?? "")
@@ -218,7 +282,8 @@ final class DemoHome {
             for i in kids.indices {
                 guard let at = kids[i].path?.firstIndex(where: { String($0.id) == id }) else { continue }
                 if fields?.what == "mistake" { kids[i].path?.remove(at: at); kids[i].last = kids[i].path?.first } else if fields?.what == "child" { kids[i].path?[at].sure = true } else if let who = subjects.first(where: { $0.id == fields?.subjectId }) {
-                    (kids[i].path?[at].with, kids[i].path?[at].adult) = ("known", who.name)
+                    kids[i].path?[at].with = "known"
+                    kids[i].path?[at].adult = who.name
                     alerts.removeAll { $0.aboutChild }
                 }
             }
@@ -429,6 +494,11 @@ final class DemoHome {
         default: break
         }
         return Data("{}".utf8)
+    }
+
+    private func able(_ camera: Camera) -> Able {
+        let has = camera.id == "gate" ? ("yes", Optional(true)) : camera.id == "yard" ? ("yes", false) : ("unknown", nil)
+        return Able(cameraId: camera.id, readAt: Self.ago(60), can: [.init(id: "person", label: tr("Nhận diện người"), has: has.0, on: has.1), .init(id: "motion", label: tr("Phát hiện chuyển động"), has: "yes", on: true)])
     }
 
     private func items(of path: String) -> [String: String] {

@@ -43,6 +43,7 @@ nonisolated struct Child: Codable, Identifiable, Equatable {
     var last: Sighting?
     var path: [Sighting]? // today
     var blind: [Blind]?
+    var home: [WayHome]? // the flows that wait for this child to come home
     var agreed: Bool? // sent when watching begins
 
     static let roles = ["inside", "avoid", "bedroom"]
@@ -141,6 +142,7 @@ struct ChildrenView: View {
     @State private var opened: Camera?
     @State private var showing: Shown?
     @State private var adding = false
+    @State private var skipping: Skippable?
     @State private var error: Error?
 
     private struct Shown: Identifiable { var child: Child; var sighting: Sighting; var id: Int { sighting.id } }
@@ -177,6 +179,7 @@ struct ChildrenView: View {
         .sheet(item: $showing, onDismiss: { Task { await load() } }) { shown in
             SightingView(api: api, child: shown.child, sighting: shown.sighting, adults: kids?.adults ?? []) { opened = cameras.first { $0.id == shown.sighting.cameraId } }
         }
+        .sheet(item: $skipping, onDismiss: { Task { await load() } }) { SkipView(api: api, flow: $0) }
         .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) { ChildForm(api: api, cameras: cameras, child: .new(cameras), taken: []) }
         .refreshable { await load() }
         .task {
@@ -210,6 +213,7 @@ struct ChildrenView: View {
             if child.enabled, !blind.isEmpty {
                 Warning(text: tr("Không theo dõi được ở: \(blind.map { b in "\(cameras.first { $0.id == b.cameraId }?.name ?? b.cameraId) (\(b.reason))" }.joined(separator: ", "))"))
             }
+            ForEach(child.home ?? []) { way in WayHomeRow(way: way) { skipping = Skippable(id: way.id, name: way.name, skips: way.skips) } }
             Text("Hành trình hôm nay").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(path) { one in
                 Button { showing = Shown(child: child, sighting: one) } label: { row(one, avoid: child.cameras[one.cameraId] == "avoid") }.buttonStyle(.plain).accessibilityHint("Xem ảnh lúc đó")

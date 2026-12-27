@@ -23,7 +23,7 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, homes, rhythm, gadgets, rules, look, domain, diagnosis, child, children
+        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, homes, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, counter
 
         var name: LocalizedStringResource {
             switch self {
@@ -51,10 +51,12 @@ enum Guide {
             case .domain: "Tên miền và IP public"
             case .diagnosis: "Chẩn đoán bằng Claude"
             case .child, .children: "An toàn cho bé"
+            case .automations: "Tự động hoá"
+            case .counter: "Màn hình quầy"
             }
         }
 
-        var forAdmins: Bool { ![.known, .notifications, .reminders, .account, .order, .rhythm, .look, .child].contains(self) }
+        func opens(for role: Role) -> Bool { role == .admin || [.known, .notifications, .reminders, .account, .order, .rhythm, .look, .child].contains(self) || role == .operate && [.automations, .counter].contains(self) }
     }
 
     static func topic(_ id: String) -> Topic? { chapters.lazy.flatMap(\.topics).first { $0.id == id } }
@@ -166,6 +168,25 @@ enum Guide {
                 "Bấm Tìm thiết bị, rồi chọn đây là đèn, còi hay khoá.",
                 "Mở một lời nhắc, chọn thiết bị ở ô Bật thêm.",
                 "Camera thấy người, đèn bật rồi tự tắt.",
+            ]),
+            Topic(id: "way-home", name: "Bé về nhà", question: "Báo khi bé được đưa về nhà", tip: "Trong khung giờ bạn đặt, app báo bé đã về cùng ai, hoặc hết giờ mà chưa thấy bé. Hôm nào nghỉ thì bấm Bỏ qua.", note: "Camera có thể bỏ sót hoặc nhầm. App nhận người theo quần áo trong ngày, nên cần bấm tên người đưa bé khi họ tới lần đầu trong ngày. Chưa thấy bé về thì hãy gọi điện, đừng chỉ dựa vào app.", also: "don con di hoc ve co giao truong bo qua nghi phep skip school pickup", cover: 1, page: .child, shots: [
+                "Trong Cài đặt, Tự động hoá, chọn mẫu Bé về nhà rồi đặt giờ, ngày và camera ở cửa.",
+                "Camera thấy bé: điện thoại báo bé đã về, và ai đi cùng.",
+                "Hết giờ mà chưa thấy bé, app báo ngay. Camera mất tín hiệu thì app nói là không biết.",
+                "Người đưa nghỉ, ba mẹ tự đón: bấm Bỏ qua hôm nay, hoặc chọn ngày giờ khác. Hết hạn thì tự chạy lại.",
+            ]),
+            Topic(id: "automations", name: "Tự động hoá", question: "Tự tạo luồng Khi, Nếu, Thì", tip: "Nằm ở Cài đặt, mục Cảnh báo và tự động. Chọn một mẫu hoặc tả bằng lời, thử rồi mới bật.", note: "Luồng không bao giờ mở khoá cửa và không nhận diện khuôn mặt. Camera có thể nhầm, nên đừng để luồng thay người trông trẻ hay chuông báo cháy.", also: "automation flow kich ban quy tac cafe cua hang kho truong hoc webhook luong mau", cover: 1, page: .automations, shots: [
+                "Chọn một luồng mẫu. An toàn cho bé nằm đầu danh sách.",
+                "Bấm Camera làm được gì để biết khu vực nào dùng được, camera nào cần bật thêm.",
+                "Ghép ba phần: Khi có việc gì, Nếu đúng điều kiện, Thì làm gì.",
+                "Hoặc viết một câu rồi bấm Dựng luồng. AI ghép giúp, bạn xem lại rồi mới lưu.",
+                "Bấm Chạy thử để biết 7 ngày qua luồng sẽ chạy mấy lần. Không ai bị báo.",
+                "Bật luồng. Gạt Hiện ở trang Nhà nếu muốn mở nhanh hằng ngày.",
+            ]),
+            Topic(id: "counter", name: "Màn hình quầy", question: "Báo món quen ra quầy", tip: "Mở trang này trên máy tính bảng ở quầy. Khách quen đọc mã 6 số là hiện món quen.", note: "App chưa tự nhận ra khách qua camera. Chỉ lưu khách đã đồng ý, và xoá ngay khi họ yêu cầu.", also: "khach quen thanh vien cafe ma hoi vien counter regular", page: .counter, shots: [
+                "Thêm khách quen: tên gọi, món quen, và hỏi khách có đồng ý lưu không.",
+                "Khách tới, đọc mã 6 số. Bạn gõ mã, hoặc bấm Đã tới cạnh tên khách.",
+                "Món quen hiện lên quầy. Pha xong bấm Xong.",
             ]),
             Topic(id: "rules", name: "Quy tắc cho các nhà", question: "Đặt quy tắc cho nhiều nhà", tip: "Đặt một lần cho mọi nhà từ xa. Nhà nào cần khác thì đặt riêng.", also: "hub spoke nha tu xa chi nhanh cua hang", page: .rules, shots: [
                 "Quy tắc chung áp cho mọi nhà, kể cả nhà thêm sau.",

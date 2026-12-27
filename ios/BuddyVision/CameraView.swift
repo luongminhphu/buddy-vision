@@ -6,6 +6,7 @@ struct CameraView: View {
     let api: API
     @State var camera: Camera
     @State var second: Camera? = nil // shown small over this one
+    @State var advanced = false
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var cameras: [Camera] = []
@@ -14,7 +15,6 @@ struct CameraView: View {
     @State private var found: RewindView.Found? // what Rewind found, to come back to from its recording
     @State private var rewinding = false
     @State private var detail: CameraDetail?
-    @State private var advanced = false
     @State private var events: [CameraEvent] = []
     @State private var eventsFailed = false
     @State private var weatherFailed = false

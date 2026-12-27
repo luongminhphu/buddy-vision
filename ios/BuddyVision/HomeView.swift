@@ -16,6 +16,7 @@ struct HomeView: View {
     @State private var offline = false
     @State private var opened: Camera?
     @State private var kids = Children()
+    @State private var flows: [Flow.Pinned] = [] // those an admin put here
     @State private var following = false // the page about the children
     @State private var beside: Camera? // where a walk began
     @State private var editing = false
@@ -43,6 +44,7 @@ struct HomeView: View {
                             }, take: { await take(alert, $0) }, child: alert.aboutChild ? { following = true } : nil).padding(.horizontal)
                         }
                         if !kids.children.isEmpty { ChildrenStrip(api: api, kids: kids) }
+                        if !flows.isEmpty { FlowsStrip(api: api, flows: flows) }
                         if news.worth(session.role) { HomesStrip(api: api, news: news) }
                     }
                     // The map grows and is edited where it stands: a second 3D view on another screen stays empty or stops.
@@ -78,7 +80,10 @@ struct HomeView: View {
                 }
             }
             .task {
-                repeat { news = await news.loaded(api) } while (try? await Task.sleep(for: .seconds(60))) != nil
+                repeat {
+                    news = await news.loaded(api)
+                    flows = (try? await api.get("/api/menu")) ?? flows // an older server has none
+                } while (try? await Task.sleep(for: .seconds(60))) != nil
             }
             .replays($replay, api: api) { opened = $0 }
             .errorAlert($error)

@@ -120,7 +120,7 @@ struct TopicView: View {
                     }
                 }
                 if let note = topic.note { Label { Text(note) } icon: { Image(systemName: "lightbulb").foregroundStyle(.tint) }.font(.subheadline) }
-                if let api, let page = topic.page, !page.forAdmins || session.role == .admin {
+                if let api, let page = topic.page, page.opens(for: session.role) {
                     NavigationLink { SettingsPage(api: api, now: page) } label: { Text("Mở \(String(localized: page.name))").frame(maxWidth: .infinity, minHeight: 30) }.prominent()
                 }
             }

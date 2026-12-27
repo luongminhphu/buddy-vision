@@ -8,15 +8,11 @@ nonisolated struct Skip: Codable, Equatable {
     var why = ""
     var by: String? // who asked for it; the server fills it in
 
-    static var midnight: Int { Int(Calendar.current.startOfDay(for: Date()).addingTimeInterval(36 * 3600).startOfDay) }
+    static var midnight: Int { Int(Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))!.timeIntervalSince1970) } // where today ends
     var isNow: Bool { let now = Int(Date().timeIntervalSince1970); return from <= now && now < until }
     var span: String { until == Self.midnight && from < Self.midnight ? tr("hết hôm nay") : tr("từ \(when(from)) đến \(when(until))") }
     var about: String { [why, (by ?? "").isEmpty ? "" : tr("\(by ?? "") đặt")].filter { !$0.isEmpty }.joined(separator: ", ") }
     var words: String { [span, about].filter { !$0.isEmpty }.joined(separator: ", ") }
-}
-
-nonisolated private extension Date {
-    var startOfDay: TimeInterval { Calendar.current.startOfDay(for: self).timeIntervalSince1970 }
 }
 
 nonisolated struct Flow: Codable, Identifiable, Equatable {
@@ -173,6 +169,7 @@ struct Household {
     var subjects: [Subject] = []
     var children: [Child] = []
     var gadgets: [Gadget] = []
+    var able: [Able] = []
 
     static func load(_ api: API, _ layout: Layout) async throws -> Household {
         var home = Household()
@@ -182,6 +179,7 @@ struct Household {
         let kids: Children = try await api.get("/api/children")
         home.children = kids.children
         home.gadgets = try await api.get("/api/gadgets")
+        home.able = (try? await api.get("/api/capabilities")) ?? [] // only for the marks
         return home
     }
 
@@ -216,12 +214,133 @@ struct Household {
             default: tr("gửi tới \(one.host.isEmpty ? tr("phần mềm khác") : one.host)")
             }
         }
-        return (flow.when.map { [words($0)] } ?? []).appending(ifs).joined(separator: ", ") + ". " + tr("Thì \(thens.joined(separator: ", ")).")
+        return ((flow.when.map { [words($0)] } ?? []) + ifs).joined(separator: ", ") + ". " + tr("Thì \(thens.joined(separator: ", ")).")
     }
 }
 
-nonisolated private extension Array {
-    func appending(_ more: [Element]) -> [Element] { self + more }
+/// What each camera can do, as far as the server knows.
+nonisolated struct Able: Codable {
+    nonisolated struct Can: Codable {
+        var id, label, has: String // has: yes, no or unknown
+        var on: Bool?
+        var fit: Fit { has == "no" ? .no : has != "yes" ? .unknown : on == false && !["light", "siren"].contains(id) ? .off : .good } // a lamp that is off is only waiting
+    }
+    var cameraId: String
+    var readAt: Int // 0: nobody asked the camera yet
+    var can: [Can]
+}
+
+/// How well a camera fits what a flow looks for, the best first.
+nonisolated enum Fit: Int, CaseIterable {
+    case good, off, no, unknown // unknown: nobody can tell yet
+
+    var label: String { switch self { case .good: tr("Dùng được"); case .off: tr("Cần bật thêm"); case .no: tr("Không hỗ trợ"); case .unknown: tr("Chưa rõ") } }
+    var symbol: String { ["checkmark", "exclamationmark.triangle", "xmark", "questionmark.circle"][rawValue] }
+}
+
+private struct FitMark: View {
+    var fit: Fit
+    var text: String?
+    var body: some View {
+        Label { Text(text ?? fit.label) } icon: { Image(systemName: fit.symbol).foregroundStyle(fit == .good ? AnyShapeStyle(.tint) : fit == .off ? AnyShapeStyle(Color.alert) : AnyShapeStyle(Color.muted)) }
+            .font(.subheadline).foregroundStyle(Color.muted)
+    }
+}
+
+extension Household {
+    /// The abilities that make a camera tell of this. The server counts line crossing, zones and faces as a person too.
+    private static let tells = ["person": ["person", "line", "area", "face"], "vehicle": ["vehicle"], "motion": ["motion"]]
+
+    /// As well as the worst of all that a flow looks for. The label is what has to be turned on.
+    func suits(_ camera: String, _ sees: [String]) -> (fit: Fit, label: String) {
+        let can = able.first { $0.cameraId == camera }?.can ?? []
+        return sees.map { see -> (fit: Fit, label: String) in
+            let found = (Self.tells[see] ?? []).compactMap { id in can.first { $0.id == id } }
+            for fit in [Fit.good, .off] { if let one = found.first(where: { $0.fit == fit }) { return (fit, one.label) } }
+            return (found.first?.has == "no" ? .no : .unknown, "")
+        }.max { $0.fit.rawValue < $1.fit.rawValue } ?? (.unknown, "")
+    }
+
+    fileprivate func mark(_ camera: String, _ sees: [String]) -> FitMark? {
+        if able.isEmpty || sees.isEmpty { return nil }
+        let one = suits(camera, sees)
+        return FitMark(fit: one.fit, text: one.fit == .off ? tr("Cần bật \(one.label)") : nil)
+    }
+
+    fileprivate func mark(_ place: Int, _ sees: [String]) -> FitMark? {
+        if able.isEmpty || sees.isEmpty { return nil }
+        let inside = places.inside(place), fits = cameras.filter { inside.contains($0.placeId ?? 0) }.map { suits($0.id, sees).fit }, good = fits.filter { $0 == .good }.count
+        if fits.isEmpty { return FitMark(fit: .no, text: tr("Chưa có camera")) }
+        return good > 0 ? FitMark(fit: .good, text: tr("Dùng được \(String(good))/\(String(fits.count)) camera")) : FitMark(fit: fits.contains(.off) ? .off : fits.allSatisfy { $0 == .no } ? .no : .unknown)
+    }
+
+    /// On a ready-made flow: the cameras it would work with.
+    @ViewBuilder
+    fileprivate func reach(_ when: Flow.Trigger?) -> some View {
+        if let when, when.kind == "seen", !able.isEmpty {
+            let of = { (fit: Fit) in cameras.filter { suits($0.id, when.sees).fit == fit }.map(\.name).joined(separator: ", ") }
+            let good = of(.good), off = of(.off), unknown = !of(.unknown).isEmpty
+            if !good.isEmpty { FitMark(fit: .good, text: tr("Dùng được ở \(good)")) } else if off.isEmpty { FitMark(fit: unknown ? .unknown : .no, text: unknown ? tr("Chưa rõ camera nào hỗ trợ") : tr("Chưa camera nào hỗ trợ")) }
+            if !off.isEmpty { FitMark(fit: .off, text: tr("Cần bật thêm ở \(off)")) }
+        }
+    }
+}
+
+/// Every area and camera, with what it can do. Cameras that were never read are read now.
+private struct AbilitiesView: View {
+    let api: API
+    @State var home: Household
+    @State private var reading = ""
+    @State private var error: Error?
+
+    var body: some View {
+        SoftForm {
+            Section {
+                Text("Chưa rõ nghĩa là camera không nói. Tính năng đó vẫn có thể chạy, hãy bấm Chạy thử để biết.").foregroundStyle(Color.muted)
+                if !reading.isEmpty { HStack { ProgressView(); Text("Đang đọc camera \(reading)") } }
+                if home.cameras.isEmpty { Text("Chưa có camera nào") }
+            }
+            ForEach(home.places.tree.map(\.0)) { place in
+                let here = home.cameras.filter { $0.placeId == place.id }
+                if !here.isEmpty || !home.places.contains(where: { $0.parentId == place.id }) { area(place.name, here) }
+            }
+            let loose = home.cameras.filter { camera in !home.places.contains { $0.id == camera.placeId } }
+            if !loose.isEmpty { area(tr("Chưa xếp khu vực"), loose) }
+        }
+        .navigationTitle("Camera làm được gì").navigationBarTitleDisplayMode(.inline)
+        .task { await read() }
+        .errorAlert($error)
+    }
+
+    private func area(_ name: String, _ cameras: [Camera]) -> some View {
+        Section {
+            if cameras.isEmpty { Text("Chưa có camera, nên chưa có luồng nào nhìn được ở đây.").foregroundStyle(Color.muted) } else if !cameras.contains(where: { home.suits($0.id, ["person"]).fit == .good }) {
+                Label { Text("Chưa có camera nào ở đây chắc chắn báo được khi có người.") } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.alert) }.font(.subheadline)
+            }
+            ForEach(cameras) { camera in
+                let can = Dictionary(grouping: home.able.first { $0.cameraId == camera.id }?.can ?? [], by: \.fit)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(camera.name).font(.headline)
+                    ForEach(Fit.allCases.filter { can[$0] != nil }, id: \.self) { fit in FitMark(fit: fit, text: "\(fit.label): \((can[fit] ?? []).map(\.label).joined(separator: ", "))") }
+                }
+                if can[.off] != nil { NavigationLink { CameraView(api: api, camera: camera, advanced: true) } label: { Text("Mở để bật").foregroundStyle(.tint) }.accessibilityLabel("Mở Nâng cao của \(camera.name)") }
+            }
+        } header: { Text(name) }
+    }
+
+    private func read() async {
+        do {
+            home.able = try await api.get("/api/capabilities")
+            let new = home.able.filter { $0.readAt == 0 }
+            for one in new {
+                reading = home.cameras.first { $0.id == one.cameraId }?.name ?? one.cameraId
+                _ = try? await api.data("GET", "/api/cameras/\(one.cameraId)/options") // one that is away stays unknown
+                if Task.isCancelled { return }
+            }
+            reading = ""
+            if !new.isEmpty { home.able = try await api.get("/api/capabilities") }
+        } catch where !error.isCancellation { self.error = error } catch {}
+    }
 }
 
 // MARK: - In the settings
@@ -253,6 +372,7 @@ struct AutomationsView: View {
                 Section {
                     ForEach(shelf.automations) { row($0) }
                     Button("Luồng trống", systemImage: "plus") { editing = Editing(flow: Flow()) }
+                    NavigationLink("Camera làm được gì") { AbilitiesView(api: api, home: home) }
                     NavigationLink("Màn hình quầy") { CounterView(api: api) }
                 } footer: { Text(shelf.automations.isEmpty ? "Chưa có luồng nào. Chọn một mẫu ở dưới, viết bằng lời, hoặc tự ghép từ khối trống." : "Khi camera thấy một điều, nếu đúng lúc, thì app tự làm việc bạn chọn.") }
                 Section("Viết bằng lời") {
@@ -322,6 +442,7 @@ struct AutomationsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(one.name).font(.headline)
             Text(one.about).font(.subheadline).foregroundStyle(Color.muted)
+            if one.missing.isEmpty { home.reach(one.automation?.when) }
             let need = one.missing.isEmpty ? one.note : one.missing
             if !need.isEmpty { Label { Text(need) } icon: { Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.alert) }.font(.subheadline) }
             if let flow = one.automation {
@@ -435,7 +556,7 @@ private struct FlowForm: View {
                 Section {
                     if let when = Binding($flow.when) {
                         title(when.wrappedValue.kind) { flow.when = nil }
-                        TriggerRows(home: home, when: when)
+                        TriggerRows(api: api, home: home, when: when)
                     } else {
                         add("Chọn khối Khi", Flow.whens.filter { !["child", "arrival"].contains($0) || !home.children.isEmpty }) { kind in start(kind) }
                     }
@@ -642,12 +763,15 @@ private struct Several<ID: Hashable>: View {
     var none: String // what an empty choice means
     var items: [(id: ID, name: String, depth: Int)]
     @Binding var chosen: [ID]
+    var mark: (ID) -> FitMark? = { _ in nil }
 
     var body: some View {
         NavigationLink {
             SoftList {
                 ForEach(items, id: \.id) { item in
-                    Toggle(item.name, isOn: Binding(get: { chosen.contains(item.id) }, set: { on in if on { chosen.append(item.id) } else { chosen.removeAll { $0 == item.id } } })).padding(.leading, CGFloat(item.depth) * 20)
+                    Toggle(isOn: Binding(get: { chosen.contains(item.id) }, set: { on in if on { chosen.append(item.id) } else { chosen.removeAll { $0 == item.id } } })) {
+                        VStack(alignment: .leading) { Text(item.name); mark(item.id) }
+                    }.padding(.leading, CGFloat(item.depth) * 20)
                 }
             }
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
@@ -658,6 +782,7 @@ private struct Several<ID: Hashable>: View {
 }
 
 private struct TriggerRows: View {
+    let api: API
     var home: Household
     @Binding var when: Flow.Trigger
 
@@ -682,7 +807,7 @@ private struct TriggerRows: View {
             which
             Hours(from: $when.from, to: $when.to)
             Days(days: $when.days)
-            Several(title: "Camera thấy bé về", none: tr("Mọi camera của bé"), items: home.cameras.filter { camera in kids.contains { $0.cameras[camera.id] != nil } }.map { ($0.id, $0.name, 0) }, chosen: $when.cameras)
+            Several(title: "Camera thấy bé về", none: tr("Mọi camera của bé"), items: home.cameras.filter { camera in kids.contains { $0.cameras[camera.id] != nil } }.map { ($0.id, $0.name, 0) }, chosen: $when.cameras) { home.mark($0, ["person"]) }
             if !known.isEmpty { Several(title: "Ai thường đưa bé về", none: tr("Chưa chọn"), items: known.map { ($0.id, $0.name, 0) }, chosen: $when.subjects) }
             Several(title: "Báo khi nào", none: tr("Cả hai"), items: Flow.arrivals.map { ($0, Flow.label($0), 0) }, chosen: $when.alerts)
             note("App nhận người theo quần áo trong ngày, nên người đưa bé thường hiện là chưa nhận ra cho tới khi bạn bấm tên họ. Hôm nào nghỉ, bấm Bỏ qua ở luồng này.")
@@ -698,9 +823,12 @@ private struct TriggerRows: View {
 
     @ViewBuilder
     private func places(_ none: String) -> some View {
-        if !home.places.isEmpty { Several(title: "Ở khu vực", none: none, items: home.places.tree.map { ($0.0.id, $0.0.name, $0.1) }, chosen: $when.places) }
-        Several(title: "Ở camera", none: when.places.isEmpty ? none : tr("Chưa chọn"), items: home.cameras.map { ($0.id, $0.name, 0) }, chosen: $when.cameras)
+        if !home.places.isEmpty { Several(title: "Ở khu vực", none: none, items: home.places.tree.map { ($0.0.id, $0.0.name, $0.1) }, chosen: $when.places) { home.mark($0, sees) } }
+        Several(title: "Ở camera", none: when.places.isEmpty ? none : tr("Chưa chọn"), items: home.cameras.map { ($0.id, $0.name, 0) }, chosen: $when.cameras) { home.mark($0, sees) }
+        NavigationLink("Camera làm được gì") { AbilitiesView(api: api, home: home) }
     }
+
+    private var sees: [String] { when.kind == "seen" ? when.sees : ["person"] }
 
     @ViewBuilder
     private var which: some View {

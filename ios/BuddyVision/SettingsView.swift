@@ -43,7 +43,7 @@ struct SettingsGroup {
         SettingsGroup(title: "Tài khoản và thông báo", symbol: "person.crop.circle", pages: [.account, .notifications]),
         SettingsGroup(title: "Nhà từ xa", symbol: "building.2", pages: [.homes, .rules]),
         SettingsGroup(title: "Thiết bị và mạng", symbol: "web.camera", pages: [.gadgets, .monitor, .router, .firmware]),
-        SettingsGroup(title: "Cảnh báo và tự động", symbol: "bell", pages: [.reminders, .children, .rhythm, .channels]),
+        SettingsGroup(title: "Cảnh báo và tự động", symbol: "bell", pages: [.automations, .reminders, .children, .rhythm, .channels]),
         SettingsGroup(title: "AI và chẩn đoán", symbol: "sparkles", pages: [.ai, .diagnosis]),
         SettingsGroup(title: "Người dùng và đăng nhập", symbol: "person.2", pages: [.users, .signin, .activity]),
         SettingsGroup(title: "Máy chủ", symbol: "server.rack", pages: [.update, .backup, .domain, .problems]),
@@ -51,7 +51,7 @@ struct SettingsGroup {
 
     /// What this person may see.
     func parts(_ session: Session, domain: Bool) -> [Guide.Page] {
-        pages.filter { $0 == .ai ? session.role == .admin || !session.ai.isEmpty : $0 == .domain ? session.role == .admin && domain : !$0.forAdmins || session.role == .admin }
+        pages.filter { $0 == .ai ? session.role == .admin || !session.ai.isEmpty : $0 == .domain ? session.role == .admin && domain : $0.opens(for: session.role) }
     }
 }
 
@@ -126,6 +126,8 @@ struct SettingsPage: View {
         case .known: KnownView(api: api)
         case .child: ChildrenView(api: api)
         case .children: ChildSettingsView(api: api)
+        case .automations: AutomationsView(api: api)
+        case .counter: CounterView(api: api)
         }
     }
 }
