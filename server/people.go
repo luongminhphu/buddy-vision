@@ -23,7 +23,7 @@ import (
 
 // Who is in the picture. Whatever a camera reports, bv-face looks for people on this machine, so that cameras which only
 // know movement tell about people too. The sightings of one person are put together by how they look that day, and somebody
-// names them once. A face is only remembered for the household: an adult who agreed, a child whose parent did. A stranger's
+// names them once. How the household looked is remembered for longer, as numbers, and only to suggest a name. A face is only remembered for the household: an adult who agreed, a child whose parent did. A stranger's
 // face is compared and forgotten. Every name is a guess until a person confirms it.
 
 const (
@@ -31,6 +31,11 @@ const (
 	// and the same person stayed above 0.65 in 6 of 10 pictures. One person may thus be shown twice, rarely two as one.
 	sameLook = 0.65
 	otherOne = 0.25 // a face this unlike the remembered ones is somebody else, whatever they wear
+
+	looksKept   = 40                  // earlier days of one person, for each of them
+	looksEach   = 3                   // of one group
+	looksLong   = 90 * 24 * time.Hour // nobody dresses the same for longer
+	clearerLook = 0.05                // than anybody else's
 
 	personLeast    = 80               // pixels high, below that nobody can be told apart
 	peopleLooks    = 3                // pictures after one event
@@ -215,7 +220,16 @@ type lookSeen struct {
 }
 
 func (s *store) looks(now time.Time) ([]lookSeen, error) {
-	rows, err := s.db.Query(`SELECT group_id, COALESCE(subject_id, 0), look_enc FROM people WHERE at > $1 AND look_enc IS NOT NULL ORDER BY at DESC, id DESC LIMIT 600`, now.Add(-samplesFresh).Unix())
+	return s.readLooks(`SELECT group_id, COALESCE(subject_id, 0), look_enc FROM people WHERE at > $1 AND look_enc IS NOT NULL ORDER BY at DESC, id DESC LIMIT 600`, now.Add(-samplesFresh).Unix())
+}
+
+// oldLooks is how the household looked on earlier days.
+func (s *store) oldLooks() ([]lookSeen, error) {
+	return s.readLooks(`SELECT group_id, subject_id, look_enc FROM subject_looks`)
+}
+
+func (s *store) readLooks(query string, args ...any) ([]lookSeen, error) {
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -255,13 +269,14 @@ type spotted struct {
 	personSeen
 	group   int64 // 0: not seen before today
 	subject int64 // 0: nobody the household named
+	maybe   int64 // who looked like this on an earlier day, when there is no name
 	name    string
 	face    bool // the name comes from the face
 	clear   bool // the face was seen well
 }
 
 // tellApart finds out who the people in a picture are. Two of them are never the same person.
-func tellApart(got sceneSeen, known []knownFace, looks []lookSeen) []spotted {
+func tellApart(got sceneSeen, known []knownFace, looks, old []lookSeen) []spotted {
 	list := []spotted{}
 	groups, names := map[int64]bool{}, map[int64]bool{}
 	for _, p := range got.People {
@@ -309,9 +324,34 @@ func tellApart(got sceneSeen, known []knownFace, looks []lookSeen) []spotted {
 		if x.subject != 0 {
 			names[x.subject] = true
 		}
+		if x.group == 0 && x.subject == 0 {
+			x.maybe = lookedLike(p.Look, old, like)
+		}
 		list = append(list, x)
 	}
 	return list
+}
+
+// lookedLike finds the one person who looked like this on an earlier day, 0 when nobody did or two are alike. like is how
+// near the face comes to those that are remembered.
+func lookedLike(look []float32, old []lookSeen, like map[int64]float64) (who int64) {
+	best := map[int64]float64{}
+	for _, l := range old {
+		if face, ok := like[l.subject]; !ok || face >= otherOne {
+			best[l.subject] = max(best[l.subject], alike(look, l.numbers))
+		}
+	}
+	for id, how := range best {
+		if how > sameLook && (who == 0 || how > best[who]) {
+			who = id
+		}
+	}
+	for id, how := range best {
+		if id != who && how > best[who]-clearerLook {
+			return 0
+		}
+	}
+	return who
 }
 
 // addPerson keeps a sighting. The same person in a later picture of the event only makes it better.
@@ -325,11 +365,11 @@ func (s *store) addPerson(e event, x spotted, picture []byte) (group int64, err 
 		return 0, err
 	}
 	defer tx.Rollback()
-	err = tx.QueryRow(`INSERT INTO people (event_id, camera_id, at, group_id, subject_id, by_face, clear, size, look_enc, picture)
-		VALUES ($1, $2, $3, COALESCE(NULLIF($4::BIGINT, 0), nextval('people_groups')), NULLIF($5::BIGINT, 0), $6, $7, $8, $9, $10)
+	err = tx.QueryRow(`INSERT INTO people (event_id, camera_id, at, group_id, subject_id, by_face, clear, size, look_enc, picture, maybe_id)
+		VALUES ($1, $2, $3, COALESCE(NULLIF($4::BIGINT, 0), nextval('people_groups')), NULLIF($5::BIGINT, 0), $6, $7, $8, $9, $10, NULLIF($11::BIGINT, 0))
 		ON CONFLICT (event_id, group_id) DO UPDATE SET subject_id = COALESCE(excluded.subject_id, people.subject_id), by_face = people.by_face OR excluded.by_face, clear = people.clear OR excluded.clear,
 		size = GREATEST(people.size, excluded.size), picture = CASE WHEN (excluded.clear, excluded.size) > (people.clear, people.size) THEN excluded.picture ELSE people.picture END RETURNING group_id`,
-		e.ID, e.CameraID, e.At, x.group, x.subject, x.face, x.clear, int64(x.Width*x.Height), s.seal(raw), picture).Scan(&group)
+		e.ID, e.CameraID, e.At, x.group, x.subject, x.face, x.clear, int64(x.Width*x.Height), s.seal(raw), picture, x.maybe).Scan(&group)
 	if err != nil {
 		return 0, err
 	}
@@ -341,11 +381,33 @@ func (s *store) addPerson(e event, x spotted, picture []byte) (group int64, err 
 	return group, tx.Commit()
 }
 
+// forgetPeople ends what is only kept for a while. How the household looked outlives the day, when the face or a person said who
+// it was; by then there was time to correct a name.
 func (s *store) forgetPeople(now time.Time) error {
-	if _, err := s.db.Exec(`UPDATE people SET look_enc = NULL WHERE look_enc IS NOT NULL AND at < $1`, now.Add(-samplesFresh).Unix()); err != nil {
+	tx, err := s.db.Begin()
+	if err != nil {
 		return err
 	}
-	_, err := s.db.Exec(`UPDATE people SET picture = NULL WHERE picture IS NOT NULL AND at < $1`, now.Add(-peoplePictures).Unix())
+	defer tx.Rollback()
+	day := now.Add(-samplesFresh).Unix()
+	for _, q := range []struct {
+		text string
+		args []any
+	}{
+		{`INSERT INTO subject_looks (subject_id, group_id, at, size, look_enc) SELECT subject_id, group_id, at, size, look_enc FROM people p WHERE look_enc IS NOT NULL AND at < $1 AND subject_id IS NOT NULL
+			AND (by_face OR EXISTS (SELECT 1 FROM people q WHERE q.group_id = p.group_id AND q.subject_id = p.subject_id AND q.sure))`, []any{day}},
+		{`UPDATE people SET look_enc = NULL WHERE look_enc IS NOT NULL AND at < $1`, []any{day}},
+		{`DELETE FROM subject_looks WHERE at < $1 OR id IN (SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY subject_id, group_id ORDER BY size DESC, id) n FROM subject_looks) x WHERE n > $2)`, []any{now.Add(-looksLong).Unix(), looksEach}},
+		{`DELETE FROM subject_looks WHERE id IN (SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY subject_id ORDER BY at DESC, id DESC) n FROM subject_looks) x WHERE n > $1)`, []any{looksKept}},
+	} {
+		if _, err := tx.Exec(q.text, q.args...); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`UPDATE people SET picture = NULL WHERE picture IS NOT NULL AND at < $1`, now.Add(-peoplePictures).Unix())
 	return err
 }
 
@@ -416,6 +478,11 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 		slog.Error("faces", "err", err)
 		return false, false
 	}
+	old, err := a.store.oldLooks()
+	if err != nil {
+		slog.Error("people", "err", err)
+		return false, false
+	}
 	told := map[int64]string{}      // by subject
 	unnamed := map[int64]*spotted{} // by group
 	certain, doubt, broken := map[int64]bool{}, false, false
@@ -451,7 +518,7 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 			broken = true
 			break
 		}
-		list := tellApart(got, known, looks)
+		list := tellApart(got, known, looks, old)
 		doubt = doubt || len(list) < len(got.People) // somebody too far away to tell
 		if len(list) == 0 {
 			continue
@@ -568,6 +635,8 @@ type peopleGroup struct {
 	Cameras   []string `json:"cameras"`
 	Pictures  []int64  `json:"pictures"` // the best ones
 	Sure      bool     `json:"sure"`     // somebody confirmed the name
+	MaybeID   int64    `json:"maybeId"`  // who looked like this on an earlier day, only a suggestion; 0 with a name
+	Maybe     string   `json:"maybe"`
 }
 
 func (a *app) listPeople(w http.ResponseWriter, r *request) error {
@@ -576,8 +645,9 @@ func (a *app) listPeople(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	rows, err := a.store.db.Query(`SELECT p.group_id, COALESCE(max(p.subject_id), 0), COALESCE(max(s.name), ''), bool_or(p.by_face), bool_or(p.clear), count(*), max(p.at), min(p.at), bool_or(p.sure),
+		CASE WHEN max(p.subject_id) IS NULL THEN COALESCE(max(m.id), 0) ELSE 0 END, CASE WHEN max(p.subject_id) IS NULL THEN COALESCE(max(m.name), '') ELSE '' END,
 		string_agg(DISTINCT p.camera_id, ' '), COALESCE(string_agg(p.id::TEXT, ' ' ORDER BY p.clear DESC, p.size DESC) FILTER (WHERE p.picture IS NOT NULL), '')
-		FROM people p LEFT JOIN subjects s ON s.id = p.subject_id WHERE p.at > $1 AND ($2 OR p.camera_id = ANY($3)) GROUP BY p.group_id ORDER BY max(p.at) DESC LIMIT $4`,
+		FROM people p LEFT JOIN subjects s ON s.id = p.subject_id LEFT JOIN subjects m ON m.id = p.maybe_id WHERE p.at > $1 AND ($2 OR p.camera_id = ANY($3)) GROUP BY p.group_id ORDER BY max(p.at) DESC LIMIT $4`,
 		time.Now().Add(-peoplePictures).Unix(), r.scope.all, r.scope.list(), peopleShown)
 	if err != nil {
 		return err
@@ -587,15 +657,11 @@ func (a *app) listPeople(w http.ResponseWriter, r *request) error {
 	for rows.Next() {
 		var g peopleGroup
 		var cameras, pictures string
-		if err := rows.Scan(&g.ID, &g.SubjectID, &g.Name, &g.Face, &g.Clear, &g.Count, &g.At, &g.Since, &g.Sure, &cameras, &pictures); err != nil {
+		if err := rows.Scan(&g.ID, &g.SubjectID, &g.Name, &g.Face, &g.Clear, &g.Count, &g.At, &g.Since, &g.Sure, &g.MaybeID, &g.Maybe, &cameras, &pictures); err != nil {
 			return err
 		}
-		g.Cameras, g.Pictures = strings.Fields(cameras), []int64{}
-		for _, id := range strings.Fields(pictures) {
-			if n, err := strconv.ParseInt(id, 10, 64); err == nil && len(g.Pictures) < 4 {
-				g.Pictures = append(g.Pictures, n)
-			}
-		}
+		g.Cameras, g.Pictures = strings.Fields(cameras), idsOf(pictures)
+		g.Pictures = g.Pictures[:min(4, len(g.Pictures))]
 		list = append(list, g)
 	}
 	if err := rows.Err(); err != nil {
@@ -611,6 +677,17 @@ func (a *app) listPeople(w http.ResponseWriter, r *request) error {
 	setup.Off = slices.DeleteFunc(setup.Off, func(id string) bool { return !r.scope.sees(id) })
 	writeJSON(w, http.StatusOK, map[string]any{"ready": p.open != nil, "on": setup.On, "off": setup.Off, "failed": p.sceneErr != "", "tookMs": p.took.Milliseconds(), "leftOut": left, "groups": list})
 	return nil
+}
+
+// idsOf reads what is separated by spaces.
+func idsOf(text string) []int64 {
+	list := []int64{}
+	for _, word := range strings.Fields(text) {
+		if n, err := strconv.ParseInt(word, 10, 64); err == nil {
+			list = append(list, n)
+		}
+	}
+	return list
 }
 
 func (a *app) getPersonPicture(w http.ResponseWriter, r *request) error {
@@ -685,7 +762,10 @@ func (a *app) namePerson(w http.ResponseWriter, r *request) error {
 			}
 		}
 	}
-	if _, err := a.store.db.Exec(`UPDATE people SET subject_id = $1, sure = $2, by_face = FALSE WHERE group_id = $3 AND ($4 OR camera_id = ANY($5))`, orNull(in.SubjectID), in.SubjectID != 0, group, r.scope.all, r.scope.list()); err != nil {
+	if _, err := a.store.db.Exec(`UPDATE people SET subject_id = $1, sure = $2, by_face = FALSE, maybe_id = NULL WHERE group_id = $3 AND ($4 OR camera_id = ANY($5))`, orNull(in.SubjectID), in.SubjectID != 0, group, r.scope.all, r.scope.list()); err != nil {
+		return err
+	}
+	if _, err := a.store.db.Exec(`DELETE FROM subject_looks WHERE group_id = $1 AND subject_id <> $2`, group, in.SubjectID); err != nil {
 		return err
 	}
 	if in.SubjectID != 0 {
@@ -749,8 +829,9 @@ func (a *app) addSubjectFace(w http.ResponseWriter, r *request) error {
 		return badRequest("Người này cần đồng ý riêng cho việc nhớ khuôn mặt. Hãy hỏi rồi đánh dấu vào ô đồng ý.")
 	}
 	var faces []face
-	if group, _ := strconv.ParseInt(r.URL.Query().Get("group"), 10, 64); group != 0 {
-		faces, err = a.facesOf(r, group)
+	group, _ := strconv.ParseInt(r.URL.Query().Get("group"), 10, 64)
+	if pictures := idsOf(r.URL.Query().Get("pictures")); group != 0 || len(pictures) > 0 {
+		faces, err = a.facesOf(r, group, id, pictures)
 	} else {
 		faces = make([]face, 1)
 		faces[0], err = a.sentFace(r)
@@ -772,9 +853,10 @@ func (a *app) addSubjectFace(w http.ResponseWriter, r *request) error {
 	return nil
 }
 
-// facesOf reads the faces in the pictures of a group, the clearest first.
-func (a *app) facesOf(r *request, group int64) ([]face, error) {
-	rows, err := a.store.db.Query(`SELECT picture FROM people WHERE group_id = $1 AND clear AND picture IS NOT NULL AND ($2 OR camera_id = ANY($3)) ORDER BY size DESC LIMIT 8`, group, r.scope.all, r.scope.list())
+// facesOf reads the faces in the pictures of a group, or in those that somebody picked for a person, the clearest first.
+// Before the first face is remembered nobody looked how clear they are.
+func (a *app) facesOf(r *request, group, subject int64, picked []int64) ([]face, error) {
+	rows, err := a.store.db.Query(`SELECT picture FROM people WHERE (group_id = $1 OR subject_id = $2 AND id = ANY($3)) AND picture IS NOT NULL AND ($4 OR camera_id = ANY($5)) ORDER BY clear DESC, size DESC LIMIT 8`, group, subject, orEmpty(picked), r.scope.all, r.scope.list())
 	if err != nil {
 		return nil, err
 	}

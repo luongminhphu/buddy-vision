@@ -1,5 +1,6 @@
 // Who the cameras saw lately. The server puts the pictures of one person together, somebody gives them a name, and from then on
-// the app knows them: by the clothes of that day, or for longer by the face, when they agreed to it.
+// the app knows them: by the clothes of that day, or for longer by the face, when they agreed to it. How they looked on
+// earlier days only suggests a name.
 import { icon } from './icons.js';
 import { locale, tr } from './i18n.js';
 
@@ -8,11 +9,11 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
   const load = async () => { [got, state.subjects] = await Promise.all([api('GET', '/api/people'), api('GET', '/api/subjects')]); };
   const picture = (id, props) => h('img', { src: `/api/people/pictures/${id}`, loading: 'lazy', onerror: e => e.target.replaceWith(icon('user')), ...props });
 
-  /** The face of somebody in the household. seen is a group whose pictures may do. */
-  function face(s, done, seen) {
+  /** The face of somebody in the household. */
+  function face(s, done) {
     const child = state.children.children.some(c => c.id === s.id);
     const guardian = ['guardian', tr`${s.name} là trẻ em. Tôi là bố mẹ hoặc người giám hộ và đồng ý cho app nhớ khuôn mặt của bé.`];
-    takeFaces({ who: s, url: `/api/subjects/${s.id}/faces`, seen, done, consents: child ? [guardian] : [['self', tr`${s.name} là người lớn và đã đồng ý cho app nhớ khuôn mặt.`], guardian],
+    takeFaces({ who: s, url: `/api/subjects/${s.id}/faces`, seen: s.faceSeen ?? [], done, consents: child ? [guardian] : [['self', tr`${s.name} là người lớn và đã đồng ý cho app nhớ khuôn mặt.`], guardian],
       notes: [h('div', { className: 'row' }, h('small', {}, tr('App chỉ giữ dãy số mô tả khuôn mặt, đã mã hoá, trên máy chủ này. Không gửi đi đâu.')), helpLink('people'))],
       loses: tr('Từ ngày mai app không tự nhận ra người này nữa. Tên trên các sự kiện cũ vẫn còn.') });
   }
@@ -42,7 +43,7 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
         d.close();
         await run(undefined, async () => { await put(g, s.id); await fresh(); }, tr`Đã ghi là ${s.name}`);
         const now = state.subjects.find(x => x.id === s.id);
-        if (now && !now.faces) face(now, fresh, g.clear && g.id);
+        if (now && !now.faces) face(now, fresh);
       };
       const known = state.subjects.filter(s => s.kind === 'person' && (can('admin') || !s.adminId));
       const d = dialog(tr('Đây là ai?'), h('div', { className: 'stack' }, h('div', { className: 'strip faces' }, g.pictures.map(id => picture(id, { alt: '' }))),
@@ -51,11 +52,11 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
     }
 
     const card = g => {
-      const known = g.subjectId > 0, text = known ? g.sure ? g.name : tr`Có thể là ${g.name}` : tr('Chưa rõ là ai');
-      const why = known && !g.sure && (g.face ? tr('nhận ra khuôn mặt') : tr('giống quần áo hôm nay'));
+      const who = g.subjectId || g.maybeId, called = g.name || g.maybe, known = who > 0, text = known ? g.sure ? called : tr`Có thể là ${called}` : tr('Chưa rõ là ai');
+      const why = known && !g.sure && (g.maybeId ? tr('giống những ngày trước, chờ bạn xác nhận') : g.face ? tr('nhận ra khuôn mặt') : tr('giống quần áo hôm nay'));
       return h('article', { className: known ? '' : 'unknown' }, h('div', { className: 'who' }, g.pictures.length ? picture(g.pictures[0], { alt: text }) : icon('user')),
-        h('div', {}, h('strong', {}, text, ' ', mark(g.subjectId)), why && h('small', {}, why), h('small', {}, g.count > 1 ? tr`${g.count} lần, gần nhất ${when(g.at)}` : when(g.at)), h('small', {}, g.cameras.map(cameraName).join(', '))),
-        can('operator') && h('div', { className: 'row wrap' }, ...(known && !g.sure ? [(can('admin') || !state.subjects.find(s => s.id === g.subjectId)?.adminId) && button('check', tr('Đúng'), e => run(e.currentTarget, async () => { await put(g, g.subjectId); await fresh(); }, tr`Đã ghi là ${g.name}`), { 'aria-label': tr`Đúng là ${g.name}` }), button('x', tr('Không phải'), e => run(e.currentTarget, async () => { await put(g, 0); await fresh(); }, tr('Đã bỏ tên')), { 'aria-label': tr`Không phải ${g.name}` })]
+        h('div', {}, h('strong', {}, text, ' ', mark(who)), why && h('small', {}, why), h('small', {}, g.count > 1 ? tr`${g.count} lần, gần nhất ${when(g.at)}` : when(g.at)), h('small', {}, g.cameras.map(cameraName).join(', '))),
+        can('operator') && h('div', { className: 'row wrap' }, ...(known && !g.sure ? [(can('admin') || !state.subjects.find(s => s.id === who)?.adminId) && button('check', tr('Đúng'), e => run(e.currentTarget, async () => { await put(g, who); await fresh(); }, tr`Đã ghi là ${called}`), { 'aria-label': tr`Đúng là ${called}` }), button('x', tr('Không phải'), e => run(e.currentTarget, async () => { await put(g, 0); await fresh(); }, tr('Đã bỏ tên')), { 'aria-label': tr`Không phải ${called}` })]
           : [button(known ? 'pencil' : 'tag', known ? tr('Đổi tên') : tr('Đặt tên'), () => name(g))]),
         iconButton('trash-2', tr('Xoá ảnh này'), async e => { const b = e.currentTarget; if (await confirm(tr('Xoá ảnh của người này?'), tr('Xoá'), tr('App quên các ảnh đã gom của lần này. Sự kiện vẫn còn.'), true)) await run(b, async () => { await api('DELETE', `/api/people/${g.id}`); await fresh(); }, tr('Đã xoá')); })));
     };
