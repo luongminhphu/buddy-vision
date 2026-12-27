@@ -106,8 +106,14 @@ func (c *onvifConn) vendorBase() (string, error) {
 	return u.Scheme + "://" + u.Host, nil
 }
 
+// makerClosed remembers cameras, such as Imou's, that answer ONVIF and leave every question to the maker's API waiting.
+var makerClosed sync.Map // camera -> struct{}
+
 // vendorHTTP calls an API on the camera's own web port.
 func (c *onvifConn) vendorHTTP(ctx context.Context, method, path string, body []byte) (int, []byte, error) {
+	if _, closed := makerClosed.Load(c.cam); closed {
+		return 0, nil, fmt.Errorf("%w: its maker's API stayed silent before", errCameraUnreachable)
+	}
 	base, err := c.vendorBase()
 	if err != nil {
 		return 0, nil, err

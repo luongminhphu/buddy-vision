@@ -340,6 +340,8 @@ func (c *onvifConn) soap(ctx context.Context, addr, ns, op, body string, auth bo
 	return c.send(ctx, addr, ns, op, body, auth, ns+"/"+op, "")
 }
 
+var notImplemented = regexp.MustCompile(`(?i)ActionNotSupported|not (been )?implemented`)
+
 // send makes one SOAP request. body holds the operation's children, in the operation's namespace.
 func (c *onvifConn) send(ctx context.Context, addr, ns, op, body string, auth bool, action, header string) (*node, error) {
 	if addr == "" {
@@ -370,6 +372,9 @@ func (c *onvifConn) send(ctx context.Context, addr, ns, op, body string, auth bo
 		reason := fault.text("Reason", "Text")
 		if reason == "" {
 			reason = fault.text("faultstring")
+		}
+		if notImplemented.MatchString(codes + " " + reason) {
+			return nil, fmt.Errorf("%w: %w", errUnsupported, cameraFault{op + ": " + reason})
 		}
 		return nil, cameraFault{op + ": " + reason}
 	}
@@ -675,6 +680,9 @@ func (c *onvifConn) presets(ctx context.Context) ([]choice, error) {
 	}
 	r, err := c.call(ctx, c.ptz, nsPTZ, "GetPresets", `<ProfileToken>`+esc(p.Token)+`</ProfileToken>`)
 	list := []choice{}
+	if errors.Is(err, errUnsupported) { // it moves, but keeps no places
+		return list, nil
+	}
 	for _, n := range r.all("Preset") {
 		label := n.text("Name")
 		if label == "" {

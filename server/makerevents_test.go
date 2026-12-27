@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -179,11 +181,16 @@ func TestHikvisionTellsPeopleApart(t *testing.T) {
 func TestSilentStreamIsLeftAlone(t *testing.T) {
 	f := newFakeCamera(t, "LC")
 	asked := make(chan struct{}, 10)
+	var others atomic.Int32
 	f.extra = func(w http.ResponseWriter, r *http.Request, _ string) bool {
-		if r.URL.Path != "/cgi-bin/eventManager.cgi" {
+		if !strings.HasPrefix(r.URL.Path, "/cgi-bin/") {
 			return false
 		}
-		asked <- struct{}{}
+		if r.URL.Path == "/cgi-bin/eventManager.cgi" {
+			asked <- struct{}{}
+		} else {
+			others.Add(1)
+		}
 		panic(http.ErrAbortHandler)
 	}
 	a := testApp(t)
@@ -198,5 +205,14 @@ func TestSilentStreamIsLeftAlone(t *testing.T) {
 	a.watchMaker(ctx, "cam", nil)
 	if n := len(asked); n < 3 || n > 6 { // the transport may ask once more by itself
 		t.Errorf("asked %d times", n)
+	}
+	// Nobody waits for that API again.
+	conn, err := a.conn(t.Context(), "cam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := others.Load()
+	if _, _, err := conn.vendorHTTP(t.Context(), "GET", "/cgi-bin/global.cgi", nil); !errors.Is(err, errCameraUnreachable) || before == 0 || others.Load() != before {
+		t.Errorf("asked %d times, then %d: %v", before, others.Load(), err)
 	}
 }
