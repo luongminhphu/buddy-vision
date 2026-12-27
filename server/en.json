@@ -565,5 +565,6 @@
 "Chưa thấy camera nào ở đó. Kiểm tra camera đã bật và cùng mạng với thiết bị vừa cắm.": "No camera was found there yet. Check that the cameras are on and in the same network as the new device.",
 "Thấy {0} camera. Mở Buddy Vision để thêm.": "Found {0} cameras. Open Buddy Vision to add them.",
 "{0} đã nối với Buddy Vision": "{0} is connected to Buddy Vision",
-"Camera chưa hỏi được Dahua về bản mới ({0}). Khi ở cùng mạng với camera, mở Trang của camera, vào phần nâng cấp rồi bấm kiểm tra.": "The camera couldn't ask Dahua for a new version ({0}). On the same network as the camera, open the camera's page, go to its update section and press check."
+"Camera chưa hỏi được Dahua về bản mới ({0}). Khi ở cùng mạng với camera, mở Trang của camera, vào phần nâng cấp rồi bấm kiểm tra.": "The camera couldn't ask Dahua for a new version ({0}). On the same network as the camera, open the camera's page, go to its update section and press check.",
+"Camera này không hỏi được bản mới từ Dahua. Bấm Trang của hãng, tìm {0} rồi tải file về. Sau đó bấm Tải file lên.": "This camera can't ask Dahua for a new version. Press Maker's page, find {0} and download the file. Then press Upload a file."
 }
