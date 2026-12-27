@@ -512,15 +512,15 @@ final class DemoTests: XCTestCase {
         let sample = app.buttons["Xem thử thông báo"]
         XCTAssertTrue(sample.waitForExistence(timeout: 10))
         shot("53-notifications")
-        let banner = phone.otherElements["NotificationShortLookView"].firstMatch
-        for _ in 0 ..< 3 where !banner.exists { // a slow Mac can leave the app after the notification has already come
-            app.activate()
-            sample.tap()
-            sleep(3) // iOS has to take it in before the app sleeps
-            XCUIDevice.shared.press(.home)
-            _ = banner.waitForExistence(timeout: 20)
+        let words = NSPredicate(format: "label CONTAINS 'Thông báo thử'")
+        let banner = phone.descendants(matching: .any).matching(words).firstMatch
+        sample.tap()
+        sleep(3) // iOS has to take it in before the app sleeps
+        XCUIDevice.shared.press(.home)
+        if !banner.waitForExistence(timeout: 30) { // a slow Mac can miss the short banner; the notification then waits in the list
+            phone.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0)).press(forDuration: 0.1, thenDragTo: phone.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
         }
-        if !banner.exists { print("TREE " + phone.debugDescription.replacingOccurrences(of: "\n", with: " ¶ ")) }
+        if !banner.waitForExistence(timeout: 20) { print("TREE " + phone.debugDescription.replacingOccurrences(of: "\n", with: " ¶ ")) }
         XCTAssertTrue(banner.exists)
         shot("54-notification")
         banner.tap()
