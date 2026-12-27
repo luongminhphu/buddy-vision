@@ -323,7 +323,7 @@ nonisolated struct HouseMap: Codable, Equatable {
 
 /// How one person arranged the app. The server keeps it, so the browser version matches.
 nonisolated struct Layout: Codable, Equatable {
-    var home = ["map", "assistant", "cameras", "events"]
+    var home = ["map", "cameras", "assistant", "events"]
     var tabs = ["home", "cameras", "events"]
     var hidden: [String] = [] // "home:events" is a section, "tab:events" a screen
     var cameras: [String] = []

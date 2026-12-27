@@ -368,7 +368,11 @@ final class DemoTests: XCTestCase {
         let app = launch("-demo", "-lock", "YES")
         let unlock = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Mở khoá'")).firstMatch
         XCTAssertTrue(unlock.waitForExistence(timeout: 20))
+        sleep(3)
         shot("21-lock")
+        // iOS asks for the passcode over the app. Its cross is not in the app's own tree; without the question the spot is empty.
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: CGVector(dx: 0.095, dy: 0.106)).tap()
+        sleep(2)
         app.buttons["Đăng xuất"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Đăng xuất khỏi iPhone này"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Đăng xuất khỏi iPhone này"].firstMatch.tap()
@@ -429,6 +433,8 @@ final class DemoTests: XCTestCase {
         app.launchArguments = ["-demo", "-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
         app.launchEnvironment = ["NOW": clipMP4.replacingOccurrences(of: "\n", with: "")]
         app.launch()
+        XCTAssertTrue(app.buttons["Dựng bản đồ"].waitForExistence(timeout: 10))
+        shot("72-home-without-map")
         app.tabBars.buttons["Camera"].tap()
         app.staticTexts["Cổng"].firstMatch.tap()
         let live = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Trực tiếp'")).firstMatch
