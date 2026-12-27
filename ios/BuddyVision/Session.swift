@@ -179,6 +179,7 @@ final class Session {
             Keychain.delete()
             UIApplication.shared.unregisterForRemoteNotifications() // the server may not have heard of it
         }
+        Floating.shared.stop() // it would go on above other apps
         api = nil
         user = nil
         wanted = nil

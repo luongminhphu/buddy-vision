@@ -169,7 +169,7 @@ struct OpensWanted: ViewModifier {
             }
             .fullScreenCover(item: $opened) { camera in
                 NavigationStack {
-                    CameraView(api: api, camera: camera, second: beside)
+                    CameraView(api: api, camera: camera, others: beside.map { [$0] } ?? [])
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { opened = nil } } }
                         .errorAlert($taken)
                 }

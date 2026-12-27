@@ -6129,6 +6129,16 @@
     }
    }
   },
+  "Cửa sổ nổi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Floating window"
+     }
+    }
+   }
+  },
   "Cửa, cổng": {
    "localizations": {
     "en": {
@@ -7311,16 +7321,6 @@
     }
    }
   },
-  "Hai camera": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Two cameras"
-     }
-    }
-   }
-  },
   "Hai camera phải tự nhận ra người. Khi máy chủ có AI, hai ảnh được gửi tới dịch vụ AI để so quần áo và dáng người, không nhận diện khuôn mặt. Không có AI thì chỉ dựa vào thời gian, nên hai người khác nhau cũng có thể bị báo.": {
    "localizations": {
     "en": {
@@ -8287,6 +8287,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Larger frame"
+     }
+    }
+   }
+  },
+  "Khung nhỏ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Small frames"
      }
     }
    }
@@ -15837,6 +15847,16 @@
     }
    }
   },
+  "Tắt cửa sổ nổi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Close floating window"
+     }
+    }
+   }
+  },
   "Tắt khoá Buddy Vision.": {
    "localizations": {
     "en": {
@@ -17637,6 +17657,16 @@
     }
    }
   },
+  "iPhone chưa mở được cửa sổ nổi. Hãy xem Hình trong hình có đang bật trong Cài đặt của iPhone, mục Cài đặt chung.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The iPhone could not open the floating window. Check that Picture in Picture is on in the iPhone's Settings, under General."
+     }
+    }
+   }
+  },
   "iPhone chưa đăng ký nhận thông báo với Apple được. Hãy kiểm tra mạng rồi mở lại ứng dụng.": {
    "localizations": {
     "en": {
@@ -19099,12 +19129,12 @@
     }
    }
   },
-  "Đóng hình nhỏ": {
+  "Đóng hình nhỏ %@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Close the small picture"
+      "value": "Close small picture of %@"
      }
     }
    }

@@ -62,7 +62,7 @@ struct HomeView: View {
                 ToolbarItem { ThemeButton() }
             }
             .sheet(isPresented: $arranging) { NavigationStack { ArrangeView(api: api).toolbar { Button("Xong") { arranging = false } } } }
-            .navigationDestination(item: $opened) { CameraView(api: api, camera: $0, second: beside) }
+            .navigationDestination(item: $opened) { CameraView(api: api, camera: $0, others: beside.map { [$0] } ?? []) }
             .navigationDestination(isPresented: $following) { ChildrenView(api: api) }
             .onChange(of: opened) { if opened == nil { beside = nil } }
             .sheet(isPresented: $asking, onDismiss: { Task { await load() } }) { AskView(api: api, cameras: cameras, saved: questions.questions) }

@@ -5,10 +5,12 @@ import SwiftUI
 struct CameraView: View {
     let api: API
     @State var camera: Camera
-    @State var second: Camera? = nil // shown small over this one
+    @State var others: [Camera] = [] // shown small over this one, two at most
     @State var advanced = false
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppLock.self) private var lock
+    @State private var floating = Floating.shared
     @State private var cameras: [Camera] = []
     @State private var places: [Place] = []
     @State private var playback = false
@@ -95,7 +97,14 @@ struct CameraView: View {
         let row = height == .compact ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         row {
             LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? [], turns: detail?.panTilt == true && session.role != .viewer, eye: session.role == .viewer ? nil : { covered(camera.id, $0) }).id(camera.id)
-                .overlay(alignment: .bottomLeading) { if let second { small(second) } }
+                .background { FloatingSource() }
+                .overlay {
+                    GeometryReader { picture in
+                        VStack(spacing: 6) { ForEach(others.indices, id: \.self) { small($0) } }
+                            .frame(width: min(260, picture.size.width * (others.count > 1 ? 0.3 : 0.4))).padding(8)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    }
+                }
             VStack(spacing: 0) { below }
         }
     }
@@ -106,6 +115,7 @@ struct CameraView: View {
             HStack { actions }
             ScrollView(.horizontal, showsIndicators: false) { HStack { actions } }
         }
+        .errorAlert($floating.error)
         .padding([.horizontal, .top])
         Group {
             // Viewers change nothing, so there is nothing under Nâng cao for them to open.
@@ -121,14 +131,12 @@ struct CameraView: View {
         }
     }
 
-    /// The second camera: a tap makes it the large one.
-    private func small(_ other: Camera) -> some View {
-        Button { (camera, second, detail, events, sun, rain) = (other, camera, nil, [], nil, nil) } label: {
+    /// Another camera over this one: a tap makes it the large one.
+    private func small(_ i: Int) -> some View {
+        let other = others[i]
+        return Button { (camera, others[i], detail, events, sun, rain) = (other, camera, nil, [], nil, nil) } label: {
             LivePlayer(api: api, camera: other, profiles: [], small: true).id(other.id)
-                .overlay(alignment: .bottomLeading) {
-                    Text(other.name).font(.footnote.weight(.semibold)).lineLimit(1).foregroundStyle(.white)
-                        .padding(.horizontal, 6).padding(.vertical, 2).background(.black.opacity(0.68), in: .rect(cornerRadius: 6)).padding(4)
-                }
+                .overlay(alignment: .bottomLeading) { CameraName(name: other.name) }
                 .clipShape(.rect(cornerRadius: 12))
                 .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white, lineWidth: 2) }
                 .contentShape(.rect)
@@ -136,13 +144,13 @@ struct CameraView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(other.name), hình nhỏ")
         .accessibilityHint("Chạm để đổi thành hình lớn")
-        .containerRelativeFrame(.horizontal) { width, _ in min(260, width * 0.4) }
         .overlay(alignment: .topTrailing) {
-            Button("Đóng hình nhỏ", systemImage: "xmark.circle.fill") { second = nil }
-                .labelStyle(.iconOnly).font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.68))
-                .buttonStyle(.plain).frame(width: 44, height: 44).contentShape(.rect)
+            Button { others.removeAll { $0.id == other.id } } label: {
+                Label("Đóng hình nhỏ \(other.name)", systemImage: "xmark.circle.fill").labelStyle(.iconOnly).font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.68))
+                    .frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
         }
-        .padding(8)
     }
 
     @ViewBuilder
@@ -153,8 +161,14 @@ struct CameraView: View {
         }
         if cameras.count > 1 {
             Menu {
-                ForEach(cameras.filter { $0.id != camera.id }) { other in Button(other.name) { second = other } }
-            } label: { tool(tr("Hai camera"), "pip") }.buttonStyle(.bordered)
+                ForEach(cameras.filter { $0.id != camera.id }) { other in
+                    let on = others.contains { $0.id == other.id }
+                    Toggle(other.name, isOn: Binding(get: { on }, set: { if $0 { others.append(other) } else { others.removeAll { $0.id == other.id } } })).disabled(!on && others.count > 1)
+                }
+            } label: { tool(tr("Khung nhỏ"), "rectangle.inset.bottomleft.filled") }.buttonStyle(.bordered)
+        }
+        if Floating.isSupported {
+            Button { if floating.isOn { floating.stop() } else { floating.start(api, Array(([camera] + others).prefix(Floating.most)), lock) } } label: { tool(floating.isOn ? tr("Tắt cửa sổ nổi") : tr("Cửa sổ nổi"), floating.isOn ? "pip.exit" : "pip.enter") }.buttonStyle(.bordered)
         }
     }
 
@@ -213,7 +227,7 @@ struct CameraView: View {
             camera.private = cover
             if cover == nil, detail == nil { Task { await load() } } // it was not asked while covered
         }
-        if second?.id == id, second?.private != cover { second?.private = cover }
+        if let i = others.firstIndex(where: { $0.id == id }), others[i].private != cover { others[i].private = cover }
     }
 
     private func load() async {
@@ -260,6 +274,7 @@ struct LivePlayer: View {
     var profiles: [CameraDetail.Profile]
     var turns = false // a drag on the picture turns the camera
     var small = false // the light picture alone, over another camera
+    var stays = false // in the floating window: goes on in the background and never gives up
     var eye: ((Cover?) -> Void)? // for those who may cover it
     @State private var profile = ""
     @State private var player: AVPlayer?
@@ -323,7 +338,7 @@ struct LivePlayer: View {
                     .labelStyle(.iconOnly).frame(width: 44, height: 44).background(.regularMaterial, in: .circle).buttonStyle(.plain)
             }
         }
-        .task(id: "\(profile)#\(attempt)#\(camera.url)#\(camera.private != nil)") { await play() }
+        .task(id: "\(profile)#\(attempt)#\(camera.url)#\(camera.private != nil)#\(resting)") { await play() }
         .onChange(of: phase == .active && !lock.isLocked) { _, visible in // iOS pauses it in the background, and lets go of the fast stream
             guard visible else { return }
             player?.play()
@@ -333,6 +348,9 @@ struct LivePlayer: View {
         .onChange(of: phase) { if phase == .background { away = true } }
         .onDisappear { player?.pause(); (player, fast) = (nil, nil) }
     }
+
+    /// The floating window keeps the app awake in the background, where the streams of its pages would go on unseen.
+    private var resting: Bool { phase == .background && !stays && Floating.shared.isOn }
 
     /// The demo home shows a picture instead of a stream.
     private var still: Bool { api.demo.map { $0.clip == nil } ?? false }
@@ -374,7 +392,7 @@ struct LivePlayer: View {
     /// Plays until the view goes away. Reconnects when the picture stands still, and on "Tự động" moves to the
     /// lighter profile on mobile data or when the network cannot keep up. A quality the person picked stays.
     private func play() async {
-        guard camera.private == nil else { return (player, fast, problem, isLive, full) = (nil, nil, nil, false, false) }
+        guard camera.private == nil, !resting else { return (player, fast, problem, isLive, full) = (nil, nil, nil, false, false) }
         guard !still else { return }
         (player, fast, problem, isLive, reconnecting, quick) = (nil, nil, nil, false, false, true)
         saving = if small { true } else if profile.isEmpty { await onMobileData() } else { false }
@@ -388,11 +406,11 @@ struct LivePlayer: View {
             } catch {
                 (isLive, reconnecting) = (false, true)
                 // Only a stream that has worked, or a server that let us in, is worth trying again.
-                guard retries < 5, error is URLError || retries > 0 else {
+                guard stays || retries < 5, stays || error is URLError || retries > 0 else {
                     (player, fast, problem) = (nil, nil, error is URLError ? tr("Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại.") : error.localizedDescription)
                     return
                 }
-                try? await Task.sleep(for: .seconds(1 << retries))
+                try? await Task.sleep(for: .seconds(1 << min(retries, 5)))
                 retries += 1
             }
         }

@@ -5,5 +5,10 @@
 	<!-- Shows Language in this app's settings, also on a phone that is set to one language. -->
 	<key>UIPrefersShowingLanguageSettings</key>
 	<true/>
+	<!-- The floating window goes on while another app is open. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 </dict>
 </plist>
