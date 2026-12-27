@@ -153,7 +153,10 @@ final class DemoTests: XCTestCase {
         shot("08-camera-advanced")
         app.buttons["Quét lại"].tap()
         let fence = app.switches["Vượt hàng rào ảo"]
-        for _ in 0 ..< 6 where !fence.exists { app.swipeUp() } // the rest is below
+        let options = app.collectionViews.firstMatch // a swipe from the middle of the screen starts above it
+        for _ in 0 ..< 8 where !fence.exists {
+            options.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05, thenDragTo: options.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
         XCTAssertTrue(fence.exists)
 
         app.tabBars.buttons["Sự kiện"].tap()
