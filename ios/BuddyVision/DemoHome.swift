@@ -93,7 +93,7 @@ final class DemoHome {
         .init(id: 1, subjectId: 0, name: "", face: false, clear: true, count: 4, at: DemoHome.ago(12), cameras: ["gate"], pictures: [1], sure: false),
         .init(id: 2, subjectId: 1, name: tr("Ba"), face: true, clear: true, count: 2, at: DemoHome.ago(35), cameras: ["yard", "gate"], pictures: [2], sure: false),
         .init(id: 3, subjectId: 0, name: "", face: false, clear: false, count: 1, at: DemoHome.ago(80), cameras: ["yard"], pictures: [3], sure: false, maybeId: 1, maybe: tr("Ba")),
-    ])
+    ], scores: [.init(right: 20, all: 22), .init(right: 16, all: 20)])
     private static let notes: [ServerUpdate.Notes] = [
         .init(version: "1.17.0", date: ago(300), title: tr("Xem nhiều camera cùng lúc"), new: [tr("Cửa sổ nổi luôn nằm trên ứng dụng khác, tới 2 camera.")]),
         .init(version: "1.16.0", date: ago(3000), title: tr("Ghi chú phát hành"), new: [tr("Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.")]),
@@ -305,6 +305,8 @@ final class DemoHome {
             } else { (people.on, people.off) = (wish?.on ?? people.on, wish?.off ?? people.off) }
         case (_, "subjects", "faces"):
             guard let i = subjects.firstIndex(where: { String($0.id) == id }) else { break }
+            let query = items(of: path)
+            if method == "POST", query["agreed"] != nil, query["other"] == nil { throw APIError(code: "looks_like", message: tr("Khuôn mặt này rất giống Mẹ.")) }
             subjects[i].faces = method == "DELETE" ? 0 : min((subjects[i].faces ?? 0) + 1, 5)
             subjects[i].faceSeen = subjects[i].faces == 0 ? [1, 2] : []
             return try json(["faces": subjects[i].faces ?? 0])

@@ -181,6 +181,12 @@ enum Guide {
                 "App đoán đúng thì bấm Đúng. Sai thì bấm Không phải.",
                 "Dùng tên trong Tự động hoá: khi nhận ra ai, khi có người chưa quen, hoặc khi không thấy ai ở nhà.",
             ]),
+            Topic(id: "learning", name: "Tự học", question: "App nhận ra người nhà chính xác dần", tip: "Mỗi lần bạn bấm Đúng hoặc Không phải, app học thêm. Không cần làm gì khác.", note: "App chỉ học khuôn mặt của người đã đồng ý. Ảnh và đặc điểm của người chưa đặt tên bị xoá sau 3 ngày. Tỉ lệ đoán đúng chỉ tính những lần bạn trả lời, nên có tuần tăng, có tuần giảm. Anh chị em giống nhau thì app có lúc chưa chắc và hỏi lại. Camera xa, tối hoặc không thấy mặt thì học thêm cũng khó đúng.", also: "tu hoc hoc dan do chinh xac ai learning accuracy engine thong minh", cover: 3, page: .known, shots: [
+                "App đoán tên. Bấm Đúng thì app nhớ thêm khuôn mặt ở góc đó, ánh sáng đó.",
+                "Bấm Không phải thì app quên điều vừa học sai.",
+                "Khi nhận ra rất chắc, app tự nhớ thêm, nhiều nhất 2 ảnh mỗi ngày cho một người.",
+                "Nhận diện cho biết tuần này app đoán đúng bao nhiêu.",
+            ]),
             Topic(id: "me", name: "Tôi", question: "App không cảnh báo khi chỉ có tôi", tip: "Đánh dấu tên của bạn là Tôi. App nhận ra chắc chắn chỉ có bạn thì không báo.", note: "App chưa chắc, hoặc có người khác đi cùng, thì vẫn cảnh báo. An toàn cho bé không thay đổi. Cảnh báo có người tới chậm hơn vài giây. Lời nhắc có bật đèn thì đèn vẫn sáng khi bạn về.", also: "toi admin quan tri vien loai tru bo qua canh bao nham myself exclude", cover: 2, page: .known, shots: [
                 "Ở Nhận diện, bấm dấu ba chấm cạnh tên của bạn, rồi bấm Đây là tôi.",
                 "Chụp 3 ảnh khuôn mặt để app nhận ra bạn chắc chắn.",

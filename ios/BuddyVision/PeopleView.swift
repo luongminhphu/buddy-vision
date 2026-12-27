@@ -22,6 +22,10 @@ nonisolated struct People: Codable {
         var called: String { subjectId > 0 ? name : maybe ?? "" }
         var title: String { who == 0 ? tr("Chưa rõ là ai") : sure ? called : tr("Có thể là \(called)") }
     }
+    nonisolated struct Score: Codable {
+        var right, all: Int // guesses somebody answered
+        var rate: String { (Double(right) / Double(max(all, 1))).formatted(.percent.precision(.fractionLength(0))) }
+    }
     var ready: Bool // this server can look for people
     var on: Bool
     var off: [String] // cameras left alone
@@ -29,6 +33,7 @@ nonisolated struct People: Codable {
     var tookMs: Int
     var leftOut: Int
     var groups: [Group]
+    var scores: [Score]? // of the last 7 days and the 7 before
 }
 
 /// Người và vật quen: who was seen on top, then the rest of the page.
@@ -88,6 +93,16 @@ struct PeopleList<Rest: View>: View {
                 NavigationLink { cameraList(now) } label: { LabeledContent("Tìm người ở camera nào", value: "\(cameras.filter { !now.off.contains($0.id) }.count)/\(cameras.count)") }
             }
         }
+        if let scores = now.scores, let week = scores.first, week.all > 0 {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text("Đoán đúng \(week.rate) trong 7 ngày qua").font(.headline)
+                    Text(tr("\(String(week.right)) trong \(String(week.all)) lần bạn trả lời.") + (scores.count > 1 && scores[1].all > 0 ? " " + tr("7 ngày trước đó \(scores[1].rate).") : "")).font(.subheadline).foregroundStyle(Color.muted)
+                }
+                Spacer()
+                Tip("learning").padding(.vertical, -12).padding(.trailing, -10)
+            }
+        }
         if !now.ready { Label("Bản máy chủ này chưa có phần tìm người. Hãy bấm Cập nhật trong Cài đặt.", systemImage: "exclamationmark.triangle") }
         else if now.failed { Label("Lần tìm người gần nhất bị lỗi. Máy chủ tự thử lại khi camera thấy chuyển động.", systemImage: "exclamationmark.triangle") }
         else if now.leftOut > 0 { Label("Hôm nay máy chủ bận nên bỏ qua \(String(now.leftOut)) lượt. Hãy bớt camera cần tìm người.", systemImage: "exclamationmark.triangle") }
@@ -105,7 +120,7 @@ struct PeopleList<Rest: View>: View {
                 VStack(alignment: .leading) {
                     HStack { Text(one.title).font(.headline); AdminBadge(text: who?.mark(session.user)) }
                     Group {
-                        if guess { Text(one.subjectId == 0 ? "giống những ngày trước, chờ bạn xác nhận" : one.face ? "nhận ra khuôn mặt" : "giống quần áo hôm nay") }
+                        if guess { Text(one.subjectId == 0 ? "app chưa chắc, chờ bạn xác nhận" : one.face ? "nhận ra khuôn mặt" : "giống quần áo hôm nay") }
                         Text(one.count > 1 ? tr("\(String(one.count)) lần, gần nhất \(when(one.at))") : when(one.at))
                         Text(one.cameras.map { id in cameras.first { $0.id == id }?.name ?? id }.joined(separator: ", "))
                     }

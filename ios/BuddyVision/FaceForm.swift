@@ -17,9 +17,11 @@ struct FaceForm: View {
     @State private var dropped: Set<Int> = []
     @State private var shooting = false
     @State private var removing = false
+    @State private var alike: Alike? // too much like somebody else: asked before it is kept
     @State private var busy = false
     @State private var error: Error?
 
+    private struct Alike { var message, query: String; var jpeg: Data? }
     private nonisolated struct Got: Decodable { var faces: Int }
 
     var body: some View {
@@ -51,6 +53,9 @@ struct FaceForm: View {
             .confirmationDialog("Xoá khuôn mặt của \(name)?", isPresented: $removing, titleVisibility: .visible) {
                 Button("Xoá", role: .destructive) { run { try await api.perform("DELETE", path); (faces, agreed) = (0, "") } }
             } message: { Text(loses) }
+            .confirmationDialog("Đây đúng là \(name)?", isPresented: Binding(get: { alike != nil }, set: { if !$0 { alike = nil } }), titleVisibility: .visible, presenting: alike) { one in
+                Button("Đúng, là người khác") { post(one.query + "&other=1", one.jpeg) }
+            } message: { Text(verbatim: "\($0.message) \(tr("Nếu là hai người khác nhau, app nhớ cả hai và hỏi lại khi chưa chắc."))") }
             .errorAlert($error)
         }
     }
@@ -76,9 +81,14 @@ struct FaceForm: View {
     }
 
     private func keep(_ query: String, _ jpeg: Data?) {
+        post([query, faces == 0 ? "agreed=\(agreed)" : ""].filter { !$0.isEmpty }.joined(separator: "&"), jpeg)
+    }
+
+    private func post(_ query: String, _ jpeg: Data?) {
         run {
-            let query = [query, faces == 0 ? "agreed=\(agreed)" : ""].filter { !$0.isEmpty }.joined(separator: "&")
-            faces = try JSONDecoder().decode(Got.self, from: await api.data("POST", path + "?" + query, jpeg)).faces
+            do { faces = try JSONDecoder().decode(Got.self, from: await api.data("POST", path + "?" + query, jpeg)).faces } catch let error as APIError where error.code == "looks_like" {
+                alike = Alike(message: error.message, query: query, jpeg: jpeg)
+            }
         }
     }
 

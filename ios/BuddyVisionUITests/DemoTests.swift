@@ -769,6 +769,9 @@ final class DemoTests: XCTestCase {
         app.switches.matching(NSPredicate(format: "label CONTAINS %@", "là người lớn và đã đồng ý")).firstMatch.switches.firstMatch.tap()
         shot("152-household-face")
         use.tap()
+        XCTAssertTrue(app.buttons["Đúng, là người khác"].waitForExistence(timeout: 5)) // looks like somebody else: asked first
+        shot("159-alike")
+        app.buttons["Đúng, là người khác"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Đã có 1 ảnh")).firstMatch.waitForExistence(timeout: 5))
         app.buttons["Đóng"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Đã nhớ khuôn mặt"].waitForExistence(timeout: 5))

@@ -181,6 +181,16 @@
     }
    }
   },
+  "%@ trong %@ lần bạn trả lời.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%1$@ of %2$@ that you answered."
+     }
+    }
+   }
+  },
   "%@ trên %@": {
    "localizations": {
     "en": {
@@ -879,6 +889,16 @@
     }
    }
   },
+  "7 ngày trước đó %@.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ in the 7 days before."
+     }
+    }
+   }
+  },
   "AI có thể nhầm. Đừng dùng thay cho báo động.": {
    "localizations": {
     "en": {
@@ -1169,6 +1189,16 @@
     }
    }
   },
+  "App chỉ học khuôn mặt của người đã đồng ý. Ảnh và đặc điểm của người chưa đặt tên bị xoá sau 3 ngày. Tỉ lệ đoán đúng chỉ tính những lần bạn trả lời, nên có tuần tăng, có tuần giảm. Anh chị em giống nhau thì app có lúc chưa chắc và hỏi lại. Camera xa, tối hoặc không thấy mặt thì học thêm cũng khó đúng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app learns only faces of people who agreed. Pictures and features of people without a name are deleted after 3 days. The rate counts only guesses you answered, so it goes up some weeks and down others. Siblings who look alike sometimes leave the app unsure, and it asks. With a camera that is far away, in the dark or never sees a face, learning can't help much."
+     }
+    }
+   }
+  },
   "App có thể nhầm người giống nhau, nên hãy gọi tên khách để hỏi lại. Không nhận ra khi mặt nhỏ, tối, quay đi hoặc đeo khẩu trang. Đừng dùng cho trẻ em, và đừng dùng để mở cửa hay thanh toán. Bản sao lưu cũ vẫn còn khách đã xoá cho tới khi bản đó hết hạn.": {
    "localizations": {
     "en": {
@@ -1269,6 +1299,16 @@
     }
    }
   },
+  "App nhận ra người nhà chính xác dần": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app gets better at recognising your household"
+     }
+    }
+   }
+  },
   "App nhận ra người theo quần áo trong ngày, những ngày sau chỉ gợi ý tên. Muốn nhận ra chắc hơn thì cho app nhớ khuôn mặt.": {
    "localizations": {
     "en": {
@@ -1335,6 +1375,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The app guessed this name. Nobody has confirmed it."
+     }
+    }
+   }
+  },
+  "App đoán tên. Bấm Đúng thì app nhớ thêm khuôn mặt ở góc đó, ánh sáng đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app guesses a name. Press Yes and it remembers the face from that angle and in that light too."
      }
     }
    }
@@ -2095,6 +2145,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Press Restore next to the one you want. Everyone signs in again afterwards."
+     }
+    }
+   }
+  },
+  "Bấm Không phải thì app quên điều vừa học sai.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press No and the app forgets what it learned wrongly."
      }
     }
    }
@@ -8431,6 +8491,16 @@
     }
    }
   },
+  "Khi nhận ra rất chắc, app tự nhớ thêm, nhiều nhất 2 ảnh mỗi ngày cho một người.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When it is very certain, the app adds a face by itself, at most 2 a day for each person."
+     }
+    }
+   }
+  },
   "Kho": {
    "localizations": {
     "en": {
@@ -8597,6 +8667,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Face of %@"
+     }
+    }
+   }
+  },
+  "Khuôn mặt này rất giống Mẹ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This face looks a lot like Mum."
      }
     }
    }
@@ -11033,6 +11113,16 @@
     }
    }
   },
+  "Mỗi lần bạn bấm Đúng hoặc Không phải, app học thêm. Không cần làm gì khác.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Each time you press Yes or No the app learns. There is nothing else to do."
+     }
+    }
+   }
+  },
   "Mỗi lần luồng chạy được ghi ở đây trong 30 ngày.": {
    "localizations": {
     "en": {
@@ -12193,6 +12283,16 @@
     }
    }
   },
+  "Nhận diện cho biết tuần này app đoán đúng bao nhiêu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Recognition shows how many guesses were right this week."
+     }
+    }
+   }
+  },
   "Nhận diện người": {
    "localizations": {
     "en": {
@@ -12739,6 +12839,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "If the code is in another folder, change the start of the command."
+     }
+    }
+   }
+  },
+  "Nếu là hai người khác nhau, app nhớ cả hai và hỏi lại khi chưa chắc.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If they are two people, the app remembers both and asks when it isn't sure."
      }
     }
    }
@@ -16487,6 +16597,16 @@
     }
    }
   },
+  "Tự học": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Learning"
+     }
+    }
+   }
+  },
   "Tự lo khi mất mạng": {
    "localizations": {
     "en": {
@@ -17837,6 +17957,16 @@
     }
    }
   },
+  "app chưa chắc, chờ bạn xác nhận": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "the app isn't sure, waiting for you to confirm"
+     }
+    }
+   }
+  },
   "bé": {
    "localizations": {
     "en": {
@@ -17973,16 +18103,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "all day"
-     }
-    }
-   }
-  },
-  "giống những ngày trước, chờ bạn xác nhận": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "looks like on earlier days, waiting for you to confirm"
      }
     }
    }
@@ -19107,6 +19227,16 @@
     }
    }
   },
+  "Đoán đúng %@ trong 7 ngày qua": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ of guesses right in the last 7 days"
+     }
+    }
+   }
+  },
   "Đoạn đã che cũng không xem lại được trong app.": {
    "localizations": {
     "en": {
@@ -19223,6 +19353,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "This is me"
+     }
+    }
+   }
+  },
+  "Đây đúng là %@?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Is this really %@?"
      }
     }
    }
@@ -19415,6 +19555,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Face remembered"
+     }
+    }
+   }
+  },
+  "Đã nhớ khuôn mặt, tự học thêm %@ ảnh": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Face remembered, %@ more learned"
      }
     }
    }
@@ -19615,6 +19765,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Yes, it's %@"
+     }
+    }
+   }
+  },
+  "Đúng, là người khác": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Yes, a different person"
      }
     }
    }
