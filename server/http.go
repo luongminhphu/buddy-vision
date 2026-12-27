@@ -669,9 +669,19 @@ func (a *app) getEventPicture(w http.ResponseWriter, r *request) error {
 
 // discover finds cameras by multicast and by scanning the network the phone says it is on.
 func (a *app) discover(w http.ResponseWriter, r *request) error {
-	var in struct{ Network string }
+	var in struct {
+		Network string
+		Spoke   int64 // only that home
+	}
 	if !readJSON(w, r.Request, &in) {
 		return nil
+	}
+	if in.Spoke != 0 {
+		l := hub.get(in.Spoke)
+		if l == nil {
+			return apiError{http.StatusConflict, "spoke_offline", "Nhà này đang mất kết nối. Kiểm tra thiết bị ở đó còn điện và còn mạng, rồi thử lại."}
+		}
+		return a.sendFound(w, hub.discoverIn(r.Context(), l))
 	}
 	networks := []netip.Prefix{}
 	if in.Network == "" { // a browser cannot tell
@@ -711,7 +721,11 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 		}
 	}
 	list = describe(r.Context(), list, <-makers, near, onvifURL)
-	list = append(list, <-elsewhere...)
+	return a.sendFound(w, append(list, <-elsewhere...))
+}
+
+// sendFound marks the cameras that are here already.
+func (a *app) sendFound(w http.ResponseWriter, list []discovered) error {
 	saved, err := a.store.cameras()
 	if err != nil {
 		return err

@@ -63,6 +63,7 @@ var errSpokeAway = errors.New("this home is not connected")
 type spokeLinks struct {
 	mu    sync.Mutex
 	links map[int64]*spokeLink
+	fresh map[int64]bool // joined, and nobody was told yet
 }
 
 type spokeLink struct {
@@ -73,7 +74,7 @@ type spokeLink struct {
 	macs     map[string]string
 }
 
-var hub = &spokeLinks{links: map[int64]*spokeLink{}}
+var hub = &spokeLinks{links: map[int64]*spokeLink{}, fresh: map[int64]bool{}}
 
 func (h *spokeLinks) get(id int64) *spokeLink {
 	h.mu.Lock()
@@ -388,9 +389,11 @@ type spokeInfo struct {
 	QR       []byte   `json:"qr"`      // of the link, as a PNG
 	PlaceID  int64    `json:"placeId"` // the site its cameras are put in
 	Since    int64    `json:"onlineSince"`
+	Card     bool     `json:"card"` // the server can make a memory card for a Raspberry Pi
 }
 
 func (a *app) spokeList() ([]spokeInfo, error) {
+	_, noCard := os.Stat(filepath.Join(spokeDir, "raspberry-pi.rest.gz"))
 	rows, err := a.store.db.Query(`SELECT s.id, s.name, COALESCE(s.place_id, 0), s.about, s.joined_at, s.last_seen,
 		s.code_hash IS NOT NULL AND s.code_until > $1, s.code_until,
 		(SELECT count(*) FROM cameras c WHERE c.spoke_id = s.id)
@@ -401,7 +404,7 @@ func (a *app) spokeList() ([]spokeInfo, error) {
 	defer rows.Close()
 	list := []spokeInfo{}
 	for rows.Next() {
-		s, about, hello := spokeInfo{Networks: []string{}}, []byte{}, spoke.Hello{}
+		s, about, hello := spokeInfo{Networks: []string{}, Card: noCard == nil}, []byte{}, spoke.Hello{}
 		if err := rows.Scan(&s.ID, &s.Name, &s.PlaceID, &about, &s.JoinedAt, &s.LastSeen, &s.Waiting, &s.Until, &s.Cameras); err != nil {
 			return nil, err
 		}
@@ -568,6 +571,9 @@ func (a *app) joinSpoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hub.drop(id)
+	hub.mu.Lock()
+	hub.fresh[id] = true
+	hub.mu.Unlock()
 	slog.Info("spoke joined", "spoke", id)
 	writeJSON(w, http.StatusOK, map[string]string{"token": token})
 }
@@ -628,6 +634,8 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session) {
 	hub.mu.Lock()
 	old := hub.links[id]
 	hub.links[id] = l
+	fresh := hub.fresh[id]
+	delete(hub.fresh, id)
 	hub.mu.Unlock()
 	if old != nil {
 		old.session.Close()
@@ -644,6 +652,9 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session) {
 	defer cancel()
 	go func() {
 		hub.lookAt(ctx, l, false)
+		if fresh {
+			a.welcome(ctx, l)
+		}
 		if sum := spokeProgram(hello.OS + "-" + hello.Arch); sum != "" && hello.Sum != "" && sum != hello.Sum {
 			if _, err := l.ask(ctx, spoke.Call{Do: "update", Sum: sum}); err != nil {
 				slog.Warn("spoke not updated", "source", hello.OS+"-"+hello.Arch, "err", err)
@@ -701,6 +712,25 @@ func (h *spokeLinks) sendPolicy(ctx context.Context, id int64, policy any) error
 	}
 	_, err := spoke.Tell(ctx, l.session, "policy", policy)
 	return err
+}
+
+// welcome tells the household that a home was linked, and what is there. Whoever made the link need not wait beside it.
+func (a *app) welcome(ctx context.Context, l *spokeLink) {
+	var name string
+	if a.store.db.QueryRow(`SELECT name FROM spokes WHERE id = $1`, l.id).Scan(&name) != nil {
+		return
+	}
+	found := len(hub.discoverIn(ctx, l))
+	body := "Chưa thấy camera nào ở đó. Kiểm tra camera đã bật và cùng mạng với thiết bị vừa cắm."
+	if found > 0 {
+		body = fmt.Sprintf("Thấy %d camera. Mở Buddy Vision để thêm.", found)
+	}
+	a.tell(0, func(sees scope) message {
+		if !sees.all { // only those who may see every home
+			return message{}
+		}
+		return message{title: name + " đã nối với Buddy Vision", body: body}
+	})
 }
 
 /* ---------- installing one ---------- */

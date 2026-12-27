@@ -541,5 +541,9 @@
   "Tải về cho Windows": "Download for Windows",
   "Máy ở đó chạy Linux hoặc Raspberry Pi": "The machine there runs Linux or is a Raspberry Pi",
   "Kết nối được mã hoá TLS và chỉ đi từ nhà bạn ra. Không phải mở cổng router. Liên kết chỉ dùng được một lần, đừng gửi cho người lạ.": "The connection is encrypted with TLS and only goes out from your home. No router port has to be opened. The link works once: do not send it to strangers.",
-  "Camera ở nhà khác chưa dùng được SNMP.": "SNMP does not work for cameras in another home yet."
+  "Camera ở nhà khác chưa dùng được SNMP.": "SNMP does not work for cameras in another home yet.",
+"Nhà này đang mất kết nối. Kiểm tra thiết bị ở đó còn điện và còn mạng, rồi thử lại.": "This home is not connected. Check that the device there has power and network, then try again.",
+"Chưa thấy camera nào ở đó. Kiểm tra camera đã bật và cùng mạng với thiết bị vừa cắm.": "No camera was found there yet. Check that the cameras are on and in the same network as the new device.",
+"Thấy {0} camera. Mở Buddy Vision để thêm.": "Found {0} cameras. Open Buddy Vision to add them.",
+"{0} đã nối với Buddy Vision": "{0} is connected to Buddy Vision"
 }
