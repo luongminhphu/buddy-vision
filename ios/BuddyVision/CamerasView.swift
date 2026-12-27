@@ -9,6 +9,7 @@ struct CamerasView: View {
     @State private var place = 0
     @State private var search = ""
     @State private var onlyTrouble = false
+    @State private var playing = false // every camera on the screen, in its light picture
     @State private var refreshed = Date()
     @State private var adding = false
     @State private var failed: String?
@@ -48,13 +49,21 @@ struct CamerasView: View {
                     }
                     .padding([.horizontal, .top])
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: session.layout.tile == "compact" ? 160 : 300), spacing: 20)], spacing: 20) {
+                if (cameras?.count ?? 0) > 1 {
+                    HStack {
+                        Button { playing.toggle() } label: { Label(playing ? "Dừng tất cả" : "Phát tất cả", systemImage: playing ? "stop.fill" : "play.fill").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered)
+                        Tip("play-all")
+                    }
+                    .padding([.horizontal, .top])
+                }
+                // All at once is for the whole view, so the pictures get small.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: playing || session.layout.tile == "compact" ? 160 : 300), spacing: 20)], spacing: 20) {
                     ForEach(groups, id: \.0) { id, list in
                         Section {
                             ForEach(list) { camera in
                                 NavigationLink(value: camera) {
                                     VStack(alignment: .leading, spacing: 8) {
-                                        Snapshot(api: api, camera: camera, refreshed: refreshed)
+                                        if playing { LivePlayer(api: api, camera: camera, profiles: [], small: true).clipShape(.rect(cornerRadius: 18)) } else { Snapshot(api: api, camera: camera, refreshed: refreshed) }
                                         CameraCaption(camera: camera, event: events.first { $0.cameraId == camera.id })
                                     }
                                 }
