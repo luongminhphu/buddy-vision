@@ -92,6 +92,7 @@ input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: v
 .row > input { flex: 1 }
 .top .row, .tools, .line:has(.swatch) { flex-wrap: wrap }
 .top > .row:first-child { flex-wrap: nowrap }
+.top > .row:first-child > .square { flex: none }
 .row > input[type=date], .row > input[type=search] { flex: 1 0 170px }
 .row > select { flex: 1 0 auto }
 .wrap { flex-wrap: wrap }
@@ -399,7 +400,7 @@ label.item > span { display: grid; line-height: 1.35 }
 .settings p { max-width: 75ch }
 .settings details > * { max-width: none }
 h2 > .switch, h2 > .square { margin-left: auto }
-h2 > .square, h2 + .row > .plain.square:last-child, .top > .row > .plain.square:last-child:not(:first-child) { margin-right: -.75rem } /* the sign, not its touch area, ends on the edge */
+h2 > .square, h2 + .row > .plain.square:last-child { margin-right: -.75rem } /* the sign, not its touch area, ends on the edge */
 h2 > .square { flex: none; margin-block: -.7rem; font-size: 1rem }
 .where-to { overflow-wrap: anywhere; font-weight: 550 }
 .command { display: block; padding: .75rem; border: 1px solid var(--line); border-radius: .6rem; overflow-wrap: anywhere; font-size: .85rem; user-select: all }
@@ -458,6 +459,8 @@ details ol { padding-left: 1.4rem }
 /* the "?" beside things: a word or two on the spot */
 .ask-tip { color: var(--muted) }
 .ask-tip:is(:hover, [aria-expanded=true]) { color: var(--accent) }
+h1:has(> .ask-tip) { display: flex; align-items: center }
+h1 > .ask-tip { flex: none; margin-block: -.5rem; font-size: 1rem }
 h2 > .ask-tip:has(+ a) { margin-inline: -.6rem auto }
 :is(.line, .range, h3) .ask-tip { position: relative; flex: none; width: 30px; min-height: 30px; margin-block: -6px; vertical-align: middle; font-size: .9rem }
 :is(.line, .range, h3) .ask-tip::after { content: ""; position: absolute; inset: -7px } /* small to look at, still 44px to press */
@@ -571,11 +574,8 @@ dialog h2 { font-size: 1.25rem }
   .home > .top > .row { margin-right: 52px }
   main:not(.home) > .top > .row:not(:first-child, :empty) { flex: 1 1 100% }
   .top > .row:not(:first-child) > :is(button, .button, select) { flex: 1 1 40%; min-width: 0; padding-inline: .6rem; white-space: normal; line-height: 1.2 }
-  .top > .row:not(:first-child, :has(> :nth-child(4))):has(> .square) { flex-wrap: nowrap }
-  .top > .row:not(:first-child) > .square { flex: none }
-  .top > .row:not(:first-child):has(> input[type=search]:not([hidden])) { flex-wrap: wrap !important }
   .top > .row > input[type=search] { flex: 1 1 100% }
-  main .top > .row:not(:first-child) > button.primary { flex-grow: 1.5; gap: .3rem; padding-inline: .4rem; white-space: nowrap }
+  main .top > .row:not(:first-child) > button.primary { gap: .3rem; padding-inline: .4rem; white-space: nowrap }
   .home > .top > .row > button { flex: none !important }
   main { padding: 1rem }
   .top { min-height: 44px }

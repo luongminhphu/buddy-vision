@@ -1156,10 +1156,10 @@ function cameras(at = '') {
   areas.append(...groups.map(p => p.el));
   line.observe(areas);
   filter();
-  main.replaceChildren(...[heading(tr('Camera'), dead, list.length > 6 && find, nodes.length > 0 && area, select([['large', tr('Ô lớn')], ['compact', tr('Ô nhỏ')]], state.layout.tile, async v => { await arrange(l => { l.tile = v; }); route(); }, { 'aria-label': tr('Cỡ ô camera') }),
+  main.replaceChildren(...[heading([tr('Camera'), helpLink('add')], dead, list.length > 6 && find, nodes.length > 0 && area, select([['large', tr('Ô lớn')], ['compact', tr('Ô nhỏ')]], state.layout.tile, async v => { await arrange(l => { l.tile = v; }); route(); }, { 'aria-label': tr('Cỡ ô camera') }),
     can('admin') && list.length > 0 && button('map-pin', tr('Khu vực'), managePlaces),
     phone.matches && can('admin') && list.length > 0 && h('a', { className: 'button', href: '#/monitor' }, icon('activity'), tr('Giám sát')),
-    can('admin') && button('plus', tr('Thêm camera'), addCameras, { className: 'primary' }), helpLink('add')),
+    can('admin') && button('plus', tr('Thêm camera'), addCameras, { className: 'primary' })),
   !list.length ? noCameras() : groups.length ? areas : grid(list), none].flat().filter(Boolean));
   return { tick: () => { list.forEach(t => t.tick()); filter(); }, leave: () => list.forEach(t => t.stop()) };
 }
@@ -1280,8 +1280,8 @@ function monitor() {
       if (mine === turn && !data) box.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, again(load)));
     }
   };
-  const top = heading(tr('Giám sát camera'), pick, helpLink('monitor'));
-  if (phone.matches) top.firstChild.replaceWith(h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': tr('Về Camera'), title: tr('Về Camera') }, icon('arrow-left')), h('h1', {}, tr('Giám sát camera'))));
+  const title = [tr('Giám sát camera'), helpLink('monitor')], top = heading(title, pick);
+  if (phone.matches) top.firstChild.replaceWith(h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': tr('Về Camera'), title: tr('Về Camera') }, icon('arrow-left')), h('h1', {}, title)));
   main.replaceChildren(top, box);
   load();
   return { tick: () => { if (now() - asked > 29 && !box.querySelector('.tip:not([hidden])')) load(); } };
@@ -2189,7 +2189,7 @@ function events(id, params) {
     more.hidden = end || !list.length;
     if (focused) out.querySelector(`[data-id='${focused}']`)?.focus({ preventScroll: true });
   }
-  main.replaceChildren(...[heading(tr('Sự kiện'), open, h('a', { className: 'button', href: '#/known' }, icon('tags'), tr('Người và vật quen')), helpLink('seen')), filters, past.length > 0 && h('details', { className: 'card past' }, h('summary', {}, tr('Cảnh báo gần đây')), h('ul', {}, past.map(a => h('li', { className: 'line' }, a.text, h('small', {}, `${when(a.at)}${a.takenBy ? tr`, ${a.takenBy} đã lo` : ''}`))))), h('div', { className: 'row wrap counted' }, count, clear), out, more].filter(Boolean));
+  main.replaceChildren(...[heading([tr('Sự kiện'), helpLink('seen')], open, h('a', { className: 'button', href: '#/known' }, icon('tags'), tr('Người và vật quen'))), filters, past.length > 0 && h('details', { className: 'card past' }, h('summary', {}, tr('Cảnh báo gần đây')), h('ul', {}, past.map(a => h('li', { className: 'line' }, a.text, h('small', {}, `${when(a.at)}${a.takenBy ? tr`, ${a.takenBy} đã lo` : ''}`))))), h('div', { className: 'row wrap counted' }, count, clear), out, more].filter(Boolean));
   out.replaceChildren(h('p', { className: 'loading' }, tr('Đang tải sự kiện')));
   load();
   return { redraw: draw, tick: () => {
@@ -2692,7 +2692,7 @@ function firmwares() {
   let rows, jobs = [], was = false;
   const list = h('div', {}, h('p', { className: 'loading' }, tr('Đang hỏi từng camera. Có thể mất nửa phút.')));
   const recheck = button('refresh-cw', tr('Kiểm tra lại'), e => run(e.currentTarget, look));
-  const el = h('section', { className: 'card' }, h('div', { className: 'row between' }, h('h2', {}, tr('Phiên bản')), h('div', { className: 'row' }, recheck, helpLink('firmware'))),
+  const el = h('section', { className: 'card' }, h('div', { className: 'row between' }, h('h2', {}, tr('Phiên bản'), helpLink('firmware')), recheck),
     h('p', { className: 'muted' }, tr('App không tự nâng cấp. Quản trị viên xác nhận từng camera, mỗi lần một camera.')), list);
   const STEPS = { downloading: tr('Camera đang tải firmware từ hãng'), sending: tr('Đang gửi file tới camera'), installing: tr('Camera đang cài firmware'), restarting: tr('Camera đang khởi động lại') };
   const about = f => [f.manufacturer, f.model, f.hardware && tr`phần cứng ${f.hardware}`].filter(Boolean).join(', ');
