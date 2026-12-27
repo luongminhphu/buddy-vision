@@ -1091,6 +1091,7 @@ func (a *app) listOptions(w http.ResponseWriter, r *request) error {
 		}
 		if scan { // a person asks for one more try of a login the maker's API refused
 			vendorRefused.Delete(conn.cam)
+			vendorRefused.Delete(refusedPort(conn.cam))
 			makerClosed.Delete(conn.cam)
 		}
 		at = time.Now()
