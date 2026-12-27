@@ -207,7 +207,7 @@ const ACCENTS = { blue: tr('Xanh logo'), green: tr('Xanh rêu'), clay: tr('Đấ
 const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidden: [], cameras: [], tile: 'large', theme: 'system', accent: 'blue' };
 
 /** The person's own logo, or the app's. */
-const logo = (size, own = state.layout.logo) => h('img', { className: 'logo', src: own ? `data:image/png;base64,${own}` : 'icon.png', alt: '', width: size, height: size });
+const logo = (size, own = state.layout.logo) => h('img', { className: own ? 'logo own' : 'logo', src: own ? `data:image/png;base64,${own}` : 'icon.png', alt: '', width: size, height: size });
 
 const state = { user: null, layout: INITIAL, cameras: [], places: [], subjects: [], events: [], questions: { enabled: false, questions: [] }, map: { surfaces: [], pins: [] }, alerts: [], updated: 0, offline: false, homes: { homes: [] }, gadgets: [], rhythm: { people: [], shared: [] }, homesAt: 0, children: { children: [], adults: [], problem: '' }, childrenAt: 0 };
 const app = document.getElementById('app');

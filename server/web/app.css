@@ -155,7 +155,8 @@ main .top > .logo { display: none }
 nav .look { justify-content: flex-start; gap: .75rem; min-height: 46px; padding: 0 .85rem; border: 0; background: none }
 #look { display: none }
 nav .brand { font-size: var(--head); font-weight: 700; margin-bottom: 1rem; padding: 0 .6rem }
-.logo { border-radius: 24%; background: #fff; object-fit: contain; box-shadow: 0 0 0 1px var(--line); flex: none }
+.logo { object-fit: contain; flex: none }
+.logo.own { border-radius: 24%; background: #fff; box-shadow: 0 0 0 1px var(--line) } /* the app's own has its round corners in the picture */
 .gap { flex: 1 }
 main { padding: 1.5rem 2rem 2.5rem; min-width: 0; width: 100% }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; min-height: 56px }
