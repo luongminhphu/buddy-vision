@@ -154,9 +154,16 @@ enum Guide {
                 "Chấm vàng: có người đi từ camera này sang camera khác.",
                 "Bấm mũi tên ở góc, rồi kéo để xoay, chụm để phóng.",
             ]),
-            Topic(id: "names", question: "Đặt tên cho người, xe, vật nuôi", tip: "Đặt tên để sự kiện ghi rõ là ai, thay vì chỉ có người.", note: "Người chỉ được so theo quần áo và dáng người, không nhận diện khuôn mặt.", also: "doi ten nguoi quen", page: .known, shots: [
+            Topic(id: "names", question: "Đặt tên cho người, xe, vật nuôi", tip: "Đặt tên để sự kiện ghi rõ là ai, thay vì chỉ có người.", note: "App nhận ra người theo quần áo trong ngày. Muốn nhận ra cả những ngày sau thì cho app nhớ khuôn mặt.", also: "doi ten nguoi quen", page: .known, shots: [
                 "Mở một sự kiện có ảnh, bấm Đặt tên.",
                 "Bật AI gợi ý, lần sau app đoán tên và chờ bạn xác nhận.",
+            ]),
+            Topic(id: "people", name: "Nhận ra người", question: "App tự nhận ra ai đang ở trước camera", tip: "App gom ảnh của cùng một người. Bạn đặt tên một lần, lần sau app tự nhận ra.", note: "App có thể nhầm, nên tên app đoán luôn chờ bạn xác nhận. Không thấy rõ mặt thì chỉ nhận ra theo quần áo trong ngày. Khuôn mặt chỉ được nhớ khi người đó đồng ý, trẻ em thì bố mẹ đồng ý. Đừng dùng để mở cửa hay thay người trông trẻ.", also: "nhan dien nguoi khuon mat face human detection identity danh tinh nguoi la nguoi nha tre em dong y", cover: 1, page: .known, shots: [
+                "Camera thấy chuyển động, máy chủ tự tìm người trong ảnh. Camera không cần có tính năng này.",
+                "Ở Người và vật quen, bấm Đặt tên cho người chưa rõ là ai.",
+                "Muốn nhận ra cả những ngày sau, bấm Khuôn mặt, đánh dấu đồng ý rồi chụp 3 ảnh.",
+                "App đoán đúng thì bấm Đúng. Sai thì bấm Không phải.",
+                "Dùng tên trong Tự động hoá: khi nhận ra ai, khi có người chưa quen, hoặc khi không thấy ai ở nhà.",
             ]),
             Topic(id: "monitor", question: "Giám sát camera", tip: "Camera nào hay mất kết nối, trả lời chậm hay gửi nhiều dữ liệu.", note: "Số liệu giữ 7 ngày. Nhiều camera gia đình không có SNMP.", also: "bang thong luu luong snmp netflow", page: .monitor, shots: [
                 "Khoảng 30 giây một lần, máy chủ đo từng camera.",
@@ -175,7 +182,7 @@ enum Guide {
                 "Người thân thấy một dòng chữ. Camera không nhìn rõ thì app nói không biết.",
             ]),
             Topic(id: "children", name: "An toàn cho bé", question: "An toàn cho bé báo những gì", tip: "App báo khi bé tới khu vực cần tránh, đi cùng người lạ, rời phòng trong giờ ngủ hoặc lâu không thấy. Không thay người trông bé.", note: "Camera có góc khuất và AI có thể nhầm. Không thấy bé thì app nói không biết, không nói là an toàn.", also: "tre em con nho child safety nguoi la ra ngoai cua di lac", cover: 2, page: .children, shots: [
-                "Quản trị viên bấm Thêm bé, tả bé vài chữ. App không nhận diện khuôn mặt.",
+                "Quản trị viên bấm Thêm bé, tả bé vài chữ. Phần này không so khuôn mặt.",
                 "Chọn camera, và nơi nào là khu vực cần tránh.",
                 "Bé tới khu vực cần tránh một mình: cả nhà nhận thông báo.",
                 "Người app chưa nhận ra bế, dắt hoặc ở cạnh bé: app báo ngay.",
@@ -198,7 +205,7 @@ enum Guide {
                 "Hết giờ mà chưa thấy bé, app báo ngay. Camera mất tín hiệu thì app nói là không biết.",
                 "Người đưa nghỉ, ba mẹ tự đón: bấm Bỏ qua hôm nay, hoặc chọn ngày giờ khác. Hết hạn thì tự chạy lại.",
             ]),
-            Topic(id: "automations", name: "Tự động hoá", question: "Tự tạo luồng Khi, Nếu, Thì", tip: "Nằm ở Cài đặt, mục Cảnh báo và tự động. Chọn một mẫu hoặc tả bằng lời, thử rồi mới bật.", note: "Luồng không bao giờ mở khoá cửa, và chỉ nhận khuôn mặt của khách quen đã đồng ý. Camera có thể nhầm, nên đừng để luồng thay người trông trẻ hay chuông báo cháy.", also: "automation flow kich ban quy tac cafe cua hang kho truong hoc webhook luong mau", cover: 1, page: .automations, shots: [
+            Topic(id: "automations", name: "Tự động hoá", question: "Tự tạo luồng Khi, Nếu, Thì", tip: "Nằm ở Cài đặt, mục Cảnh báo và tự động. Chọn một mẫu hoặc tả bằng lời, thử rồi mới bật.", note: "Luồng không bao giờ mở khoá cửa, và chỉ nhận khuôn mặt của người đã đồng ý. Camera có thể nhầm, nên đừng để luồng thay người trông trẻ hay chuông báo cháy.", also: "automation flow kich ban quy tac cafe cua hang kho truong hoc webhook luong mau", cover: 1, page: .automations, shots: [
                 "Chọn một luồng mẫu. An toàn cho bé nằm đầu danh sách.",
                 "Bấm Camera làm được gì để biết khu vực nào dùng được, camera nào cần bật thêm.",
                 "Ghép ba phần: Khi có việc gì, Nếu đúng điều kiện, Thì làm gì.",

@@ -15,7 +15,7 @@ final class DemoHome {
         Place(id: 3, parentId: 2, kind: "room", name: tr("Phòng sinh hoạt")), Place(id: 4, parentId: 1, kind: "floor", name: tr("Tầng 2")), Place(id: 5, kind: "open", name: tr("Ngoài trời")),
     ]
     private var subjects = [
-        Subject(id: 1, kind: "person", name: tr("Ba"), note: tr("Hay mặc áo sơ mi"), auto: true, samples: 6, seen: DemoHome.ago(35)),
+        Subject(id: 1, kind: "person", name: tr("Ba"), note: tr("Hay mặc áo sơ mi"), auto: true, samples: 6, seen: DemoHome.ago(35), faces: 0),
         Subject(id: 2, kind: "vehicle", name: tr("Xe nhà"), note: tr("Xe trắng, 7 chỗ"), auto: true, samples: 12, seen: DemoHome.ago(20)),
         Subject(id: 3, kind: "pet", name: tr("Mực"), samples: 3, seen: DemoHome.ago(1500)),
     ]
@@ -89,6 +89,10 @@ final class DemoHome {
                                    mail: .init(source: "app", server: "smtp.example.com:587", user: "nha@example.com", from: "nha@example.com"))
     private var search: Lookback?
     private var options: [String: [CameraOption]] = [:]
+    private var people = People(ready: true, on: true, off: [], failed: false, tookMs: 640, leftOut: 0, groups: [
+        .init(id: 1, subjectId: 0, name: "", face: false, clear: true, count: 4, at: DemoHome.ago(12), cameras: ["gate"], pictures: [1], sure: false),
+        .init(id: 2, subjectId: 1, name: tr("Ba"), face: true, clear: true, count: 2, at: DemoHome.ago(35), cameras: ["yard", "gate"], pictures: [2], sure: false),
+    ])
     private static let noImou = Imou(connected: false, appId: "", events: "", error: "", cameras: [])
     private var imou = DemoHome.noImou
     private let started = Date()
@@ -281,6 +285,21 @@ final class DemoHome {
                 counter.customers.append(one)
             }
             return try json(one)
+        case ("GET", "people", "pictures"): return picture("", of: parts.last == "2" ? "yard" : "gate")
+        case ("GET", "people", _): return try json(people)
+        case (_, "people", _):
+            struct Wish: Decodable { var on: Bool?; var off: [String]?; var subjectId: Int? }
+            let wish = body.flatMap { try? JSONDecoder().decode(Wish.self, from: $0) }
+            if let i = people.groups.firstIndex(where: { String($0.id) == id }) {
+                if method == "DELETE" { people.groups.remove(at: i) } else {
+                    let subject = wish?.subjectId ?? 0
+                    (people.groups[i].subjectId, people.groups[i].name, people.groups[i].sure) = (subject, subjects.first { $0.id == subject }?.name ?? "", subject > 0)
+                }
+            } else { (people.on, people.off) = (wish?.on ?? people.on, wish?.off ?? people.off) }
+        case (_, "subjects", "faces"):
+            guard let i = subjects.firstIndex(where: { String($0.id) == id }) else { break }
+            subjects[i].faces = method == "DELETE" ? 0 : min((subjects[i].faces ?? 0) + 1, 5)
+            return try json(["faces": subjects[i].faces ?? 0])
         case ("GET", "sightings", "picture"):
             let one = kids.lazy.flatMap { $0.path ?? [] }.first { String($0.id) == id }
             return picture(one?.cameraName ?? "", of: one?.cameraId ?? "")

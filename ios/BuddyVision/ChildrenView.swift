@@ -457,7 +457,7 @@ private struct ChildForm: View {
                         Text("Bé trông thế nào")
                         TextField("3 tuổi, cao ngang bàn ăn, tóc ngắn", text: $child.note, axis: .vertical)
                     }
-                } footer: { Text("Tuổi, chiều cao, tóc. App không nhận diện khuôn mặt.") }
+                } footer: { Text("Tuổi, chiều cao, tóc. An toàn cho bé không so khuôn mặt.") }
                 Section {
                     ForEach(cameras) { camera in
                         let deaf = camera.events == "none" && child.cameras[camera.id] == nil

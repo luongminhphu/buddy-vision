@@ -38,6 +38,8 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         var minutes = 0
         var text = ""
         var cameraId = "" // ask: where to look when the flow starts by the clock
+        var subjects: [Int]? // who: empty for anyone with a name, seen in the last `minutes`
+        var not: Bool? // who: not seen
         var id: String { kind }
     }
     nonisolated struct Action: Codable, Equatable, Identifiable {
@@ -107,7 +109,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
 
     static let sees = ["person", "vehicle", "pet", "motion"]
     static let childAlerts = ["child_avoid", "child_stranger", "child_unseen", "child_bedtime"], arrivals = ["home_seen", "home_late"]
-    static let whens = ["seen", "recognised", "child", "arrival", "checkin", "time"], conditions = ["hours", "gap", "ask"], actions = ["notify", "screen", "switch", "webhook"]
+    static let whens = ["seen", "recognised", "stranger", "child", "arrival", "checkin", "time"], conditions = ["hours", "gap", "who", "ask"], actions = ["notify", "screen", "switch", "webhook"]
     static let groups = ["child", "cafe", "shop", "warehouse", "school", "family"]
     static let noAI = ["child", "arrival", "checkin"]
 
@@ -125,12 +127,14 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         case "home_late": tr("Hết giờ mà chưa thấy bé, hoặc không biết")
         case "seen": tr("Camera thấy")
         case "recognised": tr("Nhận ra ai, cái gì")
+        case "stranger": tr("Thấy người chưa quen")
         case "child": tr("An toàn cho bé báo")
         case "arrival": tr("Bé về nhà")
         case "checkin": tr("Khách quen tới quầy")
         case "time": tr("Tới giờ")
         case "hours": tr("Trong khung giờ")
         case "gap": tr("Không lặp lại")
+        case "who": tr("Ai vừa được thấy")
         case "ask": tr("AI nhìn và trả lời có")
         case "notify": tr("Gửi cảnh báo")
         case "screen": tr("Hiện lên màn hình quầy")
@@ -139,7 +143,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         }
     }
     static func symbol(_ kind: String) -> String {
-        ["seen": "web.camera", "recognised": "person.fill.checkmark", "child": "figure.child", "arrival": "house", "checkin": "cup.and.saucer", "time": "calendar.badge.clock", "hours": "clock", "gap": "timer", "ask": "sparkles",
+        ["seen": "web.camera", "recognised": "person.fill.checkmark", "stranger": "person.fill.questionmark", "who": "person.2", "child": "figure.child", "arrival": "house", "checkin": "cup.and.saucer", "time": "calendar.badge.clock", "hours": "clock", "gap": "timer", "ask": "sparkles",
          "notify": "bell", "screen": "display", "switch": "lightbulb"][kind] ?? "point.3.connected.trianglepath.dotted"
     }
     static func group(_ id: String) -> String {
@@ -188,6 +192,11 @@ struct Household {
         names(when.places.map { id in places.first { $0.id == id }?.name ?? tr("khu vực đã xoá") } + when.cameras.map { id in cameras.first { $0.id == id }?.name ?? id })
     }
 
+    private func who(_ one: Flow.Condition) -> String {
+        let list = one.subjects ?? [], names = list.isEmpty ? tr("ai trong nhà") : list.map { id in subjects.first { $0.id == id }?.name ?? tr("tên đã xoá") }.joined(separator: ", ")
+        return one.not == true ? tr("\(length(one.minutes * 60)) qua không thấy \(names)") : tr("\(length(one.minutes * 60)) qua có thấy \(names)")
+    }
+
     private func words(_ when: Flow.Trigger) -> String {
         let place = place(when)
         switch when.kind {
@@ -195,6 +204,7 @@ struct Household {
         case "recognised":
             let who = when.subjects.isEmpty ? tr("bất kỳ ai đã đặt tên") : when.subjects.map { id in subjects.first { $0.id == id }?.name ?? tr("tên đã xoá") }.joined(separator: ", ")
             return tr("Nhận ra \(who)\(place.isEmpty ? "" : tr(" ở \(place)"))")
+        case "stranger": return tr("Thấy người app không nhận ra\(place.isEmpty ? "" : tr(" ở \(place)"))")
         case "child": return tr("An toàn cho bé báo: \((when.alerts.isEmpty ? Flow.childAlerts : when.alerts).map { Flow.label($0).lowercased() }.joined(separator: ", "))")
         case "arrival": return tr("Chờ \(children.first { $0.id == when.child }?.name ?? tr("bé")) về từ \(when.from) đến \(when.to)\(Flow.on(when.days))")
         case "checkin": return place.isEmpty ? tr("Khách quen tới quầy") : tr("Khách quen tới quầy, nhận khuôn mặt ở \(place)")
@@ -204,7 +214,7 @@ struct Household {
 
     func sentence(_ flow: Flow) -> String {
         let ifs = flow.ifs.map { one in
-            one.kind == "hours" ? tr("từ \(one.from) đến \(one.to)\(Flow.on(one.days))") : one.kind == "gap" ? tr("cách nhau ít nhất \(length(one.minutes * 60))") : tr("AI thấy đúng: \(one.text)")
+            one.kind == "hours" ? tr("từ \(one.from) đến \(one.to)\(Flow.on(one.days))") : one.kind == "gap" ? tr("cách nhau ít nhất \(length(one.minutes * 60))") : one.kind == "who" ? who(one) : tr("AI thấy đúng: \(one.text)")
         }
         let thens = flow.thens.map { one in
             switch one.kind {
@@ -618,15 +628,16 @@ private struct FlowForm: View {
     private func start(_ kind: String) {
         var when = Flow.Trigger(kind: kind)
         if kind == "seen" { when.sees = ["person"] }
-        if ["seen", "recognised", "arrival"].contains(kind), home.cameras.count == 1 { when.cameras = home.cameras.map(\.id) }
+        if ["seen", "recognised", "stranger", "arrival"].contains(kind), home.cameras.count == 1 { when.cameras = home.cameras.map(\.id) }
         if kind == "arrival" { (when.from, when.to, when.days, flow.ifs) = ("15:30", "17:30", [1, 2, 3, 4, 5], []) }
         if kind == "time" { when.at = "08:00" }
+        if kind == "stranger" { when.sure = true }
         if Flow.noAI.contains(kind) { flow.ifs.removeAll { $0.kind == "ask" } }
         flow.when = when
     }
 
     private static func condition(_ kind: String, _ home: Household) -> Flow.Condition {
-        kind == "hours" ? .init(kind: kind, from: "22:00", to: "06:00") : kind == "gap" ? .init(kind: kind, minutes: 10) : .init(kind: kind, cameraId: home.cameras.first?.id ?? "")
+        kind == "hours" ? .init(kind: kind, from: "22:00", to: "06:00") : kind == "gap" ? .init(kind: kind, minutes: 10) : kind == "who" ? .init(kind: kind, minutes: 30, subjects: [], not: false) : .init(kind: kind, cameraId: home.cameras.first?.id ?? "")
     }
 
     private var usable: [Gadget] { home.gadgets.filter { $0.kind != "lock" } } // no flow ever opens a lock
@@ -649,6 +660,14 @@ private struct FlowForm: View {
         case "gap":
             Lengths(title: "Nghỉ giữa hai lần chạy", value: one.minutes, choices: [1, 2, 5, 10, 30, 60, 240], unit: 60)
             Text("Tính riêng cho từng người, từng khách.").font(.subheadline).foregroundStyle(Color.muted)
+        case "who":
+            Picker("Trong nhà", selection: Binding(get: { one.wrappedValue.not == true }, set: { one.wrappedValue.not = $0 })) {
+                Text("Vừa thấy người trong số này").tag(false)
+                Text("Không thấy ai trong số này").tag(true)
+            }
+            Several(title: "Ai", none: tr("Bất kỳ ai đã đặt tên"), items: home.subjects.filter { $0.kind == "person" }.map { ($0.id, $0.name, 0) }, chosen: Binding(get: { one.wrappedValue.subjects ?? [] }, set: { one.wrappedValue.subjects = $0 }))
+            Lengths(title: "Trong khoảng", value: one.minutes, choices: [5, 10, 30, 60, 240, 480], unit: 60)
+            Text("Không thấy chưa chắc là vắng nhà: có thể họ ở chỗ không có camera. Có camera đang che riêng tư thì app coi là không biết và không chạy luồng.").font(.subheadline).foregroundStyle(Color.muted)
         default:
             if flow.when?.kind == "time" { Picker("Nhìn từ camera", selection: one.cameraId) { ForEach(home.cameras) { Text($0.name).tag($0.id) } } }
             VStack(alignment: .leading) {
@@ -792,11 +811,22 @@ private struct TriggerRows: View {
             Several(title: "Thấy gì", none: tr("Chưa chọn"), items: Flow.sees.map { ($0, Flow.label($0), 0) }, chosen: $when.sees)
             places(tr("Chưa chọn"))
         case "recognised":
-            if home.subjects.isEmpty { Text("Chưa có ai được đặt tên. Mở một sự kiện có ảnh rồi bấm Đặt tên.") } else {
+            if home.subjects.isEmpty { 
+                Text("Chưa có ai được đặt tên.")
+                NavigationLink("Đặt tên cho người camera thấy") { KnownView(api: api) }
+            } else {
                 Several(title: "Ai, cái gì", none: tr("Mọi tên"), items: home.subjects.map { ($0.id, $0.name, 0) }, chosen: $when.subjects)
             }
             places(tr("Mọi camera"))
-            Toggle("Tính cả tên AI đoán", isOn: Binding(get: { !when.sure }, set: { when.sure = !$0 }))
+            Toggle("Tính cả tên app đoán", isOn: Binding(get: { !when.sure }, set: { when.sure = !$0 }))
+        case "stranger":
+            places(tr("Mọi camera"))
+            Picker("Khi không thấy rõ mặt", selection: $when.sure) {
+                Text("Không báo").tag(true)
+                Text("Vẫn báo, dễ nhầm người nhà quay lưng").tag(false)
+            }
+            note("App so với khuôn mặt người nhà đã đăng ký, rồi quên ngay mặt người lạ. Người nhà chưa đăng ký khuôn mặt cũng tính là chưa quen.")
+            NavigationLink("Xem ai đã đăng ký") { KnownView(api: api) }
         case "child":
             which
             Several(title: "Loại cảnh báo", none: tr("Mọi loại"), items: Flow.childAlerts.map { ($0, Flow.label($0), 0) }, chosen: $when.alerts)
@@ -1061,7 +1091,7 @@ struct CounterView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(verbatim: "\(card.flow), \(clock(card.at))").font(.subheadline).foregroundStyle(Color.muted)
                             Text(card.text).font(.title2.bold())
-                            if card.guess { Text("AI đoán tên này, chưa ai xác nhận.").font(.subheadline).foregroundStyle(Color.alert) }
+                            if card.guess { Text("App đoán tên này, chưa ai xác nhận.").font(.subheadline).foregroundStyle(Color.alert) }
                             Button { run { try await api.perform("POST", "/api/counter/\(card.id)/done") } } label: { Label("Xong", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 30) }.prominent().accessibilityLabel("Xong: \(card.text)")
                         }
                     }
@@ -1084,7 +1114,12 @@ struct CounterView: View {
         }
         .navigationTitle("Màn hình quầy").navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { CustomerForm(api: api, next: $0) }
-        .sheet(item: $facing, onDismiss: { Task { await load() } }) { FaceForm(api: api, customer: $0, watched: counter?.faces == true) }
+        .sheet(item: $facing) { one in
+            FaceForm(api: api, name: one.name, faces: one.faces ?? 0, path: "/api/customers/\(one.id)/faces", help: "faces",
+                     consents: [("1", tr("Khách đồng ý cho quán dùng khuôn mặt để nhận ra mình khi tới. App chỉ giữ dãy số mô tả khuôn mặt, không giữ ảnh, và xoá khi khách yêu cầu. Không đồng ý thì vẫn dùng mã."))],
+                     notes: [tr("Không đăng ký cho trẻ em.")] + (counter?.faces == true ? [] : [session.role == .admin ? tr("Chưa có camera nào được chọn để nhận khuôn mặt. Hãy chọn trong luồng Khách quen tới quầy ở Tự động hoá.") : tr("Chưa có camera nào được chọn để nhận khuôn mặt. Hãy nhờ quản trị viên chọn trong luồng Khách quen tới quầy.")]),
+                     loses: tr("Khách vẫn dùng được mã. Muốn nhận khuôn mặt lại thì phải hỏi và chụp lại.")) { await load() }
+        }
         .confirmationDialog("Xoá \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { one in
             Button("Xoá", role: .destructive) { run { try await api.perform("DELETE", "/api/customers/\(one.id)") } }
         } message: { _ in Text("Tên, món quen, mã, khuôn mặt và lịch sử của khách bị xoá hẳn.") }
@@ -1119,87 +1154,6 @@ struct CounterView: View {
             busy = false
             await load()
         }
-    }
-}
-
-/// The face of a regular: kept only when they agree to that too.
-private struct FaceForm: View {
-    let api: API
-    @State var customer: Counter.Customer
-    var watched: Bool // some camera looks for faces
-    @Environment(\.dismiss) private var dismiss
-    @Environment(Session.self) private var session
-    @State private var agreed = false
-    @State private var shooting = false
-    @State private var removing = false
-    @State private var busy = false
-    @State private var error: Error?
-
-    private nonisolated struct Got: Decodable { var faces: Int }
-    private var faces: Int { customer.faces ?? 0 }
-
-    var body: some View {
-        NavigationStack {
-            SoftForm {
-                Section {
-                    Text(faces == 0 ? tr("Chưa đăng ký khuôn mặt.") : tr("Đã có \(String(faces)) ảnh. \(faces < 3 ? tr("Nên có 3 ảnh: nhìn thẳng, hơi nghiêng trái, hơi nghiêng phải.") : tr("Vậy là đủ."))"))
-                    if faces == 0 { Toggle(isOn: $agreed) { Text("Khách đồng ý cho quán dùng khuôn mặt để nhận ra mình khi tới. App chỉ giữ dãy số mô tả khuôn mặt, không giữ ảnh, và xoá khi khách yêu cầu. Không đồng ý thì vẫn dùng mã.").font(.subheadline) } }
-                    GoButton(title: "Chụp khuôn mặt", busy: busy) { shooting = true }.disabled(busy || faces == 0 && !agreed)
-                } footer: { Text("Không đăng ký cho trẻ em.") }
-                if !watched { Text(session.role == .admin ? "Chưa có camera nào được chọn để nhận khuôn mặt. Hãy chọn trong luồng Khách quen tới quầy ở Tự động hoá." : "Chưa có camera nào được chọn để nhận khuôn mặt. Hãy nhờ quản trị viên chọn trong luồng Khách quen tới quầy.") }
-                if faces > 0 { Button("Xoá khuôn mặt", role: .destructive) { removing = true }.disabled(busy).removes() }
-            }
-            .navigationTitle("Khuôn mặt của \(customer.name)").navigationBarTitleDisplayMode(.inline).tip("faces")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } } }
-            .fullScreenCover(isPresented: $shooting) { Shutter { picture in shooting = false; if let picture { send(picture) } }.ignoresSafeArea() }
-            .confirmationDialog("Xoá khuôn mặt của \(customer.name)?", isPresented: $removing, titleVisibility: .visible) {
-                Button("Xoá", role: .destructive) { run { try await api.perform("DELETE", "/api/customers/\(customer.id)/faces"); (customer.faces, agreed) = (0, false) } }
-            } message: { Text("Khách vẫn dùng được mã. Muốn nhận khuôn mặt lại thì phải hỏi và chụp lại.") }
-            .errorAlert($error)
-        }
-    }
-
-    private func send(_ picture: UIImage) {
-        run {
-            let long = max(picture.size.width, picture.size.height), scale = min(1, 1600 / max(long, 1))
-            let size = CGSize(width: picture.size.width * scale, height: picture.size.height * scale), format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            let jpeg = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.9) { _ in picture.draw(in: CGRect(origin: .zero, size: size)) }
-            let got = try JSONDecoder().decode(Got.self, from: await api.data("POST", "/api/customers/\(customer.id)/faces\(faces == 0 ? "?agreed=1" : "")", jpeg))
-            customer.faces = got.faces
-        }
-    }
-
-    private func run(_ work: @escaping () async throws -> Void) {
-        busy = true
-        Task {
-            defer { busy = false }
-            do { try await work() } catch { self.error = error }
-        }
-    }
-}
-
-/// The front camera, for one picture that is not kept on the phone. Without a camera, a picture from the library.
-private struct Shutter: UIViewControllerRepresentable {
-    var done: (UIImage?) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
-    func updateUIViewController(_: UIImagePickerController, context _: Context) {}
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        if UIImagePickerController.isSourceTypeAvailable(.camera) {
-            picker.sourceType = .camera
-            if UIImagePickerController.isCameraDeviceAvailable(.front) { picker.cameraDevice = .front }
-        }
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let done: (UIImage?) -> Void
-        init(done: @escaping (UIImage?) -> Void) { self.done = done }
-        func imagePickerController(_: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) { done(info[.originalImage] as? UIImage) }
-        func imagePickerControllerDidCancel(_: UIImagePickerController) { done(nil) }
     }
 }
 

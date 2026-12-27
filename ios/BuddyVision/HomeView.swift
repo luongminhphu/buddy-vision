@@ -148,8 +148,8 @@ struct HomeView: View {
                                 .frame(maxHeight: .infinity, alignment: .top)
                             }
                             .buttonStyle(.plain)
-                            .overlay(alignment: .topTrailing) {
-                                if session.role != .viewer { Eye(api: api, camera: camera) { cover in if let i = cameras.firstIndex(where: { $0.id == camera.id }) { cameras[i].private = cover } }.padding(4) }
+                            .overlay(alignment: .top) { // on the picture, away from the clock most cameras write on top
+                                if session.role != .viewer { Color.clear.aspectRatio(16 / 9, contentMode: .fit).overlay(alignment: .bottomTrailing) { Eye(api: api, camera: camera) { cover in if let i = cameras.firstIndex(where: { $0.id == camera.id }) { cameras[i].private = cover } }.padding(4) } }
                             }
                             .contextMenu { Button("Xem lại", systemImage: "clock.arrow.circlepath") { replay = Replaying(camera: camera) } }
                         }

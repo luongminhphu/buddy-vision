@@ -59,8 +59,8 @@ struct CamerasView: View {
                                     }
                                 }
                                 .buttonStyle(.plain)
-                                .overlay(alignment: .topTrailing) {
-                                    if session.role != .viewer { Eye(api: api, camera: camera) { cover in if let i = cameras?.firstIndex(where: { $0.id == camera.id }) { cameras?[i].private = cover } }.padding(6) }
+                                .overlay(alignment: .top) { // on the picture, away from the clock most cameras write on top
+                                    if session.role != .viewer { Color.clear.aspectRatio(16 / 9, contentMode: .fit).overlay(alignment: .bottomTrailing) { Eye(api: api, camera: camera) { cover in if let i = cameras?.firstIndex(where: { $0.id == camera.id }) { cameras?[i].private = cover } }.padding(6) } }
                                 }
                                 .contextMenu { Button("Xem lại", systemImage: "clock.arrow.circlepath") { replay = Replaying(camera: camera) } }
                             }
@@ -193,7 +193,7 @@ struct Snapshot: View {
                     ProgressView()
                 }
             }
-            .overlay(alignment: .bottomTrailing) {
+            .overlay(alignment: .bottomLeading) {
                 if image != nil, camera.private == nil { // an old picture says how old it is
                     Text(taken, format: .dateTime.hour().minute()).font(.footnote).monospacedDigit().foregroundStyle(.white)
                         .padding(.horizontal, 8).padding(.vertical, 2).background(.black.opacity(0.68), in: .rect(cornerRadius: 8)).padding(8)

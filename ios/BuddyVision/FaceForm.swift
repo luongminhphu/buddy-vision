@@ -1,0 +1,96 @@
+import SwiftUI
+
+/// Taking the pictures a face is remembered by: a regular's at the counter, somebody's of the household in Người và vật quen.
+struct FaceForm: View {
+    let api: API
+    var name: String
+    @State var faces: Int // pictures taken
+    var path: String
+    var help: String
+    var consents: [(value: String, words: String)] // one of them has to be ticked before the first picture
+    var notes: [String]
+    var loses: String // what taking it back means
+    var group: Int? // of people a camera saw, whose pictures may do
+    var done: () async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var agreed = ""
+    @State private var shooting = false
+    @State private var removing = false
+    @State private var busy = false
+    @State private var error: Error?
+
+    private nonisolated struct Got: Decodable { var faces: Int }
+
+    var body: some View {
+        NavigationStack {
+            SoftForm {
+                Section {
+                    Text(faces == 0 ? tr("Chưa đăng ký khuôn mặt.") : tr("Đã có \(String(faces)) ảnh. \(faces < 3 ? tr("Nên có 3 ảnh: nhìn thẳng, hơi nghiêng trái, hơi nghiêng phải.") : tr("Vậy là đủ."))"))
+                    if faces == 0 {
+                        ForEach(consents, id: \.value) { one in
+                            Toggle(isOn: Binding(get: { agreed == one.value }, set: { agreed = $0 ? one.value : "" })) { Text(one.words).font(.subheadline) }
+                        }
+                    }
+                    GoButton(title: "Chụp khuôn mặt", busy: busy) { shooting = true }.disabled(locked)
+                    if let group { Button("Dùng ảnh từ camera", systemImage: "web.camera") { keep("group=\(group)", nil) }.disabled(locked) }
+                } footer: { VStack(alignment: .leading, spacing: 8) { ForEach(notes, id: \.self) { Text($0) } } }
+                if faces > 0 { Button("Xoá khuôn mặt", role: .destructive) { removing = true }.disabled(busy).removes() }
+            }
+            .navigationTitle("Khuôn mặt của \(name)").navigationBarTitleDisplayMode(.inline).tip(help)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } } }
+            .fullScreenCover(isPresented: $shooting) { Shutter { picture in shooting = false; if let picture { send(picture) } }.ignoresSafeArea() }
+            .confirmationDialog("Xoá khuôn mặt của \(name)?", isPresented: $removing, titleVisibility: .visible) {
+                Button("Xoá", role: .destructive) { run { try await api.perform("DELETE", path); (faces, agreed) = (0, "") } }
+            } message: { Text(loses) }
+            .errorAlert($error)
+        }
+    }
+
+    private var locked: Bool { busy || faces == 0 && agreed.isEmpty }
+
+    private func send(_ picture: UIImage) {
+        let scale = min(1, 1600 / max(picture.size.width, picture.size.height, 1))
+        let size = CGSize(width: picture.size.width * scale, height: picture.size.height * scale), format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        keep("", UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.9) { _ in picture.draw(in: CGRect(origin: .zero, size: size)) })
+    }
+
+    private func keep(_ query: String, _ jpeg: Data?) {
+        run {
+            let query = [query, faces == 0 ? "agreed=\(agreed)" : ""].filter { !$0.isEmpty }.joined(separator: "&")
+            faces = try JSONDecoder().decode(Got.self, from: await api.data("POST", path + "?" + query, jpeg)).faces
+        }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do { try await work(); await done() } catch { self.error = error }
+        }
+    }
+}
+
+/// The front camera, for one picture that is not kept on the phone. Without a camera, a picture from the library.
+private struct Shutter: UIViewControllerRepresentable {
+    var done: (UIImage?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
+    func updateUIViewController(_: UIImagePickerController, context _: Context) {}
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+            picker.sourceType = .camera
+            if UIImagePickerController.isCameraDeviceAvailable(.front) { picker.cameraDevice = .front }
+        }
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let done: (UIImage?) -> Void
+        init(done: @escaping (UIImage?) -> Void) { self.done = done }
+        func imagePickerController(_: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) { done(info[.originalImage] as? UIImage) }
+        func imagePickerControllerDidCancel(_: UIImagePickerController) { done(nil) }
+    }
+}

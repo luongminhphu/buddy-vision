@@ -95,7 +95,7 @@ struct CameraView: View {
         let row = height == .compact ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         row {
             LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? [], turns: detail?.panTilt == true && session.role != .viewer, eye: session.role == .viewer ? nil : { covered(camera.id, $0) }).id(camera.id)
-                .overlay(alignment: .bottomTrailing) { if let second { small(second) } }
+                .overlay(alignment: .bottomLeading) { if let second { small(second) } }
             VStack(spacing: 0) { below }
         }
     }
@@ -312,7 +312,7 @@ struct LivePlayer: View {
                     .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule).padding(8)
             }
         }
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: .bottomTrailing) {
             if !small { controls.padding(8) }
         }
         .fullScreenCover(isPresented: $full, onDismiss: { muted = player?.isMuted ?? muted; player?.play() }) {

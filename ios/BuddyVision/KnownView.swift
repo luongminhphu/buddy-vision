@@ -1,6 +1,6 @@
 import SwiftUI
 
-private let privacy = tr("Người chỉ được so theo quần áo và dáng người trong ngày, không nhận diện khuôn mặt. AI có thể nhầm, nên tên AI đoán luôn chờ bạn xác nhận.")
+private let privacy = tr("Người chỉ được so bằng quần áo, dáng người và đồ mang theo trong khoảng 18 giờ gần nhất. Dịch vụ AI không so khuôn mặt. AI có thể nhầm, nên tên luôn chờ bạn xác nhận.")
 
 /// The people, vehicles, pets and things this household knows by name.
 struct KnownView: View {
@@ -9,10 +9,11 @@ struct KnownView: View {
     @State private var known: [Subject]?
     @State private var editing: Subject?
     @State private var removing: Subject?
+    @State private var facing: Subject?
     @State private var error: Error?
 
     var body: some View {
-        SoftList {
+        PeopleList(api: api, names: known?.map(\.name)) { await load() } rest: {
             ForEach(Subject.kinds, id: \.self) { kind in
                 let list = (known ?? []).filter { $0.kind == kind }
                 if !list.isEmpty { Section(Subject.label(kind)) { ForEach(list) { row($0) } } }
@@ -30,6 +31,7 @@ struct KnownView: View {
         .navigationTitle("Người và vật quen").tip("names")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { SubjectForm(api: api, kinds: Subject.kinds, subject: $0) { _ in } }
+        .sheet(item: $facing) { HouseholdFace(api: api, subject: $0) { await load() } }
         .confirmationDialog("Xoá \(removing?.name ?? "")? Tên này và ảnh mẫu cũng bị xoá khỏi mọi sự kiện.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { subject in
             Button("Xoá", role: .destructive) {
@@ -50,11 +52,13 @@ struct KnownView: View {
                 Text(subject.name).font(.headline)
                 if !subject.note.isEmpty { Text(subject.note).font(.subheadline).foregroundStyle(Color.muted) }
                 Text(detail(subject)).font(.subheadline).foregroundStyle(Color.muted)
+                if subject.kind == "person", let faces = subject.faces { Text(faces > 0 ? "Đã nhớ khuôn mặt" : "Chưa nhớ khuôn mặt, nên chỉ nhận ra trong ngày").font(.subheadline).foregroundStyle(Color.muted) }
             }
             Spacer()
             if session.role != .viewer {
                 Menu {
                     Button("Sửa", systemImage: "pencil") { editing = subject }
+                    if subject.kind == "person" { Button("Khuôn mặt", systemImage: "faceid") { facing = subject } }
                     if session.role == .admin { Button("Xoá", systemImage: "trash", role: .destructive) { removing = subject } }
                 } label: {
                     Label("Tuỳ chọn cho \(subject.name)", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44)

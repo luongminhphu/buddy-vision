@@ -431,6 +431,7 @@ nonisolated struct Subject: Codable, Identifiable, Equatable {
     var auto = false
     var samples = 0
     var seen = 0 // 0 for never
+    var faces: Int? // pictures of the face that are remembered
 
     static let kinds = ["person", "vehicle", "pet", "object"]
     static func label(_ kind: String) -> String {
