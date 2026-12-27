@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"net/url"
 	"slices"
@@ -251,10 +252,11 @@ func (d *dahuaConn) tell(lines string) error {
 
 // dahuaFile is a recording on the card. Times are the camera's own, read as if they were UTC.
 type dahuaFile struct {
-	StartTime, EndTime       string
-	Disk, Cluster, Partition int64
-	Flags, Events            []string
-	start, end               time.Time
+	StartTime, EndTime string
+	Disk, Cluster      *int64
+	Partition          int64
+	Flags, Events      []string
+	start, end         time.Time
 }
 
 func (d *dahuaConn) files(channel int, from, until time.Time) ([]dahuaFile, error) {
@@ -294,6 +296,10 @@ func (d *dahuaConn) files(channel int, from, until time.Time) ([]dahuaFile, erro
 			f.end, err2 = time.Parse(imouTime, f.EndTime)
 			if err1 != nil || err2 != nil {
 				return nil, cameraFault{"app port: unreadable time"}
+			}
+			// They go back to the camera when it plays, so a made-up one must never take their place.
+			if f.Disk == nil || f.Cluster == nil || min(*f.Disk, *f.Cluster, f.Partition) < 0 || *f.Disk > math.MaxUint16 || max(*f.Cluster, f.Partition) > math.MaxUint32 {
+				return nil, cameraFault{"app port: a recording without its place on the card"}
 			}
 			list = append(list, f)
 		}
@@ -418,7 +424,7 @@ func (d *dahuaConn) play(ctx context.Context, player io.Writer, host string, cha
 		}
 		if _, err := d.text(fmt.Sprintf(get+"PlayBack.General\r\nchannel:%d\r\nConnectionID:%d\r\nStartTime:%s\r\nEndTime:%s\r\nDriveNo:%d\r\nClusterNo:%d\r\nHint:%d\r\n"+
 			"Type:0\r\nIFrames:0\r\nIsTime:1\r\nOffLength:0\r\nDirection:0\r\nRecordStream:0\r\n",
-			channel, id, clock(at), clock(f.end), f.Disk, f.Cluster, max(f.Partition, 1))); err != nil {
+			channel, id, clock(at), clock(f.end), *f.Disk, *f.Cluster, max(f.Partition, 1))); err != nil {
 			return err
 		}
 	} else {
@@ -431,9 +437,9 @@ func (d *dahuaConn) play(ctx context.Context, player io.Writer, host string, cha
 			return cameraFault{fmt.Sprintf("app port: no second connection, 0x%02x %v", head[0], err)}
 		}
 		ask := dahuaHead{0: dahuaPlay, 8: byte(channel), 11: byte(at.Month()), 12: byte(at.Day()), 13: byte(at.Hour()), 14: byte(at.Minute()), 15: byte(at.Second()),
-			16: byte(f.Disk), 26: byte(f.Disk >> 8), 27: 1}
+			16: byte(*f.Disk), 26: byte(*f.Disk >> 8), 27: 1}
 		binary.LittleEndian.PutUint16(ask[9:], uint16(at.Year()))
-		binary.LittleEndian.PutUint32(ask[17:], uint32(f.Cluster))
+		binary.LittleEndian.PutUint32(ask[17:], uint32(*f.Cluster))
 		binary.LittleEndian.PutUint32(ask[28:], dahuaClock(f.end))
 		if err := d.send(ask, nil); err != nil {
 			return err

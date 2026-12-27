@@ -23,6 +23,7 @@ type fakeDahua struct {
 	password string
 	texts    bool
 	files    [2][2]time.Time // the camera's own time
+	noPlace  bool            // its list does not say where on the card a recording is
 	video    []byte
 
 	mu     sync.Mutex
@@ -110,6 +111,9 @@ func (f *fakeDahua) talk(d *dahuaConn) {
 				for i, x := range f.files {
 					infos = append(infos, fmt.Sprintf(`{"Channel":0,"StartTime":"%s","EndTime":"%s","Disk":0,"Cluster":%d,"Partition":0,"Events":[%s]}`,
 						x[0].Format(imouTime), x[1].Format(imouTime), 40+i, []string{``, `"VideoMotion"`}[i]))
+				}
+				if f.noPlace {
+					infos[1] = strings.Replace(infos[1], `"Cluster":41,`, "", 1)
 				}
 				answer += `,"params":{"found":2,"infos":[` + strings.Join(infos, ",") + `]}`
 			}
@@ -200,6 +204,19 @@ func TestRecordingsFromTheAppPort(t *testing.T) {
 				t.Errorf("asked to play %q", port.played)
 			}
 		})
+	}
+}
+
+// A wrong value is said to have restarted a recorder, so without the right one nothing may be played.
+func TestAppPortPlaysNothingWithoutItsPlace(t *testing.T) {
+	port := &fakeDahua{t: t, password: "s3cret", texts: true, noPlace: true}
+	port.start()
+	d, err := openDahua(t.Context(), "127.0.0.1", camera{ID: "cam", Username: "admin", Password: "s3cret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list, err := d.files(0, time.Now().Add(-time.Hour), time.Now()); err == nil {
+		t.Errorf("listed %v", list)
 	}
 }
 
