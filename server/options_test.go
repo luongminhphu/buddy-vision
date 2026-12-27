@@ -89,6 +89,53 @@ func TestDahuaMore(t *testing.T) {
 	}
 }
 
+func TestPeopleOnImou(t *testing.T) {
+	for _, x := range []struct{ smart, all, id, note string }{
+		{"table.SmartMotionDetect[0].Enable=true\r\ntable.SmartMotionDetect[0].ObjectTypes.Human=false\r\n", "", "dahua/SmartMotionDetect[0].ObjectTypes.Human", ""},
+		{"", "table.HumanDetect[0].Enable=false\r\ntable.WLan.Password=secret\r\n", "dahua/HumanDetect[0].Enable", ""},
+		{"", "table.FaceDetect.Enable=false\r\ntable.WLan.Password=secret\r\n", "vendor/person", "có: FaceDetect, MotionDetect, VideoAnalyseRule."},
+	} {
+		f := newFakeCamera(t, "LC")
+		f.extra = func(w http.ResponseWriter, r *http.Request, _ string) bool {
+			answer := map[string]string{"SmartMotionDetect": x.smart, "All": x.all}[r.URL.Query().Get("name")]
+			if answer == "" || !f.digestOK(w, r) {
+				return answer != ""
+			}
+			io.WriteString(w, answer)
+			return true
+		}
+		conn := mustOpen(t, f.camera())
+		list, err := conn.options(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		o := findOption(t, list, x.id)
+		if strings.Contains(fmt.Sprint(list), "secret") || !strings.Contains(o.Value, x.note) || english(o.Label) == o.Label || x.note != "" && english(o.Value) == o.Value {
+			t.Errorf("%+v", o)
+		}
+		if x.note == "" {
+			if err := conn.setOption(t.Context(), admin, o.ID, "true", &o.Value); err != nil || !strings.HasSuffix(f.paths[len(f.paths)-1], strings.TrimPrefix(x.id, "dahua/")+"=true") {
+				t.Errorf("%v, sent %s", err, f.paths[len(f.paths)-1])
+			}
+		}
+	}
+	f := newFakeCamera(t, "Lechange")
+	f.extra = func(w http.ResponseWriter, r *http.Request, _ string) bool {
+		if strings.HasPrefix(r.URL.Path, "/cgi-bin/") {
+			http.NotFound(w, r)
+			return true
+		}
+		return false
+	}
+	list, err := mustOpen(t, f.camera()).options(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := findOption(t, list, "vendor/person"); !strings.Contains(o.Value, "HTTP 404") || english(o.Value) == o.Value {
+		t.Errorf("%+v", o)
+	}
+}
+
 func TestOptionsAreAskedOnce(t *testing.T) {
 	c := newFirmwareCamera(t, "Generic")
 	b := newFirmwareBench(t, c)

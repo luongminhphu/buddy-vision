@@ -533,7 +533,7 @@ func TestParseNetwork(t *testing.T) {
 }
 
 func TestBrandOf(t *testing.T) {
-	for name, want := range map[string]string{"HIKVISION DS-2CD2143": "hikvision", "ANNKE C800": "annke", "Dahua": "dahua", "TP-IPC": "tapo",
+	for name, want := range map[string]string{"HIKVISION DS-2CD2143": "hikvision", "ANNKE C800": "annke", "LC": "imou", "Lechange": "imou", "IPC-GK2C-5C0WR": "imou", "DH-IPC-HFW2230SP-S-S2": "dahua", "Dahua": "dahua", "TP-IPC": "tapo",
 		"C200": "tapo", "VIGI C340": "vigi", "CS-H6c-R105": "ezviz", "IPC-A43P": "imou", "IPC-HFW2831": "dahua", "Reolink": "other", "": "other"} {
 		if got := brandOf(name); got != want {
 			t.Errorf("%q: %s, want %s", name, got, want)
@@ -641,13 +641,13 @@ func TestTilePicture(t *testing.T) {
 		name, source, size string
 		picture            []byte
 		want               string
-		asked              string // profiles, in two calls
+		asked              string // where a profile's picture is, in two calls
 	}{
-		{"light", "src", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", small, string(small), "light light"},
-		{"useless", "src", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", []byte("no picture"), "main", "light main main"},
-		{"squeezed", "src", "<tt:Width>704</tt:Width><tt:Height>576</tt:Height>", small, "main", "main main"},
-		{"tiny", "src", "<tt:Width>320</tt:Width><tt:Height>180</tt:Height>", small, "main", "main main"},
-		{"another lens", "src2", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", small, "main", "main main"},
+		{"light", "src", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", small, string(small), "light"},
+		{"useless", "src", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", []byte("no picture"), "main", "light main"},
+		{"squeezed", "src", "<tt:Width>704</tt:Width><tt:Height>576</tt:Height>", small, "main", "main"},
+		{"tiny", "src", "<tt:Width>320</tt:Width><tt:Height>180</tt:Height>", small, "main", "main"},
+		{"another lens", "src2", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", small, "main", "main"},
 	} {
 		f := newFakeCamera(t, "Generic")
 		var asked []string
@@ -682,6 +682,34 @@ func TestTilePicture(t *testing.T) {
 		}
 		if got := strings.Join(asked, " "); got != x.asked {
 			t.Errorf("%s: asked for %s", x.name, got)
+		}
+	}
+}
+
+func TestSnapshotAddressThatExpires(t *testing.T) {
+	f := newFakeCamera(t, "Generic")
+	asked := 0
+	f.extra = func(w http.ResponseWriter, r *http.Request, body string) bool {
+		switch {
+		case strings.Contains(body, "<GetSnapshotUri"):
+			asked++
+			return soapAnswer(w, "GetSnapshotUri", fmt.Sprintf(`<x:MediaUri><tt:Uri>%s/once%d.jpg</tt:Uri></x:MediaUri>`, f.URL, asked))
+		case r.URL.Path == fmt.Sprintf("/once%d.jpg", asked):
+			io.WriteString(w, "\xff\xd8\xff\xe0 picture")
+		case strings.HasPrefix(r.URL.Path, "/once"):
+			http.NotFound(w, r)
+		default:
+			return false
+		}
+		return true
+	}
+	conn := mustOpen(t, f.camera())
+	for _, want := range []int{1, 1, 3} {
+		if want == 3 {
+			asked = 2 // the camera forgets the first address
+		}
+		if data, _, err := conn.snapshot(t.Context()); err != nil || !strings.Contains(string(data), "picture") || asked != want {
+			t.Errorf("asked %d times, want %d: %q %v", asked, want, data, err)
 		}
 	}
 }

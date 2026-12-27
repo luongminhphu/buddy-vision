@@ -71,7 +71,7 @@ var brands = []brand{
 			"Nhập địa chỉ IP của camera vào Buddy Vision. Máy chủ tự tìm đường hình.",
 			"Camera dùng pin và một số chuông cửa bị hãng khoá RTSP nên không thêm được.",
 		}, Extras: "Mẫu có ONVIF báo được sự kiện. Mẫu chỉ có RTSP thì xem hình và hỏi Trợ lý nhà được, không báo sự kiện"},
-	{ID: "imou", Name: "Imou", match: regexp.MustCompile(`(?i)imou|^ipc-[a-z]\d`),
+	{ID: "imou", Name: "Imou", match: regexp.MustCompile(`(?i)imou|lechange|^lc$|^ipc-([a-z]|gk)\d`),
 		Account: "Tên admin, mật khẩu là mã an toàn (Safety Code) trên nhãn camera, phân biệt chữ hoa và chữ thường",
 		Steps: []string{
 			"Nếu đã đổi mật khẩu thiết bị trong app Imou Life, hãy dùng mật khẩu mới.",

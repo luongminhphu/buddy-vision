@@ -443,6 +443,7 @@ const languagePick = () => {
 };
 
 async function login() {
+  lastPictures.clear(); // the next person may not be allowed to see them
   const box = h('div', { className: 'login' }, logo(80, ''), h('h1', {}, 'Buddy Vision'), h('p', {}, tr('Mọi camera trong nhà, trên một bản đồ.')));
   app.replaceChildren(h('div', { className: 'language' }, languagePick()), box);
   try {
@@ -457,18 +458,27 @@ const cameraHref = (id, more) => `#/camera/${encodeURIComponent(id)}${more ? `?$
 
 /* ---------- pictures ---------- */
 
+/** The latest picture of each camera, so that coming back to a page shows something at once. */
+const lastPictures = new Map();
+
 /** A camera picture that says how old it is. An old picture never passes for the current one. */
 function snapshot(cam) {
   const img = h('img', { alt: tr`Hình từ ${cam.name}`, hidden: true }), note = h('p', {}, tr('Đang lấy hình')), time = h('time');
   const el = h('div', { className: 'picture' }, img, note, time);
   let url;
+  const show = ({ blob, at }) => {
+    if (url) URL.revokeObjectURL(url);
+    img.src = url = URL.createObjectURL(blob);
+    [img.hidden, note.hidden, time.textContent] = [false, true, tr`Ảnh lúc ${clock(at)}`];
+  };
+  const last = lastPictures.get(cam.id);
+  if (last && now() - last.at < 600) show(last);
   const load = async () => {
     try {
-      const blob = await (await api('GET', `/api/cameras/${encodeURIComponent(cam.id)}/snapshot?small`)).blob();
-      if (url) URL.revokeObjectURL(url);
-      img.src = url = URL.createObjectURL(blob);
-      [img.hidden, note.hidden, time.textContent] = [false, true, tr`Ảnh lúc ${clock(now())}`];
-    } catch (error) { [img.hidden, note.hidden, note.textContent, time.textContent] = [true, false, error.message, '']; }
+      const blob = await (await api('GET', `/api/cameras/${encodeURIComponent(cam.id)}/snapshot?small`)).blob(), picture = { blob, at: now() };
+      if (state.user) lastPictures.set(cam.id, picture);
+      show(picture);
+    } catch (error) { lastPictures.delete(cam.id); [img.hidden, note.hidden, note.textContent, time.textContent] = [true, false, error.message, '']; }
   };
   load();
   addEventListener('recovered', load);

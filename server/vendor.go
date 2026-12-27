@@ -9,6 +9,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -24,6 +25,9 @@ import (
 
 const aiGroup = "AI trên camera"
 
+// Imou is Dahua's home brand. Its cameras say Lechange or LC.
+var dahuaMakers = regexp.MustCompile(`(?i)dahua|amcrest|lorex|imou|lechange|^lc$`)
+
 var vendors = []struct {
 	match   *regexp.Regexp // on the manufacturer the camera reports
 	name    string
@@ -31,7 +35,7 @@ var vendors = []struct {
 }{
 	// Annke, HiLook, HiWatch and others are Hikvision hardware with the same API.
 	{regexp.MustCompile(`(?i)hik|annke|hilook|hiwatch`), "Hikvision", (*onvifConn).hikvisionOptions},
-	{regexp.MustCompile(`(?i)dahua|amcrest|lorex`), "Dahua", (*onvifConn).dahuaOptions},
+	{dahuaMakers, "Dahua", (*onvifConn).dahuaOptions},
 	{regexp.MustCompile(`(?i)tp-?link|vigi`), "VIGI OpenAPI", (*onvifConn).vigiOptions},
 }
 
@@ -287,18 +291,25 @@ var (
 		{"LeLensMask[0].Enable", "toggle", privateGroup, "Che ống kính"},
 		{"RecordMode[0].Mode", "choice", privateGroup, "Ghi hình trên camera"},
 	}
+	dahuaHuman  = regexp.MustCompile(`(?i)^\w*(human|people|person)\w*(\[0\])*\.Enable$|^\w+\[0\].*\.\w*(human|people|person)\w*(\.Enable)?$`)
+	dahuaSmart  = regexp.MustCompile(`(?i)detect|analy|smart|human|people|person|alarm|track`)
 	dahuaRecord = []choice{{"0", "Theo lịch"}, {"1", "Luôn ghi"}, {"2", "Tắt"}}
 )
 
 func (c *onvifConn) dahuaOptions(ctx context.Context) ([]option, error) {
 	config := map[string]string{}
 	var order []string
+	refused := 0 // the last answer that was no table
 	for _, table := range []string{"MotionDetect", "SmartMotionDetect", "VideoAnalyseRule", "VideoInOptions", "VideoWidget", "LightGlobal", "LeLensMask", "RecordMode"} {
 		status, data, err := c.vendorHTTP(ctx, http.MethodGet, "/cgi-bin/configManager.cgi?action=getConfig&name="+table, nil)
+		if errors.Is(err, errCameraUnreachable) && len(config) == 0 {
+			return []option{personNote("Camera không mở API của hãng trong mạng nhà, nên app chưa bật tắt được. Hãy chỉnh trong app của hãng.")}, nil
+		}
 		if err != nil {
 			return nil, err
 		}
 		if status != http.StatusOK {
+			refused = status
 			continue
 		}
 		for _, m := range dahuaLine.FindAllStringSubmatch(string(data), -1) {
@@ -328,6 +339,9 @@ func (c *onvifConn) dahuaOptions(ctx context.Context) ([]option, error) {
 	for _, f := range dahuaFixed {
 		add(f[0], f[1])
 	}
+	if _, known := config["SmartMotionDetect[0].ObjectTypes.Human"]; !known {
+		list = append(list, c.dahuaPeople(ctx, config, refused, set)...)
+	}
 	for _, key := range order {
 		if !dahuaRule.MatchString(key) {
 			continue
@@ -350,6 +364,45 @@ func (c *onvifConn) dahuaOptions(ctx context.Context) ([]option, error) {
 		}
 	}
 	return list, nil
+}
+
+func personNote(text string) option {
+	return option{ID: "vendor/person", Group: aiGroup, Label: "Nhận diện người", Kind: "note", Value: text}
+}
+
+// dahuaPeople looks through everything a camera keeps, as models name their person detection differently. When there is
+// none, it says what the camera does have. Only names leave this function: the answer holds passwords too.
+func (c *onvifConn) dahuaPeople(ctx context.Context, config map[string]string, refused int, set func(key string) func(context.Context, string) error) []option {
+	base, err := c.vendorBase()
+	if err != nil {
+		return nil
+	}
+	status, _, data, err := c.http(ctx, http.MethodGet, base+"/cgi-bin/configManager.cgi?action=getConfig&name=All", nil, "", 8<<20)
+	if err != nil || status != http.StatusOK {
+		data = nil
+	}
+	var list []option
+	tables := map[string]bool{}
+	for _, m := range dahuaLine.FindAllStringSubmatch(string(data), -1) {
+		name, _, _ := strings.Cut(m[1], "[")
+		name, _, _ = strings.Cut(name, ".")
+		tables[name] = true
+		if dahuaHuman.MatchString(m[1]) && (m[2] == "true" || m[2] == "false") {
+			list = append(list, toggle("dahua/"+m[1], "Nhận diện người ("+m[1]+")", m[2] == "true", set(m[1])))
+		}
+	}
+	if len(list) > 0 {
+		return list
+	}
+	if len(config) == 0 && len(tables) == 0 {
+		return []option{personNote(fmt.Sprintf("Camera không cho app đọc cài đặt này trong mạng nhà (HTTP %d). Hãy chỉnh trong app của hãng.", refused))}
+	}
+	for key := range config {
+		name, _, _ := strings.Cut(key, "[")
+		tables[name] = true
+	}
+	names := slices.DeleteFunc(slices.Sorted(maps.Keys(tables)), func(name string) bool { return !dahuaSmart.MatchString(name) })
+	return []option{personNote("Camera không báo có mục này trong mạng nhà. Các mục nhận dạng camera báo có: " + firstNonEmpty(strings.Join(names[:min(len(names), 20)], ", "), "không có") + ".")}
 }
 
 var vigiFeatures = [][2]string{
