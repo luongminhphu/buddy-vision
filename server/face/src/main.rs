@@ -5,7 +5,7 @@
 //! Output: one line of JSON for each picture, a list of faces from large to small.
 //!
 //! With "people" as the second argument it finds people instead (see people.rs). Each length then follows a byte: 1 to
-//! read the faces too, 0 not to look at them. Each line is {"people": [...], "faces": [...]}.
+//! read the faces too, plus 2 to tell about people it is hardly sure of. Each line is {"people": [...], "faces": [...]}.
 //!
 //! The models are YuNet (MIT) and SFace (Apache 2.0) from OpenCV Zoo, and are used the way OpenCV does.
 
@@ -49,14 +49,14 @@ fn main() -> TractResult<()> {
             let Some(picture) = next(&mut input)? else { break };
             let mut list = Vec::new();
             let mut heads = Vec::new();
-            for p in people::find(&finder, &picture)? {
+            for p in people::find(&finder, &picture, wants[0] & 2 != 0)? {
                 heads.push(head(p.frame));
                 let look = people::look(&looker, &picture, p.frame)?;
                 let [x, y, w, h] = p.frame;
                 list.push(format!(r#"{{"x":{x},"y":{y},"width":{w},"height":{h},"score":{},"look":{look:?}}}"#, p.score));
             }
             let mut seen = String::new();
-            if wants[0] == 1 && !list.is_empty() {
+            if wants[0] & 1 != 0 && !list.is_empty() {
                 if readers.is_none() {
                     readers = Some(faces()?);
                 }

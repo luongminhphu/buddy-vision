@@ -351,22 +351,7 @@ func (a *app) setLabel(w http.ResponseWriter, r *request) error {
 			return badRequest("Loại đối tượng này không khớp với sự kiện.")
 		}
 		if err = a.store.addLabel(e, subjectID, false); err == nil && x.Kind == "person" && x.guarded(r) == nil {
-			// With one person in the picture it is clear whom the name is for.
-			var group int64
-			if err := a.store.db.QueryRow(`SELECT CASE count(*) WHEN 1 THEN max(group_id) ELSE 0 END FROM people WHERE event_id = $1`, id).Scan(&group); err != nil {
-				return err
-			}
-			var named int64
-			if err := a.store.db.QueryRow(`SELECT count(*) FROM people WHERE group_id = $1 AND subject_id <> $2`, group, subjectID).Scan(&named); err != nil {
-				return err
-			}
-			if group != 0 && named == 0 {
-				if err := a.store.answered(group, subjectID, time.Now()); err != nil {
-					return err
-				}
-				_, err = a.store.db.Exec(`UPDATE people SET sure = TRUE, subject_id = $1, maybe_id = NULL WHERE group_id = $2`, subjectID, group)
-				go a.learnConfirmed(context.WithoutCancel(r.Context()), group, subjectID)
-			}
+			err = a.learnLabel(r.Context(), e, subjectID)
 		}
 		if err == nil {
 			go a.recognised(e, subjectID, false)

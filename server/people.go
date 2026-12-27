@@ -52,8 +52,8 @@ const (
 var peopleGap = 1500 * time.Millisecond // tests make it shorter
 
 type personSeen struct {
-	X, Y, Width, Height float64
-	Look                []float32
+	X, Y, Width, Height, Score float64
+	Look                       []float32
 }
 
 type sceneSeen struct {
@@ -68,7 +68,13 @@ type cameraLook struct {
 	onlyMe bool
 }
 
-type sceneReader = func(jpeg []byte, faces bool) (sceneSeen, error)
+// What to look for besides people who are clearly there.
+const (
+	wantFaces byte = 1
+	wantFaint byte = 2 // people it is hardly sure of
+)
+
+type sceneReader = func(jpeg []byte, want byte) (sceneSeen, error)
 
 // peopleWatch is what the server remembers between two pictures.
 type peopleWatch struct {
@@ -100,17 +106,13 @@ func openScenes(ctx context.Context) (sceneReader, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return func(jpeg []byte, faces bool) (got sceneSeen, err error) {
-		head := []byte{0}
-		if faces {
-			head[0] = 1
-		}
-		return got, send(head, jpeg, &got)
+	return func(jpeg []byte, want byte) (got sceneSeen, err error) {
+		return got, send([]byte{want}, jpeg, &got)
 	}, stop, nil
 }
 
 // see looks at one picture, and leaves bv-face running for the next.
-func (p *peopleWatch) see(jpeg []byte, faces bool) (sceneSeen, error) {
+func (p *peopleWatch) see(jpeg []byte, want byte) (sceneSeen, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.look == nil {
@@ -131,7 +133,7 @@ func (p *peopleWatch) see(jpeg []byte, faces bool) (sceneSeen, error) {
 	}
 	started := time.Now()
 	stuck := time.AfterFunc(time.Minute, p.stop) // ends the read below
-	got, err := p.look(jpeg, faces)
+	got, err := p.look(jpeg, want)
 	stuck.Stop()
 	p.note(time.Since(started), err)
 	if err != nil {
@@ -500,6 +502,10 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 		slog.Error("people", "err", err)
 		return false, false
 	}
+	want := byte(0)
+	if len(known) > 0 {
+		want = wantFaces
+	}
 	told := map[int64]string{}      // by subject
 	unnamed := map[int64]*spotted{} // by group
 	certain, doubt, broken := map[int64]bool{}, false, false
@@ -521,7 +527,7 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 				break
 			}
 		}
-		got, err := a.people.see(picture, len(known) > 0)
+		got, err := a.people.see(picture, want)
 		if err != nil {
 			broken = true
 			break
