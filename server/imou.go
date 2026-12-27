@@ -69,6 +69,14 @@ func imouReason(err error) string {
 		return "Đã hết lượt gọi Imou cho phép. Hãy xem mục My Resources ở trang của Imou."
 	case "PARAM_ILLEGAL_VALUE", "TH1003":
 		return "Imou chưa gọi được tới địa chỉ Internet của máy chủ này, nên app chưa biết khi camera thấy người. Bật tắt vẫn dùng được."
+	case "DV1007", "DV1020":
+		return "Camera đang mất kết nối với Imou. Hãy xem camera có Internet không."
+	case "DV1049", "LD1001":
+		return "Imou báo camera chưa có thẻ nhớ."
+	case "DV1047", "LV1004":
+		return "Camera đang mã hoá video trong app Imou Life. Hãy tắt mục đó để xem lại tại đây."
+	case "FL1004":
+		return "Đã hết lưu lượng xem lại Imou cho phép. Hãy xem mục My Resources ở trang của Imou."
 	case "DV2013":
 		return "Camera này không nằm trong tài khoản Imou đã kết nối."
 	}
@@ -225,18 +233,22 @@ func (a *app) linkImou(device, camera string) error {
 
 /* ---------- the switches in Advanced ---------- */
 
+// imouLink returns "" for a camera that is not linked to Imou.
+func (a *app) imouLink(id string) (device string, x imouAccount, err error) {
+	err = a.store.db.QueryRow(`SELECT device_id FROM imou_cameras WHERE camera_id = $1`, id).Scan(&device)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", x, nil
+	}
+	if err == nil {
+		x, err = a.store.imou()
+	}
+	return device, x, err
+}
+
 // imouOptions returns nil for a camera that is not linked to Imou.
 func (a *app) imouOptions(id string) (func(context.Context) []option, error) {
-	var device string
-	err := a.store.db.QueryRow(`SELECT device_id FROM imou_cameras WHERE camera_id = $1`, id).Scan(&device)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	x, err := a.store.imou()
-	if err != nil {
+	device, x, err := a.imouLink(id)
+	if err != nil || device == "" {
 		return nil, err
 	}
 	return func(ctx context.Context) []option {

@@ -175,3 +175,28 @@ func TestHikvisionTellsPeopleApart(t *testing.T) {
 		t.Error("offered to a camera that can't tell people apart")
 	}
 }
+
+func TestSilentStreamIsLeftAlone(t *testing.T) {
+	f := newFakeCamera(t, "LC")
+	asked := make(chan struct{}, 10)
+	f.extra = func(w http.ResponseWriter, r *http.Request, _ string) bool {
+		if r.URL.Path != "/cgi-bin/eventManager.cgi" {
+			return false
+		}
+		asked <- struct{}{}
+		panic(http.ErrAbortHandler)
+	}
+	a := testApp(t)
+	if err := a.store.saveCamera(f.camera()); err != nil {
+		t.Fatal(err)
+	}
+	pause := makerPause
+	makerPause = time.Millisecond
+	defer func() { makerPause = pause }()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	a.watchMaker(ctx, "cam", nil)
+	if n := len(asked); n < 3 || n > 6 { // the transport may ask once more by itself
+		t.Errorf("asked %d times", n)
+	}
+}

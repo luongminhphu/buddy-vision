@@ -89,6 +89,24 @@ func (c *onvifConn) recentRecordings(at time.Time) []span {
 
 func (c *onvifConn) recordings(ctx context.Context, from, until time.Time) ([]span, error) {
 	refused, empty, failure := false, false, errNoRecordings
+	imou := false
+	if !c.rtsp {
+		info, _ := c.info(ctx) // without it only the way for Imou is lost
+		imou = brandOf(info.Manufacturer) == "imou"
+	}
+	if imou && c.cloud != nil { // on the home network it would only keep us waiting
+		wall, err := c.wallAhead(ctx)
+		if err != nil {
+			return nil, err
+		}
+		list, err := c.cloud(ctx, wall, from, until)
+		if err == nil {
+			c.mu.Lock()
+			c.kept = keptRecordings{list, from, until}
+			c.mu.Unlock()
+		}
+		return list, err
+	}
 	for _, source := range []struct {
 		name string
 		key  any
@@ -129,6 +147,8 @@ func (c *onvifConn) recordings(ctx context.Context, from, until time.Time) ([]sp
 		return []span{}, nil
 	case refused:
 		return nil, errRecordingAuth
+	case imou:
+		return nil, errImouNeeded
 	}
 	return nil, failure
 }

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/xml"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,10 @@ import (
 
 const makerSilence = time.Minute // Dahua was asked for a heartbeat every 5 seconds, Hikvision sends one every 10
 
+const makerRest = 6 * time.Hour
+
+var makerPause = 10 * time.Second // a variable for the tests
+
 var (
 	dahuaEvent  = regexp.MustCompile(`^Code=(\w+);\s*action=(\w+);\s*index=(\d+)`)
 	dahuaPerson = regexp.MustCompile(`"ObjectType"\s*:\s*"Human"`)
@@ -24,14 +29,20 @@ var (
 
 // watchMaker reports the people and vehicles a camera's own API names, until ctx ends. Everything else comes over ONVIF.
 func (a *app) watchMaker(ctx context.Context, id string, found func(kind string)) {
-	for wait := 10 * time.Second; ; wait = min(wait*2, 5*time.Minute) {
+	silent := 0 // times in a row that nothing answered at all
+	for wait := makerPause; ; wait = min(wait*2, 5*time.Minute) {
 		started := time.Now()
 		again, err := a.makerEvents(ctx, id, found)
 		if ctx.Err() != nil || !again {
 			return
 		}
 		if time.Since(started) > 2*makerSilence {
-			wait = 10 * time.Second
+			wait = makerPause
+		}
+		if silent++; !errors.Is(err, errCameraUnreachable) {
+			silent = 0
+		} else if silent >= 3 { // Imou cameras close this door, but one that was restarting deserves another look
+			wait = makerRest
 		}
 		slog.Info("maker's events interrupted", "camera", id, "retry", wait, "err", err)
 		if !sleep(ctx, wait) {
@@ -73,7 +84,7 @@ func (a *app) makerEvents(ctx context.Context, id string, found func(kind string
 	defer quiet.Stop()
 	resp, err := conn.openStream(ctx, base+path)
 	if err != nil {
-		return true, err
+		return true, errors.Join(errCameraUnreachable, err)
 	}
 	defer resp.Body.Close()
 	switch {
