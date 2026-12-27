@@ -5,6 +5,7 @@ struct AlertCard: View {
     let alert: HouseAlert
     var open: () -> Void
     var take: (Bool) async -> Void
+    var child: (() -> Void)? // where the child has been, for an alert about one
     @State private var busy = false
 
     var body: some View {
@@ -42,6 +43,7 @@ struct AlertCard: View {
                 .buttonStyle(.bordered).tint(.primary).disabled(busy)
         }
         Button(action: open) { Text((alert.fromCameraId ?? "").isEmpty ? "Xem camera" : "Xem cả hai camera").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered).tint(.primary)
+        if let child { Button(action: child) { Label("Hành trình của bé", systemImage: "figure.child").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered).tint(.primary) }
     }
 }
 
@@ -170,8 +172,8 @@ struct WatchForm: View {
                     }
                     Toggle("Chỉ trong khoảng giờ", isOn: Binding(get: { !watch.from.isEmpty }, set: { (watch.from, watch.to) = $0 ? watch.kind == "laundry" ? ("08:00", "18:00") : ("22:00", "06:00") : ("", "") }))
                     if !watch.from.isEmpty {
-                        DatePicker("Từ", selection: time($watch.from), displayedComponents: .hourAndMinute)
-                        DatePicker("Đến", selection: time($watch.to), displayedComponents: .hourAndMinute)
+                        DatePicker("Từ", selection: wallTime($watch.from), displayedComponents: .hourAndMinute)
+                        DatePicker("Đến", selection: wallTime($watch.to), displayedComponents: .hourAndMinute)
                     }
                 }
                 SwitchingRows(watch: $watch, gadgets: gadgets)
@@ -235,15 +237,15 @@ struct WatchForm: View {
         default: tr("Mỗi 5 phút, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động. Khoảng giờ ngắn giúp giảm chi phí AI.")
         }
     }
+}
 
-    /// The server keeps wall-clock text such as "22:00", so it means the same on every phone.
-    private func time(_ text: Binding<String>) -> Binding<Date> {
-        Binding {
-            let parts = text.wrappedValue.split(separator: ":").compactMap { Int($0) }
-            return Calendar.current.date(bySettingHour: parts.first ?? 0, minute: parts.last ?? 0, second: 0, of: Date()) ?? Date()
-        } set: {
-            let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
-            text.wrappedValue = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
-        }
+/// The server keeps wall-clock text such as "22:00", so it means the same on every phone.
+func wallTime(_ text: Binding<String>) -> Binding<Date> {
+    Binding {
+        let parts = text.wrappedValue.split(separator: ":").compactMap { Int($0) }
+        return Calendar.current.date(bySettingHour: parts.first ?? 0, minute: parts.last ?? 0, second: 0, of: Date()) ?? Date()
+    } set: {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
+        text.wrappedValue = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 }

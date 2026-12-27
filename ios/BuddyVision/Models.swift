@@ -257,6 +257,10 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
         case "delivery": "shippingbox.fill"
         case "route": "shoeprints.fill"
         case "laundry": "cloud.rain.fill"
+        case "child_stranger": "person.fill.questionmark"
+        case "child_avoid": "nosign"
+        case "child_bedtime": "moon.fill"
+        case "child_unseen": "eye.slash.fill"
         default: "figure.stand"
         }
     }
@@ -287,6 +291,7 @@ nonisolated struct HouseAlert: Codable, Identifiable {
     var endedAt: Int
     var mine: Bool?
 
+    var aboutChild: Bool { kind.hasPrefix("child_") }
     var date: Date { Date(timeIntervalSince1970: TimeInterval(at)) }
 }
 

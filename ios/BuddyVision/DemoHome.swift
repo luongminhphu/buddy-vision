@@ -38,7 +38,7 @@ final class DemoHome {
         HouseAlert(id: 2, text: tr("Đèn sân đang bật hơn 30 phút"), kind: "light", cameraId: "yard", cameraName: tr("Sân trước"), at: DemoHome.ago(1), takenBy: "", endedAt: 0),
         HouseAlert(id: 1, text: tr("Có thể là người giao hàng ở Trước cổng"), kind: "delivery", cameraId: "gate", cameraName: tr("Cổng"), at: DemoHome.ago(130), takenBy: "An", endedAt: DemoHome.ago(100)),
         HouseAlert(id: 3, text: tr("Có vẻ cùng một người đi từ Cổng tới Sân trước, sau khoảng 2 phút"), kind: "route", cameraId: "yard", cameraName: tr("Sân trước"), fromCameraId: "gate", at: DemoHome.ago(640), takenBy: tr("Bà"), endedAt: DemoHome.ago(630)),
-    ]
+    ] + (ProcessInfo.processInfo.environment["CHILD"] == nil ? [] : [HouseAlert(id: 4, text: tr("Có người chưa nhận ra ở cạnh \(tr("Bi")) tại \(tr("Sân trước"))"), kind: "child_stranger", cameraId: "yard", cameraName: tr("Sân trước"), at: DemoHome.ago(24), takenBy: "", endedAt: 0)])
     private var suns = ["yard": [SunArea(name: tr("Dây phơi"), x: 0.08, y: 0.2, w: 0.36, h: 0.3, hours: [.init(from: 540, to: 780)], text: tr("Còn nắng khoảng 2 giờ 30 phút")),
                                  SunArea(name: tr("Chỗ để xe"), x: 0.55, y: 0.5, w: 0.35, h: 0.35, hours: [.init(from: 840, to: 960)], text: tr("Thường có nắng từ khoảng 14:00"))]]
     private var layout = Layout()
@@ -49,6 +49,13 @@ final class DemoHome {
     private var gadgets = [Gadget(id: 1, name: tr("Đèn sân"), kind: "light", cameraId: "yard", option: "relay/1", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: DemoHome.ago(700), problem: "")]
     private let siren = Gadget(id: 0, name: "2", kind: "", cameraId: "gate", option: "relay/2", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: 0, problem: "")
     private var rhythm: Rhythm.Choice?
+    private lazy var kids: [Child] = {
+        func seen(_ id: Int, _ camera: String, _ from: Int, _ to: Int, sure: Bool = true, with: String = "", adult: String = "") -> Sighting {
+            Sighting(id: id, cameraId: camera, cameraName: cameras.first { $0.id == camera }?.name ?? "", at: Self.ago(from), until: Self.ago(to), sure: sure, with: with, held: false, adult: adult, picture: true)
+        }
+        let path = [seen(4, "living", 12, 0, with: "known", adult: tr("Ba")), seen(3, "yard", 31, 24, with: "stranger"), seen(2, "yard", 58, 57, sure: false), seen(1, "living", 95, 70)]
+        return [Child(id: 40, name: tr("Bi"), note: tr("3 tuổi, cao ngang bàn ăn"), cameras: ["gate": "avoid", "yard": "inside", "living": "inside"], last: path[0], path: path, blind: [])]
+    }()
     private lazy var clouds = Clouds(askCode: false, password: false, plan: plan, clouds: [.init(kind: "google", name: "Google Drive", ready: true, clientId: "123-mau.apps.googleusercontent.com", redirect: "https://nha.example/auth/google/callback"),
                                                                                            .init(kind: "onedrive", name: "OneDrive", redirect: "https://nha.example/auth/entra/callback"), .init(kind: "s3", name: "S3")])
     private var linked = true // Claude on a computer
@@ -116,10 +123,10 @@ final class DemoHome {
     private static func ago(_ minutes: Int) -> Int { Int(Date().timeIntervalSince1970) - minutes * 60 }
 
     private struct Fields: Decodable {
-        var did, clientId, tenant, id, value, text, cameraId, name, url, username, provider, principal, model, target, server, user, from: String?
+        var did, clientId, tenant, id, value, text, cameraId, name, url, username, provider, principal, model, target, server, user, from, what: String?
         var on: Bool?
         var role: Role?
-        var everyMinutes, placeId: Int?
+        var everyMinutes, placeId, subjectId: Int?
     }
 
     func answer(_ method: String, _ path: String, _ body: Data?) throws -> Data {
@@ -192,6 +199,29 @@ final class DemoHome {
         case ("GET", "rhythm", _):
             func now(_ name: String) -> Rhythm.Now { .init(name: name, state: "started", usual: "06:10", at: Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970) + 6 * 3600 + 720, days: 7, needs: 7) }
             return try json(Rhythm(mine: rhythm, now: rhythm == nil ? nil : now(user.name), people: users.dropFirst().map { .init(id: $0.id, name: $0.name) }, shared: [now(tr("Mẹ"))]))
+        case ("GET", "children", _):
+            for i in kids.indices { // the first camera keeps seeing the child
+                if kids[i].last?.id == 4 { kids[i].last?.until = Self.ago(0); kids[i].path?[0].until = Self.ago(0) }
+            }
+            return try json(Children(children: kids, adults: subjects.filter { $0.kind == "person" }.map { .init(id: $0.id, name: $0.name, today: $0.id == 1) }, looks: 212, maxLooks: 1500))
+        case ("DELETE", "children", _): kids.removeAll { String($0.id) == id }
+        case (_, "children", _):
+            guard let body, var kid = try? JSONDecoder().decode(Child.self, from: body) else { break }
+            if let i = kids.firstIndex(where: { $0.id == kid.id }) { kids[i] = kid } else {
+                kid.id = 41 + kids.count
+                kids.append(kid)
+            }
+        case ("GET", "sightings", "picture"):
+            let one = kids.lazy.flatMap { $0.path ?? [] }.first { String($0.id) == id }
+            return picture(one?.cameraName ?? "", of: one?.cameraId ?? "")
+        case (_, "sightings", _):
+            for i in kids.indices {
+                guard let at = kids[i].path?.firstIndex(where: { String($0.id) == id }) else { continue }
+                if fields?.what == "mistake" { kids[i].path?.remove(at: at); kids[i].last = kids[i].path?.first } else if fields?.what == "child" { kids[i].path?[at].sure = true } else if let who = subjects.first(where: { $0.id == fields?.subjectId }) {
+                    (kids[i].path?[at].with, kids[i].path?[at].adult) = ("known", who.name)
+                    alerts.removeAll { $0.aboutChild }
+                }
+            }
         case (_, "rhythm", _): rhythm = body.flatMap { try? JSONDecoder().decode(Rhythm.Choice.self, from: $0) }
         case ("GET", "spokes", _): return try json(spokes)
         case ("DELETE", "spokes", _): spokes.removeAll { String($0.id) == id }

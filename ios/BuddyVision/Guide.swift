@@ -23,7 +23,7 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, homes, rhythm, gadgets, rules, look, domain, diagnosis
+        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, homes, rhythm, gadgets, rules, look, domain, diagnosis, child, children
 
         var name: LocalizedStringResource {
             switch self {
@@ -50,10 +50,11 @@ enum Guide {
             case .look: "Giao diện"
             case .domain: "Tên miền và IP public"
             case .diagnosis: "Chẩn đoán bằng Claude"
+            case .child, .children: "An toàn cho bé"
             }
         }
 
-        var forAdmins: Bool { ![.known, .notifications, .reminders, .account, .order, .rhythm, .look].contains(self) }
+        var forAdmins: Bool { ![.known, .notifications, .reminders, .account, .order, .rhythm, .look, .child].contains(self) }
     }
 
     static func topic(_ id: String) -> Topic? { chapters.lazy.flatMap(\.topics).first { $0.id == id } }
@@ -147,6 +148,19 @@ enum Guide {
                 "Người sống ở đó tự bật trên tài khoản của mình, chọn camera. Người được xem chọn sau cũng được.",
                 "App cần 7 ngày để biết giờ thường lệ của nhà.",
                 "Người thân thấy một dòng chữ. Camera không nhìn rõ thì app nói không biết.",
+            ]),
+            Topic(id: "children", name: "An toàn cho bé", question: "An toàn cho bé báo những gì", tip: "App báo khi bé tới khu vực cần tránh, đi cùng người lạ, rời phòng trong giờ ngủ hoặc lâu không thấy. Không thay người trông bé.", note: "Camera có góc khuất và AI có thể nhầm. Không thấy bé thì app nói không biết, không nói là an toàn.", also: "tre em con nho child safety nguoi la ra ngoai cua di lac", cover: 2, page: .children, shots: [
+                "Quản trị viên bấm Thêm bé, tả bé vài chữ. App không nhận diện khuôn mặt.",
+                "Chọn camera, và nơi nào là khu vực cần tránh.",
+                "Bé tới khu vực cần tránh một mình: cả nhà nhận thông báo.",
+                "Người app chưa nhận ra bế, dắt hoặc ở cạnh bé: app báo ngay.",
+                "Giờ ngủ mà bé ra khỏi phòng: app báo.",
+                "Lâu không camera nào thấy bé: app nhắc bạn tới xem.",
+            ]),
+            Topic(id: "child-people", name: "Người quen của bé", question: "Chỉ cho app ai là người nhà", tip: "App nhận người theo quần áo trong ngày. Mỗi ngày bấm tên một lần khi họ ở cạnh bé.", note: "Bấm tên rồi thì cảnh báo người lạ của lần đó tự tắt. Sang ngày mới, app cần nhìn lại quần áo mới.", also: "an toan cho be nguoi la ba me ong ba giup viec", page: .child, shots: [
+                "Ở An toàn cho bé, mở lần thấy có người ở cạnh.",
+                "Bấm tên của người đó.",
+                "Tới hết ngày, app biết bé đang ở cùng người nhà.",
             ]),
             Topic(id: "gadgets", name: "Đèn, còi, khoá", question: "Tự bật đèn, còi khi có người", tip: "Camera thấy người thì đèn hoặc còi tự bật, ở cùng nhà hay nhà khác. Khoá cửa không bao giờ tự mở.", note: "Camera không báo lại đèn có sáng thật không. App ghi lệnh bật tắt gần nhất nó đã gửi.", also: "nha thong minh relay ngo ra tu dong", page: .gadgets, shots: [
                 "Bấm Tìm thiết bị, rồi chọn đây là đèn, còi hay khoá.",

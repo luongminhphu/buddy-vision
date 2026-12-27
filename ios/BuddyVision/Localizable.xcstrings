@@ -91,6 +91,16 @@
     }
    }
   },
+  "%@ trên tối đa %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%1$@ of at most %2$@"
+     }
+    }
+   }
+  },
   "%@ xem được %lld trên %lld camera. Sự kiện, cảnh báo và Trợ lý nhà cũng chỉ theo các camera này.": {
    "localizations": {
     "en": {
@@ -121,12 +131,32 @@
     }
    }
   },
+  "%@ đang bế hoặc dắt": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "carried or led by %@"
+     }
+    }
+   }
+  },
   "%@ đang lo việc này": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "%@ took this on"
+     }
+    }
+   }
+  },
+  "%@ đang ở %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%1$@ is at %2$@"
      }
     }
    }
@@ -201,6 +231,46 @@
     }
    }
   },
+  "%@: app không theo dõi được lúc này": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@: the app can't look out right now"
+     }
+    }
+   }
+  },
+  "%@: chưa thấy lần nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@: not seen yet"
+     }
+    }
+   }
+  },
+  "%@: không rõ đang ở đâu, lần cuối ở %@ %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%1$@: whereabouts unknown, last at %2$@ %3$@"
+     }
+    }
+   }
+  },
+  "%@: đang tắt theo dõi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@: watching is off"
+     }
+    }
+   }
+  },
   "%lld bản gần nhất": {
    "localizations": {
     "en": {
@@ -268,6 +338,28 @@
         "stringUnit": {
          "state": "translated",
          "value": "%lld cameras there are also removed from Buddy Vision, with their saved events. To get them back you set them up again."
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "%lld camera, %@ khu vực cần tránh": {
+   "localizations": {
+    "en": {
+     "variations": {
+      "plural": {
+       "one": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%1$lld camera, %2$@ off limits"
+        }
+       },
+       "other": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%1$lld cameras, %2$@ off limits"
         }
        }
       }
@@ -597,6 +689,26 @@
     }
    }
   },
+  "3 tuổi, cao ngang bàn ăn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "3 years old, as tall as a table"
+     }
+    }
+   }
+  },
+  "3 tuổi, cao ngang bàn ăn, tóc ngắn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "3 years old, as tall as a table, short hair"
+     }
+    }
+   }
+  },
   "3. Cắm ở nhà đó": {
    "localizations": {
     "en": {
@@ -717,6 +829,16 @@
     }
    }
   },
+  "Ai đang ở cạnh bé?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Who is with your child?"
+     }
+    }
+   }
+  },
   "Ai đã đăng nhập, xem camera hoặc đổi cài đặt trong 90 ngày.": {
    "localizations": {
     "en": {
@@ -743,6 +865,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Whoever can read the channel sees the alerts of every camera. Choose a channel only for your home."
+     }
+    }
+   }
+  },
+  "An toàn cho bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Child safety"
+     }
+    }
+   }
+  },
+  "An toàn cho bé báo những gì": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "What Child safety tells you about"
+     }
+    }
+   }
+  },
+  "App báo khi bé tới khu vực cần tránh, đi cùng người lạ, rời phòng trong giờ ngủ hoặc lâu không thấy. Không thay người trông bé.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tells you when your child reaches an off-limits area, is with a stranger, leaves the room at bedtime or hasn't been seen for a while. It doesn't replace a carer."
      }
     }
    }
@@ -793,6 +945,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The app isn't sure. Watch this part to check."
+     }
+    }
+   }
+  },
+  "App nhận người theo quần áo trong ngày. Mỗi ngày bấm tên một lần khi họ ở cạnh bé.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app recognises people by today's clothes. Press their name once a day, when they are with your child."
      }
     }
    }
@@ -957,6 +1119,26 @@
     }
    }
   },
+  "Báo khi bé rời phòng trong giờ ngủ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tell me when my child leaves the room at bedtime"
+     }
+    }
+   }
+  },
+  "Báo khi bé tới khu vực cần tránh, đi cùng người lạ, rời phòng trong giờ ngủ hoặc lâu không camera nào thấy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tells you when your child reaches an off-limits area, is with a stranger, leaves the room at bedtime or hasn't been seen by any camera for a while."
+     }
+    }
+   }
+  },
   "Báo khi camera thấy người, %@": {
    "localizations": {
     "en": {
@@ -1017,6 +1199,16 @@
     }
    }
   },
+  "Báo khi không camera nào thấy bé quá": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tell me when no camera has seen my child for"
+     }
+    }
+   }
+  },
   "Báo khi trong nhà có việc": {
    "localizations": {
     "en": {
@@ -1043,6 +1235,46 @@
      "stringUnit": {
       "state": "translated",
       "value": "Now"
+     }
+    }
+   }
+  },
+  "Bé là": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The child is"
+     }
+    }
+   }
+  },
+  "Bé trông thế nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "What your child looks like"
+     }
+    }
+   }
+  },
+  "Bé tới khu vực cần tránh một mình: cả nhà nhận thông báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Your child reaches an off-limits area alone: the whole family is notified."
+     }
+    }
+   }
+  },
+  "Bé đang ở đâu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Where now"
      }
     }
    }
@@ -1467,6 +1699,26 @@
     }
    }
   },
+  "Bấm tên của người đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press that person's name."
+     }
+    }
+   }
+  },
+  "Bấm tên rồi thì cảnh báo người lạ của lần đó tự tắt. Sang ngày mới, app cần nhìn lại quần áo mới.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Once you press a name, that stranger alert ends by itself. On a new day the app has to learn the new clothes."
+     }
+    }
+   }
+  },
   "Bật": {
    "localizations": {
     "en": {
@@ -1623,6 +1875,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Turn them on to know at once when something happens at home, even with the app closed."
+     }
+    }
+   }
+  },
+  "Bắt đầu theo dõi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Start watching"
      }
     }
    }
@@ -1803,6 +2065,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "The camera sent no picture for this event."
+     }
+    }
+   }
+  },
+  "Camera có góc khuất và AI có thể nhầm. Không thấy bé thì app nói không biết, không nói là an toàn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cameras have blind spots and the AI can be wrong. When it can't see your child, the app says it doesn't know, never that they are safe."
+     }
+    }
+   }
+  },
+  "Camera có góc khuất và AI có thể nhầm. Tính năng này hỗ trợ bạn, không thay người trông bé.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cameras have blind spots and the AI can be wrong. This helps you, it doesn't replace a carer."
      }
     }
    }
@@ -2417,6 +2699,16 @@
     }
    }
   },
+  "Chưa chắc là bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not sure it's your child"
+     }
+    }
+   }
+  },
   "Chưa có": {
    "localizations": {
     "en": {
@@ -2697,6 +2989,16 @@
     }
    }
   },
+  "Chưa quản trị viên nào cho phép gửi hình tới dịch vụ AI, nên app không theo dõi được bé.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No admin has allowed sending pictures to the AI service, so the app can't look out for your child."
+     }
+    }
+   }
+  },
   "Chưa rõ": {
    "localizations": {
     "en": {
@@ -2723,6 +3025,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Can't tell right now"
+     }
+    }
+   }
+  },
+  "Chưa theo dõi bé nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No child is being watched yet"
      }
     }
    }
@@ -2793,6 +3105,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Nothing yet? Check the receiving address and port in the router, then the server's firewall."
+     }
+    }
+   }
+  },
+  "Chưa thấy lần nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not seen yet"
      }
     }
    }
@@ -3177,6 +3499,16 @@
     }
    }
   },
+  "Chỉ cho app ai là người nhà": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Show the app who is family"
+     }
+    }
+   }
+  },
   "Chỉ cho một người xem vài camera": {
    "localizations": {
     "en": {
@@ -3313,6 +3645,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Choose a camera, then place it on the model and turn it the way it really looks."
+     }
+    }
+   }
+  },
+  "Chọn camera, và nơi nào là khu vực cần tránh.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose the cameras, and which places are off limits."
      }
     }
    }
@@ -3897,6 +4239,16 @@
     }
    }
   },
+  "Có người chưa nhận ra ở cạnh %@ tại %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Someone unrecognised is next to %1$@ at %2$@"
+     }
+    }
+   }
+  },
   "Có người mà không báo: sai mật khẩu, hoặc tài khoản chưa có quyền dùng ONVIF.": {
    "localizations": {
     "en": {
@@ -4133,6 +4485,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Alerts and automation"
+     }
+    }
+   }
+  },
+  "Cần dịch vụ AI để nhận ra bé.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Recognising your child needs the AI service."
      }
     }
    }
@@ -4529,6 +4891,26 @@
     }
    }
   },
+  "Dịch vụ AI không trả lời, nên app không theo dõi được bé lúc này.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The AI service doesn't answer, so the app can't look out for your child right now."
+     }
+    }
+   }
+  },
+  "Dịch vụ AI đang tắt, nên app không theo dõi được bé.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The AI service is off, so the app can't look out for your child."
+     }
+    }
+   }
+  },
   "Dịch vụ khác": {
    "localizations": {
     "en": {
@@ -4715,6 +5097,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "About: %@"
+     }
+    }
+   }
+  },
+  "Giờ ngủ mà bé ra khỏi phòng: app báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Your child leaves the room at bedtime: you hear about it."
      }
     }
    }
@@ -5399,6 +5791,26 @@
     }
    }
   },
+  "Hành trình của bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Your child's day"
+     }
+    }
+   }
+  },
+  "Hành trình hôm nay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Today's path"
+     }
+    }
+   }
+  },
   "Hãng": {
    "localizations": {
     "en": {
@@ -5459,6 +5871,16 @@
     }
    }
   },
+  "Hãy nhập tên và tả bé ở trên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Enter a name and describe your child above."
+     }
+    }
+   }
+  },
   "Hãy nhập địa chỉ IP như 192.168.1.20, hoặc tên miền của camera.": {
    "localizations": {
     "en": {
@@ -5495,6 +5917,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Set up Microsoft sign-in first, then come back here."
+     }
+    }
+   }
+  },
+  "Hãy thêm camera trước.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add a camera first."
      }
     }
    }
@@ -5605,6 +6037,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Today"
+     }
+    }
+   }
+  },
+  "Hôm nay chưa camera nào thấy bé.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No camera has seen your child today."
+     }
+    }
+   }
+  },
+  "Hôm nay chưa nhận ra được: %@. App nhận người theo quần áo trong ngày, nên khi họ ở cạnh bé lần đầu, hãy mở ảnh và bấm tên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not recognised yet today: %@. The app goes by today's clothes, so when they are first with your child, open the picture and press their name."
      }
     }
    }
@@ -5949,6 +6401,26 @@
     }
    }
   },
+  "Khu vực cần tránh": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Off-limits area"
+     }
+    }
+   }
+  },
+  "Khu vực cần tránh: báo ngay khi bé tới đó một mình, như cửa ra ngoài, bếp, cầu thang.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Off-limits area: tells you at once when your child gets there alone, such as the way out, the kitchen or the stairs."
+     }
+    }
+   }
+  },
   "Khu vực và camera đã chọn": {
    "localizations": {
     "en": {
@@ -6069,12 +6541,42 @@
     }
    }
   },
+  "Không biết": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Doesn't know"
+     }
+    }
+   }
+  },
   "Không biết: camera không nhìn thấy trọn buổi sáng": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Doesn't know: the camera didn't see the whole morning"
+     }
+    }
+   }
+  },
+  "Không báo": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Don't tell me"
+     }
+    }
+   }
+  },
+  "Không báo chuyển động, nên không dùng được": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Doesn't report movement, so it can't be used"
      }
     }
    }
@@ -6209,6 +6711,16 @@
     }
    }
   },
+  "Không dùng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not used"
+     }
+    }
+   }
+  },
   "Không ghi mật khẩu, mã, khoá hay câu hỏi gửi Trợ lý nhà. Xoá một người thì lịch sử của họ cũng bị xoá.": {
    "localizations": {
     "en": {
@@ -6315,6 +6827,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "No"
+     }
+    }
+   }
+  },
+  "Không phải bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not my child"
+     }
+    }
+   }
+  },
+  "Không theo dõi được ở: %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Can't look out at: %@"
      }
     }
    }
@@ -6669,6 +7201,16 @@
     }
    }
   },
+  "Lâu không camera nào thấy bé: app nhắc bạn tới xem.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No camera has seen your child for a while: the app asks you to go and look."
+     }
+    }
+   }
+  },
   "Lên": {
    "localizations": {
     "en": {
@@ -6859,6 +7401,16 @@
     }
    }
   },
+  "Lần cuối ở %@, %@, %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Last at %1$@, %2$@, %3$@"
+     }
+    }
+   }
+  },
   "Lần cập nhật %@ không xong.": {
    "localizations": {
     "en": {
@@ -6945,6 +7497,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Backup schedule"
+     }
+    }
+   }
+  },
+  "Lịch sử bé đã ở đâu và ảnh của bé trong mục này cũng bị xoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The history of where your child was, and the pictures of your child kept here, are deleted too."
      }
     }
    }
@@ -7741,6 +8303,16 @@
     }
    }
   },
+  "Mỗi lần nhìn gửi ảnh tới dịch vụ AI và tính vào chi phí AI của bạn. Ảnh giữ trên máy chủ 1 ngày, nơi bé đã ở giữ 7 ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Each look sends pictures to the AI service and counts towards your AI costs. Pictures stay on the server for 1 day, places for 7 days."
+     }
+    }
+   }
+  },
   "Mỗi mật khẩu có ít nhất 8 ký tự.": {
    "localizations": {
     "en": {
@@ -7937,6 +8509,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open Settings, Notifications and turn them on for each device."
+     }
+    }
+   }
+  },
+  "Mở Dịch vụ AI": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open AI service"
      }
     }
    }
@@ -8321,6 +8903,16 @@
     }
    }
   },
+  "Người app chưa nhận ra bế, dắt hoặc ở cạnh bé: app báo ngay.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Someone the app doesn't recognise carries, leads or stands by your child: you hear at once."
+     }
+    }
+   }
+  },
   "Người chỉ được so theo quần áo và dáng người trong ngày, không nhận diện khuôn mặt. AI có thể nhầm, nên tên AI đoán luôn chờ bạn xác nhận.": {
    "localizations": {
     "en": {
@@ -8367,6 +8959,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "People and signing in"
+     }
+    }
+   }
+  },
+  "Người khác": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Someone else"
+     }
+    }
+   }
+  },
+  "Người quen của bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "People your child knows"
      }
     }
    }
@@ -9251,6 +9863,16 @@
     }
    }
   },
+  "Phòng ngủ của bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Child's bedroom"
+     }
+    }
+   }
+  },
   "Phòng sinh hoạt": {
    "localizations": {
     "en": {
@@ -9431,12 +10053,32 @@
     }
    }
   },
+  "Quản trị viên bấm Thêm bé, tả bé vài chữ. App không nhận diện khuôn mặt.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "An admin presses Add child and describes them in a few words. The app doesn't recognise faces."
+     }
+    }
+   }
+  },
   "Quản trị viên chưa dựng bản đồ. Bạn vẫn xem được camera ở mục Camera.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "An admin hasn't built the map yet. You can still watch the cameras under Cameras."
+     }
+    }
+   }
+  },
+  "Quản trị viên chưa thiết lập.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "An admin hasn't set this up yet."
      }
     }
    }
@@ -9981,6 +10623,16 @@
     }
    }
   },
+  "Số lần AI đã nhìn hôm nay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "AI looks today"
+     }
+    }
+   }
+  },
   "Số máy": {
    "localizations": {
     "en": {
@@ -10101,6 +10753,16 @@
     }
    }
   },
+  "Sửa theo dõi %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Edit watching %@"
+     }
+    }
+   }
+  },
   "Sửa thiết bị": {
    "localizations": {
     "en": {
@@ -10187,6 +10849,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Changes"
+     }
+    }
+   }
+  },
+  "Theo dõi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Watch"
+     }
+    }
+   }
+  },
+  "Theo dõi %@?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Watch %@?"
      }
     }
    }
@@ -10439,6 +11121,16 @@
         }
        }
       }
+     }
+    }
+   }
+  },
+  "Thêm bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add child"
      }
     }
    }
@@ -10739,6 +11431,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Shorter"
+     }
+    }
+   }
+  },
+  "Thấy %@, %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Seen %1$@, %2$@"
      }
     }
    }
@@ -11255,6 +11957,16 @@
     }
    }
   },
+  "Tuổi, chiều cao, tóc. App không nhận diện khuôn mặt.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Age, height, hair. The app doesn't recognise faces."
+     }
+    }
+   }
+  },
   "Tuỳ chọn cho %@": {
    "localizations": {
     "en": {
@@ -11361,6 +12073,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Bucket name"
+     }
+    }
+   }
+  },
+  "Tên bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Child's name"
      }
     }
    }
@@ -11535,6 +12257,16 @@
     }
    }
   },
+  "Tôi là cha mẹ hoặc người giám hộ của bé. Tôi đồng ý gửi ảnh từ các camera đã chọn, trong đó có bé và người ở cạnh, tới dịch vụ AI mỗi khi có chuyển động.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "I am this child's parent or guardian. I agree that pictures from the chosen cameras, showing the child and people nearby, are sent to the AI service whenever something moves."
+     }
+    }
+   }
+  },
   "Tôi đã đối chiếu model, phiên bản phần cứng và vùng bán của camera với file này": {
    "localizations": {
     "en": {
@@ -11691,6 +12423,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Create a name and password, 6 to 32 characters each and different from your TP-Link password. Use the same ones on every Tapo camera to add them all at once."
+     }
+    }
+   }
+  },
+  "Tả bé vài chữ và chọn camera. App báo khi bé tới khu vực cần tránh, đi cùng người lạ, rời phòng trong giờ ngủ hoặc lâu không thấy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Describe your child in a few words and choose cameras. The app tells you when they reach an off-limits area, are with a stranger, leave the room at bedtime or haven't been seen for a while."
      }
     }
    }
@@ -11941,6 +12683,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Forward 30 seconds"
+     }
+    }
+   }
+  },
+  "Tới hết ngày, app biết bé đang ở cùng người nhà.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "For the rest of the day the app knows your child is with family."
      }
     }
    }
@@ -12495,6 +13247,16 @@
     }
    }
   },
+  "Xem bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "See your child"
+     }
+    }
+   }
+  },
   "Xem bản ghi": {
    "localizations": {
     "en": {
@@ -12935,6 +13697,16 @@
     }
    }
   },
+  "Xoá theo dõi %@?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove watching %@?"
+     }
+    }
+   }
+  },
   "Xoá tài khoản": {
    "localizations": {
     "en": {
@@ -13135,12 +13907,62 @@
     }
    }
   },
+  "có người bế hoặc dắt, không rõ là ai": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "carried or led by someone, can't tell who"
+     }
+    }
+   }
+  },
+  "có người lớn ở gần": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "a grown-up is nearby"
+     }
+    }
+   }
+  },
+  "cùng %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "with %@"
+     }
+    }
+   }
+  },
+  "cạnh người chưa nhận ra": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "next to someone unrecognised"
+     }
+    }
+   }
+  },
   "cả ngày": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "all day"
+     }
+    }
+   }
+  },
+  "giờ ngủ %@ đến %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "bedtime %1$@ to %2$@"
      }
     }
    }
@@ -13215,6 +14037,46 @@
     }
    }
   },
+  "không báo sự kiện": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "not reporting events"
+     }
+    }
+   }
+  },
+  "không có tính năng báo sự kiện": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "can't report events"
+     }
+    }
+   }
+  },
+  "không thấy người lớn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "no grown-up in view"
+     }
+    }
+   }
+  },
+  "không thấy quá %lld phút": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "not seen for %lld min"
+     }
+    }
+   }
+  },
   "lúc %@": {
    "localizations": {
     "en": {
@@ -13235,6 +14097,16 @@
     }
    }
   },
+  "mất kết nối": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "offline"
+     }
+    }
+   }
+  },
   "mật mã": {
    "localizations": {
     "en": {
@@ -13251,6 +14123,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "open"
+     }
+    }
+   }
+  },
+  "người chưa nhận ra đang bế hoặc dắt": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "carried or led by someone unrecognised"
      }
     }
    }
@@ -13725,6 +14607,16 @@
     }
    }
   },
+  "Đang theo dõi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Watching"
+     }
+    }
+   }
+  },
   "Đang thử với Claude": {
    "localizations": {
     "en": {
@@ -13801,6 +14693,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Off"
+     }
+    }
+   }
+  },
+  "Đang tắt theo dõi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Watching is off"
      }
     }
    }
@@ -13891,6 +14793,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Last measured"
+     }
+    }
+   }
+  },
+  "Đây có phải bé không?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Is this your child?"
      }
     }
    }
@@ -14001,6 +14913,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Test sent to %@. Open it to see whether it arrived."
+     }
+    }
+   }
+  },
+  "Đã hết lượt hôm nay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Used up for today"
+     }
+    }
+   }
+  },
+  "Đã hết số lần nhìn trong ngày. App theo dõi lại từ 0 giờ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Today's looks are used up. The app starts again at midnight."
      }
     }
    }
@@ -14231,6 +15163,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Yes"
+     }
+    }
+   }
+  },
+  "Đúng là %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Yes, it's %@"
      }
     }
    }
@@ -15145,6 +16087,16 @@
     }
    }
   },
+  "Ảnh chỉ giữ 1 ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Pictures are kept for 1 day only."
+     }
+    }
+   }
+  },
   "Ảnh chụp từ camera được gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.": {
    "localizations": {
     "en": {
@@ -15181,6 +16133,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Stable"
+     }
+    }
+   }
+  },
+  "Ở An toàn cho bé, mở lần thấy có người ở cạnh.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Child safety, open a moment when somebody was with your child."
      }
     }
    }

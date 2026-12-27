@@ -15,6 +15,8 @@ struct HomeView: View {
     @State private var refreshed = Date()
     @State private var offline = false
     @State private var opened: Camera?
+    @State private var kids = Children()
+    @State private var following = false // the page about the children
     @State private var beside: Camera? // where a walk began
     @State private var editing = false
     @State private var draft = HouseMap() // while the map is edited
@@ -38,8 +40,9 @@ struct HomeView: View {
                             AlertCard(alert: alert, open: {
                                 beside = cameras.first { $0.id == alert.fromCameraId }
                                 opened = cameras.first { $0.id == alert.cameraId }
-                            }, take: { await take(alert, $0) }).padding(.horizontal)
+                            }, take: { await take(alert, $0) }, child: alert.aboutChild ? { following = true } : nil).padding(.horizontal)
                         }
+                        if !kids.children.isEmpty { ChildrenStrip(api: api, kids: kids) }
                         if news.worth(session.role) { HomesStrip(api: api, news: news) }
                     }
                     // The map grows and is edited where it stands: a second 3D view on another screen stays empty or stops.
@@ -58,6 +61,7 @@ struct HomeView: View {
             }
             .sheet(isPresented: $arranging) { NavigationStack { ArrangeView(api: api).toolbar { Button("Xong") { arranging = false } } } }
             .navigationDestination(item: $opened) { CameraView(api: api, camera: $0, second: beside) }
+            .navigationDestination(isPresented: $following) { ChildrenView(api: api) }
             .onChange(of: opened) { if opened == nil { beside = nil } }
             .sheet(isPresented: $asking, onDismiss: { Task { await load() } }) { AskView(api: api, cameras: cameras, saved: questions.questions) }
             .sheet(isPresented: $editing) {
@@ -349,6 +353,7 @@ struct HomeView: View {
             alerts = all.filter { $0.endedAt == 0 }
             events = try await api.get("/api/events")
             questions = (try? await api.get("/api/questions")) ?? questions // old answers show their own age
+            kids = (try? await api.get("/api/children")) ?? kids // an older server has none
             now = Date()
             offline = false
         } catch where !error.isCancellation {

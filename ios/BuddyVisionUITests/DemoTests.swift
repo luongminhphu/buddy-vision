@@ -16,7 +16,7 @@ final class DemoTests: XCTestCase {
     @MainActor
     private func setting(_ part: String, _ app: XCUIApplication) {
         let pages = ["Cá nhân hoá": ["Giao diện", "Sắp xếp"], "Tài khoản và thông báo": ["Tài khoản", "Thông báo"], "Nhà từ xa": ["Nhà từ xa", "Quy tắc cho các nhà"],
-                     "Thiết bị và mạng": ["Đèn, còi, khoá", "Giám sát camera", "Router", "Firmware camera"], "Cảnh báo và tự động": ["Lời nhắc trong nhà", "Hoạt động thường nhật", "Kênh cảnh báo"],
+                     "Thiết bị và mạng": ["Đèn, còi, khoá", "Giám sát camera", "Router", "Firmware camera"], "Cảnh báo và tự động": ["Lời nhắc trong nhà", "An toàn cho bé", "Hoạt động thường nhật", "Kênh cảnh báo"],
                      "AI và chẩn đoán": ["Dịch vụ AI", "Chẩn đoán bằng Claude"], "Người dùng và đăng nhập": ["Người dùng", "Đăng nhập Google, Microsoft", "Hoạt động"], "Máy chủ": ["Cập nhật", "Sao lưu và khôi phục", "Nhật ký lỗi"]]
         guard let page = pages.first(where: { $0.value.contains(part) }) else { return XCTFail("no page has \(part)") }
         row(page.key, app).tap()
@@ -568,6 +568,52 @@ final class DemoTests: XCTestCase {
     }
 
     /// Several homes: how they are doing, lights, rules, Hoạt động thường nhật and the device that links a home.
+    @MainActor
+    func testChildSafety() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launchEnvironment["CHILD"] = "1"
+        app.launch()
+        let strip = app.buttons["children"]
+        XCTAssertTrue(strip.waitForExistence(timeout: 10))
+        XCTAssertTrue(strip.label.contains("Bi đang ở Phòng khách"), strip.label)
+        shot("120-child-home")
+        app.buttons["Hành trình của bé"].tap()
+        XCTAssertTrue(app.navigationBars["An toàn cho bé"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Hành trình hôm nay"].waitForExistence(timeout: 5))
+        shot("121-child")
+        let stranger = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "cạnh người chưa nhận ra"))
+        for _ in 0 ..< 3 where !stranger.firstMatch.isHittable { app.swipeUp() }
+        shot("122-child-path")
+        stranger.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Đúng là Bi"].waitForExistence(timeout: 5))
+        shot("123-child-sighting")
+        app.swipeUp()
+        app.buttons["Ba"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Hành trình hôm nay"].waitForExistence(timeout: 5))
+        XCTAssertTrue(stranger.firstMatch.waitForNonExistence(timeout: 5)) // the app knows who it was
+
+        app.tabBars.buttons["Cài đặt"].tap()
+        setting("An toàn cho bé", app)
+        XCTAssertTrue(app.staticTexts["Đang theo dõi"].waitForExistence(timeout: 5))
+        shot("124-child-settings")
+        app.buttons["Thêm bé"].tap()
+        XCTAssertTrue(app.textFields["Bi"].waitForExistence(timeout: 5))
+        app.textFields["Bi"].tap()
+        app.textFields["Bi"].typeText("Na")
+        app.textFields["3 tuổi, cao ngang bàn ăn, tóc ngắn"].tap()
+        app.textFields["3 tuổi, cao ngang bàn ăn, tóc ngắn"].typeText("5 tuoi")
+        shot("125-child-form")
+        let start = app.buttons["Bắt đầu theo dõi"]
+        for _ in 0 ..< 5 where !start.isHittable { app.swipeUp() }
+        XCTAssertFalse(start.isEnabled) // not before a guardian agrees
+        app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Tôi là cha mẹ")).firstMatch.switches.firstMatch.tap()
+        shot("126-child-agree")
+        start.tap()
+        XCTAssertTrue(app.staticTexts["Na"].waitForExistence(timeout: 5))
+        shot("127-child-two")
+    }
+
     @MainActor
     func testHomes() {
         let app = launch("-demo")

@@ -77,7 +77,7 @@ nonisolated struct Rhythm: Codable {
 
 nonisolated func clock(_ at: Int) -> String { Date(timeIntervalSince1970: TimeInterval(at)).formatted(date: .omitted, time: .shortened) }
 
-private func length(_ seconds: Int) -> String {
+nonisolated func length(_ seconds: Int) -> String {
     seconds < 60 ? tr("\(seconds) giây") : seconds < 3600 ? tr("\(seconds / 60) phút") : seconds == 3600 ? tr("1 giờ") : tr("\(seconds / 3600) giờ")
 }
 
