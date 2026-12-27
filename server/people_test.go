@@ -432,11 +432,11 @@ func TestPeople(t *testing.T) {
 	}
 
 	// Covered cameras
-	if ok, err := a.whoHolds(condition{Minutes: 5, Not: true}, time.Now().Add(time.Hour)); !ok || err != nil {
+	if ok, err := a.whoHolds(condition{Minutes: 5, Not: true}, time.Now().Add(time.Hour), ""); !ok || err != nil {
 		t.Error("nobody was seen, and it says otherwise:", err)
 	}
 	a.store.cover("phong", "Lan", 0, time.Now())
-	if ok, _ := a.whoHolds(condition{Minutes: 5, Not: true}, time.Now().Add(time.Minute)); ok {
+	if ok, _ := a.whoHolds(condition{Minutes: 5, Not: true}, time.Now().Add(time.Minute), ""); ok {
 		t.Error("it is sure that nobody was there, though a camera was covered")
 	}
 	a.store.cover("cam", "Lan", 0, time.Now())

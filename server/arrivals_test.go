@@ -1,8 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/jpeg"
 	"strings"
 	"testing"
 	"time"
@@ -161,5 +165,166 @@ func TestWayHome(t *testing.T) {
 	a.automate(occurrence{kind: "seen", sees: "person", cameraID: "cam", at: time.Now()})
 	if got := told(); got != "" {
 		t.Errorf("a flow ran while left out: %q", got)
+	}
+}
+
+// Every flow about a child works by the face alone, with An toàn cho bé off, and a day at school is quiet.
+func TestChildFlowsWithoutChildSafety(t *testing.T) {
+	a, f, call := flowHouse(t)
+	var picture bytes.Buffer
+	jpeg.Encode(&picture, image.NewGray(image.Rect(0, 0, 640, 480)), nil)
+	f.snapshot = picture.Bytes()
+	var scene sceneSeen
+	a.people.prepare()
+	a.people.open = func(context.Context) (sceneReader, func(), error) {
+		return func([]byte, byte) (sceneSeen, error) { return scene, nil }, func() {}, nil
+	}
+	gap := peopleGap
+	peopleGap = 0
+	t.Cleanup(func() { peopleGap = gap })
+	ids := map[string]int64{}
+	for _, name := range []string{"Bin", "Cô Mẫu"} {
+		id, err := a.store.saveSubject(subject{Kind: "person", Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = id
+	}
+	bin := ids["Bin"]
+	list := func() (out struct {
+		Automations []automation
+		Templates   []readyFlow
+	}) {
+		_, body := call(admin, "GET", "/api/automations", nil)
+		if err := json.Unmarshal([]byte(body), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	now, saved := time.Now(), 0
+	for _, x := range list().Templates {
+		if x.Group != "child" || x.Automation == nil {
+			continue
+		}
+		flow := *x.Automation
+		flow.Name, flow.Thens = x.ID, []action{{Kind: "screen", Text: "x", Minutes: 5}}
+		switch flow.When.Kind {
+		case "arrival":
+			if status, _ := call(admin, "POST", "/api/automations", flow); status != 400 {
+				t.Error("a way home without a child was saved")
+			}
+			flow.When.Child, flow.When.Subjects, flow.When.Cameras = bin, []int64{ids["Cô Mẫu"]}, []string{"cam"}
+			flow.When.From, flow.When.To, flow.When.Days = "00:00", "23:59", nil
+		case "recognised":
+			flow.When.Subjects = []int64{bin}
+		}
+		for i := range flow.Ifs {
+			switch flow.Ifs[i].Kind {
+			case "who":
+				flow.Ifs[i].Subjects = []int64{bin}
+			case "hours": // not now
+				flow.Ifs[i].From, flow.Ifs[i].To = now.Add(2*time.Hour).Format("15:04"), now.Add(3*time.Hour).Format("15:04")
+			}
+		}
+		if status, body := call(admin, "POST", "/api/automations", flow); status != 200 {
+			t.Error(x.ID, status, body)
+		}
+		saved++
+	}
+	if saved != 5 {
+		t.Errorf("%d flows about a child", saved)
+	}
+	for _, x := range list().Automations {
+		if !strings.Contains(x.Problem, "khuôn mặt") {
+			t.Errorf("%s doesn't say that the face is missing: %q", x.Name, x.Problem)
+		}
+	}
+	// ran gives the flows that ran since the last time.
+	ran := func() string {
+		t.Helper()
+		time.Sleep(300 * time.Millisecond)
+		var all string
+		a.store.db.QueryRow(`SELECT COALESCE(string_agg(x.name || ': ' || r.about, ' | ' ORDER BY x.name), '') FROM automation_runs r JOIN automations x ON x.id = r.automation_id`).Scan(&all)
+		a.store.db.Exec(`DELETE FROM automation_runs`)
+		return all
+	}
+	who := condition{Kind: "who", Subjects: []int64{bin}, Minutes: 60, Not: true}
+	if yes, err := a.whoHolds(who, now, ""); yes || err != nil {
+		t.Error("a child nobody can recognise counts as missing:", err)
+	}
+	for id, numbers := range map[int64]string{bin: `[1,0,0]`, ids["Cô Mẫu"]: `[0,1,0]`} {
+		if _, err := a.store.db.Exec(`INSERT INTO subject_faces (subject_id, numbers_enc, at) VALUES ($1, $2, 0)`, id, a.store.seal([]byte(numbers))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.store.db.Exec(`UPDATE subjects SET face_agreed_at = 1`)
+	for _, x := range list().Automations {
+		if x.Problem != "" {
+			t.Errorf("%s: %s", x.Name, x.Problem)
+		}
+	}
+	if yes, err := a.whoHolds(who, now, ""); !yes || err != nil {
+		t.Error("not seen, and that was not told:", err)
+	}
+	if got := ran(); got != "" {
+		t.Error("a child who isn't there brought alerts:", got)
+	}
+
+	see := func(camera string, numbers ...[]float64) {
+		t.Helper()
+		scene = sceneSeen{}
+		for i, n := range numbers {
+			x, look := float64(10+i*200), []float32{0, 0, 0}
+			look[i] = 1
+			scene.People = append(scene.People, personSeen{X: x, Y: 10, Width: 80, Height: 200, Look: look})
+			scene.Faces = append(scene.Faces, face{X: x + 10, Y: 12, Width: 62, Height: 70, Numbers: n})
+		}
+		id, err := a.store.addEvent(camera, "person", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.seekPeople(t.Context(), event{ID: id, CameraID: camera, Kind: "person", At: time.Now().Unix()}, f.snapshot)
+	}
+	child, teacher, other := []float64{1, 0, 0}, []float64{0, 1, 0}, []float64{0, 0, 1}
+	see("cam", child, teacher)
+	if got := ran(); !strings.Contains(got, "child-home: Bin đã về, cùng Cô Mẫu: ") || strings.Contains(got, "child-stranger") || strings.Contains(got, "child-bedtime") || strings.Contains(got, "child-unseen") {
+		t.Error("home with the teacher:", got)
+	}
+	see("phong", other)
+	if got := ran(); got != "" {
+		t.Error("a stranger at another camera is with the child:", got)
+	}
+	a.store.db.Exec(`DELETE FROM people`)
+	see("cam", child, other)
+	if got := ran(); !strings.Contains(got, "child-home: Bin đã về cùng người app chưa nhận ra: ") || !strings.Contains(got, "child-stranger") {
+		t.Error("home with a stranger:", got)
+	}
+
+	// The end of the hours: the same words as with An toàn cho bé, and never calm when nobody could look.
+	flow := func() automation {
+		for _, x := range list().Automations {
+			if x.Name == "child-home" {
+				return x
+			}
+		}
+		t.Fatal("no way home")
+		return automation{}
+	}()
+	late := func() string {
+		a.endArrival(flow, now.AddDate(0, 0, 1))
+		return ran()
+	}
+	if got := late(); !strings.Contains(got, "app không theo dõi được đủ khung giờ") {
+		t.Error("nobody looked:", got)
+	}
+	a.store.putPeopleSetup(peopleSetup{On: false})
+	if got := late(); !strings.Contains(got, "tự nhận ra người đang tắt") {
+		t.Error("switched off:", got)
+	}
+	if sees, err := a.sharesArrival(flow, scope{ids: map[string]bool{"phong": true}}); sees || err != nil {
+		t.Error("somebody who can't see the camera learns of the child", err)
+	}
+	if sees, err := a.sharesArrival(flow, scope{ids: map[string]bool{"cam": true}}); !sees || err != nil {
+		t.Error("somebody who sees the camera learns nothing", err)
 	}
 }

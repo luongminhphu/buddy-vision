@@ -7,13 +7,13 @@ const SEES = { person: tr('Người'), vehicle: tr('Xe'), pet: tr('Vật nuôi')
 const GROUPS = { child: [tr('An toàn cho bé'), 'baby'], family: [tr('Gia đình'), 'house'], cafe: [tr('Quán cà phê'), 'coffee'], shop: [tr('Cửa hàng'), 'store'], warehouse: [tr('Kho'), 'warehouse'], school: [tr('Trường học'), 'graduation-cap'] };
 const ALERTS = { child_avoid: tr('Tới khu vực cần tránh'), child_stranger: tr('Đi cùng người lạ'), child_unseen: tr('Lâu không thấy'), child_bedtime: tr('Rời phòng trong giờ ngủ') };
 const ARRIVALS = { home_seen: tr('Thấy bé về, kèm ai đi cùng'), home_late: tr('Hết giờ mà chưa thấy bé, hoặc không biết') };
-const ABOUT_CHILD = ['child', 'arrival'], NO_AI = ['child', 'arrival', 'checkin'];
+const NO_AI = ['child', 'arrival', 'checkin'];
 const DAYS = [[1, tr('T2')], [2, tr('T3')], [3, tr('T4')], [4, tr('T5')], [5, tr('T6')], [6, tr('T7')], [0, tr('CN')]];
 /** The blocks of each lane: what it is called, its sign, and how it starts. */
 const BLOCKS = {
   when: { seen: [tr('Camera thấy'), 'cctv', { sees: ['person'], cameras: [], places: [] }], recognised: [tr('Nhận ra ai, cái gì'), 'user-check', { subjects: [], cameras: [], places: [], sure: false }], stranger: [tr('Thấy người chưa quen'), 'user-x', { cameras: [], places: [], sure: true, around: '', stays: 0 }], child: [tr('An toàn cho bé báo'), 'baby', { child: 0, alerts: [] }], arrival: [tr('Bé đi học về'), 'house', { child: 0, cameras: [], subjects: [], alerts: [], from: '15:30', to: '17:30', days: [1, 2, 3, 4, 5] }],
     checkin: [tr('Khách quen tới quầy'), 'coffee', { cameras: [] }], time: [tr('Tới giờ'), 'calendar-clock', { at: '08:00', days: [] }] },
-  ifs: { hours: [tr('Trong khung giờ'), 'clock', { from: '22:00', to: '06:00', days: [] }], gap: [tr('Không lặp lại'), 'timer', { minutes: 10 }], who: [tr('Ai vừa được thấy'), 'users', { subjects: [], minutes: 30, not: false }], ask: [tr('AI nhìn và trả lời có'), 'sparkles', { text: '' }] },
+  ifs: { hours: [tr('Trong khung giờ'), 'clock', { from: '22:00', to: '06:00', days: [] }], gap: [tr('Không lặp lại'), 'timer', { minutes: 10 }], who: [tr('Ai vừa được thấy'), 'users', { subjects: [], minutes: 30, not: false, here: false }], ask: [tr('AI nhìn và trả lời có'), 'sparkles', { text: '' }] },
   thens: { notify: [tr('Gửi cảnh báo'), 'bell', { text: '' }], screen: [tr('Hiện lên màn hình quầy'), 'monitor', { text: '', minutes: 10 }], switch: [tr('Bật đèn hoặc còi'), 'lightbulb', { gadget: 0, seconds: 300 }], webhook: [tr('Gửi sang phần mềm khác'), 'webhook', { url: '' }] },
 };
 const AROUND = { indoor: tr('Mọi camera trong nhà'), outdoor: tr('Mọi camera ngoài trời') };
@@ -22,7 +22,7 @@ const LANES = { when: [tr('Khi'), tr('Chọn một việc làm luồng bắt đ�
 const FILLS = [['{name}', tr('{tên}'), tr('Tên')], ['{note}', tr('{ghi chú}'), tr('Ghi chú')], ['{camera}', tr('{camera}'), tr('Camera')], ['{time}', tr('{giờ}'), tr('Giờ')]];
 const shownText = text => FILLS.reduce((t, [k, word]) => t.replaceAll(k, word), text), sentText = text => FILLS.reduce((t, [k, word]) => t.replaceAll(word, k), text);
 
-export default function automationsOf({ h, main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, drawNav, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash, takeFaces, addChild }) {
+export default function automationsOf({ h, main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, drawNav, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash, takeFaces, faceAtHome, subjectForm }) {
   const length = s => (s < 60 ? tr`${s} giây` : s < 3600 ? tr`${s / 60} phút` : s === 3600 ? tr('1 giờ') : tr`${s / 3600} giờ`);
   const list = items => items.length > 2 ? tr`${items.slice(0, 2).join(', ')} và ${items.length - 2} nơi khác` : items.join(', ');
   const where = w => list([...(w.places ?? []).map(id => place(id)?.name ?? tr('khu vực đã xoá')), ...(w.cameras ?? []).map(cameraName)]);
@@ -36,9 +36,9 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       recognised: () => tr`Nhận ra ${w.subjects?.length ? w.subjects.map(subjectName).join(', ') : tr('bất kỳ ai đã đặt tên')}${w.me === 'skip' ? tr(' trừ Tôi') : ''}${where(w) ? tr` ở ${where(w)}` : ''}`,
       stranger: () => `${tr('Thấy người app không nhận ra')}${[AROUND[w.around]?.toLowerCase(), where(w)].filter(Boolean).map(t => tr` ở ${t}`).join('')}${w.stays ? tr`, quanh quẩn từ ${length(w.stays * 60)}` : ''}`,
       child: () => tr`An toàn cho bé báo: ${(w.alerts?.length ? w.alerts : Object.keys(ALERTS)).map(k => ALERTS[k].toLowerCase()).join(', ')}`,
-      arrival: () => tr`Chờ ${state.children.children.find(c => c.id === w.child)?.name ?? tr('bé')} về từ ${w.from} đến ${w.to}${onDays(w.days)}`,
+      arrival: () => tr`Chờ ${w.child ? subjectName(w.child) : tr('bé')} về từ ${w.from} đến ${w.to}${onDays(w.days)}`,
       checkin: () => (where(w) ? tr`Khách quen tới quầy, nhận khuôn mặt ở ${where(w)}` : tr('Khách quen tới quầy')), time: () => tr`Tới ${w.at}${onDays(w.days)}` })[w.kind](),
-    ifs: x => ({ hours: () => tr`từ ${x.from} đến ${x.to}${onDays(x.days)}`, gap: () => tr`cách nhau ít nhất ${length(x.minutes * 60)}`, who: () => { const names = x.subjects?.length ? x.subjects.map(subjectName).join(', ') : tr('ai trong nhà'), time = length(x.minutes * 60); return x.not ? tr`${time} qua không thấy ${names}` : tr`${time} qua có thấy ${names}`; }, ask: () => tr`AI thấy đúng: ${x.text}` })[x.kind](),
+    ifs: x => ({ hours: () => tr`từ ${x.from} đến ${x.to}${onDays(x.days)}`, gap: () => tr`cách nhau ít nhất ${length(x.minutes * 60)}`, who: () => { const names = x.subjects?.length ? x.subjects.map(subjectName).join(', ') : tr('ai trong nhà'), time = length(x.minutes * 60); return x.not ? tr`${time} qua không thấy ${names}` : x.here ? tr`${time} qua có thấy ${names} ở cùng camera` : tr`${time} qua có thấy ${names}`; }, ask: () => tr`AI thấy đúng: ${x.text}` })[x.kind](),
     thens: x => ({ notify: () => tr('gửi cảnh báo'), screen: () => tr('hiện lên màn hình quầy'), switch: () => tr`bật ${state.gadgets.find(g => g.id === x.gadget)?.name ?? '...'}`, webhook: () => tr`gửi tới ${x.host || tr('phần mềm khác')}` })[x.kind](),
   };
   const sentence = a => `${[says.when(a.when), ...a.ifs.map(says.ifs)].join(', ')}. ${tr`Thì ${a.thens.map(says.thens).join(', ')}.`}`;
@@ -46,7 +46,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
   /* ---------- what each camera can do ---------- */
 
   let able = []; // from the server, one for each camera
-  let unwatched = []; // cameras where nobody is looked for
+  let unwatched = [], recognises = true; // cameras where nobody is looked for, and whether anybody is
   /** The abilities that make a camera tell of this. The server counts line crossing, zones and faces as a person too. */
   const TELLS = { person: ['person', 'line', 'area', 'face'], vehicle: ['vehicle'], motion: ['motion'], pet: [] };
   /** good: it works. off: it has it, switched off. no: it can't. unknown: nobody can tell yet. */
@@ -110,13 +110,28 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
 
   /* ---------- the editor ---------- */
 
-  function edit(automation, done, notes = []) {
+  /** Which child a flow is about: anybody with a name, or a new name. An toàn cho bé isn't needed for that. */
+  function pickChild(then) {
+    const picked = s => { el.close(); then(s.id); }, known = state.subjects.filter(s => s.kind === 'person' && !s.adminId);
+    const el = dialog(tr('Bé nào?'), h('div', { className: 'stack' }, h('div', { className: 'row' }, h('p', {}, tr('Không cần bật An toàn cho bé. App nhận ra bé bằng khuôn mặt, ngay trên máy chủ của bạn.')), helpLink('child-flows')),
+      known.length > 0 && h('div', { className: 'row wrap' }, known.map(s => button('user', s.name, () => picked(s)))),
+      subjectForm({ kind: 'person', name: '', note: '', auto: false }, ['person'], picked, known.length ? tr('Hoặc thêm tên mới') : '')));
+  }
+  const about = (automation, child) => {
+    const x = structuredClone(automation);
+    if (x.when.kind === 'arrival') x.when.child = child;
+    if (x.when.kind === 'recognised') x.when.subjects = [child];
+    for (const c of x.ifs) if (c.kind === 'who') c.subjects = [child];
+    return x;
+  };
+
+  function edit(automation, done, notes = [], child = 0) {
     const next = structuredClone(automation), fresh = !next.id, out = h('div', { className: 'trial', role: 'status' });
     const name = h('input', { type: 'text', value: next.name, required: true, maxLength: 60, placeholder: tr('Có người ngoài cổng ban đêm'), oninput: () => { next.name = name.value; } });
     const save = h('button', { className: 'primary' }, fresh ? tr('Lưu và bật') : tr('Lưu'));
-    const marks = [], lanes = h('div', { className: 'lanes' }), palette = h('div', { className: 'palette' });
+    const marks = [], faces = [], lanes = h('div', { className: 'lanes' }), palette = h('div', { className: 'palette' });
     let el;
-    const changed = () => { out.replaceChildren(); el?.dispatchEvent(new Event('input')); }; // an old trial says nothing about the new flow
+    const changed = () => { out.replaceChildren(); faces.forEach(f => f()); el?.dispatchEvent(new Event('input')); }; // an old trial says nothing about the new flow
 
     const put = (lane, kind) => {
       const block = { kind, ...structuredClone(BLOCKS[lane][kind][2]) };
@@ -128,7 +143,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       draw();
       [...lanes.querySelectorAll(`[data-lane=${lane}] .block`)].at(-1)?.querySelector('input, select, button')?.focus();
     };
-    const kinds = lane => Object.keys(BLOCKS[lane]).filter(k => (!ABOUT_CHILD.includes(k) || state.children.children.length || next.when?.kind === k) && !(lane === 'ifs' && next.when?.kind === 'arrival') && !(k === 'ask' && NO_AI.includes(next.when?.kind)));
+    const kinds = lane => Object.keys(BLOCKS[lane]).filter(k => (k !== 'child' || state.children.children.length || next.when?.kind === k) && !(lane === 'ifs' && next.when?.kind === 'arrival') && !(k === 'ask' && NO_AI.includes(next.when?.kind)));
     const piece = (lane, k) => {
       const [text, sign] = BLOCKS[lane][k], el = button(sign, text, () => put(lane, k), { className: 'piece', draggable: true, disabled: lane === 'ifs' && next.ifs.some(x => x.kind === k), ondragstart: e => { e.dataTransfer.setData(`text/${lane}`, k); e.dataTransfer.effectAllowed = 'copy'; lanes.dataset.drop = lane; }, ondragend: () => { delete lanes.dataset.drop; } });
       return el;
@@ -160,6 +175,20 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       return h('div', { className: 'message' }, field(tr('Lời nhắn'), text), h('div', { className: 'row wrap' }, h('small', {}, tr('Chèn:')), FILLS.filter(([k]) => !['{name}', '{note}'].includes(k) || ['recognised', ...NO_AI].includes(next.when?.kind)).map(([, word, label]) => button('plus', label, () => { text.setRangeText(word, text.selectionStart, text.selectionEnd, 'end'); x.text = sentText(text.value); changed(); text.focus(); }, { className: 'fill', 'aria-label': tr`Chèn ${label}` }))),
         next.when?.kind === 'arrival' && h('small', {}, tr('Ghi chú là cả bản tin: bé đã về cùng ai, chưa thấy bé về, hoặc app không biết.')));
     };
+    /** Who of these the app can't recognise yet, with the way to change that right here. ids is asked again after every change. */
+    const unknownFaces = ids => {
+      const box = h('div', { className: 'stack faceless' });
+      const show = () => {
+        const all = ids().map(id => state.subjects.find(s => s.id === id)).filter(s => s?.kind === 'person' && !s.auto), missing = all.filter(s => !s.faces);
+        box.replaceChildren(...(!all.length ? [] : !recognises ? [h('p', { className: 'needs' }, icon('triangle-alert'), h('span', {}, tr('Tự nhận ra người đang tắt.'), ' ', h('a', { href: '#/known' }, tr('Mở Nhận diện'))))]
+          : missing.map(s => h('div', { className: 'needs' }, icon('triangle-alert'), h('span', {}, tr`App chưa nhớ khuôn mặt của ${s.name}, nên chưa tự nhận ra.`), button('scan-face', tr('Nhớ khuôn mặt'), () => faceAtHome(s, async () => { state.subjects = await api('GET', '/api/subjects'); show(); }, s.id === child || s.id === next.when?.child), { 'aria-label': tr`Nhớ khuôn mặt của ${s.name}` })))));
+        box.hidden = !box.children.length;
+      };
+      faces.push(show);
+      show();
+      return box;
+    };
+    const followed = id => state.children.children.some(c => c.id === id && c.enabled);
     const which = x => state.children.children.length > 1 && field(tr('Bé nào'), select([['0', tr('Mọi bé')], ...state.children.children.map(c => [String(c.id), c.name])], String(x.child), v => { x.child = +v; changed(); draw(); }));
     /** What to do about the admins who marked themselves; shown once there is one. usual is what "" means. */
     const forMe = (x, usual) => {
@@ -171,20 +200,22 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       when: x => ({
         seen: () => [h('fieldset', { className: 'choose' }, h('legend', {}, tr('Thấy gì')), h('div', { className: 'picks' }, Object.entries(SEES).map(([k, text]) => h('label', { className: 'row tick' }, h('input', { type: 'checkbox', checked: x.sees.includes(k), onchange: e => { if (e.target.checked) x.sees.push(k); else x.sees.splice(x.sees.indexOf(k), 1); marks.forEach(m => m()); changed(); } }), h('span', {}, text))))), places(x, tr('Ở đâu'), x.sees), x.sees.some(k => ['person', 'motion'].includes(k)) && forMe(x, 'skip')],
         recognised: () => [state.subjects.length ? checks(tr('Ai, cái gì. Để trống là mọi tên'), state.subjects.map(s => [s.id, withMe(s), { person: 'user', vehicle: 'car', pet: 'paw-print', object: 'package' }[s.kind], x.subjects])) : h('p', { className: 'info' }, tr('Chưa có ai được đặt tên.'), ' ', h('a', { href: '#/known' }, tr('Đặt tên cho người camera thấy'))),
-          places(x, tr('Ở đâu. Để trống là mọi camera')), field(tr('Tính cả tên app đoán'), select([['', tr('Có, và ghi rõ là app đoán')], ['x', tr('Không, chỉ tên người nhà đã xác nhận')]], x.sure ? 'x' : '', v => { x.sure = !!v; changed(); })), !x.subjects.length && forMe(x, 'run')],
+          unknownFaces(() => x.subjects), places(x, tr('Ở đâu. Để trống là mọi camera')), field(tr('Tính cả tên app đoán'), select([['', tr('Có, và ghi rõ là app đoán')], ['x', tr('Không, chỉ tên người nhà đã xác nhận')]], x.sure ? 'x' : '', v => { x.sure = !!v; changed(); })), !x.subjects.length && forMe(x, 'run')],
         stranger: () => [field(tr('Canh ở đâu'), select([...Object.entries(AROUND), ['', tr('Camera tôi chọn')]], x.around, v => { x.around = v; x.cameras = []; x.places = []; changed(); draw(); })), x.around ? guarded(x) : places(x, tr('Ở đâu. Để trống là mọi camera')),
           field(tr('Báo khi nào'), pick(x, 'stays', [0, 5, 10, 15, 20, 30, 60], v => (v ? tr`Quanh quẩn từ ${length(v * 60)}` : tr('Thấy là báo ngay')))), field(tr('Khi không thấy rõ mặt'), select([['x', tr('Không báo')], ['', tr('Vẫn báo, dễ nhầm người nhà quay lưng')]], x.sure ? 'x' : '', v => { x.sure = !!v; changed(); })),
           h('p', { className: 'info' }, tr('App so với khuôn mặt người nhà đã đăng ký, rồi quên ngay mặt người lạ. Người nhà chưa đăng ký khuôn mặt cũng tính là chưa quen.'), ' ', h('a', { href: '#/known' }, tr('Xem ai đã đăng ký')))],
         child: () => [which(x), checks(tr('Loại cảnh báo. Để trống là mọi loại'), Object.entries(ALERTS).map(([k, text]) => [k, text, 'shield-alert', x.alerts])),
           h('p', { className: 'info' }, tr('Cảnh báo của An toàn cho bé vẫn gửi như cũ. Luồng này làm thêm việc bạn chọn ở dưới, không thay người trông trẻ.'))],
         arrival: () => {
-          const kids = state.children.children.filter(c => !x.child || c.id === x.child), known = state.subjects.filter(s => s.kind === 'person' && !state.children.children.some(c => c.id === s.id));
-          return [which(x), h('div', { className: 'pair' }, field(tr('Bé về từ'), time(x, 'from')), field(tr('Đến'), time(x, 'to'))), days(x),
-            checks(tr('Thấy bé ở camera nào thì tính là đã về. Để trống là mọi camera của bé'), sortedCameras().filter(c => kids.some(k => k.cameras[c.id]))
-              .map(c => [c.id, c.name, 'cctv', x.cameras, 0, able.length > 0 && markCamera(c.id, ['person'])])),
+          const people = state.subjects.filter(s => s.kind === 'person' && !s.adminId), known = state.subjects.filter(s => s.kind === 'person' && s.id !== x.child && !state.children.children.some(c => c.id === s.id));
+          const watched = () => state.children.children.some(c => c.id === x.child && c.enabled && Object.keys(c.cameras).some(id => !x.cameras.length || x.cameras.includes(id)));
+          return [h('div', { className: 'row fields' }, people.length > 0 && field(tr('Bé nào'), select([['0', state.children.children.length ? tr('Mọi bé trong An toàn cho bé') : tr('Chọn bé')], ...people.map(s => [String(s.id), s.name])], String(x.child), v => { x.child = +v; x.subjects = x.subjects.filter(id => id !== x.child); changed(); draw(); })),
+            button('plus', tr('Thêm tên'), () => pickChild(id => { x.child = id; changed(); draw(); }))),
+            unknownFaces(() => (x.child && !watched() ? [x.child] : [])), h('div', { className: 'pair' }, field(tr('Bé về từ'), time(x, 'from')), field(tr('Đến'), time(x, 'to'))), days(x),
+            checks(tr('Thấy bé ở camera nào thì tính là đã về. Để trống là mọi camera'), sortedCameras().map(c => [c.id, c.name, 'cctv', x.cameras, 0, able.length > 0 && markCamera(c.id, ['person'])])),
             known.length > 0 && checks(tr('Ai thường đưa bé về'), known.map(s => [s.id, s.name, 'user', x.subjects])),
             checks(tr('Báo khi nào. Để trống là cả hai'), Object.entries(ARRIVALS).map(([k, text]) => [k, text, 'bell', x.alerts])),
-            h('p', { className: 'info' }, tr('App nhận người theo quần áo trong ngày, nên người đưa bé thường hiện là chưa nhận ra cho tới khi bạn bấm tên họ. Hôm nào bạn tự đón, bấm Bỏ qua ở luồng này.'))];
+            h('p', { className: 'info' }, tr('Người đưa bé hiện là chưa nhận ra cho tới khi app nhớ khuôn mặt họ, hoặc bạn bấm tên họ trong ngày. Hôm nào bạn tự đón, bấm Bỏ qua ở luồng này.'))];
         },
         checkin: () => [h('p', { className: 'muted' }, tr('Chạy khi nhân viên nhập mã của khách hoặc bấm tên khách ở màn hình quầy. Khách phải đăng ký và đồng ý trước.')),
           checks(tr('Camera nhận ra khuôn mặt khách. Để trống thì chỉ dùng mã'), sortedCameras().map(c => [c.id, c.name, 'cctv', x.cameras ??= []])),
@@ -194,9 +225,10 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       ifs: x => ({
         hours: () => [h('div', { className: 'pair' }, field(tr('Từ'), time(x, 'from')), field(tr('Đến'), time(x, 'to'))), days(x)],
         gap: () => [field(tr('Nghỉ giữa hai lần chạy'), pick(x, 'minutes', [1, 2, 5, 10, 30, 60, 240], v => length(v * 60)), tr('Tính riêng cho từng người, từng khách.'))],
-        who: () => [field(tr('Trong nhà'), select([['', tr('Vừa thấy người trong số này')], ['x', tr('Không thấy ai trong số này')]], x.not ? 'x' : '', v => { x.not = !!v; changed(); })),
-          checks(tr('Ai. Để trống là bất kỳ ai đã đặt tên'), state.subjects.filter(s => s.kind === 'person').map(s => [s.id, withMe(s), 'user', x.subjects])), field(tr('Trong khoảng'), pick(x, 'minutes', [5, 10, 30, 60, 240, 480], v => length(v * 60))),
-          h('p', { className: 'info' }, tr('Không thấy chưa chắc là vắng nhà: có thể họ ở chỗ không có camera. Có camera đang che riêng tư thì app coi là không biết và không chạy luồng.'))],
+        who: () => [field(tr('Trong nhà'), select([['', tr('Vừa thấy người trong số này')], ['x', tr('Không thấy ai trong số này')]], x.not ? 'x' : '', v => { x.not = !!v; changed(); draw(); })),
+          checks(tr('Ai. Để trống là bất kỳ ai đã đặt tên'), state.subjects.filter(s => s.kind === 'person').map(s => [s.id, withMe(s), 'user', x.subjects])), unknownFaces(() => x.subjects.filter(id => !followed(id))),
+          !x.not && ['seen', 'recognised', 'stranger'].includes(next.when?.kind) && field(tr('Thấy ở đâu'), select([['', tr('Camera nào cũng được')], ['x', tr('Cùng camera với ô Khi')]], x.here ? 'x' : '', v => { x.here = !!v; changed(); })), field(tr('Trong khoảng'), pick(x, 'minutes', [2, 5, 10, 30, 60, 240, 480], v => length(v * 60))),
+          x.not && h('p', { className: 'info' }, tr('Không thấy chưa chắc là vắng nhà: có thể họ ở chỗ không có camera. Có camera đang che riêng tư thì app coi là không biết và không chạy luồng.'))],
         ask: () => { const text = h('input', { type: 'text', value: x.text, maxLength: 200, required: true, placeholder: tr('Có hơn ba người đang đứng chờ không?'), oninput: () => { x.text = text.value; changed(); } }); return [next.when?.kind === 'time' && field(tr('Nhìn từ camera'), select(sortedCameras().map(c => [c.id, c.name]), x.cameraId ||= sortedCameras()[0]?.id, v => { x.cameraId = v; changed(); })), field(tr('Câu hỏi có hoặc không'), text, state.questions.enabled ? tr('Ảnh hiện tại được gửi tới dịch vụ AI, nhiều nhất 3 phút một lần. AI có thể nhầm.') : tr('AI đang tắt trên máy chủ.'))]; },
       })[x.kind](),
       thens: x => ({
@@ -216,7 +248,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       iconButton('x', tr`Bỏ ${BLOCKS[lane][x.kind][0]}`, () => { if (lane === 'when') next.when = undefined; else next[lane].splice(i, 1); changed(); draw(); lanes.querySelector(`[data-lane=${lane}] button`)?.focus(); })), inside[lane](x));
 
     function draw() {
-      marks.length = 0;
+      marks.length = faces.length = 0;
       const lane = id => {
         const blocks = id === 'when' ? next.when ? [next.when] : [] : next[id], [title, usual] = LANES[id], hint = id === 'ifs' && next.when?.kind === 'arrival' ? tr('Không cần. Bé đi học về đã có khung giờ và ngày riêng.') : usual;
         return h('section', { className: 'lane', 'data-lane': id, ondragover: e => { if (e.dataTransfer.types.includes(`text/${id}`)) e.preventDefault(); }, ondrop: e => { const k = e.dataTransfer.getData(`text/${id}`); if (k && !(id === 'ifs' && next.ifs.some(x => x.kind === k))) { e.preventDefault(); put(id, k); } } },
@@ -336,13 +368,13 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       try { [got, able] = await Promise.all([api('GET', '/api/automations'), api('GET', '/api/capabilities').catch(() => able)]); } catch (error) { return void (out.dataset.drawn ?? out.replaceChildren(empty('wifi-off', tr('Chưa tải được các luồng'), error.message, again(redraw)))); }
       out.dataset.drawn = '';
       const { automations, templates, ai } = got;
-      ({ unwatched } = got);
+      ({ unwatched, people: recognises } = got);
       const words = h('input', { type: 'text', required: true, maxLength: 500, 'aria-label': tr('Mô tả luồng bằng lời'), placeholder: tr('Có người ở cổng sau 22 giờ thì bật đèn sân và báo cả nhà') }), send = h('button', { className: 'primary' }, icon('sparkles'), h('span', {}, tr('Dựng luồng')));
       const blank = { name: '', enabled: true, ifs: [], thens: [] }, shelf = h('div', { className: 'shelf' }), chips = h('div', { className: 'kinds', role: 'group', 'aria-label': tr('Nhóm mẫu') });
       const showShelf = () => {
         chips.replaceChildren(...Object.entries(GROUPS).filter(([k]) => templates.some(t => t.group === k)).map(([k, [text, sign]]) => button(sign, text, () => { group = k; showShelf(); chips.querySelector('[aria-pressed=true]').focus(); }, { 'aria-pressed': String(k === group) })));
         shelf.replaceChildren(...templates.filter(t => t.group === group).map(t => h('article', { className: 'card template' }, h('h3', {}, t.name), h('p', { className: 'muted' }, t.about), !t.missing && reach(t.automation), (t.missing || t.note) && h('p', { className: 'needs' }, icon('triangle-alert'), h('span', {}, t.missing || t.note)),
-          t.missing && t.href === '#/settings/children' && addChild() ? button('plus', tr('Thêm bé'), addChild()) : t.href ? h('a', { className: 'button', href: t.href }, t.missing ? tr('Thiết lập trước') : tr('Mở trang của bé')) : button('plus', tr('Dùng mẫu này'), () => edit(structuredClone(t.automation), changed)))));
+          t.href ? h('a', { className: 'button', href: t.href }, t.missing ? tr('Thiết lập trước') : tr('Mở trang của bé')) : button('plus', tr('Dùng mẫu này'), () => t.child ? pickChild(id => edit(about(t.automation, id), changed, [], id)) : edit(structuredClone(t.automation), changed)))));
       };
       showShelf();
       out.replaceChildren(

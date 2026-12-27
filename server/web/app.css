@@ -963,6 +963,10 @@ input[type=url] { width: 100% }
   .area .people li > div:first-of-type { flex-basis: calc(100% - 3rem) }
 }
 .needs { display: flex; gap: .5rem; color: var(--alert-ink); font-size: var(--small) }
+.faceless .needs { flex-wrap: wrap; align-items: center }
+.faceless .needs > span { flex: 1 1 12rem }
+.faceless button { color: var(--ink) }
+.row.fields { align-items: end }
 .words > input { min-width: 0 }
 @media (max-width: 640px) {
   .words { flex-wrap: wrap }

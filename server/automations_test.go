@@ -193,9 +193,13 @@ func TestFlowRecognises(t *testing.T) {
 func TestFlowChild(t *testing.T) {
 	a, _, call := flowHouse(t)
 	x := flowOf(trigger{Kind: "child", Alerts: []string{"child_avoid"}}, nil, action{Kind: "screen", Text: "{name}: {camera}", Minutes: 5})
-	if status, body := call(admin, "POST", "/api/automations", x); status != 400 || !strings.Contains(body, "An toàn cho bé") {
-		t.Fatal("a flow was turned on without child safety:", status, body)
+	if status, body := call(admin, "POST", "/api/automations", x); status != 200 {
+		t.Fatal("a flow needs child safety before it can be saved:", status, body)
 	}
+	if _, body := call(admin, "GET", "/api/automations", nil); !strings.Contains(body, "An toàn cho bé đang tắt") {
+		t.Error("a flow that can't run says nothing:", body)
+	}
+	a.store.db.Exec(`DELETE FROM automations`)
 	if err := a.store.saveChild(child{Name: "Bin", Enabled: true, Cameras: map[string]string{"cam": roleAvoid}}, "test", time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +423,7 @@ func TestReadyFlows(t *testing.T) {
 		return out
 	}
 	list := read().Templates
-	if len(list) != 22 || list[0].Group != "child" || list[0].Missing == "" || list[0].Href != "#/settings/children" {
+	if len(list) != 22 || list[0].Group != "child" || list[0].Missing != "" || list[0].Automation == nil || !list[0].Child {
 		t.Fatalf("%d flows, the first %+v", len(list), list[0])
 	}
 	a.store.saveChild(child{Name: "Bin", Enabled: true, Cameras: map[string]string{"cam": roleAvoid}}, "test", time.Now())
@@ -502,27 +506,20 @@ func TestFlowNeverOpensALock(t *testing.T) {
 func TestChildTemplates(t *testing.T) {
 	notes := func(kids ...child) map[string]string {
 		got := map[string]string{}
-		for _, x := range (flowHome{children: kids, cameras: []camera{{ID: "room", Name: "Phòng khách"}, {ID: "gate", Name: "Cổng"}}}).templates(nil, true) {
+		for _, x := range (flowHome{people: true, children: kids, cameras: []camera{{ID: "room", Name: "Phòng khách"}, {ID: "gate", Name: "Cổng"}}}).templates(nil, true) {
 			if x.Group == "child" {
 				got[x.ID] = x.Missing + x.Note
 			}
 		}
 		return got
 	}
-	for id, said := range notes() {
-		if !strings.HasPrefix(said, "Cần bật An toàn cho bé") {
+	for id, said := range notes() { // no child safety, and nothing in the way
+		if asks := id == "child-where" || id == "child-path" || id == "child-avoid"; asks != (said != "") || strings.HasPrefix(said, "Cần") {
 			t.Error(id, said)
 		}
 	}
-	bare := child{ID: 1, Enabled: true, Cameras: map[string]string{"room": roleInside}}
-	for id, said := range notes(bare) {
-		if waits := id == "child-avoid" || id == "child-unseen" || id == "child-bedtime" || id == "child-home"; waits != (said != "") {
-			t.Error(id, said)
-		}
-	}
-	bare.Cameras["gate"], bare.UnseenMinutes, bare.SleepFrom = roleAvoid, 60, "21:00"
-	for id, said := range notes(bare) {
-		if said != "" {
+	for id, said := range notes(child{ID: 1, Enabled: true, Cameras: map[string]string{"gate": roleInside}}) {
+		if asks := id == "child-avoid"; asks != (said != "") {
 			t.Error(id, said)
 		}
 	}

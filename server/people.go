@@ -620,6 +620,9 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 		}
 	}
 	settled = len(told)+len(unnamed) > 0
+	for id := range told { // now that everybody in the pictures is known
+		go a.cameBySight(e, id)
+	}
 	if len(unnamed) > 0 {
 		clear := false
 		for _, x := range unnamed {
@@ -837,6 +840,7 @@ func (a *app) namePerson(w http.ResponseWriter, r *request) error {
 	if in.SubjectID != 0 {
 		go a.learnConfirmed(context.WithoutCancel(r.Context()), group, in.SubjectID)
 		go a.recognised(events[len(events)-1], in.SubjectID, false)
+		go a.cameBySight(events[len(events)-1], in.SubjectID)
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
@@ -988,16 +992,25 @@ func (a *app) removeSubjectFaces(w http.ResponseWriter, r *request) error {
 
 // whoHolds tells whether somebody was seen in the minutes before, or for certain was not. A covered camera makes "not seen"
 // unknown, and that never counts as true.
-func (a *app) whoHolds(c condition, at time.Time) (bool, error) {
+func (a *app) whoHolds(c condition, at time.Time, cameraID string) (bool, error) {
 	from := at.Add(-time.Duration(c.Minutes) * time.Minute)
+	if !c.Here {
+		cameraID = ""
+	}
 	var seen bool
-	err := a.store.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM labels l JOIN events e ON e.id = l.event_id JOIN subjects s ON s.id = l.subject_id WHERE e.at BETWEEN $1 AND $2 AND s.kind = 'person' AND (cardinality($3::BIGINT[]) = 0 OR s.id = ANY($3)))
-		OR EXISTS (SELECT 1 FROM child_sightings WHERE sure AND until >= $1 AND at <= $2 AND (cardinality($3::BIGINT[]) = 0 OR subject_id = ANY($3)))`, from.Unix(), at.Unix(), orEmpty(c.Subjects)).Scan(&seen)
+	err := a.store.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM labels l JOIN events e ON e.id = l.event_id JOIN subjects s ON s.id = l.subject_id WHERE e.at BETWEEN $1 AND $2 AND s.kind = 'person' AND (cardinality($3::BIGINT[]) = 0 OR s.id = ANY($3)) AND ($4 = '' OR e.camera_id = $4))
+		OR EXISTS (SELECT 1 FROM child_sightings WHERE sure AND until >= $1 AND at <= $2 AND (cardinality($3::BIGINT[]) = 0 OR subject_id = ANY($3)) AND ($4 = '' OR camera_id = $4))`, from.Unix(), at.Unix(), orEmpty(c.Subjects), cameraID).Scan(&seen)
 	if err != nil || !c.Not {
 		return seen, err
 	}
 	if seen {
 		return false, nil
+	}
+	if len(c.Subjects) > 0 { // somebody the app can't recognise isn't missing
+		h, err := a.flowHome()
+		if err != nil || h.cantTell(c.Subjects, true) != "" {
+			return false, err
+		}
 	}
 	cameras, err := a.store.cameras()
 	if err != nil {

@@ -1,0 +1,14 @@
+{
+  "version": "1.25.0",
+  "date": "2026-12-28T00:04:18+07:00",
+  "title": {"vi": "Tự động hoá cho bé dễ hơn", "en": "Easier child automations"},
+  "new": [
+    {"vi": "Tạo luồng về bé mà không cần bật An toàn cho bé. Bấm Dùng mẫu này, chọn bé, rồi cho app nhớ khuôn mặt bé ngay tại đó.", "en": "Make automations about your child without turning on Child safety. Press Use this template, choose your child, and let the app remember the face right there."},
+    {"vi": "Khối Ai vừa được thấy có thêm lựa chọn Cùng camera, dùng cho mẫu Bé đi cùng người lạ.", "en": "The Who was just seen block can ask for the same camera, as the Child with a stranger template does."}
+  ],
+  "better": [
+    {"vi": "Mẫu Lâu không thấy bé chỉ xem một lần, vào giờ và ngày bạn chọn. Bé đi học cả ngày thì app không báo.", "en": "The Child not seen template checks once, at the time and on the days you choose. A whole day at school brings no alert."},
+    {"vi": "Khi thêm bé vào An toàn cho bé, báo lâu không thấy và báo giờ ngủ tắt sẵn. Bạn bật khi cần.", "en": "When you add a child to Child safety, the not-seen and bedtime alerts start switched off. Turn them on if you want them."},
+    {"vi": "Luồng chưa nhận ra được người nó chờ thì nói rõ vì sao, thay vì im lặng.", "en": "A flow that can't recognise the person it waits for yet says why instead of staying silent."}
+  ]
+}

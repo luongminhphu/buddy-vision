@@ -88,7 +88,7 @@ export default function childrenOf({ h, button, iconButton, field, select, empty
   const agreement = tr('Tôi là cha mẹ hoặc người giám hộ của bé. Tôi đồng ý gửi ảnh từ các camera đã chọn, trong đó có bé và người ở cạnh, tới dịch vụ AI mỗi khi có chuyển động.');
 
   function edit(c, done) {
-    const next = structuredClone(c ?? { id: 0, name: '', note: '', enabled: true, cameras: Object.fromEntries(sortedCameras().map(x => [x.id, guess(x)]).filter(([, r]) => r)), unseenMinutes: 60, seenFrom: '07:00', seenTo: '20:00', sleepFrom: '21:00', sleepTo: '06:00' });
+    const next = structuredClone(c ?? { id: 0, name: '', note: '', enabled: true, cameras: Object.fromEntries(sortedCameras().map(x => [x.id, guess(x)]).filter(([, r]) => r)), unseenMinutes: 0, seenFrom: '', seenTo: '', sleepFrom: '', sleepTo: '' });
     const text = (key, props) => h('input', { type: 'text', value: next[key], required: true, oninput: e => { next[key] = e.target.value; }, ...props });
     const time = key => h('input', { type: 'time', value: next[key], required: true, onchange: e => { next[key] = e.target.value; } });
     const name = text('name', { maxLength: 60, placeholder: tr('Bi') }), note = text('note', { maxLength: 200, placeholder: tr('3 tuổi, cao ngang bàn ăn, tóc ngắn') });
@@ -120,7 +120,6 @@ export default function childrenOf({ h, button, iconButton, field, select, empty
 
   let again = () => flows().fresh();
   /** What adds the first child from elsewhere on that page, when nothing else is needed before. */
-  const adding = () => can('admin') && !worth() && state.questions.enabled && state.cameras.length > 0 && (() => edit(undefined, again));
 
   const settings = box => section(box, tr('An toàn cho bé'), load, () => {
     again = () => { settings(box); flows().fresh(); }; // the templates above ask for a child that is watched
@@ -144,5 +143,5 @@ export default function childrenOf({ h, button, iconButton, field, select, empty
       h('p', { className: 'info' }, tr('Mỗi lần nhìn gửi ảnh tới dịch vụ AI và tính vào chi phí AI của bạn. Ảnh giữ trên máy chủ 1 ngày, nơi bé đã ở giữ 7 ngày.'))].flat().filter(Boolean));
   });
 
-  return { load, worth, page, strip, settings, adding };
+  return { load, worth, page, strip, settings };
 }
