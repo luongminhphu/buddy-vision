@@ -240,11 +240,11 @@ func (m *liveManager) touch(t *ticket) *stream {
 		m.mu.Unlock()
 		if t.once {
 			// Devices differ most in how they play recordings, and often say nothing about what went wrong.
-			level := slog.LevelInfo
+			level, why := slog.LevelInfo, "said" // every file ends, and noteLog takes an "err" for trouble
 			if s.pictures == 0 && ctx.Err() == nil {
-				level = slog.LevelWarn
+				level, why = slog.LevelWarn, "err"
 			}
-			slog.Log(ctx, level, "recording ended", "stream", t.key, "err", err, "stopped", ctx.Err() != nil, "pictures", s.pictures, "whole", s.whole,
+			slog.Log(ctx, level, "recording ended", "stream", t.key, why, err, "stopped", ctx.Err() != nil, "pictures", s.pictures, "whole", s.whole,
 				"first", s.firstAfter.Round(time.Millisecond), "lasted", time.Since(now).Round(time.Millisecond), "bytes", s.bytes, "h265", s.h265, "asked", s.asked)
 		} else if err != nil && ctx.Err() == nil {
 			slog.Warn("live stream ended", "stream", t.key, "err", err)
