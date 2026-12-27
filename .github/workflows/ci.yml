@@ -24,7 +24,7 @@ jobs:
         image: postgres:19-alpine
         env: {POSTGRES_PASSWORD: test}
         ports: ["5432:5432"]
-        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20 --tmpfs /var/lib/postgresql
     steps:
       - uses: actions/checkout@v6
         with: {fetch-depth: 0}
@@ -80,7 +80,7 @@ jobs:
         image: postgres:19-alpine
         env: {POSTGRES_PASSWORD: test}
         ports: ["5432:5432"]
-        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20 --tmpfs /var/lib/postgresql
     steps:
       - uses: actions/checkout@v6
       - name: Sign in to the registry
@@ -89,7 +89,7 @@ jobs:
       # The parts that did not change, such as those in Rust, come from the last build of main. Only main writes them.
       - name: Build
         env:
-          KEEP: ${{ true && format('--cache-to type=registry,ref=ghcr.io/luongminhphu/buddy-vision:cache-{0},mode=max,ignore-error=true', matrix.arch) || '' }}
+          KEEP: ${{ github.ref == 'refs/heads/main' && format('--cache-to type=registry,ref=ghcr.io/luongminhphu/buddy-vision:cache-{0},mode=max,ignore-error=true', matrix.arch) || '' }}
         run: |
           docker buildx create --use
           docker buildx build --load -t "$IMAGE" --build-arg WEEK="$(date +%G-%V)" \
