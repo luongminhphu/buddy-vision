@@ -2253,8 +2253,8 @@
 "Vẫn báo, dễ nhầm người nhà quay lưng": "Tell me anyway, may be someone from home facing away",
 "App so với khuôn mặt người nhà đã đăng ký, rồi quên ngay mặt người lạ. Người nhà chưa đăng ký khuôn mặt cũng tính là chưa quen.": "The app compares with the faces added from your home, then forgets a stranger's face right away. People at home whose face wasn't added count as new too.",
 "Xem ai đã đăng ký": "See whose face is added",
-"Vừa thấy một trong những người này": "One of these people was seen",
-"Không thấy ai trong những người này": "None of these people was seen",
+"Vừa thấy người trong số này": "One of these people was seen",
+"Không thấy ai trong số này": "None of these people was seen",
 "Ai. Để trống là bất kỳ ai đã đặt tên": "Who. Leave empty for anyone with a name",
 "Trong khoảng": "In the last",
 "Không thấy chưa chắc là vắng nhà: có thể họ ở chỗ không có camera. Có camera đang che riêng tư thì app coi là không biết và không chạy luồng.": "Not seen doesn't have to mean not home: they may be where no camera looks. While a camera is covered for privacy, the app counts that as not knowing and doesn't run the flow.",
@@ -2278,5 +2278,6 @@
 "Chọn camera, đang dùng {0}/{1}": "Choose cameras, {0} of {1} in use",
 "Quản trị viên đang tắt phần này.": "An admin has turned this off.",
 "Chưa thấy ai trong 3 ngày qua. Khi camera thấy chuyển động, app tự tìm người và gom ảnh vào đây.": "Nobody seen in the last 3 days. When a camera sees movement, the app looks for people and puts their pictures here.",
-"Đặt tên cho người camera thấy": "Name a person the cameras saw"
+"Đặt tên cho người camera thấy": "Name a person the cameras saw",
+"Xem thêm {0} người": "Show {0} more"
 }
