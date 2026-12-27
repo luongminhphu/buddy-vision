@@ -74,25 +74,30 @@ func sleep(ctx context.Context, d time.Duration) bool {
 }
 
 func (a *app) watchCamera(ctx context.Context, id string) {
+	var mu sync.Mutex
 	last := map[string]time.Time{}
+	found := func(kind string) {
+		now := time.Now()
+		go a.seekChildren(ctx, id, kind) // also when repeated: it keeps its own pace
+		mu.Lock()
+		repeated := now.Sub(last[kind]) < sameEventWithin
+		last[kind] = now
+		mu.Unlock()
+		if repeated {
+			return
+		}
+		if event, err := a.store.addEvent(id, kind, now); err != nil {
+			slog.Error("event not saved", "camera", id, "err", err)
+		} else {
+			go a.picture(ctx, id, event, kind)
+			go a.automate(occurrence{kind: "seen", cameraID: id, sees: kind, eventID: event, at: now})
+		}
+		go a.onEvent(ctx, id, kind, now)
+	}
+	go a.watchMaker(ctx, id, found)
 	for wait := 5 * time.Second; ; wait = min(wait*2, 5*time.Minute) {
 		started := time.Now()
-		err := a.pullEvents(ctx, id, func(kind string) {
-			now := time.Now()
-			go a.seekChildren(ctx, id, kind) // also when repeated: it keeps its own pace
-			repeated := now.Sub(last[kind]) < sameEventWithin
-			last[kind] = now
-			if repeated {
-				return
-			}
-			if event, err := a.store.addEvent(id, kind, now); err != nil {
-				slog.Error("event not saved", "camera", id, "err", err)
-			} else {
-				go a.picture(ctx, id, event, kind)
-				go a.automate(occurrence{kind: "seen", cameraID: id, sees: kind, eventID: event, at: now})
-			}
-			go a.onEvent(ctx, id, kind, now)
-		})
+		err := a.pullEvents(ctx, id, found)
 		if ctx.Err() != nil {
 			return
 		}

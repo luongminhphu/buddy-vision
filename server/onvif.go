@@ -159,6 +159,8 @@ type onvifConn struct {
 
 	traits atomic.Pointer[traits] // does not change while the camera stays open
 	noTile atomic.Bool            // its light profile gave no good picture
+
+	pictures sync.Map // profile token -> address of its snapshot: asking for it takes as long as a move
 }
 
 type traits struct {
@@ -543,6 +545,17 @@ func (c *onvifConn) snapshotOf(ctx context.Context, p profile) ([]byte, string, 
 		data, err := frame(ctx, p.address)
 		return data, "image/jpeg", err
 	}
+	if addr, ok := c.pictures.Load(p.Token); ok {
+		data, kind, err := c.fetchPicture(ctx, addr.(string))
+		if err == nil {
+			return data, kind, nil
+		}
+		c.pictures.Delete(p.Token)
+		if errors.Is(err, errCameraUnreachable) {
+			return nil, "", err
+		}
+		// Some cameras give an address that works only for a while.
+	}
 	r, err := c.call(ctx, c.media, nsMedia, "GetSnapshotUri", `<ProfileToken>`+esc(p.Token)+`</ProfileToken>`)
 	if err != nil {
 		return nil, "", err
@@ -551,6 +564,14 @@ func (c *onvifConn) snapshotOf(ctx context.Context, p profile) ([]byte, string, 
 	if addr == "" {
 		return nil, "", errUnsupported
 	}
+	data, kind, err := c.fetchPicture(ctx, addr)
+	if err == nil {
+		c.pictures.Store(p.Token, addr)
+	}
+	return data, kind, err
+}
+
+func (c *onvifConn) fetchPicture(ctx context.Context, addr string) ([]byte, string, error) {
 	status, _, data, err := c.http(ctx, http.MethodGet, addr, nil, "", 10<<20)
 	if err != nil {
 		return nil, "", err

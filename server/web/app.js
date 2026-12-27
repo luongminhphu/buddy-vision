@@ -444,6 +444,7 @@ const languagePick = () => {
 };
 
 async function login() {
+  lastPictures.clear(); // the next person may not be allowed to see them
   const box = h('div', { className: 'login' }, logo(80, ''), h('h1', {}, 'Buddy Vision'), h('p', {}, tr('Mọi camera trong nhà, trên một bản đồ.')));
   app.replaceChildren(h('div', { className: 'language' }, languagePick()), box);
   try {
@@ -458,18 +459,27 @@ const cameraHref = (id, more) => `#/camera/${encodeURIComponent(id)}${more ? `?$
 
 /* ---------- pictures ---------- */
 
+/** The latest picture of each camera, so that coming back to a page shows something at once. */
+const lastPictures = new Map();
+
 /** A camera picture that says how old it is. An old picture never passes for the current one. */
 function snapshot(cam) {
   const img = h('img', { alt: tr`Hình từ ${cam.name}`, hidden: true }), note = h('p', {}, tr('Đang lấy hình')), time = h('time');
   const el = h('div', { className: 'picture' }, img, note, time);
   let url;
+  const show = ({ blob, at }) => {
+    if (url) URL.revokeObjectURL(url);
+    img.src = url = URL.createObjectURL(blob);
+    [img.hidden, note.hidden, time.textContent] = [false, true, tr`Ảnh lúc ${clock(at)}`];
+  };
+  const last = lastPictures.get(cam.id);
+  if (last && now() - last.at < 600) show(last);
   const load = async () => {
     try {
-      const blob = await (await api('GET', `/api/cameras/${encodeURIComponent(cam.id)}/snapshot?small`)).blob();
-      if (url) URL.revokeObjectURL(url);
-      img.src = url = URL.createObjectURL(blob);
-      [img.hidden, note.hidden, time.textContent] = [false, true, tr`Ảnh lúc ${clock(now())}`];
-    } catch (error) { [img.hidden, note.hidden, note.textContent, time.textContent] = [true, false, error.message, '']; }
+      const blob = await (await api('GET', `/api/cameras/${encodeURIComponent(cam.id)}/snapshot?small`)).blob(), picture = { blob, at: now() };
+      if (state.user) lastPictures.set(cam.id, picture);
+      show(picture);
+    } catch (error) { lastPictures.delete(cam.id); [img.hidden, note.hidden, note.textContent, time.textContent] = [true, false, error.message, '']; }
   };
   load();
   addEventListener('recovered', load);
@@ -1355,14 +1365,29 @@ function editSNMP(c, done) {
 
 /** Sites, buildings, floors, rooms and open spaces, and which camera is where. */
 function managePlaces() {
-  const list = h('div', { className: 'stack' });
+  const list = h('div', { className: 'stack' }), chosen = new Set(), told = h('p', { role: 'status' });
+  const redraw = control => { draw(); control?.focus(); }, setAll = value => Object.fromEntries([...chosen].map(id => [id, value]));
   const reload = async () => { [state.places, state.cameras] = await Promise.all([api('GET', '/api/places'), api('GET', '/api/cameras')]); draw(); };
+  const every = h('input', { type: 'checkbox', onchange: () => { for (const x of list.querySelectorAll('[data-camera]')) { x.checked = every.checked; every.checked ? chosen.add(x.dataset.camera) : chosen.delete(x.dataset.camera); } count(); } });
+  const where = select([], '', () => count(), { 'aria-label': tr('Khu vực') });
+  const move = button('', tr('Chuyển'), async () => { await sortOut(move, '/api/cameras/places', setAll(+where.value), tr`Đã chuyển ${chosen.size} camera`); redraw(move); }, { className: 'primary' });
+  const sorts = Object.entries(ENVIRONMENTS).map(([to, text]) => { const b = button('', text, async () => { await classify(b, setAll(to), tr`Đã đổi ${chosen.size} camera`); redraw(b); }); return b; });
+  const count = () => {
+    const n = chosen.size;
+    told.textContent = n ? tr`Đã chọn ${n} camera` : tr('Chọn một hay nhiều camera, rồi đặt một lần.');
+    [every.checked, every.indeterminate] = [n === state.cameras.length, n > 0 && n < state.cameras.length];
+    for (const b of sorts) b.disabled = !n;
+    move.disabled = !n || !where.value;
+  };
   const remove = p => async e => {
     const c = e.currentTarget, up = p.parentId ? `"${place(p.parentId).name}"` : tr('ngoài cùng');
     if (await confirm(tr`Xoá "${p.name}"? Camera và khu vực bên trong được chuyển ra ${up}. Quyền xem đã cấp riêng cho khu vực này cũng mất.`, tr('Xoá khu vực'))) run(c, async () => { await api('DELETE', `/api/places/${p.id}`); await reload(); }, tr('Đã xoá khu vực'));
   };
   function draw() {
-    const nodes = tree(), hints = state.cameras.filter(c => !c.environment && c.environmentGuess);
+    for (const id of chosen) if (!state.cameras.some(c => c.id === id)) chosen.delete(id);
+    const nodes = tree(), kept = where.value, hints = state.cameras.filter(c => !c.environment && c.environmentGuess);
+    where.replaceChildren(...[['', tr('Chọn khu vực')], ...indented(nodes), ['0', tr('Chưa xếp khu vực')]].map(([value, text]) => h('option', { value }, text)));
+    where.value = nodes.some(p => String(p.id) === kept) || kept === '0' ? kept : '';
     list.replaceChildren(h('section', {}, h('h3', {}, h('span', {}, tr('Các khu vực'), helpLink('areas')), button('plus', tr('Thêm khu vực'), () => editPlace({ parentId: 0, kind: nodes.length ? 'room' : 'building', name: '', address: '' }, reload))),
       nodes.length ? h('ul', { className: 'people tree' }, nodes.map(p => {
         const count = state.cameras.filter(c => inside(p.id).has(c.placeId)).length;
@@ -1370,15 +1395,14 @@ function managePlaces() {
           PLACES[p.kind][2] < 4 && iconButton('plus', tr`Thêm khu vực trong ${p.name}`, () => editPlace({ parentId: p.id, kind: { site: 'building', building: 'floor', floor: 'room' }[p.kind], name: '', address: '' }, reload)),
           iconButton('pencil', tr`Sửa ${p.name}`, () => editPlace(p, reload)), iconButton('trash-2', tr`Xoá ${p.name}`, remove(p)));
       })) : h('p', { className: 'muted' }, tr('Chia nhà theo địa điểm, toà nhà, tầng, phòng và khoảng trống như sân, vườn. Bạn có thể bỏ qua cấp nào không cần. Camera sẽ được xếp nhóm theo khu vực, và mỗi người có thể chỉ được xem một vài khu vực.'))),
-    nodes.length > 0 && h('section', {}, h('h3', {}, tr('Camera nằm ở đâu')), h('div', {}, sortedCameras().map(c => {
-      const pick = select([['0', tr('Chưa xếp khu vực')], ...indented(nodes)], String(placeOf(c)), v => run(pick, async () => { try { await api('PUT', `/api/cameras/${encodeURIComponent(c.id)}/place`, { placeId: +v }); } finally { await reload(); } }, tr`Đã chuyển ${c.name}`));
-      return h('label', { className: 'line' }, h('span', {}, c.name), pick);
-    })), h('small', {}, tr('Người chỉ được xem một khu vực sẽ thấy ngay camera vừa chuyển vào đó.'))) || '',
-    h('section', {}, h('h3', {}, h('span', {}, tr('Trong nhà hay ngoài trời'), helpLink('environment')), hints.length > 0 && button('check', tr`Dùng gợi ý cho ${hints.length} camera`, async e => { await classify(e.currentTarget, Object.fromEntries(hints.map(c => [c.id, c.environmentGuess])), tr('Đã xếp theo gợi ý')); draw(); })),
-      h('div', {}, sortedCameras().map(c => {
-        const pick = select([['', c.environmentGuess === 'indoor' ? tr('Có vẻ trong nhà') : c.environmentGuess ? tr('Có vẻ ngoài trời') : tr('Chưa rõ')], ...Object.entries(ENVIRONMENTS)], c.environment, async v => { await classify(pick, { [c.id]: v }, tr`Đã đổi ${c.name}`); draw(); });
-        return h('label', { className: 'line' }, h('span', {}, c.name), pick);
-      })), h('small', {}, tr('Camera trong nhà không hiện phần nắng mưa. Ban công, sân, cổng là ngoài trời.'))));
+    state.cameras.length > 0 ? h('section', { className: 'stack' }, h('h3', {}, h('span', {}, tr('Đặt cho nhiều camera'), helpLink('environment')), hints.length > 0 && button('check', tr`Dùng gợi ý cho ${hints.length} camera`, async e => { await classify(e.currentTarget, Object.fromEntries(hints.map(c => [c.id, c.environmentGuess])), tr('Đã xếp theo gợi ý')); redraw(); })),
+      h('div', { className: 'checks', role: 'group', 'aria-label': tr('Chọn camera') }, h('label', {}, every, h('strong', {}, tr('Chọn tất cả'))), sortedCameras().map(c => {
+        const input = h('input', { type: 'checkbox', checked: chosen.has(c.id), 'data-camera': c.id, onchange: () => { input.checked ? chosen.add(c.id) : chosen.delete(c.id); count(); } });
+        return h('label', {}, input, h('span', { className: 'apart-if-wide' }, c.name, h('small', {}, [placeOf(c) ? place(c.placeId).name : nodes.length > 0 && tr('Chưa xếp khu vực'), ENVIRONMENTS[c.environment] ?? (c.environmentGuess === 'indoor' ? tr('Có vẻ trong nhà') : c.environmentGuess ? tr('Có vẻ ngoài trời') : tr('Chưa rõ trong hay ngoài'))].filter(Boolean).join(', '))));
+      })),
+      told, nodes.length > 0 && h('div', { className: 'row' }, where, move), h('div', { className: 'even' }, sorts),
+      h('small', {}, tr('Camera trong nhà không hiện phần nắng mưa. Ban công, sân, cổng là ngoài trời.'))) : '');
+    count();
   }
   draw();
   dialog(tr('Khu vực'), list, route);
@@ -1564,17 +1588,19 @@ function addCameras(home) {
 
 /* ---------- one camera ---------- */
 
-/** Sorts cameras into indoor and outdoor. When rain reminders or sun areas stop with it, the server says which, and it is asked first. */
-const classify = (control, cameras, done) => run(control, async () => {
-  const save = confirmed => api('PUT', '/api/cameras/environments', { cameras, confirmed });
+/** Changes one or many cameras at once. When something stops with it, or other people see more or less, the server says what, and it is asked first. */
+const sortOut = (control, path, cameras, done) => run(control, async () => {
+  const save = confirmed => api('PUT', path, { cameras, confirmed });
   try { await save(false); } catch (error) {
-    if (error.code !== 'stops') throw error;
-    if (!await confirm(tr('Xếp vào trong nhà?'), tr('Xếp vào trong nhà'), error.message, true)) return;
+    const ask = { stops: [tr('Xếp vào trong nhà?'), tr('Xếp vào trong nhà')], access: [tr('Đổi người xem được camera?'), tr('Chuyển')] }[error.code];
+    if (!ask) throw error;
+    if (!await confirm(...ask, error.message, true)) return;
     await save(true);
   }
   await reloadCameras();
   toast(done);
 });
+const classify = (control, cameras, done) => sortOut(control, '/api/cameras/environments', cameras, done);
 
 /** The sun hours of places drawn on this camera, and the rain reminders that use it. Hidden while there is nothing to show or do. */
 function weatherCard(path, cam, moves) {

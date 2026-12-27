@@ -185,6 +185,7 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/cameras/{id}", admin, a.saveCamera},
 		{"DELETE /api/cameras/{id}", admin, a.removeCamera},
 		{"PUT /api/cameras/environments", admin, a.putEnvironments},
+		{"PUT /api/cameras/places", admin, a.putCameraPlaces},
 		{"PUT /api/cameras/{id}/place", admin, a.putCameraPlace},
 		{"POST /api/children", admin, a.saveChild},
 		{"DELETE /api/children/{id}", admin, a.removeChild},

@@ -17,9 +17,9 @@ const (
 
 var (
 	outdoorWords = []string{"san", "vuon", "cong", "ngo", "hem", "hien", "ban cong", "mai nha", "ngoai troi", "ngoai san", "ngoai ngo", "duong", "via he", "ho boi", "be boi",
-		"outdoor", "outside", "yard", "backyard", "garden", "gate", "balcony", "street", "driveway", "porch", "patio", "terrace", "rooftop", "pool"}
+		"outdoor", "outside", "yard", "backyard", "frontyard", "garden", "gate", "balcony", "street", "driveway", "porch", "patio", "terrace", "rooftop", "pool"}
 	indoorWords = []string{"phong", "bep", "cau thang", "hanh lang", "trong nha", "nha kho", "ham", "wc", "nha tam",
-		"indoor", "inside", "room", "bedroom", "bathroom", "kitchen", "hallway", "corridor", "stairs", "office", "basement"}
+		"indoor", "inside", "room", "living", "livingroom", "bedroom", "bathroom", "kitchen", "hallway", "corridor", "stairs", "office", "basement"}
 )
 
 // environmentOf guesses from a name. A name that fits both, such as a room looking at the yard, tells nothing.

@@ -750,5 +750,11 @@
 "Chưa camera nào báo thấy người trong 30 ngày qua, nên luồng này có thể không chạy.": "No camera has reported a person in the last 30 days, so this flow may not run.",
 "Chưa camera nào báo thấy xe trong 30 ngày qua, nên luồng này có thể không chạy.": "No camera has reported a vehicle in the last 30 days, so this flow may not run.",
 "Chưa camera nào báo thấy vật nuôi trong 30 ngày qua, nên luồng này có thể không chạy.": "No camera has reported a pet in the last 30 days, so this flow may not run.",
-"Bỏ qua hôm nay": "Skip today"
+"Bỏ qua hôm nay": "Skip today",
+"Sẽ xem được thêm: {0}.": "Will see more: {0}.",
+"Sẽ không còn xem được: {0}.": "Will no longer see: {0}.",
+"Nhận diện người ({0})": "Person detection ({0})",
+"Camera không mở API của hãng trong mạng nhà, nên app chưa bật tắt được. Hãy chỉnh trong app của hãng.": "The camera doesn't open its maker's API on the home network, so the app can't switch this. Change it in the maker's app.",
+"Camera không cho app đọc cài đặt này trong mạng nhà (HTTP {0}). Hãy chỉnh trong app của hãng.": "The camera doesn't let the app read this setting on the home network (HTTP {0}). Change it in the maker's app.",
+"Camera không báo có mục này trong mạng nhà. Các mục nhận dạng camera báo có: {0}.": "The camera doesn't report this setting on the home network. Detection settings it does report: {0}."
 }

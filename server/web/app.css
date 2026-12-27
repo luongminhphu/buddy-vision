@@ -331,6 +331,7 @@ details.past { gap: 0 }
 .checks .icon { color: var(--accent) }
 .checks label > small { margin-left: auto }
 .checks strong { font-weight: 600 }
+.checks .apart-if-wide { flex: 1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding-block: .3rem }
 input[type=radio] { width: 22px; height: 22px; min-height: 0; margin: 0; flex: none; accent-color: var(--accent) }
 label.item { display: flex; align-items: center; gap: .85rem; min-height: 60px; border: 0; cursor: pointer }
 label.item > span { display: grid; line-height: 1.35 }

@@ -179,3 +179,55 @@ func TestLabels(t *testing.T) {
 		t.Error("yesterday's clothes used to name a person")
 	}
 }
+
+func TestMovingManyCamerasTellsWhoSeesThem(t *testing.T) {
+	a := testApp(t)
+	for _, id := range []string{"c1", "c2", "c3"} {
+		a.store.saveCamera(camera{ID: id, Name: "cam-" + id, URL: "http://" + id + "/", Username: "u"})
+	}
+	house, _ := a.store.savePlace(place{Kind: "building", Name: "Nhà"})
+	room, _ := a.store.savePlace(place{ParentID: house, Kind: "room", Name: "Bếp"})
+	other, _ := a.store.savePlace(place{Kind: "building", Name: "Kho"})
+	a.store.setPlace("c3", room)
+	a.store.putUser("google", "boss@x.vn", admin)
+	a.store.putUser("google", "guest@x.vn", viewer)
+	token := map[string]string{}
+	for _, name := range []string{"boss", "guest"} {
+		u, _ := a.store.signIn("google", name+"@x.vn", name+"@x.vn", name)
+		token[name], _ = a.store.createSession(u.ID)
+		if name == "guest" {
+			a.store.setAccess(u.ID, access{Limited: true, Places: []int64{house}, Cameras: []string{"c2"}})
+		}
+	}
+	p := newPhone(t, a)
+	put := func(who string, confirmed bool, cameras map[string]int64) (int, string) {
+		return p.api("PUT", "/api/cameras/places", token[who], map[string]any{"cameras": cameras, "confirmed": confirmed})
+	}
+	if status, _ := put("guest", true, map[string]int64{"c1": other}); status != 403 {
+		t.Errorf("a viewer moved cameras: %d", status)
+	}
+	for _, bad := range []map[string]int64{{"c1": other, "nope": other}, {"c1": other, "c2": 999}} {
+		if status, _ := put("boss", true, bad); status != 404 {
+			t.Errorf("accepted %v: %d", bad, status)
+		}
+	}
+	// c1 comes into the house, c2 was given by itself, c3 leaves the house.
+	mixed := map[string]int64{"c1": room, "c2": house, "c3": other}
+	status, body := put("boss", false, mixed)
+	if status != 409 || !strings.Contains(body, `"access"`) || !strings.Contains(body, "Sẽ xem được thêm: guest (cam-c1). Sẽ không còn xem được: guest (cam-c3).") {
+		t.Errorf("not told who sees what: %d %s", status, body)
+	}
+	if c, _ := a.store.camera("c1"); c.PlaceID != 0 {
+		t.Error("moved before it was confirmed")
+	}
+	if status, _ := put("boss", true, mixed); status != 204 {
+		t.Errorf("confirmed: %d", status)
+	}
+	_, seen := p.api("GET", "/api/cameras", token["guest"], nil)
+	if !strings.Contains(seen, "cam-c1") || !strings.Contains(seen, "cam-c2") || strings.Contains(seen, "cam-c3") {
+		t.Errorf("the guest sees %s", seen)
+	}
+	if status, _ := put("boss", false, map[string]int64{"c1": house}); status != 204 {
+		t.Errorf("asked although nobody's view changes: %d", status)
+	}
+}
