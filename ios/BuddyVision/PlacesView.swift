@@ -15,6 +15,48 @@ struct PlacePicker: View {
     }
 }
 
+/// Sorts the cameras that are asked for into indoor and outdoor. When rain reminders or sun areas stop with it, the server says which, and the person is asked first.
+struct Sorts: ViewModifier {
+    let api: API
+    @Binding var asked: [String: String]?
+    var done: () async -> Void
+    @State private var stops: Stops?
+    @State private var error: Error?
+
+    private struct Stops {
+        var cameras: [String: String]
+        var message: String
+    }
+
+    nonisolated struct Order: Codable {
+        var cameras: [String: String]
+        var confirmed: Bool
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: asked) {
+                guard let cameras = asked else { return }
+                asked = nil
+                save(cameras, false)
+            }
+            .alert("Xếp vào trong nhà?", isPresented: Binding(get: { stops != nil }, set: { if !$0 { stops = nil } }), presenting: stops) { stops in
+                Button("Xếp vào trong nhà", role: .destructive) { save(stops.cameras, true) }
+                Button("Huỷ", role: .cancel) {}
+            } message: { Text($0.message) }
+            .errorAlert($error)
+    }
+
+    private func save(_ cameras: [String: String], _ confirmed: Bool) {
+        Task {
+            do { try await api.perform("PUT", "/api/cameras/environments", Order(cameras: cameras, confirmed: confirmed)) } catch let error as APIError where error.code == "stops" {
+                return stops = Stops(cameras: cameras, message: error.message)
+            } catch { self.error = error }
+            await done()
+        }
+    }
+}
+
 /// The tree of sites, buildings, floors and rooms, and which camera is where.
 struct PlacesView: View {
     let api: API
@@ -22,6 +64,7 @@ struct PlacesView: View {
     @State private var cameras: [Camera] = []
     @State private var editing: Place?
     @State private var removing: Place?
+    @State private var sorting: [String: String]?
     @State private var error: Error?
 
     var body: some View {
@@ -47,6 +90,22 @@ struct PlacesView: View {
                     Text("Người được xem một khu vực sẽ xem được mọi camera bên trong.")
                 }
             }
+            if cameras.contains(where: { $0.environment != nil }) {
+                let hints = cameras.filter { $0.environment == "" && $0.environmentGuess?.isEmpty == false }
+                Section {
+                    ForEach(cameras) { camera in
+                        Picker(camera.name, selection: Binding(get: { camera.environment ?? "" }, set: { sorting = [camera.id: $0] })) {
+                            Text(camera.environmentGuess == "indoor" ? "Có vẻ trong nhà" : camera.environmentGuess == "outdoor" ? "Có vẻ ngoài trời" : "Chưa rõ").tag("")
+                            ForEach(["indoor", "outdoor"], id: \.self) { Text(Camera.label($0)).tag($0) }
+                        }
+                    }
+                    if !hints.isEmpty {
+                        Button("Dùng gợi ý cho \(hints.count) camera", systemImage: "checkmark") { sorting = Dictionary(uniqueKeysWithValues: hints.map { ($0.id, $0.environmentGuess ?? "") }) }
+                    }
+                } header: { TipHeader("Trong nhà hay ngoài trời", "environment") } footer: {
+                    Text("Camera trong nhà không hiện phần nắng mưa. Ban công, sân, cổng là ngoài trời.")
+                }
+            }
         }
         .navigationTitle("Khu vực").tip("areas")
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { PlaceForm(api: api, places: places ?? [], place: $0) }
@@ -54,6 +113,7 @@ struct PlacesView: View {
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { place in
             Button("Xoá khu vực", role: .destructive) { run { try await api.perform("DELETE", "/api/places/\(place.id)") } }
         }
+        .modifier(Sorts(api: api, asked: $sorting) { await load() })
         .task { await load() }
         .errorAlert($error)
     }

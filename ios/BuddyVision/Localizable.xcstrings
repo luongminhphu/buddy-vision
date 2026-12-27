@@ -1867,6 +1867,16 @@
     }
    }
   },
+  "Camera này ở trong nhà hay ngoài trời? Camera trong nhà sẽ không hiện phần nắng mưa.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Is this camera indoors or outdoors? Indoor cameras don't show sun and rain."
+     }
+    }
+   }
+  },
   "Camera nơi bạn hay đi qua buổi sáng": {
    "localizations": {
     "en": {
@@ -1923,6 +1933,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "The camera sees someone, the light turns on, then off by itself."
+     }
+    }
+   }
+  },
+  "Camera trong nhà không hiện phần nắng mưa. App gợi ý theo tên và khu vực.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Indoor cameras don't show sun and rain. The app suggests by name and area."
+     }
+    }
+   }
+  },
+  "Camera trong nhà không hiện phần nắng mưa. Ban công, sân, cổng là ngoài trời.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Indoor cameras don't show sun and rain. Balconies, yards and gates are outdoor."
+     }
+    }
+   }
+  },
+  "Camera trong nhà và ngoài trời": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Indoor and outdoor cameras"
      }
     }
    }
@@ -2143,6 +2183,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Allow pictures to be sent to the AI service?"
+     }
+    }
+   }
+  },
+  "Chuyển vào trong nhà thì lời nhắc mưa của camera đó tắt. Vùng nắng đã vẽ được giữ lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Marking a camera as indoor turns off its rain reminders. Drawn sun areas are kept."
      }
     }
    }
@@ -2953,6 +3003,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Light or dark"
+     }
+    }
+   }
+  },
+  "Chỉ camera ngoài trời có phần Thời tiết hôm nay.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Only outdoor cameras have Today's weather."
      }
     }
    }
@@ -3777,6 +3837,26 @@
     }
    }
   },
+  "Có vẻ ngoài trời": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Looks outdoor"
+     }
+    }
+   }
+  },
+  "Có vẻ trong nhà": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Looks indoor"
+     }
+    }
+   }
+  },
   "Có xe": {
    "localizations": {
     "en": {
@@ -4163,6 +4243,28 @@
      "stringUnit": {
       "state": "translated",
       "value": "Last used %@"
+     }
+    }
+   }
+  },
+  "Dùng gợi ý cho %lld camera": {
+   "localizations": {
+    "en": {
+     "variations": {
+      "plural": {
+       "one": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "Use suggestion for %lld camera"
+        }
+       },
+       "other": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "Use suggestions for %lld cameras"
+        }
+       }
+      }
      }
     }
    }
@@ -6593,6 +6695,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Large"
+     }
+    }
+   }
+  },
+  "Lời nhắc mưa sẽ tắt: %@.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "These rain reminders will turn off: %@."
      }
     }
    }
@@ -10423,6 +10535,26 @@
     }
    }
   },
+  "Trong nhà": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Indoor"
+     }
+    }
+   }
+  },
+  "Trong nhà hay ngoài trời": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Indoor or outdoor"
+     }
+    }
+   }
+  },
   "Trong nước": {
    "localizations": {
     "en": {
@@ -11593,6 +11725,16 @@
     }
    }
   },
+  "Vùng nắng sẽ ẩn và ngừng theo dõi ở: %@.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sun areas will be hidden and no longer followed on: %@."
+     }
+    }
+   }
+  },
   "Vùng vàng là nơi camera vừa phát hiện. Bấm mũi tên ở góc để mở lớn và xoay.": {
    "localizations": {
     "en": {
@@ -12339,6 +12481,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Zone entered"
+     }
+    }
+   }
+  },
+  "Xếp vào ngoài trời": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Mark as outdoor"
+     }
+    }
+   }
+  },
+  "Xếp vào trong nhà": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Mark as indoor"
+     }
+    }
+   }
+  },
+  "Xếp vào trong nhà?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Mark as indoor?"
      }
     }
    }
@@ -14419,6 +14591,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "On the Cameras page, tap Set up areas, then add houses, floors, rooms and yards."
+     }
+    }
+   }
+  },
+  "Ở trang Camera, bấm Sửa khu vực rồi chọn cho từng camera, hoặc dùng gợi ý.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On the Cameras page, press Edit area, then choose for each camera or use the suggestions."
      }
     }
    }

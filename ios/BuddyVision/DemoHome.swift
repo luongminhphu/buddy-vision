@@ -6,9 +6,9 @@ final class DemoHome {
     private(set) var user = User(id: 1, provider: "google", principal: "demo@example.com", role: .admin, name: tr("Khách xem thử"), protected: true)
     private var users: [User]
     private var cameras = [
-        Camera(id: "gate", name: tr("Cổng"), url: "http://192.168.1.21/onvif/device_service", username: "admin", placeId: 5),
-        Camera(id: "yard", name: tr("Sân trước"), url: "http://192.168.1.22/onvif/device_service", username: "admin", placeId: 5),
-        Camera(id: "living", name: tr("Phòng khách"), url: "http://192.168.1.23:2020/onvif/device_service", username: "buddy", placeId: 3),
+        Camera(id: "gate", name: tr("Cổng"), url: "http://192.168.1.21/onvif/device_service", username: "admin", placeId: 5, environment: "outdoor", environmentGuess: ""),
+        Camera(id: "yard", name: tr("Sân trước"), url: "http://192.168.1.22/onvif/device_service", username: "admin", placeId: 5, environment: "outdoor", environmentGuess: ""),
+        Camera(id: "living", name: tr("Phòng khách"), url: "http://192.168.1.23:2020/onvif/device_service", username: "buddy", placeId: 3, environment: "", environmentGuess: "indoor"),
     ]
     private var places = [
         Place(id: 1, kind: "building", name: tr("Nhà chính")), Place(id: 2, parentId: 1, kind: "floor", name: tr("Tầng 1")),
@@ -292,9 +292,13 @@ final class DemoHome {
             cameras.append(camera)
             options[camera.id] = Self.options(for: "")
             return try json(camera)
+        case ("PUT", "cameras", nil) where id == "environments":
+            guard let body, let order = try? JSONDecoder().decode(Sorts.Order.self, from: body) else { break }
+            if !order.confirmed, order.cameras["yard"] == "indoor" { throw APIError(code: "stops", message: tr("Lời nhắc mưa sẽ tắt: \(tr("Dây phơi")).") + " " + tr("Vùng nắng sẽ ẩn và ngừng theo dõi ở: \(tr("Sân trước")).")) }
+            for i in cameras.indices { if let to = order.cameras[cameras[i].id] { (cameras[i].environment, cameras[i].environmentGuess) = (to, to.isEmpty ? "outdoor" : "") } }
         case ("PUT", "cameras", nil):
             guard let i = cameras.firstIndex(where: { $0.id == id }) else { break }
-            cameras[i] = Camera(id: id, name: fields?.name ?? "", url: fields?.url ?? "", username: fields?.username ?? "", placeId: cameras[i].placeId)
+            cameras[i] = Camera(id: id, name: fields?.name ?? "", url: fields?.url ?? "", username: fields?.username ?? "", placeId: cameras[i].placeId, environment: cameras[i].environment, environmentGuess: cameras[i].environmentGuess)
             return try json(cameras[i])
         case ("DELETE", "cameras", _):
             cameras.removeAll { $0.id == id }

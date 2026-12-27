@@ -23,6 +23,7 @@ struct CameraView: View {
     @State private var sun: Sun?
     @State private var rain: [Watch]?
     @State private var reminder: Watch?
+    @State private var sorting: [String: String]?
     @Environment(\.verticalSizeClass) private var height
     @State private var editing = false
     @State private var removing = false
@@ -43,6 +44,13 @@ struct CameraView: View {
             if session.role == .admin {
                 Menu("Quản lý camera", systemImage: "ellipsis.circle") {
                     Button("Sửa kết nối", systemImage: "pencil") { editing = true }
+                    if camera.environment != nil {
+                        if camera.environment == "indoor" {
+                            Button("Xếp vào ngoài trời", systemImage: "tree") { sorting = [camera.id: "outdoor"] }
+                        } else {
+                            Button("Xếp vào trong nhà", systemImage: "house") { sorting = [camera.id: "indoor"] }
+                        }
+                    }
                     Button("Xoá camera", systemImage: "trash", role: .destructive) { removing = true }
                 }
             }
@@ -60,6 +68,11 @@ struct CameraView: View {
             }
         }
         .sheet(item: $reminder, onDismiss: { Task { await loadRain() } }) { WatchForm(api: api, cameras: cameras, watch: $0) }
+        .modifier(Sorts(api: api, asked: $sorting) {
+            await loadOthers()
+            if let fresh = cameras.first(where: { $0.id == camera.id }) { camera = fresh }
+            await loadWeather()
+        })
         .task(id: camera.id) { await load() }
         .task(id: camera.id) { // the server takes a new picture every five minutes
             let id = camera.id
@@ -165,10 +178,10 @@ struct CameraView: View {
                     ForEach(events.grouped.prefix(4), id: \.[0].id) { group in EventRow(api: api, group: group, showsCamera: false) { moment = $0 } }
                 } header: { TipHeader("Vừa xảy ra", "recent") }
             }
-            if weatherFailed { Section("Thời tiết hôm nay") { RetryRow(text: "Chưa tải được thời tiết") { await loadWeather() } } }
-            if let sun, !sun.areas.isEmpty || rain?.isEmpty == false || session.role == .admin {
+            if weatherFailed, camera.environment != "indoor" { Section("Thời tiết hôm nay") { RetryRow(text: "Chưa tải được thời tiết") { await loadWeather() } } }
+            if camera.environment != "indoor", let sun, !sun.areas.isEmpty || rain?.isEmpty == false || session.role == .admin {
                 WeatherSection(api: api, camera: camera, moves: detail?.panTilt == true || detail?.zoom == true, sun: sun, rain: rain,
-                               changed: { self.sun = $0 }, edit: { reminder = $0 })
+                               changed: { self.sun = $0 }, edit: { reminder = $0 }, sort: { sorting = [camera.id: $0] })
             }
             if alone { Section { RetryRow(text: "Chưa tải được các camera khác") { await loadOthers() } } }
             if let info = detail?.info {
@@ -178,6 +191,7 @@ struct CameraView: View {
                     } else if let id = camera.placeId, id != 0 {
                         LabeledContent("Khu vực", value: places.path(id))
                     }
+                    if let kind = camera.environment, !kind.isEmpty { LabeledContent("Loại", value: Camera.label(kind)) }
                     LabeledContent("Hãng", value: info.manufacturer)
                     LabeledContent("Mẫu", value: info.model)
                     LabeledContent("Phiên bản", value: info.firmware)

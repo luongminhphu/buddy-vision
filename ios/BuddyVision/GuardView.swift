@@ -139,7 +139,7 @@ struct WatchForm: View {
             SoftForm {
                 Section {
                     Picker("Trông chừng", selection: $watch.kind) {
-                        ForEach(Watch.kinds.filter { $0 != "route" || cameras.count > 1 }, id: \.self) { Label(Watch.label($0), systemImage: Watch.symbol($0)).tag($0) }
+                        ForEach(Watch.kinds.filter { ($0 != "route" || cameras.count > 1) && ($0 != "laundry" || !dry.isEmpty) }, id: \.self) { Label(Watch.label($0), systemImage: Watch.symbol($0)).tag($0) }
                     }
                     LabeledContent(watch.looks || watch.kind == "route" || watch.kind == "laundry" ? "Tên gọi" : "Khu vực") {
                         TextField(example, text: $watch.name).multilineTextAlignment(.trailing)
@@ -147,11 +147,11 @@ struct WatchForm: View {
                     if watch.kind == "route" {
                         Picker("Thấy ở camera", selection: Binding(get: { watch.fromCameraId ?? "" }, set: { watch.fromCameraId = $0 })) { ForEach(cameras) { Text($0.name).tag($0.id) } }
                     }
-                    Picker(watch.kind == "route" ? "Rồi tới camera" : watch.kind == "laundry" ? "Nhìn đồ phơi từ" : "Nhìn từ camera", selection: $watch.cameraId) { ForEach(cameras) { Text($0.name).tag($0.id) } }
-                    if watch.kind == "laundry", cameras.count > 1 {
+                    Picker(watch.kind == "route" ? "Rồi tới camera" : watch.kind == "laundry" ? "Nhìn đồ phơi từ" : "Nhìn từ camera", selection: $watch.cameraId) { ForEach(watch.kind == "laundry" ? dry : cameras) { Text($0.name).tag($0.id) } }
+                    if watch.kind == "laundry", dry.count > 1 {
                         Picker("Nhìn mưa từ", selection: Binding(get: { watch.fromCameraId == watch.cameraId ? "" : watch.fromCameraId ?? "" }, set: { watch.fromCameraId = $0 })) {
                             Text("Cùng camera").tag("")
-                            ForEach(cameras.filter { $0.id != watch.cameraId }) { Text($0.name).tag($0.id) }
+                            ForEach(dry.filter { $0.id != watch.cameraId }) { Text($0.name).tag($0.id) }
                         }
                     }
                 } footer: {
@@ -196,7 +196,10 @@ struct WatchForm: View {
             }
             .cancels(original != nil && watch != original, busy: busy)
             .onChange(of: watch.kind) {
-                if watch.kind == "laundry" { (watch.fromCameraId, watch.from, watch.to) = ("", "08:00", "18:00") }
+                if watch.kind == "laundry" {
+                    (watch.fromCameraId, watch.from, watch.to) = ("", "08:00", "18:00")
+                    if !dry.contains(where: { $0.id == watch.cameraId }), let first = dry.first { watch.cameraId = first.id }
+                }
                 guard watch.kind == "route" else { return }
                 if !(1 ... 60).contains(watch.minutes) || watch.id == 0 { watch.minutes = 5 }
                 if (watch.fromCameraId ?? "").isEmpty { watch.fromCameraId = cameras.first { $0.id != watch.cameraId }?.id }
@@ -204,6 +207,11 @@ struct WatchForm: View {
             .errorAlert($error)
         }
         .onAppear { original = original ?? watch }
+    }
+
+    /// Rain is only seen outside. What was chosen before stays to choose.
+    private var dry: [Camera] {
+        cameras.filter { $0.environment != "indoor" || original?.kind == "laundry" && [original?.cameraId, original?.fromCameraId].contains($0.id) }
     }
 
     private var example: String {

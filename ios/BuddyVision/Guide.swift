@@ -83,6 +83,10 @@ enum Guide {
                 "Ở trang Camera, bấm Chia khu vực rồi thêm nhà, tầng, phòng, sân.",
                 "Chọn nơi đặt từng camera.",
             ]),
+            Topic(id: "environment", question: "Camera trong nhà và ngoài trời", tip: "Camera trong nhà không hiện phần nắng mưa. App gợi ý theo tên và khu vực.", note: "Chuyển vào trong nhà thì lời nhắc mưa của camera đó tắt. Vùng nắng đã vẽ được giữ lại.", also: "indoor outdoor phan loai nang mua", shots: [
+                "Ở trang Camera, bấm Sửa khu vực rồi chọn cho từng camera, hoặc dùng gợi ý.",
+                "Chỉ camera ngoài trời có phần Thời tiết hôm nay.",
+            ]),
             Topic(id: "camera-lost", question: "Camera mất kết nối", tip: "Thường do mất điện, khác mạng với máy chủ hoặc sai mật khẩu.", note: "Router đổi địa chỉ của camera? Máy chủ thường tự tìm lại trong vài phút.", also: "mat khau password wifi mat mang offline", shots: [
                 "Xem camera có điện không.",
                 "Camera và máy chủ phải cùng một mạng.",

@@ -319,6 +319,29 @@ final class DemoTests: XCTestCase {
         app.buttons["Sửa lời nhắc Dây phơi"].tap()
         XCTAssertTrue(app.staticTexts["Nhìn mưa từ"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Huỷ"].firstMatch.tap()
+        // Indoors there is neither sun nor rain, and what stops is said first.
+        app.buttons["Quản lý camera"].tap()
+        app.buttons["Xếp vào trong nhà"].tap()
+        let asking = app.alerts["Xếp vào trong nhà?"]
+        XCTAssertTrue(asking.waitForExistence(timeout: 5))
+        shot("111-indoor-asked")
+        asking.buttons["Xếp vào trong nhà"].tap()
+        XCTAssertTrue(app.buttons["Sửa lời nhắc Dây phơi"].waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        // The one nobody has sorted yet asks, with the guess marked.
+        XCTAssertTrue(app.staticTexts["Phòng khách"].firstMatch.waitForExistence(timeout: 5))
+        app.staticTexts["Phòng khách"].firstMatch.tap()
+        let sort = app.buttons["Trong nhà"]
+        for _ in 0 ..< 6 where !(sort.exists && sort.isHittable) { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+        shot("112-indoor-question")
+        sort.tap()
+        XCTAssertTrue(sort.waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Sửa khu vực"].firstMatch.tap()
+        let title = app.staticTexts["Trong nhà hay ngoài trời"]
+        for _ in 0 ..< 6 where !(title.exists && title.isHittable) { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+        XCTAssertTrue(title.exists)
+        shot("113-indoor-list")
     }
 
     /// Two cameras at once, recordings, names on events, areas, and who may see what.

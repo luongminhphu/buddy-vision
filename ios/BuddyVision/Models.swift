@@ -88,6 +88,10 @@ nonisolated struct Camera: Codable, Identifiable, Hashable {
     var offline: Bool?
     var events: String? // "failed" or "none" when the camera reports nothing
     var placeId: Int? // 0 when it is in no place
+    var environment: String? // indoor, outdoor, or "" while nobody has said; an older server has none
+    var environmentGuess: String? // only while nobody has said
+
+    static func label(_ environment: String) -> String { environment == "indoor" ? tr("Trong nhà") : tr("Ngoài trời") }
 }
 
 nonisolated struct CameraDetail: Codable {
