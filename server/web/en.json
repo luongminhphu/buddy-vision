@@ -1442,7 +1442,7 @@
 "Nhà ba mẹ": "Parents' home",
 "Thêm nhà": "Add a home",
 "Cắm một Raspberry Pi 4 ở nhà đó. Nó tự tìm camera và nối về đây. Không phải chỉnh router.": "Plug a Raspberry Pi 4 in at that home. It finds the cameras and connects back here by itself. The router needs no changes.",
-"Đang chờ thiết bị nối về. Có thể đóng cửa sổ này, app sẽ báo khi nối xong.": "Waiting for the device to connect. You can close this window, the app tells you when it is connected.",
+"Đang chờ thiết bị nối về. Có thể đóng cửa sổ này, trong 30 ngày cắm lúc nào cũng được.": "Waiting for the device to connect. You can close this window and plug it in any time within 30 days.",
 "Mở liên kết này trên máy Windows hoặc Linux luôn bật ở nhà đó, hoặc gửi cho người ở đó. Liên kết dùng được một lần, trong 30 ngày.": "Open this link on a Windows or Linux computer that is always on at that home, or send it to someone there. The link works once, within 30 days.",
 "Sao chép liên kết": "Copy the link",
 "Cài thiết bị cho {0}": "Set up the device for {0}",

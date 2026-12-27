@@ -12,6 +12,15 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /buddy-vision . \
       CGO_ENABLED=0 GOOS=${t%-*} GOARCH=${t#*-} go build -trimpath -ldflags="$flags" -o /spokes/$t ./spoke/app || exit 1; \
     done
 
+# The memory card for a Raspberry Pi in another home. The server writes that home's link into it while it is downloaded.
+FROM golang:1.27-alpine AS card
+WORKDIR /src
+COPY spoke/pi/go.mod spoke/pi/go.sum ./spoke/pi/
+COPY go.mod go.sum ./
+RUN cd spoke/pi && go mod download
+COPY spoke ./spoke
+RUN cd spoke/pi && sh build.sh /card
+
 FROM rust:1-alpine AS camera
 WORKDIR /src
 COPY camera/Cargo.toml camera/Cargo.lock ./
@@ -28,6 +37,7 @@ RUN apk add --no-cache ffmpeg ca-certificates tini tzdata \
  && install -d -o 10001 -g 10001 -m 700 /backups # a new volume takes over whose it is
 COPY --from=build /buddy-vision /usr/local/bin/buddy-vision
 COPY --from=build /spokes /usr/local/share/buddy-spoke
+COPY --from=card /card /usr/local/share/buddy-spoke
 COPY --from=camera /src/target/release/bv-camera /usr/local/bin/bv-camera
 COPY --from=bridge /usr/local/bin/go2rtc /usr/local/bin/go2rtc
 USER 10001
