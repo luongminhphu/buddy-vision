@@ -4,13 +4,17 @@ import SwiftUI
 /// Video without the system's controls, which would take the pinch and the drag for themselves.
 struct PlainVideo: UIViewRepresentable {
     var player: AVPlayer
+    var stretched = false
 
     final class Surface: UIView {
         override static var layerClass: AnyClass { AVPlayerLayer.self }
     }
 
     func makeUIView(context: Context) -> Surface { Surface() }
-    func updateUIView(_ view: Surface, context: Context) { (view.layer as? AVPlayerLayer)?.player = player }
+    func updateUIView(_ view: Surface, context: Context) {
+        guard let layer = view.layer as? AVPlayerLayer else { return }
+        (layer.player, layer.videoGravity) = (player, stretched ? .resize : .resizeAspect)
+    }
 }
 
 /// A recording to open over the current screen; without a moment it opens at the newest one.

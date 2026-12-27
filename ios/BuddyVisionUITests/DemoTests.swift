@@ -725,6 +725,23 @@ final class DemoTests: XCTestCase {
     }
 
     @MainActor
+    func testPlayAll() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Camera"].tap()
+        XCTAssertTrue(app.buttons["Phát tất cả"].waitForExistence(timeout: 10))
+        app.buttons["Phát tất cả"].tap()
+        XCTAssertTrue(app.buttons["Dừng tất cả"].waitForExistence(timeout: 5))
+        for name in ["Cổng", "Sân trước", "Phòng khách"] { XCTAssertTrue(app.buttons[name].isHittable) } // all in view
+        shot("155-play-all")
+        app.buttons["Cổng"].tap()
+        XCTAssertTrue(app.buttons["Xem lại"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Dừng tất cả"].waitForExistence(timeout: 5)) // goes on
+        app.buttons["Dừng tất cả"].tap()
+        XCTAssertTrue(app.buttons["Phát tất cả"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testPeople() {
         let app = launch("-demo")
         app.tabBars.buttons["Sự kiện"].tap()

@@ -2189,6 +2189,16 @@
     }
    }
   },
+  "Bấm một hình để xem nét. Quay lại thì mọi camera phát tiếp.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press a picture to see it sharp. Go back and all cameras play on."
+     }
+    }
+   }
+  },
   "Bấm tên của người đó.": {
    "localizations": {
     "en": {
@@ -6581,6 +6591,16 @@
     }
    }
   },
+  "Dừng tất cả": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Stop all"
+     }
+    }
+   }
+  },
   "Dữ liệu tra nước:": {
    "localizations": {
     "en": {
@@ -7797,6 +7817,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Xiaomi's picture with letters"
+     }
+    }
+   }
+  },
+  "Hình nhẹ nên không nét bằng khi mở riêng một camera, và không có tiếng. Camera mất kết nối hoặc đang che riêng tư thì không phát. Nhiều camera cùng phát tốn nhiều dữ liệu hơn khi dùng 4G.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The light video is less sharp than a camera opened by itself, and has no sound. A camera that is offline or covered for privacy doesn't play. Many cameras at once use more mobile data."
      }
     }
    }
@@ -10783,6 +10813,16 @@
     }
    }
   },
+  "Mọi camera cùng phát, xếp vừa một màn hình.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "All cameras play together, fitted to one screen."
+     }
+    }
+   }
+  },
   "Mọi camera của bé": {
    "localizations": {
     "en": {
@@ -12733,12 +12773,32 @@
     }
    }
   },
+  "Phát hình trực tiếp của mọi camera trên một màn hình, bằng hình nhẹ nhất của từng camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Plays every camera live on one screen, each with its lightest video."
+     }
+    }
+   }
+  },
   "Phát hình đã ghi trên thẻ nhớ của camera hoặc đầu ghi.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Plays what was recorded on the camera's memory card or a recorder."
+     }
+    }
+   }
+  },
+  "Phát tất cả": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Play all"
      }
     }
    }
@@ -17057,6 +17117,16 @@
     }
    }
   },
+  "Xem toàn cảnh mọi camera": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "See every camera at once"
+     }
+    }
+   }
+  },
   "Xem trực tiếp": {
    "localizations": {
     "en": {
@@ -20585,6 +20655,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "On the Cameras page, tap Set up areas, then add houses, floors, rooms and yards."
+     }
+    }
+   }
+  },
+  "Ở trang Camera, bấm Phát tất cả.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On the Cameras page, press Play all."
      }
     }
    }

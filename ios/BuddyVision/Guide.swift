@@ -136,6 +136,11 @@ enum Guide {
                 "Trong lúc che, app không gửi hình cho AI và không ghi sự kiện.",
                 "Đoạn đã che cũng không xem lại được trong app.",
             ]),
+            Topic(id: "play-all", name: "Phát tất cả", question: "Xem toàn cảnh mọi camera", tip: "Phát hình trực tiếp của mọi camera trên một màn hình, bằng hình nhẹ nhất của từng camera.", note: "Hình nhẹ nên không nét bằng khi mở riêng một camera, và không có tiếng. Camera mất kết nối hoặc đang che riêng tư thì không phát. Nhiều camera cùng phát tốn nhiều dữ liệu hơn khi dùng 4G.", also: "play all toan canh tat ca camera luoi do phan giai thap grid wall", cover: 1, shots: [
+                "Ở trang Camera, bấm Phát tất cả.",
+                "Mọi camera cùng phát, xếp vừa một màn hình.",
+                "Bấm một hình để xem nét. Quay lại thì mọi camera phát tiếp.",
+            ]),
             Topic(id: "several", name: "Xem nhiều camera", question: "Xem nhiều camera cùng lúc", tip: "Chọn camera ở Khung nhỏ để đặt tới 2 khung lên hình lớn. Bấm Cửa sổ nổi để xem 2 camera khi đang dùng ứng dụng khác.", note: "Mỗi lần một cửa sổ nổi, không có tiếng, và đóng theo khi bạn đóng hẳn Buddy Vision. Cửa sổ nổi vẫn hiện khi app đang khoá, nên hãy đóng nó trước khi đưa iPhone cho người khác.", also: "picture in picture pip hinh trong hinh cua so noi hai camera", cover: 2, steps: false, shots: [
                 "Mở một camera, chọn thêm camera ở Khung nhỏ.",
                 "Bấm khung nhỏ để đổi lên hình lớn, bấm dấu x để đóng.",

@@ -10,6 +10,7 @@ struct CamerasView: View {
     @State private var search = ""
     @State private var onlyTrouble = false
     @State private var playing = false // every camera on the screen, in its light picture
+    @State private var room = CGSize.zero
     @State private var refreshed = Date()
     @State private var adding = false
     @State private var failed: String?
@@ -56,32 +57,7 @@ struct CamerasView: View {
                     }
                     .padding([.horizontal, .top])
                 }
-                // All at once is for the whole view, so the pictures get small.
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: playing || session.layout.tile == "compact" ? 160 : 300), spacing: 20)], spacing: 20) {
-                    ForEach(groups, id: \.0) { id, list in
-                        Section {
-                            ForEach(list) { camera in
-                                NavigationLink(value: camera) {
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        if playing { LivePlayer(api: api, camera: camera, profiles: [], small: true).clipShape(.rect(cornerRadius: 18)) } else { Snapshot(api: api, camera: camera, refreshed: refreshed) }
-                                        CameraCaption(camera: camera, event: events.first { $0.cameraId == camera.id })
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                .overlay(alignment: .top) { // on the picture, away from the clock most cameras write on top
-                                    if session.role != .viewer { Color.clear.aspectRatio(16 / 9, contentMode: .fit).overlay(alignment: .bottomTrailing) { Eye(api: api, camera: camera) { cover in if let i = cameras?.firstIndex(where: { $0.id == camera.id }) { cameras?[i].private = cover } }.padding(6) } }
-                                }
-                                .contextMenu { Button("Xem lại", systemImage: "clock.arrow.circlepath") { replay = Replaying(camera: camera) } }
-                            }
-                        } header: {
-                            if !places.isEmpty {
-                                Text(id == 0 ? tr("Chưa xếp khu vực") : places.path(id)).font(.title3.bold())
-                                    .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                            }
-                        }
-                    }
-                }
-                .padding()
+                if playing { wall } else { pictures }
                 if place != 0, groups.isEmpty { Text("Chưa có camera nào ở đây.").foregroundStyle(Color.muted).padding(.top, 40) }
             }
             .overlay {
@@ -102,6 +78,7 @@ struct CamerasView: View {
                     }
                 }
             }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
             .background(Color.page)
             .navigationTitle("Camera")
             .navigationDestination(for: Camera.self) { CameraView(api: api, camera: $0) }
@@ -127,6 +104,63 @@ struct CamerasView: View {
             .navigationDestination(item: $opened) { CameraView(api: api, camera: $0) }
             .replays($replay, api: api) { opened = $0 }
         }
+    }
+
+    private var pictures: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: session.layout.tile == "compact" ? 160 : 300), spacing: 20)], spacing: 20) {
+            ForEach(groups, id: \.0) { id, list in
+                Section {
+                    ForEach(list) { camera in
+                        NavigationLink(value: camera) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Snapshot(api: api, camera: camera, refreshed: refreshed)
+                                CameraCaption(camera: camera, event: events.first { $0.cameraId == camera.id })
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .overlay(alignment: .top) { // on the picture, away from the clock most cameras write on top
+                            if session.role != .viewer { Color.clear.aspectRatio(16 / 9, contentMode: .fit).overlay(alignment: .bottomTrailing) { Eye(api: api, camera: camera) { cover in if let i = cameras?.firstIndex(where: { $0.id == camera.id }) { cameras?[i].private = cover } }.padding(6) } }
+                        }
+                        .contextMenu { Button("Xem lại", systemImage: "clock.arrow.circlepath") { replay = Replaying(camera: camera) } }
+                    }
+                } header: {
+                    if !places.isEmpty {
+                        Text(id == 0 ? tr("Chưa xếp khu vực") : places.path(id)).font(.title3.bold())
+                            .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+                    }
+                }
+            }
+        }
+        .padding()
+    }
+
+    /// Every camera live in its light picture. Those scrolled away stop until they are back.
+    private var wall: some View {
+        let shown = groups.flatMap(\.1), (across, tile) = Self.fit(shown.count, in: CGSize(width: room.width - 16, height: room.height - 72)) // the button above
+        return LazyVGrid(columns: Array(repeating: GridItem(.fixed(tile), spacing: 8), count: across), spacing: 8) {
+            ForEach(shown) { camera in
+                NavigationLink(value: camera) {
+                    Group {
+                        if camera.fails { Snapshot(api: api, camera: camera, refreshed: refreshed, corners: 0) } else { LivePlayer(api: api, camera: camera, profiles: [], small: true) }
+                    }
+                    .overlay(alignment: .bottomLeading) { CameraName(name: camera.name) }
+                    .clipShape(.rect(cornerRadius: 10))
+                }
+                .buttonStyle(.plain).accessibilityLabel(camera.name)
+            }
+        }
+        .padding(8)
+    }
+
+    /// How so many 16:9 pictures get as large as they can with all of them in view. Where they would be too small to tell anything, the page scrolls.
+    static func fit(_ count: Int, in room: CGSize, gap: CGFloat = 8, least: CGFloat = 160) -> (across: Int, tile: CGFloat) {
+        let ways = (1 ... max(1, count)).map { across in
+            let n = CGFloat(across), rows = (CGFloat(count) / n).rounded(.up)
+            return (across, min((room.width - gap * (n - 1)) / n, (room.height - gap * (rows - 1)) / max(rows, 1) * 16 / 9).rounded(.down))
+        }
+        if let best = ways.max(by: { $0.1 < $1.1 }), best.1 >= least { return best }
+        let n = max(1, ((room.width + gap) / (least + gap)).rounded(.down))
+        return (Int(n), max(1, ((room.width - gap * (n - 1)) / n).rounded(.down)))
     }
 
     private func load() async {

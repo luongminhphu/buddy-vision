@@ -269,7 +269,7 @@ struct CameraView: View {
 }
 
 nonisolated private struct LiveRequest: Encodable { var profile: String, light: Bool }
-nonisolated private struct Live: Decodable { var path: String, now: String?, lightest: Bool }
+nonisolated private struct Live: Decodable { var path: String, now: String?, lightest: Bool, wide: Bool? }
 
 struct LivePlayer: View {
     let api: API
@@ -292,6 +292,7 @@ struct LivePlayer: View {
     @State private var full = false // the system's player, over the whole screen
     @Environment(\.scenePhase) private var phase
     @Environment(AppLock.self) private var lock
+    @State private var squeezed = false // the light picture lost its shape: many cameras make 704 by 576 of a wide one
     @State private var saving = false // on "Tự động", the lighter profile is in use
 
     var body: some View {
@@ -313,7 +314,7 @@ struct LivePlayer: View {
             } else if let fast {
                 if small { NowVideo(player: fast) } else if !full { NowVideo(player: fast).modifier(lens) }
             } else if let player {
-                if small { PlainVideo(player: player) } else if !full { PlainVideo(player: player).modifier(lens) } // two views would fight over one player
+                if small { PlainVideo(player: player, stretched: squeezed) } else if !full { PlainVideo(player: player).modifier(lens) } // two views would fight over one player
             }
             if camera.private != nil {} else if small, !still, problem == nil, !isLive {
                 ProgressView().tint(.white)
@@ -422,6 +423,7 @@ struct LivePlayer: View {
     /// Returns true to open the lighter profile, false when the stream has stopped.
     private func watch(_ retries: inout Int, _ slow: inout Double) async throws -> Bool {
         let live: Live = try await api.send("POST", "/api/cameras/\(camera.id)/live", LiveRequest(profile: profile, light: saving))
+        squeezed = small && live.wide == true
         if quick, let now = live.now, let url = URL(string: now + (muted ? "" : "?sound"), relativeTo: api.base) { return try await watchNow(url, live, &retries) }
         fast = nil
         guard let url = URL(string: live.path, relativeTo: api.base) else { throw URLError(.badURL) }
@@ -450,6 +452,7 @@ struct LivePlayer: View {
     /// The same for the fast stream. Returns true also to open the steadier one instead.
     private func watchNow(_ url: URL, _ live: Live, _ retries: inout Int) async throws -> Bool {
         let fast = NowPlayer(isMuted: muted), start = Date()
+        if squeezed { fast.surface.video.videoGravity = .resize }
         (self.fast, player) = (fast, nil)
         var lost = false
         do {
