@@ -227,7 +227,7 @@ private struct ScoreRow: View {
                 Tip("learning").padding(.vertical, -12).padding(.trailing, -10)
             }
             if weeks.filter({ $0.all > 0 }).count > 1 {
-                HStack(alignment: .bottom, spacing: 2) { ForEach(Array(weeks.drop { $0.all == 0 }.enumerated()), id: \.offset) { bar($0.element) } }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                HStack(alignment: .bottom, spacing: 2) { ForEach(Array(weeks.drop { $0.all == 0 }.enumerated()), id: \.offset) { bar($0.element) } }.dynamicTypeSize(...DynamicTypeSize.xLarge)
             }
         }
     }
@@ -239,7 +239,7 @@ private struct ScoreRow: View {
             UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4).fill(now ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.muted)).frame(width: 22, height: 72 * one.share)
             Text(day).fontWeight(now ? .semibold : .regular)
         }
-        .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
+        .font(.caption).monospacedDigit().lineLimit(1).fixedSize(horizontal: true, vertical: false).frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(one.all > 0 ? tr("7 ngày từ \(day): đúng \(one.rate), \(String(one.right)) trong \(String(one.all)) lần") : tr("7 ngày từ \(day): chưa có câu trả lời"))
     }

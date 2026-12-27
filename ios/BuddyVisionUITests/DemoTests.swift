@@ -424,7 +424,9 @@ final class DemoTests: XCTestCase {
         app.buttons["Xong"].firstMatch.tap()
 
         row("Nhận diện", app).tap()
-        XCTAssertTrue(app.staticTexts["Xe nhà"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Đặt tên"].firstMatch.waitForExistence(timeout: 5))
+        for _ in 0 ..< 6 where !app.staticTexts["Xe nhà"].exists { app.swipeUp() } // under the people just seen
+        XCTAssertTrue(app.staticTexts["Xe nhà"].exists)
         shot("26-known")
         app.navigationBars.buttons.firstMatch.tap()
         app.tabBars.buttons["Camera"].tap()
@@ -776,10 +778,11 @@ final class DemoTests: XCTestCase {
         app.buttons["Đóng"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Đã nhớ khuôn mặt"].waitForExistence(timeout: 5))
         shot("153-known")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Đoán đúng")).firstMatch.exists)
+        XCTAssertTrue(said("Đoán đúng", app).exists)
 
         // An admin's own name: no alerts about them, unless a flow wants to run.
         let options = app.buttons.matching(identifier: "Tuỳ chọn cho Ba") // of the visit just named, then of the name
+        for _ in 0 ..< 6 where !app.staticTexts["Đã nhớ khuôn mặt"].isHittable { app.swipeUp() }
         options.element(boundBy: options.count - 1).tap()
         app.buttons["Đây là tôi"].tap()
         XCTAssertTrue(app.buttons["Đánh dấu là Tôi"].waitForExistence(timeout: 5))
