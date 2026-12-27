@@ -49,7 +49,7 @@ func TestDiagnosis(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.conn(context.Background(), cam.ID)
-	a.measure(context.Background(), cam, true, 900*time.Millisecond, time.Now())
+	a.store.keepSamples(a.measure(context.Background(), cam, true, 900*time.Millisecond, time.Now()))
 
 	log := slog.New(noteLog{slog.NewTextHandler(io.Discard, nil)})
 	log.Warn("live stream ended", "stream", cam.ID+"/main/TICKETTICKET", "err", errors.New(`rtsp://chunha:mat@192.168.1.20/s: Phòng ngủ Lan said "Bà Tư": 401, mat khau rieng`))

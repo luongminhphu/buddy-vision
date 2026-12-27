@@ -123,7 +123,7 @@ func (a *app) picture(ctx context.Context, cameraID string, id int64, kind strin
 	data, _, err := conn.snapshot(ctx)
 	if err == nil {
 		a.shrinking <- struct{}{}
-		data, err = shrink(ctx, data, 960)
+		data, err = shrink(ctx, data, 960, 8) // kept by the thousand
 		<-a.shrinking
 	}
 	if err == nil {
@@ -147,12 +147,14 @@ func (a *app) watchHealth(ctx context.Context) {
 		}
 		hub.look(ctx, false)
 		var wg sync.WaitGroup
-		for _, c := range list {
+		samples := make([]*sample, len(list))
+		for i, c := range list {
 			if !a.upgrading(c.ID) { // it restarts on purpose
-				wg.Go(func() { a.checkHealth(ctx, c) })
+				wg.Go(func() { samples[i] = a.checkHealth(ctx, c) })
 			}
 		}
 		wg.Wait()
+		a.store.keepSamples(samples...)
 		a.store.forgetSamples(time.Now())
 		if round%120 == 1 { // every hour, and soon after the start, when the cameras have been opened
 			a.learnIDs(ctx)
@@ -236,23 +238,26 @@ func (l lossNews) next(list []camera, missed map[string]int, now time.Time) []ne
 	return out
 }
 
-func (a *app) checkHealth(ctx context.Context, c camera) {
+// checkHealth returns what it measured, or nil when the server stops.
+func (a *app) checkHealth(ctx context.Context, c camera) *sample {
 	started := time.Now()
 	err := c.reach(ctx)
-	if took := time.Since(started); ctx.Err() == nil {
-		defer a.measure(ctx, c, err == nil, took, started) // after the lock below is given back
-	}
+	took := time.Since(started)
 	if errors.Is(err, errOtherDevice) { // nothing meant for the camera may go there
 		a.live.drop(c.ID)
 		a.forget(c.ID)
 	}
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if err == nil {
 		delete(a.missed, c.ID)
 	} else if ctx.Err() == nil {
 		a.missed[c.ID]++
 	}
+	a.mu.Unlock()
+	if ctx.Err() != nil {
+		return nil
+	}
+	return a.measure(ctx, c, err == nil, took, started)
 }
 
 // health needs two misses in a row, so one lost packet does not alarm anyone.

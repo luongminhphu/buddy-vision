@@ -127,6 +127,7 @@ func (a *app) routes() http.Handler {
 		{"GET /api/cameras/{id}/sun", viewer, a.getSun},
 		{"PUT /api/cameras/{id}/sun", admin, a.setSun},
 		{"POST /api/cameras/{id}/live", viewer, a.startLive},
+		{"POST /api/cameras/{id}/warm", viewer, a.warmLive},
 		{"GET /api/cameras/{id}/recordings", viewer, a.listRecordings},
 		{"POST /api/cameras/{id}/playback", viewer, a.startPlayback},
 		{"GET /api/events", viewer, a.listEvents},
@@ -785,13 +786,21 @@ func (a *app) getSnapshot(w http.ResponseWriter, r *request) error {
 	if s.err != nil {
 		return s.err
 	}
-	// Someone looks at this camera's tile, so its video may be next. Ready beforehand, it opens at once.
-	if conn, err := a.conn(r.Context(), id); err == nil {
-		a.live.warm(id, conn.profiles[0].Token, a.liveSource(id, conn.profiles[0].Token))
-	}
 	w.Header().Set("Content-Type", s.kind)
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(s.data)
+	return nil
+}
+
+// warmLive is told that someone points at this camera, so its video is likely next. Ready beforehand, it opens at once.
+func (a *app) warmLive(w http.ResponseWriter, r *request) error {
+	id := r.PathValue("id")
+	conn, err := a.conn(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	a.live.warm(id, conn.profiles[0].Token, a.liveSource(id, conn.profiles[0].Token))
+	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 
@@ -849,7 +858,7 @@ func (a *app) shot(id string, small bool) *shot {
 		}
 		a.shrinking <- struct{}{}
 		defer func() { <-a.shrinking }()
-		if data, err := shrink(ctx, s.data, 960); err == nil { // else the full picture will do
+		if data, err := shrink(ctx, s.data, 960, 4); err == nil { // else the full picture will do
 			s.data, s.kind = data, "image/jpeg"
 		}
 	}()

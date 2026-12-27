@@ -322,6 +322,7 @@ func TestRoles(t *testing.T) {
 		{"GET", "/api/cameras", nil, 401, 200, 200, 200},
 		{"GET", "/api/cameras/cam", nil, 401, 200, 200, 200},
 		{"GET", "/api/cameras/cam/snapshot", nil, 401, 200, 200, 200},
+		{"POST", "/api/cameras/cam/warm", nil, 401, 204, 204, 204},
 		{"POST", "/api/cameras/cam/live", map[string]string{}, 401, 201, 201, 201},
 		{"GET", "/api/events", nil, 401, 200, 200, 200},
 		{"GET", "/api/map", nil, 401, 200, 200, 200},
