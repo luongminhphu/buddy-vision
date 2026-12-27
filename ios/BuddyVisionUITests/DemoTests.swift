@@ -707,6 +707,31 @@ final class DemoTests: XCTestCase {
     }
 
     @MainActor
+    func testPeople() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Sự kiện"].tap()
+        row("Người và vật quen", app).tap()
+        XCTAssertTrue(app.buttons["Đúng là Ba"].waitForExistence(timeout: 10))
+        shot("150-people")
+        app.buttons["Đặt tên"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Đây là ai?"].waitForExistence(timeout: 5))
+        shot("151-who")
+        app.buttons["Ba"].firstMatch.tap()
+
+        // A name lasts for the day, a face for longer: asked for at once, kept only after somebody agrees.
+        let use = app.buttons["Dùng ảnh từ camera"]
+        XCTAssertTrue(use.waitForExistence(timeout: 5))
+        XCTAssertFalse(use.isEnabled)
+        app.switches.matching(NSPredicate(format: "label CONTAINS %@", "là người lớn và đã đồng ý")).firstMatch.switches.firstMatch.tap()
+        shot("152-household-face")
+        use.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Đã có 1 ảnh")).firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Đóng"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Đã nhớ khuôn mặt"].waitForExistence(timeout: 5))
+        shot("153-known")
+    }
+
+    @MainActor
     func testAutomations() {
         let app = launch("-demo")
         app.tabBars.buttons["Cài đặt"].tap()
