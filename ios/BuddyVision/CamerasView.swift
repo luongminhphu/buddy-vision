@@ -175,6 +175,9 @@ struct Snapshot: View {
     @State private var taken = Date()
     @State private var problem: String?
 
+    /// The latest picture of each camera, so that coming back to a page shows something at once.
+    static var last: [String: (image: UIImage, taken: Date)] = [:]
+
     var body: some View {
         Color(.tertiarySystemFill)
             .aspectRatio(16 / 9, contentMode: .fit)
@@ -197,12 +200,15 @@ struct Snapshot: View {
             .accessibilityElement()
             .accessibilityLabel(problem ?? tr("Ảnh mới nhất từ \(camera.name)"))
             .task(id: refreshed) {
+                if image == nil, let last = Self.last[camera.id], last.taken.timeIntervalSinceNow > -600 { (image, taken) = last }
                 do {
                     let data = try await api.data("GET", "/api/cameras/\(camera.id)/snapshot?small")
                     image = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 960, height: 540))
                     taken = Date()
+                    Self.last[camera.id] = image.map { ($0, taken) }
                     problem = image == nil ? tr("Không đọc được ảnh từ camera.") : nil
                 } catch where !error.isCancellation {
+                    Self.last[camera.id] = nil
                     image = nil // an old picture must not pass for the current one
                     problem = error.localizedDescription
                 } catch {}

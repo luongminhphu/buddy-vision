@@ -184,6 +184,7 @@ final class Session {
         wanted = nil
         scans = ScanModels()
         ScanModels.forget()
+        Snapshot.last = [:] // the next person may not be allowed to see them
     }
 }
 

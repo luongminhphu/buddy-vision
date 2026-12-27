@@ -1219,6 +1219,16 @@
     }
    }
   },
+  "Báo riêng khi thấy người, bớt báo nhầm vì cây lay hay ánh đèn. Trên một số camera phải bật cả Phát hiện chuyển động.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tells you when it sees a person, with fewer false alerts from moving trees or lights. Some cameras also need Motion detection on."
+     }
+    }
+   }
+  },
   "Báo sau khi mất": {
    "localizations": {
     "en": {
@@ -4455,6 +4465,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Work or school"
+     }
+    }
+   }
+  },
+  "Công tắc chung cho nhận diện người và xe.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The main switch for person and vehicle detection."
      }
     }
    }

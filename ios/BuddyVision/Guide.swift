@@ -307,6 +307,8 @@ enum Guide {
         (#"powerLineFrequencyMode$"#, "Chọn 50 Hz ở Việt Nam để hình không nhấp nháy dưới đèn."),
         (#"(NoiseReduce/mode|noiseReduce.*mode)$"#, "Bớt hạt trên hình lúc tối. Mức cao có thể làm hình hơi mờ."),
         (#"supplementLightMode$"#, "Đèn trắng cho hình có màu ban đêm. Hồng ngoại thì kín đáo hơn."),
+        (#"(?i)^dahua/.*(Human|People|Person)"#, "Báo riêng khi thấy người, bớt báo nhầm vì cây lay hay ánh đèn. Trên một số camera phải bật cả Phát hiện chuyển động."),
+        (#"SmartMotionDetect\[0\]\.Enable$"#, "Công tắc chung cho nhận diện người và xe."),
         (#"LeLensMask"#, "Che ống kính để không ai xem được, kể cả bạn."),
     ]
 }
