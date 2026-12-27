@@ -130,6 +130,7 @@ func (p *pusher) send(st *store, except int64, write func(scope) message) {
 type message struct {
 	title, body, camera, from string // camera: opened by a tap; from: where someone came from, for a route
 	alert                     int64  // somebody still has to take care of this one, which the iPhone offers on the notification
+	flow                      int64  // the flow that sent it, for somebody who may leave it out today
 }
 
 func (m message) in(language string) message {
@@ -147,6 +148,9 @@ func (m message) data(fields map[string]any) map[string]any {
 	}
 	if m.alert != 0 {
 		fields["alert"] = m.alert
+	}
+	if m.flow != 0 {
+		fields["flow"] = m.flow
 	}
 	return fields
 }

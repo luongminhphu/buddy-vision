@@ -89,6 +89,7 @@ func (a *app) watchCamera(ctx context.Context, id string) {
 				slog.Error("event not saved", "camera", id, "err", err)
 			} else {
 				go a.picture(ctx, id, event, kind)
+				go a.automate(occurrence{kind: "seen", cameraID: id, sees: kind, eventID: event, at: now})
 			}
 			go a.onEvent(ctx, id, kind, now)
 		})

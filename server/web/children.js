@@ -8,7 +8,7 @@ const HERE = 120; // seconds a sighting counts as now; the server looks every 30
 
 export const CHILD_ALERTS = { child_stranger: 'user-x', child_avoid: 'fence', child_bedtime: 'moon', child_unseen: 'eye-off' };
 
-export default function childrenOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, clock, now, plain, refresh, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, standing, alertCard }) {
+export default function childrenOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, clock, now, plain, refresh, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, standing, alertCard, flows }) {
   const load = async () => { state.children = await api('GET', '/api/children'); state.childrenAt = Date.now(); };
   const list = () => state.children.children, on = () => list().filter(c => c.enabled);
   const worth = () => list().length > 0;
@@ -49,12 +49,13 @@ export default function childrenOf({ h, button, iconButton, field, select, empty
         h('div', {}, h('small', {}, tr('Bé đang ở đâu')), h('strong', {}, !c.enabled ? tr('Đang tắt theo dõi') : here ? last.cameraName : last ? tr('Không biết') : tr('Chưa thấy lần nào')),
           last && h('span', { className: odd(last) ? 'failed' : '' }, here ? tr`Thấy ${when(last.until)}, ${company(last)}` : tr`Lần cuối ở ${last.cameraName}, ${when(last.until)}, ${company(last)}`))),
       c.enabled && c.blind.length > 0 && warn(tr`Không theo dõi được ở: ${c.blind.map(b => `${cameraName(b.cameraId)} (${WHY[b.why]})`).join(', ')}`),
+      flows().waysHome(c, done),
       h('h3', {}, tr('Hành trình hôm nay')),
       c.path.length ? h('ul', { className: 'events' }, c.path.map(s => h('li', {}, h('button', { type: 'button', 'data-id': s.id, onclick: () => show(c, s, done) }, h('span', { className: 'thumb' }, photo(s, { alt: '', loading: 'lazy' })),
         h('span', { className: 'what' }, h('strong', {}, s.cameraName), h('small', { className: odd(s) || c.cameras[s.cameraId] === 'avoid' && s.with !== 'known' ? 'failed' : '' }, `${s.sure ? '' : `${tr('Chưa chắc là bé')}, `}${company(s)}`)), h('time', {}, span(s)))))) : h('p', { className: 'muted' }, tr('Hôm nay chưa camera nào thấy bé.')));
   }
 
-  function page(main) {
+  function page(main, skip) {
     const alerts = h('ul', { className: 'alerts', 'aria-live': 'polite', 'aria-label': tr('Cảnh báo về bé') }), body = h('div', { className: 'stack' });
     const reload = async () => { await load(); draw(); };
     const draw = () => {
@@ -67,7 +68,7 @@ export default function childrenOf({ h, button, iconButton, field, select, empty
           h('p', { className: 'muted' }, tr('Camera có góc khuất và AI có thể nhầm. Tính năng này hỗ trợ bạn, không thay người trông bé.'))]));
     };
     draw();
-    reload().catch(() => {}); // what is shown stays; the bar on top tells about a lost connection
+    reload().then(() => { const c = list().find(c => c.home.some(a => a.id === skip)); if (c) flows().skipFlow(c.home.find(a => a.id === skip), reload); }).catch(() => {}); // what is shown stays; the bar on top tells about a lost connection
     main.replaceChildren(heading(tr('An toàn cho bé'), can('admin') && worth() && h('a', { className: 'button', href: '#/settings/children' }, icon('settings'), tr('Thiết lập'))), alerts, body);
     return { tick: () => { draw(); if (Date.now() - state.childrenAt > 9000) { state.childrenAt = Date.now(); reload().catch(() => {}); } } };
   }

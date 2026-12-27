@@ -1,0 +1,295 @@
+// Tự động hoá: when the cameras see something, if it fits, then something is done. The household makes these flows itself.
+// The parts of the page come from app.js, which hands them over once. The server decides everything; this draws and asks.
+import { icon } from './icons.js';
+import { tr } from './i18n.js';
+
+const SEES = { person: tr('Người'), vehicle: tr('Xe'), pet: tr('Vật nuôi'), motion: tr('Chuyển động') };
+const GROUPS = { child: [tr('An toàn cho bé'), 'baby'], cafe: [tr('Quán cà phê'), 'coffee'], shop: [tr('Cửa hàng'), 'store'], warehouse: [tr('Kho'), 'warehouse'], school: [tr('Trường học'), 'graduation-cap'], family: [tr('Gia đình'), 'house'] };
+const ALERTS = { child_avoid: tr('Tới khu vực cần tránh'), child_stranger: tr('Đi cùng người lạ'), child_unseen: tr('Lâu không thấy'), child_bedtime: tr('Rời phòng trong giờ ngủ') };
+const ARRIVALS = { home_seen: tr('Thấy bé về, kèm ai đi cùng'), home_late: tr('Hết giờ mà chưa thấy bé, hoặc không biết') };
+const ABOUT_CHILD = ['child', 'arrival'], NO_AI = ['child', 'arrival', 'checkin'];
+const DAYS = [[1, tr('T2')], [2, tr('T3')], [3, tr('T4')], [4, tr('T5')], [5, tr('T6')], [6, tr('T7')], [0, tr('CN')]];
+/** The blocks of each lane: what it is called, its sign, and how it starts. */
+const BLOCKS = {
+  when: { seen: [tr('Camera thấy'), 'cctv', { sees: ['person'], cameras: [], places: [] }], recognised: [tr('Nhận ra ai, cái gì'), 'user-check', { subjects: [], cameras: [], places: [], sure: false }], child: [tr('An toàn cho bé báo'), 'baby', { child: 0, alerts: [] }], arrival: [tr('Bé về nhà'), 'house', { child: 0, cameras: [], subjects: [], alerts: [], from: '15:30', to: '17:30', days: [1, 2, 3, 4, 5] }],
+    checkin: [tr('Khách quen tới quầy'), 'coffee', {}], time: [tr('Tới giờ'), 'calendar-clock', { at: '08:00', days: [] }] },
+  ifs: { hours: [tr('Trong khung giờ'), 'clock', { from: '22:00', to: '06:00', days: [] }], gap: [tr('Không lặp lại'), 'timer', { minutes: 10 }], ask: [tr('AI nhìn và trả lời có'), 'sparkles', { text: '' }] },
+  thens: { notify: [tr('Gửi cảnh báo'), 'bell', { text: '' }], screen: [tr('Hiện lên màn hình quầy'), 'monitor', { text: '', minutes: 10 }], switch: [tr('Bật đèn hoặc còi'), 'lightbulb', { gadget: 0, seconds: 300 }], webhook: [tr('Gửi sang phần mềm khác'), 'webhook', { url: '' }] },
+};
+const LANES = { when: [tr('Khi'), tr('Chọn một việc làm luồng bắt đầu.')], ifs: [tr('Nếu'), tr('Không bắt buộc. Có nhiều điều kiện thì phải đúng tất cả.')], thens: [tr('Thì'), tr('Chọn ít nhất một việc cần làm.')] };
+/** What a message can hold. The server knows the short names, people see words in their language. */
+const FILLS = [['{name}', tr('{tên}'), tr('Tên')], ['{note}', tr('{ghi chú}'), tr('Ghi chú')], ['{camera}', tr('{camera}'), tr('Camera')], ['{time}', tr('{giờ}'), tr('Giờ')]];
+const shownText = text => FILLS.reduce((t, [k, word]) => t.replaceAll(k, word), text), sentText = text => FILLS.reduce((t, [k, word]) => t.replaceAll(word, k), text);
+
+export default function automationsOf({ h, main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash }) {
+  const length = s => (s < 60 ? tr`${s} giây` : s < 3600 ? tr`${s / 60} phút` : s === 3600 ? tr('1 giờ') : tr`${s / 3600} giờ`);
+  const list = items => items.length > 2 ? tr`${items.slice(0, 2).join(', ')} và ${items.length - 2} nơi khác` : items.join(', ');
+  const where = w => list([...(w.places ?? []).map(id => place(id)?.name ?? tr('khu vực đã xoá')), ...(w.cameras ?? []).map(cameraName)]);
+  const onDays = days => !days?.length || days.length === 7 ? '' : tr`, ${DAYS.filter(([d]) => days.includes(d)).map(([, t]) => t).join(' ')}`;
+  const subjectName = id => state.subjects.find(s => s.id === id)?.name ?? tr('tên đã xoá');
+
+  /** One block in words. */
+  const says = {
+    when: w => ({ seen: () => tr`Camera thấy ${(w.sees ?? []).map(s => SEES[s].toLowerCase()).join(', ')} ở ${where(w) || '...'}`,
+      recognised: () => tr`Nhận ra ${w.subjects?.length ? w.subjects.map(subjectName).join(', ') : tr('bất kỳ ai đã đặt tên')}${where(w) ? tr` ở ${where(w)}` : ''}`,
+      child: () => tr`An toàn cho bé báo: ${(w.alerts?.length ? w.alerts : Object.keys(ALERTS)).map(k => ALERTS[k].toLowerCase()).join(', ')}`,
+      arrival: () => tr`Chờ ${state.children.children.find(c => c.id === w.child)?.name ?? tr('bé')} về từ ${w.from} đến ${w.to}${onDays(w.days)}`,
+      checkin: () => tr('Khách quen tới quầy'), time: () => tr`Tới ${w.at}${onDays(w.days)}` })[w.kind](),
+    ifs: x => ({ hours: () => tr`từ ${x.from} đến ${x.to}${onDays(x.days)}`, gap: () => tr`cách nhau ít nhất ${length(x.minutes * 60)}`, ask: () => tr`AI thấy đúng: ${x.text}` })[x.kind](),
+    thens: x => ({ notify: () => tr('gửi cảnh báo'), screen: () => tr('hiện lên màn hình quầy'), switch: () => tr`bật ${state.gadgets.find(g => g.id === x.gadget)?.name ?? '...'}`, webhook: () => tr`gửi tới ${x.host || tr('phần mềm khác')}` })[x.kind](),
+  };
+  const sentence = a => `${[says.when(a.when), ...a.ifs.map(says.ifs)].join(', ')}. ${tr`Thì ${a.thens.map(says.thens).join(', ')}.`}`;
+
+  /* ---------- the editor ---------- */
+
+  function edit(automation, done, notes = []) {
+    const next = structuredClone(automation), fresh = !next.id, out = h('div', { className: 'trial', role: 'status' });
+    const name = h('input', { type: 'text', value: next.name, required: true, maxLength: 60, placeholder: tr('Có người ngoài cổng ban đêm'), oninput: () => { next.name = name.value; } });
+    const save = h('button', { className: 'primary' }, fresh ? tr('Lưu và bật') : tr('Lưu'));
+    const lanes = h('div', { className: 'lanes' }), palette = h('div', { className: 'palette' });
+    let el;
+    const changed = () => { out.replaceChildren(); el?.dispatchEvent(new Event('input')); }; // an old trial says nothing about the new flow
+
+    const put = (lane, kind) => {
+      const block = { kind, ...structuredClone(BLOCKS[lane][kind][2]) };
+      if (block.cameras && state.cameras.length === 1) block.cameras = [state.cameras[0].id];
+      if (kind === 'switch') block.gadget = state.gadgets.find(g => g.kind !== 'lock')?.id ?? 0;
+      if (kind === 'notify' && next.when?.kind === 'arrival') block.text = '{note}';
+      if (lane === 'when') { next.when = block; if (kind === 'arrival') next.ifs = []; else if (NO_AI.includes(kind)) next.ifs = next.ifs.filter(x => x.kind !== 'ask'); } else next[lane].push(block);
+      changed();
+      draw();
+      [...lanes.querySelectorAll(`[data-lane=${lane}] .block`)].at(-1)?.querySelector('input, select, button')?.focus();
+    };
+    const kinds = lane => Object.keys(BLOCKS[lane]).filter(k => (!ABOUT_CHILD.includes(k) || state.children.children.length || next.when?.kind === k) && !(lane === 'ifs' && next.when?.kind === 'arrival') && !(k === 'ask' && NO_AI.includes(next.when?.kind)));
+    const piece = (lane, k) => {
+      const [text, sign] = BLOCKS[lane][k], el = button(sign, text, () => put(lane, k), { className: 'piece', draggable: true, disabled: lane === 'ifs' && next.ifs.some(x => x.kind === k), ondragstart: e => { e.dataTransfer.setData(`text/${lane}`, k); e.dataTransfer.effectAllowed = 'copy'; lanes.dataset.drop = lane; }, ondragend: () => { delete lanes.dataset.drop; } });
+      return el;
+    };
+    const pieces = lane => kinds(lane).map(k => piece(lane, k));
+
+    const checks = (label, items) => h('fieldset', { className: 'choose' }, h('legend', {}, label), h('div', { className: 'checks' }, items.map(([id, text, sign, set, depth = 0]) => {
+      const label = h('label', {}, h('input', { type: 'checkbox', checked: set.includes(id), onchange: e => { if (e.target.checked) set.push(id); else set.splice(set.indexOf(id), 1); changed(); } }), icon(sign), h('span', {}, text));
+      label.style.setProperty('--depth', depth);
+      return label;
+    })));
+    const places = (x, label) => checks(label, [...tree().map(p => [p.id, p.name, 'map-pin', x.places, p.depth]), ...sortedCameras().map(c => [c.id, c.name, 'cctv', x.cameras])]);
+    const days = x => h('fieldset', { className: 'choose' }, h('legend', {}, tr('Ngày, để trống là mọi ngày')), h('div', { className: 'weekdays' }, DAYS.map(([d, text]) => button('', text, e => { x.days = x.days.includes(d) ? x.days.filter(y => y !== d) : [...x.days, d]; e.currentTarget.setAttribute('aria-pressed', x.days.includes(d)); changed(); }, { 'aria-pressed': String((x.days ??= []).includes(d)) }))));
+    const time = (x, key) => h('input', { type: 'time', value: x[key], required: true, onchange: e => { x[key] = e.target.value; changed(); } });
+    const pick = (x, key, values, words) => { const all = values.includes(x[key]) ? values : [...values, x[key]]; return select(all.map(v => [String(v), words(v)]), String(x[key]), v => { x[key] = +v; changed(); }); };
+    const message = (x, hint) => {
+      const text = h('input', { type: 'text', value: shownText(x.text), maxLength: 200, required: true, placeholder: hint, oninput: () => { x.text = sentText(text.value); changed(); } });
+      return h('div', { className: 'message' }, field(tr('Lời nhắn'), text), h('div', { className: 'row wrap' }, h('small', {}, tr('Chèn:')), FILLS.filter(([k]) => !['{name}', '{note}'].includes(k) || ['recognised', ...NO_AI].includes(next.when?.kind)).map(([, word, label]) => button('plus', label, () => { text.setRangeText(word, text.selectionStart, text.selectionEnd, 'end'); x.text = sentText(text.value); changed(); text.focus(); }, { className: 'fill', 'aria-label': tr`Chèn ${label}` }))),
+        next.when?.kind === 'arrival' && h('small', {}, tr('Ghi chú là cả bản tin: bé đã về cùng ai, chưa thấy bé về, hoặc app không biết.')));
+    };
+    const which = x => state.children.children.length > 1 && field(tr('Bé nào'), select([['0', tr('Mọi bé')], ...state.children.children.map(c => [String(c.id), c.name])], String(x.child), v => { x.child = +v; changed(); draw(); }));
+    /** What there is to choose in a block. */
+    const inside = {
+      when: x => ({
+        seen: () => [h('fieldset', { className: 'choose' }, h('legend', {}, tr('Thấy gì')), h('div', { className: 'picks' }, Object.entries(SEES).map(([k, text]) => h('label', { className: 'row tick' }, h('input', { type: 'checkbox', checked: x.sees.includes(k), onchange: e => { x.sees = e.target.checked ? [...x.sees, k] : x.sees.filter(y => y !== k); changed(); } }), h('span', {}, text))))), places(x, tr('Ở đâu'))],
+        recognised: () => [state.subjects.length ? checks(tr('Ai, cái gì. Để trống là mọi tên'), state.subjects.map(s => [s.id, s.name, { person: 'user', vehicle: 'car', pet: 'paw-print', object: 'package' }[s.kind], x.subjects])) : h('p', { className: 'info' }, tr('Chưa có ai được đặt tên. Mở một sự kiện có ảnh rồi bấm Đặt tên.'), h('a', { href: '#/events' }, tr('Xem sự kiện'))),
+          places(x, tr('Ở đâu. Để trống là mọi camera')), field(tr('Tính cả tên AI đoán'), select([['', tr('Có, và ghi rõ là AI đoán')], ['x', tr('Không, chỉ tên người nhà đã xác nhận')]], x.sure ? 'x' : '', v => { x.sure = !!v; changed(); }))],
+        child: () => [which(x), checks(tr('Loại cảnh báo. Để trống là mọi loại'), Object.entries(ALERTS).map(([k, text]) => [k, text, 'shield-alert', x.alerts])),
+          h('p', { className: 'info' }, tr('Cảnh báo của An toàn cho bé vẫn gửi như cũ. Luồng này làm thêm việc bạn chọn ở dưới, không thay người trông trẻ.'))],
+        arrival: () => {
+          const kids = state.children.children.filter(c => !x.child || c.id === x.child), known = state.subjects.filter(s => s.kind === 'person' && !state.children.children.some(c => c.id === s.id));
+          return [which(x), h('div', { className: 'pair' }, field(tr('Bé về từ'), time(x, 'from')), field(tr('Đến'), time(x, 'to'))), days(x),
+            checks(tr('Thấy bé ở camera nào thì tính là đã về. Để trống là mọi camera của bé'), sortedCameras().filter(c => kids.some(k => k.cameras[c.id])).map(c => [c.id, c.name, 'cctv', x.cameras])),
+            known.length > 0 && checks(tr('Ai thường đưa bé về'), known.map(s => [s.id, s.name, 'user', x.subjects])),
+            checks(tr('Báo khi nào. Để trống là cả hai'), Object.entries(ARRIVALS).map(([k, text]) => [k, text, 'bell', x.alerts])),
+            h('p', { className: 'info' }, tr('App nhận người theo quần áo trong ngày, nên người đưa bé thường hiện là chưa nhận ra cho tới khi bạn bấm tên họ. Hôm nào nghỉ, bấm Bỏ qua ở luồng này.'))];
+        },
+        checkin: () => [h('p', { className: 'muted' }, tr('Chạy khi nhân viên nhập mã của khách hoặc bấm tên khách ở màn hình quầy. Khách phải đăng ký và đồng ý trước.'))],
+        time: () => [field(tr('Lúc'), time(x, 'at')), days(x)],
+      })[x.kind](),
+      ifs: x => ({
+        hours: () => [h('div', { className: 'pair' }, field(tr('Từ'), time(x, 'from')), field(tr('Đến'), time(x, 'to'))), days(x)],
+        gap: () => [field(tr('Nghỉ giữa hai lần chạy'), pick(x, 'minutes', [1, 2, 5, 10, 30, 60, 240], v => length(v * 60)), tr('Tính riêng cho từng người, từng khách.'))],
+        ask: () => { const text = h('input', { type: 'text', value: x.text, maxLength: 200, required: true, placeholder: tr('Có hơn ba người đang đứng chờ không?'), oninput: () => { x.text = text.value; changed(); } }); return [next.when?.kind === 'time' && field(tr('Nhìn từ camera'), select(sortedCameras().map(c => [c.id, c.name]), x.cameraId ||= sortedCameras()[0]?.id, v => { x.cameraId = v; changed(); })), field(tr('Câu hỏi có hoặc không'), text, state.questions.enabled ? tr('Ảnh hiện tại được gửi tới dịch vụ AI, nhiều nhất 3 phút một lần. AI có thể nhầm.') : tr('AI đang tắt trên máy chủ.'))]; },
+      })[x.kind](),
+      thens: x => ({
+        notify: () => [message(x, tr('Có người ở {camera} lúc {giờ}'))],
+        screen: () => [message(x, tr('{tên}: {ghi chú}')), field(tr('Giữ trên màn hình'), pick(x, 'minutes', [2, 5, 10, 30, 60], v => length(v * 60)))],
+        switch: () => {
+          const usable = state.gadgets.filter(g => g.kind !== 'lock'), g = usable.find(y => y.id === x.gadget) ?? usable[0];
+          if (!g) return [h('p', { className: 'info' }, tr('Chưa có đèn hoặc còi nào nối với app.'), h('a', { href: '#/settings/gadgets' }, tr('Tìm thiết bị')))];
+          x.gadget = g.id;
+          if (g.kind === 'siren' && x.seconds > 300) x.seconds = 60;
+          return [h('div', { className: 'pair' }, field(tr('Thiết bị'), select(usable.map(y => [String(y.id), y.name]), String(g.id), v => { x.gadget = +v; changed(); draw(); })), field(tr('Rồi tắt sau'), pick(x, 'seconds', [30, 60, 300, 900, 3600].filter(s => g.kind !== 'siren' || s <= 300), length)))];
+        },
+        webhook: () => { const url = h('input', { type: 'url', value: x.url ?? '', required: !x.host, maxLength: 500, autocomplete: 'off', spellcheck: false, placeholder: x.host ? tr`Đang dùng ${x.host}. Dán vào đây để đổi` : 'https://', oninput: () => { x.url = url.value; changed(); } }); return [field(tr('Địa chỉ webhook'), url, tr('Dán địa chỉ https của phần mềm nhận, như máy bán hàng, Zapier hay Make. Địa chỉ được mã hoá và không hiện lại.'))]; },
+      })[x.kind](),
+    };
+    const block = (lane, x, i) => h('div', { className: 'block' }, h('header', {}, icon(BLOCKS[lane][x.kind][1]), h('strong', {}, BLOCKS[lane][x.kind][0]), x.kind === 'arrival' && helpLink('way-home'),
+      iconButton('x', tr`Bỏ ${BLOCKS[lane][x.kind][0]}`, () => { if (lane === 'when') next.when = undefined; else next[lane].splice(i, 1); changed(); draw(); lanes.querySelector(`[data-lane=${lane}] button`)?.focus(); })), inside[lane](x));
+
+    function draw() {
+      const lane = id => {
+        const blocks = id === 'when' ? next.when ? [next.when] : [] : next[id], [title, usual] = LANES[id], hint = id === 'ifs' && next.when?.kind === 'arrival' ? tr('Không cần. Bé về nhà đã có khung giờ và ngày riêng.') : usual;
+        return h('section', { className: 'lane', 'data-lane': id, ondragover: e => { if (e.dataTransfer.types.includes(`text/${id}`)) e.preventDefault(); }, ondrop: e => { const k = e.dataTransfer.getData(`text/${id}`); if (k && !(id === 'ifs' && next.ifs.some(x => x.kind === k))) { e.preventDefault(); put(id, k); } } },
+          h('h3', {}, title), h('div', { className: 'blocks' }, blocks.map((x, i) => block(id, x, i)), !blocks.length && h('p', { className: 'slot' }, hint),
+            phone.matches && (id !== 'when' || !next.when) && h('div', { className: 'pieces' }, pieces(id))));
+      };
+      lanes.replaceChildren(...Object.keys(LANES).map(lane));
+      palette.replaceChildren(h('h3', {}, tr('Khối')), h('small', {}, tr('Kéo vào ô bên phải, hoặc bấm để thêm.')), ...Object.keys(LANES).filter(id => kinds(id).length).map(id => h('div', { className: 'pieces' }, h('strong', {}, LANES[id][0]), pieces(id))));
+      palette.hidden = phone.matches;
+    }
+    draw();
+
+    const whole = () => { if (next.when && next.thens.length) return true; out.replaceChildren(h('p', { className: 'told failed' }, icon('triangle-alert'), h('span', {}, next.when ? tr('Hãy thêm ít nhất một việc vào ô Thì.') : tr('Hãy thêm một khối vào ô Khi.')))); return false; };
+    const test = button('flask-conical', tr('Chạy thử trên 7 ngày qua'), e => whole() && run(e.currentTarget, async () => out.replaceChildren(...trial(await api('POST', '/api/automations/try', next)))));
+    el = dialog(fresh ? tr('Luồng mới') : tr`Sửa ${next.name}`, h('form', { onsubmit: e => {
+      e.preventDefault();
+      if (whole()) run(save, async () => { await api(fresh ? 'POST' : 'PUT', fresh ? '/api/automations' : `/api/automations/${next.id}`, { ...next, enabled: fresh || next.enabled }); el.close(); await done(); }, fresh ? tr('Đã lưu và bật luồng') : tr('Đã lưu luồng'));
+    } }, h('div', { className: 'stack' }, notes.length > 0 && h('div', { className: 'info' }, h('strong', {}, tr('AI đã dựng bản nháp này. Hãy xem lại trước khi lưu.')), notes.map(n => h('span', {}, n))),
+      field(tr('Tên luồng'), name), h('div', { className: 'flow' }, palette, lanes), out), h('footer', {}, h('div', { className: 'row end wrap' }, test, save))), undefined, { guarded: true });
+    el.classList.add('wide');
+  }
+
+  /** What a flow would have done on what the cameras saw. Nothing was sent. */
+  function trial({ total, times, note, upcoming }) {
+    return [h('h3', {}, upcoming ? tr('Luồng sẽ làm như sau') : total ? tr`Luồng sẽ chạy ${total} lần trong 7 ngày qua` : tr('Luồng sẽ không chạy lần nào trong 7 ngày qua')), note && h('p', { className: 'muted' }, note),
+      times.length > 0 && h('ul', { className: 'times' }, times.map(t => h('li', {}, h('span', { className: 'thumb' }, t.event ? eventPicture(t.event, { alt: '' }) : icon('clock')), h('div', {}, h('strong', {}, t.text || t.camera), h('small', {}, [when(t.at), t.text && t.camera].filter(Boolean).join(', ')))))),
+      total > times.length && h('small', {}, tr`Chỉ hiện ${times.length} lần gần nhất.`)].filter(Boolean);
+  }
+
+  /* ---------- leaving out ---------- */
+
+  const nowS = () => Date.now() / 1000, midnight = days => { const d = new Date(); d.setHours(24 * (days + 1), 0, 0, 0); return d.getTime() / 1000; };
+  const skipping = a => a.skips.find(s => s.from <= nowS() && nowS() < s.until);
+  const spanned = s => (s.until === midnight(0) && s.from < midnight(0) ? tr('hết hôm nay') : tr`từ ${when(s.from)} đến ${when(s.until)}`);
+  const skipText = s => [spanned(s), s.why, s.by && tr`${s.by} đặt`].filter(Boolean).join(', ');
+  /** Leaves a flow out today, or for some hours or days. It comes back by itself. */
+  function skipFlow(a, done) {
+    const why = h('input', { type: 'text', maxLength: 100, placeholder: tr('Hôm nay ba mẹ tự đón') });
+    const local = s => { const d = new Date(s * 1000); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+    const from = h('input', { type: 'datetime-local', required: true, value: local(midnight(0)) }), until = h('input', { type: 'datetime-local', required: true, value: local(midnight(1) - 60) });
+    const at = input => Math.floor(new Date(input.value).getTime() / 1000), add = h('button', {}, icon('calendar-off'), h('span', {}, tr('Bỏ qua khoảng này')));
+    const put = (control, skips, told) => run(control, async () => { a.skips = await api('PUT', `/api/automations/${a.id}/skips`, skips); el.close(); await done(); }, told);
+    const el = dialog(tr`Bỏ qua "${a.name}"`, h('div', { className: 'stack' },
+      a.skips.length > 0 && h('ul', { className: 'people' }, a.skips.map(s => h('li', {}, icon('calendar-off'), h('div', {}, h('strong', {}, tr`Bỏ qua ${spanned(s)}`), h('small', {}, [s.why, s.by && tr`${s.by} đặt`].filter(Boolean).join(', '))), button('rotate-ccw', tr('Chạy lại'), e => put(e.currentTarget, a.skips.filter(x => x !== s), tr('Đã bỏ lần bỏ qua này')))))),
+      h('p', { className: 'muted' }, tr('Trong lúc bỏ qua, luồng này không báo gì. Hết giờ thì tự chạy lại.')),
+      field(tr('Lý do, không bắt buộc'), why),
+      !skipping(a) && button('calendar-off', tr('Bỏ qua hôm nay'), e => put(e.currentTarget, [...a.skips, { from: Math.floor(nowS()), until: midnight(0), why: why.value }], tr('Đã bỏ qua hôm nay')), { className: 'primary' }),
+      h('details', {}, h('summary', {}, tr('Chọn ngày giờ khác')), h('form', { className: 'stack', onsubmit: e => { e.preventDefault(); put(add, [...a.skips, { from: at(from), until: at(until) + 60, why: why.value }], tr('Đã đặt lần bỏ qua')); } }, h('div', { className: 'pair' }, field(tr('Từ'), from), field(tr('Đến hết'), until)), h('div', { className: 'row end' }, add)))));
+  }
+
+  /** On the page of the child: how today went, and the button to leave it out. */
+  const waysHome = (c, done) => c.home.map(a => {
+    const off = skipping(a), today = !a.days.length || a.days.includes(new Date().getDay()), hm = new Date().toTimeString().slice(0, 5);
+    return h('div', { className: 'way' }, icon(off ? 'calendar-off' : a.state === 'late' ? 'triangle-alert' : 'house'), h('div', {}, h('small', {}, `${a.name}, ${a.from} – ${a.to}`),
+      h('strong', { className: a.state === 'late' && !off ? 'failed' : '' }, off ? tr`Đang bỏ qua ${skipText(off)}` : a.today || (!today ? tr('Hôm nay không chờ') : hm < a.from ? tr`Bắt đầu chờ từ ${a.from}` : hm < a.to ? tr('Đang chờ bé về') : tr('Hôm nay chưa có tin'))),
+      a.skips.filter(s => s !== off).map(s => h('small', {}, tr`Sẽ bỏ qua ${skipText(s)}`))),
+      can('operator') && button(off ? 'rotate-ccw' : 'calendar-off', off ? tr('Đổi') : tr('Bỏ qua'), () => skipFlow(a, done), { 'aria-label': off ? tr`Đổi lần bỏ qua ${a.name}` : tr`Bỏ qua ${a.name}` }), helpLink('way-home'));
+  });
+
+  /* ---------- the page ---------- */
+
+  async function past(a) {
+    const box = h('div', { className: 'stack' }, h('p', { className: 'loading' }, tr('Đang tải')));
+    dialog(tr`Lịch sử: ${a.name}`, box);
+    try {
+      const runs = await api('GET', `/api/automations/${a.id}/runs`);
+      box.replaceChildren(runs.length ? h('ul', { className: 'people' }, runs.map(r => h('li', {}, icon(r.failed ? 'triangle-alert' : 'check'), h('div', {}, h('strong', {}, [r.test && tr('Gửi thử'), r.about].filter(Boolean).join(': ') || when(r.at)), h('small', {}, when(r.at)), r.failed && h('small', { className: 'failed' }, r.failed)))))
+        : empty('history', tr('Chưa chạy lần nào'), tr('Mỗi lần luồng chạy được ghi ở đây trong 30 ngày.')));
+    } catch (error) { box.replaceChildren(h('p', { className: 'failed' }, error.message)); }
+  }
+
+  const SIGN = Object.fromEntries(Object.entries(BLOCKS.when).map(([k, [, sign]]) => [k, sign]));
+  const row = (a, reload) => {
+    const path = `/api/automations/${a.id}`;
+    const on = h('input', { type: 'checkbox', className: 'switch', checked: a.enabled, 'aria-label': tr`Bật luồng ${a.name}`, onchange: async () => { await run(on, () => api('PUT', path, { ...a, enabled: on.checked }), on.checked ? tr`Đã bật ${a.name}` : tr`Đã tắt ${a.name}`); await reload(); } });
+    return h('li', {}, icon(SIGN[a.when.kind]), h('div', {}, h('strong', {}, a.name), h('small', {}, sentence(a)), a.problem ? h('small', { className: 'failed' }, a.problem) : skipping(a) ? h('small', { className: 'off' }, icon('calendar-off'), tr`Đang bỏ qua ${skipText(skipping(a))}`) : h('small', {}, a.lastAt ? tr`Chạy gần nhất ${when(a.lastAt)}` : tr('Chưa chạy lần nào'))),
+      a.enabled && button('calendar-off', skipping(a) ? tr('Đổi') : tr('Bỏ qua'), () => skipFlow(a, reload), { 'aria-label': tr`Bỏ qua ${a.name}` }),
+      rare(a, button('pencil', tr('Sửa'), () => edit(a, reload)), button('send', tr('Gửi thử ngay'), async e => {
+        const c = e.currentTarget;
+        if (await confirm(tr`Gửi thử "${a.name}"?`, tr('Gửi thử'), tr('Các việc trong ô Thì được làm thật một lần với dữ liệu mẫu: cả nhà nhận cảnh báo, đèn hoặc còi bật lên.'))) { await run(c, async () => { const { done } = await api('POST', `${path}/run`); dialog(tr('Kết quả gửi thử'), h('ul', { className: 'people' }, done.map(d => h('li', {}, icon(d.failed ? 'triangle-alert' : 'check'), h('div', {}, h('strong', {}, BLOCKS.thens[d.kind][0]), h('small', { className: d.failed ? 'failed' : '' }, d.failed || tr('Đã làm xong'))))))); }); await reload(); }
+      }), button('history', tr('Lịch sử'), () => past(a)), button('trash-2', tr('Xoá'), async e => { const c = e.currentTarget; if (await confirm(tr`Xoá luồng "${a.name}"?`, tr('Xoá'), tr('Lịch sử chạy của luồng này cũng bị xoá.'), true)) { await run(c, () => api('DELETE', path), tr('Đã xoá luồng')); await reload(); } }, { className: 'risky' })), on);
+  };
+
+  function page(id, asked) {
+    let skip = +asked?.get('skip');
+    const out = h('div', { className: 'pages' });
+    let group = 'child';
+    const load = async () => {
+      let got;
+      try { got = await api('GET', '/api/automations'); } catch (error) { return void (out.dataset.drawn ?? out.replaceChildren(empty('wifi-off', tr('Chưa tải được các luồng'), error.message, again(load)))); }
+      out.dataset.drawn = '';
+      const { automations, templates, ai } = got;
+      const words = h('input', { type: 'text', required: true, maxLength: 500, 'aria-label': tr('Mô tả luồng bằng lời'), placeholder: tr('Có người ở cổng sau 22 giờ thì bật đèn sân và báo cả nhà') }), send = h('button', { className: 'primary' }, icon('sparkles'), h('span', {}, tr('Dựng luồng')));
+      const blank = { name: '', enabled: true, ifs: [], thens: [] }, shelf = h('div', { className: 'shelf' }), chips = h('div', { className: 'kinds', role: 'group', 'aria-label': tr('Nhóm mẫu') });
+      const showShelf = () => {
+        chips.replaceChildren(...Object.entries(GROUPS).filter(([k]) => templates.some(t => t.group === k)).map(([k, [text, sign]]) => button(sign, text, () => { group = k; showShelf(); chips.querySelector('[aria-pressed=true]').focus(); }, { 'aria-pressed': String(k === group) })));
+        shelf.replaceChildren(...templates.filter(t => t.group === group).map(t => h('article', { className: 'card template' }, h('h3', {}, t.name), h('p', { className: 'muted' }, t.about), (t.missing || t.note) && h('p', { className: 'needs' }, icon('triangle-alert'), h('span', {}, t.missing || t.note)),
+          t.href ? h('a', { className: `button${t.missing ? '' : ' primary'}`, href: t.href }, t.missing ? tr('Thiết lập trước') : tr('Mở')) : button('plus', tr('Dùng mẫu này'), () => edit(structuredClone(t.automation), load), { className: 'primary' }))));
+      };
+      showShelf();
+      out.replaceChildren(
+        h('section', { className: 'card' }, h('h2', {}, icon('workflow'), tr('Luồng của bạn'), helpLink('automations')),
+          automations.length ? h('ul', { className: 'people flows' }, automations.map(a => row(a, load))) : h('p', { className: 'muted' }, tr('Chưa có luồng nào. Chọn một mẫu ở dưới, viết bằng lời, hoặc tự ghép từ khối trống.'))),
+        h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Viết bằng lời')), ai ? h('form', { className: 'row words', onsubmit: e => { e.preventDefault(); run(send, async () => { const { automation, notes } = await api('POST', '/api/automations/draft', { text: words.value }); edit(automation, load, notes); }); } }, words, send)
+          : h('p', { className: 'muted' }, tr('Cần bật dịch vụ AI để viết luồng bằng lời.'), ' ', h('a', { href: '#/settings/ai' }, tr('Mở Dịch vụ AI')))),
+        h('section', { className: 'stack' }, h('h2', {}, icon('layers'), tr('Mẫu làm sẵn')), chips, shelf),
+        h('p', { className: 'muted' }, tr('Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở'), ' ', h('a', { href: '#/settings/reminders' }, tr('Lời nhắc trong nhà')), '.'));
+      fit(shelf, 270, false);
+      const one = automations.find(a => a.id === skip); // from the button on a notification
+      skip = 0;
+      if (one) skipFlow(one, load);
+    };
+    main().replaceChildren(heading(tr('Tự động hoá'), h('a', { className: 'button', href: '#/counter' }, icon('monitor'), h('span', {}, tr('Màn hình quầy'))), button('plus', tr('Luồng trống'), () => edit({ name: '', enabled: true, ifs: [], thens: [] }, load), { className: 'primary' })), out);
+    out.replaceChildren(h('p', { className: 'loading' }, tr('Đang tải')));
+    load();
+    return { title: tr('Tự động hoá') };
+  }
+
+  /* ---------- the counter ---------- */
+
+  function editCustomer(c, done) {
+    const next = { ...c }, save = h('button', { className: 'primary' }, tr('Lưu'));
+    const name = h('input', { type: 'text', value: c.name, required: true, maxLength: 60, placeholder: tr('Chị Lan'), oninput: () => { next.name = name.value; } }), note = h('input', { type: 'text', value: c.note, maxLength: 200, placeholder: tr('Cà phê sữa ít đường'), oninput: () => { next.note = note.value; } });
+    const el = dialog(c.id ? tr`Sửa ${c.name}` : tr('Thêm khách quen'), h('form', { onsubmit: e => { e.preventDefault(); run(save, async () => { const saved = await api(c.id ? 'PUT' : 'POST', c.id ? `/api/customers/${c.id}` : '/api/customers', next); el.close(); await done(); if (!c.id) dialog(tr`Mã của ${saved.name}`, h('div', { className: 'stack' }, h('p', { className: 'code' }, saved.code), h('p', {}, tr('Đưa mã này cho khách. Lần sau khách chỉ cần đọc mã ở quầy.')))); }); } },
+      h('div', { className: 'stack' }, field(tr('Tên khách muốn được gọi'), name), field(tr('Món quen, ghi chú'), note), !c.id && h('label', { className: 'row agree' }, h('input', { type: 'checkbox', required: true, onchange: e => { next.agreed = e.target.checked; } }), h('span', {}, tr('Khách đồng ý cho quán lưu tên và món quen để phục vụ nhanh hơn. Khách đòi xoá lúc nào cũng được.'))), h('div', { className: 'row end' }, save))), undefined, { guarded: true });
+    name.focus();
+  }
+
+  function counter() {
+    const cards = h('div', { className: 'orders', 'aria-live': 'polite' }), people = h('div', { className: 'regulars' }), code = h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', pattern: '[0-9]{6}', maxLength: 6, required: true, placeholder: '000000', 'aria-label': tr('Mã khách 6 số') }), go = h('button', { className: 'primary' }, tr('Nhập'));
+    const find = h('input', { type: 'search', placeholder: slash(tr('Tìm khách')), 'aria-label': tr('Tìm khách'), oninput: () => draw() }), told = h('p', { className: 'info', hidden: true }, tr('Chưa bật luồng nào cho khách quen, nên bấm Đã tới chưa có tác dụng.'), ' ', can('admin') ? h('a', { href: '#/automations' }, tr('Bật mẫu Khách quen tới quầy')) : tr('Hãy nhờ quản trị viên bật mẫu Khách quen tới quầy.'));
+    let got;
+    const tick = async () => { try { got = await api('GET', '/api/counter'); draw(); } catch (error) { if (!got) cards.replaceChildren(empty('wifi-off', tr('Chưa tải được màn hình quầy'), error.message, again(tick))); } };
+    const checkin = (control, body) => run(control, async () => { await api('POST', '/api/counter/checkin', body); code.value = ''; await tick(); });
+    const old = new Map();
+    function draw() {
+      const live = new Set(got.cards.map(c => c.id));
+      for (const [id, el] of old) if (!live.has(id)) { el.remove(); old.delete(id); }
+      cards.querySelector('.empty')?.remove();
+      for (const c of got.cards) if (!old.has(c.id)) { // a card that stands keeps its place and the keyboard's
+        const el = h('article', { className: 'card order' }, h('small', {}, c.flow, ', ', clock(c.at)), h('strong', {}, c.text), c.guess && h('small', { className: 'failed' }, tr('AI đoán tên này, chưa ai xác nhận.')), button('check', tr('Xong'), e => run(e.currentTarget, async () => { await api('POST', `/api/counter/${c.id}/done`); await tick(); }), { className: 'primary', 'aria-label': tr`Xong: ${c.text}` }));
+        old.set(c.id, el);
+        cards.prepend(el);
+      }
+      if (!got.cards.length) cards.append(empty('monitor', tr('Chưa có gì cần chuẩn bị'), tr('Thẻ hiện ở đây khi khách quen tới quầy hoặc một luồng gửi lên.')));
+      told.hidden = got.checkin;
+      const asked = plain(find.value.trim()), shown = got.customers.filter(c => plain(`${c.name} ${c.note}`).includes(asked));
+      find.hidden = got.customers.length < 9;
+      const reload = tick;
+      people.replaceChildren(shown.length ? h('ul', { className: 'people' }, shown.map(c => h('li', {}, icon('user'), h('div', {}, h('strong', {}, c.name), h('small', {}, [c.note, tr`mã ${c.code}`].filter(Boolean).join(', '))), button('user-check', tr('Đã tới'), e => checkin(e.currentTarget, { id: c.id }), { 'aria-label': tr`${c.name} đã tới` }),
+        rare(c, button('pencil', tr('Sửa'), () => editCustomer(c, reload)), button('trash-2', tr('Xoá'), async e => { const b = e.currentTarget; if (await confirm(tr`Xoá ${c.name}?`, tr('Xoá'), tr('Tên, món quen, mã và lịch sử của khách bị xoá hẳn.'), true)) { await run(b, () => api('DELETE', `/api/customers/${c.id}`), tr('Đã xoá khách')); await reload(); } }, { className: 'risky' })))))
+        : h('p', { className: 'muted' }, got.customers.length ? tr('Không có khách nào khớp.') : tr('Chưa có khách quen nào. Thêm khách khi họ đồng ý.')));
+    }
+    const m = main();
+    m.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, can('admin') && h('a', { className: 'button plain square', href: '#/automations', 'aria-label': tr('Về Tự động hoá'), title: tr('Về Tự động hoá') }, icon('arrow-left')), h('h1', {}, tr('Màn hình quầy'))), h('div', { className: 'row' }, button('plus', tr('Thêm khách'), () => editCustomer({ name: '', note: '' }, tick)))),
+      h('div', { className: 'counter' }, cards, h('section', { className: 'card' }, h('h2', {}, icon('user-check'), tr('Khách tới quầy'), helpLink('counter')), h('form', { className: 'row', onsubmit: e => { e.preventDefault(); checkin(go, { code: code.value }); } }, code, go), told, find, people)));
+    cards.replaceChildren(h('p', { className: 'loading' }, tr('Đang tải')));
+    tick().then(() => cards.querySelector('.loading')?.remove());
+    return { tick, title: tr('Màn hình quầy') };
+  }
+
+  /** In the settings, for a phone and for those who only use the counter. */
+  const part = () => h('section', { className: 'card' }, h('h2', {}, icon('workflow'), tr('Tự động hoá'), can('admin') && helpLink('automations')), h('p', { className: 'muted' }, tr('Khi camera thấy một điều, nếu đúng lúc, thì app tự làm việc bạn chọn.')),
+    h('div', { className: 'row end wrap' }, h('a', { className: 'button', href: '#/counter' }, icon('monitor'), h('span', {}, tr('Màn hình quầy'))), can('admin') && h('a', { className: 'button primary', href: '#/automations' }, icon('workflow'), h('span', {}, tr('Mở Tự động hoá')))));
+
+  /** For the menu of somebody who only uses the counter. */
+  const load = async () => { if (can('operator') && !can('admin')) ({ used: flows.used } = await api('GET', '/api/counter')); };
+  const flows = { page, counter, part, load, waysHome, skipFlow, used: false };
+  return flows;
+}

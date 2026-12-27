@@ -694,6 +694,9 @@ func (c child) worryText(kind string, x sighting, camera string) string {
 }
 
 func (a *app) judgeSighting(c child, x sighting, now time.Time) {
+	if x.Sure {
+		go a.arrived(c, x, now)
+	}
 	kind := c.worry(x, now)
 	if x.Sure { // only what is certain takes a worry back
 		var over []string
@@ -729,6 +732,7 @@ func (a *app) raiseChild(c child, kind, cameraID, text, body string, now time.Ti
 	if id == 0 && err == nil {
 		return
 	}
+	go a.automate(occurrence{kind: "child", cameraID: cameraID, alert: kind, subjectID: c.ID, name: c.Name, note: text, at: now})
 	a.tell(0, func(s scope) message { // also when it could not be saved: this one must not get lost
 		m := about(text, body, cameraID)(s)
 		m.alert = id
@@ -813,6 +817,7 @@ func (a *app) listChildren(w http.ResponseWriter, r *request) error {
 		Last  *sighting  `json:"last"`
 		Path  []sighting `json:"path"` // today
 		Blind []blind    `json:"blind"`
+		Home  []wayHome  `json:"home"` // the flows that wait for this child
 	}
 	out := struct {
 		Children []row   `json:"children"`
@@ -852,6 +857,9 @@ func (a *app) listChildren(w http.ResponseWriter, r *request) error {
 			} else if events != "" {
 				x.Blind = append(x.Blind, blind{id, events})
 			}
+		}
+		if x.Home, err = a.waysHome(c, r.scope, now); err != nil {
+			return err
 		}
 		slices.SortFunc(x.Blind, func(a, b blind) int { return strings.Compare(a.CameraID, b.CameraID) })
 		out.Children = append(out.Children, x)

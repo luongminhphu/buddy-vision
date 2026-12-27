@@ -24,6 +24,20 @@ var (
 
 // environmentOf guesses from a name. A name that fits both, such as a room looking at the yard, tells nothing.
 func environmentOf(name string) string {
+	plain := plainWords(name)
+	has := func(word string) bool { return strings.Contains(plain, " "+word+" ") }
+	in, out := slices.ContainsFunc(indoorWords, has), slices.ContainsFunc(outdoorWords, has)
+	switch {
+	case in == out:
+		return ""
+	case in:
+		return indoor
+	}
+	return outdoor
+}
+
+// plainWords is a name without accents, capitals or digits, with a space around every word.
+func plainWords(name string) string {
 	plain := strings.Map(func(r rune) rune {
 		switch {
 		case unicode.Is(unicode.Mn, r):
@@ -35,16 +49,7 @@ func environmentOf(name string) string {
 		}
 		return ' ' // digits too: "san2"
 	}, norm.NFD.String(strings.ToLower(name)))
-	plain = " " + strings.Join(strings.Fields(plain), " ") + " "
-	has := func(word string) bool { return strings.Contains(plain, " "+word+" ") }
-	in, out := slices.ContainsFunc(indoorWords, has), slices.ContainsFunc(outdoorWords, has)
-	switch {
-	case in == out:
-		return ""
-	case in:
-		return indoor
-	}
-	return outdoor
+	return " " + strings.Join(strings.Fields(plain), " ") + " "
 }
 
 // guessEnvironment goes by the camera's name, then by the areas around it from the smallest up.

@@ -75,6 +75,14 @@ var deeds = map[string]string{
 	"POST /api/watches":                        "Thêm lời nhắc",
 	"PUT /api/watches/{id}":                    "Sửa lời nhắc",
 	"DELETE /api/watches/{id}":                 "Xoá lời nhắc",
+	"POST /api/automations":                    "Thêm luồng tự động",
+	"PUT /api/automations/{id}":                "Sửa luồng tự động",
+	"DELETE /api/automations/{id}":             "Xoá luồng tự động",
+	"PUT /api/automations/{id}/skips":          "Đổi lúc bỏ qua luồng tự động",
+	"POST /api/automations/{id}/run":           "Gửi thử luồng tự động",
+	"POST /api/customers":                      "Thêm khách quen",
+	"PUT /api/customers/{id}":                  "Sửa khách quen",
+	"DELETE /api/customers/{id}":               "Xoá khách quen",
 	"PUT /api/ai":                              "Đổi dịch vụ AI",
 	"DELETE /api/ai":                           "Gỡ dịch vụ AI",
 	"PUT /api/channels/{kind}":                 "Đổi kênh cảnh báo",
@@ -143,6 +151,8 @@ func (a *app) aboutOf(r *http.Request) string {
 		table = "users"
 	} else if strings.Contains(r.Pattern, " /api/gadgets/{id}") {
 		table = "gadgets"
+	} else if strings.Contains(r.Pattern, " /api/automations/{id}") {
+		table = "automations"
 	} else if strings.Contains(r.Pattern, " /api/children/{id}") {
 		table = "subjects"
 	} else if strings.Contains(r.Pattern, " /api/homes/{id}") {
