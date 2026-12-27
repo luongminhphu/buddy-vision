@@ -208,6 +208,7 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/address", admin, a.putAddress},
 		{"GET /api/backups", admin, a.listBackups},
 		{"POST /api/backups", admin, a.makeBackup},
+		{"PUT /api/backups/plan", admin, a.putBackupPlan},
 		{"POST /api/backups/download", admin, a.downloadBackup},
 		{"POST /api/backups/restore", admin, a.restoreFile},
 		{"POST /api/backups/saved/{name}/restore", admin, a.restoreSaved},

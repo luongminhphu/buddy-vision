@@ -191,6 +191,14 @@ CREATE TABLE IF NOT EXISTS diagnosis ( -- the key that lets Claude read how the 
   used_at    BIGINT NOT NULL DEFAULT 0 -- 0: never yet
 );
 INSERT INTO address VALUES (1, false, 0) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS backup_plan ( -- when the server backs up by itself
+  id      BIGINT PRIMARY KEY CHECK (id = 1),
+  is_on   BOOLEAN NOT NULL,
+  hour    BIGINT NOT NULL CHECK (hour BETWEEN 0 AND 23),
+  weekday BIGINT NOT NULL CHECK (weekday BETWEEN -1 AND 6), -- 0: Sunday, -1: every day
+  keep    BIGINT NOT NULL CHECK (keep BETWEEN 1 AND 90)
+);
+INSERT INTO backup_plan VALUES (1, true, 3, -1, 7) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS questions (
   id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   text          TEXT NOT NULL CHECK (text <> ''),

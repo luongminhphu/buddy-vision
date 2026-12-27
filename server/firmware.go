@@ -52,6 +52,7 @@ type firmware struct {
 	refused bool   // the maker's API turned this account down
 	asked   bool   // the maker answered whether there is a newer version
 	why     string // the camera's own words when it could not ask
+	byHand  bool   // the camera has no such question: only a person can fetch the file
 	latest  string // "" when there is none
 	changes string
 	file    string // where the maker keeps latest, as the camera was told
@@ -151,6 +152,10 @@ func (c *onvifConn) dahuaFirmware(ctx context.Context, f *firmware) error {
 		}
 		if status == http.StatusUnauthorized {
 			return errCameraAuth
+		}
+		if status == http.StatusNotImplemented || status == http.StatusNotFound {
+			f.byHand = true
+			return nil
 		}
 		if err = json.Unmarshal(data, &answer); err == nil && status == http.StatusOK {
 			f.why = ""
@@ -833,6 +838,9 @@ func (a *app) firmwareOf(ctx context.Context, cam camera) firmwareRow {
 			row.Device = u.Scheme + "://" + u.Host + "/"
 		}
 	}
+	if f.byHand && row.State == "file" {
+		row.Note = "Camera này không hỏi được bản mới từ Dahua. Bấm Trang của hãng, tìm " + dahuaModel(f.Model) + " rồi tải file về. Sau đó bấm Tải file lên."
+	}
 	if f.why != "" {
 		row.Note = "Camera chưa hỏi được Dahua về bản mới (" + f.why + "). Khi ở cùng mạng với camera, mở Trang của camera, vào phần nâng cấp rồi bấm kiểm tra."
 	}
@@ -840,6 +848,13 @@ func (a *app) firmwareOf(ctx context.Context, cam camera) firmwareRow {
 		row.Note = "Tài khoản đang lưu không mở được API của hãng. Hãy sửa camera, nhập tài khoản quản trị của chính camera rồi xem lại."
 	}
 	return row
+}
+
+var palModel = regexp.MustCompile(`^(IPC-[A-Z]+\d+[A-Z]+)P(-|$)`)
+
+// dahuaModel is the name Dahua's pages use: without DH- and without the P that marks PAL.
+func dahuaModel(model string) string {
+	return palModel.ReplaceAllString(strings.TrimPrefix(model, "DH-"), "$1$2")
 }
 
 // These makers give new firmware only through their own apps.

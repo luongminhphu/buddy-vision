@@ -2888,6 +2888,27 @@ function comeBack(title, why) {
 
 const KINDS_OF_BACKUP = { night: tr('Sao lưu'), undo: tr('Trước khi khôi phục hoặc cập nhật') };
 
+const HOW_OFTEN = [[-1, tr('Hằng ngày')], [1, tr('Thứ hai hằng tuần')], [2, tr('Thứ ba hằng tuần')], [3, tr('Thứ tư hằng tuần')], [4, tr('Thứ năm hằng tuần')], [5, tr('Thứ sáu hằng tuần')], [6, tr('Thứ bảy hằng tuần')], [0, tr('Chủ nhật hằng tuần')]];
+const oclock = hour => `${String(hour).padStart(2, '0')}:00`;
+/** When the server backs up by itself, and how many of those it keeps. */
+function backupPlan(d, saved) {
+  const next = { ...d.plan }, warn = h('p', { className: 'info', hidden: true, role: 'status' }), save = h('button', { className: 'primary' }, tr('Lưu'));
+  const gone = () => Math.max(0, d.backups.filter(b => b.kind === 'night').length - next.keep);
+  const set = key => v => { next[key] = +v; warn.hidden = !gone(); warn.textContent = tr`Khi lưu, ${gone()} bản cũ nhất trên máy chủ sẽ bị xoá.`; };
+  const on = h('input', { type: 'checkbox', className: 'switch', checked: next.on, onchange: () => { next.on = on.checked; } });
+  return h('details', {}, h('summary', {}, tr('Đổi lịch và số bản giữ lại')), h('form', { onsubmit: async e => {
+    e.preventDefault();
+    const n = gone();
+    if (n && !await confirm(tr`Xoá ${n} bản sao lưu cũ nhất?`, tr('Xoá và lưu'), tr`Máy chủ chỉ còn giữ ${next.keep} bản gần nhất. Các bản bị xoá không lấy lại được.`, true)) return;
+    run(save, async () => { await api('PUT', '/api/backups/plan', { ...next, remove: n }); await saved(); }, tr('Đã lưu'));
+  } }, h('label', { className: 'line' }, h('span', {}, tr('Tự sao lưu')), on),
+    h('div', { className: 'pair' },
+      field(tr('Bao lâu một lần'), select(HOW_OFTEN, String(next.weekday), set('weekday'))),
+      field(tr('Lúc mấy giờ'), select(Array.from({ length: 24 }, (_, i) => [i, oclock(i)]), String(next.hour), set('hour')), tr('Theo giờ của máy chủ.')),
+      field(tr('Giữ lại bao nhiêu bản'), select([...new Set([3, 7, 14, 30, 60, 90, next.keep])].sort((a, b) => a - b).map(n => [n, tr`${n} bản gần nhất`]), String(next.keep), set('keep')), tr('Tính cả bản do bạn bấm Sao lưu ngay.'))),
+    warn, h('div', { className: 'row end' }, save)));
+}
+
 const backups = box => section(box, tr('Bản sao lưu trên máy chủ'), () => api('GET', '/api/backups'), d => {
   const back = b => {
     const code = d.askCode && codeField(), sure = h('input', { type: 'checkbox', required: true }), go = h('button', { className: 'danger' }, tr('Khôi phục'));
@@ -2896,13 +2917,16 @@ const backups = box => section(box, tr('Bản sao lưu trên máy chủ'), () =>
       run(go, async () => { await api('POST', `/api/backups/saved/${encodeURIComponent(b.name)}/restore`, { code: code ? code.value : '' }); el.close(); restored(); });
     } }, whatIsLost(), code && field(tr('Mã 6 số trong ứng dụng xác thực'), code), agree(sure), h('div', { className: 'row end' }, button('', tr('Huỷ'), () => el.close()), go)));
   };
+  const rows = list => h('ul', { className: 'people' }, list.map(b => h('li', {}, icon('hard-drive'), h('div', {}, h('strong', {}, sentence(when(b.at))), h('small', {}, `${KINDS_OF_BACKUP[b.kind]}, ${size(b.size)}`)),
+    button('rotate-ccw', tr('Khôi phục'), () => back(b), { 'aria-label': tr`Khôi phục bản ${when(b.at)}` }))));
   box.replaceChildren(...[h('h2', {}, tr('Bản sao lưu trên máy chủ'), helpLink('backup')),
-    d.possible ? h('p', { className: 'muted' }, tr('Máy chủ tự sao lưu lúc 3 giờ sáng mỗi ngày và giữ 7 bản gần nhất.')) : h('p', { className: 'info' }, tr('Máy chủ này chưa có chỗ để tự sao lưu. Hãy tải một bản về máy ở dưới.')),
+    d.possible ? h('p', { className: 'muted' }, d.plan.on ? tr`Tự sao lưu: ${HOW_OFTEN.find(([v]) => v === d.plan.weekday)[1]}, ${oclock(d.plan.hour)}. Giữ ${d.plan.keep} bản gần nhất.` : tr('Tự sao lưu đang tắt. Máy chủ chỉ sao lưu khi bạn bấm, và trước mỗi lần cập nhật hoặc khôi phục.')) : h('p', { className: 'info' }, tr('Máy chủ này chưa có chỗ để tự sao lưu. Hãy tải một bản về máy ở dưới.')),
     d.failed && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, tr('Lần tự sao lưu gần nhất không xong. Có thể ổ đĩa của máy chủ đã đầy.'))),
     d.possible && !d.backups.length && h('p', { className: 'muted' }, tr('Chưa có bản nào.')),
-    d.backups.length > 0 && h('ul', { className: 'people' }, d.backups.map(b => h('li', {}, icon('hard-drive'), h('div', {}, h('strong', {}, sentence(when(b.at))), h('small', {}, `${KINDS_OF_BACKUP[b.kind]}, ${size(b.size)}`)),
-      button('rotate-ccw', tr('Khôi phục'), () => back(b), { 'aria-label': tr`Khôi phục bản ${when(b.at)}` })))),
-    d.possible && h('div', { className: 'row end pairs' }, button('', tr('Sao lưu ngay'), e => run(e.currentTarget, async () => { await api('POST', '/api/backups'); await backups(box); }, tr('Đã sao lưu')), { className: d.failed ? 'primary' : '' }))].filter(Boolean));
+    d.backups.length > 0 && rows(d.backups.slice(0, 7)),
+    d.backups.length > 7 && h('details', {}, h('summary', {}, tr`Các bản cũ hơn (${d.backups.length - 7})`), rows(d.backups.slice(7))),
+    d.possible && h('div', { className: 'row end pairs' }, button('', tr('Sao lưu ngay'), e => run(e.currentTarget, async () => { await api('POST', '/api/backups'); await backups(box); }, tr('Đã sao lưu')), { className: d.failed ? 'primary' : '' })),
+    d.possible && backupPlan(d, () => backups(box))].filter(Boolean));
 });
 const sentence = text => text[0].toUpperCase() + text.slice(1);
 const whatIsLost = () => h('p', {}, tr('Camera, người dùng, khu vực, bản đồ và mọi cài đặt hiện tại được thay bằng dữ liệu trong bản sao lưu. Ảnh của các sự kiện cũ và số liệu giám sát sẽ mất. Máy chủ khởi động lại, camera mất hình khoảng một phút và mọi người phải đăng nhập lại.'));
@@ -2946,14 +2970,14 @@ const newVersion = u => u?.installed && u.changes.length > 0;
 function updates() {
   const el = h('section', { className: 'card' });
   let seen, waiting = 0; // the answer to "look now" is newer than this
-  const COMMAND = 'cd ~/buddy-vision/deploy/docker && git pull origin main && docker compose up -d --build && sh updater.sh install';
-  const STEPS = { asked: tr('Đang gửi yêu cầu'), fetching: tr('Đang tải bản mới'), building: tr('Đang dựng bản mới. Camera vẫn chạy.'), restarting: tr('Đang chuyển sang bản mới. Camera mất hình khoảng một phút.') };
+  const COMMAND = 'cd ~/buddy-vision/deploy/docker && git pull origin main && sh updater.sh install';
+  const STEPS = { asked: tr('Đang gửi yêu cầu'), fetching: tr('Đang tải bản mới'), building: tr('Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.'), restarting: tr('Đang chuyển sang bản mới. Camera mất hình khoảng một phút.') };
   const running = u => u.phase in STEPS;
   const install = why => h('div', { className: 'stack' }, h('p', {}, why), h('ol', { className: 'steps' }, h('li', {}, tr('Đăng nhập vào máy chủ như lúc cài đặt.')), h('li', {}, tr('Dán lệnh dưới đây. Máy hỏi mật khẩu của tài khoản máy chủ một lần.'))),
     h('code', { className: 'command' }, COMMAND), h('div', {}, copyButton(tr('Sao chép lệnh'), COMMAND)), h('p', { className: 'muted' }, tr('Nếu code nằm ở thư mục khác, hãy đổi phần đầu của lệnh.')));
   const go = async e => {
     const c = e.currentTarget;
-    if (!await confirm(tr('Cập nhật Buddy Vision?'), tr('Cập nhật'), tr('Việc này mất khoảng 5 đến 15 phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.'))) return;
+    if (!await confirm(tr('Cập nhật Buddy Vision?'), tr('Cập nhật'), tr('Việc này thường mất vài phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.'))) return;
     await run(c, async () => { await api('POST', '/api/update'); await load(); });
   };
   const draw = u => {

@@ -9,7 +9,13 @@ concurrency:
 
 jobs:
   server:
-    runs-on: ubuntu-latest
+    # A home server is often a Raspberry Pi, which has an ARM chip.
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-latest}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
@@ -44,11 +50,28 @@ jobs:
           docker exec bv sh -c 'touch /backups/x && rm /backups/x'
           sh -n deploy/docker/updater.sh
       - run: kubectl kustomize deploy/k8s > /dev/null
-      - name: Publish the image
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Keep the image for the next job
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         env:
           TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/luongminhphu/buddy-vision:${{ github.sha }}-${{ matrix.arch }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker tag ghcr.io/luongminhphu/buddy-vision "ghcr.io/luongminhphu/buddy-vision:${GITHUB_REF_NAME#v}"
-          docker push --all-tags ghcr.io/luongminhphu/buddy-vision
+          docker tag ghcr.io/luongminhphu/buddy-vision "$IMAGE"
+          docker push "$IMAGE"
+
+  # deploy/docker/updater.sh installs only commits that have an image here, so those that passed on both kinds of chip.
+  publish:
+    needs: server
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    env:
+      TOKEN: ${{ github.token }}
+      IMAGE: ghcr.io/luongminhphu/buddy-vision
+    steps:
+      - run: |
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          case "$GITHUB_REF" in refs/tags/v*) name=${GITHUB_REF_NAME#v} ;; *) name=latest ;; esac
+          docker buildx imagetools create -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:$name" "$IMAGE:$GITHUB_SHA-amd64" "$IMAGE:$GITHUB_SHA-arm64"

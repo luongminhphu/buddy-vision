@@ -27,16 +27,14 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
-// A backup is one encrypted file with everything that people set up and labelled. The server makes one every night on its
-// own disk; an admin can download one under a password of their choice, and go back to any of them. The file carries the
+// A backup is one encrypted file with everything that people set up and labelled. The server makes one every night, or
+// when an admin chose, on its own disk; an admin can download one under a password of their choice, and go back to any of them. The file carries the
 // secret key it was made with, so it can be read on a new server too.
 
 const (
 	backupMagic   = "BVBACKUP1"
 	backupEnding  = ".bvbackup"
-	keptBackups   = 7
 	keptUndo      = 2 // made right before going back or updating
-	backupHour    = 3
 	backupBlock   = 64 << 10
 	maxBackupSize = 1 << 30
 	maxDatabase   = 8 << 30 // unpacked
@@ -350,6 +348,10 @@ func (s *store) restore(ctx context.Context, in io.Reader, password string, by u
 				return errNewerBackup
 			}
 		}
+		var kept int
+		if err := tx.QueryRow(ctx, `SELECT keep FROM backup_plan`).Scan(&kept); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "TRUNCATE "+strings.Join(names, ", ")); err != nil {
 			return err
 		}
@@ -366,6 +368,10 @@ func (s *store) restore(ctx context.Context, in io.Reader, password string, by u
 			return err
 		}
 		if err := s.adopt(ctx, tx, head); err != nil {
+			return err
+		}
+		// The plan comes back too, but going back must not make the server drop backups that it keeps now.
+		if _, err := tx.Exec(ctx, `INSERT INTO backup_plan VALUES (1, true, 3, -1, $1) ON CONFLICT (id) DO UPDATE SET keep = greatest(backup_plan.keep, excluded.keep)`, kept); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO activity (user_id, what, about, at, ended_at) SELECT id, 'restore', '', $3, $3 FROM users WHERE provider = $1 AND principal = $2`,
@@ -436,6 +442,19 @@ type savedBackup struct {
 	Size int64  `json:"size"`
 }
 
+// A backupPlan is when the server makes one by itself, and how many of those it keeps.
+type backupPlan struct {
+	On      bool `json:"on"`
+	Hour    int  `json:"hour"`    // on the server's clock
+	Weekday int  `json:"weekday"` // 0: Sunday, -1: every day
+	Keep    int  `json:"keep"`
+}
+
+func (s *store) backupPlan() (p backupPlan, err error) {
+	err = s.db.QueryRow(`SELECT is_on, hour, weekday, keep FROM backup_plan`).Scan(&p.On, &p.Hour, &p.Weekday, &p.Keep)
+	return
+}
+
 // savedBackups lists them, newest first.
 func savedBackups() ([]savedBackup, error) {
 	files, err := os.ReadDir(backupDir)
@@ -477,19 +496,31 @@ func (a *app) saveBackup(ctx context.Context, kind string) (err error) {
 	if err != nil {
 		return err
 	}
-	list, err := savedBackups()
+	plan, err := a.store.backupPlan()
 	if err != nil {
 		return err
 	}
-	keep := map[string]int{"night": keptBackups, "undo": keptUndo}
+	old, err := oldBackups(plan.Keep)
+	if err != nil {
+		return err
+	}
+	removeBackups(old)
+	return nil
+}
+
+// oldBackups are those beyond how many are kept of their kind.
+func oldBackups(nights int) ([]savedBackup, error) {
+	list, err := savedBackups()
+	keep := map[string]int{"night": nights, "undo": keptUndo}
+	return slices.DeleteFunc(list, func(b savedBackup) bool { keep[b.Kind]--; return keep[b.Kind] >= 0 }), err
+}
+
+func removeBackups(list []savedBackup) {
 	for _, b := range list {
-		if keep[b.Kind]--; keep[b.Kind] < 0 {
-			if err := os.Remove(filepath.Join(backupDir, b.Name)); err != nil {
-				slog.Warn("old backup not removed", "err", err)
-			}
+		if err := os.Remove(filepath.Join(backupDir, b.Name)); err != nil {
+			slog.Warn("old backup not removed", "err", err)
 		}
 	}
-	return nil
 }
 
 func canSaveBackups() bool {
@@ -497,19 +528,19 @@ func canSaveBackups() bool {
 	return err == nil && info.IsDir()
 }
 
-// lastNight is when the newest backup should have been made.
-func lastNight(now time.Time) time.Time {
-	due := time.Date(now.Year(), now.Month(), now.Day(), backupHour, 0, 0, 0, now.Location())
-	if due.After(now) {
+// lastDue is when the newest backup should have been made.
+func (p backupPlan) lastDue(now time.Time) time.Time {
+	due := time.Date(now.Year(), now.Month(), now.Day(), p.Hour, 0, 0, 0, now.Location())
+	for due.After(now) || p.Weekday >= 0 && int(due.Weekday()) != p.Weekday {
 		due = due.AddDate(0, 0, -1)
 	}
 	return due
 }
 
-// watchBackups makes the one of last night, also when the server was off at that hour.
+// watchBackups makes the one that is due, also when the server was off at that hour.
 func (a *app) watchBackups(ctx context.Context) {
 	if !canSaveBackups() {
-		slog.Info("no nightly backups: there is no folder for them", "folder", backupDir)
+		slog.Info("no backups by itself: there is no folder for them", "folder", backupDir)
 		return
 	}
 	left, _ := filepath.Glob(filepath.Join(backupDir, "new-*")) // of a server that stopped halfway
@@ -517,9 +548,16 @@ func (a *app) watchBackups(ctx context.Context) {
 		os.Remove(name)
 	}
 	for sleep(ctx, time.Minute) {
-		list, err := savedBackups()
+		plan, err := a.store.backupPlan()
+		if err == nil && !plan.On {
+			continue
+		}
+		var list []savedBackup
+		if err == nil {
+			list, err = savedBackups()
+		}
 		night := slices.IndexFunc(list, func(b savedBackup) bool { return b.Kind == "night" })
-		if err == nil && night >= 0 && list[night].At >= lastNight(time.Now()).Unix() {
+		if err == nil && night >= 0 && list[night].At >= plan.lastDue(time.Now()).Unix() {
 			continue
 		}
 		if err == nil {
@@ -531,7 +569,7 @@ func (a *app) watchBackups(ctx context.Context) {
 		a.backupFailed = err != nil
 		a.mu.Unlock()
 		if err != nil {
-			slog.Error("nightly backup failed", "err", err)
+			slog.Error("planned backup failed", "err", err)
 			sleep(ctx, time.Hour)
 		}
 	}
@@ -546,12 +584,16 @@ func backupRefusal(message string) error {
 func (a *app) listBackups(w http.ResponseWriter, r *request) error {
 	out := struct {
 		Possible bool          `json:"possible"` // the server has a disk for them
-		Failed   bool          `json:"failed"`   // the last nightly one
+		Failed   bool          `json:"failed"`   // the last one it made by itself
 		AskCode  bool          `json:"askCode"`  // otherwise a fresh sign-in is asked for
+		Plan     backupPlan    `json:"plan"`
 		Backups  []savedBackup `json:"backups"`
-	}{canSaveBackups(), false, r.user.TOTPLastStep > 0, []savedBackup{}}
+	}{canSaveBackups(), false, r.user.TOTPLastStep > 0, backupPlan{}, []savedBackup{}}
+	var err error
+	if out.Plan, err = a.store.backupPlan(); err != nil {
+		return err
+	}
 	if out.Possible {
-		var err error
 		if out.Backups, err = savedBackups(); err != nil {
 			return err
 		}
@@ -560,6 +602,43 @@ func (a *app) listBackups(w http.ResponseWriter, r *request) error {
 	out.Failed = a.backupFailed
 	a.mu.Unlock()
 	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// putBackupPlan may remove backups for good, so the app says how many the person agreed to.
+func (a *app) putBackupPlan(w http.ResponseWriter, r *request) error {
+	var in struct {
+		backupPlan
+		Remove int
+	}
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	if in.Hour < 0 || in.Hour > 23 || in.Weekday < -1 || in.Weekday > 6 || in.Keep < 1 || in.Keep > 90 {
+		return badRequest("Lịch sao lưu chưa hợp lệ.")
+	}
+	if !canSaveBackups() {
+		return backupRefusal("Máy chủ chưa có chỗ để bản sao lưu. Bạn vẫn tải được bản sao lưu về máy.")
+	}
+	a.backups.Lock()
+	defer a.backups.Unlock()
+	old, err := oldBackups(in.Keep)
+	if err != nil {
+		return err
+	}
+	if len(old) > in.Remove {
+		return backupRefusal("Số bản sao lưu vừa thay đổi. Hãy mở lại trang này rồi lưu lần nữa.")
+	}
+	if _, err := a.store.db.ExecContext(r.Context(), `UPDATE backup_plan SET is_on = $1, hour = $2, weekday = $3, keep = $4`, in.On, in.Hour, in.Weekday, in.Keep); err != nil {
+		return err
+	}
+	removeBackups(old)
+	if !in.On {
+		a.mu.Lock()
+		a.backupFailed = false
+		a.mu.Unlock()
+	}
+	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 

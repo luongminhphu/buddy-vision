@@ -26,6 +26,7 @@ type firmwareCamera struct {
 	online  string // the version its maker offers
 	cloud   string // what Dahua's cloud says
 	plain   bool   // ONVIF takes no file
+	old     bool   // from before that cloud
 	proxy   bool   // wants the proxy named, even when there is none
 	record  string // what it found when it asked by itself
 	asked   int
@@ -71,6 +72,10 @@ func (c *firmwareCamera) answer(w http.ResponseWriter, r *http.Request, body str
 	case r.URL.Path == "/cgi-bin/api/CloudUpgrader/check":
 		if c.digestOK(w, r) {
 			c.asked++
+			if c.old {
+				w.WriteHeader(501)
+				return true
+			}
 			if !strings.HasPrefix(body, `{"way":0`) || c.cloud == "" || c.proxy && !strings.Contains(body, "proxy") {
 				w.WriteHeader(400)
 				io.WriteString(w, `{"ErrorCode":10086,"ErrorMsg":"Bad Request!"}`)
@@ -407,6 +412,19 @@ func TestDahuaAsksItsCloud(t *testing.T) {
 	}
 	if row := b.row(); row.Firmware != "2.0" || row.State != "latest" {
 		t.Errorf("after: %+v", row)
+	}
+}
+
+func TestOldDahuaSaysWhatToDo(t *testing.T) {
+	c := newFirmwareCamera(t, "Dahua")
+	c.old = true
+	if row := newFirmwareBench(t, c).row(); row.State != "file" || row.Page == "" || !strings.Contains(row.Note, "tìm M1 rồi") || !strings.Contains(english(row.Note), "find M1 and") || c.asked != 1 {
+		t.Errorf("%+v, asked %d times", row, c.asked)
+	}
+	for model, want := range map[string]string{"DH-IPC-HDW2230TP-AS-S2": "IPC-HDW2230T-AS-S2", "DH-IPC-HFW2230SP-S-S2": "IPC-HFW2230S-S-S2", "IPC-HFW2230S-S-S2": "IPC-HFW2230S-S-S2", "DH-P1": "P1"} {
+		if got := dahuaModel(model); got != want {
+			t.Errorf("%s: %s", model, got)
+		}
 	}
 }
 

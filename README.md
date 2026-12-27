@@ -69,7 +69,7 @@ Chạy một lần trên máy chủ, trong `deploy/docker`:
 sh updater.sh install
 ```
 
-Từ đó, quản trị viên bấm *Cập nhật* trong *Cài đặt*. Lệnh trên cài một chương trình nhỏ của systemd (`updater.sh`) chạy ngoài container. App chỉ gửi được hai yêu cầu, kiểm tra và cập nhật, không gửi được lệnh. Trước khi cập nhật, máy chủ tự sao lưu. Bản mới không chạy được thì máy quay lại bản cũ. `.env` được giữ nguyên.
+Từ đó, quản trị viên bấm *Cập nhật* trong *Cài đặt*. Lệnh trên cài một chương trình nhỏ của systemd (`updater.sh`) chạy ngoài container. App chỉ gửi được hai yêu cầu, kiểm tra và cập nhật, không gửi được lệnh. GitHub dựng và kiểm thử sẵn từng phiên bản cho cả máy PC và Raspberry Pi (bản 64 bit), nên máy chủ chỉ tải về. Máy chỉ tự dựng khi chưa có bản dựng sẵn cho nó, và trên Raspberry Pi việc đó có thể mất hơn một giờ. Trước khi cập nhật, máy chủ tự sao lưu. Bản mới không chạy được thì máy quay lại bản cũ. `.env` được giữ nguyên.
 
 Trên Kubernetes, đổi tag ảnh trong `kustomization.yaml` như thường lệ.
 
@@ -108,13 +108,13 @@ kubectl -n buddy-vision get secret buddy-vision -o jsonpath='{.data.BV_SECRET_KE
 
 `kubectl delete namespace buddy-vision` xoá cả dữ liệu và khoá.
 
-Ảnh `ghcr.io/luongminhphu/buddy-vision` được CI đẩy lên khi có tag `v*`. Trước đó, hãy tự build từ thư mục `server` với một tag phiên bản, đẩy lên registry của bạn hoặc nạp thẳng vào các máy trong cụm, rồi đổi tên và tag ảnh trong `kustomization.yaml`. Chỉ chạy một bản sao máy chủ vì hình trực tiếp nằm trong bộ nhớ của nó.
+Ảnh `ghcr.io/luongminhphu/buddy-vision` được CI đẩy lên sau mỗi lần `main` qua kiểm thử, với tag `latest` và mã commit, cho amd64 và arm64. Nên đặt mã commit làm tag trong `kustomization.yaml`. Chỉ chạy một bản sao máy chủ vì hình trực tiếp nằm trong bộ nhớ của nó.
 
 ### Cơ sở dữ liệu và sao lưu
 
 Dữ liệu nằm trong PostgreSQL 19, chạy cạnh máy chủ trong một container riêng. Muốn dùng PostgreSQL có sẵn, hãy đặt `BV_DATABASE_URL`.
 
-Máy chủ tự sao lưu lúc 3 giờ sáng và giữ 7 bản. Trong *Cài đặt*, *Sao lưu và khôi phục*, quản trị viên khôi phục một bản, hoặc tải một file có mật khẩu về máy khác. File này mở được cả trên máy chủ mới có `BV_SECRET_KEY` khác. Các bản trên máy chủ nằm cùng ổ đĩa với dữ liệu, nên hãy giữ thêm một file tải về. Bản sao lưu không có ảnh sự kiện và số liệu giám sát.
+Máy chủ tự sao lưu lúc 3 giờ sáng và giữ 7 bản. Trong *Cài đặt*, *Sao lưu và khôi phục*, quản trị viên đổi lịch và số bản giữ lại, khôi phục một bản, hoặc tải một file có mật khẩu về máy khác. File này mở được cả trên máy chủ mới có `BV_SECRET_KEY` khác. Các bản trên máy chủ nằm cùng ổ đĩa với dữ liệu, nên hãy giữ thêm một file tải về. Bản sao lưu không có ảnh sự kiện và số liệu giám sát.
 
 Giữ một bản sao `BV_SECRET_KEY` ở nơi an toàn. Mất khoá này là mất mật khẩu camera đã lưu và các bản sao lưu trên máy chủ, chỉ còn file đã tải về dùng được.
 
