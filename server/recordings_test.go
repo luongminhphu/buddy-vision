@@ -431,3 +431,19 @@ func TestSearchThatNeverEnds(t *testing.T) {
 		})
 	}
 }
+
+// Some cameras answer ONVIF, but leave every question to Dahua's API waiting. Trying again would not help.
+func TestRecordingsOfAClosedCamera(t *testing.T) {
+	f := newFakeCamera(t, "Dahua")
+	f.extra = func(w http.ResponseWriter, r *http.Request, body string) bool {
+		if strings.HasPrefix(r.URL.Path, "/cgi-bin/") {
+			panic(http.ErrAbortHandler)
+		}
+		return strings.Contains(body, "<GetStreamUri") &&
+			soapAnswer(w, "GetStreamUri", `<x:MediaUri><tt:Uri>rtsp://10.9.9.9:554/cam/realmonitor?channel=1&amp;subtype=0</tt:Uri></x:MediaUri>`)
+	}
+	until := time.Now()
+	if list, err := mustOpen(t, f.camera()).recordings(t.Context(), until.Add(-time.Hour), until); !errors.Is(err, errClosedRecordings) {
+		t.Errorf("%s, %v", short(list), err)
+	}
+}

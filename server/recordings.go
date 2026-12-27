@@ -37,6 +37,9 @@ var searchWait = 7 * time.Second // for one ONVIF search; a variable for the tes
 var errNoRecordings = error(apiError{http.StatusBadRequest, "no_recordings",
 	"Chưa đọc được video đã ghi. Hãy kiểm tra camera có thẻ nhớ, hoặc thêm kênh của đầu ghi vào ứng dụng."})
 
+var errClosedRecordings = error(apiError{http.StatusBadRequest, "no_recordings",
+	"Camera không trả lời khi app hỏi bản ghi qua mạng nhà. Hãy xem bản ghi trong app của hãng."})
+
 var errRecordingAuth = error(apiError{http.StatusBadGateway, "camera_auth",
 	"Tài khoản này không được xem video đã ghi. Hãy cấp quyền xem lại cho tài khoản trên camera, hoặc sửa camera và nhập tài khoản quản trị."})
 
@@ -137,6 +140,8 @@ func (c *onvifConn) recordings(ctx context.Context, from, until time.Time) ([]sp
 			slog.Info("no recordings", "camera", c.cam.ID, "source", source.name, "ms", time.Since(began).Milliseconds(), "err", err)
 			if errors.Is(err, errSlowSearch) || errors.Is(err, context.DeadlineExceeded) {
 				failure = errSlowSearch
+			} else if errors.Is(err, errClosedRecordings) {
+				failure = err
 			} else if errors.Is(err, errCameraUnreachable) && !c.rtsp { // a camera known by its stream alone may have no web port
 				failure = err
 			}
@@ -537,6 +542,10 @@ func (c *onvifConn) dahuaRecordings(ctx context.Context, u url.URL, channel stri
 		return strings.TrimSpace(value)
 	}
 	now, err := ask(ctx, "global.cgi?action=getCurrentTime")
+	if errors.Is(err, errCameraUnreachable) { // it has just answered over ONVIF, or is known by its stream alone
+		slog.Info("the maker's API does not answer", "camera", c.cam.ID, "err", err)
+		return nil, errClosedRecordings
+	}
 	if err != nil {
 		return nil, err
 	}
