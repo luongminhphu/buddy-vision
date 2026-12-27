@@ -68,7 +68,7 @@ func TestLookedLike(t *testing.T) {
 		"two come close":        {look: []float32{.3, .95}},
 		"the face is another's": {look: []float32{1, 0}, face: map[int64]float64{1: .1}},
 	} {
-		if got := lookedLike(c.look, old, c.face); got != c.want {
+		if got, _ := lookedLike(c.look, old, c.face); got != c.want {
 			t.Errorf("%s: %d, want %d", name, got, c.want)
 		}
 	}
@@ -168,7 +168,7 @@ func TestLongMemory(t *testing.T) {
 	if g := groups()[0]; g.MaybeID != 0 {
 		t.Error("it is suggested again after a no")
 	}
-	if got, _ := a.store.scores(time.Now()); got[0] != (score{0, 1}) {
+	if got, _ := a.store.weeks(time.Now()); got[7].Right != 0 || got[7].All != 1 {
 		t.Error("the wrong guess is not counted once:", got)
 	}
 	call(operator, "PUT", path, map[string]any{"subjectId": lan().ID})
@@ -215,7 +215,7 @@ func TestLongMemory(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if got, _ := a.store.scores(time.Now()); lan().Learned != 1 || got[0] != (score{1, 2}) {
+	if got, _ := a.store.weeks(time.Now()); lan().Learned != 1 || got[7].Right != 1 || got[7].All != 2 || lan().Recent.All != 2 {
 		t.Error("the yes was not learned from:", lan().Learned, got)
 	}
 	nextDay()

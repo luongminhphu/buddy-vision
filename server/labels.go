@@ -25,6 +25,8 @@ type subject struct {
 	Seen    int64  `json:"seen"`    // when it was last labelled, 0 for never
 	Faces   int    `json:"faces"`   // pictures of the face that are remembered
 	Learned int    `json:"learned"` // faces the app added since, see learn.go
+	Recent  score  `json:"recent"`  // guesses of this name in the last 30 days
+	Before  score  `json:"before"`  // and in the 30 days before
 	Looks   int    `json:"looks"`   // of earlier days, to suggest the name
 	// Pictures of cameras that may do to remember the face, while there is none. Somebody confirmed whose they are.
 	FaceSeen []int64 `json:"faceSeen"`
@@ -35,7 +37,8 @@ type label struct {
 	SubjectID int64  `json:"subjectId"`
 	Name      string `json:"name"`
 	Kind      string `json:"kind"`
-	Guess     bool   `json:"guess"` // the AI's suggestion, which nobody confirmed yet
+	Percent   int    `json:"percent"` // how often such a guess was right, 0 when that is not known
+	Guess     bool   `json:"guess"`   // the AI's suggestion, which nobody confirmed yet
 }
 
 const (
@@ -63,10 +66,12 @@ func (s *store) subjects(sees scope) ([]subject, error) {
 			WHERE l.subject_id = s.id AND NOT l.guess AND ($3 OR e.camera_id = ANY($4))), 0),
 		(SELECT COUNT(*) FROM subject_faces f WHERE f.subject_id = s.id AND f.source = 'taken'), (SELECT COUNT(*) FROM subject_faces f WHERE f.subject_id = s.id AND f.source <> 'taken'),
 		(SELECT COUNT(*) FROM subject_looks l WHERE l.subject_id = s.id) + (SELECT COUNT(DISTINCT group_id) FROM people p WHERE p.subject_id = s.id AND p.look_enc IS NOT NULL AND p.at <= $5 AND `+certainPerson+`),
+		(SELECT count(*) FILTER (WHERE w.is_right AND w.at > $6) FROM people_answers w WHERE w.subject_id = s.id), (SELECT count(*) FROM people_answers w WHERE w.subject_id = s.id AND w.at > $6),
+		(SELECT count(*) FILTER (WHERE w.is_right) FROM people_answers w WHERE w.subject_id = s.id AND w.at > $7 AND w.at <= $6), (SELECT count(*) FROM people_answers w WHERE w.subject_id = s.id AND w.at > $7 AND w.at <= $6),
 		(SELECT COALESCE(string_agg(id::TEXT, ' '), '') FROM (SELECT id FROM people p WHERE p.subject_id = s.id AND p.picture IS NOT NULL AND ($1 OR p.camera_id = ANY($2))
 			AND NOT EXISTS (SELECT 1 FROM subject_faces f WHERE f.subject_id = s.id) AND (p.clear OR NOT EXISTS (SELECT 1 FROM subject_faces))
 			AND EXISTS (SELECT 1 FROM people q WHERE q.group_id = p.group_id AND q.subject_id = p.subject_id AND q.sure) ORDER BY p.clear DESC, p.size DESC LIMIT 4) x), `+meColumns+`
-		FROM subjects s ORDER BY name, id`, sees.all, sees.list(), sees.all, sees.list(), time.Now().Add(-samplesFresh).Unix())
+		FROM subjects s ORDER BY name, id`, sees.all, sees.list(), sees.all, sees.list(), time.Now().Add(-samplesFresh).Unix(), time.Now().AddDate(0, 0, -30).Unix(), time.Now().AddDate(0, 0, -60).Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +80,7 @@ func (s *store) subjects(sees scope) ([]subject, error) {
 	for rows.Next() {
 		var x subject
 		var seen string
-		if err := rows.Scan(&x.ID, &x.Kind, &x.Name, &x.Note, &x.Auto, &x.Samples, &x.Seen, &x.Faces, &x.Learned, &x.Looks, &seen, &x.AdminID, &x.MeByClothes); err != nil {
+		if err := rows.Scan(&x.ID, &x.Kind, &x.Name, &x.Note, &x.Auto, &x.Samples, &x.Seen, &x.Faces, &x.Learned, &x.Looks, &x.Recent.Right, &x.Recent.All, &x.Before.Right, &x.Before.All, &seen, &x.AdminID, &x.MeByClothes); err != nil {
 			return nil, err
 		}
 		x.FaceSeen = idsOf(seen)
@@ -167,6 +172,10 @@ func (s *store) addLabels(list []event) error {
 	if len(list) == 0 {
 		return nil
 	}
+	answers, err := s.answers()
+	if err != nil {
+		return err
+	}
 	at := map[int64]int{}
 	low, high := list[0].ID, list[0].ID
 	for i, e := range list {
@@ -174,7 +183,8 @@ func (s *store) addLabels(list []event) error {
 		list[i].Labels = []label{}
 		low, high = min(low, e.ID), max(high, e.ID)
 	}
-	rows, err := s.db.Query(`SELECT l.event_id, s.id, s.name, s.kind, l.guess FROM labels l JOIN subjects s ON s.id = l.subject_id
+	rows, err := s.db.Query(`SELECT l.event_id, s.id, s.name, s.kind, l.guess, COALESCE(p.how, ''), COALESCE(p.match, 0) FROM labels l JOIN subjects s ON s.id = l.subject_id
+		LEFT JOIN LATERAL (SELECT how, match FROM people WHERE event_id = l.event_id AND subject_id = l.subject_id ORDER BY by_face DESC, match DESC NULLS LAST LIMIT 1) p ON l.guess
 		WHERE l.event_id BETWEEN $1 AND $2 ORDER BY s.name`, low, high)
 	if err != nil {
 		return err
@@ -183,8 +193,13 @@ func (s *store) addLabels(list []event) error {
 	for rows.Next() {
 		var id int64
 		var x label
-		if err := rows.Scan(&id, &x.SubjectID, &x.Name, &x.Kind, &x.Guess); err != nil {
+		var how string
+		var match float64
+		if err := rows.Scan(&id, &x.SubjectID, &x.Name, &x.Kind, &x.Guess, &how, &match); err != nil {
 			return err
+		}
+		if x.Guess {
+			x.Percent = answers.chance(how, match)
 		}
 		if i, ok := at[id]; ok {
 			list[i].Labels = append(list[i].Labels, x)

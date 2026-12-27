@@ -152,14 +152,14 @@ func (s *store) knownFaces(of faceOwner) ([]knownFace, error) {
 }
 
 // likeliest finds who a face is most like, though it may be somebody who looks alike; 0 when it is like nobody.
-func likeliest(f face, known []knownFace) (id int64) {
-	best := sameFace
+func likeliest(f face, known []knownFace) (id int64, match float64) {
+	match = sameFace
 	for _, k := range known {
-		if how := likeness(f.Numbers, k.numbers); how >= best {
-			best, id = how, k.ID
+		if how := likeness(f.Numbers, k.numbers); how >= match {
+			match, id = how, k.ID
 		}
 	}
-	return id
+	return id, match
 }
 
 // whose finds the one person this can only be; nil when nobody is, or two are alike.
