@@ -13,6 +13,7 @@ const CHANGES = [
   ["tr('Chọn camera'), { name: 'cctv', tapped: true }", "tr('Được xem'), { name: 'cctv', tapped: true }"],
   ["sign('eye', 194, 54, 13, ink)", 'flip(178, 46.5)'],
   ["sign('eye-off', 194, 112, 13, muted)", 'flip(178, 104.5, false)'],
+  ["tr('Hiện ở menu chính')", "(tr('Nhà') === 'Nhà' ? 'Hiện ở trang Nhà' : 'Show on Home')"],
   ["paths['mouse-pointer-2']}</g>`", "FINGER}</g>`"],
 ];
 /** Only for the browser: undoing an option, and adding the site to the Home Screen. */
