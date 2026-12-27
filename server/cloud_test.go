@@ -161,7 +161,9 @@ func (f *fakeClouds) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "www.googleapis.com/drive/v3/files":
 		out := []any{}
 		if _, made := f.files["folder"]; !strings.Contains(r.URL.Query().Get("q"), "mimeType =") {
-			out = list("google", func(id string, size int) any { return map[string]string{"id": id, "name": id, "size": fmt.Sprint(size)} })
+			out = list("google", func(id string, size int) any {
+				return map[string]string{"id": id, "name": id, "size": fmt.Sprint(size)}
+			})
 		} else if made {
 			out = append(out, map[string]string{"id": "folder", "name": "Buddy Vision"})
 		}
