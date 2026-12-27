@@ -104,7 +104,7 @@ struct PeopleList<Rest: View>: View {
             HStack(spacing: 12) {
                 PersonPicture(api: api, id: one.pictures.first).frame(width: 56, height: 72).clipShape(.rect(cornerRadius: 10))
                 VStack(alignment: .leading) {
-                    HStack { Text(one.title).font(.headline); Mark(text: who?.mark(session.user)) }
+                    HStack { Text(one.title).font(.headline); AdminBadge(text: who?.mark(session.user)) }
                     Group {
                         if guess { Text(one.face ? "nhận ra khuôn mặt" : "giống quần áo hôm nay") }
                         Text(one.count > 1 ? tr("\(String(one.count)) lần, gần nhất \(when(one.at))") : when(one.at))

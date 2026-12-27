@@ -53,7 +53,7 @@ struct KnownView: View {
         HStack {
             Image(systemName: Subject.symbol(subject.kind)).foregroundStyle(.tint).frame(width: 32).accessibilityHidden(true)
             VStack(alignment: .leading) {
-                HStack { Text(subject.name).font(.headline); Mark(text: subject.mark(session.user)) }
+                HStack { Text(subject.name).font(.headline); AdminBadge(text: subject.mark(session.user)) }
                 if !subject.note.isEmpty { Text(subject.note).font(.subheadline).foregroundStyle(Color.muted) }
                 Text(detail(subject)).font(.subheadline).foregroundStyle(Color.muted)
                 if subject.kind == "person", let faces = subject.faces { Text(faces > 0 ? "Đã nhớ khuôn mặt" : "Chưa nhớ khuôn mặt, nên chỉ nhận ra trong ngày").font(.subheadline).foregroundStyle(Color.muted) }
@@ -87,7 +87,7 @@ struct KnownView: View {
 }
 
 /// Says beside a name that it is an admin.
-struct Mark: View {
+struct AdminBadge: View {
     var text: String?
     var body: some View {
         if let text { Text(text).font(.caption.weight(.semibold)).foregroundStyle(.tint).padding(.horizontal, 8).padding(.vertical, 3).background(.tint.opacity(0.12), in: .capsule) }
@@ -219,7 +219,7 @@ struct EventNames: View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(labels, id: \.self) { label in
                 let who = known.first { $0.id == label.subjectId }, locked = session.role != .admin && (who?.adminId ?? 0) != 0
-                let name = HStack { Label(label.guess ? tr("Có thể là \(label.name)") : label.name, systemImage: Subject.symbol(label.kind)).font(.headline); Mark(text: who?.mark(session.user)) }
+                let name = HStack { Label(label.guess ? tr("Có thể là \(label.name)") : label.name, systemImage: Subject.symbol(label.kind)).font(.headline); AdminBadge(text: who?.mark(session.user)) }
                 ViewThatFits(in: .horizontal) { // a long name takes its own line
                     HStack { name; Spacer(); if mayName { answers(label, locked) } }
                     VStack(alignment: .leading, spacing: 12) { name; if mayName { HStack { answers(label, locked, wide: true) } } }
