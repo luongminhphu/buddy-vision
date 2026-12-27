@@ -123,7 +123,7 @@ private struct ImouForm: View {
             }
             Section {
                 TextField("App ID", text: $appId).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("App Secret", text: $secret)
+                SecureField("App Secret", text: $secret).textContentType(.oneTimeCode) // else iOS may offer to save it as a password
                 Button { save() } label: { if busy { ProgressView().frame(maxWidth: .infinity) } else { Text("Thử và kết nối").frame(maxWidth: .infinity, minHeight: 30) } }
                     .prominent().disabled(busy || appId.isEmpty || secret.isEmpty)
             }
