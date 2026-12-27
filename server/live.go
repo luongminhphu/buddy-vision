@@ -316,7 +316,7 @@ func (m *liveManager) pull(ctx context.Context, key string, s *stream, from sour
 	if err != nil {
 		return err
 	}
-	if u, err := url.Parse(addr); err != nil || (u.Scheme != "rtsp" && u.Scheme != "rtsps" && (u.Scheme != "tcp" || s.began.IsZero())) {
+	if u, err := url.Parse(addr); err != nil || (u.Scheme != "rtsp" && u.Scheme != "rtsps") {
 		return errUnsupported
 	}
 	if u, err := url.Parse(addr); err == nil {
@@ -390,7 +390,7 @@ func (s *stream) readOnce(ctx context.Context, encode, sound bool, addr string) 
 	if encode {
 		video = []string{"-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-g", "30"}
 	}
-	args := append([]string{"-v", "error", "-nostdin", "-analyzeduration", "500000"}, inputFor(addr)...)
+	args := append([]string{"-v", "error", "-nostdin", "-analyzeduration", "500000"}, rtspInput...)
 	if s.began.IsZero() {
 		args = append(args, "-fflags", "nobuffer") // drops what ffmpeg read to know the format; a recording needs that first whole picture
 	} else {
