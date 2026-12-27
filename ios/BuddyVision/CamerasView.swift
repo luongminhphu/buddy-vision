@@ -136,12 +136,12 @@ struct CamerasView: View {
 
     /// Every camera live in its light picture. Those scrolled away stop until they are back.
     private var wall: some View {
-        let shown = groups.flatMap(\.1), (across, tile) = Self.fit(shown.count, in: CGSize(width: room.width - 16, height: room.height - 72)) // the button above
+        let shown = groups.flatMap(\.1), (across, tile) = Self.fit(shown.count, in: CGSize(width: room.width - 16, height: room.height - (places.isEmpty && session.role != .admin ? 72 : 136))) // what is above
         return LazyVGrid(columns: Array(repeating: GridItem(.fixed(tile), spacing: 8), count: across), spacing: 8) {
             ForEach(shown) { camera in
                 NavigationLink(value: camera) {
                     Group {
-                        if camera.fails { Snapshot(api: api, camera: camera, refreshed: refreshed, corners: 0) } else { LivePlayer(api: api, camera: camera, profiles: [], small: true) }
+                        if camera.fails { Snapshot(api: api, camera: camera, refreshed: refreshed, corners: 0, timed: false) } else { LivePlayer(api: api, camera: camera, profiles: [], small: true) }
                     }
                     .overlay(alignment: .bottomLeading) { CameraName(name: camera.name) }
                     .clipShape(.rect(cornerRadius: 10))
@@ -217,6 +217,7 @@ struct Snapshot: View {
     var camera: Camera
     var refreshed: Date
     var corners: CGFloat = 18
+    var timed = true // off where the camera's name stands in that corner
     @State private var image: UIImage?
     @State private var taken = Date()
     @State private var problem: String?
@@ -237,7 +238,7 @@ struct Snapshot: View {
                 }
             }
             .overlay(alignment: .bottomLeading) {
-                if image != nil, camera.private == nil { // an old picture says how old it is
+                if timed, image != nil, camera.private == nil { // an old picture says how old it is
                     Text(taken, format: .dateTime.hour().minute()).font(.footnote).monospacedDigit().foregroundStyle(.white)
                         .padding(.horizontal, 8).padding(.vertical, 2).background(.black.opacity(0.68), in: .rect(cornerRadius: 8)).padding(8)
                 }

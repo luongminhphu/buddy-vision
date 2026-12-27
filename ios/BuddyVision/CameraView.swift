@@ -301,7 +301,7 @@ struct LivePlayer: View {
             if let cover = camera.private {
                 if small { Image(systemName: "eye.slash").foregroundStyle(.white).accessibilityLabel("Đang che riêng tư") } else { CoveredPicture(cover: cover, large: true) }
             } else if still {
-                Snapshot(api: api, camera: camera, refreshed: .distantPast, corners: 0).modifier(lens)
+                Snapshot(api: api, camera: camera, refreshed: .distantPast, corners: 0, timed: !small).modifier(lens)
             } else if problem != nil, small {
                 Label("Không có hình", systemImage: "video.slash").font(.footnote).foregroundStyle(.white)
             } else if let problem {
