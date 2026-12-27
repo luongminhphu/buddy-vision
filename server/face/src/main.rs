@@ -1,8 +1,11 @@
 //! Finds the faces in pictures and turns each into 128 numbers that are alike for the same person.
 //! Nothing is kept, and nothing leaves the machine: the server decides whom to compare with.
 //!
-//! Arguments: the folder with the two models. Input: JPEG pictures, each after its length (u32, big-endian).
+//! Arguments: the folder with the models. Input: JPEG pictures, each after its length (u32, big-endian).
 //! Output: one line of JSON for each picture, a list of faces from large to small.
+//!
+//! With "people" as the second argument it finds people instead (see people.rs). Each length then follows a byte: 1 to
+//! read the faces too, 0 not to look at them. Each line is {"people": [...], "faces": [...]}.
 //!
 //! The models are YuNet (MIT) and SFace (Apache 2.0) from OpenCV Zoo, and are used the way OpenCV does.
 
@@ -12,6 +15,8 @@ use std::sync::Arc;
 
 use image::{RgbImage, imageops};
 use tract_onnx::prelude::*;
+
+mod people;
 
 type Model = Arc<TypedRunnableModel<TypedModel>>;
 
@@ -31,25 +36,62 @@ struct Face {
 
 fn main() -> TractResult<()> {
     let folder = std::env::args_os().nth(1).unwrap_or_default();
-    let finder = load(&Path::new(&folder).join("yunet.onnx"), SIDE)?;
-    let reader = load(&Path::new(&folder).join("sface.onnx"), FACE)?;
+    let at = |name: &str, width, height| load(&Path::new(&folder).join(name), width, height);
+    let faces = || TractResult::Ok((at("yunet.onnx", SIDE, SIDE)?, at("sface.onnx", FACE, FACE)?));
     let (mut input, mut output) = (std::io::stdin().lock(), std::io::stdout().lock());
-    let mut length = [0; 4];
-    while input.read_exact(&mut length).is_ok() {
-        let mut jpeg = vec![0; u32::from_be_bytes(length) as usize];
-        input.read_exact(&mut jpeg)?;
-        // A picture that can't be read has no faces.
-        let picture = decode(jpeg).unwrap_or_default();
-        let mut line = Vec::new();
-        for f in find(&finder, &picture)? {
-            let numbers = read(&reader, &picture, &f)?;
-            let [x, y, w, h] = f.frame;
-            line.push(format!(r#"{{"x":{x},"y":{y},"width":{w},"height":{h},"score":{},"turned":{},"numbers":{numbers:?}}}"#, f.score, turned(&f.marks)));
+    if std::env::args_os().nth(2).is_some_and(|a| a == "people") {
+        let finder = at("yolox.onnx", people::SIDE, people::SIDE)?;
+        let looker = at("person.onnx", people::LOOK.0, people::LOOK.1)?;
+        let mut readers = None; // most homes start without a face to compare with
+        let mut wants = [0];
+        while input.read_exact(&mut wants).is_ok() {
+            let Some(picture) = next(&mut input)? else { break };
+            let mut list = Vec::new();
+            for p in people::find(&finder, &picture)? {
+                let look = people::look(&looker, &picture, p.frame)?;
+                let [x, y, w, h] = p.frame;
+                list.push(format!(r#"{{"x":{x},"y":{y},"width":{w},"height":{h},"score":{},"look":{look:?}}}"#, p.score));
+            }
+            let mut seen = String::new();
+            if wants[0] == 1 && !list.is_empty() {
+                if readers.is_none() {
+                    readers = Some(faces()?);
+                }
+                let (finder, reader) = readers.as_ref().unwrap();
+                seen = faces_in(finder, reader, &picture)?;
+            }
+            writeln!(output, r#"{{"people":[{}],"faces":[{seen}]}}"#, list.join(","))?;
+            output.flush()?;
         }
-        writeln!(output, "[{}]", line.join(","))?;
+        return Ok(());
+    }
+    let (finder, reader) = faces()?;
+    while let Some(picture) = next(&mut input)? {
+        writeln!(output, "[{}]", faces_in(&finder, &reader, &picture)?)?;
         output.flush()?;
     }
     Ok(())
+}
+
+/// The next picture, or None when there are no more. One that can't be read is empty, so nobody is in it.
+fn next(input: &mut impl Read) -> TractResult<Option<RgbImage>> {
+    let mut length = [0; 4];
+    if input.read_exact(&mut length).is_err() {
+        return Ok(None);
+    }
+    let mut jpeg = vec![0; u32::from_be_bytes(length) as usize];
+    input.read_exact(&mut jpeg)?;
+    Ok(Some(decode(jpeg).unwrap_or_default()))
+}
+
+fn faces_in(finder: &Model, reader: &Model, picture: &RgbImage) -> TractResult<String> {
+    let mut line = Vec::new();
+    for f in find(finder, picture)? {
+        let numbers = read(reader, picture, &f)?;
+        let [x, y, w, h] = f.frame;
+        line.push(format!(r#"{{"x":{x},"y":{y},"width":{w},"height":{h},"score":{},"turned":{},"numbers":{numbers:?}}}"#, f.score, turned(&f.marks)));
+    }
+    Ok(line.join(","))
 }
 
 fn decode(jpeg: Vec<u8>) -> image::ImageResult<RgbImage> {
@@ -60,8 +102,8 @@ fn decode(jpeg: Vec<u8>) -> image::ImageResult<RgbImage> {
     Ok(reader.decode()?.into_rgb8())
 }
 
-fn load(path: &Path, side: usize) -> TractResult<Model> {
-    tract_onnx::onnx().model_for_path(path)?.with_input_fact(0, f32::fact([1, 3, side, side]).into())?.into_optimized()?.into_runnable().map(Arc::new)
+fn load(path: &Path, width: usize, height: usize) -> TractResult<Model> {
+    tract_onnx::onnx().model_for_path(path)?.with_input_fact(0, f32::fact([1, 3, height, width]).into())?.into_optimized()?.into_runnable().map(Arc::new)
 }
 
 /// The faces in a picture, from large to small.
@@ -154,9 +196,12 @@ fn read(model: &Model, picture: &RgbImage, face: &Face) -> TractResult<Vec<f32>>
         }
     }
     let out = model.run(tvec!(Tensor::from(blob).into()))?;
-    let numbers = out[0].as_slice::<f32>()?;
+    Ok(unit(out[0].as_slice::<f32>()?))
+}
+
+fn unit(numbers: &[f32]) -> Vec<f32> {
     let length = numbers.iter().map(|n| n * n).sum::<f32>().sqrt().max(1e-6);
-    Ok(numbers.iter().map(|n| n / length).collect())
+    numbers.iter().map(|n| n / length).collect()
 }
 
 /// The colour between four pixels; black outside.

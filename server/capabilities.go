@@ -141,6 +141,10 @@ func (a *app) listCapabilities(w http.ResponseWriter, r *request) error {
 		a.mu.Unlock()
 		wired := slices.DeleteFunc(slices.Clone(gadgets), func(g gadget) bool { return g.CameraID != c.ID })
 		x.Can = capabilitiesOf(options, checks[c.ID].Model, turns, seen[c.ID], wired)
+		if can := &x.Can[0]; can.ID == "person" && (can.Has != "yes" || can.On != nil && !*can.On) && a.findsPeople(c.ID) { // this server sees them in its pictures
+			on := true
+			can.Has, can.On = "yes", &on
+		}
 		for i := range x.Can {
 			x.Can[i].Label = said(w, x.Can[i].Label)
 		}
