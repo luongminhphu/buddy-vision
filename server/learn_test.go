@@ -114,3 +114,19 @@ func TestSisters(t *testing.T) {
 		t.Error("she is not known:", who)
 	}
 }
+
+func TestChance(t *testing.T) {
+	l := answers{byFace: nil}
+	for i := range 40 { // alike above 0.6 was right, below it was right every other time
+		l[byFace] = append(l[byFace], judged{.7 + float64(i)/1000, true}, judged{.5 - float64(i)/1000, i%2 == 0})
+	}
+	if high, low := l.chance(byFace, .8), l.chance(byFace, .46); high != 96 || low != 50 {
+		t.Error(high, low)
+	}
+	if got := l.chance(byClothes, .8); got != 0 {
+		t.Error("a chance out of nothing:", got)
+	}
+	if l.needed() != 0 || (answers{byFace: make([]judged, 4)}).needed() != 6 {
+		t.Error("the missing answers are counted wrongly")
+	}
+}

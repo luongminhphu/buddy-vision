@@ -12,6 +12,7 @@ pub const SIDE: usize = 416; // what YOLOX looks at
 pub const LOOK: (usize, usize) = (128, 256); // what the ReID model looks at
 const MOST: usize = 8; // people in one picture
 const LEAST: f32 = 0.5; // how sure it has to be
+const FAINT: f32 = 0.2; // when somebody said that a person is there
 
 pub struct Person {
     pub frame: [f32; 4], // left, top, width, height
@@ -19,7 +20,7 @@ pub struct Person {
 }
 
 /// The people in a picture, from large to small.
-pub fn find(model: &Model, picture: &RgbImage) -> TractResult<Vec<Person>> {
+pub fn find(model: &Model, picture: &RgbImage, faint: bool) -> TractResult<Vec<Person>> {
     let (w, h) = picture.dimensions();
     if w < 16 || h < 16 {
         return Ok(vec![]);
@@ -39,7 +40,7 @@ pub fn find(model: &Model, picture: &RgbImage) -> TractResult<Vec<Person>> {
             let r = &rows[row * 85..][..85];
             row += 1;
             let score = r[4] * r[5]; // something is there, and it is a person
-            if score < LEAST {
+            if score < if faint { FAINT } else { LEAST } {
                 continue;
             }
             let (x, y, s) = ((i % (SIDE / stride)) as f32, (i / (SIDE / stride)) as f32, stride as f32);
