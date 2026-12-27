@@ -1767,7 +1767,7 @@ function camera(id, params) {
   const stage = h('div', { className: 'stage' }, h('div', {}, player.el, mini?.el), back.el), resized = () => (narrow.matches ? stage : top).append(tools);
   resized();
   main.replaceChildren(top, h('div', { className: 'camera' }, h('div', { className: 'seen' }, stage, h('section', { className: 'card' }, h('h2', {}, icon('bell'), tr('Vừa xảy ra'), helpLink('recent')), quiet, recent)), side));
-  show('basic');
+  show(params.get('tab') === 'advanced' && can('operator') ? 'advanced' : 'basic');
   const ask = () => (async () => {
     detail = await api('GET', path);
     if (current === 'basic') show('basic');

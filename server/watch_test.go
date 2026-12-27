@@ -127,6 +127,11 @@ func TestFamilyTakesAlertAndPhonesAreTold(t *testing.T) {
 		t.Errorf("push: %s", both)
 	}
 
+	a.push.apple.deliver(device{token: strings.Repeat("a", 64)}, message{title: "Bé về nhà", flow: 7})
+	if got := next(); !strings.Contains(got, `"category":"flow"`) || !strings.Contains(got, `"flow":7`) {
+		t.Errorf("a flow has no button to skip today: %s", got)
+	}
+
 	if _, body := p.api("GET", "/api/session", tokens["an"], nil); !strings.Contains(body, `"push":true`) {
 		t.Errorf("the phone is not told that push works: %s", body)
 	}
