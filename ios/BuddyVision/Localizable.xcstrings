@@ -1799,12 +1799,12 @@
     }
    }
   },
-  "Bản dựng lại của %lld": {
+  "Bản dựng lại của %@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "A new build of %lld"
+      "value": "A new build of %@"
      }
     }
    }
@@ -6059,12 +6059,12 @@
     }
    }
   },
-  "Cập nhật lên phiên bản %lld?": {
+  "Cập nhật lên phiên bản %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Update to version %lld?"
+      "value": "Update to version %@?"
      }
     }
    }

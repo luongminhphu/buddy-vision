@@ -90,7 +90,7 @@ struct UpdateView: View {
             } else { LoadingOrRetry { await load() } }
         }
         .navigationTitle("Cập nhật").navigationBarTitleDisplayMode(.inline).tip("update")
-        .confirmationDialog(now.flatMap { $0.next == $0.version ? nil : $0.next }.flatMap { $0.isEmpty ? nil : tr("Cập nhật lên phiên bản \($0)?") } ?? tr("Cập nhật Buddy Vision?"), isPresented: $asking, titleVisibility: .visible) { Button("Cập nhật", action: start) } message: {
+        .confirmationDialog(asks, isPresented: $asking, titleVisibility: .visible) { Button("Cập nhật", action: start) } message: {
             Text("Việc này thường mất vài phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.")
         }
         .errorAlert($error)
@@ -106,7 +106,7 @@ struct UpdateView: View {
     private func versions(_ now: ServerUpdate) -> some View {
         Section {
             LabeledContent("Đang dùng", value: now.version ?? tr("Bản \(when(now.running))"))
-            if now.isNew { LabeledContent("Bản mới", value: now.next.flatMap { $0.isEmpty ? nil : $0 == now.version ? tr("Bản dựng lại của \($0)") : $0 } ?? tr("Bản \(when(now.latest))")) }
+            if now.isNew { LabeledContent("Bản mới", value: fresh(now)) }
             LabeledContent("Kiểm tra gần nhất", value: when(now.checkedAt))
             if now.isBusy {
                 VStack(alignment: .leading, spacing: 8) {
@@ -136,6 +136,16 @@ struct UpdateView: View {
                     .font(.subheadline).environment(\.locale, Locale(identifier: "en"))
             }
         }
+    }
+
+    private var asks: String {
+        guard let now, let next = now.next, !next.isEmpty, next != now.version else { return tr("Cập nhật Buddy Vision?") }
+        return tr("Cập nhật lên phiên bản \(next)?")
+    }
+
+    private func fresh(_ now: ServerUpdate) -> String {
+        guard let next = now.next, !next.isEmpty else { return tr("Bản \(when(now.latest))") }
+        return next == now.version ? tr("Bản dựng lại của \(next)") : next
     }
 
     private func install(_ why: LocalizedStringKey) -> some View {

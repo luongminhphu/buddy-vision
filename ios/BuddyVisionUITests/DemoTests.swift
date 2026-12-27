@@ -693,13 +693,18 @@ final class DemoTests: XCTestCase {
         let unknown = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Chưa biết là camera nào")).firstMatch
         XCTAssertTrue(unknown.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Thử và kết nối"].waitForNonExistence(timeout: 5)) // the slide back
-        for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] where owner.buttons["Not Now"].waitForExistence(timeout: 4) { owner.buttons["Not Now"].tap() } // iOS offers to save the secret
-        unknown.tap()
-        app.buttons["Cổng"].firstMatch.tap()
+        let gate = app.buttons["Cổng"].firstMatch
+        for _ in 0 ..< 4 where !gate.exists { // iOS offers to save the secret, sooner or later, and that takes the tap
+            for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] where owner.buttons["Not Now"].exists { owner.buttons["Not Now"].tap() }
+            unknown.tap()
+            _ = gate.waitForExistence(timeout: 4)
+        }
+        gate.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Là camera Cổng")).firstMatch.waitForExistence(timeout: 5))
         shot("145-imou")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.buttons["Gỡ kết nối"].waitForNonExistence(timeout: 5)) // a tap during the slide back hits this page
+        for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] where owner.buttons["Not Now"].waitForExistence(timeout: 3) { owner.buttons["Not Now"].tap() }
 
         setting("Kênh cảnh báo", app)
         row("Hộp thư gửi", app).tap()
