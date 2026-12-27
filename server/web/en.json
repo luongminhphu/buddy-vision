@@ -2298,5 +2298,9 @@
 "Có gì trong bản mới": "What's in the new version",
 "Ghi chú phát hành": "Release notes",
 "Các phiên bản trước ({0})": "Earlier versions ({0})",
-"Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.": "Read the notes to see what is new. Press a number to open that version."
+"Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.": "Read the notes to see what is new. Press a number to open that version.",
+"Bố cục 2 × 2": "Layout 2 × 2",
+"Bố cục 4 × 1, một hàng ngang": "Layout 4 × 1, one row across",
+"Bố cục 1 × 4, một cột dọc": "Layout 1 × 4, one column down",
+"Bấm 2 × 2, 4 × 1 hoặc 1 × 4 ở góc dưới để đổi cách xếp.": "Press 2 × 2, 4 × 1 or 1 × 4 in the bottom corner to arrange them another way."
 }
