@@ -197,7 +197,7 @@ struct Household {
             return tr("Nhận ra \(who)\(place.isEmpty ? "" : tr(" ở \(place)"))")
         case "child": return tr("An toàn cho bé báo: \((when.alerts.isEmpty ? Flow.childAlerts : when.alerts).map { Flow.label($0).lowercased() }.joined(separator: ", "))")
         case "arrival": return tr("Chờ \(children.first { $0.id == when.child }?.name ?? tr("bé")) về từ \(when.from) đến \(when.to)\(Flow.on(when.days))")
-        case "checkin": return tr("Khách quen tới quầy")
+        case "checkin": return place.isEmpty ? tr("Khách quen tới quầy") : tr("Khách quen tới quầy, nhận khuôn mặt ở \(place)")
         default: return tr("Tới \(when.at)\(Flow.on(when.days))")
         }
     }
@@ -813,6 +813,9 @@ private struct TriggerRows: View {
             note("App nhận người theo quần áo trong ngày, nên người đưa bé thường hiện là chưa nhận ra cho tới khi bạn bấm tên họ. Hôm nào nghỉ, bấm Bỏ qua ở luồng này.")
         case "checkin":
             note("Chạy khi nhân viên nhập mã của khách hoặc bấm tên khách ở màn hình quầy. Khách phải đăng ký và đồng ý trước.")
+            Several(title: "Camera nhận khuôn mặt khách", none: tr("Chỉ dùng mã"), items: home.cameras.map { ($0.id, $0.name, 0) }, chosen: $when.cameras)
+            note("Chọn camera nhìn thẳng mặt khách ở quầy. App so mặt mọi người tới đó với khách đã đồng ý, rồi quên ngay người khác. Hãy đặt thông báo ở quầy cho khách biết.")
+            HelpLink("faces")
         default:
             DatePicker("Lúc", selection: wallTime($when.at), displayedComponents: .hourAndMinute)
             Days(days: $when.days)
@@ -1027,11 +1030,13 @@ nonisolated struct Counter: Codable {
         var note = ""
         var code = ""
         var agreed: Bool? // sent for a new one
+        var faces: Int? // pictures of the face that were taken, for those who agreed to that too
     }
     var cards: [Card] = []
     var customers: [Customer] = []
     var used = false
     var checkin = false // a flow for regulars is on
+    var faces: Bool? // and it has a camera that looks for them
 }
 
 struct CounterView: View {
@@ -1043,6 +1048,7 @@ struct CounterView: View {
     @State private var busy = false
     @State private var editing: Counter.Customer?
     @State private var removing: Counter.Customer?
+    @State private var facing: Counter.Customer?
     @State private var error: Error?
 
     private nonisolated struct Arrived: Encodable { var id = 0; var code = "" }
@@ -1078,9 +1084,10 @@ struct CounterView: View {
         }
         .navigationTitle("Màn hình quầy").navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { CustomerForm(api: api, next: $0) }
+        .sheet(item: $facing, onDismiss: { Task { await load() } }) { FaceForm(api: api, customer: $0, watched: counter?.faces == true) }
         .confirmationDialog("Xoá \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { one in
             Button("Xoá", role: .destructive) { run { try await api.perform("DELETE", "/api/customers/\(one.id)") } }
-        } message: { _ in Text("Tên, món quen, mã và lịch sử của khách bị xoá hẳn.") }
+        } message: { _ in Text("Tên, món quen, mã, khuôn mặt và lịch sử của khách bị xoá hẳn.") }
         .task { repeat { await load() } while (try? await Task.sleep(for: .seconds(5))) != nil }
         .errorAlert($error)
     }
@@ -1089,12 +1096,13 @@ struct CounterView: View {
         HStack {
             VStack(alignment: .leading) {
                 Text(one.name).font(.headline)
-                Text((one.note.isEmpty ? "" : one.note + ", ") + tr("mã \(one.code)")).font(.subheadline).foregroundStyle(Color.muted)
+                Text([one.note, tr("mã \(one.code)"), (one.faces ?? 0) > 0 ? tr("đã đăng ký khuôn mặt") : ""].filter { !$0.isEmpty }.joined(separator: ", ")).font(.subheadline).foregroundStyle(Color.muted)
             }
             Spacer()
             Button("Đã tới") { arrived(Arrived(id: one.id)) }.buttonStyle(.bordered).disabled(busy).accessibilityLabel("\(one.name) đã tới")
             Menu {
                 Button("Sửa", systemImage: "pencil") { editing = one }
+                Button("Khuôn mặt", systemImage: "faceid") { facing = one }
                 Button("Xoá", systemImage: "trash", role: .destructive) { removing = one }
             } label: { Label("Tuỳ chọn cho \(one.name)", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44) }
         }
@@ -1111,6 +1119,87 @@ struct CounterView: View {
             busy = false
             await load()
         }
+    }
+}
+
+/// The face of a regular: kept only when they agree to that too.
+private struct FaceForm: View {
+    let api: API
+    @State var customer: Counter.Customer
+    var watched: Bool // some camera looks for faces
+    @Environment(\.dismiss) private var dismiss
+    @Environment(Session.self) private var session
+    @State private var agreed = false
+    @State private var shooting = false
+    @State private var removing = false
+    @State private var busy = false
+    @State private var error: Error?
+
+    private nonisolated struct Got: Decodable { var faces: Int }
+    private var faces: Int { customer.faces ?? 0 }
+
+    var body: some View {
+        NavigationStack {
+            SoftForm {
+                Section {
+                    Text(faces == 0 ? tr("Chưa đăng ký khuôn mặt.") : tr("Đã có \(String(faces)) ảnh. \(faces < 3 ? tr("Nên có 3 ảnh: nhìn thẳng, hơi nghiêng trái, hơi nghiêng phải.") : tr("Vậy là đủ."))"))
+                    if faces == 0 { Toggle(isOn: $agreed) { Text("Khách đồng ý cho quán dùng khuôn mặt để nhận ra mình khi tới. App chỉ giữ dãy số mô tả khuôn mặt, không giữ ảnh, và xoá khi khách yêu cầu. Không đồng ý thì vẫn dùng mã.").font(.subheadline) } }
+                    GoButton(title: "Chụp khuôn mặt", busy: busy) { shooting = true }.disabled(busy || faces == 0 && !agreed)
+                } footer: { Text("Không đăng ký cho trẻ em.") }
+                if !watched { Text(session.role == .admin ? "Chưa có camera nào được chọn để nhận khuôn mặt. Hãy chọn trong luồng Khách quen tới quầy ở Tự động hoá." : "Chưa có camera nào được chọn để nhận khuôn mặt. Hãy nhờ quản trị viên chọn trong luồng Khách quen tới quầy.") }
+                if faces > 0 { Button("Xoá khuôn mặt", role: .destructive) { removing = true }.disabled(busy).removes() }
+            }
+            .navigationTitle("Khuôn mặt của \(customer.name)").navigationBarTitleDisplayMode(.inline).tip("faces")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } } }
+            .fullScreenCover(isPresented: $shooting) { Shutter { picture in shooting = false; if let picture { send(picture) } }.ignoresSafeArea() }
+            .confirmationDialog("Xoá khuôn mặt của \(customer.name)?", isPresented: $removing, titleVisibility: .visible) {
+                Button("Xoá", role: .destructive) { run { try await api.perform("DELETE", "/api/customers/\(customer.id)/faces"); (customer.faces, agreed) = (0, false) } }
+            } message: { Text("Khách vẫn dùng được mã. Muốn nhận khuôn mặt lại thì phải hỏi và chụp lại.") }
+            .errorAlert($error)
+        }
+    }
+
+    private func send(_ picture: UIImage) {
+        run {
+            let long = max(picture.size.width, picture.size.height), scale = min(1, 1600 / max(long, 1))
+            let size = CGSize(width: picture.size.width * scale, height: picture.size.height * scale), format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let jpeg = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.9) { _ in picture.draw(in: CGRect(origin: .zero, size: size)) }
+            let got = try JSONDecoder().decode(Got.self, from: await api.data("POST", "/api/customers/\(customer.id)/faces\(faces == 0 ? "?agreed=1" : "")", jpeg))
+            customer.faces = got.faces
+        }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do { try await work() } catch { self.error = error }
+        }
+    }
+}
+
+/// The front camera, for one picture that is not kept on the phone. Without a camera, a picture from the library.
+private struct Shutter: UIViewControllerRepresentable {
+    var done: (UIImage?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
+    func updateUIViewController(_: UIImagePickerController, context _: Context) {}
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+            picker.sourceType = .camera
+            if UIImagePickerController.isCameraDeviceAvailable(.front) { picker.cameraDevice = .front }
+        }
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let done: (UIImage?) -> Void
+        init(done: @escaping (UIImage?) -> Void) { self.done = done }
+        func imagePickerController(_: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) { done(info[.originalImage] as? UIImage) }
+        func imagePickerControllerDidCancel(_: UIImagePickerController) { done(nil) }
     }
 }
 

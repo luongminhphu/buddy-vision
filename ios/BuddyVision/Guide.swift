@@ -198,7 +198,7 @@ enum Guide {
                 "Hết giờ mà chưa thấy bé, app báo ngay. Camera mất tín hiệu thì app nói là không biết.",
                 "Người đưa nghỉ, ba mẹ tự đón: bấm Bỏ qua hôm nay, hoặc chọn ngày giờ khác. Hết hạn thì tự chạy lại.",
             ]),
-            Topic(id: "automations", name: "Tự động hoá", question: "Tự tạo luồng Khi, Nếu, Thì", tip: "Nằm ở Cài đặt, mục Cảnh báo và tự động. Chọn một mẫu hoặc tả bằng lời, thử rồi mới bật.", note: "Luồng không bao giờ mở khoá cửa và không nhận diện khuôn mặt. Camera có thể nhầm, nên đừng để luồng thay người trông trẻ hay chuông báo cháy.", also: "automation flow kich ban quy tac cafe cua hang kho truong hoc webhook luong mau", cover: 1, page: .automations, shots: [
+            Topic(id: "automations", name: "Tự động hoá", question: "Tự tạo luồng Khi, Nếu, Thì", tip: "Nằm ở Cài đặt, mục Cảnh báo và tự động. Chọn một mẫu hoặc tả bằng lời, thử rồi mới bật.", note: "Luồng không bao giờ mở khoá cửa, và chỉ nhận khuôn mặt của khách quen đã đồng ý. Camera có thể nhầm, nên đừng để luồng thay người trông trẻ hay chuông báo cháy.", also: "automation flow kich ban quy tac cafe cua hang kho truong hoc webhook luong mau", cover: 1, page: .automations, shots: [
                 "Chọn một luồng mẫu. An toàn cho bé nằm đầu danh sách.",
                 "Bấm Camera làm được gì để biết khu vực nào dùng được, camera nào cần bật thêm.",
                 "Ghép ba phần: Khi có việc gì, Nếu đúng điều kiện, Thì làm gì.",
@@ -206,10 +206,16 @@ enum Guide {
                 "Bấm Chạy thử để biết 7 ngày qua luồng sẽ chạy mấy lần. Không ai bị báo.",
                 "Bật luồng. Gạt Hiện ở trang Nhà nếu muốn mở nhanh hằng ngày.",
             ]),
-            Topic(id: "counter", name: "Màn hình quầy", question: "Báo món quen ra quầy", tip: "Mở trang này trên máy tính bảng ở quầy. Khách quen đọc mã 6 số là hiện món quen.", note: "App chưa tự nhận ra khách qua camera. Chỉ lưu khách đã đồng ý, và xoá ngay khi họ yêu cầu.", also: "khach quen thanh vien cafe ma hoi vien counter regular", page: .counter, shots: [
+            Topic(id: "counter", name: "Màn hình quầy", question: "Báo món quen ra quầy", tip: "Mở trang này trên máy tính bảng ở quầy. Khách quen đọc mã 6 số là hiện món quen.", note: "Muốn camera tự nhận ra khách thì khách phải đồng ý thêm. Chỉ lưu khách đã đồng ý, và xoá ngay khi họ yêu cầu.", also: "khach quen thanh vien cafe ma hoi vien counter regular", page: .counter, shots: [
                 "Thêm khách quen: tên gọi, món quen, và hỏi khách có đồng ý lưu không.",
                 "Khách tới, đọc mã 6 số. Bạn gõ mã, hoặc bấm Đã tới cạnh tên khách.",
                 "Món quen hiện lên quầy. Pha xong bấm Xong.",
+            ]),
+            Topic(id: "faces", name: "Nhận khách quen bằng khuôn mặt", question: "Camera tự nhận ra khách quen", tip: "Chỉ nhận khách đã đồng ý. App giữ dãy số mô tả khuôn mặt, không giữ ảnh, và không gửi đi đâu.", note: "App có thể nhầm người giống nhau, nên hãy gọi tên khách để hỏi lại. Không nhận ra khi mặt nhỏ, tối, quay đi hoặc đeo khẩu trang. Đừng dùng cho trẻ em, và đừng dùng để mở cửa hay thanh toán. Bản sao lưu cũ vẫn còn khách đã xoá cho tới khi bản đó hết hạn.", also: "khuon mat nhan dien face recognition khach quen quay cafe dong y", page: .counter, shots: [
+                "Ở tên khách, bấm Khuôn mặt. Hỏi khách, họ đồng ý thì mới đánh dấu.",
+                "Chụp 3 ảnh: nhìn thẳng, hơi nghiêng trái, hơi nghiêng phải. Chụp xong app bỏ ảnh đi.",
+                "Quản trị viên chọn camera ở quầy trong luồng Khách quen tới quầy.",
+                "Khách bước tới, nhìn về phía camera. Món quen hiện lên quầy.",
             ]),
             Topic(id: "rules", name: "Quy tắc cho các nhà", question: "Đặt quy tắc cho nhiều nhà", tip: "Đặt một lần cho mọi nhà từ xa. Nhà nào cần khác thì đặt riêng.", also: "hub spoke nha tu xa chi nhanh cua hang", page: .rules, shots: [
                 "Quy tắc chung áp cho mọi nhà, kể cả nhà thêm sau.",

@@ -768,6 +768,16 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Chưa có gì cần chuẩn bị"].waitForExistence(timeout: 5))
         app.buttons["Chị Lan đã tới"].tap()
         XCTAssertTrue(app.buttons["Xong: Chị Lan: cà phê sữa ít đường"].waitForExistence(timeout: 5))
+
+        // Her face only after she agrees. The picture itself needs a real camera.
+        app.buttons["Tuỳ chọn cho Chị Lan"].tap()
+        app.buttons["Khuôn mặt"].tap()
+        let shoot = app.buttons["Chụp khuôn mặt"]
+        XCTAssertTrue(shoot.waitForExistence(timeout: 5))
+        XCTAssertFalse(shoot.isEnabled)
+        app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Khách đồng ý cho quán")).firstMatch.switches.firstMatch.tap()
+        XCTAssertTrue(shoot.isEnabled)
+        shot("149-face")
     }
 
     @MainActor

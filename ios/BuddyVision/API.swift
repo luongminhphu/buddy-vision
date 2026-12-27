@@ -59,7 +59,7 @@ final class API {
         var request = URLRequest(url: url, timeoutInterval: Self.patience(path))
         request.httpMethod = method
         request.httpBody = body
-        request.setValue(path == "/api/scans" ? "model/gltf-binary" : path.contains("/firmware?") ? "application/octet-stream" : path == "/api/backups/restore" ? "multipart/form-data; boundary=\(Self.boundary)" : "application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(path == "/api/scans" ? "model/gltf-binary" : path.contains("/faces") ? "image/jpeg" : path.contains("/firmware?") ? "application/octet-stream" : path == "/api/backups/restore" ? "multipart/form-data; boundary=\(Self.boundary)" : "application/json", forHTTPHeaderField: "Content-Type")
         request.httpShouldHandleCookies = false // or the next line would be ignored
         request.setValue("bv_lang=\(appLanguage)", forHTTPHeaderField: "Cookie") // what the server writes comes in the same language
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }

@@ -1049,22 +1049,22 @@
     }
    }
   },
-  "App chưa tự nhận ra khách qua camera. Chỉ lưu khách đã đồng ý, và xoá ngay khi họ yêu cầu.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "The app doesn't recognise customers by camera. Only save customers who agreed, and delete them as soon as they ask."
-     }
-    }
-   }
-  },
   "App chỉ chặn phần xem trong app, nên camera hoặc đầu ghi có thể vẫn ghi hình. Camera Dahua, Imou nào tự che được ống kính thì app bảo nó che luôn. Trong lúc che, An toàn cho bé, Hoạt động thường nhật và Tự động hoá không biết gì từ camera đó. Người xem không bấm được con mắt.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "The app only blocks watching in the app, so the camera or recorder may still record. Dahua and Imou cameras that can close their own lens are told to do so. While covered, Child safety, Daily routine and Automations know nothing from that camera. Viewers can't press the eye."
+     }
+    }
+   }
+  },
+  "App có thể nhầm người giống nhau, nên hãy gọi tên khách để hỏi lại. Không nhận ra khi mặt nhỏ, tối, quay đi hoặc đeo khẩu trang. Đừng dùng cho trẻ em, và đừng dùng để mở cửa hay thanh toán. Bản sao lưu cũ vẫn còn khách đã xoá cho tới khi bản đó hết hạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app can mix up people who look alike, so say the name and ask. It fails when a face is small, dark, turned away or masked. Don't use it for children, to open doors or to pay. Old backups still hold deleted customers until those backups expire."
      }
     }
    }
@@ -2719,6 +2719,16 @@
     }
    }
   },
+  "Camera nhận khuôn mặt khách": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cameras that recognise faces"
+     }
+    }
+   }
+  },
   "Camera nhận về": {
    "localizations": {
     "en": {
@@ -2935,6 +2945,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The camera fetches the right time itself, so recordings and events are not off."
+     }
+    }
+   }
+  },
+  "Camera tự nhận ra khách quen": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Let a camera recognise regulars"
      }
     }
    }
@@ -3425,6 +3445,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "No cameras yet"
+     }
+    }
+   }
+  },
+  "Chưa có camera nào được chọn để nhận khuôn mặt. Hãy chọn trong luồng Khách quen tới quầy ở Tự động hoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No camera is chosen to recognise faces yet. Choose one in the flow for regulars, in Automations."
+     }
+    }
+   }
+  },
+  "Chưa có camera nào được chọn để nhận khuôn mặt. Hãy nhờ quản trị viên chọn trong luồng Khách quen tới quầy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No camera is chosen to recognise faces yet. Ask an administrator to choose one in the flow for regulars."
      }
     }
    }
@@ -4089,6 +4129,16 @@
     }
    }
   },
+  "Chưa đăng ký khuôn mặt.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No face registered yet."
+     }
+    }
+   }
+  },
   "Chưa đọc": {
    "localizations": {
     "en": {
@@ -4349,6 +4399,16 @@
     }
    }
   },
+  "Chỉ dùng mã": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Code only"
+     }
+    }
+   }
+  },
   "Chỉ hiện %@ lần gần nhất.": {
    "localizations": {
     "en": {
@@ -4395,6 +4455,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Only you"
+     }
+    }
+   }
+  },
+  "Chỉ nhận khách đã đồng ý. App giữ dãy số mô tả khuôn mặt, không giữ ảnh, và không gửi đi đâu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Only customers who agreed are recognised. The app keeps numbers that describe the face, no picture, and sends nothing anywhere."
      }
     }
    }
@@ -4485,6 +4555,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Choose a camera"
+     }
+    }
+   }
+  },
+  "Chọn camera nhìn thẳng mặt khách ở quầy. App so mặt mọi người tới đó với khách đã đồng ý, rồi quên ngay người khác. Hãy đặt thông báo ở quầy cho khách biết.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose a camera that looks straight at customers at the counter. The app compares everybody's face there with the customers who agreed, then forgets the others at once. Put up a notice at the counter so people know."
      }
     }
    }
@@ -4785,6 +4865,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Waiting for the first connection"
+     }
+    }
+   }
+  },
+  "Chụp 3 ảnh: nhìn thẳng, hơi nghiêng trái, hơi nghiêng phải. Chụp xong app bỏ ảnh đi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Take 3 pictures: straight ahead, slightly left, slightly right. The app then discards them."
+     }
+    }
+   }
+  },
+  "Chụp khuôn mặt": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Take a picture"
      }
     }
    }
@@ -7951,12 +8051,52 @@
     }
    }
   },
+  "Khuôn mặt": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Face"
+     }
+    }
+   }
+  },
+  "Khuôn mặt của %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Face of %@"
+     }
+    }
+   }
+  },
+  "Khách bước tới, nhìn về phía camera. Món quen hiện lên quầy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The customer walks up and looks towards the camera. Their usual order shows at the counter."
+     }
+    }
+   }
+  },
   "Khách quen tới quầy": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Regular at the counter"
+     }
+    }
+   }
+  },
+  "Khách quen tới quầy, nhận khuôn mặt ở %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Regular at the counter, face recognised at %@"
      }
     }
    }
@@ -7991,6 +8131,16 @@
     }
    }
   },
+  "Khách vẫn dùng được mã. Muốn nhận khuôn mặt lại thì phải hỏi và chụp lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The code still works. To recognise the face again, ask the customer and take new pictures."
+     }
+    }
+   }
+  },
   "Khách xem thử": {
    "localizations": {
     "en": {
@@ -8001,12 +8151,22 @@
     }
    }
   },
-  "Khách đọc mã 6 số hoặc nhân viên bấm tên. Quầy thấy ngay tên khách và món quen để chuẩn bị.": {
+  "Khách đọc mã 6 số, nhân viên bấm tên, hoặc camera nhận ra khuôn mặt khách đã đồng ý. Quầy thấy ngay tên khách và món quen để chuẩn bị.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The customer says a 6-digit code or staff tap their name. The counter sees the name and usual order at once."
+      "value": "The customer says a 6-digit code, staff tap their name, or a camera recognises a customer who agreed to it. The counter sees the name and usual order at once."
+     }
+    }
+   }
+  },
+  "Khách đồng ý cho quán dùng khuôn mặt để nhận ra mình khi tới. App chỉ giữ dãy số mô tả khuôn mặt, không giữ ảnh, và xoá khi khách yêu cầu. Không đồng ý thì vẫn dùng mã.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The customer agrees that their face is used to recognise them when they come. The app keeps only numbers that describe the face, not the picture, and deletes them on request. Without this, the code still works."
      }
     }
    }
@@ -8501,6 +8661,16 @@
     }
    }
   },
+  "Không đăng ký cho trẻ em.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Don't register children."
+     }
+    }
+   }
+  },
   "Không đọc được": {
    "localizations": {
     "en": {
@@ -8861,12 +9031,12 @@
     }
    }
   },
-  "Luồng không bao giờ mở khoá cửa và không nhận diện khuôn mặt. Camera có thể nhầm, nên đừng để luồng thay người trông trẻ hay chuông báo cháy.": {
+  "Luồng không bao giờ mở khoá cửa, và chỉ nhận khuôn mặt của khách quen đã đồng ý. Camera có thể nhầm, nên đừng để luồng thay người trông trẻ hay chuông báo cháy.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "A flow never opens a door lock and never recognises faces. Cameras can be wrong, so don't let a flow replace somebody watching a child or a fire alarm."
+      "value": "A flow never opens a door lock, and recognises only the faces of regulars who agreed. Cameras can be wrong, so don't let a flow replace somebody watching a child or a fire alarm."
      }
     }
    }
@@ -9497,6 +9667,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "To have it open by itself, go to that camera and choose after how long."
+     }
+    }
+   }
+  },
+  "Muốn camera tự nhận ra khách thì khách phải đồng ý thêm. Chỉ lưu khách đã đồng ý, và xoá ngay khi họ yêu cầu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "For a camera to recognise customers, they have to agree to that too. Only save customers who agreed, and delete them as soon as they ask."
      }
     }
    }
@@ -11463,6 +11643,16 @@
     }
    }
   },
+  "Nhận khách quen bằng khuôn mặt": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Recognise regulars by face"
+     }
+    }
+   }
+  },
   "Nhận lần cuối": {
    "localizations": {
     "en": {
@@ -11839,6 +12029,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Warm brown"
+     }
+    }
+   }
+  },
+  "Nên có 3 ảnh: nhìn thẳng, hơi nghiêng trái, hơi nghiêng phải.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "3 are best: straight ahead, slightly left, slightly right."
      }
     }
    }
@@ -12359,6 +12559,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "An admin chooses a camera that sees the door or light well, then sets the time."
+     }
+    }
+   }
+  },
+  "Quản trị viên chọn camera ở quầy trong luồng Khách quen tới quầy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "An admin chooses the counter's camera in the flow Regular at the counter."
      }
     }
    }
@@ -14787,12 +14997,12 @@
     }
    }
   },
-  "Tên, món quen, mã và lịch sử của khách bị xoá hẳn.": {
+  "Tên, món quen, mã, khuôn mặt và lịch sử của khách bị xoá hẳn.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The customer's name, usual order, code and history are deleted for good."
+      "value": "The customer's name, usual order, code, face and history are deleted for good."
      }
     }
    }
@@ -15877,6 +16087,16 @@
     }
    }
   },
+  "Vậy là đủ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "That's enough."
+     }
+    }
+   }
+  },
   "Vẽ chỗ phơi đồ, chỗ để xe hoặc chậu cây trên hình. Sau vài ngày nắng, Buddy Vision cho biết chỗ đó có nắng lúc nào.": {
    "localizations": {
     "en": {
@@ -16463,6 +16683,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Delete area"
+     }
+    }
+   }
+  },
+  "Xoá khuôn mặt": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Delete the face"
+     }
+    }
+   }
+  },
+  "Xoá khuôn mặt của %@?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Delete the face of %@?"
      }
     }
    }
@@ -18059,6 +18299,16 @@
     }
    }
   },
+  "Đã có %@ ảnh. %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Pictures taken: %1$@. %2$@"
+     }
+    }
+   }
+  },
   "Đã có API key trong cấu hình máy chủ.": {
    "localizations": {
     "en": {
@@ -19409,6 +19659,16 @@
     }
    }
   },
+  "đã đăng ký khuôn mặt": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "face registered"
+     }
+    }
+   }
+  },
   "Ảnh chỉ giữ 1 ngày.": {
    "localizations": {
     "en": {
@@ -19645,6 +19905,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "On Imou's page, copy the App ID and App Secret."
+     }
+    }
+   }
+  },
+  "Ở tên khách, bấm Khuôn mặt. Hỏi khách, họ đồng ý thì mới đánh dấu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Next to the customer's name, press Face. Ask them, and tick the box only if they agree."
      }
     }
    }

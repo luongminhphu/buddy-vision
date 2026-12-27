@@ -73,7 +73,7 @@ final class DemoHome {
             ready("child-home", "child", tr("Bé về nhà"), tr("Trong khung giờ đưa bé về, báo khi camera thấy bé và ai đi cùng. Hết giờ mà chưa thấy bé thì báo ngay. Hôm nào nghỉ thì bấm Bỏ qua."),
                   Flow(when: .init(kind: "arrival", cameras: ["gate"], from: "15:30", to: "17:30", days: [1, 2, 3, 4, 5]), thens: [.init(kind: "notify", text: "{note}")])),
             .init(id: "child-where", group: "child", name: tr("Bé đang ở đâu"), about: tr("Mở trang của bé để xem camera nào vừa thấy bé, và app chắc tới đâu."), missing: "", note: "", href: "#/children"),
-            ready("regular", "cafe", tr("Khách quen tới quầy"), tr("Khách đọc mã 6 số hoặc nhân viên bấm tên. Quầy thấy ngay tên khách và món quen để chuẩn bị."),
+            ready("regular", "cafe", tr("Khách quen tới quầy"), tr("Khách đọc mã 6 số, nhân viên bấm tên, hoặc camera nhận ra khuôn mặt khách đã đồng ý. Quầy thấy ngay tên khách và món quen để chuẩn bị."),
                   Flow(when: .init(kind: "checkin"), thens: [.init(kind: "screen", text: "{name}: {note}", minutes: 10)])),
             ready("closed", "shop", tr("Có người sau giờ đóng cửa"), tr("Từ 22 giờ tới 6 giờ sáng, thấy người trong cửa hàng thì báo ngay."),
                   Flow(when: .init(kind: "seen", cameras: ["gate"], sees: ["person"]), ifs: [.init(kind: "hours", from: "22:00", to: "06:00"), .init(kind: "gap", minutes: 10)], thens: [.init(kind: "notify", text: tr("Có người ở {camera} lúc {time}, sau giờ đóng cửa"))])),
@@ -269,6 +269,10 @@ final class DemoHome {
             let who = body.flatMap { try? JSONDecoder().decode(Who.self, from: $0) }
             guard let one = counter.customers.first(where: { $0.code == who?.code || $0.id == who?.id }) else { throw APIError(code: "invalid", message: tr("Không có khách nào dùng mã này. Hãy hỏi lại khách.")) }
             counter.cards.append(.init(id: (counter.cards.map(\.id).max() ?? 0) + 1, flow: tr("Khách quen tới quầy"), text: "\(one.name): \(one.note)", guess: false, at: Self.ago(0)))
+        case (_, "customers", "faces"):
+            guard let i = counter.customers.firstIndex(where: { String($0.id) == id }) else { break }
+            counter.customers[i].faces = method == "DELETE" ? 0 : min((counter.customers[i].faces ?? 0) + 1, 5)
+            return try json(["faces": counter.customers[i].faces ?? 0])
         case ("DELETE", "customers", _): counter.customers.removeAll { String($0.id) == id }
         case (_, "customers", _):
             guard let body, var one = try? JSONDecoder().decode(Counter.Customer.self, from: body) else { break }
