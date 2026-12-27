@@ -71,7 +71,7 @@ struct UpdateView: View {
         }
         .navigationTitle("Cập nhật").navigationBarTitleDisplayMode(.inline).tip("update")
         .confirmationDialog("Cập nhật Buddy Vision?", isPresented: $asking, titleVisibility: .visible) { Button("Cập nhật", action: start) } message: {
-            Text("Việc này mất khoảng 5 đến 15 phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.")
+            Text("Việc này thường mất vài phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.")
         }
         .errorAlert($error)
         .task {
@@ -128,7 +128,7 @@ struct UpdateView: View {
         switch phase {
         case "asked": tr("Đang gửi yêu cầu")
         case "fetching": tr("Đang tải bản mới")
-        case "building": tr("Đang dựng bản mới. Camera vẫn chạy.")
+        case "building": tr("Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.")
         default: tr("Đang chuyển sang bản mới. Camera mất hình khoảng một phút.")
         }
     }
@@ -170,6 +170,80 @@ nonisolated struct Backups: Codable {
     var failed: Bool // the last nightly one
     var askCode: Bool // otherwise the server wants a recent sign-in
     var backups: [Saved]
+    var plan: Plan?
+
+    /// When the server backs up by itself.
+    nonisolated struct Plan: Codable, Equatable {
+        var on: Bool
+        var hour, weekday, keep: Int // on the server's clock; weekday is -1 for every day, 0 for Sunday
+        var remove: Int? // how many old ones the person agreed to lose
+
+        var time: String { (hour < 10 ? "0" : "") + "\(hour):00" }
+        static let weekdays = [-1, 1, 2, 3, 4, 5, 6, 0]
+        static func often(_ weekday: Int) -> String {
+            switch weekday {
+            case 0: tr("Chủ nhật hằng tuần")
+            case 1: tr("Thứ hai hằng tuần")
+            case 2: tr("Thứ ba hằng tuần")
+            case 3: tr("Thứ tư hằng tuần")
+            case 4: tr("Thứ năm hằng tuần")
+            case 5: tr("Thứ sáu hằng tuần")
+            case 6: tr("Thứ bảy hằng tuần")
+            default: tr("Hằng ngày")
+            }
+        }
+        var words: String { on ? tr("Tự sao lưu: \(Self.often(weekday)), \(time). Giữ \(keep) bản gần nhất.") : tr("Tự sao lưu đang tắt. Máy chủ chỉ sao lưu khi bạn bấm, và trước mỗi lần cập nhật hoặc khôi phục.") }
+    }
+}
+
+private struct PlanForm: View {
+    let api: API
+    var kept: Int // of those that count
+    @State var plan: Backups.Plan
+    var done: () async -> Void
+    @State private var original: Backups.Plan?
+    @State private var asking = false
+    @State private var busy = false
+    @State private var error: Error?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let gone = max(0, kept - plan.keep)
+        SoftForm {
+            Section {
+                Toggle("Tự sao lưu", isOn: $plan.on)
+                Picker("Bao lâu một lần", selection: $plan.weekday) { ForEach(Backups.Plan.weekdays, id: \.self) { Text(Backups.Plan.often($0)).tag($0) } }
+                Picker("Lúc mấy giờ", selection: $plan.hour) { ForEach(0 ..< 24, id: \.self) { Text(verbatim: ($0 < 10 ? "0" : "") + "\($0):00").tag($0) } }
+            } footer: { Text("Theo giờ của máy chủ.") }
+            Section {
+                Picker("Giữ lại bao nhiêu bản", selection: $plan.keep) { ForEach(Set([3, 7, 14, 30, 60, 90, plan.keep]).sorted(), id: \.self) { Text("\($0) bản gần nhất").tag($0) } }
+                if gone > 0 { Label("Khi lưu, \(String(gone)) bản cũ nhất trên máy chủ sẽ bị xoá.", systemImage: "exclamationmark.triangle") }
+            } footer: { Text("Tính cả bản do bạn bấm Sao lưu ngay.") }
+            Section { GoButton(title: "Lưu", busy: busy) { if gone > 0 { asking = true } else { save(0) } }.disabled(busy) }
+        }
+        .navigationTitle("Lịch sao lưu").navigationBarTitleDisplayMode(.inline)
+        .keepsTyped(original != nil && plan != original)
+        .onAppear { original = original ?? plan }
+        .confirmationDialog("Xoá \(String(gone)) bản sao lưu cũ nhất?", isPresented: $asking, titleVisibility: .visible) { Button("Xoá và lưu", role: .destructive) { save(gone) } } message: {
+            Text("Máy chủ chỉ còn giữ \(String(plan.keep)) bản gần nhất. Các bản bị xoá không lấy lại được.")
+        }
+        .errorAlert($error)
+    }
+
+    private func save(_ gone: Int) {
+        busy = true
+        Task {
+            defer { busy = false }
+            var next = plan
+            next.remove = gone
+            do {
+                try await api.perform("PUT", "/api/backups/plan", next)
+                original = plan
+                await done()
+                dismiss()
+            } catch { self.error = error }
+        }
+    }
 }
 
 struct BackupView: View {
@@ -190,16 +264,8 @@ struct BackupView: View {
                 Section {
                     if now.failed { Label("Lần tự sao lưu gần nhất không xong. Có thể ổ đĩa của máy chủ đã đầy.", systemImage: "exclamationmark.triangle") }
                     if now.possible, now.backups.isEmpty { Text("Chưa có bản nào.").foregroundStyle(Color.muted) }
-                    ForEach(now.backups) { saved in
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(Date(timeIntervalSince1970: TimeInterval(saved.at)).formatted(date: .abbreviated, time: .shortened))
-                                Text(verbatim: "\(saved.kind == "undo" ? tr("Trước khi khôi phục hoặc cập nhật") : tr("Sao lưu")), \(Int64(saved.size).formatted(.byteCount(style: .file)))").font(.subheadline).foregroundStyle(Color.muted)
-                            }
-                            Spacer()
-                            Button("Khôi phục") { restoring = Restoring(saved: saved) }.buttonStyle(.borderless).frame(minHeight: 44).accessibilityLabel("Khôi phục bản \(when(saved.at))")
-                        }
-                    }
+                    ForEach(now.backups.prefix(7)) { row($0) }
+                    if now.backups.count > 7 { DisclosureGroup("Các bản cũ hơn (\(now.backups.count - 7))") { VStack { ForEach(now.backups.dropFirst(7)) { row($0) } } } }
                     if now.possible {
                         Button { make() } label: {
                             HStack {
@@ -208,9 +274,12 @@ struct BackupView: View {
                             }
                         }
                         .disabled(busy)
+                        if let plan = now.plan {
+                            NavigationLink("Đổi lịch và số bản giữ lại") { PlanForm(api: api, kept: now.backups.count { $0.kind == "night" }, plan: plan) { await load() } }
+                        }
                     }
                 } header: { Text("Bản sao lưu trên máy chủ") } footer: {
-                    Text(now.possible ? "Máy chủ tự sao lưu lúc 3 giờ sáng mỗi ngày và giữ 7 bản gần nhất." : "Máy chủ này chưa có chỗ để tự sao lưu. Hãy tải một bản về máy ở dưới.")
+                    if !now.possible { Text("Máy chủ này chưa có chỗ để tự sao lưu. Hãy tải một bản về máy ở dưới.") } else if let plan = now.plan { Text(plan.words) }
                 }
                 Section {
                     NavigationLink("Tải bản sao lưu về máy") { DownloadBackup(api: api, askCode: now.askCode) }
@@ -225,6 +294,17 @@ struct BackupView: View {
         .sheet(item: $restoring) { RestoreForm(api: api, saved: $0.saved, askCode: now?.askCode == true) }
         .errorAlert($error)
         .task { await load() }
+    }
+
+    private func row(_ saved: Backups.Saved) -> some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text(Date(timeIntervalSince1970: TimeInterval(saved.at)).formatted(date: .abbreviated, time: .shortened))
+                Text(verbatim: "\(saved.kind == "undo" ? tr("Trước khi khôi phục hoặc cập nhật") : tr("Sao lưu")), \(Int64(saved.size).formatted(.byteCount(style: .file)))").font(.subheadline).foregroundStyle(Color.muted)
+            }
+            Spacer()
+            Button("Khôi phục") { restoring = Restoring(saved: saved) }.buttonStyle(.borderless).frame(minHeight: 44).accessibilityLabel("Khôi phục bản \(when(saved.at))")
+        }
     }
 
     private func load() async {

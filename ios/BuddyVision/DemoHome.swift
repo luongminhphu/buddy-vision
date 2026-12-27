@@ -49,6 +49,8 @@ final class DemoHome {
     private var gadgets = [Gadget(id: 1, name: tr("Đèn sân"), kind: "light", cameraId: "yard", option: "relay/1", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: DemoHome.ago(700), problem: "")]
     private let siren = Gadget(id: 0, name: "2", kind: "", cameraId: "gate", option: "relay/2", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: 0, problem: "")
     private var rhythm: Rhythm.Choice?
+    private var linked = true // Claude on a computer
+    private var plan = Backups.Plan(on: true, hour: 3, weekday: -1, keep: 7)
     private var spokes = [Spoke(id: 1, name: tr("Nhà nghỉ Đà Lạt"), online: false, host: "raspberrypi", networks: ["192.168.5.0/24"], cameras: 0, joinedAt: DemoHome.ago(9000), lastSeen: DemoHome.ago(45), link: "", card: true)]
     private var outside = Channels(channels: [.init(kind: "email", on: true, target: "nha@example.com", sentAt: DemoHome.ago(95), error: ""), .init(kind: "teams", on: false, target: "", sentAt: 0, error: ""),
                                               .init(kind: "discord", on: false, target: "", sentAt: 0, error: "")],
@@ -58,7 +60,7 @@ final class DemoHome {
     private let started = Date()
 
     private var upgrades: [Upgrade] = []
-    private var backups = [0, 1, 2].map { Backups.Saved(name: "night-\($0).bvbackup", kind: "night", at: DemoHome.ago(600 + $0 * 1440), size: 4_800_000 - $0 * 90_000) }
+    private var backups = (0 ..< 5).map { Backups.Saved(name: "night-\($0).bvbackup", kind: "night", at: DemoHome.ago(600 + $0 * 1440), size: 4_800_000 - $0 * 90_000) }
     private var ways = [SignInWay(id: "google", name: "Google", source: "server", clientId: "123-mau.apps.googleusercontent.com", tenant: "", redirect: "https://nha.example/auth/google/callback", spare: true),
                         SignInWay(id: "entra", name: "Microsoft", source: "", clientId: "", tenant: "", redirect: "https://nha.example/auth/entra/callback", spare: false)]
     private var xiaomi = Xiaomi(possible: true, accounts: [])
@@ -165,8 +167,8 @@ final class DemoHome {
             }
             return try json(Monitor(from: until - 96 * step, until: until, cameras: [row("gate", "192.168.1.21", "good", [], 3.8e6, snmp: true), row("yard", "192.168.1.22", "trouble", [tr("Hay mất kết nối")], 2.1e6), row("living", "192.168.1.23", "good", [], 1.4e6)], flows: Flows(address: "192.168.1.1", country: "VN", last: until, hours: 24)))
         case (_, "cameras", "snmp"): break
-        case ("GET", "diagnosis", _): return Data(#"{"on":false,"createdAt":0,"expiresAt":0,"usedAt":0,"url":""}"#.utf8)
-        case ("PUT", "diagnosis", _): return Data(#"{"on":true,"createdAt":\#(Self.ago(0)),"expiresAt":\#(Self.ago(-43200)),"usedAt":0,"url":"https://nha.example/mcp","key":"ma-mau"}"#.utf8)
+        case ("GET", "diagnosis", _): return Data(#"{"on":\#(linked),"createdAt":\#(Self.ago(3000)),"expiresAt":\#(Self.ago(-43200)),"usedAt":\#(Self.ago(12))}"#.utf8)
+        case ("DELETE", "diagnosis", _): linked = false
         case ("GET", "homes", _):
             return try json(Homes(homes: [.init(id: 0, name: "", online: true, waiting: false, lastSeen: 0, cameras: cameras.map(\.id), own: false)]
                 + spokes.map { .init(id: $0.id, name: $0.name, online: $0.online, waiting: $0.joinedAt == 0, lastSeen: $0.lastSeen, cameras: [], rules: ownRules ?? rules, own: ownRules != nil) }, rules: rules))
@@ -202,7 +204,9 @@ final class DemoHome {
         case ("GET", "update", _): return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: "", reason: "", at: 0, running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(20),
                                                                 changes: ["Show recordings within seconds, at their real time", "Keep what each camera can do, and scan again on request"]))
         case ("POST", "update", _): if id.isEmpty { throw APIError(code: "demo", message: tr("Nhà mẫu không có máy chủ thật nên không làm được việc này.")) }
-        case ("GET", "backups", _): return try json(Backups(possible: true, failed: false, askCode: true, backups: backups))
+        case ("GET", "backups", _): return try json(Backups(possible: true, failed: false, askCode: true, backups: backups, plan: plan))
+        case ("PUT", "backups", _):
+            if let body, let new = try? JSONDecoder().decode(Backups.Plan.self, from: body) { (plan, backups) = (new, Array(backups.prefix(new.keep))) }
         case ("POST", "backups", _):
             guard id.isEmpty else { throw APIError(code: "demo", message: tr("Nhà mẫu không có máy chủ thật nên không làm được việc này.")) }
             backups.insert(.init(name: "night-\(UUID().uuidString)", kind: "night", at: Self.ago(0), size: 4_900_000), at: 0)

@@ -41,26 +41,6 @@
     }
    }
   },
-  "%@ chưa đo": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "%@ not measured"
-     }
-    }
-   }
-  },
-  "%@ cần xem": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "%@ to look at"
-     }
-    }
-   }
-  },
   "%@ không báo sự kiện": {
    "localizations": {
     "en": {
@@ -161,16 +141,6 @@
     }
    }
   },
-  "%@ ổn định": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "%@ stable"
-     }
-    }
-   }
-  },
   "%@ ở %@": {
    "localizations": {
     "en": {
@@ -227,6 +197,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "%@. If this output is wired to a door lock or a siren, it acts at once."
+     }
+    }
+   }
+  },
+  "%lld bản gần nhất": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The last %lld"
      }
     }
    }
@@ -357,36 +337,6 @@
         }
        }
       }
-     }
-    }
-   }
-  },
-  "%lld camera: %@. Máy chủ đang nhận %@ hình.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "%1$lld cameras: %2$@. The server is receiving %3$@ of video."
-     }
-    }
-   }
-  },
-  "%lld chưa đo": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "%lld not measured"
-     }
-    }
-   }
-  },
-  "%lld cần xem": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "%lld to look at"
      }
     }
    }
@@ -543,16 +493,6 @@
         }
        }
       }
-     }
-    }
-   }
-  },
-  "%lld ổn định": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "%lld stable"
      }
     }
    }
@@ -917,6 +857,16 @@
     }
    }
   },
+  "Bao lâu một lần": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "How often"
+     }
+    }
+   }
+  },
   "Buddy Vision giữ một hình xám rất nhỏ mỗi 5 phút ban ngày, tự xoá sau 14 ngày.": {
    "localizations": {
     "en": {
@@ -1133,16 +1083,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "You took this on"
-     }
-    }
-   }
-  },
-  "Bạn đã gửi lệnh đi chưa? Lệnh không hiện lại lần nữa.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Have you sent the command? It is not shown again."
      }
     }
    }
@@ -1523,16 +1463,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Sound on"
-     }
-    }
-   }
-  },
-  "Bật và tạo mã kết nối": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Turn on and make a key"
      }
     }
    }
@@ -2307,6 +2237,16 @@
     }
    }
   },
+  "Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "There is no ready-made version, so the server is building it, which can take over an hour. Cameras keep running."
+     }
+    }
+   }
+  },
   "Chưa có bản nào.": {
    "localizations": {
     "en": {
@@ -2497,6 +2437,16 @@
     }
    }
   },
+  "Chưa kết nối": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not connected"
+     }
+    }
+   }
+  },
   "Chưa làm được": {
    "localizations": {
     "en": {
@@ -2593,6 +2543,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The chosen cameras haven't been added. Discard the password you typed?"
+     }
+    }
+   }
+  },
+  "Chưa thấy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "None seen"
      }
     }
    }
@@ -2833,16 +2793,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Not read yet"
-     }
-    }
-   }
-  },
-  "Chưa đọc lần nào": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Never yet"
      }
     }
    }
@@ -3327,6 +3277,26 @@
     }
    }
   },
+  "Chủ nhật hằng tuần": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every Sunday"
+     }
+    }
+   }
+  },
+  "Claude Code trên máy tính của bạn đọc số liệu của app đang chạy để tìm lỗi và chỗ chậm, rồi giúp bạn sửa code. Claude chỉ đọc, không đổi được gì.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Claude Code on your computer reads the figures of the running app to find errors and slow spots, then helps you fix the code. Claude only reads and can't change anything."
+     }
+    }
+   }
+  },
   "Claude Haiku 5.5, nhanh và rẻ nhất": {
    "localizations": {
     "en": {
@@ -3357,12 +3327,12 @@
     }
    }
   },
-  "Claude đọc lần cuối": {
+  "Claude đọc lần cuối %@. Mã hết hạn %@.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Claude last read"
+      "value": "Claude last read %1$@. The key expires %2$@."
      }
     }
    }
@@ -3463,6 +3433,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Personalise"
+     }
+    }
+   }
+  },
+  "Các bản cũ hơn (%lld)": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Older ones (%lld)"
      }
     }
    }
@@ -3653,16 +3633,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Connected"
-     }
-    }
-   }
-  },
-  "Có kết nối ra nước ngoài: %@.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Connections abroad: %@."
      }
     }
    }
@@ -4427,6 +4397,16 @@
     }
    }
   },
+  "Giữ lại bao nhiêu bản": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "How many to keep"
+     }
+    }
+   }
+  },
   "Giữ màu trắng không bị ngả vàng hoặc xanh. Nên để tự động.": {
    "localizations": {
     "en": {
@@ -4857,16 +4837,6 @@
     }
    }
   },
-  "Gửi lệnh dưới đây sang máy tính đã cài Claude Code, rồi chạy trong cửa sổ dòng lệnh.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Send the command below to a computer with Claude Code, then run it in a terminal."
-     }
-    }
-   }
-  },
   "Gửi lệnh sang máy tính": {
    "localizations": {
     "en": {
@@ -4927,12 +4897,32 @@
     }
    }
   },
+  "Gửi trang này sang máy tính": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Send this page to a computer"
+     }
+    }
+   }
+  },
   "Gửi trang tải Raspberry Pi Imager": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Send the Raspberry Pi Imager download page"
+     }
+    }
+   }
+  },
+  "Gửi đi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sends"
      }
     }
    }
@@ -5117,6 +5107,16 @@
     }
    }
   },
+  "Hãy mở trang này trên máy tính sẽ dùng Claude. Điện thoại không chạy được Claude Code.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open this page on the computer where you will use Claude. A phone can't run Claude Code."
+     }
+    }
+   }
+  },
   "Hãy nhập địa chỉ IP như 192.168.1.20, hoặc tên miền của camera.": {
    "localizations": {
     "en": {
@@ -5297,22 +5297,22 @@
     }
    }
   },
+  "Hằng ngày": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every day"
+     }
+    }
+   }
+  },
   "Hẹp hơn": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Narrower"
-     }
-    }
-   }
-  },
-  "Hết hạn": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Expires"
      }
     }
    }
@@ -5403,16 +5403,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Ask regularly"
-     }
-    }
-   }
-  },
-  "Hỏi, ví dụ: Dùng buddy-vision để tìm lỗi và chỗ chậm nhất trong app.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Ask, for example: Use buddy-vision to find errors and the slowest spots in the app."
      }
     }
    }
@@ -5523,6 +5513,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "When a whole home goes offline"
+     }
+    }
+   }
+  },
+  "Khi lưu, %@ bản cũ nhất trên máy chủ sẽ bị xoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Saving this deletes the %@ oldest on the server."
      }
     }
    }
@@ -6297,6 +6297,16 @@
     }
    }
   },
+  "Lúc mấy giờ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "At what time"
+     }
+    }
+   }
+  },
   "Lúc đó camera không ghi hình.": {
    "localizations": {
     "en": {
@@ -6497,12 +6507,12 @@
     }
    }
   },
-  "Lệnh có mã kết nối và chỉ hiện một lần. Ai có mã này đều đọc được số liệu bên dưới, nên chỉ gửi cho chính bạn.": {
+  "Lịch sao lưu": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The command holds the connection key and is shown only once. Anyone with the key can read the figures below, so send it only to yourself."
+      "value": "Backup schedule"
      }
     }
    }
@@ -6707,6 +6717,16 @@
     }
    }
   },
+  "Máy chủ chỉ còn giữ %@ bản gần nhất. Các bản bị xoá không lấy lại được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server keeps only the last %@. Deleted backups can't be recovered."
+     }
+    }
+   }
+  },
   "Máy chủ chụp một ảnh và gửi tới dịch vụ AI mà quản trị viên đã chọn.": {
    "localizations": {
     "en": {
@@ -6807,22 +6827,12 @@
     }
    }
   },
-  "Máy chủ tự sao lưu lúc 3 giờ sáng mỗi ngày và giữ 7 bản gần nhất.": {
+  "Máy chủ tự sao lưu theo lịch bạn chọn. Hãy tải thêm một bản về máy khác.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The server backs up at 3 every morning and keeps the last 7."
-     }
-    }
-   }
-  },
-  "Máy chủ tự sao lưu mỗi đêm. Hãy tải thêm một bản về máy khác.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "The server backs up every night. Download one to another device too."
+      "value": "The server backs up on the schedule you choose. Download one to another device too."
      }
     }
    }
@@ -7269,12 +7279,12 @@
     }
    }
   },
-  "Mỗi đêm có một bản mới, giữ 7 bản gần nhất.": {
+  "Mỗi đêm có một bản mới, giữ 7 bản gần nhất. Đổi lịch và số bản ở mục Đổi lịch và số bản giữ lại.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "A new one every night, and the last 7 are kept."
+      "value": "A new one every night, and the last 7 are kept. Set this under Change the schedule and how many to keep."
      }
     }
    }
@@ -7355,16 +7365,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open Buddy Vision to see your cameras."
-     }
-    }
-   }
-  },
-  "Mở Claude Code trong thư mục code của Buddy Vision.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Open Claude Code in the folder with Buddy Vision's code."
      }
     }
    }
@@ -9389,16 +9389,6 @@
     }
    }
   },
-  "Số liệu router có gì": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "What the router can tell"
-     }
-    }
-   }
-  },
   "Số máy": {
    "localizations": {
     "en": {
@@ -9605,6 +9595,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Changes"
+     }
+    }
+   }
+  },
+  "Theo giờ của máy chủ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On the server's clock."
      }
     }
    }
@@ -10193,6 +10193,66 @@
     }
    }
   },
+  "Thứ ba hằng tuần": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every Tuesday"
+     }
+    }
+   }
+  },
+  "Thứ bảy hằng tuần": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every Saturday"
+     }
+    }
+   }
+  },
+  "Thứ hai hằng tuần": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every Monday"
+     }
+    }
+   }
+  },
+  "Thứ năm hằng tuần": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every Thursday"
+     }
+    }
+   }
+  },
+  "Thứ sáu hằng tuần": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every Friday"
+     }
+    }
+   }
+  },
+  "Thứ tư hằng tuần": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every Wednesday"
+     }
+    }
+   }
+  },
   "Thứ tự camera": {
    "localizations": {
     "en": {
@@ -10363,6 +10423,16 @@
     }
    }
   },
+  "Trong nước": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Domestic"
+     }
+    }
+   }
+  },
   "Trong ảnh là": {
    "localizations": {
     "en": {
@@ -10489,16 +10559,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Answers in"
-     }
-    }
-   }
-  },
-  "Trả lời %@, hình %@": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Answers in %1$@, video %2$@"
      }
     }
    }
@@ -10813,6 +10873,16 @@
     }
    }
   },
+  "Tính cả bản do bạn bấm Sao lưu ngay.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Including those you make with Back up now."
+     }
+    }
+   }
+  },
   "Tôi không lo nữa": {
    "localizations": {
     "en": {
@@ -10909,26 +10979,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Create a flow record with the IPv4 source, the IPv4 destination and counter bytes long."
-     }
-    }
-   }
-  },
-  "Tạo mã mới": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Make a new key"
-     }
-    }
-   }
-  },
-  "Tạo mã mới? Mã đang dùng ngừng hoạt động ngay.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Make a new key? The current one stops working at once."
      }
     }
    }
@@ -11343,6 +11393,36 @@
     }
    }
   },
+  "Tự sao lưu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Back up automatically"
+     }
+    }
+   }
+  },
+  "Tự sao lưu đang tắt. Máy chủ chỉ sao lưu khi bạn bấm, và trước mỗi lần cập nhật hoặc khôi phục.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Automatic backup is off. The server backs up only when you press the button, and before every update or restore."
+     }
+    }
+   }
+  },
+  "Tự sao lưu: %@, %@. Giữ %@ bản gần nhất.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Automatic backup: %1$@, %2$@. The last %3$@ are kept."
+     }
+    }
+   }
+  },
   "Tự tìm trong mạng": {
    "localizations": {
     "en": {
@@ -11403,12 +11483,12 @@
     }
    }
   },
-  "Việc này mất khoảng 5 đến 15 phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.": {
+  "Việc này thường mất vài phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "This takes about 5 to 15 minutes. Cameras keep running while it prepares, then lose their picture for about a minute. Your data is backed up first, and the server goes back to the old version if the new one doesn't run."
+      "value": "This usually takes a few minutes. Cameras keep running while it prepares, then lose their picture for about a minute. Your data is backed up first, and the server goes back to the old version if the new one doesn't run."
      }
     }
    }
@@ -12023,6 +12103,16 @@
     }
    }
   },
+  "Xoá %@ bản sao lưu cũ nhất?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Delete the %@ oldest backups?"
+     }
+    }
+   }
+  },
   "Xoá %@? Khu vực và camera bên trong được chuyển lên cấp trên. Người chỉ được xem khu vực này sẽ mất quyền xem camera của nó.": {
    "localizations": {
     "en": {
@@ -12193,6 +12283,16 @@
     }
    }
   },
+  "Xoá và lưu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Delete and save"
+     }
+    }
+   }
+  },
   "Xoá vùng %@": {
    "localizations": {
     "en": {
@@ -12293,6 +12393,16 @@
     }
    }
   },
+  "có kết nối ra nước ngoài": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "with connections abroad"
+     }
+    }
+   }
+  },
   "cả ngày": {
    "localizations": {
     "en": {
@@ -12379,6 +12489,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "%@"
+     }
+    }
+   }
+  },
+  "máy chủ đang nhận": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "received by the server"
      }
     }
    }
@@ -12533,6 +12653,16 @@
     }
    }
   },
+  "Đang chờ Claude kết nối": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Waiting for Claude to connect"
+     }
+    }
+   }
+  },
   "Đang chờ router gửi": {
    "localizations": {
     "en": {
@@ -12599,16 +12729,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "In use, set in the server's configuration"
-     }
-    }
-   }
-  },
-  "Đang dựng bản mới. Camera vẫn chạy.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Building the new version. Cameras keep running."
      }
     }
    }
@@ -13109,16 +13229,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Test sent to %@. Open it to see whether it arrived."
-     }
-    }
-   }
-  },
-  "Đã gửi, đóng trang này": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Sent, close this page"
      }
     }
    }
@@ -14049,6 +14159,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Change the look and arrange the screens"
+     }
+    }
+   }
+  },
+  "Đổi lịch và số bản giữ lại": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Change the schedule and how many to keep"
      }
     }
    }

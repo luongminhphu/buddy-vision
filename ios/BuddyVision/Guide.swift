@@ -223,8 +223,8 @@ enum Guide {
                 "Từ đó, có bản mới thì bấm Cập nhật.",
                 "Máy chủ sao lưu, cài, rồi tự kiểm tra. Có trục trặc thì quay lại bản cũ.",
             ]),
-            Topic(id: "backup", name: "Sao lưu", question: "Sao lưu và khôi phục", tip: "Máy chủ tự sao lưu mỗi đêm. Hãy tải thêm một bản về máy khác.", note: "Bản sao lưu không có hình quay từ camera và ảnh của sự kiện.", also: "mat du lieu backup restore chuyen may chu o dia hong", page: .backup, shots: [
-                "Mỗi đêm có một bản mới, giữ 7 bản gần nhất.",
+            Topic(id: "backup", name: "Sao lưu", question: "Sao lưu và khôi phục", tip: "Máy chủ tự sao lưu theo lịch bạn chọn. Hãy tải thêm một bản về máy khác.", note: "Bản sao lưu không có hình quay từ camera và ảnh của sự kiện.", also: "lich gio hang tuan so ban giu mat du lieu backup restore chuyen may chu o dia hong", page: .backup, shots: [
+                "Mỗi đêm có một bản mới, giữ 7 bản gần nhất. Đổi lịch và số bản ở mục Đổi lịch và số bản giữ lại.",
                 "Tải một bản về máy tính hoặc điện thoại, có mật khẩu của riêng bạn.",
                 "Bấm Khôi phục ở bản muốn quay về. Mọi người đăng nhập lại sau đó.",
             ]),

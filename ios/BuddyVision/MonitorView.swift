@@ -106,43 +106,40 @@ struct MonitorView: View {
     @State private var shown = 1 // the days that the numbers are about
     @State private var data: Monitor?
     @State private var failed: String?
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        SoftList {
-            Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
                 Picker("Khoảng thời gian", selection: $days) {
                     Text("24 giờ qua").tag(1)
                     Text("7 ngày qua").tag(7)
                 }
                 .pickerStyle(.segmented)
-            } footer: { if let data, !data.cameras.isEmpty { Text(summary(data)) } }
-            if data != nil, let failed { Label(failed, systemImage: "wifi.slash") }
-            if data != nil, shown != days, failed == nil { HStack { ProgressView(); Text("Đang tải số liệu") } }
-            if let data {
-                Section {
-                    ForEach(data.cameras.sorted { (rank($0), $0.name) < (rank($1), $1.name) }) { row in
-                        NavigationLink { MonitoredCamera(api: api, id: row.id, data: $data, days: days) { await load() } } label: { line(row) }
-                    }
-                } footer: {
-                    let abroad = data.cameras.filter { $0.destinations?.contains(where: \.abroad) == true }.map(\.name)
-                    if !abroad.isEmpty { Text("Có kết nối ra nước ngoài: \(abroad.joined(separator: ", ")).") }
-                }
-                Section {
-                    ForEach([data.router?.error, data.flows?.error].compactMap(\.self).filter { !$0.isEmpty }, id: \.self) { Label($0, systemImage: "exclamationmark.triangle") }
-                    NavigationLink("Mở cài đặt router") { RouterView(api: api) }
-                    DisclosureGroup("Số liệu router có gì") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if data.router == nil { Text("Nhà dùng UniFi thì biết được lưu lượng của mọi camera, kể cả camera không có SNMP.") }
-                            if let flows = data.flows {
-                                Text("Kết nối ra Internet do router báo, chỉ tính IPv4. Nước được tra trong máy chủ này theo địa chỉ IP, nên có thể sai với dịch vụ có máy chủ ở nhiều nước.")
-                                if flows.sampled > 1 { Text("Router chỉ báo khoảng 1 trong \(String(flows.sampled)) kết nối, nên có thể sót.") }
-                            } else { Text("Chưa biết camera gửi dữ liệu tới IP hay nước nào, vì dữ liệu đó đi thẳng qua router.") }
+                if data != nil, let failed { Label(failed, systemImage: "wifi.slash") }
+                if data != nil, shown != days, failed == nil { HStack { ProgressView(); Text("Đang tải số liệu") } }
+                if let data {
+                    tally(data)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: size.isAccessibilitySize ? 300 : 160), spacing: 12, alignment: .top)], spacing: 12) {
+                        ForEach(data.cameras.sorted { (rank($0), $0.name) < (rank($1), $1.name) }) { row in
+                            NavigationLink { MonitoredCamera(api: api, id: row.id, data: $data, days: days) { await load() } } label: { MonitorTile(row: row, data: data) }.buttonStyle(.plain)
                         }
-                        .font(.subheadline).foregroundStyle(Color.muted)
                     }
+                    ForEach([data.router?.error, data.flows?.error].compactMap(\.self).filter { !$0.isEmpty }, id: \.self) { Label($0, systemImage: "exclamationmark.triangle") }
+                    NavigationLink("Mở cài đặt router") { RouterView(api: api) }.frame(minHeight: 44)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if data.router == nil { Text("Nhà dùng UniFi thì biết được lưu lượng của mọi camera, kể cả camera không có SNMP.") }
+                        if let flows = data.flows {
+                            Text("Kết nối ra Internet do router báo, chỉ tính IPv4. Nước được tra trong máy chủ này theo địa chỉ IP, nên có thể sai với dịch vụ có máy chủ ở nhiều nước.")
+                            if flows.sampled > 1 { Text("Router chỉ báo khoảng 1 trong \(String(flows.sampled)) kết nối, nên có thể sót.") }
+                        } else { Text("Chưa biết camera gửi dữ liệu tới IP hay nước nào, vì dữ liệu đó đi thẳng qua router.") }
+                    }
+                    .font(.subheadline).foregroundStyle(Color.muted)
                 }
             }
+            .padding()
         }
+        .background(Color.page)
         .overlay {
             if data == nil {
                 if let failed {
@@ -164,21 +161,28 @@ struct MonitorView: View {
 
     private func rank(_ row: Monitor.Row) -> Int { Monitor.Row.states.firstIndex(of: row.state) ?? 2 }
 
-    private func line(_ row: Monitor.Row) -> some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.name).font(.headline)
-                Text((row.reasons ?? []).isEmpty ? row.condition.0 : (row.reasons ?? []).joined(separator: ", ")).font(.subheadline)
-                Text("Trả lời \(Monitor.delay(row.answer)), hình \(Monitor.speed(row.video))").font(.subheadline).foregroundStyle(Color.muted)
+    /// How many are lost, need a look or are stable, and what goes on in all.
+    private func tally(_ data: Monitor) -> some View {
+        let abroad = data.cameras.count { $0.destinations?.contains(where: \.abroad) == true }
+        return VStack(alignment: .leading, spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 18) { states(data) }
+                VStack(alignment: .leading, spacing: 8) { states(data) }
             }
-        } icon: { Image(systemName: row.condition.1).foregroundStyle(row.state == "good" ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary)) }
+            count(Monitor.speed(data.cameras.compactMap(\.video).reduce(0, +)), tr("máy chủ đang nhận"), "waveform.path.ecg")
+            if abroad > 0 { count(String(abroad), tr("có kết nối ra nước ngoài"), "globe") }
+        }
     }
 
-    private func summary(_ data: Monitor) -> String {
-        let count = { (state: String) in data.cameras.count { $0.state == state } }
-        let said = [count("lost") > 0 ? tr("\(count("lost")) mất kết nối") : nil, count("trouble") > 0 ? tr("\(count("trouble")) cần xem") : nil,
-                    count("unknown") > 0 ? tr("\(count("unknown")) chưa đo") : nil, count("good") > 0 ? tr("\(count("good")) ổn định") : nil].compactMap(\.self).joined(separator: ", ")
-        return tr("\(data.cameras.count) camera: \(said). Máy chủ đang nhận \(Monitor.speed(data.cameras.compactMap(\.video).reduce(0, +))) hình.")
+    private func states(_ data: Monitor) -> some View {
+        ForEach(Monitor.Row.states, id: \.self) { state in
+            let rows = data.cameras.filter { $0.state == state }
+            if let first = rows.first { count(String(rows.count), first.condition.0, first.condition.1, first.colour) }
+        }
+    }
+
+    private func count(_ number: String, _ words: String, _ symbol: String, _ colour: Color = .primary) -> some View {
+        Label { Text("\(Text(number).bold()) \(words)") } icon: { Image(systemName: symbol).foregroundStyle(colour) }.fixedSize(horizontal: false, vertical: true)
     }
 
     private func load() async {
@@ -188,6 +192,67 @@ struct MonitorView: View {
             if asked == days { (data, shown, failed) = (got, asked, nil) }
         } catch where !error.isCancellation { failed = error.localizedDescription } catch {}
     }
+}
+
+/// The figures of one camera at a glance. What is wrong is marked where it stands.
+private struct MonitorTile: View {
+    var row: Monitor.Row
+    var data: Monitor
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label { Text(row.name).font(.headline) } icon: { Image(systemName: row.condition.1).foregroundStyle(row.colour) }
+            Text((row.reasons ?? []).isEmpty ? row.condition.0 : (row.reasons ?? []).joined(separator: ", ")).font(.subheadline).foregroundStyle(row.state == "good" ? Color.muted : row.colour)
+            VStack(spacing: 4) {
+                fact(tr("Trả lời"), Monitor.delay(row.answer), wrong: (row.answer ?? 0) > 500)
+                fact(tr("Có kết nối"), Monitor.share(row.up), wrong: (row.up ?? 1) < 0.99)
+                if row.counted { fact(tr("Gửi đi"), Monitor.speed(row.sent)) } else { fact(tr("Hình"), Monitor.speed(row.video)) }
+                if let signal = row.signal { fact("Wi-Fi", "\(signal) dBm", wrong: signal < -75) }
+                if data.flows != nil { fact("Internet", whereTo, wrong: !abroad.isEmpty) }
+            }
+            Spacer(minLength: 0)
+            if let points = row.points, !points.isEmpty { strip(points).frame(height: 8).accessibilityHidden(true) }
+        }
+        .multilineTextAlignment(.leading).padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { RoundedRectangle(cornerRadius: 18).fill(Color.card).overlay { if tinted { RoundedRectangle(cornerRadius: 18).fill(row.colour.opacity(0.08)).strokeBorder(row.colour) } } }
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var tinted: Bool { row.state == "lost" || row.state == "trouble" }
+    private var abroad: [Monitor.Destination] { (row.destinations ?? []).filter(\.abroad) }
+
+    private var whereTo: String {
+        guard let places = row.destinations, !places.isEmpty else { return row.tracked && (data.flows?.hours ?? 0) > 0 ? tr("Chưa thấy") : tr("Chưa rõ") }
+        guard let first = abroad.first else { return places.contains { $0.country.isEmpty } ? tr("Chưa rõ nước") : tr("Trong nước") }
+        return first.name + (abroad.count > 1 ? ", +\(abroad.count - 1)" : "")
+    }
+
+    private func fact(_ what: String, _ value: String, wrong: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(what).foregroundStyle(Color.muted)
+            Spacer(minLength: 4)
+            Text(value).fontWeight(wrong ? .semibold : .regular).foregroundStyle(wrong ? Monitor.Row.amber : .primary).multilineTextAlignment(.trailing)
+        }
+        .font(.footnote)
+    }
+
+    /// When it answered, when it did not, and empty where nobody asked.
+    private func strip(_ points: [Monitor.Point]) -> some View {
+        Canvas { context, size in
+            let span = Double(max(1, data.until - data.from))
+            for point in points {
+                let x = Double(point.at - data.from) / span * size.width
+                context.fill(Path(CGRect(x: x, y: 0, width: size.width / 96 + 0.5, height: size.height)), with: point.up == 1 ? .style(.tint.opacity(0.6)) : .color(point.up > 0 ? .alert : Monitor.Row.red))
+            }
+        }
+        .clipShape(.capsule)
+    }
+}
+
+private extension Monitor.Row {
+    static let red = Color(light: 0xB3261E, dark: 0xFF8A80), amber = Color(light: 0x805000, dark: 0xF2C46D)
+    var colour: Color { state == "lost" ? Self.red : state == "trouble" ? Self.amber : state == "good" ? Color(light: 0x2E6B34, dark: 0x8FD694) : .muted }
 }
 
 private struct MonitoredCamera: View {
@@ -212,7 +277,7 @@ private struct MonitoredCamera: View {
             let points = row.points ?? []
             SoftList {
                 Section {
-                    Label((row.reasons ?? []).isEmpty ? row.condition.0 : (row.reasons ?? []).joined(separator: ", "), systemImage: row.condition.1).font(.headline)
+                    Label { Text((row.reasons ?? []).isEmpty ? row.condition.0 : (row.reasons ?? []).joined(separator: ", ")) } icon: { Image(systemName: row.condition.1).foregroundStyle(row.colour) }.font(.headline)
                     LabeledContent("Trả lời", value: Monitor.delay(row.answer))
                     LabeledContent("Có kết nối", value: Monitor.share(row.up))
                     DisclosureGroup("Số liệu chi tiết") {
