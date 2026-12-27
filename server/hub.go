@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -10,6 +12,7 @@ import (
 	"html/template"
 	"io"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -60,6 +63,7 @@ var errSpokeAway = errors.New("this home is not connected")
 type spokeLinks struct {
 	mu    sync.Mutex
 	links map[int64]*spokeLink
+	fresh map[int64]bool // joined, and nobody was told yet
 }
 
 type spokeLink struct {
@@ -71,7 +75,7 @@ type spokeLink struct {
 	follows  bool // its rules, see homes.go
 }
 
-var hub = &spokeLinks{links: map[int64]*spokeLink{}}
+var hub = &spokeLinks{links: map[int64]*spokeLink{}, fresh: map[int64]bool{}}
 
 func (h *spokeLinks) get(id int64) *spokeLink {
 	h.mu.Lock()
@@ -368,7 +372,7 @@ func (l *spokeLink) scan(ctx context.Context) (list []discovered) {
 
 /* ---------- the spokes themselves ---------- */
 
-const linkLife = 7 * 24 * time.Hour // it has to reach somebody in another home, who may not be at the computer today
+const linkLife = 30 * 24 * time.Hour // a memory card may have to go by post
 
 type spokeInfo struct {
 	ID       int64    `json:"id"`
@@ -386,9 +390,11 @@ type spokeInfo struct {
 	QR       []byte   `json:"qr"`      // of the link, as a PNG
 	PlaceID  int64    `json:"placeId"` // the site its cameras are put in
 	Since    int64    `json:"onlineSince"`
+	Card     bool     `json:"card"` // the server can make a memory card for a Raspberry Pi
 }
 
 func (a *app) spokeList() ([]spokeInfo, error) {
+	_, noCard := os.Stat(filepath.Join(spokeDir, "raspberry-pi.rest.gz"))
 	rows, err := a.store.db.Query(`SELECT s.id, s.name, COALESCE(s.place_id, 0), s.about, s.joined_at, s.last_seen,
 		s.code_hash IS NOT NULL AND s.code_until > $1, s.code_until,
 		(SELECT count(*) FROM cameras c WHERE c.spoke_id = s.id)
@@ -399,7 +405,7 @@ func (a *app) spokeList() ([]spokeInfo, error) {
 	defer rows.Close()
 	list := []spokeInfo{}
 	for rows.Next() {
-		s, about, hello := spokeInfo{Networks: []string{}}, []byte{}, spoke.Hello{}
+		s, about, hello := spokeInfo{Networks: []string{}, Card: noCard == nil}, []byte{}, spoke.Hello{}
 		if err := rows.Scan(&s.ID, &s.Name, &s.PlaceID, &about, &s.JoinedAt, &s.LastSeen, &s.Waiting, &s.Until, &s.Cameras); err != nil {
 			return nil, err
 		}
@@ -566,6 +572,9 @@ func (a *app) joinSpoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hub.drop(id)
+	hub.mu.Lock()
+	hub.fresh[id] = true
+	hub.mu.Unlock()
 	slog.Info("spoke joined", "spoke", id)
 	writeJSON(w, http.StatusOK, map[string]string{"token": token})
 }
@@ -626,6 +635,8 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session) {
 	hub.mu.Lock()
 	old := hub.links[id]
 	hub.links[id] = l
+	fresh := hub.fresh[id]
+	delete(hub.fresh, id)
 	hub.mu.Unlock()
 	if old != nil {
 		old.session.Close()
@@ -643,6 +654,9 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session) {
 	go func() {
 		hub.lookAt(ctx, l, false)
 		a.giveRules(ctx, l)
+		if fresh {
+			a.welcome(ctx, l)
+		}
 		if sum := spokeProgram(hello.OS + "-" + hello.Arch); sum != "" && hello.Sum != "" && sum != hello.Sum {
 			if _, err := l.ask(ctx, spoke.Call{Do: "update", Sum: sum}); err != nil {
 				slog.Warn("spoke not updated", "source", hello.OS+"-"+hello.Arch, "err", err)
@@ -702,6 +716,25 @@ func (h *spokeLinks) sendPolicy(ctx context.Context, id int64, policy any) error
 	return err
 }
 
+// welcome tells the household that a home was linked, and what is there. Whoever made the link need not wait beside it.
+func (a *app) welcome(ctx context.Context, l *spokeLink) {
+	var name string
+	if a.store.db.QueryRow(`SELECT name FROM spokes WHERE id = $1`, l.id).Scan(&name) != nil {
+		return
+	}
+	found := len(hub.discoverIn(ctx, l))
+	body := "Chưa thấy camera nào ở đó. Kiểm tra camera đã bật và cùng mạng với thiết bị vừa cắm."
+	if found > 0 {
+		body = fmt.Sprintf("Thấy %d camera. Mở Buddy Vision để thêm.", found)
+	}
+	a.tell(0, func(sees scope) message {
+		if !sees.all { // only those who may see every home
+			return message{}
+		}
+		return message{title: name + " đã nối với Buddy Vision", body: body}
+	})
+}
+
 /* ---------- installing one ---------- */
 
 // The programs come with the server, so a spoke always fits it.
@@ -744,6 +777,62 @@ func (a *app) spokeDownload(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="BuddyVision-Spoke~`+host+`~`+r.PathValue("code")+`.exe"`)
 	}
 	sendProgram(w, r, target)
+}
+
+const (
+	seedAt    = 1 << 20 // an empty place before the first partition
+	seedMagic = "BUDDY-SPOKE-LINK\n"
+)
+
+// writeSeed puts the link of a home into the first part of the card. The program reads it there: see appliance.
+func writeSeed(start []byte, link string) error {
+	line := seedMagic + link + "\n"
+	if len(start) < seedAt+512 || len(line) > 512 {
+		return errors.New("no room for the link")
+	}
+	copy(start[seedAt:], line)
+	return nil
+}
+
+// spokeCard sends the memory card for a Raspberry Pi, made for this one home: whoever plugs it in has nothing to set.
+func (a *app) spokeCard(w http.ResponseWriter, r *http.Request) {
+	name, ok := a.codeWorks(r)
+	start, err := os.ReadFile(filepath.Join(spokeDir, "raspberry-pi.start"))
+	if !ok || err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	rest, err := os.Open(filepath.Join(spokeDir, "raspberry-pi.rest.gz"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer rest.Close()
+	var head bytes.Buffer
+	if err = writeSeed(start, a.public+"/spoke/"+r.PathValue("code")); err == nil {
+		zip := gzip.NewWriter(&head)
+		zip.Write(start)
+		err = zip.Close()
+	}
+	info, statErr := rest.Stat()
+	if err = errors.Join(err, statErr); err != nil {
+		fail(w, r, err)
+		return
+	}
+	// Two compressed files one after the other are one compressed file.
+	w.Header().Set("Content-Type", "application/gzip")
+	w.Header().Set("Content-Length", strconv.FormatInt(int64(head.Len())+info.Size(), 10))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": "BuddyVision " + strings.Map(fileSafe, name) + ".img.gz"}))
+	w.Write(head.Bytes())
+	io.Copy(w, rest)
+}
+
+func fileSafe(r rune) rune {
+	if strings.ContainsRune(`/\:*?"<>|`, r) || r < ' ' {
+		return '-'
+	}
+	return r
 }
 
 func (a *app) spokeUpdate(w http.ResponseWriter, r *http.Request) {

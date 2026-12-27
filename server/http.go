@@ -100,6 +100,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /mcp", diagnose)
 	mux.HandleFunc("GET /spoke/{code}", a.spokePage) // the code in the link, or the spoke's key, is the permission
 	mux.HandleFunc("GET /spoke/{code}/install.sh", a.spokeScript)
+	mux.HandleFunc("GET /spoke/{code}/raspberry-pi", a.spokeCard)
 	mux.HandleFunc("GET /spoke/{code}/{target}", a.spokeDownload)
 	mux.HandleFunc("GET /spoke-program/{target}", a.spokeUpdate)
 	mux.HandleFunc("POST /spoke/join", a.joinSpoke)
@@ -681,9 +682,19 @@ func (a *app) getEventPicture(w http.ResponseWriter, r *request) error {
 
 // discover finds cameras by multicast and by scanning the network the phone says it is on.
 func (a *app) discover(w http.ResponseWriter, r *request) error {
-	var in struct{ Network string }
+	var in struct {
+		Network string
+		Spoke   int64 // only that home
+	}
 	if !readJSON(w, r.Request, &in) {
 		return nil
+	}
+	if in.Spoke != 0 {
+		l := hub.get(in.Spoke)
+		if l == nil {
+			return apiError{http.StatusConflict, "spoke_offline", "Nhà này đang mất kết nối. Kiểm tra thiết bị ở đó còn điện và còn mạng, rồi thử lại."}
+		}
+		return a.sendFound(w, hub.discoverIn(r.Context(), l))
 	}
 	networks := []netip.Prefix{}
 	if in.Network == "" { // a browser cannot tell
@@ -723,7 +734,11 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 		}
 	}
 	list = describe(r.Context(), list, <-makers, near, onvifURL)
-	list = append(list, <-elsewhere...)
+	return a.sendFound(w, append(list, <-elsewhere...))
+}
+
+// sendFound marks the cameras that are here already.
+func (a *app) sendFound(w http.ResponseWriter, list []discovered) error {
 	saved, err := a.store.cameras()
 	if err != nil {
 		return err

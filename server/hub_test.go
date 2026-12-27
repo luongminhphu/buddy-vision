@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/netip"
 	"net/url"
 	"os"
@@ -248,5 +250,33 @@ func TestMessagesBetweenHubAndSpoke(t *testing.T) {
 	}
 	if err := hub.sendPolicy(t.Context(), home.ID+1, nil); !errors.Is(err, errSpokeAway) {
 		t.Error(err)
+	}
+}
+
+// The card must unpack as one image, with the link where the program looks for it.
+func TestCardForRaspberryPi(t *testing.T) {
+	_, p, token, home, _ := otherHome(t)
+	old := spokeDir
+	spokeDir = t.TempDir()
+	t.Cleanup(func() { spokeDir = old })
+	var rest bytes.Buffer
+	zip := gzip.NewWriter(&rest)
+	zip.Write([]byte("the rest"))
+	zip.Close()
+	os.WriteFile(filepath.Join(spokeDir, "raspberry-pi.start"), make([]byte, 4<<20), 0o600)
+	os.WriteFile(filepath.Join(spokeDir, "raspberry-pi.rest.gz"), rest.Bytes(), 0o600)
+	_, body := p.api("POST", "/api/spokes/"+jsonOf(home.ID)+"/link", token, nil)
+	json.Unmarshal([]byte(body), &home)
+	resp, err := p.srv.Client().Get(home.Link + "/raspberry-pi")
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatal(resp, err)
+	}
+	unzip, err := gzip.NewReader(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, err := io.ReadAll(unzip)
+	if err != nil || len(card) != 4<<20+8 || !bytes.HasSuffix(card, []byte("the rest")) || !bytes.HasPrefix(card[1<<20:], []byte("BUDDY-SPOKE-LINK\n"+home.Link+"\n")) {
+		t.Errorf("%d bytes, %v", len(card), err)
 	}
 }

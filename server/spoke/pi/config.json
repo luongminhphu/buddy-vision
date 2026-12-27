@@ -1,0 +1,16 @@
+{
+    "Hostname": "buddy-spoke",
+    "Update": {"HTTPPassword": "@PASSWORD@"},
+    "Environment": ["GOOS=linux", "GOARCH=arm64"],
+    "Packages": ["github.com/gokrazy/mkfs", "github.com/luongminhphu/buddy-vision/server/spoke/app"],
+    "PackageConfig": {
+        "github.com/luongminhphu/buddy-vision/server/spoke/app": {
+            "GoBuildFlags": ["-trimpath", "-ldflags=-s -w"],
+            "CommandLineFlags": ["appliance"],
+            "WaitForClock": true
+        }
+    },
+    "KernelPackage": "github.com/gokrazy/kernel.rpi",
+    "FirmwarePackage": "github.com/gokrazy/firmware",
+    "EEPROMPackage": ""
+}

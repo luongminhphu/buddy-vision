@@ -7,7 +7,7 @@ const GADGETS = { light: [tr('Đèn'), 'lightbulb'], siren: [tr('Còi'), 'siren'
 const KINDS = { person: tr('Người'), vehicle: tr('Xe'), pet: tr('Vật nuôi'), motion: tr('Chuyển động') };
 
 export default function homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone }) {
-  const nameOf = home => home.id === 0 ? tr('Nhà đặt máy chủ') : home.name;
+  const nameOf = home => home.id === 0 ? tr('Nhà có máy chủ') : home.name;
   const far = () => state.homes.homes.some(x => x.id !== 0);
   const length = s => (s < 60 ? tr`${s} giây` : s < 3600 ? tr`${s / 60} phút` : s === 3600 ? tr('1 giờ') : tr`${s / 3600} giờ`);
 
@@ -163,7 +163,7 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
       body.replaceChildren(...[h('section', { className: 'card' }, h('h2', {}, icon('sun'), tr('Nếp nhà'), helpLink('rhythm'), h('a', { href: '#/settings/rhythm' }, state.rhythm.mine ? tr('Của tôi') : tr('Bật cho nhà tôi'))),
         shared.length ? h('ul', { className: 'people' }, shared.map(rhythmRow)) : h('p', { className: 'muted' }, tr('Chưa ai chia sẻ Nếp nhà với bạn. Người sống ở đó tự bật trong Cài đặt của họ.'))),
       homes.length ? fit(h('div', {}, homes.map(x => homeCard(x, reload))), 340) : empty('house', tr('Chưa có nhà nào'), tr('Bạn chưa được xem camera ở nhà nào.')),
-      can('admin') && !far() && h('p', { className: 'info' }, tr('Nối thêm nhà khác bằng một thiết bị nhỏ luôn bật ở đó, như Raspberry Pi 4.'))].filter(Boolean));
+      can('admin') && !far() && h('p', { className: 'info' }, tr('Nối thêm nhà khác bằng một thiết bị nhỏ luôn bật ở đó, như Raspberry Pi 4.'), ' ', h('a', { href: '#/settings/homes' }, tr('Thêm nhà')))].filter(Boolean));
     };
     const reload = async () => { await load(); draw(); };
     draw();

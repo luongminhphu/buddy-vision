@@ -297,6 +297,9 @@ func describe(ctx context.Context, list []discovered, makers map[string]discover
 			if d.Brand == "vigi" && d.Maker == "TP-Link" && strings.Contains(d.URL, ":2020/") {
 				d.Brand, d.Maker = "tapo", "TP-Link Tapo" // only Tapo puts ONVIF there
 			}
+			if d.Brand == "other" && d.Maker == "" && strings.Contains(d.URL, ":2020/") {
+				d.Brand = "tapo" // its guide is the one that helps
+			}
 			if d.Kind == "" {
 				d.Kind = kindOf(append([]string{d.Model, d.Name}, words...)...)
 			}
