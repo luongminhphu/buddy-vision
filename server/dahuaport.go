@@ -413,10 +413,12 @@ func (d *dahuaConn) play(ctx context.Context, player io.Writer, host string, cha
 		if _, err := video.text(fmt.Sprintf(get+"ControlConnection.AckSubChannel\r\nSessionID:%d\r\nConnectionID:%d\r\nEncrypt:0\r\n", d.session, id)); err != nil {
 			return err
 		}
-		const clock = "2006&1&2&15&4&5"
+		clock := func(t time.Time) string { // Go has no layout for an hour of one digit
+			return fmt.Sprintf("%d&%d&%d&%d&%d&%d", t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second())
+		}
 		if _, err := d.text(fmt.Sprintf(get+"PlayBack.General\r\nchannel:%d\r\nConnectionID:%d\r\nStartTime:%s\r\nEndTime:%s\r\nDriveNo:%d\r\nClusterNo:%d\r\nHint:%d\r\n"+
 			"Type:0\r\nIFrames:0\r\nIsTime:1\r\nOffLength:0\r\nDirection:0\r\nRecordStream:0\r\n",
-			channel, id, at.Format(clock), f.end.Format(clock), f.Disk, f.Cluster, max(f.Partition, 1))); err != nil {
+			channel, id, clock(at), clock(f.end), f.Disk, f.Cluster, max(f.Partition, 1))); err != nil {
 			return err
 		}
 	} else {
