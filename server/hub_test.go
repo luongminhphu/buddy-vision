@@ -13,11 +13,23 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
+
+// loopbackHome makes this machine's loopback network the home's.
+var loopbackHome atomic.Bool
+
+// homePolicy is what the program in a home does with its rules, when a test says so.
+var homePolicy atomic.Pointer[func(json.RawMessage) error]
+
+func setPolicy(t *testing.T, f func(json.RawMessage) error) {
+	homePolicy.Store(&f)
+	t.Cleanup(func() { homePolicy.Store(nil) })
+}
 
 // otherHome connects a real spoke to a real server over TLS. The "home" is this machine's loopback network.
 func otherHome(t *testing.T) (a *app, p *phone, token string, home spokeInfo, key spoke.Config) {
@@ -31,11 +43,11 @@ func otherHome(t *testing.T) (a *app, p *phone, token string, home spokeInfo, ke
 	token, _ = a.store.createSession(u.ID)
 	p = newPhone(t, a)
 	a.public = p.srv.URL
-	oldNetworks, oldRoots := spoke.Networks, spoke.Roots
-	spoke.Networks = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("127.0.0.9/28")} }
+	oldRoots := spoke.Roots
+	loopbackHome.Store(true)
 	spoke.Roots = x509.NewCertPool()
 	spoke.Roots.AddCert(p.srv.Certificate())
-	t.Cleanup(func() { spoke.Networks, spoke.Roots = oldNetworks, oldRoots })
+	t.Cleanup(func() { loopbackHome.Store(false); spoke.Roots = oldRoots })
 
 	status, body := p.api("POST", "/api/spokes", token, map[string]string{"name": "Nhà ba mẹ"})
 	if json.Unmarshal([]byte(body), &home); status != 201 || home.Link == "" || len(home.QR) == 0 || !home.Waiting || home.PlaceID == 0 {
@@ -158,13 +170,27 @@ func TestSpokeNeedsTLSAndItsKey(t *testing.T) {
 	}
 }
 
-// One folder for the whole run: links of earlier tests may still be reading its name.
+// One folder, one Networks and one Policy for the whole run: links of earlier tests may still be reading them.
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "spoke")
 	if err != nil {
 		panic(err)
 	}
 	spokeDir = dir
+	networks := spoke.Networks
+	spoke.Networks = func() []netip.Prefix {
+		if loopbackHome.Load() {
+			return []netip.Prefix{netip.MustParsePrefix("127.0.0.9/28")}
+		}
+		return networks()
+	}
+	policy := spoke.Policy
+	spoke.Policy = func(data json.RawMessage) error {
+		if f := homePolicy.Load(); f != nil {
+			return (*f)(data)
+		}
+		return policy(data)
+	}
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
@@ -234,14 +260,14 @@ func TestMakersSayWhatTheyAre(t *testing.T) {
 
 func TestMessagesBetweenHubAndSpoke(t *testing.T) {
 	got := make(chan string, 2)
-	oldPolicy, oldConnected := spoke.Policy, spoke.Connected
-	t.Cleanup(func() { spoke.Policy, spoke.Connected = oldPolicy, oldConnected; delete(spokeCalls, "hello") })
-	spoke.Policy = func(data json.RawMessage) error {
+	oldConnected := spoke.Connected
+	t.Cleanup(func() { spoke.Connected = oldConnected; delete(spokeCalls, "hello") })
+	setPolicy(t, func(data json.RawMessage) error {
 		if data[0] == '[' { // the home's own rules, sent as it connects, are an object
 			got <- string(data)
 		}
 		return nil
-	}
+	})
 	spoke.Connected = func(ctx context.Context, tell func(context.Context, string, any) (json.RawMessage, error)) {
 		answer, err := tell(ctx, "hello", 7)
 		if _, unknown := tell(ctx, "nonsense", nil); err != nil || unknown == nil {
