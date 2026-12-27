@@ -206,7 +206,7 @@ struct ChildrenView: View {
                 Text(!child.enabled ? tr("Đang tắt theo dõi") : here ? child.last?.cameraName ?? "" : child.last != nil ? tr("Không biết") : tr("Chưa thấy lần nào")).font(.title2.bold())
                 if let last = child.last {
                     Text(here ? tr("Thấy \(when(last.until)), \(last.company)") : tr("Lần cuối ở \(last.cameraName), \(when(last.until)), \(last.company)"))
-                        .font(.subheadline).foregroundStyle(last.odd ? Color.alert : Color.muted)
+                        .font(.subheadline).foregroundStyle(last.odd ? Color.alertText : Color.muted)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -227,7 +227,7 @@ struct ChildrenView: View {
             SightingPicture(api: api, sighting: one).frame(width: 80, height: 45).clipShape(.rect(cornerRadius: 8))
             VStack(alignment: .leading) {
                 Text(one.cameraName).font(.headline)
-                Text((one.sure ? "" : tr("Chưa chắc là bé") + ", ") + one.company).font(.subheadline).foregroundStyle(one.odd || avoid && one.with != "known" ? Color.alert : Color.muted)
+                Text((one.sure ? "" : tr("Chưa chắc là bé") + ", ") + one.company).font(.subheadline).foregroundStyle(one.odd || avoid && one.with != "known" ? Color.alertText : Color.muted)
             }
             Spacer()
             Text(one.span).font(.subheadline).foregroundStyle(Color.muted).multilineTextAlignment(.trailing)
@@ -290,7 +290,7 @@ private struct SightingView: View {
             SoftForm {
                 Section {
                     if sighting.picture { SightingPicture(api: api, sighting: sighting).aspectRatio(16 / 9, contentMode: .fit).listRowInsets(EdgeInsets()) } else { Text("Ảnh chỉ giữ 1 ngày.").foregroundStyle(Color.muted) }
-                    Text(verbatim: "\(sighting.sure ? "" : tr("Chưa chắc là bé") + ". ")\(sighting.span), \(sighting.company).").foregroundStyle(sighting.odd ? Color.alert : Color.primary)
+                    Text(verbatim: "\(sighting.sure ? "" : tr("Chưa chắc là bé") + ". ")\(sighting.span), \(sighting.company).").foregroundStyle(sighting.odd ? Color.alertText : Color.primary)
                     Button("Xem trực tiếp", systemImage: "web.camera") { dismiss(); watch() }
                 }
                 if session.role != .viewer, sighting.picture {

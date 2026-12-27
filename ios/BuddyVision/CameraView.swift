@@ -176,7 +176,7 @@ struct CameraView: View {
     }
 
     private func tool(_ title: String, _ symbol: String) -> some View {
-        VStack(spacing: 3) { Image(systemName: symbol); Text(title).font(.subheadline).lineLimit(1) }.frame(maxWidth: .infinity, minHeight: 44)
+        VStack(spacing: 3) { Image(systemName: symbol); Text(title).font(.caption).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center) }.frame(maxWidth: .infinity, minHeight: 44)
     }
 
     private var basic: some View {

@@ -434,7 +434,7 @@ struct AutomationsView: View {
                 Text(flow.name).font(.headline)
                 Text(home.sentence(flow)).font(.subheadline).foregroundStyle(Color.muted)
                 Text(!flow.enabled ? tr("Đang tắt") : !flow.problem.isEmpty ? flow.problem : off.map { tr("Đang bỏ qua \($0.words)") } ?? (flow.lastAt > 0 ? tr("Chạy gần nhất \(when(flow.lastAt))") : tr("Chưa chạy lần nào")))
-                    .font(.subheadline).foregroundStyle(flow.enabled && !flow.problem.isEmpty ? Color.alert : Color.muted)
+                    .font(.subheadline).foregroundStyle(flow.enabled && !flow.problem.isEmpty ? Color.alertText : Color.muted)
             }
             Spacer()
             Menu {
@@ -506,7 +506,7 @@ private struct RunRow: View {
             VStack(alignment: .leading) {
                 Text(run.title)
                 Text(when(run.at)).font(.subheadline).foregroundStyle(Color.muted)
-                if !run.failed.isEmpty { Text(run.failed).font(.subheadline).foregroundStyle(Color.alert) }
+                if !run.failed.isEmpty { Text(run.failed).font(.subheadline).foregroundStyle(Color.alertText) }
             }
         } icon: { Image(systemName: run.failed.isEmpty ? "checkmark" : "exclamationmark.triangle").foregroundStyle(run.failed.isEmpty ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.alert)) }
     }
@@ -1001,7 +1001,7 @@ struct WayHomeRow: View {
             Image(systemName: off != nil ? "calendar.badge.minus" : late ? "exclamationmark.triangle" : "house").foregroundStyle(late ? AnyShapeStyle(Color.alert) : AnyShapeStyle(.tint)).frame(width: 32).accessibilityHidden(true)
             VStack(alignment: .leading) {
                 Text(verbatim: "\(way.name), \(way.from) – \(way.to)").font(.subheadline).foregroundStyle(Color.muted)
-                Text(words(off)).foregroundStyle(late ? Color.alert : Color.primary)
+                Text(words(off)).foregroundStyle(late ? Color.alertText : Color.primary)
                 ForEach(way.skips.indices.filter { !way.skips[$0].isNow }, id: \.self) { Text("Sẽ bỏ qua \(way.skips[$0].words)").font(.subheadline).foregroundStyle(Color.muted) }
             }
             Spacer()
@@ -1111,7 +1111,7 @@ struct CounterView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(verbatim: "\(card.flow), \(clock(card.at))").font(.subheadline).foregroundStyle(Color.muted)
                             Text(card.text).font(.title2.bold())
-                            if card.guess { Text("App đoán tên này, chưa ai xác nhận.").font(.subheadline).foregroundStyle(Color.alert) }
+                            if card.guess { Text("App đoán tên này, chưa ai xác nhận.").font(.subheadline).foregroundStyle(Color.alertText) }
                             Button { run { try await api.perform("POST", "/api/counter/\(card.id)/done") } } label: { Label("Xong", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 30) }.prominent().accessibilityLabel("Xong: \(card.text)")
                         }
                     }

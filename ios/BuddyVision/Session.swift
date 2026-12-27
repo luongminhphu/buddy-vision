@@ -259,6 +259,7 @@ extension Color {
     static let muted = Color(light: 0x5B6375, dark: 0xB0B7C5)
     /// Something is happening now.
     static let alert = Color(light: 0xE8B04A, dark: 0xECC077)
+    static let alertText = Color(light: 0x855600, dark: 0xECC077) // that gold is too pale to read on white
     /// The soft page behind the cards, and the cards.
     static let page = Color(light: 0xFAF8F4, dark: 0x161A22)
     static let card = Color(light: 0xFFFFFF, dark: 0x1F2530)
