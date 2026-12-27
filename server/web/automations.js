@@ -11,11 +11,12 @@ const ABOUT_CHILD = ['child', 'arrival'], NO_AI = ['child', 'arrival', 'checkin'
 const DAYS = [[1, tr('T2')], [2, tr('T3')], [3, tr('T4')], [4, tr('T5')], [5, tr('T6')], [6, tr('T7')], [0, tr('CN')]];
 /** The blocks of each lane: what it is called, its sign, and how it starts. */
 const BLOCKS = {
-  when: { seen: [tr('Camera thấy'), 'cctv', { sees: ['person'], cameras: [], places: [] }], recognised: [tr('Nhận ra ai, cái gì'), 'user-check', { subjects: [], cameras: [], places: [], sure: false }], stranger: [tr('Thấy người chưa quen'), 'user-x', { cameras: [], places: [], sure: true }], child: [tr('An toàn cho bé báo'), 'baby', { child: 0, alerts: [] }], arrival: [tr('Bé về nhà'), 'house', { child: 0, cameras: [], subjects: [], alerts: [], from: '15:30', to: '17:30', days: [1, 2, 3, 4, 5] }],
+  when: { seen: [tr('Camera thấy'), 'cctv', { sees: ['person'], cameras: [], places: [] }], recognised: [tr('Nhận ra ai, cái gì'), 'user-check', { subjects: [], cameras: [], places: [], sure: false }], stranger: [tr('Thấy người chưa quen'), 'user-x', { cameras: [], places: [], sure: true, around: '', stays: 0 }], child: [tr('An toàn cho bé báo'), 'baby', { child: 0, alerts: [] }], arrival: [tr('Bé về nhà'), 'house', { child: 0, cameras: [], subjects: [], alerts: [], from: '15:30', to: '17:30', days: [1, 2, 3, 4, 5] }],
     checkin: [tr('Khách quen tới quầy'), 'coffee', { cameras: [] }], time: [tr('Tới giờ'), 'calendar-clock', { at: '08:00', days: [] }] },
   ifs: { hours: [tr('Trong khung giờ'), 'clock', { from: '22:00', to: '06:00', days: [] }], gap: [tr('Không lặp lại'), 'timer', { minutes: 10 }], who: [tr('Ai vừa được thấy'), 'users', { subjects: [], minutes: 30, not: false }], ask: [tr('AI nhìn và trả lời có'), 'sparkles', { text: '' }] },
   thens: { notify: [tr('Gửi cảnh báo'), 'bell', { text: '' }], screen: [tr('Hiện lên màn hình quầy'), 'monitor', { text: '', minutes: 10 }], switch: [tr('Bật đèn hoặc còi'), 'lightbulb', { gadget: 0, seconds: 300 }], webhook: [tr('Gửi sang phần mềm khác'), 'webhook', { url: '' }] },
 };
+const AROUND = { indoor: tr('Mọi camera trong nhà'), outdoor: tr('Mọi camera ngoài trời') };
 const LANES = { when: [tr('Khi'), tr('Chọn một việc làm luồng bắt đầu.')], ifs: [tr('Nếu'), tr('Không bắt buộc. Có nhiều điều kiện thì phải đúng tất cả.')], thens: [tr('Thì'), tr('Chọn ít nhất một việc cần làm.')] };
 /** What a message can hold. The server knows the short names, people see words in their language. */
 const FILLS = [['{name}', tr('{tên}'), tr('Tên')], ['{note}', tr('{ghi chú}'), tr('Ghi chú')], ['{camera}', tr('{camera}'), tr('Camera')], ['{time}', tr('{giờ}'), tr('Giờ')]];
@@ -33,7 +34,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
   const says = {
     when: w => ({ seen: () => tr`Camera thấy ${(w.sees ?? []).map(s => SEES[s].toLowerCase()).join(', ')} ở ${where(w) || '...'}${w.me === 'run' ? tr(', kể cả khi chỉ có Tôi') : ''}`,
       recognised: () => tr`Nhận ra ${w.subjects?.length ? w.subjects.map(subjectName).join(', ') : tr('bất kỳ ai đã đặt tên')}${w.me === 'skip' ? tr(' trừ Tôi') : ''}${where(w) ? tr` ở ${where(w)}` : ''}`,
-      stranger: () => `${tr('Thấy người app không nhận ra')}${where(w) ? tr` ở ${where(w)}` : ''}`,
+      stranger: () => `${tr('Thấy người app không nhận ra')}${[AROUND[w.around]?.toLowerCase(), where(w)].filter(Boolean).map(t => tr` ở ${t}`).join('')}${w.stays ? tr`, quanh quẩn từ ${length(w.stays * 60)}` : ''}`,
       child: () => tr`An toàn cho bé báo: ${(w.alerts?.length ? w.alerts : Object.keys(ALERTS)).map(k => ALERTS[k].toLowerCase()).join(', ')}`,
       arrival: () => tr`Chờ ${state.children.children.find(c => c.id === w.child)?.name ?? tr('bé')} về từ ${w.from} đến ${w.to}${onDays(w.days)}`,
       checkin: () => (where(w) ? tr`Khách quen tới quầy, nhận khuôn mặt ở ${where(w)}` : tr('Khách quen tới quầy')), time: () => tr`Tới ${w.at}${onDays(w.days)}` })[w.kind](),
@@ -45,6 +46,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
   /* ---------- what each camera can do ---------- */
 
   let able = []; // from the server, one for each camera
+  let unwatched = []; // cameras where nobody is looked for
   /** The abilities that make a camera tell of this. The server counts line crossing, zones and faces as a person too. */
   const TELLS = { person: ['person', 'line', 'area', 'face'], vehicle: ['vehicle'], motion: ['motion'], pet: [] };
   /** good: it works. off: it has it, switched off. no: it can't. unknown: nobody can tell yet. */
@@ -142,6 +144,14 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       const marked = (id, of) => { const el = h('small', { className: 'fits' }); marks.push(() => el.replaceChildren(able.length && sees.length ? of(id, sees) : '')); marks.at(-1)(); return el; };
       return [checks(label, [...tree().map(p => [p.id, p.name, 'map-pin', x.places, p.depth, marked(p.id, markPlace)]), ...sortedCameras().map(c => [c.id, c.name, 'cctv', x.cameras, 0, marked(c.id, markCamera)])]), h('div', {}, button('cctv', tr('Camera làm được gì'), abilities, { className: 'plain' }))];
     };
+    /** Which cameras an "every camera" stands for today, and which are left out and why. */
+    const guarded = x => {
+      const home = tree().filter(p => !p.depth), side = c => c.environment || c.environmentGuess, all = sortedCameras().filter(c => side(c) === x.around), off = all.filter(c => unwatched.includes(c.id)), on = all.filter(c => !off.includes(c)), unsorted = sortedCameras().filter(c => !side(c));
+      const names = cameras => cameras.map(c => c.name).join(', ');
+      return h('div', { className: 'stack' }, on.length > 0 ? mark('good', tr`Đang có: ${names(on)}`) : mark('no', tr('Chưa có camera nào')), off.length > 0 && h('div', {}, mark('off', tr`Đang tắt tìm người nên không canh: ${names(off)}`), ' ', h('a', { href: '#/known' }, tr('Mở Nhận diện'))),
+        unsorted.length > 0 && h('div', {}, mark('unknown', tr`Chưa rõ trong nhà hay ngoài trời: ${names(unsorted)}`), ' ', h('a', { href: '#/cameras' }, tr('Xếp ở trang Camera'))),
+        home.length > 1 && checks(tr('Chỉ ở khu vực này. Để trống là mọi nơi'), home.map(p => [p.id, p.name, 'map-pin', x.places])));
+    };
     const days = x => h('fieldset', { className: 'choose' }, h('legend', {}, tr('Ngày, để trống là mọi ngày')), h('div', { className: 'weekdays' }, DAYS.map(([d, text]) => button('', text, e => { x.days = x.days.includes(d) ? x.days.filter(y => y !== d) : [...x.days, d]; e.currentTarget.setAttribute('aria-pressed', x.days.includes(d)); changed(); }, { 'aria-pressed': String((x.days ??= []).includes(d)) }))));
     const time = (x, key) => h('input', { type: 'time', value: x[key], required: true, onchange: e => { x[key] = e.target.value; changed(); } });
     const pick = (x, key, values, words) => { const all = values.includes(x[key]) ? values : [...values, x[key]]; return select(all.map(v => [String(v), words(v)]), String(x[key]), v => { x[key] = +v; changed(); }); };
@@ -162,7 +172,8 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
         seen: () => [h('fieldset', { className: 'choose' }, h('legend', {}, tr('Thấy gì')), h('div', { className: 'picks' }, Object.entries(SEES).map(([k, text]) => h('label', { className: 'row tick' }, h('input', { type: 'checkbox', checked: x.sees.includes(k), onchange: e => { if (e.target.checked) x.sees.push(k); else x.sees.splice(x.sees.indexOf(k), 1); marks.forEach(m => m()); changed(); } }), h('span', {}, text))))), places(x, tr('Ở đâu'), x.sees), x.sees.some(k => ['person', 'motion'].includes(k)) && forMe(x, 'skip')],
         recognised: () => [state.subjects.length ? checks(tr('Ai, cái gì. Để trống là mọi tên'), state.subjects.map(s => [s.id, withMe(s), { person: 'user', vehicle: 'car', pet: 'paw-print', object: 'package' }[s.kind], x.subjects])) : h('p', { className: 'info' }, tr('Chưa có ai được đặt tên.'), ' ', h('a', { href: '#/known' }, tr('Đặt tên cho người camera thấy'))),
           places(x, tr('Ở đâu. Để trống là mọi camera')), field(tr('Tính cả tên app đoán'), select([['', tr('Có, và ghi rõ là app đoán')], ['x', tr('Không, chỉ tên người nhà đã xác nhận')]], x.sure ? 'x' : '', v => { x.sure = !!v; changed(); })), !x.subjects.length && forMe(x, 'run')],
-        stranger: () => [places(x, tr('Ở đâu. Để trống là mọi camera')), field(tr('Khi không thấy rõ mặt'), select([['x', tr('Không báo')], ['', tr('Vẫn báo, dễ nhầm người nhà quay lưng')]], x.sure ? 'x' : '', v => { x.sure = !!v; changed(); })),
+        stranger: () => [field(tr('Canh ở đâu'), select([...Object.entries(AROUND), ['', tr('Camera tôi chọn')]], x.around, v => { x.around = v; x.cameras = []; x.places = []; changed(); draw(); })), x.around ? guarded(x) : places(x, tr('Ở đâu. Để trống là mọi camera')),
+          field(tr('Báo khi nào'), pick(x, 'stays', [0, 5, 10, 15, 20, 30, 60], v => (v ? tr`Quanh quẩn từ ${length(v * 60)}` : tr('Thấy là báo ngay')))), field(tr('Khi không thấy rõ mặt'), select([['x', tr('Không báo')], ['', tr('Vẫn báo, dễ nhầm người nhà quay lưng')]], x.sure ? 'x' : '', v => { x.sure = !!v; changed(); })),
           h('p', { className: 'info' }, tr('App so với khuôn mặt người nhà đã đăng ký, rồi quên ngay mặt người lạ. Người nhà chưa đăng ký khuôn mặt cũng tính là chưa quen.'), ' ', h('a', { href: '#/known' }, tr('Xem ai đã đăng ký')))],
         child: () => [which(x), checks(tr('Loại cảnh báo. Để trống là mọi loại'), Object.entries(ALERTS).map(([k, text]) => [k, text, 'shield-alert', x.alerts])),
           h('p', { className: 'info' }, tr('Cảnh báo của An toàn cho bé vẫn gửi như cũ. Luồng này làm thêm việc bạn chọn ở dưới, không thay người trông trẻ.'))],
@@ -201,7 +212,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
         webhook: () => { const url = h('input', { type: 'url', value: x.url ?? '', required: !x.host, maxLength: 500, autocomplete: 'off', spellcheck: false, placeholder: x.host ? tr`Đang dùng ${x.host}. Dán vào đây để đổi` : 'https://', oninput: () => { x.url = url.value; changed(); } }); return [field(tr('Địa chỉ webhook'), url, tr('Dán địa chỉ https của phần mềm nhận, như máy bán hàng, Zapier hay Make. Địa chỉ được mã hoá và không hiện lại.'))]; },
       })[x.kind](),
     };
-    const block = (lane, x, i) => h('div', { className: 'block' }, h('header', {}, icon(BLOCKS[lane][x.kind][1]), h('strong', {}, BLOCKS[lane][x.kind][0]), x.kind === 'arrival' && helpLink('way-home'), x.kind === 'checkin' && helpLink('faces'),
+    const block = (lane, x, i) => h('div', { className: 'block' }, h('header', {}, icon(BLOCKS[lane][x.kind][1]), h('strong', {}, BLOCKS[lane][x.kind][0]), x.kind === 'arrival' && helpLink('way-home'), x.kind === 'checkin' && helpLink('faces'), x.kind === 'stranger' && helpLink('strangers'),
       iconButton('x', tr`Bỏ ${BLOCKS[lane][x.kind][0]}`, () => { if (lane === 'when') next.when = undefined; else next[lane].splice(i, 1); changed(); draw(); lanes.querySelector(`[data-lane=${lane}] button`)?.focus(); })), inside[lane](x));
 
     function draw() {
@@ -325,6 +336,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       try { [got, able] = await Promise.all([api('GET', '/api/automations'), api('GET', '/api/capabilities').catch(() => able)]); } catch (error) { return void (out.dataset.drawn ?? out.replaceChildren(empty('wifi-off', tr('Chưa tải được các luồng'), error.message, again(redraw)))); }
       out.dataset.drawn = '';
       const { automations, templates, ai } = got;
+      ({ unwatched } = got);
       const words = h('input', { type: 'text', required: true, maxLength: 500, 'aria-label': tr('Mô tả luồng bằng lời'), placeholder: tr('Có người ở cổng sau 22 giờ thì bật đèn sân và báo cả nhà') }), send = h('button', { className: 'primary' }, icon('sparkles'), h('span', {}, tr('Dựng luồng')));
       const blank = { name: '', enabled: true, ifs: [], thens: [] }, shelf = h('div', { className: 'shelf' }), chips = h('div', { className: 'kinds', role: 'group', 'aria-label': tr('Nhóm mẫu') });
       const showShelf = () => {

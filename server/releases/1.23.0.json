@@ -1,0 +1,24 @@
+{
+  "version": "1.23.0",
+  "date": "2026-12-27T22:12:00+07:00",
+  "title": {
+    "vi": "Cảnh báo người lạ ban đêm",
+    "en": "Strangers at night"
+  },
+  "new": [
+    {
+      "vi": "Mẫu Người lạ trong nhà ban đêm: từ 0 giờ đến 6 giờ, camera trong nhà thấy ai không nhận ra là người nhà thì báo ngay. Camera thêm sau cũng tự được canh.",
+      "en": "Stranger indoors at night: from midnight to 6 am, you are told at once when an indoor camera sees anyone the app doesn't recognise as family. Cameras you add later are included."
+    },
+    {
+      "vi": "Mẫu Người lảng vảng ngoài nhà ban đêm: người lạ ở quanh một camera ngoài trời từ 20 phút thì báo, kể cả khi họ đi ra rồi quay lại. Giờ và số phút đổi được.",
+      "en": "Loitering outdoors at night: you are told when a stranger stays around an outdoor camera for 20 minutes, even if they step out and come back. You can change the hours and minutes."
+    }
+  ],
+  "better": [
+    {
+      "vi": "Luồng Thấy người chưa quen đặt là Vẫn báo thì báo cả khi có người mà hình quá tối, quá xa hoặc máy chủ chưa kịp nhìn ra là ai. Lời báo nói rõ đã thấy rõ mặt hay chưa.",
+      "en": "Flows for someone new that are set to tell you anyway now do so when somebody is there but the picture is too dark, they are too far away, or the server had no time to see who it is. The message says whether the face was seen clearly."
+    }
+  ]
+}
