@@ -172,7 +172,7 @@ func TestReaderFitsTheCamera(t *testing.T) {
 	if said, _ := pull(m, from); strings.Contains(said, "bv-camera") {
 		t.Error("tries the wrong reader every time")
 	}
-	from.recorded = true
+	from.recorded = time.Now()
 	if said, _ := pull(newLiveManager(), from); strings.Contains(said, "bv-camera") {
 		t.Error("bv-camera cannot ask for a time in a recording")
 	}

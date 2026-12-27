@@ -1653,7 +1653,8 @@ function camera(id, params) {
 /**
  * Live video that looks after itself: it reconnects when the picture stands still, and on "Tự động" it moves
  * to the camera's lighter profile when the network cannot keep up. A quality the person picked stays.
- * A small one sits over another picture: always light, without controls. replay(at) plays a recording instead.
+ * A small one sits over another picture: always light, without controls. replay(at, last, next) plays a recording
+ * instead, and calls next(position) when the device stops at the end of a file.
  */
 function livePlayer(path, repair, small = false) {
   const video = h('video', { muted: true, autoplay: true, playsInline: true, poster: `${path}/snapshot?small` });
@@ -1665,10 +1666,11 @@ function livePlayer(path, repair, small = false) {
   live('');
   let hls, turn = 0, quick = true, silent = true, held = false, profile = '', lightest = true, saving = false, retries = 0, retry;
   let at = 0, end = 0, paused = 0; // recordings: where this stream starts, where the last one ends, when it was paused
-  const position = () => (at ? at + video.currentTime : 0);
+  let origin = 0, next = null; // where in the video the recording starts
+  const position = () => (!at ? 0 : hls?.playingDate ? hls.playingDate / 1000 : video.getStartDate?.() > 0 ? video.getStartDate() / 1000 + video.currentTime : origin ? at + Math.max(0, video.currentTime - origin) : at);
   let stuck = false, shown = false, last = 0, still = 0, slow = 0; // seconds without a new frame, now and lately
   const say = (...parts) => { note.hidden = !parts.length; note.replaceChildren(...parts); };
-  const broken = text => { if (turn < 0) return; stuck = true; live(''); say(h('p', {}, reason(text)), h('div', { className: 'row wrap' }, button('refresh-cw', tr('Thử lại'), () => (at ? replay(position(), end) : play(profile)), { className: 'primary' }), !state.offline && repair() || '', !small && helpLink('camera-lost'))); };
+  const broken = text => { if (turn < 0) return; stuck = true; live(''); say(h('p', {}, reason(text)), h('div', { className: 'row wrap' }, button('refresh-cw', tr('Thử lại'), () => (at ? replay(position(), end, next) : play(profile)), { className: 'primary' }), !state.offline && repair() || '', !small && helpLink('camera-lost'))); };
   const failed = text => {
     if (turn < 0) return;
     if (at && position() > end - 5) return over();
@@ -1682,14 +1684,15 @@ function livePlayer(path, repair, small = false) {
     clearTimeout(retry);
     retry = setTimeout(open, 1000 * 2 ** retries++);
   };
+  const finished = () => { const now = position(); if (now > end - 5) over(); else next(now); };
   const over = () => { hls?.destroy(); hls = undefined; clearTimeout(retry); shown = false; live(''); say(h('p', {}, tr('Đã hết bản ghi của ngày này.'))); };
   const lost = tr('Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại.'), reason = text => (state.offline ? tr('Không kết nối được tới máy chủ. Hãy kiểm tra mạng.') : text);
   video.addEventListener('playing', () => { shown = true; say(); live(at ? tr('Xem lại') : tr('Trực tiếp')); });
-  video.addEventListener('ended', () => { if (at) over(); });
-  video.addEventListener('volumechange', () => { if (!video.muted && silent && hls?.now) open(); }); // the fast stream carries sound only for those who listen
-  video.addEventListener('play', () => { if (at && paused && Date.now() - paused > 10000) replay(position(), end); else if (held) open(); paused = 0; }); // the server lets go of a stream nobody reads
+  video.addEventListener('ended', () => { if (at) finished(); });
+  video.addEventListener('volumechange', () => { if (!video.muted && silent && hls?.now) at ? replay(position(), end, next) : open(); }); // the fast stream carries sound only for those who listen
+  video.addEventListener('play', () => { if (at && paused && Date.now() - paused > 10000) replay(position(), end, next); else if (held) open(); paused = 0; }); // the server lets go of a stream nobody reads
   video.addEventListener('waiting', () => { if (shown) live(tr('Đang chờ hình')); });
-  video.addEventListener('pause', () => { if (!shown) return; live(tr('Đã dừng')); paused = Date.now(); if (hls?.now) { hls.destroy(); hls = undefined; held = true; } });
+  video.addEventListener('pause', () => { if (!shown) return; live(tr('Đã dừng')); paused = Date.now(); if (hls?.now && !at) { hls.destroy(); hls = undefined; held = true; } });
   const lighter = () => {
     if (at || profile || lightest || saving) return false;
     saving = true;
@@ -1706,7 +1709,7 @@ function livePlayer(path, repair, small = false) {
     if (still >= 5) { // stopped for good; a picture that keeps stopping is a weak network
       slow = 2;
       failed(lost);
-    } else if (slow >= 5) {
+    } else if (slow >= 5 && !at) {
       if (!lighter()) { if (!hls?.now) return; quick = false; }
       slow = 0;
       open();
@@ -1716,8 +1719,8 @@ function livePlayer(path, repair, small = false) {
     [profile, saving, retries, slow, at, quick] = [next, small, 0, 0, 0, true];
     return open();
   }
-  function replay(from, last) {
-    [at, end, retries, slow, paused] = [from, last, 0, 0, 0];
+  function replay(from, last, then) {
+    [at, end, next, retries, slow, paused, quick] = [from, last, then, 0, 0, 0, true];
     return open();
   }
   const begin = mine => { video.play().catch(error => { if (error.name === 'NotAllowedError' && mine === turn) say(button('play', tr('Phát hình'), () => video.play(), { className: 'primary' })); }); }; // some browsers wait for a tap
@@ -1732,15 +1735,15 @@ function livePlayer(path, repair, small = false) {
       const [{ path: url, now: nowUrl, lightest: least, at: start }, { playNow, supported }] = await Promise.all([at ? api('POST', `${path}/playback`, { at: Math.floor(at) }) : api('POST', `${path}/live`, { profile, light: saving }), import('./live.js')]);
       if (mine !== turn) return;
       lightest = least;
-      if (at) [at, video.currentTime] = [start, 0];
+      if (at) [at, origin] = [start, 0];
       if (nowUrl && quick && supported) {
         silent = video.muted;
         hls = playNow(video, nowUrl + (silent ? '' : '?sound'), why => {
           if (mine !== turn) return;
-          if (why === 'ended' && (shown || retries)) return failed(lost);
+          if (why === 'ended' && (at || shown || retries)) return failed(lost);
           if (why !== 'slow' || !lighter()) quick = false; // HLS copes with more browsers and weaker networks
           open();
-        });
+        }, at ? seconds => { origin = seconds; } : undefined);
         return begin(mine);
       }
       const { default: Hls } = await import('./vendor/hls.js');
@@ -1756,6 +1759,7 @@ function livePlayer(path, repair, small = false) {
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (!data.fatal || mine !== turn) return;
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR || data.details === 'manifestIncompatibleCodecsError') broken(tr('Trình duyệt này không phát được kiểu nén của camera. Hãy chọn chất lượng khác hoặc đổi camera sang H.264 ở Nâng cao.'));
+        else if (at && shown && data.response?.code === 410) finished();
         else failed(lost);
       });
       hls.loadSource(url);
@@ -1764,7 +1768,7 @@ function livePlayer(path, repair, small = false) {
     } catch (error) { if (mine === turn) retries ? failed(error.message) : broken(error.message); }
   }
   play();
-  return { el, video, play, replay, position, wake: () => { if (stuck || retries) at ? replay(position(), end) : play(profile); }, playing: () => shown && !video.paused, stop: () => { turn = -1; clearInterval(watch); clearTimeout(retry); hls?.destroy(); video.removeAttribute('src'); video.load(); } };
+  return { el, video, play, replay, position, wake: () => { if (stuck || retries) at ? replay(position(), end, next) : play(profile); }, playing: () => shown && !video.paused, stop: () => { turn = -1; clearInterval(watch); clearTimeout(retry); hls?.destroy(); video.removeAttribute('src'); video.load(); } };
 }
 
 /** `first` may do something else than playing on; it returns true when it did not. */
@@ -1833,7 +1837,12 @@ function recordings(path, player, from, changed) {
     [playing, back.hidden] = [true, false];
     changed(true);
     show();
-    player.replay(cursor, list.at(-1).end);
+    player.replay(cursor, list.at(-1).end, goOn);
+  }
+  /** The device stops at the end of each file: go on in the next, a second later so as not to get the last picture again. */
+  function goOn(at) {
+    const here = list.find(r => r.start <= at && at < r.end);
+    seek(here && at > here.end - 5 ? here.end : at + 1);
   }
   function stopReplay() { clearTimeout(typed); typed = 0; [playing, back.hidden, cursor, text.textContent] = [false, true, 0, list.length ? hint : '']; changed(false); show(); }
   const hint = tr('Bấm hoặc kéo trên thanh để chọn lúc muốn xem. Chưa biết việc xảy ra lúc nào? Rewind tìm giúp.');

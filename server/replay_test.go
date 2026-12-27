@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -21,8 +22,11 @@ type fakeRecorder struct {
 	burst    bool   // sends faster than it was recorded
 	silent   bool   // keeps the connection open after the video
 	from     int    // first frame
-	sdpSets  string
-	asked    chan string
+	gop      int    // frames from one whole picture to the next, 30 when 0
+	// clip tells which frames an address plays; the device then ends the connection.
+	clip    func(address string) (from, to int)
+	sdpSets string
+	asked   chan string
 }
 
 func (f *fakeRecorder) start(t *testing.T, seconds int) string {
@@ -30,11 +34,12 @@ func (f *fakeRecorder) start(t *testing.T, seconds int) string {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("no ffmpeg")
 	}
+	gop := cmp.Or(f.gop, 30)
 	args := []string{"-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=15", "-t", fmt.Sprint(seconds), "-pix_fmt", "yuv420p"}
 	if f.h265 {
-		args = append(args, "-c:v", "libx265", "-x265-params", "keyint=30:min-keyint=30:repeat-headers=1:bframes=0:log-level=none:aud=1", "-f", "hevc", "pipe:1")
+		args = append(args, "-c:v", "libx265", "-x265-params", "keyint="+fmt.Sprint(gop)+":min-keyint="+fmt.Sprint(gop)+":repeat-headers=1:bframes=0:log-level=none:aud=1", "-f", "hevc", "pipe:1")
 	} else {
-		args = append(args, "-c:v", "libx264", "-bf", "0", "-g", "30", "-x264-params", "repeat-headers=1:aud=1:slices=1", "-f", "h264", "pipe:1")
+		args = append(args, "-c:v", "libx264", "-bf", "0", "-g", fmt.Sprint(gop), "-x264-params", "repeat-headers=1:aud=1:slices=1", "-f", "h264", "pipe:1")
 	}
 	raw, err := exec.Command("ffmpeg", args...).Output()
 	if err != nil {
@@ -99,6 +104,11 @@ func (f *fakeRecorder) talk(c net.Conn, frames [][][]byte) {
 		case "OPTIONS":
 			extra = "Public: OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN\r\n"
 		case "DESCRIBE":
+			if f.clip != nil {
+				address, _, _ := strings.Cut(rest, " ")
+				from, to := f.clip(address)
+				frames = frames[from:to]
+			}
 			codec := "H264"
 			if f.h265 {
 				codec = "H265"
@@ -175,6 +185,9 @@ func (f *fakeRecorder) send(c net.Conn, frames [][][]byte) {
 			}
 		}
 	}
+	if f.clip != nil {
+		return
+	}
 	time.Sleep(time.Minute) // a device keeps the connection
 }
 
@@ -189,13 +202,14 @@ func TestRecordingPlays(t *testing.T) {
 		"H.265 and no sound sent":       {h265: true, extraSDP: silentSound},
 		"begins between whole pictures": {from: 10},
 		"faster than it happened":       {burst: true},
+		"whole pictures 10 s apart":     {gop: 150},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			addr := f.start(t, 20)
-			s := &stream{ready: make(chan struct{}), tally: &tally{}}
+			s := &stream{ready: make(chan struct{}), tally: &tally{}, began: time.Now().Add(-time.Hour)}
 			ended := make(chan error, 1)
-			go func() { ended <- s.read(t.Context(), false, true, addr) }()
+			go func() { ended <- s.read(t.Context(), false, addr) }()
 			select {
 			case <-s.ready:
 			case err := <-ended:
@@ -204,6 +218,12 @@ func TestRecordingPlays(t *testing.T) {
 				t.Fatal("no picture")
 			}
 			time.Sleep(4 * time.Second)
+			if s.now.keyframe() == nil {
+				t.Error("no picture to show at once")
+			}
+			if f.gop > 0 {
+				return // HLS needs the next whole picture before it can start
+			}
 			rec := httptest.NewRecorder()
 			s.muxer.Handle(rec, httptest.NewRequest("GET", "/video1_stream.m3u8", nil))
 			if !strings.Contains(rec.Body.String(), "video1_part0.mp4") {

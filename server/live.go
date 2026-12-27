@@ -83,7 +83,7 @@ type ticket struct {
 type source struct {
 	address  func(context.Context) (string, error)
 	keyframe func(context.Context) // asks the camera for a whole picture now; nil when it cannot
-	recorded bool                  // on the camera's card or a recorder, which only ffmpeg asks the right way
+	recorded time.Time             // when a recording starts, zero for live. It is on the camera's card or a recorder, which only ffmpeg asks the right way
 }
 
 type stream struct {
@@ -91,7 +91,8 @@ type stream struct {
 	ready    chan struct{} // closed once muxer is set
 	muxer    *gohlslib.Muxer
 	now      nowFeed
-	keyframe func() // nil when the camera cannot be asked
+	began    time.Time // of a recording, zero for live
+	keyframe func()    // nil when the camera cannot be asked
 	done     chan struct{}
 	ended    time.Time // set before done is closed
 	lastUsed time.Time
@@ -286,7 +287,8 @@ func (m *liveManager) pull(ctx context.Context, key string, s *stream, from sour
 	m.mu.Lock()
 	by := m.reader[key]
 	m.mu.Unlock()
-	if from.recorded {
+	s.began = from.recorded
+	if !s.began.IsZero() {
 		by = max(by, byCopy)
 	}
 	if from.keyframe != nil {
@@ -318,21 +320,21 @@ func (m *liveManager) pull(ctx context.Context, key string, s *stream, from sour
 			return err // its viewers start over
 		}
 	}
-	err = s.read(ctx, by == byEncode, from.recorded, addr)
+	err = s.read(ctx, by == byEncode, addr)
 	if errors.Is(err, errOldFormat) && by != byEncode {
 		next(byEncode, errOldFormat)
-		err = s.read(ctx, true, from.recorded, addr)
+		err = s.read(ctx, true, addr)
 	}
 	return err
 }
 
 // read asks ffmpeg for the video, and again without sound when the device announces sound but sends none:
 // ffmpeg holds back every picture until it has heard some.
-func (s *stream) read(ctx context.Context, encode, recorded bool, addr string) error {
-	err := s.readOnce(ctx, encode, recorded, true, addr)
+func (s *stream) read(ctx context.Context, encode bool, addr string) error {
+	err := s.readOnce(ctx, encode, true, addr)
 	if ctx.Err() == nil && errors.Is(err, errNoSound) {
 		slog.Info("no sound came, playing without it")
-		err = s.readOnce(ctx, encode, recorded, false, addr)
+		err = s.readOnce(ctx, encode, false, addr)
 	}
 	return err
 }
@@ -354,13 +356,15 @@ func (w *silence) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (s *stream) readOnce(ctx context.Context, encode, recorded, sound bool, addr string) error {
+func (s *stream) readOnce(ctx context.Context, encode, sound bool, addr string) error {
 	video := []string{"-c:v", "copy", "-copyinkf"} // or it hides that the first frames are not whole pictures
 	if encode {
 		video = []string{"-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-g", "30"}
 	}
-	args := append([]string{"-v", "error", "-nostdin", "-fflags", "nobuffer", "-analyzeduration", "500000"}, rtspInput...)
-	if recorded {
+	args := append([]string{"-v", "error", "-nostdin", "-analyzeduration", "500000"}, rtspInput...)
+	if s.began.IsZero() {
+		args = append(args, "-fflags", "nobuffer") // drops what ffmpeg read to know the format; a recording needs that first whole picture
+	} else {
 		args = append(args, "-re") // some recorders send faster than it happened, and the moment asked for would be gone
 	}
 	args = append(args, "-i", addr, "-map", "0:v:0")
@@ -441,6 +445,7 @@ type outlet struct {
 	s     *stream
 	h265  bool
 	first bool
+	start int64 // pts of the first picture
 
 	mu     sync.Mutex // converted sound comes by itself
 	hls    *gohlslib.Muxer
@@ -477,22 +482,32 @@ func (o *outlet) close() {
 	o.hls.Close() // answers everyone who still waits
 }
 
+// clock is when something happened. HLS players show the time of a recording by it: the muxer puts made-up
+// segments in front of the first one, so a player's own position says nothing.
+func (o *outlet) clock(pts int64) time.Time {
+	if o.s.began.IsZero() {
+		return time.Now()
+	}
+	return o.s.began.Add(time.Duration(pts-o.start) * time.Second / videoRate)
+}
+
 func (o *outlet) picture(pts, dts int64, frame [][]byte) error {
 	// Most cameras send a whole picture only every few seconds, and nothing can be shown before one.
 	if o.first {
 		if whole := !o.h265 && h264.IsRandomAccess(frame) || o.h265 && h265.IsRandomAccess(frame); !whole && o.s.keyframe != nil {
 			o.s.keyframe()
 		}
-		o.first = false
+		o.first, o.start = false, pts
+		o.s.now.begin(dts)
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.h265 {
 		o.s.now.writeH265(pts, dts, frame)
-		return o.hls.WriteH265(o.video, time.Now(), pts, frame)
+		return o.hls.WriteH265(o.video, o.clock(pts), pts, frame)
 	}
 	o.s.now.writeH264(pts, dts, frame)
-	return o.hls.WriteH264(o.video, time.Now(), pts, frame)
+	return o.hls.WriteH264(o.video, o.clock(pts), pts, frame)
 }
 
 func (o *outlet) sound(pts int64, frames [][]byte) error {
@@ -502,7 +517,7 @@ func (o *outlet) sound(pts int64, frames [][]byte) error {
 		return nil
 	}
 	o.s.now.writeSound(pts, frames)
-	return o.hls.WriteMPEG4Audio(o.audio, time.Now(), pts*int64(o.audio.ClockRate)/videoRate, frames)
+	return o.hls.WriteMPEG4Audio(o.audio, o.clock(pts), pts*int64(o.audio.ClockRate)/videoRate, frames)
 }
 
 var liveFile = regexp.MustCompile(`^\w+\.(m3u8|mp4)$`)
@@ -536,7 +551,7 @@ func (a *app) serveLive(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "stream did not start", http.StatusGatewayTimeout)
 		return
 	}
-	if name == "now.mp4" && !t.once {
+	if name == "now.mp4" {
 		a.serveNow(w, r, t, s)
 		return
 	}

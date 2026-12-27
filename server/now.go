@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -42,6 +43,7 @@ type nowFeed struct {
 	group    []nowPart
 	size     int
 	viewers  map[*nowViewer]bool
+	first    int64 // where the first frame belongs, shown or not
 	last     int64 // where the previous frame was put, and for how long
 	length   int64
 	soundEnd int64
@@ -248,6 +250,18 @@ func (f *nowFeed) header(sound bool) []byte {
 	return out.Bytes()
 }
 
+func (f *nowFeed) begin(dts int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.first = dts + timeShift
+}
+
+func (f *nowFeed) begins() float64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return float64(f.first) / videoRate
+}
+
 func (f *nowFeed) leave(v *nowViewer) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -291,7 +305,8 @@ func (a *app) serveNow(w http.ResponseWriter, r *http.Request, t *ticket, s *str
 	defer s.now.leave(v)
 	w.Header().Set("Content-Type", kind)
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Accel-Buffering", "no") // an nginx in front would hold frames back
+	w.Header().Set("X-Begins-At", strconv.FormatFloat(s.now.begins(), 'f', 3, 64)) // where in the MP4 a recording starts
+	w.Header().Set("X-Accel-Buffering", "no")                                      // an nginx in front would hold frames back
 	out, check := http.NewResponseController(w), time.NewTicker(accessCheck)
 	defer check.Stop()
 	for {

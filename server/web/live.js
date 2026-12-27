@@ -7,10 +7,14 @@ export const supported = !!Source;
 
 const CLOSE = 0.12, FAR = 1; // seconds kept in hand: at best, and on an uneven network
 
-/** `lost` is told once why the stream ended: 'type' (this browser cannot), 'slow' (the network cannot) or 'ended'. */
-export function playNow(video, url, lost) {
+/**
+ * `lost` is told once why the stream ended: 'type' (this browser cannot), 'slow' (the network cannot) or 'ended'.
+ * A recording (`begins` is given) plays from its first picture instead of chasing the newest, and to its last, after
+ * which the video itself says 'ended'. begins(seconds) tells where in the video the recording starts.
+ */
+export function playNow(video, url, lost, begins) {
   const stop = new AbortController(), media = new Source(), address = URL.createObjectURL(media);
-  let over = false, hand = CLOSE, base = Infinity, late = 0, calm = performance.now(), buffer, queue = [];
+  let over = false, hand = CLOSE, base = Infinity, late = 0, calm = performance.now(), buffer, queue = [], whole = false;
   const destroy = () => {
     if (over) return;
     over = true;
@@ -30,6 +34,7 @@ export function playNow(video, url, lost) {
     const last = newest();
     if (!last || video.paused) return;
     const ahead = last - video.currentTime, first = video.buffered.start(video.buffered.length - 1);
+    if (begins) { if (video.currentTime < video.buffered.start(0)) video.currentTime = video.buffered.start(0); return; }
     if (ahead > hand + 1 || video.currentTime < first) video.currentTime = Math.max(first, last - hand);
     else video.playbackRate = ahead > hand * 1.5 + 0.05 ? 1.1 : ahead < hand / 3 ? 0.95 : 1;
   };
@@ -43,11 +48,12 @@ export function playNow(video, url, lost) {
         queue = [];
         buffer.appendBuffer(all);
       } else if (video.buffered.length && video.currentTime - video.buffered.start(0) > 20) buffer.remove(0, video.currentTime - 5);
+      else if (whole && media.readyState === 'open') media.endOfStream();
     } catch { end('ended'); }
   };
   const timer = setInterval(() => {
     const now = performance.now() / 1000, last = newest();
-    if (!last || document.hidden || video.paused) return;
+    if (begins || !last || document.hidden || video.paused) return;
     // The network's own delay grows when it cannot keep up. The two clocks drift apart a little, hence the small step.
     base = Math.min(base + 0.0001, now - last);
     late = now - last - base > 1.5 ? late + 1 : 0;
@@ -68,11 +74,14 @@ export function playNow(video, url, lost) {
     await open;
     if (over) return;
     media.duration = Infinity;
+    begins?.(+answer.headers.get('X-Begins-At'));
     buffer = media.addSourceBuffer(type);
     buffer.onupdateend = () => { if (!over) { steer(); feed(); } };
     buffer.onerror = () => end('type');
     for (const reader = answer.body.getReader(); ;) {
+      while (begins && !over && newest() - video.currentTime > 30) await new Promise(next => setTimeout(next, 500)); // paused: do not fill the memory
       const { value, done } = await reader.read();
+      if (done && begins) { whole = true; return feed(); }
       if (done) return end('ended');
       queue.push(value);
       feed();

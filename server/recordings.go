@@ -639,7 +639,7 @@ func (a *app) startPlayback(w http.ResponseWriter, r *request) error {
 		return apiError{http.StatusBadRequest, "no_recordings", "Không có video nào được ghi từ thời điểm này trong một ngày sau đó."}
 	}
 	start := time.Unix(list[0].Start, 0)
-	ticket := a.live.issue(r.session, id, "playback", true, source{address: func(ctx context.Context) (string, error) { return list[0].play(ctx, start) }, recorded: true})
-	writeJSON(w, http.StatusCreated, map[string]any{"path": "/live/" + ticket + "/index.m3u8", "at": start.Unix()})
+	ticket := a.live.issue(r.session, id, "playback", true, source{address: func(ctx context.Context) (string, error) { return list[0].play(ctx, start) }, recorded: start})
+	writeJSON(w, http.StatusCreated, map[string]any{"path": "/live/" + ticket + "/index.m3u8", "now": "/live/" + ticket + "/now.mp4", "at": start.Unix()})
 	return nil
 }
