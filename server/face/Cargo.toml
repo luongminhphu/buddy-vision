@@ -1,0 +1,14 @@
+[package]
+name = "bv-face"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+tract-onnx = "0.22"
+
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true

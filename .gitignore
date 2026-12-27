@@ -7,3 +7,4 @@ deploy/docker/certs/
 deploy/docker/update/
 /server/server
 /server/camera/target/
+/server/face/target/

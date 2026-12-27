@@ -83,6 +83,7 @@ func (a *app) noticed(ctx context.Context, id, kind string) {
 	}
 	now := time.Now()
 	go a.seekChildren(ctx, id, kind) // also when repeated: it keeps its own pace
+	go a.seekRegulars(ctx, id, kind)
 	last, known := a.lastSeen.Swap([2]string{id, kind}, now)
 	if known && now.Sub(last.(time.Time)) < sameEventWithin {
 		return
