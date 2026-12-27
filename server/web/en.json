@@ -829,10 +829,6 @@
 "Sửa SNMP": "Edit SNMP",
 "Thiết lập SNMP": "Set up SNMP",
 "Chưa có số liệu. Lần đo đầu tiên có trong vòng một phút.": "No figures yet. The first measurement comes within a minute.",
-"{0} cần xem": "{0} to look at",
-"{0} chưa đo": "{0} not measured",
-"{0} ổn định": "{0} stable",
-"{0} camera: {1}. Máy chủ đang nhận {2} hình.": "{0} camera: {1}. The server is receiving {2} of video.|{0} cameras: {1}. The server is receiving {2} of video.",
 "Tên người dùng SNMP": "SNMP user name",
 "Mật khẩu xác thực": "Authentication password",
 "Kiểu xác thực": "Authentication",
@@ -939,7 +935,6 @@
 "Router chỉ báo khoảng 1 trong {0} kết nối, nên có thể sót.": "The router reports only about 1 in {0} connections, so some may be missing.",
 "Chưa biết camera gửi dữ liệu tới IP hay nước nào, vì dữ liệu đó đi thẳng qua router.": "Which IP addresses or countries the cameras send to is not known yet, because that data goes straight through the router.",
 "Nhận dữ liệu từ router": "Receive data from the router",
-"Có kết nối ra nước ngoài: {0}.": "Connections abroad: {0}.",
 "Mở Settings, CyberSecure, Traffic Logging và bật NetFlow (IPFIX).": "Open Settings, CyberSecure, Traffic Logging and turn on NetFlow (IPFIX).",
 "Chọn mạng có camera, Version 10, Collector Address {0}, Port {1}.": "Choose the network with the cameras, Version 10, Collector Address {0}, Port {1}.",
 "Tắt Sampling, hoặc đặt Sampling Rate là 2. Số lớn làm sót kết nối, số nhỏ làm router tốn CPU hơn một chút.": "Turn Sampling off, or set the Sampling Rate to 2. A large number misses connections, a small one costs the router a little more CPU.",
@@ -1587,5 +1582,10 @@
 "Thiết bị và mạng": "Devices and network",
 "AI và chẩn đoán": "AI and diagnosis",
 "Người dùng và đăng nhập": "People and sign-in",
-"Trong trang này": "On this page"
+"Trong trang này": "On this page",
+"Trong nước": "Domestic",
+"Chưa thấy": "None seen",
+"máy chủ đang nhận": "received by the server",
+"có kết nối ra nước ngoài": "with connections abroad",
+"Về Giám sát": "Back to Monitor"
 }

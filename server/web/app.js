@@ -1183,9 +1183,11 @@ const speed = bits => bits === null ? tr('Chưa rõ') : bits >= 1e6 ? `${figure(
 const delay = ms => ms === null ? tr('Chưa rõ') : `${ms < 1 ? '< 1' : figure(ms, 0)} ms`;
 const share = part => part === null ? tr('Chưa rõ') : `${figure(part * 100, 2)}%`;
 
+const highest = (points, series) => Math.max(...points.flatMap(p => series.map(s => p[s.key] ?? 0)), 1);
+
 /** A line for each series over one scale. Where nothing was measured the line stops, so that no data never looks like zero. */
-function lines(points, from, until, series, unit) {
-  const W = 600, H = 120, step = (until - from) / 96, top = Math.max(...points.flatMap(p => series.map(s => p[s.key] ?? 0)), 1);
+function curves(points, from, until, series) {
+  const W = 600, H = 120, step = (until - from) / 96, top = highest(points, series);
   const x = p => (p.at + step / 2 - from) / (until - from) * W, y = v => H - v / top * (H - 4) - 2;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -1203,17 +1205,22 @@ function lines(points, from, until, series, unit) {
     path.setAttribute('class', s.name);
     svg.append(path);
   }
+  return svg;
+}
+
+function lines(points, from, until, series, unit) {
+  const step = (until - from) / 96, place = p => (p.at + step / 2 - from) / (until - from) * 100;
   const needle = h('i', { className: 'needle', hidden: true }), tip = h('p', { className: 'tip', hidden: true });
   const hide = () => { needle.hidden = tip.hidden = true; };
   const plot = h('div', { className: 'plot', onpointerleave: hide, onpointermove: e => {
     const box = plot.getBoundingClientRect(), at = from + (e.clientX - box.left) / box.width * (until - from), p = points.find(p => at >= p.at && at < p.at + step);
     if (!p) return hide();
     needle.hidden = tip.hidden = false;
-    needle.style.left = `${x(p) / W * 100}%`;
-    tip.style.left = `${Math.min(Math.max(x(p) / W * 100, 18), 82)}%`;
+    needle.style.left = `${place(p)}%`;
+    tip.style.left = `${Math.min(Math.max(place(p), 18), 82)}%`;
     tip.replaceChildren(h('strong', {}, when(p.at)), ...series.map(s => h('span', {}, series.length > 1 ? `${s.text}: ${unit(p[s.key])}` : unit(p[s.key]))));
-  } }, svg, needle, tip);
-  return h('div', {}, h('div', { className: 'scale' }, h('small', {}, tr`Cao nhất ${unit(top)}`), series.length > 1 && h('small', { className: 'series' }, series.map(s => h('span', {}, h('i', { className: s.name }), s.text)))), plot);
+  } }, curves(points, from, until, series), needle, tip);
+  return h('div', {}, h('div', { className: 'scale' }, h('small', {}, tr`Cao nhất ${unit(highest(points, series))}`), series.length > 1 && h('small', { className: 'series' }, series.map(s => h('span', {}, h('i', { className: s.name }), s.text)))), plot);
 }
 
 const axis = (from, until) => h('div', { className: 'ticks', 'aria-hidden': 'true' }, [0, .25, .5, .75, 1].map(part => {
@@ -1247,52 +1254,71 @@ function whereTo(c, data, open) {
   }) : h('p', { className: 'muted' }, none));
 }
 
-function monitor() {
-  let data, period = '1', asked = 0, turn = 0;
+/** What the last answer said, so that going from all cameras to one and back shows something at once. */
+let monitored;
+const flow = c => c.source || c.points.some(p => p.sent !== null) ? [{ key: 'sent', name: 'one', text: tr('Gửi') }, { key: 'received', name: 'two', text: tr('Nhận') }] : [{ key: 'video', name: 'one', text: tr('Hình tới máy chủ') }];
+
+/** The figures of one camera at a glance. What is wrong is marked where it stands. */
+function gauge(c, data) {
+  const [text, name] = CONDITIONS[c.state], traffic = flow(c), counted = traffic.length > 1, abroad = c.destinations.filter(d => d.abroad);
+  const where = !c.destinations.length ? c.tracked && data.flows?.hours ? tr('Chưa thấy') : tr('Chưa rõ') : !abroad.length ? c.destinations.some(d => !d.country) ? tr('Chưa rõ nước') : tr('Trong nước') : country(abroad[0].country) + (abroad.length > 1 ? `, +${abroad.length - 1}` : '');
+  const facts = [[tr('Trả lời'), delay(c.answer), c.answer > 500], [tr('Có kết nối'), share(c.up), c.up !== null && c.up < .99], counted ? [tr('Gửi đi'), speed(c.sent)] : [tr('Hình'), speed(c.video)],
+    ...c.signal ? [['Wi-Fi', `${c.signal} dBm`, c.signal < -75]] : [], ...data.flows ? [['Internet', where, abroad.length > 0]] : []];
+  return h('a', { className: `card gauge state-${c.state}`, href: `#/monitor/${encodeURIComponent(c.id)}` },
+    h('span', { className: 'who' }, icon(name), h('strong', {}, c.name), h('small', {}, c.reasons.join(', ') || text)),
+    h('dl', {}, facts.map(([what, value, wrong]) => h('div', { className: wrong ? 'wrong' : '' }, h('dt', {}, what), h('dd', {}, value)))),
+    c.points.length > 0 && h('span', { className: 'trend', 'aria-hidden': 'true' }, h('span', { className: 'plot' }, curves(c.points, data.from, data.until, traffic)), presenceStrip(c.points, data.from, data.until)));
+}
+
+function monitor(id) {
+  let period = monitored?.period ?? '1', asked = 0, turn = 0;
   const open = new Set(), box = h('div', { className: 'monitor' }, h('p', { className: 'loading' }, tr('Đang tải')));
   const pick = select([['1', tr('24 giờ qua')], ['7', tr('7 ngày qua')]], period, v => { period = v; load(); }, { 'aria-label': tr('Khoảng thời gian') });
-  const card = c => {
-    const [text, name] = CONDITIONS[c.state];
-    const counted = c.source || c.points.some(p => p.sent !== null), traffic = counted ? [{ key: 'sent', name: 'one', text: tr('Gửi') }, { key: 'received', name: 'two', text: tr('Nhận') }] : [{ key: 'video', name: 'one', text: tr('Hình tới máy chủ') }];
-    const rows = [[tr('Trả lời'), delay(c.answer), true], [tr('Có kết nối'), share(c.up), true], [tr('Hình tới máy chủ'), speed(c.video), !counted],
-      ...counted ? [[tr('Camera gửi đi'), speed(c.sent), true], [tr('Camera nhận về'), speed(c.received)], ...c.source ? [[tr('Lưu lượng đo bởi'), c.source === 'snmp' ? 'SNMP' : 'UniFi']] : [], ...c.signal ? [[tr('Sóng Wi-Fi'), `${c.signal >= -60 ? tr('Tốt') : c.signal >= -70 ? tr('Vừa') : tr('Yếu')}, ${c.signal} dBm`]] : [], ...c.snmp?.uptime ? [[tr('Bật liên tục từ'), when(now() - c.snmp.uptime)]] : []] : [],
+  const details = (c, data) => {
+    const [text, name] = CONDITIONS[c.state], traffic = flow(c), counted = traffic.length > 1;
+    const rows = [[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], [tr('Hình tới máy chủ'), speed(c.video)],
+      ...counted ? [[tr('Camera gửi đi'), speed(c.sent)], [tr('Camera nhận về'), speed(c.received)], ...c.source ? [[tr('Lưu lượng đo bởi'), c.source === 'snmp' ? 'SNMP' : 'UniFi']] : [], ...c.signal ? [[tr('Sóng Wi-Fi'), `${c.signal >= -60 ? tr('Tốt') : c.signal >= -70 ? tr('Vừa') : tr('Yếu')}, ${c.signal} dBm`]] : [], ...c.snmp?.uptime ? [[tr('Bật liên tục từ'), when(now() - c.snmp.uptime)]] : []] : [],
       [tr('Địa chỉ'), c.host], [tr('Đo lần cuối'), c.checked ? when(c.checked) : tr('Chưa đo')]];
     const charts = c.points.length > 0 && [h('section', {}, h('div', { className: 'scale' }, h('h3', {}, tr('Kết nối')), h('small', { className: 'series' }, [['up', tr('Có kết nối')], ['none', tr('Bị mất')], ['blank', tr('Không đo')]].map(([key, text]) => h('span', {}, h('i', { className: key }), text)))), presenceStrip(c.points, data.from, data.until), axis(data.from, data.until)),
       c.points.some(p => traffic.some(s => p[s.key] !== null)) && h('section', {}, h('h3', {}, counted ? tr('Lưu lượng của camera') : tr('Hình tới máy chủ')), lines(c.points, data.from, data.until, traffic, speed), axis(data.from, data.until)),
       c.points.some(p => p.answer !== null) && h('section', {}, h('h3', {}, tr('Thời gian trả lời')), lines(c.points, data.from, data.until, [{ key: 'answer', name: 'one', text: tr('Trả lời') }], delay), axis(data.from, data.until)), whereTo(c, data, open)];
-    return h('details', { className: `card state-${c.state}`, open: open.has(c.id), ontoggle: e => { e.currentTarget.open ? open.add(c.id) : open.delete(c.id); } },
-      h('summary', {}, icon(name), h('span', { className: 'who' }, h('strong', {}, c.name), h('small', {}, c.reasons.join(', ') || text)),
-        ...[[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], counted ? [tr('Gửi đi'), speed(c.sent)] : [tr('Hình'), speed(c.video)]].map(([what, value]) => h('span', { className: 'stat' }, h('small', {}, what), h('b', {}, value)))),
-      h('div', { className: 'inside' }, h('div', { className: 'about' }, h('dl', {}, rows.map(([what, value, said]) => h('div', { className: said ? 'said' : '' }, h('dt', {}, what), h('dd', {}, value)))),
+    return h('section', { className: `card state-${c.state}` }, h('p', { className: 'who' }, icon(name), h('strong', {}, c.reasons.join(', ') || text)),
+      h('div', { className: 'about' }, h('dl', {}, rows.map(([what, value]) => h('div', {}, h('dt', {}, what), h('dd', {}, value)))),
         c.state === 'lost' && h('p', {}, h('a', { href: '#/help/camera-lost' }, tr('Camera báo không kết nối được: thử từng bước'))),
         c.bridged && h('p', { className: 'muted' }, tr('Camera này đi qua một cầu nối trên máy chủ, nên số liệu kết nối là của cầu nối.')),
         c.snmp?.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, c.snmp.error)),
         h('div', { className: 'row wrap even' }, h('a', { className: 'button', href: cameraHref(c.id) }, tr('Mở camera')), !c.bridged && button('', c.snmp ? tr('Sửa SNMP') : tr('Thiết lập SNMP'), () => editSNMP(c, load)))),
-      h('div', { className: 'charts' }, charts || h('p', { className: 'muted' }, tr('Chưa có số liệu. Lần đo đầu tiên có trong vòng một phút.')))));
+      h('div', { className: 'charts' }, charts || h('p', { className: 'muted' }, tr('Chưa có số liệu. Lần đo đầu tiên có trong vòng một phút.'))));
   };
-  const draw = () => {
+  const overview = data => {
     const order = Object.keys(CONDITIONS), list = data.cameras.toSorted((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || a.name.localeCompare(b.name, locale));
-    const count = state => list.filter(c => c.state === state).length, total = list.reduce((sum, c) => sum + (c.video ?? 0), 0);
-    const said = [count('lost') && tr`${count('lost')} mất kết nối`, count('trouble') && tr`${count('trouble')} cần xem`, count('unknown') && tr`${count('unknown')} chưa đo`, count('good') && tr`${count('good')} ổn định`].filter(Boolean).join(', ');
-    const abroad = list.filter(c => c.destinations.some(d => d.abroad)), f = data.flows, settings = text => h('a', { href: '#/settings/router' }, text);
-    keepFocus(box, () => box.replaceChildren(...list.length ? [h('p', { className: 'lead' }, tr`${list.length} camera: ${said}. Máy chủ đang nhận ${speed(total)} hình.`), abroad.length > 0 && h('p', { className: 'lead' }, icon('globe'), h('span', {}, tr`Có kết nối ra nước ngoài: ${abroad.map(c => c.name).join(', ')}.`)), ...list.map(card),
+    const f = data.flows, abroad = list.filter(c => c.destinations.some(d => d.abroad)).length, settings = text => h('a', { href: '#/settings/router' }, text);
+    const count = (state, name, text) => { const n = list.filter(c => c.state === state).length; return n > 0 && h('li', { className: `state-${state}` }, icon(name), h('b', {}, n), text); };
+    return [h('ul', { className: 'tally' }, order.map(x => count(x, CONDITIONS[x][1], CONDITIONS[x][0])), h('li', {}, icon('activity'), h('b', {}, speed(list.reduce((sum, c) => sum + (c.video ?? 0), 0))), tr('máy chủ đang nhận')),
+      abroad > 0 && h('li', {}, icon('globe'), h('b', {}, abroad), tr('có kết nối ra nước ngoài'))),
+    fit(h('div', {}, list.map(c => gauge(c, data))), phone.matches ? 160 : 230),
       data.router?.error ? h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, data.router.error, ' ', h('a', { href: '#/settings/router' }, tr('Mở cài đặt router'))))
         : !data.router && h('p', { className: 'muted' }, tr('Nhà dùng UniFi thì biết được lưu lượng của mọi camera, kể cả camera không có SNMP.'), ' ', h('a', { href: '#/settings/router' }, tr('Kết nối UniFi'))),
       f?.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, f.error, ' ', settings(tr('Mở cài đặt router')))),
       f ? h('p', { className: 'muted' }, [tr('Kết nối ra Internet do router báo, chỉ tính IPv4. Nước được tra trong máy chủ này theo địa chỉ IP, nên có thể sai với dịch vụ có máy chủ ở nhiều nước.'),
         f.sampled > 1 && tr`Router chỉ báo khoảng 1 trong ${f.sampled} kết nối, nên có thể sót.`].filter(Boolean).join(' '))
-        : h('p', { className: 'muted' }, tr('Chưa biết camera gửi dữ liệu tới IP hay nước nào, vì dữ liệu đó đi thẳng qua router.'), ' ', settings(tr('Nhận dữ liệu từ router')))].filter(Boolean) : [noCameras()]));
+        : h('p', { className: 'muted' }, tr('Chưa biết camera gửi dữ liệu tới IP hay nước nào, vì dữ liệu đó đi thẳng qua router.'), ' ', settings(tr('Nhận dữ liệu từ router')))].filter(Boolean);
+  };
+  const draw = () => {
+    const { data } = monitored, c = data.cameras.find(x => x.id === id);
+    keepFocus(box, () => box.replaceChildren(...!data.cameras.length ? [noCameras()] : !id ? overview(data) : [c ? details(c, data) : empty('cctv', tr('Không tìm thấy camera'), tr('Có thể camera đã bị xoá.'), h('a', { className: 'button', href: '#/monitor' }, tr('Xem mọi camera')))]));
   };
   const load = async () => {
     const mine = ++turn;
     asked = now();
-    try { const got = await api('GET', `/api/monitor?days=${period}`); if (mine === turn) { data = got; draw(); } } catch (error) {
-      if (mine === turn && !data) box.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, again(load)));
+    try { const got = await api('GET', `/api/monitor?days=${period}`); if (mine === turn) { monitored = { period, data: got }; draw(); } } catch (error) {
+      if (mine === turn && !monitored) box.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, again(load)));
     }
   };
-  const title = [tr('Giám sát camera'), helpLink('monitor')], top = heading(title, pick);
-  if (phone.matches) top.firstChild.replaceWith(h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': tr('Về Camera'), title: tr('Về Camera') }, icon('arrow-left')), h('h1', {}, title)));
+  const title = id ? [state.cameras.find(c => c.id === id)?.name ?? tr('Giám sát camera')] : [tr('Giám sát camera'), helpLink('monitor')], top = heading(title, pick), back = id ? ['#/monitor', tr('Về Giám sát')] : ['#/cameras', tr('Về Camera')];
+  if (id || phone.matches) top.firstChild.replaceWith(h('div', { className: 'row' }, h('a', { className: 'button plain square', href: back[0], 'aria-label': back[1], title: back[1] }, icon('arrow-left')), h('h1', {}, title)));
   main.replaceChildren(top, box);
+  if (monitored) draw();
   load();
   return { tick: () => { if (now() - asked > 29 && !box.querySelector('.tip:not([hidden])')) load(); } };
 }
