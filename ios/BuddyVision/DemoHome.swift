@@ -295,7 +295,6 @@ final class DemoHome {
             }
             return try json(Sun(areas: suns[id] ?? [], days: 9, minute: 630))
         case ("GET", "cameras", "presets"): return try json([Choice(value: "1", label: tr("Cửa chính")), Choice(value: "2", label: "Sofa")])
-        case ("PUT", "cameras", "place"): if let i = cameras.firstIndex(where: { $0.id == id }) { cameras[i].placeId = fields?.placeId }
         case ("GET", "cameras", "recordings"):
             let query = items(of: path), from = Int(query["from"] ?? "") ?? 0, until = Int(query["until"] ?? "") ?? 0
             // Kept all day but for an hour at noon, with something happening now and then.
@@ -333,8 +332,13 @@ final class DemoHome {
             cameras.append(camera)
             options[camera.id] = Self.options(for: "")
             return try json(camera)
+        case ("PUT", "cameras", nil) where id == "places":
+            guard let body, let order = try? JSONDecoder().decode(Sorts.Order<Int>.self, from: body) else { break }
+            let open = users.contains { $0.name == "An" && $0.access?.places.contains(5) == true } // An sees all that is outside
+            if open, !order.confirmed, cameras.contains(where: { $0.placeId != 5 && order.cameras[$0.id] == 5 }) { throw APIError(code: "access", message: tr("Sẽ xem được thêm: \("An").")) }
+            for i in cameras.indices { cameras[i].placeId = order.cameras[cameras[i].id] ?? cameras[i].placeId }
         case ("PUT", "cameras", nil) where id == "environments":
-            guard let body, let order = try? JSONDecoder().decode(Sorts.Order.self, from: body) else { break }
+            guard let body, let order = try? JSONDecoder().decode(Sorts.Order<String>.self, from: body) else { break }
             if !order.confirmed, order.cameras["yard"] == "indoor" { throw APIError(code: "stops", message: tr("Lời nhắc mưa sẽ tắt: \(tr("Dây phơi")).") + " " + tr("Vùng nắng sẽ ẩn và ngừng theo dõi ở: \(tr("Sân trước")).")) }
             for i in cameras.indices { if let to = order.cameras[cameras[i].id] { (cameras[i].environment, cameras[i].environmentGuess) = (to, to.isEmpty ? "outdoor" : "") } }
         case ("PUT", "cameras", nil):

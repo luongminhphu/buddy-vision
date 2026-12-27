@@ -82,10 +82,10 @@ enum Guide {
             ]),
             Topic(id: "areas", question: "Chia camera theo khu vực", tip: "Gom camera theo nhà, tầng, phòng hoặc sân, để dễ tìm và dễ chia quyền xem.", also: "tang phong san vuon", cover: 1, shots: [
                 "Ở trang Camera, bấm Chia khu vực rồi thêm nhà, tầng, phòng, sân.",
-                "Chọn nơi đặt từng camera.",
+                "Đánh dấu một hay nhiều camera rồi chọn khu vực.",
             ]),
             Topic(id: "environment", question: "Camera trong nhà và ngoài trời", tip: "Camera trong nhà không hiện phần nắng mưa. App gợi ý theo tên và khu vực.", note: "Chuyển vào trong nhà thì lời nhắc mưa của camera đó tắt. Vùng nắng đã vẽ được giữ lại.", also: "indoor outdoor phan loai nang mua", shots: [
-                "Ở trang Camera, bấm Sửa khu vực rồi chọn cho từng camera, hoặc dùng gợi ý.",
+                "Ở trang Camera, bấm Sửa khu vực, đánh dấu camera rồi chọn loại, hoặc dùng gợi ý.",
                 "Chỉ camera ngoài trời có phần Thời tiết hôm nay.",
             ]),
             Topic(id: "camera-lost", question: "Camera mất kết nối", tip: "Thường do mất điện, khác mạng với máy chủ hoặc sai mật khẩu.", note: "Router đổi địa chỉ của camera? Máy chủ thường tự tìm lại trong vài phút.", also: "mat khau password wifi mat mang offline", shots: [

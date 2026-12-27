@@ -2309,16 +2309,6 @@
     }
    }
   },
-  "Camera nằm ở đâu": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Where each camera is"
-     }
-    }
-   }
-  },
   "Camera phải tự nhận ra người. Phòng khách hoặc bếp là hợp nhất.": {
    "localizations": {
     "en": {
@@ -2615,6 +2605,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Allow pictures to be sent to the AI service?"
+     }
+    }
+   }
+  },
+  "Chuyển": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Move"
      }
     }
    }
@@ -3015,6 +3015,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Unknown country"
+     }
+    }
+   }
+  },
+  "Chưa rõ trong hay ngoài": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not set indoor or outdoor"
      }
     }
    }
@@ -3709,6 +3719,16 @@
     }
    }
   },
+  "Chọn khu vực": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose an area"
+     }
+    }
+   }
+  },
   "Chọn khu vực hoặc từng camera mà mỗi người được xem.": {
    "localizations": {
     "en": {
@@ -3749,6 +3769,16 @@
     }
    }
   },
+  "Chọn một hay nhiều camera, rồi đặt một lần.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Select one or more cameras, then set them all at once."
+     }
+    }
+   }
+  },
   "Chọn ngày, rồi bấm vào thanh thời gian. Vạch vàng là lúc có sự kiện.": {
    "localizations": {
     "en": {
@@ -3759,22 +3789,22 @@
     }
    }
   },
-  "Chọn nơi đặt từng camera.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Choose where each camera is."
-     }
-    }
-   }
-  },
   "Chọn sáng tối, màu và logo, rồi xếp các mục theo ý bạn.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Choose light or dark, colours and logo, then arrange things your way."
+     }
+    }
+   }
+  },
+  "Chọn tất cả": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Select all"
      }
     }
    }
@@ -9083,16 +9113,6 @@
     }
    }
   },
-  "Người được xem một khu vực sẽ xem được mọi camera bên trong.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Someone who can see an area can see every camera in it."
-     }
-    }
-   }
-  },
   "Ngắt": {
    "localizations": {
     "en": {
@@ -10603,6 +10623,16 @@
     }
    }
   },
+  "Sẽ xem được thêm: %@.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Will see more: %@."
+     }
+    }
+   }
+  },
   "Số liệu chi tiết": {
    "localizations": {
     "en": {
@@ -11743,16 +11773,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Indoor"
-     }
-    }
-   }
-  },
-  "Trong nhà hay ngoài trời": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Indoor or outdoor"
      }
     }
    }
@@ -14797,6 +14817,16 @@
     }
    }
   },
+  "Đánh dấu một hay nhiều camera rồi chọn khu vực.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tick one or more cameras, then choose the area."
+     }
+    }
+   }
+  },
   "Đây có phải bé không?": {
    "localizations": {
     "en": {
@@ -14863,6 +14893,28 @@
      "stringUnit": {
       "state": "translated",
       "value": "The day has started, someone was seen from %@"
+     }
+    }
+   }
+  },
+  "Đã chọn %lld camera": {
+   "localizations": {
+    "en": {
+     "variations": {
+      "plural": {
+       "one": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%lld camera selected"
+        }
+       },
+       "other": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%lld cameras selected"
+        }
+       }
+      }
      }
     }
    }
@@ -15417,6 +15469,16 @@
     }
    }
   },
+  "Đặt cho nhiều camera": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Set several cameras"
+     }
+    }
+   }
+  },
   "Đặt collector %@, cổng %@.": {
    "localizations": {
     "en": {
@@ -15957,6 +16019,16 @@
     }
    }
   },
+  "Đổi người xem được camera?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Change who can see these cameras?"
+     }
+    }
+   }
+  },
   "Đổi token Cloudflare": {
    "localizations": {
     "en": {
@@ -16237,12 +16309,12 @@
     }
    }
   },
-  "Ở trang Camera, bấm Sửa khu vực rồi chọn cho từng camera, hoặc dùng gợi ý.": {
+  "Ở trang Camera, bấm Sửa khu vực, đánh dấu camera rồi chọn loại, hoặc dùng gợi ý.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "On the Cameras page, press Edit area, then choose for each camera or use the suggestions."
+      "value": "On the Cameras page, press Edit areas, tick cameras and choose the type, or use the suggestions."
      }
     }
    }

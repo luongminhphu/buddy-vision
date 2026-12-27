@@ -348,10 +348,27 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(sort.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Sửa khu vực"].firstMatch.tap()
-        let title = app.staticTexts["Trong nhà hay ngoài trời"]
-        for _ in 0 ..< 6 where !(title.exists && title.isHittable) { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
-        XCTAssertTrue(title.exists)
-        shot("113-indoor-list")
+        // Several cameras at once, and who sees more by it is said first.
+        let all = app.buttons["Chọn tất cả"]
+        for _ in 0 ..< 6 where !(all.exists && all.isHittable) { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+        all.tap()
+        XCTAssertTrue(app.staticTexts["Đã chọn 3 camera"].waitForExistence(timeout: 5))
+        shot("113-several")
+        app.collectionViews.firstMatch.swipeUp(velocity: .slow)
+        row("Khu vực", app).tap()
+        let outside = app.buttons.matching(identifier: "Ngoài trời")
+        XCTAssertTrue(outside.element(boundBy: 1).waitForExistence(timeout: 5)) // the button of the page, and the menu's
+        outside.allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        let move = app.buttons["Chuyển"]
+        for _ in 0 ..< 3 where !move.isHittable { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+        move.tap()
+        let access = app.alerts["Đổi người xem được camera?"]
+        XCTAssertTrue(access.waitForExistence(timeout: 5))
+        shot("118-several-asked")
+        access.buttons["Chuyển"].tap()
+        XCTAssertTrue(access.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Phòng khách, Ngoài trời")).firstMatch.waitForExistence(timeout: 5))
+        shot("119-several-moved")
     }
 
     /// Two cameras at once, recordings, names on events, areas, and who may see what.

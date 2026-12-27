@@ -23,7 +23,7 @@ struct CameraView: View {
     @State private var sun: Sun?
     @State private var rain: [Watch]?
     @State private var reminder: Watch?
-    @State private var sorting: [String: String]?
+    @State private var sorting: Sorts.Change?
     @Environment(\.verticalSizeClass) private var height
     @State private var editing = false
     @State private var removing = false
@@ -46,9 +46,9 @@ struct CameraView: View {
                     Button("Sửa kết nối", systemImage: "pencil") { editing = true }
                     if camera.environment != nil {
                         if camera.environment == "indoor" {
-                            Button("Xếp vào ngoài trời", systemImage: "tree") { sorting = [camera.id: "outdoor"] }
+                            Button("Xếp vào ngoài trời", systemImage: "tree") { sorting = .environments([camera.id: "outdoor"]) }
                         } else {
-                            Button("Xếp vào trong nhà", systemImage: "house") { sorting = [camera.id: "indoor"] }
+                            Button("Xếp vào trong nhà", systemImage: "house") { sorting = .environments([camera.id: "indoor"]) }
                         }
                     }
                     Button("Xoá camera", systemImage: "trash", role: .destructive) { removing = true }
@@ -181,13 +181,13 @@ struct CameraView: View {
             if weatherFailed, camera.environment != "indoor" { Section("Thời tiết hôm nay") { RetryRow(text: "Chưa tải được thời tiết") { await loadWeather() } } }
             if camera.environment != "indoor", let sun, !sun.areas.isEmpty || rain?.isEmpty == false || session.role == .admin {
                 WeatherSection(api: api, camera: camera, moves: detail?.panTilt == true || detail?.zoom == true, sun: sun, rain: rain,
-                               changed: { self.sun = $0 }, edit: { reminder = $0 }, sort: { sorting = [camera.id: $0] })
+                               changed: { self.sun = $0 }, edit: { reminder = $0 }, sort: { sorting = .environments([camera.id: $0]) })
             }
             if alone { Section { RetryRow(text: "Chưa tải được các camera khác") { await loadOthers() } } }
             if let info = detail?.info {
                 Section {
                     if session.role == .admin, !places.isEmpty {
-                        PlacePicker(title: tr("Khu vực"), none: tr("Chưa xếp"), places: places, selection: Binding(get: { camera.placeId ?? 0 }, set: { setPlace($0) }))
+                        PlacePicker(title: tr("Khu vực"), none: tr("Chưa xếp"), places: places, selection: Binding(get: { camera.placeId ?? 0 }, set: { sorting = .places([camera.id: $0]) }))
                     } else if let id = camera.placeId, id != 0 {
                         LabeledContent("Khu vực", value: places.path(id))
                     }
@@ -233,17 +233,6 @@ struct CameraView: View {
     private func loadRain() async {
         guard let all: [Watch] = try? await api.get("/api/watches") else { return }
         rain = all.filter { $0.kind == "laundry" && ($0.cameraId == camera.id || $0.fromCameraId == camera.id) }
-    }
-
-    private func setPlace(_ place: Int) {
-        let before = camera.placeId
-        camera.placeId = place
-        Task {
-            do { try await api.perform("PUT", "/api/cameras/\(camera.id)/place", ["placeId": place]) } catch {
-                camera.placeId = before
-                self.error = error
-            }
-        }
     }
 }
 
