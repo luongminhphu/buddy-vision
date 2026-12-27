@@ -347,8 +347,7 @@ func relayReplay(ctx context.Context, player net.Conn, u *url.URL, at time.Time)
 	defer player.Close()
 	port := map[string]string{"rtsp": "554", "rtsps": "322"}[u.Scheme]
 	host := net.JoinHostPort(u.Hostname(), firstNonEmpty(u.Port(), port))
-	dialer := &net.Dialer{Timeout: 5 * time.Second}
-	device, err := dialer.DialContext(ctx, "tcp", host)
+	device, err := dialCamera(ctx, 5*time.Second, host)
 	if err != nil {
 		return err
 	}

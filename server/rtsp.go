@@ -34,7 +34,7 @@ func isRTSP(addr string) bool {
 
 // speaksRTSP reports whether a host answers RTSP on its usual port. It sends no password.
 func speaksRTSP(ctx context.Context, host string) bool {
-	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(host, "554"))
+	conn, err := dialCamera(ctx, time.Second, net.JoinHostPort(host, "554"))
 	if err != nil {
 		return false
 	}
@@ -63,6 +63,9 @@ func withLogin(addr string, cam camera) string {
 func pictureSize(ctx context.Context, addr string) (w, h int, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
+	if addr, err = forPlayer(ctx, addr); err != nil {
+		return 0, 0, err
+	}
 	cmd := exec.CommandContext(ctx, "ffprobe", append(append([]string{"-v", "error"}, rtspInput...),
 		"-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", addr)...)
 	var stderr bytes.Buffer
@@ -125,6 +128,12 @@ func openRTSP(ctx context.Context, cam camera) (*onvifConn, error) {
 
 // frame takes one picture from a stream.
 func frame(ctx context.Context, addr string) ([]byte, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	addr, err := forPlayer(ctx, addr)
+	if err != nil {
+		return nil, err
+	}
 	cmd := exec.CommandContext(ctx, "ffmpeg", append(append([]string{"-v", "error", "-nostdin", "-analyzeduration", "500000"}, rtspInput...),
 		"-i", addr, "-map", "0:v:0", "-frames:v", "1", "-q:v", "3", "-f", "mjpeg", "pipe:1")...)
 	out, err := cmd.Output()

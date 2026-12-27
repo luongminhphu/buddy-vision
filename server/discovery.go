@@ -20,7 +20,14 @@ type discovered struct {
 	Model string `json:"model"`
 	Brand string `json:"brand"`
 	Added bool   `json:"added"`
-	id    string // what the camera calls itself, the same at every address
+	Maker string `json:"maker"` // in its own words, also when it is none of our brands
+	Kind  string `json:"kind"`  // camera, ptz, doorbell or recorder
+	MAC   string `json:"mac"`
+	// Closed: it is there, but offers neither ONVIF nor RTSP yet, so somebody has to turn that on first.
+	Closed bool   `json:"closed"`
+	Spoke  int64  `json:"spoke"` // the other home it is in, 0 for the server's own network
+	id     string // what the camera calls itself, the same at every address
+	port   string // of its web page
 }
 
 // discover sends a WS-Discovery probe on every IPv4 interface and collects answers for 3 s.
@@ -75,12 +82,15 @@ func discover(ctx context.Context) ([]discovered, error) {
 	return list, nil
 }
 
-func probe() string {
+func uuid() string {
 	id := make([]byte, 16)
 	rand.Read(id)
-	uuid := fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
+	return fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
+}
+
+func probe() string {
 	return `<?xml version="1.0" encoding="UTF-8"?><e:Envelope xmlns:e="http://www.w3.org/2003/05/soap-envelope" xmlns:w="http://schemas.xmlsoap.org/ws/2004/08/addressing" xmlns:d="http://schemas.xmlsoap.org/ws/2005/04/discovery" xmlns:dn="http://www.onvif.org/ver10/network/wsdl">` +
-		`<e:Header><w:MessageID>uuid:` + uuid + `</w:MessageID><w:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</w:To><w:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action></e:Header>` +
+		`<e:Header><w:MessageID>uuid:` + uuid() + `</w:MessageID><w:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</w:To><w:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action></e:Header>` +
 		`<e:Body><d:Probe><d:Types>dn:NetworkVideoTransmitter</d:Types></d:Probe></e:Body></e:Envelope>`
 }
 
@@ -108,6 +118,9 @@ func parseProbeMatches(data []byte) []discovered {
 			}
 			if v, ok := strings.CutPrefix(scope, "onvif://www.onvif.org/hardware/"); ok {
 				d.Model, _ = url.PathUnescape(v)
+			}
+			if strings.EqualFold(scope, "onvif://www.onvif.org/type/ptz") {
+				d.Kind = "ptz"
 			}
 		}
 		if d.URL != "" {

@@ -1,0 +1,19 @@
+//go:build !windows
+
+package spoke
+
+import (
+	"os"
+	"syscall"
+)
+
+// ARP is the network card of every device this machine has just talked to, by address.
+func ARP() map[string]string {
+	raw, _ := os.ReadFile("/proc/net/arp")
+	return parseARP(string(raw))
+}
+
+// Restart runs the program at that place instead of this one.
+func Restart(program string) error {
+	return syscall.Exec(program, []string{program, "run"}, os.Environ())
+}

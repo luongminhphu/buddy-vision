@@ -1,0 +1,395 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Lights, sirens and locks: what one camera sees can switch something on in another home. For now they are the ones
+// wired to a camera or built into it, which its own commands reach. A camera can't say what hangs on its output, so an
+// admin does. Devices of a smart home system in a spoke's network will be another way to switch, in send below.
+
+type gadget struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"` // light | siren | lock
+	CameraID   string `json:"cameraId"`
+	Option     string `json:"option"` // one of the camera's Advanced commands
+	On         string `json:"on"`     // its values
+	Off        string `json:"off"`
+	IsOn       bool   `json:"isOn"`  // as this server left it: a camera doesn't say
+	OffAt      int64  `json:"offAt"` // 0: until somebody switches it off
+	SwitchedAt int64  `json:"switchedAt"`
+	Problem    string `json:"problem"` // of the last try
+}
+
+// switching is what a watch does besides telling the family.
+type switching struct {
+	Gadget  int64 `json:"gadget"`
+	Seconds int64 `json:"seconds"`
+}
+
+const (
+	maxSiren     = 5 * 60
+	maxLight     = 12 * 3600
+	gadgetWait   = 25 * time.Second
+	gadgetsEvery = 5 * time.Second
+)
+
+const gadgetColumns = `SELECT id, name, kind, camera_id, option_id, on_value, off_value, is_on, off_at, switched_at, problem FROM gadgets`
+
+func (s *store) gadgets() ([]gadget, error) {
+	rows, err := s.db.Query(gadgetColumns + ` ORDER BY name, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []gadget{}
+	for rows.Next() {
+		g, err := scanGadget(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, g)
+	}
+	return list, rows.Err()
+}
+
+func scanGadget(row interface{ Scan(...any) error }) (g gadget, err error) {
+	err = row.Scan(&g.ID, &g.Name, &g.Kind, &g.CameraID, &g.Option, &g.On, &g.Off, &g.IsOn, &g.OffAt, &g.SwitchedAt, &g.Problem)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = errNotFound
+	}
+	return g, err
+}
+
+func (s *store) gadget(id int64) (gadget, error) {
+	return scanGadget(s.db.QueryRow(gadgetColumns+` WHERE id = $1`, id))
+}
+
+// send gives the camera one command. Only the part of its options that holds the command is asked for: a siren should not
+// wait for the picture settings.
+func (a *app) send(ctx context.Context, g gadget, value string) error {
+	conn, err := a.conn(ctx, g.CameraID)
+	if err != nil {
+		return err
+	}
+	ask := conn.relayOptions
+	switch g.Option {
+	case "ptz/aux":
+		ask = conn.ptzOptions
+	case "device/aux":
+		ask = conn.deviceOptions
+	}
+	list, err := ask(ctx)
+	for _, o := range list {
+		if o.ID == g.Option && slices.ContainsFunc(o.Choices, func(c choice) bool { return c.Value == value }) {
+			return o.apply(ctx, value)
+		}
+	}
+	if err == nil {
+		err = errUnsupported
+	}
+	return err
+}
+
+// turn switches a gadget. The time to switch it off is saved first, so that a restart in between leaves no siren on.
+func (a *app) turn(ctx context.Context, g gadget, on bool, seconds int64, now time.Time) error {
+	offAt, value := int64(0), g.Off
+	if on {
+		value = g.On
+		if seconds > 0 {
+			offAt = now.Unix() + seconds
+		}
+		if _, err := a.store.db.Exec(`UPDATE gadgets SET off_at = $1, is_on = TRUE, switched_at = $2 WHERE id = $3`, offAt, now.Unix(), g.ID); err != nil {
+			return err
+		}
+	}
+	err := a.send(ctx, g, value)
+	problem := ""
+	if err != nil {
+		slog.Warn("gadget not switched", "gadget", g.ID, "camera", g.CameraID, "err", err)
+		problem = "Lần bấm gần nhất không tới được camera."
+	}
+	var saved error
+	switch {
+	case err == nil && on:
+		_, saved = a.store.db.Exec(`UPDATE gadgets SET problem = '' WHERE id = $1`, g.ID)
+	case err == nil:
+		_, saved = a.store.db.Exec(`UPDATE gadgets SET is_on = FALSE, off_at = 0, switched_at = $1, problem = '' WHERE id = $2`, now.Unix(), g.ID)
+	case on: // the command may have arrived and only the answer been lost, so it is switched off soon in any case
+		_, saved = a.store.db.Exec(`UPDATE gadgets SET off_at = $1, problem = $2 WHERE id = $3`, now.Add(10*time.Second).Unix(), problem, g.ID)
+	default: // tried again until it is off, slowly when a wrong password could lock the account
+		wait := 30 * time.Second
+		if errors.Is(err, errCameraAuth) {
+			wait = 5 * time.Minute
+		}
+		_, saved = a.store.db.Exec(`UPDATE gadgets SET off_at = $1, problem = $2 WHERE id = $3`, now.Add(wait).Unix(), problem, g.ID)
+	}
+	return errors.Join(err, saved)
+}
+
+// watchGadgets switches off what has been on long enough.
+func (a *app) watchGadgets(ctx context.Context) {
+	for sleep(ctx, gadgetsEvery) {
+		a.switchOffDue(ctx, time.Now())
+	}
+}
+
+func (a *app) switchOffDue(ctx context.Context, now time.Time) {
+	list, err := a.store.gadgets()
+	if err != nil {
+		slog.Error("gadgets", "err", err)
+		return
+	}
+	var wg sync.WaitGroup
+	for _, g := range list {
+		if g.OffAt != 0 && g.OffAt <= now.Unix() {
+			wg.Go(func() {
+				ctx, cancel := context.WithTimeout(ctx, gadgetWait)
+				defer cancel()
+				a.turn(ctx, g, false, 0, now) // it notes and logs what went wrong
+			})
+		}
+	}
+	wg.Wait()
+}
+
+// react switches on what a watch asks for.
+func (a *app) react(w watch) {
+	for _, x := range w.Switches {
+		g, err := a.store.gadget(x.Gadget)
+		if err != nil || g.Kind == "lock" || g.IsOn && g.OffAt == 0 { // somebody wants it on for longer
+			continue
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), gadgetWait)
+			defer cancel()
+			a.turn(ctx, g, true, x.Seconds, time.Now())
+		}()
+	}
+}
+
+func (a *app) checkSwitches(list []switching) error {
+	for _, x := range list {
+		g, err := a.store.gadget(x.Gadget)
+		if err != nil {
+			return err
+		}
+		if g.Kind == "lock" {
+			return badRequest("Khoá cửa không tự mở được. Chỉ quản trị viên bấm bằng tay.")
+		}
+		if x.Seconds < 5 || x.Seconds > maxLight || g.Kind == "siren" && x.Seconds > maxSiren {
+			return badRequest("Đèn bật được từ 5 giây đến 12 giờ, còi nhiều nhất 5 phút.")
+		}
+	}
+	return nil
+}
+
+func (a *app) listGadgets(w http.ResponseWriter, r *request) error {
+	list, err := a.store.gadgets()
+	if err != nil {
+		return err
+	}
+	list = slices.DeleteFunc(list, func(g gadget) bool { return !r.scope.sees(g.CameraID) })
+	for i := range list {
+		list[i].Problem = said(w, list[i].Problem)
+	}
+	writeJSON(w, http.StatusOK, list)
+	return nil
+}
+
+// switchable finds commands with an on and an off among a camera's options.
+func switchable(cameraID string, options []option) (list []gadget) {
+	for _, o := range options {
+		if strings.HasPrefix(o.ID, "relay/") {
+			list = append(list, gadget{Name: strings.TrimPrefix(o.ID, "relay/"), CameraID: cameraID, Option: o.ID, On: "active", Off: "inactive"})
+		}
+		if o.ID != "ptz/aux" && o.ID != "device/aux" {
+			continue
+		}
+		for _, c := range o.Choices {
+			name, on := strings.CutSuffix(c.Value, "|On")
+			if off := name + "|Off"; on && slices.ContainsFunc(o.Choices, func(c choice) bool { return c.Value == off }) {
+				list = append(list, gadget{Name: strings.TrimPrefix(name, "tt:"), CameraID: cameraID, Option: o.ID, On: c.Value, Off: off})
+			}
+		}
+	}
+	return list
+}
+
+// findGadgets offers what the cameras can switch and nobody added yet. A camera that was never asked is asked now.
+func (a *app) findGadgets(w http.ResponseWriter, r *request) error {
+	known, err := a.store.gadgets()
+	if err != nil {
+		return err
+	}
+	cameras, err := a.store.cameras()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), gadgetWait)
+	defer cancel()
+	found, silent := []gadget{}, []string{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 8)
+	for _, c := range cameras {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			options, err := a.optionsOf(ctx, c.ID)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				silent = append(silent, c.ID)
+			}
+			found = append(found, switchable(c.ID, options)...)
+		})
+	}
+	wg.Wait()
+	found = slices.DeleteFunc(found, func(g gadget) bool {
+		return slices.ContainsFunc(known, func(k gadget) bool { return k.CameraID == g.CameraID && k.Option == g.Option && k.On == g.On })
+	})
+	slices.SortFunc(found, func(a, b gadget) int { return strings.Compare(a.CameraID+a.Option+a.On, b.CameraID+b.Option+b.On) })
+	writeJSON(w, http.StatusOK, map[string]any{"found": found, "silent": silent})
+	return nil
+}
+
+// optionsOf returns what a camera can do, asking it only if nobody has.
+func (a *app) optionsOf(ctx context.Context, id string) ([]option, error) {
+	list, _, err := a.store.options(id)
+	if err != nil || list != nil {
+		return list, err
+	}
+	conn, err := a.conn(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if list, err = conn.options(ctx); err != nil {
+		return nil, err
+	}
+	return list, a.store.saveOptions(id, list, time.Now())
+}
+
+func (a *app) saveGadget(w http.ResponseWriter, r *request) error {
+	var in gadget
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	in.ID, _ = strconv.ParseInt(r.PathValue("id"), 10, 64)
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" || len([]rune(in.Name)) > 60 {
+		return badRequest("Tên cần có từ 1 đến 60 ký tự.")
+	}
+	if !slices.Contains([]string{"light", "siren", "lock"}, in.Kind) {
+		return badRequest("Hãy chọn đây là đèn, còi hay khoá cửa.")
+	}
+	if in.ID != 0 { // which command it is never changes
+		tx, err := a.store.db.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		var id int64
+		err = tx.QueryRow(`UPDATE gadgets SET name = $1, kind = $2 WHERE id = $3 RETURNING id`, in.Name, in.Kind, in.ID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errNotFound
+		}
+		if err == nil && in.Kind == "lock" { // no watch may open it
+			_, err = tx.Exec(`DELETE FROM watch_gadgets WHERE gadget_id = $1`, id)
+		} else if err == nil && in.Kind == "siren" {
+			_, err = tx.Exec(`UPDATE watch_gadgets SET seconds = LEAST(seconds, $1) WHERE gadget_id = $2`, maxSiren, id)
+		}
+		if err == nil {
+			err = tx.Commit()
+		}
+		if err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+	if _, err := a.store.camera(in.CameraID); err != nil {
+		return err
+	}
+	options, err := a.optionsOf(r.Context(), in.CameraID)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(switchable(in.CameraID, options), func(g gadget) bool { return g.Option == in.Option && g.On == in.On && g.Off == in.Off }) {
+		return errUnsupported
+	}
+	if _, err := a.store.db.Exec(`INSERT INTO gadgets (name, kind, camera_id, option_id, on_value, off_value) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
+		in.Name, in.Kind, in.CameraID, in.Option, in.On, in.Off); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// removeGadget switches it off first: afterwards nothing would.
+func (a *app) removeGadget(w http.ResponseWriter, r *request) error {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	g, err := a.store.gadget(id)
+	if err != nil {
+		return err
+	}
+	if g.IsOn {
+		if err := a.turn(r.Context(), g, false, 0, time.Now()); err != nil {
+			return err
+		}
+	}
+	if _, err := a.store.db.Exec(`DELETE FROM gadgets WHERE id = $1`, id); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// pressGadget is a person's own tap.
+func (a *app) pressGadget(w http.ResponseWriter, r *request) error {
+	var in struct {
+		On      bool
+		Seconds int64 // 0: until switched off
+	}
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	g, err := a.store.gadget(id)
+	if err == nil && !r.scope.sees(g.CameraID) {
+		err = errNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if g.Kind == "lock" && !r.user.Role.allows(admin) {
+		return apiError{http.StatusForbidden, "forbidden", "Vai trò của bạn không được làm việc này."}
+	}
+	if in.Seconds < 0 || in.Seconds > maxLight {
+		return badRequest("Dữ liệu gửi lên không hợp lệ.")
+	}
+	if in.On && g.Kind != "light" { // nobody forgets a siren, and no door stays open
+		most := int64(maxSiren)
+		if g.Kind == "lock" {
+			most = 10
+		}
+		if in.Seconds == 0 || in.Seconds > most {
+			in.Seconds = min(most, 60)
+		}
+	}
+	if err := a.turn(r.Context(), g, in.On, in.Seconds, time.Now()); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}

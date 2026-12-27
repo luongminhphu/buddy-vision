@@ -120,6 +120,8 @@ func start() error {
 	go a.watchQuestions(ctx)
 	go a.watchHouse(ctx)
 	go a.watchHealth(ctx)
+	go a.watchHomes(ctx)
+	go a.watchGadgets(ctx)
 	go a.watchRouter(ctx)
 	go a.watchFlows(ctx)
 	go a.watchSun(ctx)

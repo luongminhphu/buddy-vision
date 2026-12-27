@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // brand tells a person how to get a maker's camera ready. It lives here, not in the app, so
@@ -120,7 +122,7 @@ func findService(ctx context.Context, host string) (string, bool) {
 	for i, port := range onvifPorts {
 		wg.Go(func() {
 			addr := net.JoinHostPort(host, port)
-			conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "tcp", addr)
+			conn, err := dialCamera(ctx, time.Second, addr)
 			if err != nil {
 				return
 			}
@@ -196,11 +198,8 @@ func networksToScan(client string, home []string) []netip.Prefix {
 
 // homeNetworks are the private networks the server itself is on. Docker's own are too large to count.
 func homeNetworks() (networks []string) {
-	list, _ := net.InterfaceAddrs()
-	for _, addr := range list {
-		if _, ok := parseNetwork(addr.String()); ok {
-			networks = append(networks, addr.String())
-		}
+	for _, p := range spoke.Networks() {
+		networks = append(networks, p.String())
 	}
 	return networks
 }
