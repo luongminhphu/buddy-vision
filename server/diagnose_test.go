@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -160,6 +162,29 @@ func TestMask(t *testing.T) {
 	} {
 		if got := mask(in); got != want {
 			t.Errorf("%s\n got %s\nwant %s", in, got, want)
+		}
+	}
+}
+
+func TestCancelledRequestIsNoFailure(t *testing.T) {
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	for _, x := range []struct {
+		name string
+		ctx  context.Context
+		err  error
+		want int
+	}{
+		{"the page was closed", gone, context.Canceled, 499},
+		{"closed while the camera was asked", gone, fmt.Errorf("%w: %w", errCameraUnreachable, context.Canceled), 499},
+		{"the camera failed as well", gone, cameraFault{"broken"}, http.StatusBadGateway},
+		{"the camera is away", t.Context(), errCameraUnreachable, http.StatusBadGateway},
+		{"stopped by the server itself", t.Context(), context.Canceled, http.StatusInternalServerError},
+	} {
+		w := httptest.NewRecorder()
+		fail(w, httptest.NewRequestWithContext(x.ctx, "GET", "/", nil), x.err)
+		if w.Code != x.want {
+			t.Errorf("%s: %d, want %d", x.name, w.Code, x.want)
 		}
 	}
 }

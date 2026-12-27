@@ -158,6 +158,7 @@ type onvifConn struct {
 	kept     keptRecordings
 
 	hidden func() error                   // refuses pictures while the camera is private; nil while it is being added
+	tapo   *tapoLink                      // signs in at a Tapo camera
 	more   func(context.Context) []option // what its maker's cloud adds, nil for most
 	traits atomic.Pointer[traits]         // does not change while the camera stays open
 	noTile atomic.Bool                    // its light profile gave no good picture

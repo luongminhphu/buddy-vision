@@ -105,6 +105,7 @@ var deeds = map[string]string{
 	"DELETE /api/address":                      "Đổi cập nhật tên miền",
 	"DELETE /api/xiaomi/{account}":             "Gỡ tài khoản Xiaomi",
 	"PUT /api/imou":                            "Kết nối Imou",
+	"PUT /api/cameras/{id}/tapo":               "Nhập mật khẩu Tapo",
 	"PUT /api/imou/cameras":                    "Ghép camera với Imou",
 	"DELETE /api/imou":                         "Gỡ kết nối Imou",
 	"POST /api/xiaomi/cameras":                 "Thêm camera",

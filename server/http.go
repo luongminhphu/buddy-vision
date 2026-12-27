@@ -61,6 +61,7 @@ type app struct {
 	sending      sync.Mutex // held while backups go to the clouds
 	xiaomi       xiaomiBridge
 	imou         imouToken
+	tapo         sync.Map      // camera id -> *tapoLink
 	lastSeen     sync.Map      // [camera, kind of event] -> time.Time
 	lenses       chan struct{} // wakes watchCovers
 	restart      func()        // ends the server, which its supervisor starts again
@@ -252,6 +253,7 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/imou", admin, a.removeImou},
 		{"POST /api/imou/check", admin, a.checkImou},
 		{"PUT /api/imou/cameras", admin, a.putImouCamera},
+		{"PUT /api/cameras/{id}/tapo", admin, a.putTapo},
 		{"GET /api/xiaomi", admin, a.listXiaomi},
 		{"POST /api/xiaomi/login", admin, a.loginXiaomi},
 		{"DELETE /api/xiaomi/{account}", admin, a.removeXiaomi},
@@ -423,6 +425,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var known apiError
 	var fault cameraFault
 	switch {
+	case r.Context().Err() != nil && errors.Is(err, context.Canceled):
+		w.WriteHeader(499) // the page was closed or loaded again: nobody reads this, and nothing failed
 	case errors.As(err, &known):
 		writeError(w, known.status, known.code, known.message)
 	case errors.Is(err, errNotFound):
@@ -538,6 +542,11 @@ func (a *app) open(ctx context.Context, id string) (*onvifConn, error) {
 	}
 	if conn.more, err = a.imouOptions(id); err != nil {
 		return nil, err
+	}
+	if !conn.rtsp {
+		if conn.tapo, err = a.tapoLink(conn); err != nil {
+			return nil, err
+		}
 	}
 	if cam.MAC == "" {
 		a.remember(cam)
@@ -1058,6 +1067,7 @@ func (a *app) listOptions(w http.ResponseWriter, r *request) error {
 	scan := r.URL.Query().Has("scan")
 	if scan { // there may be another camera at this address now
 		a.forget(id)
+		a.tapo.Delete(id)
 	}
 	if scan || list == nil {
 		conn, err := a.conn(r.Context(), id)
