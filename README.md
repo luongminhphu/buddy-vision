@@ -147,7 +147,7 @@ Giữ nhà dùng cùng dịch vụ này. Trong khoảng giờ bạn đặt, mỗ
 
 **Đi từ camera này sang camera khác**: lời nhắc này báo khi có người ở camera A rồi có người ở camera B trong số phút bạn đặt. Khi có AI, máy chủ so thêm quần áo. Khi không có AI, máy chủ chỉ dựa vào thời gian nên có thể báo nhầm hai người khác nhau.
 
-**Chẩn đoán bằng Claude**: quản trị viên bật trong *Cài đặt*, *Chẩn đoán bằng Claude*, rồi chạy lệnh hiện ra trên máy tính có Claude Code. Claude đọc lỗi, tốc độ xử lý, cơ sở dữ liệu và tình trạng camera qua MCP tại `/mcp` (`server/diagnose.go`), không đổi được gì. Hình, tên, địa chỉ, mật khẩu, câu hỏi và lịch sử xem không được gửi đi. Phần này tắt sẵn, mã kết nối dùng được 30 ngày và gỡ được bất cứ lúc nào. Lỗi và tốc độ được đếm từ lần khởi động gần nhất của máy chủ.
+**Chẩn đoán bằng Claude**: quản trị viên bật trong *Cài đặt*, *Chẩn đoán bằng Claude*, rồi làm theo ba bước ngay ở đó trên máy tính sẽ dùng Claude, không phải trên máy chủ. Lệnh tự cài Claude Code nếu thiếu, và trang tự báo khi đã kết nối. Claude đọc lỗi, tốc độ xử lý, cơ sở dữ liệu và tình trạng camera qua MCP tại `/mcp` (`server/diagnose.go`), không đổi được gì. Hình, tên, địa chỉ, mật khẩu, câu hỏi và lịch sử xem không được gửi đi. Phần này tắt sẵn, mã kết nối dùng được 30 ngày và gỡ được bất cứ lúc nào. Lỗi và tốc độ được đếm từ lần khởi động gần nhất của máy chủ.
 
 ## 4. Ứng dụng iOS
 
