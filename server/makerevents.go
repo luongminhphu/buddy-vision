@@ -39,13 +39,14 @@ func (a *app) watchMaker(ctx context.Context, id string, found func(kind string)
 		if time.Since(started) > 2*makerSilence {
 			wait = makerPause
 		}
+		why := "said" // a door that stays closed is no trouble, and noteLog takes an "err" for some
 		if silent++; !errors.Is(err, errCameraUnreachable) {
-			silent = 0
+			silent, why = 0, "err"
 		} else if silent >= 3 { // Imou cameras close this door, but one that was restarting deserves another look
 			wait = makerRest
 			a.noteClosed(ctx, id)
 		}
-		slog.Info("maker's events interrupted", "camera", id, "retry", wait, "err", err)
+		slog.Info("maker's events interrupted", "camera", id, "retry", wait, why, err)
 		if !sleep(ctx, wait) {
 			return
 		}
