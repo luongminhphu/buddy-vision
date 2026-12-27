@@ -21,8 +21,8 @@ const CHANGES = [
   ["box(100, 60, 118, 70, '#000', 6) + [[102, 62], [160, 62], [102, 96], [160, 96]]", "box(138, 44, 80, 90, '#000', 6) + [[140, 46], [140, 90]]"],
   ["seen(x, y, 56, i % 3 ? '' : person(80, 82, 1.5), { dark: i === 2 })", "seen(x, y, 76, i ? '' : person(80, 82, 1.5))"],
 ];
-/** Only for the browser: undoing an option, adding the site to the Home Screen, and pressing inside the floating window. */
-const SKIP = ['advanced-5', 'no-notifications-2', 'several-3'];
+/** Only for the browser: undoing an option, adding the site to the Home Screen, and what is pressed inside the floating window. */
+const SKIP = ['advanced-5', 'no-notifications-2', 'several-3', 'several-4'];
 /** A pointing hand from Lucide, like the rest of the icons. */
 const FINGER = 'const FINGER = `<path d="M18 11V9.500a2 2 0 0 0-4 0a2 2 0 0 0-4 0V4a2 2 0 0 0-4 0v10l-1.700-1.700a2 2 0 0 0-2.830 2.820l3.600 3.600C6.500 21.200 8.200 22 11 22h3a8 8 0 0 0 8-8v-3a2 2 0 0 0-4 0"/>`;\n';
 
