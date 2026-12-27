@@ -697,6 +697,16 @@
     }
    }
   },
+  "AI và chẩn đoán": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "AI and diagnosis"
+     }
+    }
+   }
+  },
   "AI đang tắt vì chưa có API key.": {
    "localizations": {
     "en": {
@@ -743,16 +753,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Who is watching which camera"
-     }
-    }
-   }
-  },
-  "Ai đang xem, lịch sử 90 ngày": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Who is watching, 90-day history"
      }
     }
    }
@@ -1073,16 +1073,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "You"
-     }
-    }
-   }
-  },
-  "Bạn chưa cho phép gửi hình": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "You haven't allowed pictures to be sent"
      }
     }
    }
@@ -1477,16 +1467,6 @@
     }
    }
   },
-  "Bật hoặc đổi các cách đăng nhập": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Turn on or change the ways to sign in"
-     }
-    }
-   }
-  },
   "Bật khoá Buddy Vision.": {
    "localizations": {
     "en": {
@@ -1583,16 +1563,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Turn them on to know at once when something happens at home, even with the app closed."
-     }
-    }
-   }
-  },
-  "Bật, tắt trên iPhone này": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Turn on or off on this iPhone"
      }
     }
    }
@@ -2137,16 +2107,6 @@
     }
    }
   },
-  "Camera ở nhà khác, qua thiết bị Spoke": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Cameras in another home, through a Spoke device"
-     }
-    }
-   }
-  },
   "Camera ở nhà nào": {
    "localizations": {
     "en": {
@@ -2233,16 +2193,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Share picture"
-     }
-    }
-   }
-  },
-  "Cho Claude đọc số liệu của app": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Let Claude read the app's figures"
      }
     }
    }
@@ -2927,16 +2877,6 @@
     }
    }
   },
-  "Chưa đọc được tên miền": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Couldn't read the domain"
-     }
-    }
-   }
-  },
   "Chưa đổi lần nào": {
    "localizations": {
     "en": {
@@ -3547,16 +3487,6 @@
     }
    }
   },
-  "Các nhà và thiết bị": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Homes and devices"
-     }
-    }
-   }
-  },
   "Các nút ở màn hình đăng nhập. Chỉ người bạn đã thêm vào nhà mới vào được, dù bật cách nào.": {
    "localizations": {
     "en": {
@@ -3997,16 +3927,6 @@
     }
    }
   },
-  "Cập nhật Buddy Vision bằng một nút": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Update Buddy Vision with one button"
-     }
-    }
-   }
-  },
   "Cập nhật Buddy Vision?": {
    "localizations": {
     "en": {
@@ -4163,16 +4083,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Door or gate"
-     }
-    }
-   }
-  },
-  "Cửa, đèn, giao hàng, có người, mưa": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Doors, lights, deliveries, people, rain"
      }
     }
    }
@@ -4413,16 +4323,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Build the home model"
-     }
-    }
-   }
-  },
-  "Email, Teams và Discord": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Email, Teams and Discord"
      }
     }
    }
@@ -5647,16 +5547,6 @@
     }
    }
   },
-  "Khoá ứng dụng, passkey, đăng xuất": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "App lock, passkeys, sign out"
-     }
-    }
-   }
-  },
   "Khoá, đèn và cảm biến của hệ thống nhà thông minh khác chưa nối được.": {
    "localizations": {
     "en": {
@@ -6477,16 +6367,6 @@
     }
    }
   },
-  "Lưu lượng, camera gửi tới nước nào": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Traffic, and which countries cameras send to"
-     }
-    }
-   }
-  },
   "Lưu quy tắc": {
    "localizations": {
     "en": {
@@ -6683,16 +6563,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Recent problems are in the Error log, with the same ones grouped."
-     }
-    }
-   }
-  },
-  "Lỗi gần đây, sao chép để nhờ sửa": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Recent problems, to copy when asking for help"
      }
     }
    }
@@ -7879,16 +7749,6 @@
     }
    }
   },
-  "Ngôn ngữ, sáng tối, logo và màu": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Language, light and dark, logo and colour"
-     }
-    }
-   }
-  },
   "Ngõ ra %@": {
    "localizations": {
     "en": {
@@ -7965,6 +7825,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "People and administration"
+     }
+    }
+   }
+  },
+  "Người dùng và đăng nhập": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "People and signing in"
      }
     }
    }
@@ -8755,16 +8625,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Version 2c sends the community unencrypted over the home network. Use it only when the camera has no version 3, and never reuse another password."
-     }
-    }
-   }
-  },
-  "Phiên bản đang chạy, bản mới, nâng cấp": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Current version, new versions, updates"
      }
     }
    }
@@ -9789,22 +9649,22 @@
     }
    }
   },
-  "Thiết bị nối vào camera": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Devices wired to a camera"
-     }
-    }
-   }
-  },
   "Thiết bị nối vào ngõ ra của camera, hoặc có sẵn trong camera. Lời nhắc bật được chúng, kể cả khi camera thấy người ở nhà khác.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Devices wired to a camera's output, or built into the camera. Reminders can turn them on, even when a camera in another home sees someone."
+     }
+    }
+   }
+  },
+  "Thiết bị và mạng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Devices and network"
      }
     }
    }
@@ -10353,16 +10213,6 @@
     }
    }
   },
-  "Thứ tự và ẩn hiện các mục": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Order, and what is shown"
-     }
-    }
-   }
-  },
   "Thử lại": {
    "localizations": {
     "en": {
@@ -10803,6 +10653,16 @@
     }
    }
   },
+  "Tài khoản và thông báo": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Account and notifications"
+     }
+    }
+   }
+  },
   "Tên": {
    "localizations": {
     "en": {
@@ -10959,16 +10819,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Search help"
-     }
-    }
-   }
-  },
-  "Tình trạng, băng thông từng camera": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Health and bandwidth of each camera"
      }
     }
    }
@@ -11503,16 +11353,6 @@
     }
    }
   },
-  "Tự sao lưu mỗi đêm, tải về, quay lại bản cũ": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Nightly backups, download, go back"
-     }
-    }
-   }
-  },
   "Tự tìm trong mạng": {
    "localizations": {
     "en": {
@@ -11569,16 +11409,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Your role decides what you can do. Admins change roles under People."
-     }
-    }
-   }
-  },
-  "Vai trò và camera được xem": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Roles and which cameras they see"
      }
     }
    }
@@ -13113,16 +12943,6 @@
     }
    }
   },
-  "Đang tự cập nhật": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Updating by itself"
-     }
-    }
-   }
-  },
   "Đang xem %@": {
    "localizations": {
     "en": {
@@ -13843,16 +13663,6 @@
     }
    }
   },
-  "Đặt một lần cho mọi nhà từ xa": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Set once for every remote home"
-     }
-    }
-   }
-  },
   "Đặt một lần cho mọi nhà từ xa. Nhà nào cần khác thì đặt riêng.": {
    "localizations": {
     "en": {
@@ -13979,16 +13789,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "To do this, your server sends camera pictures and the question to Anthropic (Claude). People in your home may be in them. You can change your mind at any time in Settings. The demo home sends nothing."
-     }
-    }
-   }
-  },
-  "Để người thân yên tâm mỗi sáng": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Peace of mind for family every morning"
      }
     }
    }

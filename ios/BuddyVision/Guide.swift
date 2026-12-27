@@ -23,7 +23,7 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, homes, rhythm, gadgets, rules
+        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, homes, rhythm, gadgets, rules, look, domain, diagnosis
 
         var name: LocalizedStringResource {
             switch self {
@@ -47,10 +47,13 @@ enum Guide {
             case .rhythm: "Hoạt động thường nhật"
             case .gadgets: "Đèn, còi, khoá"
             case .rules: "Quy tắc cho các nhà"
+            case .look: "Giao diện"
+            case .domain: "Tên miền và IP public"
+            case .diagnosis: "Chẩn đoán bằng Claude"
             }
         }
 
-        var forAdmins: Bool { ![.known, .notifications, .reminders, .account, .order, .rhythm].contains(self) }
+        var forAdmins: Bool { ![.known, .notifications, .reminders, .account, .order, .rhythm, .look].contains(self) }
     }
 
     static func topic(_ id: String) -> Topic? { chapters.lazy.flatMap(\.topics).first { $0.id == id } }
