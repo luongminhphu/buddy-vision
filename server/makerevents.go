@@ -43,11 +43,29 @@ func (a *app) watchMaker(ctx context.Context, id string, found func(kind string)
 			silent = 0
 		} else if silent >= 3 { // Imou cameras close this door, but one that was restarting deserves another look
 			wait = makerRest
+			a.noteClosed(ctx, id)
 		}
 		slog.Info("maker's events interrupted", "camera", id, "retry", wait, "err", err)
 		if !sleep(ctx, wait) {
 			return
 		}
+	}
+}
+
+// noteClosed spares people the wait for a maker's API that never answers, once that is sure: ONVIF answers now, and even
+// the lightest question to the API does not.
+func (a *app) noteClosed(ctx context.Context, id string) {
+	conn, err := a.conn(ctx, id)
+	if err != nil {
+		return
+	}
+	info, err := conn.info(ctx)
+	if err != nil || !dahuaMakers.MatchString(info.Manufacturer) {
+		return
+	}
+	makerClosed.Delete(conn.cam)
+	if _, _, err := conn.vendorHTTP(ctx, http.MethodGet, "/cgi-bin/global.cgi?action=getCurrentTime", nil); errors.Is(err, errCameraUnreachable) && ctx.Err() == nil {
+		makerClosed.Store(conn.cam, struct{}{})
 	}
 }
 
@@ -87,6 +105,7 @@ func (a *app) makerEvents(ctx context.Context, id string, found func(kind string
 		return true, errors.Join(errCameraUnreachable, err)
 	}
 	defer resp.Body.Close()
+	makerClosed.Delete(conn.cam)
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
 		vendorRefused.Store(conn.cam, struct{}{})

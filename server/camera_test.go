@@ -713,3 +713,22 @@ func TestSnapshotAddressThatExpires(t *testing.T) {
 		}
 	}
 }
+
+func TestCameraWithoutPresets(t *testing.T) {
+	f := newFakeCamera(t, "LC")
+	f.extra = func(w http.ResponseWriter, _ *http.Request, body string) bool {
+		if !strings.Contains(body, "<GetPresets") && !strings.Contains(body, "<GetRelayOutputs") {
+			return false
+		}
+		w.WriteHeader(500)
+		io.WriteString(w, `<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body><s:Fault><s:Code><s:Value>s:Receiver</s:Value></s:Code><s:Reason><s:Text>This optional method is not implemented</s:Text></s:Reason></s:Fault></s:Body></s:Envelope>`)
+		return true
+	}
+	c := mustOpen(t, f.camera())
+	if list, err := c.presets(t.Context()); err != nil || list == nil || len(list) != 0 {
+		t.Errorf("presets: %v, %v", list, err)
+	}
+	if _, err := c.relayOptions(t.Context()); !errors.Is(err, errUnsupported) {
+		t.Errorf("relays: %v", err)
+	}
+}
