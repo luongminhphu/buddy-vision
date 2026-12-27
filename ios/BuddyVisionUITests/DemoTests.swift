@@ -632,6 +632,32 @@ final class DemoTests: XCTestCase {
     }
 
     @MainActor
+    func testPrivacy() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Camera"].tap()
+        let eye = app.buttons["Che riêng tư Cổng"].firstMatch
+        XCTAssertTrue(eye.waitForExistence(timeout: 10))
+        eye.tap()
+        XCTAssertTrue(app.staticTexts["Riêng tư"].firstMatch.waitForExistence(timeout: 5)) // the badge
+        XCTAssertFalse(app.descendants(matching: .any)["Ảnh mới nhất từ Cổng"].exists)
+        shot("140-covered")
+        app.staticTexts["Cổng"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Đang che riêng tư"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Rewind"].exists)
+        shot("141-covered-camera")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tự mở lại")).firstMatch.tap()
+        app.buttons["Sau 1 giờ"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Tự mở lại lúc")).firstMatch.waitForExistence(timeout: 5))
+        shot("142-covered-hour")
+        eye.tap()
+        XCTAssertTrue(app.staticTexts["Đang che riêng tư"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Rewind"].waitForExistence(timeout: 5))
+        app.buttons["Xem lại"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Về trực tiếp"].waitForExistence(timeout: 10))
+        shot("143-covered-replay")
+    }
+
+    @MainActor
     func testAutomations() {
         let app = launch("-demo")
         app.tabBars.buttons["Cài đặt"].tap()

@@ -148,6 +148,9 @@ struct HomeView: View {
                                 .frame(maxHeight: .infinity, alignment: .top)
                             }
                             .buttonStyle(.plain)
+                            .overlay(alignment: .topTrailing) {
+                                if session.role != .viewer { Eye(api: api, camera: camera) { cover in if let i = cameras.firstIndex(where: { $0.id == camera.id }) { cameras[i].private = cover } }.padding(4) }
+                            }
                             .contextMenu { Button("Xem lại", systemImage: "clock.arrow.circlepath") { replay = Replaying(camera: camera) } }
                         }
                     }
@@ -177,7 +180,8 @@ struct HomeView: View {
             Label { Text("Đang phát hiện") } icon: { Image(systemName: "circle.fill").foregroundStyle(Color.alert) }
             if walked { Label { Text("Đường đi trong 10 phút") } icon: { Image(systemName: "diamond.fill").foregroundStyle(Color.alert) } }
             if !lost.isEmpty { Label { Text("Mất kết nối") } icon: { Image(systemName: "circle.fill").foregroundStyle(Color(.systemGray)) } }
-            if cameras.contains(where: { $0.offline != true && $0.events == "failed" }) { Label("Không báo sự kiện", systemImage: "bell.slash") }
+            if !covered.isEmpty { Label("Riêng tư", systemImage: "eye.slash") }
+            if cameras.contains(where: { $0.private == nil && $0.offline != true && $0.events == "failed" }) { Label("Không báo sự kiện", systemImage: "bell.slash") }
         }
     }
 
@@ -206,11 +210,12 @@ struct HomeView: View {
         }
     }
 
-    private var quiet: [Camera] { cameras.filter { $0.offline != true && $0.events?.isEmpty == false } }
-    private var lost: Set<String> { Set(cameras.filter { $0.offline == true }.map(\.id)) }
+    private var quiet: [Camera] { cameras.filter { $0.private == nil && $0.offline != true && $0.events?.isEmpty == false } }
+    private var lost: Set<String> { Set(cameras.filter { $0.private == nil && $0.offline == true }.map(\.id)) }
+    private var covered: Set<String> { Set(cameras.filter { $0.private != nil }.map(\.id)) }
 
     private var active: [CameraEvent] {
-        events.filter { now.timeIntervalSince($0.date) < HouseScene.activeFor && !lost.contains($0.cameraId) }
+        events.filter { now.timeIntervalSince($0.date) < HouseScene.activeFor && !lost.contains($0.cameraId) && !covered.contains($0.cameraId) }
     }
 
     /// The one sentence a person opens the app for.
@@ -227,6 +232,9 @@ struct HomeView: View {
             if !lost.isEmpty {
                 Label("Không có hình từ \(cameras.filter { lost.contains($0.id) }.map(\.name).joined(separator: ", "))", systemImage: "video.slash").font(.subheadline)
             }
+            if !covered.isEmpty {
+                Label("Đang che riêng tư: \(cameras.filter { covered.contains($0.id) }.map(\.name).joined(separator: ", "))", systemImage: "eye.slash").font(.subheadline)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
@@ -241,7 +249,7 @@ struct HomeView: View {
         let open = alerts.filter(\.takenBy.isEmpty)
         if let latest = active.first { return open.isEmpty ? tr("\(latest.label) ở \(latest.cameraName)") : tr("\(latest.label) ở \(latest.cameraName), \(open.count) việc cần xem") }
         if !open.isEmpty { return open.count == 1 ? tr("Có việc cần xem") : tr("\(open.count) việc cần xem") }
-        let dead = cameras.filter { $0.offline == true } // no picture must not read as calm either
+        let dead = cameras.filter { lost.contains($0.id) } // no picture must not read as calm either
         if dead.isEmpty {
             if !alerts.isEmpty { return tr("Đang có người lo việc nhà") }
             let silent = quiet.filter { $0.events == "failed" || quiet.count == cameras.count }
@@ -277,7 +285,7 @@ struct HomeView: View {
     }
 
     private func house(_ map: HouseMap) -> some View {
-        HouseScene(map: map.only(editing ? 0 : floor), cameras: cameras, events: editing ? [] : events, selected: editing ? picked : nil, now: now, lost: lost, turns: alone) { id in
+        HouseScene(map: map.only(editing ? 0 : floor), cameras: cameras, events: editing ? [] : events, selected: editing ? picked : nil, now: now, lost: lost.union(covered), turns: alone) { id in
             if editing { picked = id } else { opened = cameras.first { $0.id == id } }
         }
             .accessibilityLabel("Mô hình 3D của nhà với \(map.pins.count) camera")

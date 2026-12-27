@@ -19,7 +19,7 @@ struct CamerasView: View {
     private var groups: [(Int, [Camera])] {
         let within = places.inside(place)
         let shown = session.layout.sorted(cameras ?? []).filter {
-            (search.isEmpty || $0.name.localizedStandardContains(search)) && (!onlyTrouble || $0.trouble != nil) && (place == 0 || within.contains($0.placeId ?? 0))
+            (search.isEmpty || $0.name.localizedStandardContains(search)) && (!onlyTrouble || $0.fails) && (place == 0 || within.contains($0.placeId ?? 0))
         }
         let known = places.tree.map(\.0.id)
         return (known + [0]).map { id in (id, shown.filter { camera in known.contains(camera.placeId ?? 0) ? camera.placeId == id : id == 0 }) }.filter { !$0.1.isEmpty }
@@ -59,6 +59,9 @@ struct CamerasView: View {
                                     }
                                 }
                                 .buttonStyle(.plain)
+                                .overlay(alignment: .topTrailing) {
+                                    if session.role != .viewer { Eye(api: api, camera: camera) { cover in if let i = cameras?.firstIndex(where: { $0.id == camera.id }) { cameras?[i].private = cover } }.padding(6) }
+                                }
                                 .contextMenu { Button("Xem lại", systemImage: "clock.arrow.circlepath") { replay = Replaying(camera: camera) } }
                             }
                         } header: {
@@ -94,7 +97,7 @@ struct CamerasView: View {
             .navigationTitle("Camera")
             .navigationDestination(for: Camera.self) { CameraView(api: api, camera: $0) }
             .toolbar {
-                let bad = (cameras ?? []).filter { $0.trouble != nil }.count
+                let bad = (cameras ?? []).filter(\.fails).count
                 if bad > 0 || onlyTrouble {
                     ToolbarItem(placement: .topBarLeading) { Toggle("\(bad) đang gặp lỗi", isOn: $onlyTrouble) }
                 }
@@ -182,7 +185,7 @@ struct Snapshot: View {
         Color(.tertiarySystemFill)
             .aspectRatio(16 / 9, contentMode: .fit)
             .overlay {
-                if let image {
+                if let cover = camera.private { CoveredPicture(cover: cover) } else if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else if let problem {
                     Label(problem, systemImage: "wifi.slash").font(.footnote).foregroundStyle(Color.muted).padding()
@@ -191,19 +194,22 @@ struct Snapshot: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if image != nil { // an old picture says how old it is
+                if image != nil, camera.private == nil { // an old picture says how old it is
                     Text(taken, format: .dateTime.hour().minute()).font(.footnote).monospacedDigit().foregroundStyle(.white)
                         .padding(.horizontal, 8).padding(.vertical, 2).background(.black.opacity(0.68), in: .rect(cornerRadius: 8)).padding(8)
                 }
             }
             .clipShape(.rect(cornerRadius: corners))
             .accessibilityElement()
-            .accessibilityLabel(problem ?? tr("Ảnh mới nhất từ \(camera.name)"))
-            .task(id: refreshed) {
+            .accessibilityLabel(camera.private.map { ([tr("Đang che riêng tư")] + $0.words).joined(separator: ", ") } ?? problem ?? tr("Ảnh mới nhất từ \(camera.name)"))
+            .task(id: [refreshed.description, "\(camera.private?.since ?? 0)"]) {
+                if camera.private != nil { (image, Self.last[camera.id]) = (nil, nil); return }
                 if image == nil, let last = Self.last[camera.id], last.taken.timeIntervalSinceNow > -600 { (image, taken) = last }
                 do {
                     let data = try await api.data("GET", "/api/cameras/\(camera.id)/snapshot?small")
-                    image = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 960, height: 540))
+                    let small = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 960, height: 540))
+                    if Task.isCancelled { return } // covered meanwhile
+                    image = small
                     taken = Date()
                     Self.last[camera.id] = image.map { ($0, taken) }
                     problem = image == nil ? tr("Không đọc được ảnh từ camera.") : nil

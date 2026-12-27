@@ -28,7 +28,7 @@ nonisolated struct Sighting: Codable, Identifiable {
 nonisolated struct Child: Codable, Identifiable, Equatable {
     nonisolated struct Blind: Codable {
         var cameraId, why: String
-        var reason: String { why == "offline" ? tr("mất kết nối") : why == "failed" ? tr("không báo sự kiện") : tr("không có tính năng báo sự kiện") }
+        var reason: String { why == "private" ? tr("đang che riêng tư") : why == "offline" ? tr("mất kết nối") : why == "failed" ? tr("không báo sự kiện") : tr("không có tính năng báo sự kiện") }
     }
     var id = 0 // of the known person; 0 for a new one
     var name = ""

@@ -90,6 +90,7 @@ nonisolated struct Camera: Codable, Identifiable, Hashable {
     var placeId: Int? // 0 when it is in no place
     var environment: String? // indoor, outdoor, or "" while nobody has said; an older server has none
     var environmentGuess: String? // only while nobody has said
+    var `private`: Cover? // nobody may look now
 
     static func label(_ environment: String) -> String { environment == "indoor" ? tr("Trong nhà") : tr("Ngoài trời") }
 }
@@ -299,9 +300,11 @@ nonisolated struct HouseAlert: Codable, Identifiable {
 extension Camera {
     /// What keeps a camera from watching, if anything.
     var trouble: (label: String, symbol: String)? {
+        if `private` != nil { return (tr("Riêng tư"), "eye.slash") }
         if offline == true { return (tr("Mất kết nối"), "video.slash") }
         return events == "failed" ? (tr("Không báo sự kiện"), "bell.slash") : nil
     }
+    var fails: Bool { `private` == nil && trouble != nil } // covered on purpose is no fault
 }
 
 nonisolated struct HouseMap: Codable, Equatable {

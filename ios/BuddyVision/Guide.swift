@@ -113,6 +113,13 @@ enum Guide {
             ]),
         ]),
         Chapter(title: "Xem và tìm lại", symbol: "clock.arrow.circlepath", topics: [
+            Topic(id: "privacy", name: "Riêng tư", question: "Che camera khi cần riêng tư", tip: "Bấm con mắt để che camera: cả nhà không ai xem được. Bấm lần nữa để mở lại.", note: "App chỉ chặn phần xem trong app, nên camera hoặc đầu ghi có thể vẫn ghi hình. Camera Dahua, Imou nào tự che được ống kính thì app bảo nó che luôn. Trong lúc che, An toàn cho bé, Hoạt động thường nhật và Tự động hoá không biết gì từ camera đó. Người xem không bấm được con mắt.", also: "privacy con mat che cam tat camera an hinh rieng tu len mask", shots: [
+                "Bấm con mắt ở góc hình để che camera.",
+                "Hình tắt với cả nhà. Bấm lần nữa để mở lại.",
+                "Muốn camera tự mở lại, vào camera đó và chọn sau bao lâu.",
+                "Trong lúc che, app không gửi hình cho AI và không ghi sự kiện.",
+                "Đoạn đã che cũng không xem lại được trong app.",
+            ]),
             Topic(id: "replay", question: "Xem lại hình đã ghi", tip: "Phát hình đã ghi trên thẻ nhớ của camera hoặc đầu ghi.", note: "Hình nằm trên thẻ nhớ hoặc đầu ghi. Máy chủ không giữ bản sao.", also: "playback the nho ban ghi", cover: 1, shots: [
                 "Mở camera, bấm Xem lại.",
                 "Chọn ngày, rồi bấm vào thanh thời gian. Vạch vàng là lúc có sự kiện.",

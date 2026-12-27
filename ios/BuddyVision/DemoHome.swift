@@ -360,13 +360,22 @@ final class DemoHome {
             }
             return try json(Sun(areas: suns[id] ?? [], days: 9, minute: 630))
         case ("GET", "cameras", "presets"): return try json([Choice(value: "1", label: tr("Cửa chính")), Choice(value: "2", label: "Sofa")])
+        case (_, "cameras", "privacy"):
+            guard let i = cameras.firstIndex(where: { $0.id == id }) else { break }
+            struct Wish: Decodable { var minutes: Int; var sure: Bool }
+            let wish = body.flatMap { try? JSONDecoder().decode(Wish.self, from: $0) }
+            if method == "DELETE" { cameras[i].private = nil } else {
+                if cameras[i].private == nil, wish?.sure != true, let kid = kids.first(where: { $0.cameras[id] != nil }), ProcessInfo.processInfo.environment["CHILD"] != nil { throw APIError(code: "child_watch", message: tr("Camera này đang theo dõi \(kid.name). Khi che, app không thấy và không báo được gì ở đây.")) }
+                cameras[i].private = Cover(since: cameras[i].private?.since ?? Self.ago(0), until: (wish?.minutes ?? 0) > 0 ? Self.ago(-(wish?.minutes ?? 0)) : 0, by: user.name, lens: false)
+            }
+            return try JSONEncoder().encode(["private": cameras[i].private])
         case ("GET", "cameras", "recordings"):
             let query = items(of: path), from = Int(query["from"] ?? "") ?? 0, until = Int(query["until"] ?? "") ?? 0
             // Kept all day but for an hour at noon, with something happening now and then.
             let parts = [(0, 7), (7, 8), (8, 12), (13, 17), (17, 18), (18, 24)].map { first, last in
                 Recording(start: from + first * 3600, end: min(until, from + last * 3600), event: last - first == 1)
             }
-            return try json(Recordings(recordings: parts.filter { $0.end > $0.start }))
+            return try json(Recordings(recordings: parts.filter { $0.end > $0.start }, private: [.init(start: from + 12 * 3600, end: min(until, from + 12 * 3600 + 1800))].filter { $0.end > $0.start }))
         case ("POST", "cameras", "lookback"):
             let now = Int(Date().timeIntervalSince1970)
             search = Lookback(id: UUID().uuidString, state: "running", start: now - 86400, from: now - 86400, until: now)
