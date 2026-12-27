@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +24,9 @@ type firmwareCamera struct {
 	writing int    // looks at the progress until it is written
 	refuse  string // a subStatusCode
 	online  string // the version its maker offers
+	cloud   string // what Dahua's cloud says
+	plain   bool   // ONVIF takes no file
+	asked   int
 	got     [][]byte
 	orders  []string
 }
@@ -54,13 +59,22 @@ func (c *firmwareCamera) answer(w http.ResponseWriter, r *http.Request, body str
 	switch {
 	case strings.Contains(body, "GetDeviceInformation"):
 		soap("GetDeviceInformation", `<x:Manufacturer>`+c.manufacturer+`</x:Manufacturer><x:Model>M1</x:Model><x:FirmwareVersion>`+c.version+`</x:FirmwareVersion><x:SerialNumber>SN</x:SerialNumber><x:HardwareId>2.0</x:HardwareId>`)
-	case strings.Contains(body, "GetServiceCapabilities") && c.manufacturer == "Generic":
+	case strings.Contains(body, "GetServiceCapabilities") && !c.plain && (c.manufacturer == "Generic" || c.manufacturer == "Dahua"):
 		soap("GetServiceCapabilities", `<x:Capabilities><x:System HttpFirmwareUpgrade="true"/></x:Capabilities>`)
 	case strings.Contains(body, "StartFirmwareUpgrade"):
 		soap("StartFirmwareUpgrade", `<x:UploadUri>http://10.9.9.9:`+c.URL[strings.LastIndex(c.URL, ":")+1:]+`/upload</x:UploadUri><x:UploadDelay>PT0.01S</x:UploadDelay><x:ExpectedDownTime>PT1M</x:ExpectedDownTime>`)
 	case r.URL.Path == "/upload":
 		c.got = append(c.got, []byte(body))
 		c.restart()
+	case r.URL.Path == "/cgi-bin/api/CloudUpgrader/check":
+		if c.digestOK(w, r) {
+			c.asked++
+			if body != `{"way":0}` || c.cloud == "" {
+				w.WriteHeader(400)
+				return true
+			}
+			io.WriteString(w, c.cloud)
+		}
 	case !strings.HasPrefix(r.URL.Path, "/ISAPI/System/"):
 		return false
 	case !c.digestOK(w, r):
@@ -337,5 +351,98 @@ func TestMakerPage(t *testing.T) {
 	}
 	if d := xsDuration("PT1M1.5S"); d != 61500*time.Millisecond {
 		t.Error(d)
+	}
+}
+
+func TestDahuaAsksItsCloud(t *testing.T) {
+	maker := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(zipped(t, "fw.bin")) }))
+	defer maker.Close()
+	client, domains := makerHTTP, makerDomains
+	defer func() { makerHTTP, makerDomains = client, domains }()
+	makerHTTP, makerDomains = maker.Client(), []string{"127.0.0.1"}
+	says := func(state, version, file string) string {
+		return fmt.Sprintf(`{"info":{"State":%q,"OldVersion":"1.0","NewVersion":%q,"Attention":"Fixes","PackageUrl":%q,"CheckSum":"F3D288AB"}}`, state, version, file)
+	}
+	c := newFirmwareCamera(t, "Dahua")
+	b := newFirmwareBench(t, c)
+	for _, x := range []struct {
+		cloud, state string
+		plain        bool
+	}{
+		{"", "file", false}, // an old camera, or one without the internet
+		{"", "none", true},
+		{says("None", "1.0", ""), "latest", false},
+		{says("Regular", "2.0", ""), "found", false},
+		{says("Regular", "2.0", "http://127.0.0.1/a.zip"), "found", false},
+		{says("Regular", "2.0", "https://elsewhere.example/a.zip"), "found", false},
+		{says("Regular", "2.0", maker.URL+"/a.zip"), "found", true},
+		{says("Regular", "2.0", maker.URL+"/a.zip"), "new", false},
+	} {
+		c.mu.Lock()
+		c.cloud, c.plain = x.cloud, x.plain
+		c.mu.Unlock()
+		b.a.store.forgetCheck("cam")
+		row := b.row()
+		if row.State != x.state || (row.Latest == "2.0") != (x.state == "found" || x.state == "new") || (row.Device == "") != (x.state == "latest" || x.state == "new") {
+			t.Errorf("%s: %+v", x.cloud, row)
+		}
+	}
+	c.mu.Lock()
+	before := c.asked
+	c.mu.Unlock()
+	b.row()
+	if c.asked != before {
+		t.Error("a saved answer was asked for again")
+	}
+	if status, body := b.p.api("POST", "/api/cameras/cam/firmware", b.tokens[admin], map[string]string{"from": "1.0", "to": "2.0"}); status != 202 {
+		t.Fatal(status, body)
+	}
+	if u := b.wait(); u.State != "done" || u.To != "2.0" || len(c.got) != 1 || !bytes.Equal(c.got[0], firmwareImage) {
+		t.Errorf("upgrade = %+v, %d files", u, len(c.got))
+	}
+	if row := b.row(); row.Firmware != "2.0" || row.State != "latest" {
+		t.Errorf("after: %+v", row)
+	}
+}
+
+func TestFirmwareIsLookedForDaily(t *testing.T) {
+	c := newFirmwareCamera(t, "HIKVISION")
+	c.online = "2.0"
+	b := newFirmwareBench(t, c)
+	now := time.Now()
+	if err := b.a.findFirmware(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := b.a.store.checks()
+	if err != nil || saved["cam"].Latest != "2.0" || len(c.got)+len(c.orders) != 0 {
+		t.Fatalf("%+v %v, camera was told %v", saved, err, c.orders)
+	}
+	count := func() int { c.mu.Lock(); defer c.mu.Unlock(); return len(c.paths) }
+	before := count()
+	if b.a.findFirmware(t.Context(), now.Add(time.Hour)); count() != before {
+		t.Error("looked again within the day")
+	}
+	if b.a.findFirmware(t.Context(), now.Add(25*time.Hour)); count() == before {
+		t.Error("did not look the next day")
+	}
+	if _, told := b.a.checkFirmware(t.Context(), c.camera()); told != "2.0" {
+		t.Errorf("told %q: admins would hear of the same version twice", told)
+	}
+	boss := scope{all: true, admin: true}
+	if m := firmwareNews(boss, []string{"Cổng"}, "cam").in("en"); m.title != "Cổng has new firmware" || m.camera != "cam" {
+		t.Errorf("%+v", m)
+	}
+	if firmwareNews(scope{all: true}, []string{"Cổng"}, "cam").title != "" || firmwareNews(boss, nil, "").title != "" {
+		t.Error("told somebody who can do nothing about it")
+	}
+}
+
+func TestMakerHost(t *testing.T) {
+	for addr, want := range map[string]bool{"https://download.dahuasecurity.com/a.zip": true, "https://dahuasecurity.com/a": true, "http://dahuasecurity.com/a": false,
+		"https://evildahuasecurity.com/a": false, "https://dahuasecurity.com@evil.example/a": false, "https://192.168.1.1/a": false} {
+		u, err := url.Parse(addr)
+		if err != nil || makerHost(u) != want {
+			t.Errorf("%s: %v", addr, !want)
+		}
 	}
 }

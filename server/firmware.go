@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/md5"
+	"crypto/sha256"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -23,7 +25,8 @@ import (
 
 // A wrong or interrupted firmware update can break a camera for good. So nothing here starts by itself: an admin
 // confirms one camera and one version, one camera is updated at a time, and nothing else talks to it meanwhile.
-// The camera asks its maker for its own new version where it can, because the maker then picks the file. Makers' download
+// The camera asks its maker for its own new version where it can, because the maker then picks the file. That happens once
+// a day, and admins hear of a new version. Makers' download
 // pages are only linked: Hikvision wants a person to accept its licence first, and TP-Link's terms forbid scripts.
 
 const maxFirmwareSize = 128 << 20
@@ -50,6 +53,8 @@ type firmware struct {
 	asked   bool   // the maker answered whether there is a newer version
 	latest  string // "" when there is none
 	changes string
+	file    string // where the maker keeps latest, as the camera was told
+	sum     string
 	online  func(ctx context.Context, report func(state string, percent int)) error // the camera fetches latest itself
 	upload  func(ctx context.Context, data []byte, report func(state string, percent int)) error
 }
@@ -68,6 +73,8 @@ func (c *onvifConn) firmware(ctx context.Context) (firmware, error) {
 		switch {
 		case vendors[0].match.MatchString(info.Manufacturer):
 			err = c.isapiFirmware(ctx, &f)
+		case vendors[1].match.MatchString(info.Manufacturer):
+			err = c.dahuaFirmware(ctx, &f)
 		case vendors[2].match.MatchString(info.Manufacturer):
 			err = c.vigiFirmware(ctx, &f)
 		}
@@ -78,6 +85,16 @@ func (c *onvifConn) firmware(ctx context.Context) (firmware, error) {
 	}
 	if f.upload == nil {
 		c.onvifFirmware(ctx, &f)
+	}
+	if f.online == nil && f.upload != nil && f.file != "" {
+		f.online = func(ctx context.Context, report func(string, int)) error {
+			report("downloading", 0)
+			data, err := fetchFirmware(ctx, f.file, f.sum)
+			if err != nil {
+				return err
+			}
+			return f.upload(ctx, data, report)
+		}
 	}
 	return f, nil
 }
@@ -112,6 +129,91 @@ func (c *onvifConn) onvifFirmware(ctx context.Context, f *firmware) {
 			return err
 		}
 	}
+}
+
+// dahuaFirmware has the camera ask Dahua's cloud, as its own web page does.
+// shortcut: only the check is used; let the camera install by itself once the format of CloudUpgrader/execute is confirmed.
+func (c *onvifConn) dahuaFirmware(ctx context.Context, f *firmware) error {
+	base, err := c.vendorBase()
+	if err != nil {
+		return err
+	}
+	status, _, data, err := c.http(ctx, http.MethodGet, base+"/cgi-bin/api/CloudUpgrader/check", []byte(`{"way":0}`), "application/json", 1<<20)
+	if err != nil {
+		return err
+	}
+	if status == http.StatusUnauthorized {
+		return errCameraAuth
+	}
+	var answer struct {
+		Info struct{ State, OldVersion, NewVersion, Attention, PackageURL, CheckSum string }
+	}
+	if status != http.StatusOK || json.Unmarshal(data, &answer) != nil {
+		slog.Info("no firmware check on this Dahua camera", "camera", c.cam.ID, "status", status)
+		return nil // too old for it, or it can't reach the internet
+	}
+	now := answer.Info
+	switch {
+	case now.State == "None" || now.NewVersion != "" && (now.NewVersion == now.OldVersion || now.NewVersion == f.Firmware):
+		f.asked = true
+	case now.State != "" && now.NewVersion != "":
+		f.asked, f.latest, f.changes = true, now.NewVersion, now.Attention
+		if u, err := url.Parse(now.PackageURL); err == nil && makerHost(u) {
+			f.file, f.sum = now.PackageURL, now.CheckSum
+		} else if err == nil {
+			slog.Info("firmware is not on a known address of the maker", "camera", c.cam.ID, "scheme", u.Scheme, "host", u.Host)
+		}
+	}
+	return nil
+}
+
+var makerDomains = []string{"dahuasecurity.com", "dahuatech.com"}
+
+// makerHost keeps a camera from sending this server anywhere but to its maker.
+func makerHost(u *url.URL) bool {
+	return u.Scheme == "https" && u.User == nil && slices.ContainsFunc(makerDomains, func(d string) bool {
+		return u.Hostname() == d || strings.HasSuffix(u.Hostname(), "."+d)
+	})
+}
+
+// Unlike cameras, makers have certificates that can be checked.
+var makerHTTP = &http.Client{CheckRedirect: func(r *http.Request, via []*http.Request) error {
+	if len(via) > 5 || !makerHost(r.URL) {
+		return errors.New("redirected away from the maker")
+	}
+	return nil
+}}
+
+func fetchFirmware(ctx context.Context, addr, sum string) ([]byte, error) {
+	failed := errors.New("Chưa tải được file từ hãng. Camera chưa bị thay đổi.")
+	ctx, cancel := context.WithTimeout(ctx, firmwareWork)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr, nil)
+	if err != nil {
+		return nil, failed
+	}
+	resp, err := makerHTTP.Do(req)
+	if err != nil {
+		slog.Warn("firmware not downloaded", "err", err)
+		return nil, failed
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxFirmwareSize+1))
+	if err != nil || resp.StatusCode != http.StatusOK {
+		slog.Warn("firmware not downloaded", "status", resp.StatusCode, "err", err)
+		return nil, failed
+	}
+	// Dahua doesn't say how it makes the sum, so only one of a known length is compared.
+	whole := map[int]string{32: fmt.Sprintf("%x", md5.Sum(data)), 64: fmt.Sprintf("%x", sha256.Sum256(data))}[len(sum)]
+	if whole != "" && !strings.EqualFold(whole, sum) {
+		return nil, errors.New("File tải từ hãng không khớp mã kiểm tra. Camera chưa bị thay đổi.")
+	}
+	_, data, err = firmwareFile(path.Base(req.URL.Path), data)
+	var said apiError
+	if errors.As(err, &said) {
+		return nil, errors.New(said.message)
+	}
+	return data, err
 }
 
 func (c *onvifConn) onvifUpload(ctx context.Context, data []byte, report func(string, int)) error {
@@ -496,13 +598,16 @@ func (a *app) upgrading(id string) bool {
 type firmwareRow struct {
 	CameraID string `json:"cameraId"`
 	deviceInfo
-	State   string `json:"state"`   // new | latest | file | none | lost | busy
-	Latest  string `json:"latest"`  // for new
+	State   string `json:"state"`   // new | found (new, but not to be had from here) | latest | file | none | lost | busy
+	Latest  string `json:"latest"`  // for new and found
 	Changes string `json:"changes"` // the maker's own words
 	Upload  bool   `json:"upload"`  // takes a file from here
 	Note    string `json:"note"`
 	Page    string `json:"page"`   // the maker's page for this camera, "" when it has none
-	Device  string `json:"device"` // the camera's own page, for one that takes no file from here
+	Device  string `json:"device"` // the camera's own page, where that is the way
+	Brand   string `json:"brand"`
+	// 0 when it was never reached
+	CheckedAt int64 `json:"checkedAt"`
 }
 
 func (a *app) listFirmware(w http.ResponseWriter, r *request) error {
@@ -511,22 +616,135 @@ func (a *app) listFirmware(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	list = slices.DeleteFunc(list, func(c camera) bool { return !r.scope.sees(c.ID) })
+	saved, err := a.store.checks()
+	if err != nil {
+		return err
+	}
+	if r.URL.Query().Has("scan") {
+		clear(saved)
+	}
 	rows := make([]firmwareRow, len(list))
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
 	var wg sync.WaitGroup
 	for i, c := range list {
-		wg.Go(func() { rows[i] = a.firmwareOf(ctx, c, languageOf(r.Request)) })
+		var ok bool
+		if rows[i], ok = saved[c.ID]; !ok || a.upgrading(c.ID) {
+			wg.Go(func() { rows[i], _ = a.checkFirmware(ctx, c) })
+		}
 	}
 	wg.Wait()
 	for i := range rows {
 		rows[i].Note = said(w, rows[i].Note)
+		rows[i].Page, _ = makerPage(firmware{deviceInfo: rows[i].deviceInfo, brand: rows[i].Brand}, languageOf(r.Request))
 	}
 	writeJSON(w, http.StatusOK, rows)
 	return nil
 }
 
-func (a *app) firmwareOf(ctx context.Context, cam camera, language string) firmwareRow {
+// checkFirmware asks a camera and keeps the answer. told is the new version admins knew about before.
+func (a *app) checkFirmware(ctx context.Context, cam camera) (row firmwareRow, told string) {
+	row = a.firmwareOf(ctx, cam)
+	if row.State == "lost" || row.State == "busy" {
+		return row, row.Latest
+	}
+	row.CheckedAt = time.Now().Unix()
+	told, err := a.store.saveCheck(row)
+	if err != nil {
+		slog.Error("firmware check not kept", "camera", cam.ID, "err", err)
+		return row, row.Latest
+	}
+	return row, told
+}
+
+const firmwareEvery = 24 * time.Hour
+
+// watchFirmware looks for new versions once a day. It only looks: an admin confirms every upgrade.
+func (a *app) watchFirmware(ctx context.Context) {
+	for wait := 10 * time.Minute; sleep(ctx, wait); wait = time.Hour {
+		if err := a.findFirmware(ctx, time.Now()); err != nil {
+			slog.Error("firmware check", "err", err)
+		}
+	}
+}
+
+func (a *app) findFirmware(ctx context.Context, now time.Time) error {
+	list, err := a.store.cameras()
+	if err != nil {
+		return err
+	}
+	saved, err := a.store.checks()
+	if err != nil {
+		return err
+	}
+	var names []string
+	camera := ""
+	for _, c := range list {
+		if now.Sub(time.Unix(saved[c.ID].CheckedAt, 0)) < firmwareEvery {
+			continue
+		}
+		look, cancel := context.WithTimeout(ctx, 40*time.Second)
+		row, told := a.checkFirmware(look, c)
+		cancel()
+		if row.Latest != "" && row.Latest != told {
+			names, camera = append(names, c.Name), c.ID
+		}
+	}
+	a.push.send(a.store, 0, func(s scope) message { return firmwareNews(s, names, camera) })
+	return nil
+}
+
+func firmwareNews(s scope, names []string, camera string) message {
+	if !s.admin || len(names) == 0 {
+		return message{}
+	}
+	m := message{title: names[0] + " có firmware mới", body: "Xem và xác nhận trong Cài đặt, mục Firmware camera.", camera: camera}
+	if len(names) > 1 {
+		m.title, m.camera = fmt.Sprintf("%d camera có firmware mới", len(names)), ""
+	}
+	return m
+}
+
+func (s *store) checks() (map[string]firmwareRow, error) {
+	rows, err := s.db.Query(`SELECT camera_id, found FROM firmware_checks`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := map[string]firmwareRow{}
+	for rows.Next() {
+		var id string
+		var raw []byte
+		var row firmwareRow
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, &row); err != nil {
+			return nil, err
+		}
+		list[id] = row
+	}
+	return list, rows.Err()
+}
+
+// saveCheck returns the new version that was known before.
+func (s *store) saveCheck(row firmwareRow) (told string, err error) {
+	raw, err := json.Marshal(row)
+	if err != nil {
+		return "", err
+	}
+	err = s.db.QueryRow(`INSERT INTO firmware_checks (camera_id, found, told, checked_at) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (camera_id) DO UPDATE SET found = excluded.found, told = excluded.told, checked_at = excluded.checked_at
+		RETURNING COALESCE((SELECT told FROM firmware_checks WHERE camera_id = $1), '')`, row.CameraID, string(raw), row.Latest, row.CheckedAt).Scan(&told)
+	return told, err
+}
+
+func (s *store) forgetCheck(id string) error {
+	_, err := s.db.Exec(`DELETE FROM firmware_checks WHERE camera_id = $1`, id)
+	return err
+}
+
+func (a *app) firmwareOf(ctx context.Context, cam camera) firmwareRow {
 	row := firmwareRow{CameraID: cam.ID}
 	if a.upgrading(cam.ID) {
 		row.State = "busy"
@@ -549,18 +767,22 @@ func (a *app) firmwareOf(ctx context.Context, cam camera, language string) firmw
 		row.State, row.Note = "lost", "Không kết nối được tới camera."
 		return row
 	}
-	row.deviceInfo, row.Upload, row.Latest, row.Changes = f.deviceInfo, f.upload != nil, f.latest, f.changes
-	row.Page, row.Note = makerPage(f, language)
+	row.deviceInfo, row.Brand, row.Upload, row.Latest, row.Changes = f.deviceInfo, f.brand, f.upload != nil, f.latest, f.changes
+	_, row.Note = makerPage(f, "")
 	switch {
 	case f.online != nil:
 		row.State, row.Note = "new", ""
+	case f.latest != "":
+		row.State = "found"
 	case f.asked:
 		row.State, row.Note = "latest", ""
 	case f.upload != nil:
 		row.State = "file"
 	default:
 		row.State = "none"
-		if u, err := url.Parse(cam.URL); err == nil && !slices.Contains(appOnly, f.brand) {
+	}
+	if row.State == "none" && !slices.Contains(appOnly, f.brand) || f.brand == "dahua" && (row.State == "found" || row.State == "file") {
+		if u, err := url.Parse(cam.URL); err == nil {
 			row.Device = u.Scheme + "://" + u.Host + "/"
 		}
 	}
@@ -591,7 +813,7 @@ func makerPage(f firmware, language string) (page, note string) {
 	case "annke":
 		return "https://help.annke.com/hc/en-us/articles/4402695147161", "Annke gửi firmware khi được yêu cầu. Mở bài hướng dẫn để xin file cho đúng model."
 	case "dahua":
-		return "https://www.dahuasecurity.com/download-center/firmware", "Tìm đúng model trên trang của Dahua để tải file."
+		return "https://www.dahuasecurity.com/download-center/firmware", "Khi ở cùng mạng với camera, mở Trang của camera, vào phần nâng cấp rồi bấm kiểm tra: camera tự hỏi Dahua. Hoặc tìm đúng model trên trang của hãng."
 	case "tapo", "vigi":
 		model := strings.ToLower(f.Model)
 		model = strings.Trim(notInSlug.ReplaceAllString(model, "-"), "-")
@@ -746,8 +968,8 @@ func (a *app) startUpgrade(w http.ResponseWriter, r *request, u upgrade, data []
 			state, message = "failed", upgradeMessage(err)
 		}
 		a.forget(cam.ID)
-		if err := a.store.forgetOptions(cam.ID); err != nil { // new firmware may offer more
-			slog.Error("camera options not forgotten", "camera", cam.ID, "err", err)
+		if err := errors.Join(a.store.forgetOptions(cam.ID), a.store.forgetCheck(cam.ID)); err != nil { // new firmware may offer more
+			slog.Error("old answers of the camera not forgotten", "camera", cam.ID, "err", err)
 		}
 		if err := a.store.endUpgrade(started.ID, state, version, message); err != nil {
 			slog.Error("firmware upgrade not recorded", "camera", cam.ID, "err", err)
