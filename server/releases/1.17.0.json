@@ -1,11 +1,11 @@
 {
   "version": "1.17.0",
-  "date": "2026-12-27T18:52:00+07:00",
-  "title": {"vi": "Chọn cách xếp cửa sổ nổi", "en": "Arrange the floating window your way"},
+  "date": "2026-12-27T18:50:00+07:00",
+  "title": {"vi": "Phát tất cả camera cùng lúc", "en": "Play all cameras at once"},
   "new": [
-    {"vi": "Cửa sổ nổi xếp được 2 × 2, 4 × 1 (hàng ngang) hoặc 1 × 4 (cột dọc). Cửa sổ tự đổi cỡ cho vừa hình và nhớ cách xếp cho lần sau.", "en": "The floating window can be arranged as 2 × 2, 4 × 1 (a row) or 1 × 4 (a column). It resizes to fit the pictures and remembers your choice."}
+    {"vi": "Nút Phát tất cả ở trang Camera: xem trực tiếp mọi camera trên một màn hình, bằng hình nhẹ nhất của từng camera.", "en": "Play all on the Cameras page: watch every camera live on one screen, each with its lightest video."}
   ],
   "fixed": [
-    {"vi": "Cửa sổ nổi hẹp và cao không còn khoảng đen lớn giữa các hình, và ô Thêm camera không còn bị hình che.", "en": "A narrow, tall floating window no longer has large black gaps between pictures, and Add camera is no longer hidden behind one."}
+    {"vi": "Camera có hai ống kính không còn bị nhảy sang ống kính kia khi giảm chất lượng hình.", "en": "A camera with two lenses no longer switches to the other lens when the picture quality is lowered."}
   ]
 }

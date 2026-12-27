@@ -985,12 +985,18 @@ func (a *app) startLive(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	small := slices.MinFunc(conn.profiles, func(x, y profile) int { return x.Width*x.Height - y.Width*y.Height })
+	small, first := p, conn.profiles[slices.IndexFunc(conn.profiles, func(x profile) bool { return x.sourceToken == p.sourceToken })]
+	for _, x := range conn.profiles {
+		if x.sourceToken == p.sourceToken && x.Width*x.Height < small.Width*small.Height { // a camera with two lenses has a light profile for each
+			small = x
+		}
+	}
 	if in.Light {
 		p = small
 	}
 	ticket := a.live.issue(r.session, id, p.Token, false, a.liveSource(id, p.Token))
-	writeJSON(w, http.StatusCreated, map[string]any{"path": "/live/" + ticket + "/index.m3u8", "now": "/live/" + ticket + "/now.mp4", "lightest": p.Token == small.Token})
+	writeJSON(w, http.StatusCreated, map[string]any{"path": "/live/" + ticket + "/index.m3u8", "now": "/live/" + ticket + "/now.mp4", "lightest": p.Token == small.Token,
+		"wide": sameShape(16, 9, first.Width, first.Height)}) // many light profiles squeeze a wide picture into 704 by 576
 	return nil
 }
 
