@@ -68,6 +68,7 @@ type spokeLink struct {
 	since    time.Time
 	networks []string
 	macs     map[string]string
+	follows  bool // its rules, see homes.go
 }
 
 var hub = &spokeLinks{links: map[int64]*spokeLink{}}
@@ -641,6 +642,7 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session) {
 	defer cancel()
 	go func() {
 		hub.lookAt(ctx, l, false)
+		a.giveRules(ctx, l)
 		if sum := spokeProgram(hello.OS + "-" + hello.Arch); sum != "" && hello.Sum != "" && sum != hello.Sum {
 			if _, err := l.ask(ctx, spoke.Call{Do: "update", Sum: sum}); err != nil {
 				slog.Warn("spoke not updated", "source", hello.OS+"-"+hello.Arch, "err", err)
