@@ -90,7 +90,8 @@ update() {
 	git fetch -q origin main || { tell failed network; return; }
 	target=$(newest)
 	git merge -q --ff-only "$target" || { tell failed changed; return; }
-	if ! download "$target" "$name" && { target='' && tell building && ! docker compose build; }; then
+	if ! download "$target" "$name" && { target='' && tell building && ! docker compose build; } ||
+		{ ! git diff --quiet "$before" HEAD -- caddy/Dockerfile && ! docker compose build caddy; }; then
 		git reset -q --keep "$before"
 		docker tag $old "$name"
 		tell failed build
