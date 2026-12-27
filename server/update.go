@@ -18,6 +18,7 @@ const (
 	updateSilence = 2 * time.Minute   // to begin with what was asked
 	updateLimit   = 190 * time.Minute // the helper itself stops after 3 hours, which a Raspberry Pi may need to build one
 	helperSilence = 3 * time.Hour     // it looks for a new version every hour
+	releasesShown = 18                // this version and those before it; what is new in a later one is always told in full
 )
 
 // Tests replace it. ask is the only folder the server can write to.
@@ -124,7 +125,7 @@ func updateRefusal(message string) error {
 func (a *app) getUpdate(w http.ResponseWriter, r *request) error {
 	s := readUpdate(time.Now())
 	s.Reason = said(w, s.Reason)
-	s.Version, s.News, s.Releases = appVersion, notesIn(w, nil), notesIn(w, releases)
+	s.Version, s.News, s.Releases = appVersion, notesIn(w, nil), notesIn(w, releases[:min(len(releases), releasesShown)])
 	if known := knownReleases(); len(known) > 0 {
 		s.Next = known[0].Version
 		s.News = notesIn(w, slices.DeleteFunc(known, func(r release) bool { return compareVersions(r.Version, appVersion) <= 0 }))

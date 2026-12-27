@@ -38,7 +38,7 @@ func TestUpdateFromTheApp(t *testing.T) {
 	if !s.Installed || s.Silent || s.Running != 100 || s.Latest != 200 || strings.Join(s.Changes, "|") != "Add a=b|Fix c" || s.Phase != "" {
 		t.Errorf("before: %+v", s)
 	}
-	if s.Version != appVersion || s.Next != "" || len(s.News) != 0 || len(s.Releases) != len(releases) || s.Releases[0].Version != appVersion {
+	if s.Version != appVersion || s.Next != "" || len(s.News) != 0 || len(s.Releases) != releasesShown || s.Releases[0].Version != appVersion {
 		t.Errorf("a helper that knows no release notes: %+v", s)
 	}
 	tell("releases", `{"version":"1.2.0","date":"2026-12-27T00:28:00+07:00","title":{"vi":"Cũ","en":"Old"}}
