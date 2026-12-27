@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"os"
@@ -27,9 +28,10 @@ var updateDir = "/update"
 type updateState struct {
 	Possible  bool     `json:"possible"` // false in Kubernetes, which has its own way
 	Installed bool     `json:"installed"`
-	Silent    bool     `json:"silent"` // the helper stopped reporting
-	Phase     string   `json:"phase"`  // "" | asked | fetching | building | restarting | done | failed
-	Reason    string   `json:"reason"` // why it failed, in words
+	Silent    bool     `json:"silent"`   // the helper stopped reporting
+	Phase     string   `json:"phase"`    // "" | saving | asked | fetching | building | restarting | done | failed
+	Reason    string   `json:"reason"`   // why it failed, in words
+	Progress  int64    `json:"progress"` // of the download, in percent; 0 when it isn't known
 	At        int64    `json:"at"`
 	Running   int64    `json:"running"` // when that version was written
 	Latest    int64    `json:"latest"`
@@ -43,6 +45,7 @@ type updateState struct {
 }
 
 var updateFailures = map[string]string{
+	"backup":  "Chưa sao lưu được dữ liệu hiện tại, nên chưa cập nhật. Có thể ổ đĩa của máy chủ đã đầy.",
 	"network": "Máy chủ chưa tải được bản mới. Hãy kiểm tra Internet rồi thử lại. Bản hiện tại vẫn chạy.",
 	"changed": "Code trên máy chủ đã bị sửa tay nên không ghép được bản mới. Bản hiện tại vẫn chạy.",
 	"build":   "Chưa dựng được bản mới. Bản hiện tại vẫn chạy.",
@@ -80,11 +83,12 @@ func factTime(text string) int64 {
 }
 
 func readUpdate(now time.Time) updateState {
+	asked, unasked := os.Stat(filepath.Join(updateDir, "ask", "update")) // before the status, which the helper writes before it takes this away
 	status, versions := readFacts("status"), readFacts("versions")
-	s := updateState{Possible: os.Getenv("KUBERNETES_SERVICE_HOST") == "", Installed: len(versions) > 0, Phase: fact(status, "phase"), At: factTime(fact(status, "at")),
+	s := updateState{Possible: os.Getenv("KUBERNETES_SERVICE_HOST") == "", Installed: len(versions) > 0, Phase: fact(status, "phase"), Progress: factTime(fact(status, "progress")), At: factTime(fact(status, "at")),
 		Running: factTime(fact(versions, "running")), Latest: factTime(fact(versions, "latest")), CheckedAt: factTime(fact(versions, "checked")), Changes: append([]string{}, versions["change"]...)}
 	reason := fact(status, "reason")
-	if asked, err := os.Stat(filepath.Join(updateDir, "ask", "update")); err == nil {
+	if unasked == nil {
 		s.Phase, s.At = "asked", asked.ModTime().Unix()
 		if now.Sub(asked.ModTime()) > updateSilence {
 			s.Phase, reason = "failed", "unheard"
@@ -115,7 +119,7 @@ func knownReleases() []release {
 }
 
 func (s updateState) running() bool {
-	return slices.Contains([]string{"asked", "fetching", "building", "restarting"}, s.Phase)
+	return slices.Contains([]string{"saving", "asked", "fetching", "building", "restarting"}, s.Phase)
 }
 
 func updateRefusal(message string) error {
@@ -123,7 +127,7 @@ func updateRefusal(message string) error {
 }
 
 func (a *app) getUpdate(w http.ResponseWriter, r *request) error {
-	s := readUpdate(time.Now())
+	s := a.updateNow()
 	s.Reason = said(w, s.Reason)
 	s.Version, s.News, s.Releases = appVersion, notesIn(w, nil), notesIn(w, releases[:min(len(releases), releasesShown)])
 	if known := knownReleases(); len(known) > 0 {
@@ -134,9 +138,27 @@ func (a *app) getUpdate(w http.ResponseWriter, r *request) error {
 	return nil
 }
 
+// updateNow also knows of the backup before the update, which this server makes itself.
+func (a *app) updateNow() updateState {
+	a.mu.Lock()
+	saving := a.saving // first, since it ends when the helper has been asked
+	a.mu.Unlock()
+	s := readUpdate(time.Now())
+	if saving.Phase != "" {
+		s.Phase, s.Reason, s.At = saving.Phase, saving.Reason, saving.At
+	}
+	return s
+}
+
+func (a *app) saveBeforeUpdate(phase, reason string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.saving = updateState{Phase: phase, Reason: updateFailures[reason], At: time.Now().Unix()}
+}
+
 // startUpdate keeps the data of now first, in case the new version spoils something.
 func (a *app) startUpdate(w http.ResponseWriter, r *request) error {
-	s := readUpdate(time.Now())
+	s := a.updateNow()
 	if !s.Installed {
 		return updateRefusal("Máy chủ chưa có bộ cập nhật.")
 	}
@@ -144,18 +166,27 @@ func (a *app) startUpdate(w http.ResponseWriter, r *request) error {
 		return updateRefusal("Máy chủ đang cập nhật.")
 	}
 	a.mu.Lock()
-	flashing := a.upgrade != nil
+	flashing, twice := a.upgrade != nil, a.saving.Phase == "saving"
+	if !flashing && !twice {
+		a.saving = updateState{Phase: "saving", At: time.Now().Unix()}
+	}
 	a.mu.Unlock()
 	if flashing {
 		return updateRefusal("Đang nâng cấp firmware một camera. Hãy chờ xong rồi làm tiếp.")
 	}
+	if twice {
+		return updateRefusal("Máy chủ đang cập nhật.")
+	}
 	if canSaveBackups() {
-		if err := a.saveBackup(r.Context(), "undo"); err != nil {
+		if err := a.saveBackup(context.WithoutCancel(r.Context()), "undo"); err != nil { // the page may be closed meanwhile
 			slog.Error("backup before updating failed", "err", err)
-			return updateRefusal("Chưa sao lưu được dữ liệu hiện tại, nên chưa cập nhật. Có thể ổ đĩa của máy chủ đã đầy.")
+			a.saveBeforeUpdate("failed", "backup")
+			return updateRefusal(updateFailures["backup"])
 		}
 	}
-	return askHelper(w, "update")
+	err := askHelper(w, "update")
+	a.saveBeforeUpdate("", "")
+	return err
 }
 
 func (a *app) checkUpdate(w http.ResponseWriter, r *request) error {
