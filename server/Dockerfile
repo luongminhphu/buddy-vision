@@ -34,12 +34,11 @@ WORKDIR /src
 COPY face/Cargo.toml face/Cargo.lock ./
 COPY face/src ./src
 RUN cargo build --release --locked
-ARG ZOO=opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models
-ADD --checksum=sha256:8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4 https://media.githubusercontent.com/media/$ZOO/face_detection_yunet/face_detection_yunet_2023mar.onnx /models/yunet.onnx
-ADD --checksum=sha256:0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79 https://media.githubusercontent.com/media/$ZOO/face_recognition_sface/face_recognition_sface_2021dec.onnx /models/sface.onnx
-ADD https://raw.githubusercontent.com/$ZOO/face_detection_yunet/LICENSE /models/yunet.LICENSE
-ADD https://raw.githubusercontent.com/$ZOO/face_recognition_sface/LICENSE /models/sface.LICENSE
-RUN chmod -R a+rX /models
+COPY face/models /models
+# Too large for the repository. GitHub is sometimes away for a moment, so it is asked more than once.
+RUN for wait in 5 15 45 90 0; do \
+      wget -q -O /models/sface.onnx https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface/face_recognition_sface_2021dec.onnx && break; sleep $wait; \
+    done; echo "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79  /models/sface.onnx" | sha256sum -c && chmod -R a+rX /models
 
 # Speaks with Xiaomi cameras. It runs only while there is one. The version matches go.mod.
 FROM alexxit/go2rtc:1.11.0 AS bridge
