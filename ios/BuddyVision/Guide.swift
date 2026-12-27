@@ -214,7 +214,7 @@ enum Guide {
                 "Quản trị viên nhập nơi nhận.",
                 "Bấm Gửi thử, rồi mở kênh xem tin đã tới chưa.",
             ]),
-            Topic(id: "mailbox", question: "Thiết lập hộp thư gửi", tip: "Địa chỉ máy chủ dùng để gửi cảnh báo và mã đăng nhập, khác với nơi nhận.", note: "Gmail, iCloud và Yahoo không nhận mật khẩu thường ngày. Chưa thấy thư thì xem mục thư rác.", also: "smtp gmail icloud yahoo mat khau ung dung", page: .channels, shots: [
+            Topic(id: "mailbox", question: "Thiết lập hộp thư gửi", tip: "Địa chỉ máy chủ dùng để gửi cảnh báo và mã đăng nhập, khác với nơi nhận.", note: "Gmail, iCloud và Yahoo không nhận mật khẩu thường ngày, Zoho cũng vậy khi bật xác minh 2 bước. Chưa thấy thư thì xem mục thư rác.", also: "smtp gmail icloud yahoo zoho mat khau ung dung", page: .channels, shots: [
                 "Chọn dịch vụ thư, nhập địa chỉ email đầy đủ và mật khẩu ứng dụng.",
                 "Máy chủ gửi một thư thử, và chỉ lưu khi thư đi được.",
             ]),

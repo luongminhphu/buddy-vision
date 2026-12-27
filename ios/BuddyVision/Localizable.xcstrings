@@ -6291,12 +6291,12 @@
     }
    }
   },
-  "Gmail, iCloud và Yahoo không nhận mật khẩu thường ngày. Chưa thấy thư thì xem mục thư rác.": {
+  "Gmail, iCloud và Yahoo không nhận mật khẩu thường ngày, Zoho cũng vậy khi bật xác minh 2 bước. Chưa thấy thư thì xem mục thư rác.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Gmail, iCloud and Yahoo don't accept your everyday password. No email yet? Check the spam folder."
+      "value": "Gmail, iCloud and Yahoo don't accept your everyday password, nor does Zoho with two-factor authentication on. No email yet? Check the spam folder."
      }
     }
    }
@@ -11573,6 +11573,16 @@
     }
    }
   },
+  "Nếu Zoho ghi máy chủ khác cho tài khoản của bạn, chọn Dịch vụ khác rồi nhập máy chủ đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If Zoho lists another server for your account, choose Another service and enter that server."
+     }
+    }
+   }
+  },
   "Nếu code nằm ở thư mục khác, hãy đổi phần đầu của lệnh.": {
    "localizations": {
     "en": {
@@ -15807,6 +15817,16 @@
     }
    }
   },
+  "Xem máy chủ trong Zoho": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "See the server in Zoho"
+     }
+    }
+   }
+  },
   "Xem máy có chặn thông báo hoặc đang ở chế độ không làm phiền không.": {
    "localizations": {
     "en": {
@@ -16303,6 +16323,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Weak"
+     }
+    }
+   }
+  },
+  "Zoho Mail, cá nhân hoặc gói miễn phí": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Zoho Mail, personal or free plan"
+     }
+    }
+   }
+  },
+  "Zoho Mail, tên miền riêng gói trả phí": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Zoho Mail, own domain on a paid plan"
+     }
+    }
+   }
+  },
+  "Zoho: nếu tài khoản bật xác minh 2 bước, tạo mật khẩu ứng dụng rồi dán vào ô Mật khẩu. Địa chỉ gửi phải thuộc tài khoản này.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Zoho: if the account uses two-factor authentication, create an app password and paste it into Password. The sender address must belong to this account."
      }
     }
    }

@@ -169,7 +169,9 @@ struct MailboxView: View {
     @State private var removing = false
     @State private var error: Error?
 
-    private static let services = [("smtp.gmail.com:587", "Gmail"), ("smtp.mail.me.com:587", "iCloud"), ("smtp.mail.yahoo.com:587", "Yahoo")]
+    private static let services = [("smtp.gmail.com:587", "Gmail", "gmail.com"), ("smtp.mail.me.com:587", "iCloud", "icloud.com"), ("smtp.mail.yahoo.com:587", "Yahoo", "yahoo.com"),
+                                   ("smtp.zoho.com:465", tr("Zoho Mail, cá nhân hoặc gói miễn phí"), "zohomail.com"), ("smtppro.zoho.com:465", tr("Zoho Mail, tên miền riêng gói trả phí"), "example.com")]
+    private var example: String { "ten@" + (Self.services.first { $0.0 == mail.server }?.2 ?? "example.com") }
     private var service: String { Self.services.contains { $0.0 == mail.server } ? mail.server : "" }
     /// The services with a name need an account; the server keeps the old password only for the mailbox it belongs to.
     private var missing: Bool {
@@ -186,9 +188,9 @@ struct MailboxView: View {
                     Text("Dịch vụ khác").tag("")
                 }
                 if service.isEmpty { field("Máy chủ thư và cổng", $mail.server, "mail.example.com:587", .URL) }
-                field("Tên đăng nhập", $mail.user, "ten@gmail.com", .emailAddress)
+                field("Tên đăng nhập", $mail.user, example, .emailAddress)
                 SecureField(mail.source == "app" ? "Mật khẩu (để trống nếu không đổi)" : "Mật khẩu", text: $password).frame(minHeight: 34)
-                field("Địa chỉ gửi (nếu khác tên đăng nhập)", $mail.from, "ten@gmail.com", .emailAddress)
+                field("Địa chỉ gửi (nếu khác tên đăng nhập)", $mail.from, example, .emailAddress)
                 field("Gửi thư thử tới", $to, "ten@gmail.com", .emailAddress)
                 if lone { Toggle("Gửi luôn mọi cảnh báo tới địa chỉ nhận thư thử", isOn: $too) }
                 Button {
@@ -213,6 +215,11 @@ struct MailboxView: View {
                         Text("iCloud: mở Đăng nhập và bảo mật, tạo mật khẩu dành riêng cho ứng dụng rồi dán vào ô Mật khẩu.")
                     } else if service.hasPrefix("smtp.mail.yahoo") {
                         Text("Yahoo: mở phần bảo mật của tài khoản, tạo mật khẩu ứng dụng rồi dán vào ô Mật khẩu.")
+                    } else if service.contains(".zoho.") {
+                        Text("Zoho: nếu tài khoản bật xác minh 2 bước, tạo mật khẩu ứng dụng rồi dán vào ô Mật khẩu. Địa chỉ gửi phải thuộc tài khoản này.")
+                        Link("Tạo mật khẩu ứng dụng", destination: URL(string: "https://accounts.zoho.com/home#security/app_password")!)
+                        Text("Nếu Zoho ghi máy chủ khác cho tài khoản của bạn, chọn Dịch vụ khác rồi nhập máy chủ đó.")
+                        Link("Xem máy chủ trong Zoho", destination: URL(string: "https://mail.zoho.com/zm/#settings/all/mailaccounts")!)
                     } else {
                         Text("Tìm máy chủ gửi thư (SMTP) trong phần trợ giúp của dịch vụ thư. Cổng thường là 587. Nếu dịch vụ có mật khẩu ứng dụng thì dùng mật khẩu đó.")
                     }
