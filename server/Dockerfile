@@ -19,7 +19,8 @@ COPY spoke/pi/go.mod spoke/pi/go.sum ./spoke/pi/
 COPY go.mod go.sum ./
 RUN cd spoke/pi && go mod download
 COPY spoke ./spoke
-RUN cd spoke/pi && sh build.sh /card
+# The card's tools want the clock of the computer they run on, and this image has none.
+RUN unzip -p "$(go env GOROOT)/lib/time/zoneinfo.zip" Etc/UTC > /etc/localtime && cd spoke/pi && sh build.sh /card
 
 FROM rust:1-alpine AS camera
 WORKDIR /src

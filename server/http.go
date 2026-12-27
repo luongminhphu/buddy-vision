@@ -684,13 +684,13 @@ func (a *app) getEventPicture(w http.ResponseWriter, r *request) error {
 func (a *app) discover(w http.ResponseWriter, r *request) error {
 	var in struct {
 		Network string
-		Spoke   int64 // only that home
+		Spoke   *int64 // only that home; 0 is the server's own; without it all of them
 	}
 	if !readJSON(w, r.Request, &in) {
 		return nil
 	}
-	if in.Spoke != 0 {
-		l := hub.get(in.Spoke)
+	if in.Spoke != nil && *in.Spoke != 0 {
+		l := hub.get(*in.Spoke)
 		if l == nil {
 			return apiError{http.StatusConflict, "spoke_offline", "Nhà này đang mất kết nối. Kiểm tra thiết bị ở đó còn điện và còn mạng, rồi thử lại."}
 		}
@@ -715,7 +715,13 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 		makers <- askMakers(r.Context(), func(ctx context.Context, q spoke.Question) []spoke.Answer { return spoke.Ask(ctx, q) })
 	}()
 	elsewhere := make(chan []discovered, 1)
-	go func() { elsewhere <- hub.discover(r.Context()) }()
+	go func() {
+		if in.Spoke != nil {
+			elsewhere <- nil
+			return
+		}
+		elsewhere <- hub.discover(r.Context())
+	}()
 	list, err := discover(r.Context())
 	extra := <-scanned
 	if err != nil {
