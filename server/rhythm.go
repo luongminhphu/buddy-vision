@@ -23,7 +23,7 @@ const (
 // rhythm is what one person chose. No row: off.
 type rhythm struct {
 	Cameras []string `json:"cameras"`
-	People  []int64  `json:"people"` // who may see it
+	People  []int64  `json:"people"` // who may see it; nobody yet is fine, the app learns meanwhile
 	since   int64
 }
 
@@ -242,8 +242,8 @@ func (a *app) putRhythm(w http.ResponseWriter, r *request) error {
 	if !readJSON(w, r.Request, &in) {
 		return nil
 	}
-	if len(in.Cameras) == 0 || len(in.People) == 0 {
-		return badRequest("Hãy chọn ít nhất một camera và một người được xem.")
+	if len(in.Cameras) == 0 {
+		return badRequest("Hãy chọn ít nhất một camera.")
 	}
 	if !r.scope.sees(in.Cameras...) {
 		return errNotFound
