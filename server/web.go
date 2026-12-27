@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 //go:embed web
@@ -35,6 +36,13 @@ func webUI() http.Handler {
 	})
 	// Embedded files have no date, so browsers check this instead of downloading them again.
 	tag := `"` + base64.RawURLEncoding.EncodeToString(sum.Sum(nil)[:12]) + `"`
+	// The page knows its own version, also when a browser shows an old copy, so that it can see that there is a newer one.
+	version := strings.Trim(tag, `"`)
+	index, err := fs.ReadFile(files, "index.html")
+	if err != nil {
+		panic(err)
+	}
+	index = []byte(strings.ReplaceAll(string(index), "VERSION", version))
 	mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	serve := http.FileServerFS(files)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -45,6 +53,10 @@ func webUI() http.Handler {
 			"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
+		if r.URL.Path == "/" {
+			http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(index))
+			return
+		}
 		serve.ServeHTTP(w, r)
 	})
 }
