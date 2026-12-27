@@ -171,9 +171,10 @@ final class DemoTests: XCTestCase {
         shot("10-users")
         app.navigationBars.buttons.firstMatch.tap()
         setting("Giám sát camera", app)
-        XCTAssertTrue(app.staticTexts["Cổng"].firstMatch.waitForExistence(timeout: 5))
+        let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cổng'")).firstMatch
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
         shot("77-monitor")
-        app.staticTexts["Cổng"].firstMatch.tap()
+        tile.tap()
         XCTAssertTrue(app.staticTexts["Có kết nối"].waitForExistence(timeout: 5))
         shot("78-monitored-camera")
         app.buttons["Số liệu chi tiết"].tap()
