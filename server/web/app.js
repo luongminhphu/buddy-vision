@@ -196,7 +196,7 @@ const kind = k => KINDS[k] ?? KINDS.motion;
 const ROLES = { viewer: [tr('Người xem'), tr('Xem camera, sự kiện và nhận việc khi có cảnh báo')], operator: [tr('Người vận hành'), tr('Xem, quay camera và chỉnh hình ảnh')], admin: [tr('Quản trị viên'), tr('Toàn quyền, gồm camera và người dùng')] };
 const SCREENS = { home: [tr('Nhà'), 'house'], cameras: [tr('Camera'), 'cctv'], events: [tr('Sự kiện'), 'bell'] };
 /** Places from large to small: one only holds smaller ones, and a level may be left out. */
-const PLACES = { site: [tr('Địa điểm'), 'map-pin', 1], building: [tr('Toà nhà'), 'building-2', 2], floor: [tr('Tầng'), 'layers', 3], room: [tr('Phòng'), 'door-closed', 4], open: [tr('Khoảng trống'), 'trees', 4] };
+const PLACES = { site: [tr('Địa điểm', 1), 'map-pin', 1], building: [tr('Toà nhà'), 'building-2', 2], floor: [tr('Tầng'), 'layers', 3], room: [tr('Phòng'), 'door-closed', 4], open: [tr('Khoảng trống'), 'trees', 4] };
 const SUBJECTS = { person: [tr('Người'), 'person-standing', tr('Đây là ai?')], vehicle: [tr('Xe'), 'car', tr('Đây là xe nào?')], pet: [tr('Vật nuôi'), 'paw-print', tr('Đây là con nào?')], object: [tr('Đồ vật'), 'package', tr('Đây là gì?')] };
 const SECTIONS = { map: [tr('Bản đồ nhà'), 'box'], cameras: [tr('Camera'), 'cctv'], assistant: [tr('Trợ lý nhà'), 'sparkles'], events: [tr('Vừa xảy ra'), 'bell'] };
 const WATCHES = {
@@ -301,7 +301,7 @@ function drawNav() {
   const waiting = standing().filter(a => !a.takenBy).length;
   const link = (id, [text, name]) => h('a', { href: `#/${id}`, 'aria-current': here === id ? 'page' : undefined }, icon(name), h('span', {}, text), id === tabs()[0] && h('b', { className: 'count', hidden: !waiting, 'aria-label': tr`${waiting} việc cần xem` }, waiting));
   nav.replaceChildren(h('a', { href: '#/', className: 'brand' }, logo(36), h('span', {}, 'Buddy Vision')),
-    ...tabs().map(t => link(t, SCREENS[t])), children.worth() && !phone.matches ? link('children', [tr('An toàn cho bé'), 'baby']) : '', homes.worth() && !phone.matches ? link('homes', [tr('Các nhà'), 'map-pin']) : '', can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', flows.pinned.length ? link('flows', [flows.pinned.length === 1 && !phone.matches ? flows.pinned[0].name : tr('Luồng'), 'workflow']) : '', !can('admin') && flows.used && !phone.matches ? link('counter', [tr('Màn hình quầy'), 'monitor']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
+    ...tabs().map(t => link(t, SCREENS[t])), children.worth() && !phone.matches ? link('children', [tr('An toàn cho bé'), 'baby']) : '', homes.worth() && !phone.matches ? link('homes', [tr('Địa điểm'), 'map-pin']) : '', can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', flows.pinned.length ? link('flows', [flows.pinned.length === 1 && !phone.matches ? flows.pinned[0].name : tr('Luồng'), 'workflow']) : '', !can('admin') && flows.used && !phone.matches ? link('counter', [tr('Màn hình quầy'), 'monitor']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
   document.getElementById('look').replaceChildren(look()); // on a phone it is at the top, the bar below is full
 }
 

@@ -51,7 +51,7 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
     box.replaceChildren(...[h('h2', {}, icon('sun'), tr('Hoạt động thường nhật của tôi'), helpLink('rhythm')),
       h('p', { className: 'muted' }, tr('Mỗi sáng người thân biết nhà bạn đã bắt đầu ngày mới, không cần xem camera. Bật được ở nhà này và ở nhà từ xa. Mỗi người tự bật trên tài khoản của mình, không ai bật thay, kể cả quản trị viên.')),
       mine ? [h('dl', {}, condition('on', tr('Đang bật')), h('dt', {}, tr('Hôm nay')), h('dd', {}, mood(now)), h('dt', {}, tr('Ai được xem')), h('dd', {}, state.rhythm.people.filter(p => mine.people.includes(p.id)).map(p => p.name).join(', ') || tr('Chỉ mình bạn')), h('dt', {}, 'Camera'), h('dd', {}, mine.cameras.map(cameraName).join(', ') || tr('Không còn camera nào'))),
-        h('p', { className: 'info' }, tr('App cần 7 ngày để làm quen. Chưa có thông báo đẩy, hãy xem ở trang Các nhà.')),
+        h('p', { className: 'info' }, tr('App cần 7 ngày để làm quen. Chưa có thông báo đẩy, hãy xem ở trang Địa điểm.')),
         h('div', { className: 'row pairs' }, button('pencil', tr('Đổi lựa chọn'), () => chooseRhythm(reload)),
           button('x', tr('Tắt'), e => run(e.currentTarget, async () => { await api('DELETE', '/api/rhythm'); await reload(); }, tr('Đã tắt. Không ai còn thấy hoạt động thường nhật của bạn.')), { className: 'plain risky' }))]
         : [h('dl', {}, condition('off', tr('Đang tắt'))), state.cameras.length ? h('div', { className: 'row end' }, button('sun', tr('Bật hoạt động thường nhật'), () => chooseRhythm(reload), { className: 'primary' })) : h('p', { className: 'muted' }, tr('Bạn chưa được xem camera nào.'))]].flat());
@@ -170,7 +170,7 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
     const reload = async () => { await load(); draw(); };
     draw();
     reload().catch(() => {}); // what is shown stays; the bar on top tells about a lost connection
-    main.replaceChildren(heading(tr('Các nhà'), can('admin') && h('a', { className: 'button', href: '#/settings/rules' }, icon('settings'), tr('Quy tắc'))), body);
+    main.replaceChildren(heading(tr('Địa điểm'), can('admin') && h('a', { className: 'button', href: '#/settings/rules' }, icon('settings'), tr('Quy tắc'))), body);
     return { tick: () => { if (Date.now() - state.homesAt > 30000) { state.homesAt = Date.now(); reload().catch(() => {}); } } };
   }
 
@@ -178,7 +178,7 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
   function strip() {
     const away = state.homes.homes.filter(x => x.id !== 0 && !x.waiting && !x.online);
     const words = [...state.rhythm.shared.map(r => [MOODS[r.state], `${r.name}: ${mood(r)}`]), ...away.map(x => ['bad', tr`${x.name} mất kết nối từ ${when(x.lastSeen)}`])];
-    if (!words.length && phone.matches && worth()) words.push(['on', tr('Các nhà')]); // on a phone nothing else leads there
+    if (!words.length && phone.matches && worth()) words.push(['on', tr('Địa điểm')]); // on a phone nothing else leads there
     return words.length ? [h('a', { className: 'card homes', href: '#/homes' }, icon('house'), h('span', {}, words.map(([mark, text]) => h('span', { className: `lamp ${mark}` }, text))), icon('chevron-right'))] : [];
   }
 
