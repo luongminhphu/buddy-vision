@@ -343,7 +343,7 @@ final class DemoHome {
             return Data()
         case ("GET", "router", _): return Data(#"{"router":null}"#.utf8)
         case ("GET", "flows", _): return Data(#"{"flows":null,"collector":"192.168.1.10"}"#.utf8)
-        case ("GET", "update", _): return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: "", reason: "", at: 0, running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(20),
+        case ("GET", "update", _): return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: "", reason: "", at: 0, running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(2),
                                                                 changes: ["Show recordings within seconds, at their real time", "Keep what each camera can do, and scan again on request"],
                                                                 version: "1.16.0", next: "1.17.0", news: [Self.notes[0]], releases: Array(Self.notes.dropFirst())))
         case ("POST", "update", _): if id.isEmpty { throw APIError(code: "demo", message: tr("Nhà mẫu không có máy chủ thật nên không làm được việc này.")) }

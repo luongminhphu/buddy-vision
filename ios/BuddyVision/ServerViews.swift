@@ -96,8 +96,9 @@ struct UpdateView: View {
         .errorAlert($error)
         .task {
             await load()
+            lookAgain()
             while (try? await Task.sleep(for: .seconds(3))) != nil {
-                if now?.isBusy == true || waiting > 0 { await load(quiet: true) } // no answer while it restarts
+                if now?.isBusy == true || waiting > 0 { await load(quiet: true) } else { lookAgain() } // no answer while it restarts
             }
         }
     }
@@ -116,7 +117,7 @@ struct UpdateView: View {
                 }
             } else {
                 if now.phase == "failed" { Label { Text(verbatim: "\(tr("Lần cập nhật \(when(now.at)) không xong.")) \(now.reason)") } icon: { Image(systemName: "exclamationmark.triangle") } }
-                if now.isNew { GoButton(title: now.phase == "failed" ? "Thử lại" : "Cập nhật", busy: sending) { asking = true }.disabled(sending) } else { Label("Đang dùng bản mới nhất", systemImage: "checkmark.circle") }
+                if now.isNew { GoButton(title: now.phase == "failed" ? "Thử lại" : "Cập nhật", busy: sending) { asking = true }.disabled(sending) } else if waiting > 0 { Text("Đang tìm bản mới") } else { Label("Đang dùng bản mới nhất", systemImage: "checkmark.circle") }
                 if now.isNew, now.next == now.version, now.version != nil { Text("Bản này chỉ thay đổi bên trong, cách dùng không đổi.").font(.subheadline).foregroundStyle(Color.muted) }
                 Button { look() } label: {
                     HStack {
@@ -175,9 +176,15 @@ struct UpdateView: View {
         } catch { if !quiet, !error.isCancellation { self.error = error } }
     }
 
-    private func look() {
+    private func look(quiet: Bool = false) {
         waiting = Int(Date().timeIntervalSince1970) - 5
-        Task { do { try await api.perform("POST", "/api/update/check") } catch { (waiting, self.error) = (0, error) } }
+        Task { do { try await api.perform("POST", "/api/update/check") } catch { if !quiet { (waiting, self.error) = (0, error) } } } // quiet: still waits, so that it isn't asked again at once
+    }
+
+    /// The page looks for a new version by itself when the last look is over 5 minutes old.
+    private func lookAgain() {
+        guard waiting == 0, let now, now.installed, !now.silent, !now.isBusy, Int(Date().timeIntervalSince1970) - now.checkedAt >= 300 else { return }
+        look(quiet: true)
     }
 
     private func start() {

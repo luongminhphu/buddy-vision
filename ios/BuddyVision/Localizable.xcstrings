@@ -18897,6 +18897,16 @@
     }
    }
   },
+  "Đang tìm bản mới": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Looking for a new version"
+     }
+    }
+   }
+  },
   "Đang tìm camera ở %@. Thường mất dưới 30 giây.": {
    "localizations": {
     "en": {
