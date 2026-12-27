@@ -535,6 +535,9 @@ ALTER TABLE customers ADD COLUMN IF NOT EXISTS face_agreed_at BIGINT NOT NULL DE
   ADD COLUMN IF NOT EXISTS face_agreed_with TEXT NOT NULL DEFAULT '';
 ALTER TABLE subjects ADD COLUMN IF NOT EXISTS face_agreed_at BIGINT NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS face_agreed_with TEXT NOT NULL DEFAULT '';
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS finds_people BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE subjects ADD COLUMN IF NOT EXISTS user_id BIGINT UNIQUE REFERENCES users(id) ON DELETE SET NULL, -- the admin who is this person
+  ADD COLUMN IF NOT EXISTS me_by_clothes BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS only_me BOOLEAN NOT NULL DEFAULT FALSE; -- nobody but admins who marked themselves, for certain
 `
 
 const (
@@ -865,7 +868,8 @@ type event struct {
 	Kind       string  `json:"kind"`
 	At         int64   `json:"at"` // Unix seconds
 	Picture    bool    `json:"picture"`
-	Late       bool    `json:"late"` // sent by another home after it was cut off
+	Late       bool    `json:"late"`   // sent by another home after it was cut off
+	OnlyMe     bool    `json:"onlyMe"` // nobody but an admin who marked themselves, so no alert was sent
 	Labels     []label `json:"labels"`
 }
 
@@ -909,7 +913,7 @@ type eventFilter struct {
 
 // events returns up to 50 events, newest first.
 func (s *store) events(f eventFilter) ([]event, error) {
-	rows, err := s.db.Query(`SELECT e.id, e.camera_id, c.name, e.kind, e.at, p.event_id IS NOT NULL, e.late_key IS NOT NULL
+	rows, err := s.db.Query(`SELECT e.id, e.camera_id, c.name, e.kind, e.at, p.event_id IS NOT NULL, e.late_key IS NOT NULL, e.only_me
 		FROM events e JOIN cameras c ON c.id = e.camera_id LEFT JOIN event_pictures p ON p.event_id = e.id
 		WHERE COALESCE((e.at, e.id) < (SELECT at, id FROM events WHERE id = $1), e.id < $1) AND e.at < $2 AND ($3 = '' OR e.camera_id = $4) AND ($5 = '' OR e.kind = $6)
 		AND ($7 OR e.camera_id = ANY($8))
@@ -923,7 +927,7 @@ func (s *store) events(f eventFilter) ([]event, error) {
 	list := []event{}
 	for rows.Next() {
 		var e event
-		if err := rows.Scan(&e.ID, &e.CameraID, &e.CameraName, &e.Kind, &e.At, &e.Picture, &e.Late); err != nil {
+		if err := rows.Scan(&e.ID, &e.CameraID, &e.CameraName, &e.Kind, &e.At, &e.Picture, &e.Late, &e.OnlyMe); err != nil {
 			return nil, err
 		}
 		list = append(list, e)

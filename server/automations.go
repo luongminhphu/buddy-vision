@@ -48,6 +48,7 @@ type trigger struct {
 	From     string   `json:"from"`     // arrival
 	To       string   `json:"to"`       // arrival
 	Days     []int    `json:"days"`     // time, arrival: 0 is Sunday, empty for every day
+	Me       string   `json:"me"`       // skip | run when it is only an admin who marked themselves; seen: "" skips, recognised: "" runs
 }
 
 type condition struct {
@@ -109,6 +110,8 @@ type occurrence struct {
 	guess      bool
 	clear      bool // stranger: the face was seen well
 	looked     bool // seen: this server is done looking for who it was, or never does
+	held       bool // seen: it may be only an admin who marked themselves, that is not known yet
+	me         bool // seen: it is nobody else, for certain; recognised: it is one of them
 	at         time.Time
 }
 
@@ -288,7 +291,10 @@ func (x automation) fits(o occurrence, areas map[string][]int64) bool {
 		if !matchesKind(t.Sees, o.sees) || !t.looksAt(o.cameraID, areas) {
 			return false
 		}
-		if _, who := x.condition("who"); who && !o.looked { // it comes again once that is known
+		if _, who := x.condition("who"); who && !o.looked || o.held && t.Me != "run" { // it comes again once that is known
+			return false
+		}
+		if o.me && t.Me != "run" {
 			return false
 		}
 	case "stranger":
@@ -296,7 +302,7 @@ func (x automation) fits(o occurrence, areas map[string][]int64) bool {
 			return false
 		}
 	case "recognised":
-		if len(t.Subjects) > 0 && !slices.Contains(t.Subjects, o.subjectID) || t.Sure && o.guess || !t.looksAt(o.cameraID, areas) {
+		if len(t.Subjects) > 0 && !slices.Contains(t.Subjects, o.subjectID) || t.Sure && o.guess || o.me && t.Me == "skip" || !t.looksAt(o.cameraID, areas) {
 			return false
 		}
 	case "checkin":
@@ -350,7 +356,7 @@ func (a *app) recognised(e event, subjectID int64, guess bool) {
 	if err != nil {
 		return
 	}
-	a.automate(occurrence{kind: "recognised", cameraID: e.CameraID, sees: e.Kind, eventID: e.ID, subjectID: x.ID, name: x.Name, note: x.Note, guess: guess, at: now})
+	a.automate(occurrence{kind: "recognised", cameraID: e.CameraID, sees: e.Kind, eventID: e.ID, subjectID: x.ID, name: x.Name, note: x.Note, guess: guess, me: x.AdminID != 0, at: now})
 }
 
 // automate starts every flow that fits.
@@ -673,7 +679,7 @@ func (x *automation) check() error {
 	}
 	switch t.Kind {
 	case "seen":
-		t.Cameras, t.Places, t.Sees = was.Cameras, was.Places, was.Sees
+		t.Cameras, t.Places, t.Sees, t.Me = was.Cameras, was.Places, was.Sees, was.Me
 		if len(t.Sees) == 0 || !among(t.Sees, seenKinds) {
 			return badRequest("Hãy chọn camera cần thấy gì trong ô Khi.")
 		}
@@ -682,6 +688,9 @@ func (x *automation) check() error {
 		}
 	case "recognised":
 		t.Cameras, t.Places, t.Subjects, t.Sure = was.Cameras, was.Places, was.Subjects, was.Sure
+		if len(t.Subjects) == 0 { // else they are named or not
+			t.Me = was.Me
+		}
 	case "stranger":
 		t.Cameras, t.Places, t.Sure = was.Cameras, was.Places, was.Sure
 	case "child":
@@ -707,6 +716,9 @@ func (x *automation) check() error {
 		}
 	default:
 		return badRequest("Hãy thêm một khối vào ô Khi.")
+	}
+	if !slices.Contains([]string{"", "skip", "run"}, t.Me) {
+		return badRequest("Dữ liệu gửi lên không hợp lệ.")
 	}
 	if len(x.Ifs) > 4 || len(x.Thens) > 10 {
 		return badRequest("Luồng có quá nhiều khối.")
@@ -1210,16 +1222,16 @@ type pastOccurrence struct {
 }
 
 func (a *app) pastOccurrences(t trigger, since time.Time) (list []pastOccurrence, err error) {
-	query := `SELECT e.camera_id, c.name, e.kind, e.id, e.at, p.event_id IS NOT NULL, 0::BIGINT, '', '', FALSE FROM events e JOIN cameras c ON c.id = e.camera_id LEFT JOIN event_pictures p ON p.event_id = e.id WHERE e.at >= $1 ORDER BY e.at, e.id`
+	query := `SELECT e.camera_id, c.name, e.kind, e.id, e.at, p.event_id IS NOT NULL, 0::BIGINT, '', '', FALSE, e.only_me FROM events e JOIN cameras c ON c.id = e.camera_id LEFT JOIN event_pictures p ON p.event_id = e.id WHERE e.at >= $1 ORDER BY e.at, e.id`
 	switch t.Kind {
 	case "recognised":
-		query = `SELECT e.camera_id, c.name, e.kind, e.id, e.at, p.event_id IS NOT NULL, s.id, s.name, s.note, l.guess FROM events e JOIN cameras c ON c.id = e.camera_id JOIN labels l ON l.event_id = e.id JOIN subjects s ON s.id = l.subject_id
+		query = `SELECT e.camera_id, c.name, e.kind, e.id, e.at, p.event_id IS NOT NULL, s.id, s.name, s.note, l.guess, s.user_id IS NOT NULL FROM events e JOIN cameras c ON c.id = e.camera_id JOIN labels l ON l.event_id = e.id JOIN subjects s ON s.id = l.subject_id
 			LEFT JOIN event_pictures p ON p.event_id = e.id WHERE e.at >= $1 ORDER BY e.at, e.id`
 	case "stranger": // by event, with a face seen well in the place of the guess
-		query = `SELECT e.camera_id, c.name, e.kind, e.id, e.at, p.event_id IS NOT NULL, 0::BIGINT, '', '', bool_or(x.clear) FROM people x JOIN events e ON e.id = x.event_id JOIN cameras c ON c.id = e.camera_id
+		query = `SELECT e.camera_id, c.name, e.kind, e.id, e.at, p.event_id IS NOT NULL, 0::BIGINT, '', '', bool_or(x.clear), FALSE FROM people x JOIN events e ON e.id = x.event_id JOIN cameras c ON c.id = e.camera_id
 			LEFT JOIN event_pictures p ON p.event_id = e.id WHERE e.at >= $1 AND x.subject_id IS NULL GROUP BY e.id, c.name, p.event_id ORDER BY e.at, e.id`
 	case "child":
-		query = `SELECT COALESCE(x.camera_id, ''), COALESCE(c.name, ''), COALESCE(x.kind, ''), 0::BIGINT, x.at, FALSE, s.id, s.name, x.text, FALSE FROM alerts x JOIN subjects s ON s.id = x.child_id LEFT JOIN cameras c ON c.id = x.camera_id WHERE x.at >= $1 ORDER BY x.at, x.id`
+		query = `SELECT COALESCE(x.camera_id, ''), COALESCE(c.name, ''), COALESCE(x.kind, ''), 0::BIGINT, x.at, FALSE, s.id, s.name, x.text, FALSE, FALSE FROM alerts x JOIN subjects s ON s.id = x.child_id LEFT JOIN cameras c ON c.id = x.camera_id WHERE x.at >= $1 ORDER BY x.at, x.id`
 	}
 	rows, err := a.store.db.Query(query, since.Unix())
 	if err != nil {
@@ -1229,7 +1241,7 @@ func (a *app) pastOccurrences(t trigger, since time.Time) (list []pastOccurrence
 	for rows.Next() {
 		var p pastOccurrence
 		var at int64
-		if err := rows.Scan(&p.cameraID, &p.camera, &p.sees, &p.eventID, &at, &p.picture, &p.subjectID, &p.name, &p.note, &p.guess); err != nil {
+		if err := rows.Scan(&p.cameraID, &p.camera, &p.sees, &p.eventID, &at, &p.picture, &p.subjectID, &p.name, &p.note, &p.guess, &p.me); err != nil {
 			return nil, err
 		}
 		p.kind, p.at, p.alert, p.looked = t.Kind, time.Unix(at, 0), p.sees, true

@@ -112,8 +112,8 @@ func TestFamilyTakesAlertAndPhonesAreTold(t *testing.T) {
 		t.Errorf("a viewer added a watch: %d", status)
 	}
 	a.store.saveWatch(watch{Kind: "person", Name: "Sân", CameraID: "c1", Enabled: true})
-	a.onEvent(context.Background(), "c1", "person", time.Now())
-	a.onEvent(context.Background(), "c1", "person", time.Now()) // still the same news
+	a.onEvent(context.Background(), "c1", "person", time.Now(), false)
+	a.onEvent(context.Background(), "c1", "person", time.Now(), false) // still the same news
 	next := func() string {
 		select {
 		case s := <-sent:
@@ -157,7 +157,7 @@ func TestReleaseAlert(t *testing.T) {
 	a := testApp(t)
 	a.store.saveCamera(camera{ID: "c1", Name: "Sân", URL: "http://x/", Username: "u"})
 	a.store.saveWatch(watch{Kind: "person", Name: "Sân", CameraID: "c1", Enabled: true})
-	a.onEvent(context.Background(), "c1", "person", time.Now())
+	a.onEvent(context.Background(), "c1", "person", time.Now(), false)
 	p := newPhone(t, a)
 	tokens := []string{}
 	for _, name := range []string{"an", "ba"} {
@@ -296,7 +296,7 @@ func TestRouteAlert(t *testing.T) {
 	now := time.Now()
 	see := func(camera, kind string, at time.Time) int {
 		a.store.addEvent(camera, kind, at)
-		a.onEvent(context.Background(), camera, kind, at)
+		a.onEvent(context.Background(), camera, kind, at, false)
 		list, _ := a.store.alerts()
 		return len(list)
 	}

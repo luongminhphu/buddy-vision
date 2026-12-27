@@ -851,5 +851,10 @@
 "Hãy chọn tên của một người.": "Choose a person's name.",
 "Đây là trẻ em. Bố mẹ hoặc người giám hộ cần đánh dấu đồng ý trước.": "This is a child. A parent or guardian has to tick that they agree first.",
 "Người này cần đồng ý riêng cho việc nhớ khuôn mặt. Hãy hỏi rồi đánh dấu vào ô đồng ý.": "This person has to agree to having their face remembered. Ask them, then tick the box.",
-"Ảnh từ camera chưa đủ rõ mặt. Hãy chụp một ảnh bằng điện thoại, nhìn thẳng vào máy.": "The camera picture doesn't show the face clearly enough. Take one with a phone, looking straight at it."
+"Ảnh từ camera chưa đủ rõ mặt. Hãy chụp một ảnh bằng điện thoại, nhìn thẳng vào máy.": "The camera picture doesn't show the face clearly enough. Take one with a phone, looking straight at it.",
+"Đánh dấu một tên là Tôi": "Marked a name as Me",
+"Bỏ đánh dấu Tôi": "Removed the Me mark",
+"Tên này là của quản trị viên, nên chỉ quản trị viên xác nhận hoặc đổi khuôn mặt được.": "This name belongs to an admin, so only an admin can confirm it or change its face.",
+"Hãy chọn tên của chính bạn.": "Choose your own name.",
+"Tên này là của một quản trị viên khác.": "This name belongs to another admin."
 }

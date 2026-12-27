@@ -53,7 +53,7 @@ func TestLimitedPersonSeesOnlyTheirCameras(t *testing.T) {
 		a.store.addEventPicture(event, []byte("\xff\xd8\xff"))
 		a.store.addQuestion(question{Text: "about-" + id, CameraID: id})
 		a.store.saveWatch(watch{Kind: "person", Name: "watch-" + id, CameraID: id, Enabled: true})
-		a.onEvent(context.Background(), id, "person", time.Now())
+		a.onEvent(context.Background(), id, "person", time.Now(), false)
 	}
 	a.store.addQuestion(question{Text: "about-everything"})
 	a.store.saveWatch(watch{Kind: "route", Name: "walk-bedroom", FromCameraID: "bedroom", CameraID: "kitchen", Minutes: 5, Enabled: true})
