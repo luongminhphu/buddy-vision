@@ -1,3 +1,4 @@
+import Network
 import SwiftUI
 
 /// Finds every maker's cameras at once and adds the chosen ones, with one account for each brand.
@@ -12,6 +13,7 @@ struct AddCamerasView: View {
     @State private var address = ""
     @State private var busy = false
     @State private var leaving = false
+    @State private var withoutPassword = false
     @State private var error: Error?
 
     private struct Login { var username = "admin"; var password = "" }
@@ -19,6 +21,9 @@ struct AddCamerasView: View {
     private var pending: [Found] { (found ?? []).filter { chosen.contains($0.id) && !$0.added && !isDone($0.id) } }
 
     private var typed: Bool { pending.contains { logins[$0.brand]?.password.isEmpty == false } }
+
+    /// A brand that is about to be tried without a password.
+    private var open: String? { pending.map(\.brand).unique.first { (logins[$0]?.password ?? "").isEmpty } }
 
     var body: some View {
         NavigationStack {
@@ -68,13 +73,19 @@ struct AddCamerasView: View {
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 if !pending.isEmpty {
-                    Button { Task { await addAll() } } label: { Text(pending.count > 1 ? "Thêm \(pending.count) camera" : "Thêm camera").frame(maxWidth: .infinity, minHeight: 34) }
+                    Button { if open == nil { Task { await addAll() } } else { withoutPassword = true } } label: { Text(pending.count > 1 ? "Thêm \(pending.count) camera" : "Thêm camera").frame(maxWidth: .infinity, minHeight: 34) }
                         .prominent().disabled(busy).padding().background(.bar)
                 }
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { if typed { leaving = true } else { dismiss() } } } }
             .confirmationDialog("Chưa thêm các camera đang chọn. Bỏ mật khẩu đã nhập?", isPresented: $leaving, titleVisibility: .visible) {
                 Button("Đóng, không thêm", role: .destructive) { dismiss() }
+            }
+            .alert("Thêm camera không có mật khẩu?", isPresented: $withoutPassword) {
+                Button("Huỷ", role: .cancel) {}
+                Button("Thêm không mật khẩu") { Task { await addAll() } }
+            } message: {
+                Text("Ô mật khẩu đang trống. Hầu hết camera cần mật khẩu, và có thể khoá tài khoản sau vài lần thử sai.")
             }
             .interactiveDismissDisabled(typed)
             .overlay { if busy { ProgressView() } }
@@ -97,7 +108,7 @@ struct AddCamerasView: View {
                     .foregroundStyle(.tint)
                 VStack(alignment: .leading) {
                     Text(item.title)
-                    Text(done ? "Đã thêm" : "\(brandName(item.brand)) · \(item.host)").font(.caption).foregroundStyle(Color.muted)
+                    Text(done ? tr("Đã thêm") : "\(brandName(item.brand)) · \(item.host)").font(.caption).foregroundStyle(Color.muted)
                 }
             }
         }
@@ -110,7 +121,7 @@ struct AddCamerasView: View {
         }
     }
 
-    private func brandName(_ id: String) -> String { brands.first { $0.id == id }?.name ?? "Camera khác" }
+    private func brandName(_ id: String) -> String { brands.first { $0.id == id }?.name ?? tr("Camera khác") }
 
     private func login(_ brand: String) -> Binding<Login> {
         Binding { logins[brand] ?? Login() } set: { logins[brand] = $0 }
@@ -133,10 +144,23 @@ struct AddCamerasView: View {
     }
 
     private func addAddress() {
+        guard Self.isAddress(address) else {
+            return error = APIError(code: "address", message: tr("Hãy nhập địa chỉ IP như 192.168.1.20, hoặc tên miền của camera."))
+        }
         let item = Found(url: address.trimmingCharacters(in: .whitespaces), name: "Camera \(address)", model: "", brand: "other", added: false)
         if found?.contains(where: { $0.id == item.id }) != true { found = (found ?? []) + [item] }
         chosen.insert(item.id)
         address = ""
+    }
+
+    /// An IP address or a name with a dot, alone or as the web or RTSP address of a camera.
+    static func isAddress(_ text: String) -> Bool {
+        let host = text.trimmingCharacters(in: .whitespaces).replacing(#/^(https?|rtsps?):///#.ignoresCase(), with: "")
+            .prefix { !"/?#".contains($0) }.split(separator: "@").last.map(String.init) ?? ""
+        let name = host.replacing(#/:\d*$/#, with: "")
+        if name.hasPrefix("[") { return IPv6Address(name.trimmingCharacters(in: ["[", "]"])) != nil }
+        if name.allSatisfy({ $0.isNumber || $0 == "." }) { return name.split(separator: ".").count == 4 && IPv4Address(name) != nil }
+        return name.wholeMatch(of: #/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/#) != nil
     }
 
     private func addAll() async {

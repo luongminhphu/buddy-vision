@@ -16,59 +16,54 @@ struct HomeView: View {
     @State private var opened: Camera?
     @State private var beside: Camera? // where a walk began
     @State private var editing = false
+    @State private var draft = HouseMap() // while the map is edited
+    @State private var picked: String? // the camera that is being placed
     @State private var asking = false
     @State private var turning = false
+    @State private var floor = 0 // the scan that is shown alone; 0 for the whole home
     @State private var moment: CameraEvent?
+    @State private var replay: Replaying?
+    @Environment(\.accessibilityVoiceOverEnabled) private var speaking
     @State private var error: Error?
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 24) {
-                    status
-                    ForEach(alerts) { alert in
-                        AlertCard(alert: alert, open: {
-                            beside = cameras.first { $0.id == alert.fromCameraId }
-                            opened = cameras.first { $0.id == alert.cameraId }
-                        }, take: { await take(alert, $0) }).padding(.horizontal)
+                VStack(spacing: 20) { // 20 between cards, 12 inside one, as on the web
+                    if !alone {
+                        status
+                        AlertsOffer(api: api)
+                        ForEach(alerts) { alert in
+                            AlertCard(alert: alert, open: {
+                                beside = cameras.first { $0.id == alert.fromCameraId }
+                                opened = cameras.first { $0.id == alert.cameraId }
+                            }, take: { await take(alert, $0) }).padding(.horizontal)
+                        }
                     }
-                    ForEach(session.layout.shownHome, id: \.self) { section($0) }
-                    Button("Cá nhân hoá", systemImage: "arrow.up.arrow.down") { arranging = true }
-                        .buttonStyle(.bordered)
+                    // The map grows and is edited where it stands: a second 3D view on another screen stays empty or stops.
+                    ForEach(session.layout.shownHome.filter { !alone || $0 == "map" }, id: \.self) { section($0) }
+                    if !alone { Button("Sắp xếp", systemImage: "arrow.up.arrow.down") { arranging = true }.buttonStyle(.bordered) }
                 }
                 .padding(.bottom, 24)
             }
+            .scrollDisabled(alone) // a finger turns the home
             .background(Color.page)
             .navigationTitle("Nhà")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { LogoView(own: session.layout.logo, size: 34) }.sharedBackgroundVisibility(.hidden)
-                if session.role == .admin, map != nil {
-                    ToolbarItem { Button("Sửa bản đồ", systemImage: "pencil.and.ruler") { editing = true } }
-                }
+                ToolbarItem { ThemeButton() }
             }
             .sheet(isPresented: $arranging) { NavigationStack { ArrangeView(api: api).toolbar { Button("Xong") { arranging = false } } } }
             .navigationDestination(item: $opened) { CameraView(api: api, camera: $0, second: beside) }
             .onChange(of: opened) { if opened == nil { beside = nil } }
             .sheet(isPresented: $asking, onDismiss: { Task { await load() } }) { AskView(api: api, cameras: cameras, saved: questions.questions) }
-            .fullScreenCover(isPresented: $editing) {
-                MapEditor(api: api, map: map ?? HouseMap(), cameras: cameras) { map = $0 }
+            .sheet(isPresented: $editing) {
+                // shortcut: on a phone held sideways iOS makes this sheet cover the map, place it beside the map if people edit that way
+                MapEditor(api: api, map: $draft, selected: $picked, cameras: cameras) { map = $0 }
+                    .presentationDetents([.medium, .large]).presentationBackgroundInteraction(.enabled(upThrough: .medium)).interactiveDismissDisabled()
             }
             .sheet(item: $moment) { event in EventDetail(api: api, events: events, event: event, watch: { id in opened = cameras.first { $0.id == id } }) }
-            .fullScreenCover(isPresented: $turning) {
-                NavigationStack {
-                    VStack(spacing: 0) {
-                        HouseScene(map: map ?? HouseMap(), cameras: cameras, events: events, selected: nil, now: now, lost: lost, turns: true) { id in
-                            turning = false
-                            opened = cameras.first { $0.id == id }
-                        }
-                        Text("Kéo để xoay, chụm để phóng. Chạm vào camera để xem.").font(.subheadline).foregroundStyle(Color.muted).multilineTextAlignment(.center).padding()
-                    }
-                    .background(Color.card)
-                    .navigationTitle("Bản đồ nhà").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { Button("Xong") { turning = false } }
-                }
-            }
             .task {
                 await load()
                 while !Task.isCancelled {
@@ -76,6 +71,7 @@ struct HomeView: View {
                     await loadEvents()
                 }
             }
+            .replays($replay, api: api) { opened = $0 }
             .errorAlert($error)
         }
     }
@@ -85,8 +81,8 @@ struct HomeView: View {
         switch name {
         case "map":
             Group {
-                if let map {
-                    if map.surfaces.isEmpty { emptyMap } else { house(map) }
+                if let map = editing ? draft : map {
+                    if map.isEmpty { emptyMap } else { house(map) }
                 } else if offline {
                     ContentUnavailableView {
                         Label("Chưa tải được bản đồ", systemImage: "wifi.slash")
@@ -97,17 +93,35 @@ struct HomeView: View {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .containerRelativeFrame(.vertical) { height, _ in max(320, height * 0.44) }
+            .containerRelativeFrame(.vertical) { height, _ in max(320, height * (editing ? 0.46 : turning ? 0.8 : 0.44)) }
             .background { SoftDiamonds() }
             .background(Color.card)
             .clipShape(.rect(cornerRadius: 24))
             .padding(.horizontal)
+            if map?.isEmpty == false, !editing {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 6) { legend }.font(.footnote).foregroundStyle(Color.muted)
+                    Spacer()
+                    if session.role == .admin { Button("Sửa bản đồ", action: edit).buttonStyle(.bordered).controlSize(.large) }
+                }
+                .padding(.horizontal).padding(.top, -8)
+            }
         case "assistant":
-            if questions.enabled { answers }
+            if questions.enabled { answers } else if session.role == .admin {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Trợ lý nhà", systemImage: "bubble.left.and.text.bubble.right").font(.headline)
+                    Text("Đang tắt. Hãy nhập API key để bật.").foregroundStyle(Color.muted)
+                    Button("Mở Cài đặt") { openTab("settings") }.buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(Color.card, in: .rect(cornerRadius: 18))
+                .padding(.horizontal)
+            }
         case "cameras":
             if !cameras.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    heading("Camera", opens: "cameras")
+                VStack(alignment: .leading, spacing: 12) {
+                    heading(tr("Camera"), opens: "cameras")
                     ScrollView(.horizontal) {
                         HStack(spacing: 12) {
                             ForEach(session.layout.sorted(cameras)) { camera in
@@ -118,6 +132,7 @@ struct HomeView: View {
                                     }
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu { Button("Xem lại", systemImage: "clock.arrow.circlepath") { replay = Replaying(camera: camera) } }
                             }
                         }
                         .padding(.horizontal)
@@ -126,18 +141,29 @@ struct HomeView: View {
                 }
             }
         default:
-            VStack(alignment: .leading, spacing: 10) {
-                heading("Vừa xảy ra", opens: "events")
+            VStack(alignment: .leading, spacing: 12) {
+                heading(tr("Vừa xảy ra"), opens: "events")
                 VStack(spacing: 0) {
                     ForEach(events.grouped.prefix(4), id: \.[0].id) { group in
                         EventRow(api: api, group: group) { moment = $0 }.padding(.vertical, 8)
                     }
                     if events.isEmpty { Text("Chưa có sự kiện nào.").foregroundStyle(Color.muted).frame(minHeight: 48) }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 16)
                 .background(Color.card, in: .rect(cornerRadius: 18))
                 .padding(.horizontal)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var legend: some View {
+        if turning { Text("Kéo để xoay, chụm để phóng. Chạm vào camera để xem.") } else {
+            Label { Text("Vùng camera nhìn thấy") } icon: { Image(systemName: "circle.fill").foregroundStyle(.tint) }
+            Label { Text("Đang phát hiện") } icon: { Image(systemName: "circle.fill").foregroundStyle(Color.alert) }
+            if walked { Label { Text("Đường đi trong 10 phút") } icon: { Image(systemName: "diamond.fill").foregroundStyle(Color.alert) } }
+            if !lost.isEmpty { Label { Text("Mất kết nối") } icon: { Image(systemName: "circle.fill").foregroundStyle(Color(.systemGray)) } }
+            if cameras.contains(where: { $0.offline != true && $0.events == "failed" }) { Label("Không báo sự kiện", systemImage: "bell.slash") }
         }
     }
 
@@ -152,6 +178,19 @@ struct HomeView: View {
         .padding(.horizontal)
     }
 
+    /// Whether the map draws somebody's way from one camera to another.
+    private var walked: Bool {
+        HouseMap.trail(events: events, stops: Dictionary((map?.pins ?? []).map { ($0.cameraId, $0.center) }) { a, _ in a }, now: now, within: HouseScene.trailFor).count > 1
+    }
+
+    /// The cameras that need a button on the map: the pins can be tapped, and the pictures are listed below.
+    private var named: [Camera] {
+        let pinned = Set((map?.pins ?? []).map(\.cameraId))
+        return session.layout.sorted(cameras).filter { camera in
+            turning || speaking || !session.layout.shownHome.contains("cameras") || !pinned.contains(camera.id) || active.count > 1 && active.contains { $0.cameraId == camera.id } // one alone is already in the headline
+        }
+    }
+
     private var quiet: [Camera] { cameras.filter { $0.offline != true && $0.events?.isEmpty == false } }
     private var lost: Set<String> { Set(cameras.filter { $0.offline == true }.map(\.id)) }
 
@@ -162,7 +201,7 @@ struct HomeView: View {
     /// The one sentence a person opens the app for.
     private var status: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(headline).font(.title.bold()).contentTransition(.opacity)
+            Text(headline).font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.8).contentTransition(.opacity)
             Label(offline ? "Mất kết nối tới máy chủ. Đang thử lại." : "Cập nhật lúc \(now.formatted(date: .omitted, time: .shortened))",
                   systemImage: offline ? "wifi.slash" : "dot.radiowaves.left.and.right")
                 .font(.subheadline)
@@ -181,19 +220,20 @@ struct HomeView: View {
     }
 
     private var headline: String {
-        if map == nil { return offline ? "Chưa xem được nhà" : "Đang xem nhà" }
-        if offline { return "Chưa rõ tình hình" } // silence must not read as calm
-        if cameras.isEmpty { return "Chưa có camera" }
-        if alerts.contains(where: { $0.takenBy.isEmpty }) { return "Có việc cần xem" }
-        if let latest = active.first { return "\(latest.label) ở \(latest.cameraName)" }
+        if map == nil { return offline ? tr("Chưa xem được nhà") : tr("Đang xem nhà") }
+        if offline { return tr("Chưa rõ tình hình") } // silence must not read as calm
+        if cameras.isEmpty { return tr("Chưa có camera") }
+        let open = alerts.filter(\.takenBy.isEmpty)
+        if let latest = active.first { return open.isEmpty ? tr("\(latest.label) ở \(latest.cameraName)") : tr("\(latest.label) ở \(latest.cameraName), \(open.count) việc cần xem") }
+        if !open.isEmpty { return open.count == 1 ? tr("Có việc cần xem") : tr("\(open.count) việc cần xem") }
         let dead = cameras.filter { $0.offline == true } // no picture must not read as calm either
         if dead.isEmpty {
-            if !alerts.isEmpty { return "Đang có người lo việc nhà" }
+            if !alerts.isEmpty { return tr("Đang có người lo việc nhà") }
             let silent = quiet.filter { $0.events == "failed" || quiet.count == cameras.count }
-            if silent.isEmpty { return "Nhà đang yên tĩnh" }
-            return silent.count == 1 ? "\(silent[0].name) không báo sự kiện" : "\(silent.count) camera không báo sự kiện"
+            if silent.isEmpty { return tr("Không có cảnh báo") }
+            return silent.count == 1 ? tr("\(silent[0].name) không báo sự kiện") : tr("\(silent.count) camera không báo sự kiện")
         }
-        return dead.count == 1 ? "\(dead[0].name) mất kết nối" : "\(dead.count) camera mất kết nối"
+        return dead.count == 1 ? tr("\(dead[0].name) mất kết nối") : tr("\(dead.count) camera mất kết nối")
     }
 
     private var answers: some View {
@@ -205,8 +245,8 @@ struct HomeView: View {
                             Image(systemName: "bubble.left.and.text.bubble.right.fill").font(.title3)
                             Text("Trợ lý nhà").font(.headline)
                         }
-                        .frame(minHeight: 72, alignment: .topLeading)
-                        .padding(14)
+                        .frame(minHeight: 72, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(16)
                         .foregroundStyle(Color.onAccent)
                         .background(.tint, in: .rect(cornerRadius: 18))
                     }
@@ -215,30 +255,31 @@ struct HomeView: View {
                 }
                 ForEach(questions.questions) { AnswerCard(question: $0, now: now) }
             }
+            .fixedSize(horizontal: false, vertical: true) // every card as high as the highest
             .padding(.horizontal)
         }
         .scrollIndicators(.hidden)
     }
 
     private func house(_ map: HouseMap) -> some View {
-        Group {
-            // Only one 3D view at a time: a second one stops drawing, or never starts.
-            if turning || editing { Color.clear } else {
-                HouseScene(map: map, cameras: cameras, events: events, selected: nil, now: now, lost: lost) { id in opened = cameras.first { $0.id == id } }
-            }
+        HouseScene(map: map.only(editing ? 0 : floor), cameras: cameras, events: editing ? [] : events, selected: editing ? picked : nil, now: now, lost: lost, turns: alone) { id in
+            if editing { picked = id } else { opened = cameras.first { $0.id == id } }
         }
             .accessibilityLabel("Mô hình 3D của nhà với \(map.pins.count) camera")
+            .overlay(alignment: .topLeading) { if !editing, let scans = map.scans, scans.count > 1 { FloorPicker(scans: scans, floor: $floor).padding(12) } }
             .overlay(alignment: .topTrailing) {
-                Button { turning = true } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 44, height: 44).background(Color.page, in: .circle)
+                if !editing {
+                    Button { withAnimation { turning.toggle() } } label: {
+                        Image(systemName: turning ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 44, height: 44).background(Color.page, in: .circle)
+                    }
+                    .buttonStyle(.plain).padding(12).accessibilityLabel(turning ? "Thu nhỏ bản đồ" : "Mở bản đồ lớn để xoay")
                 }
-                .buttonStyle(.plain).padding(12).accessibilityLabel("Mở bản đồ lớn để xoay")
             }
             .overlay(alignment: .bottom) {
                 // The same cameras as buttons, for VoiceOver and for markers that hide behind walls.
                 ScrollView(.horizontal) {
                     HStack {
-                        ForEach(session.layout.sorted(cameras)) { camera in
+                        ForEach(editing ? [] : named) { camera in
                             let active = self.active.first { $0.cameraId == camera.id }
                             Button { opened = camera } label: {
                                 Label(active.map { "\(camera.name): \($0.label.lowercased())" } ?? camera.name, systemImage: active?.symbol ?? camera.trouble?.symbol ?? "web.camera")
@@ -258,6 +299,11 @@ struct HomeView: View {
             }
     }
 
+    /// Only the map is on the screen.
+    private var alone: Bool { turning || editing }
+
+    private func edit() { (draft, picked, turning, editing) = (map ?? HouseMap(), nil, false, true) }
+
     private var emptyMap: some View {
         ContentUnavailableView {
             Label("Chưa có bản đồ nhà", systemImage: "cube.transparent")
@@ -265,7 +311,7 @@ struct HomeView: View {
             Text(session.role == .admin ? "Quét nhà bằng iPhone có LiDAR hoặc nhập kích thước phòng, rồi đặt camera vào mô hình."
                 : "Quản trị viên chưa dựng bản đồ. Bạn vẫn xem được camera ở mục Camera.")
         } actions: {
-            if session.role == .admin { Button("Dựng bản đồ") { editing = true }.prominent() }
+            if session.role == .admin { Button("Dựng bản đồ", action: edit).prominent() }
         }
     }
 
@@ -287,15 +333,31 @@ struct HomeView: View {
         do {
             if map == nil { map = try await api.get("/api/map") }
             cameras = try await api.get("/api/cameras")
-            events = try await api.get("/api/events")
-            questions = try await api.get("/api/questions")
             let all: [HouseAlert] = try await api.get("/api/alerts")
             alerts = all.filter { $0.endedAt == 0 }
+            events = try await api.get("/api/events")
+            questions = (try? await api.get("/api/questions")) ?? questions // old answers show their own age
             now = Date()
             offline = false
         } catch where !error.isCancellation {
             offline = true // shown in the headline; the next try is seconds away
         } catch {}
+    }
+}
+
+/// Shows the whole home or one scan of it, such as a floor.
+private struct FloorPicker: View {
+    var scans: [HouseMap.Scan]
+    @Binding var floor: Int
+
+    var body: some View {
+        Menu {
+            Picker("Phần nhà đang xem", selection: $floor) {
+                Text("Cả nhà").tag(0)
+                ForEach(scans) { Text($0.name).tag($0.id) }
+            }
+        } label: { Chip(text: scans.first { $0.id == floor }?.name ?? tr("Cả nhà"), on: floor != 0) }
+            .accessibilityLabel("Phần nhà đang xem")
     }
 }
 
@@ -307,7 +369,7 @@ struct AnswerCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(question.text).font(.subheadline).foregroundStyle(Color.muted).lineLimit(2)
             Label {
-                Text(question.answer.isEmpty ? "Chưa hỏi lần nào" : question.answer).font(.headline).lineLimit(3)
+                Text(question.answer.isEmpty ? tr("Chưa hỏi lần nào") : question.answer).font(.headline).lineLimit(3)
             } icon: {
                 Image(systemName: symbol).foregroundStyle(tint)
             }
@@ -317,8 +379,8 @@ struct AnswerCard: View {
             }
         }
         .frame(width: 230, alignment: .topLeading)
-        .frame(minHeight: 72, alignment: .topLeading)
-        .padding(14)
+        .frame(minHeight: 72, maxHeight: .infinity, alignment: .topLeading)
+        .padding(16)
         .background(Color.card, in: .rect(cornerRadius: 18))
         .accessibilityElement(children: .combine)
     }
@@ -352,6 +414,7 @@ struct AskView: View {
     @State private var minutes = 30
     @State private var answer: Answer?
     @State private var busy = false
+    @State private var unpinning: Question?
     @State private var error: Error?
 
     var body: some View {
@@ -360,7 +423,7 @@ struct AskView: View {
                 Section {
                     TextField("Cổng đã đóng chưa?", text: $text, axis: .vertical).lineLimit(1 ... 4)
                     if text.isEmpty {
-                        ForEach(["Có xe lạ trước nhà không?", "Có ai trong sân không?", "Đèn phòng khách còn bật không?"], id: \.self) { example in
+                        ForEach([tr("Có xe lạ trước nhà không?"), tr("Có ai trong sân không?"), tr("Đèn phòng khách còn bật không?")], id: \.self) { example in
                             Button(example, systemImage: "text.bubble") { text = example }
                         }
                     }
@@ -368,9 +431,10 @@ struct AskView: View {
                         Text("Mọi camera").tag("")
                         ForEach(cameras) { Text($0.name).tag($0.id) }
                     }
-                    Button("Hỏi ngay") {
+                    Button {
                         run { answer = try await api.send("POST", "/api/ask", ["text": text, "cameraId": cameraId]) }
-                    }
+                    } label: { Text("Hỏi ngay").frame(maxWidth: .infinity, minHeight: 30) }
+                    .prominent()
                     .disabled(text.isEmpty || busy)
                     if busy { ProgressView("Đang xem hình từ camera") }
                     if let answer { Text(answer.answer).font(.title3.weight(.semibold)) }
@@ -408,9 +472,7 @@ struct AskView: View {
                                         }
                                     }
                                     if session.role == .admin {
-                                        Button("Bỏ ghim", systemImage: "pin.slash", role: .destructive) {
-                                            run { try await api.perform("DELETE", "/api/questions/\(question.id)"); try await reload() }
-                                        }
+                                        Button("Bỏ ghim", systemImage: "pin.slash", role: .destructive) { unpinning = question }
                                     }
                                 } label: {
                                     Label("Tuỳ chọn cho \(question.text)", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44)
@@ -423,6 +485,10 @@ struct AskView: View {
             .navigationTitle("Trợ lý nhà")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Xong") { dismiss() } }
+            .confirmationDialog("Bỏ ghim \(unpinning?.text ?? "")? Cả nhà không còn thấy câu trả lời này.", isPresented: Binding(get: { unpinning != nil }, set: { if !$0 { unpinning = nil } }),
+                                titleVisibility: .visible, presenting: unpinning) { question in
+                Button("Bỏ ghim", role: .destructive) { run { try await api.perform("DELETE", "/api/questions/\(question.id)"); try await reload() } }
+            }
             .errorAlert($error)
         }
     }

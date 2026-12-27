@@ -26,7 +26,7 @@ struct LoginView: View {
                         .onSubmit(findServer)
                         .onChange(of: address) { providers = [] }
                     if providers.isEmpty {
-                        Button("Tiếp tục", action: findServer).disabled(address.isEmpty || busy)
+                        Button(action: findServer) { Text("Tiếp tục").frame(maxWidth: .infinity) }.prominent().controlSize(.large).disabled(address.isEmpty || busy)
                     }
                 } header: {
                     Text("Địa chỉ máy chủ")
@@ -36,12 +36,13 @@ struct LoginView: View {
                 if !providers.isEmpty {
                     Section {
                         ForEach(providers) { provider in
-                            Button("Đăng nhập bằng \(provider.name)") { signIn(provider) }.prominent().controlSize(.large).disabled(busy)
+                            Button { signIn(provider) } label: { Text("Đăng nhập bằng \(provider.name)").frame(maxWidth: .infinity) }.prominent().controlSize(.large).disabled(busy)
                         }
                     } footer: {
-                        Text("Bạn sẽ cần thêm mã từ ứng dụng xác thực.")
+                        Text(providers.contains { $0.id == "passkey" } ? "Passkey không cần thêm mã. Các cách khác cần mã từ ứng dụng xác thực." : "Bạn sẽ cần thêm mã từ ứng dụng xác thực.")
                     }
                 }
+                Section { LanguageRow() }
                 Section {
                     Button("Xem nhà mẫu") { session.startDemo() }
                 } footer: {
@@ -60,7 +61,7 @@ struct LoginView: View {
 
     private func findServer() {
         guard let url = Session.serverURL(address) else {
-            error = APIError(code: "address", message: "Hãy nhập địa chỉ bắt đầu bằng https://, ví dụ camera.nhacuaban.vn.")
+            error = APIError(code: "address", message: tr("Hãy nhập địa chỉ bắt đầu bằng https://, ví dụ camera.nhacuaban.vn."))
             return
         }
         run {

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -726,7 +727,13 @@ func (s *store) layout(userID int64) (layout, error) {
 		return layout{}, err
 	}
 	var l layout
-	return l, json.Unmarshal(raw, &l)
+	if err := json.Unmarshal(raw, &l); err != nil {
+		return layout{}, err
+	}
+	if l.Since == 0 && slices.Equal(l.Home, firstHome) {
+		l.Home = defaultLayout.Home
+	}
+	return l, nil
 }
 
 func (s *store) saveLayout(userID int64, raw []byte) error {
@@ -794,14 +801,13 @@ func (s *store) setOpenSince(id, since int64, now time.Time) error {
 	return err
 }
 
-// addAlert reports false when this watch already has an alert that has not ended.
-func (s *store) addAlert(w watch, text string, now time.Time) (bool, error) {
-	res, err := s.db.Exec(`INSERT INTO alerts (watch_id, text, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, w.ID, text, now.Unix())
-	if err != nil {
-		return false, err
+// addAlert returns 0 when this watch already has an alert that has not ended.
+func (s *store) addAlert(w watch, text string, now time.Time) (id int64, err error) {
+	err = s.db.QueryRow(`INSERT INTO alerts (watch_id, text, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id`, w.ID, text, now.Unix()).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
 	}
-	n, err := res.RowsAffected()
-	return n == 1, err
+	return id, err
 }
 
 // endOldAlerts ends alerts about a moment, and forgets everything past the event retention.

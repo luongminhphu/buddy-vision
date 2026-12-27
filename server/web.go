@@ -69,9 +69,14 @@ type layout struct {
 	Theme   string   `json:"theme"`
 	Accent  string   `json:"accent"`
 	Logo    []byte   `json:"logo,omitempty"` // a small PNG shown in place of the app's own
+	Since   int      `json:"since"`          // which default order it was saved under, set by clean
 }
 
-var defaultLayout = layout{Home: []string{"map", "assistant", "cameras", "events"}, Tabs: []string{"home", "cameras", "events"},
+// firstHome was the default order before the cameras moved up under the map. It was saved with any other choice, such as
+// the theme, so finding it does not mean that somebody chose it.
+var firstHome = []string{"map", "assistant", "cameras", "events"}
+
+var defaultLayout = layout{Home: []string{"map", "cameras", "assistant", "events"}, Tabs: []string{"home", "cameras", "events"},
 	Hidden: []string{}, Cameras: []string{}, Tile: "large", Theme: "system", Accent: "blue"}
 
 // clean drops unknown and repeated names and adds the ones that are missing, so a layout saved
@@ -101,7 +106,7 @@ func (l layout) clean() layout {
 			hidden = append(hidden, v)
 		}
 	}
-	l.Hidden = hidden
+	l.Hidden, l.Since = hidden, 2
 	if l.Cameras == nil {
 		l.Cameras = []string{}
 	}

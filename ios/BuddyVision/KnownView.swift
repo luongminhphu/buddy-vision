@@ -1,6 +1,6 @@
 import SwiftUI
 
-private let privacy = "Người chỉ được so theo quần áo và dáng người trong ngày, không nhận diện khuôn mặt. AI có thể nhầm, nên tên AI đoán luôn chờ bạn xác nhận."
+private let privacy = tr("Người chỉ được so theo quần áo và dáng người trong ngày, không nhận diện khuôn mặt. AI có thể nhầm, nên tên AI đoán luôn chờ bạn xác nhận.")
 
 /// The people, vehicles, pets and things this household knows by name.
 struct KnownView: View {
@@ -20,11 +20,14 @@ struct KnownView: View {
             Section {
                 if session.role != .viewer { Button("Thêm người hoặc đồ vật", systemImage: "plus") { editing = Subject(kind: "person") } }
             } footer: {
-                Text("Mở một sự kiện để đặt tên cho người, xe hay thú cưng trong ảnh. " + privacy)
+                VStack(alignment: .leading, spacing: 8) {
+                    if session.role == .admin, !session.ai.isEmpty, session.user?.aiAllowed != true { Text("Bạn chưa cho phép gửi hình, nên AI chỉ gợi ý tên khi một quản trị viên khác đã cho phép.") }
+                    Text(tr("Mở một sự kiện để đặt tên cho người, xe hay thú cưng trong ảnh. ") + privacy)
+                }
             }
         }
         .overlay { if known == nil { LoadingOrRetry { await load() } } }
-        .navigationTitle("Người và đồ vật quen")
+        .navigationTitle("Người và vật quen")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { SubjectForm(api: api, kinds: Subject.kinds, subject: $0) { _ in } }
         .confirmationDialog("Xoá \(removing?.name ?? "")? Tên này và ảnh mẫu cũng bị xoá khỏi mọi sự kiện.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -61,9 +64,9 @@ struct KnownView: View {
     }
 
     private func detail(_ subject: Subject) -> String {
-        let seen = subject.seen == 0 ? "Chưa gán vào sự kiện nào"
-            : "Thấy \(Date(timeIntervalSince1970: TimeInterval(subject.seen)).formatted(.relative(presentation: .named))), \(subject.samples) ảnh mẫu"
-        return seen + (subject.auto ? ", AI gợi ý tên" : "")
+        let seen = subject.seen == 0 ? tr("Chưa gán vào sự kiện nào")
+            : tr("Thấy \(Date(timeIntervalSince1970: TimeInterval(subject.seen)).formatted(.relative(presentation: .named))), \(subject.samples) ảnh mẫu")
+        return seen + (subject.auto ? tr(", AI gợi ý tên") : "")
     }
 
     private func load() async {
@@ -78,6 +81,7 @@ struct SubjectForm: View {
     var onSave: (Subject) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var busy = false
+    @State private var original: Subject?
     @State private var error: Error?
 
     var body: some View {
@@ -93,17 +97,18 @@ struct SubjectForm: View {
                 Section {
                     Toggle("Để AI gợi ý tên", isOn: $subject.auto)
                 } footer: {
-                    Text("Khi có sự kiện mới, ảnh và một ảnh mẫu được gửi tới dịch vụ AI để so. " + privacy)
+                    Text(tr("Khi có sự kiện mới, ảnh và một ảnh mẫu được gửi tới dịch vụ AI để so. ") + privacy)
                 }
             }
             .navigationTitle(subject.id == 0 ? "Thêm tên mới" : "Sửa \(subject.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Lưu", action: save).disabled(busy || subject.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    SaveButton(busy: busy, action: save).disabled(subject.name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            .cancels(original != nil && subject != original, busy: busy)
+            .onAppear { original = original ?? subject }
             .errorAlert($error)
         }
     }
@@ -111,9 +116,9 @@ struct SubjectForm: View {
     private var example: String {
         switch subject.kind {
         case "person": "Ba"
-        case "vehicle": "Xe nhà"
-        case "pet": "Mực"
-        default: "Thùng hàng"
+        case "vehicle": tr("Xe nhà")
+        case "pet": tr("Mực")
+        default: tr("Thùng hàng")
         }
     }
 
@@ -144,23 +149,16 @@ struct EventNames: View {
         let labels = event.labels ?? [], mayName = session.role != .viewer
         VStack(alignment: .leading, spacing: 10) {
             ForEach(labels, id: \.self) { label in
-                HStack {
-                    Label(label.guess ? "Có thể là \(label.name)" : label.name, systemImage: Subject.symbol(label.kind)).font(.headline)
-                    Spacer()
-                    if mayName {
-                        if label.guess {
-                            Button("Đúng") { set(label, true) }.prominent()
-                            Button("Không phải") { set(label, false) }.buttonStyle(.bordered).tint(.primary)
-                        } else {
-                            Button("Bỏ tên") { set(label, false) }.buttonStyle(.bordered).tint(.primary).accessibilityLabel("Bỏ tên \(label.name)")
-                        }
-                    }
+                let name = Label(label.guess ? tr("Có thể là \(label.name)") : label.name, systemImage: Subject.symbol(label.kind)).font(.headline)
+                ViewThatFits(in: .horizontal) { // a long name takes its own line
+                    HStack { name; Spacer(); if mayName { answers(label) } }
+                    VStack(alignment: .leading, spacing: 12) { name; if mayName { HStack { answers(label, wide: true) } } }
                 }
                 .frame(minHeight: 44)
             }
             if mayName, event.picture == true {
                 Button { naming = true } label: {
-                    Label(labels.isEmpty ? "Đặt tên cho \(event.labelKinds.count == 1 ? Subject.label(event.labelKinds[0]).lowercased() : "điều này")" : "Thêm tên khác", systemImage: "tag")
+                    Label(labels.isEmpty ? "Đặt tên cho \(event.labelKinds.count == 1 ? Subject.label(event.labelKinds[0]).lowercased() : tr("điều này"))" : "Thêm tên khác", systemImage: "tag")
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.bordered)
@@ -169,6 +167,17 @@ struct EventNames: View {
         .disabled(busy)
         .sheet(isPresented: $naming) { NamePicker(api: api, event: event) { add($0) } }
         .errorAlert($error)
+    }
+
+    @ViewBuilder
+    private func answers(_ label: EventLabel, wide: Bool = false) -> some View {
+        let width: CGFloat? = wide ? .infinity : nil
+        if label.guess {
+            Button { set(label, true) } label: { Text("Đúng").frame(maxWidth: width, minHeight: 30) }.prominent()
+            Button { set(label, false) } label: { Text("Không phải").frame(maxWidth: width, minHeight: 30) }.buttonStyle(.bordered).tint(.primary)
+        } else {
+            Button { set(label, false) } label: { Text("Bỏ tên").frame(maxWidth: width, minHeight: 30) }.buttonStyle(.bordered).tint(.primary).accessibilityLabel("Bỏ tên \(label.name)")
+        }
     }
 
     private func set(_ label: EventLabel, _ on: Bool) {
@@ -211,7 +220,7 @@ private struct NamePicker: View {
                     if known == nil { ProgressView() }
                     Button("Thêm tên mới", systemImage: "plus") { adding = Subject(kind: event.labelKinds[0]) }
                 } footer: {
-                    Text("Ảnh này được giữ làm ảnh mẫu cho tên bạn chọn. " + privacy)
+                    Text(tr("Ảnh này được giữ làm ảnh mẫu cho tên bạn chọn. ") + privacy)
                 }
             }
             .navigationTitle("Trong ảnh là")

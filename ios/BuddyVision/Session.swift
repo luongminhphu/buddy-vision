@@ -18,7 +18,15 @@ final class Session {
     }
     /// Whether the server can send alerts to this phone; nil until it was asked.
     private(set) var pushReady: Bool?
+    private(set) var neverAsked = false // whether this iPhone may show notifications
+    var pushFailed = false
+    /// The person turned alerts off here. iOS keeps its own permission.
+    private(set) var alertsOff = UserDefaults.standard.bool(forKey: "alertsOff") { didSet { UserDefaults.standard.set(alertsOff, forKey: "alertsOff") } }
+    /// The camera of a notification that was tapped, until it is open.
+    var wanted: Wanted?
     var accent: Color { Accent(rawValue: layout.accent)?.color ?? Accent.blue.color }
+
+    private(set) var scans = ScanModels()
 
     private static let serverKey = "server"
 
@@ -48,10 +56,10 @@ final class Session {
     func signIn(server: URL, provider: Provider, browser: WebAuthenticationSession) async throws {
         let verifier = Data((0 ..< 32).map { _ in UInt8.random(in: .min ... .max) }).base64URL
         let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URL
-        let start = server.appending(path: "auth/\(provider.id)/start").appending(queryItems: [.init(name: "challenge", value: challenge)])
+        let start = server.appending(path: "auth/\(provider.id)/start").appending(queryItems: [.init(name: "challenge", value: challenge), .init(name: "lang", value: appLanguage)])
         let back = try await browser.authenticate(using: start, callbackURLScheme: "buddyvision", preferredBrowserSession: nil)
         guard let code = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "code" })?.value else {
-            throw APIError(code: "sign_in", message: "Đăng nhập không thành công. Hãy thử lại.")
+            throw APIError(code: "sign_in", message: tr("Đăng nhập không thành công. Hãy thử lại."))
         }
         let api = API(base: server)
         let reply: SessionReply = try await api.send("POST", "/api/session", ["code": code, "verifier": verifier])
@@ -66,9 +74,16 @@ final class Session {
     func refresh() async {
         guard let api else { return }
         if let saved: Layout = try? await api.get("/api/layout") { layout = saved }
-        if !isDemo, let reply: SessionReply = try? await api.get("/api/session") { (user, ai) = (reply.user, reply.ai ?? "") }
+        if !isDemo, let reply: SessionReply = try? await api.get("/api/session") { (user, ai, pushReady) = (reply.user, reply.ai ?? "", reply.push) }
+        // Notifications and emails follow the language of the app.
+        if !isDemo, let user, UserDefaults.standard.string(forKey: "toldLanguage") != "\(user.id) \(appLanguage)",
+           (try? await api.perform("POST", "/api/language", ["language": appLanguage])) != nil {
+            UserDefaults.standard.set("\(user.id) \(appLanguage)", forKey: "toldLanguage")
+        }
         if isDemo, let demo = api.demo { (user, ai) = (demo.user, "Anthropic") }
-        if !isDemo, await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .authorized {
+        let permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        neverAsked = permission == .notDetermined
+        if !isDemo, !alertsOff, permission == .authorized {
             UIApplication.shared.registerForRemoteNotifications()
         }
     }
@@ -80,10 +95,24 @@ final class Session {
         #else
         let sandbox = false
         #endif
-        guard let api, !isDemo else { return }
+        guard let api, !isDemo, !alertsOff else { return }
+        pushFailed = false
         let phone = Phone(token: token.map { String(format: "%02x", $0) }.joined(), sandbox: sandbox)
         let reply: [String: Bool]? = try? await api.send("POST", "/api/devices", phone) // tried again at the next launch
         pushReady = reply?["push"]
+    }
+
+    func setAlerts(_ on: Bool) async throws {
+        if !isDemo {
+            if on {
+                alertsOff = false // before the token arrives
+                UIApplication.shared.registerForRemoteNotifications()
+            } else {
+                try await api?.perform("DELETE", "/api/browsers") // forgets every device of this sign-in, which is this phone
+                UIApplication.shared.unregisterForRemoteNotifications()
+            }
+        }
+        alertsOff = !on
     }
 
     /// Shows the change at once and takes it back if the server did not keep it.
@@ -112,7 +141,7 @@ final class Session {
         api.onSignedOut = { [weak self, weak api] in
             guard let self, self.api === api else { return } // a late answer to an earlier session
             forget()
-            notice = APIError(code: "signed_out", message: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.")
+            notice = APIError(code: "signed_out", message: tr("Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại."))
         }
         api.askConsent = { await Self.agrees(to: $0) }
         self.api = api
@@ -124,11 +153,19 @@ final class Session {
         while let next = top?.presentedViewController { top = next }
         guard let top else { return false }
         return await withCheckedContinuation { answer in
-            let alert = UIAlertController(title: "Cho phép gửi hình tới dịch vụ AI?", message: text, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Không", style: .cancel) { _ in answer.resume(returning: false) })
-            alert.addAction(UIAlertAction(title: "Đồng ý", style: .default) { _ in answer.resume(returning: true) })
+            let alert = UIAlertController(title: tr("Cho phép gửi hình tới dịch vụ AI?"), message: text, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: tr("Không"), style: .cancel) { _ in answer.resume(returning: false) })
+            alert.addAction(UIAlertAction(title: tr("Đồng ý"), style: .default) { _ in answer.resume(returning: true) })
             top.present(alert, animated: true)
         }
+    }
+
+    /// Closes sheets, so that something else can be shown.
+    static func closeEverything() async {
+        guard let root = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.windows.first { $0.windowLevel == .normal } }).first?.rootViewController,
+              root.presentedViewController != nil else { return }
+        await withCheckedContinuation { done in root.dismiss(animated: false) { done.resume() } }
+        try? await Task.sleep(for: .milliseconds(100)) // SwiftUI learns of it a moment later
     }
 
     private func forget() {
@@ -138,6 +175,9 @@ final class Session {
         }
         api = nil
         user = nil
+        wanted = nil
+        scans = ScanModels()
+        ScanModels.forget()
     }
 }
 
@@ -163,7 +203,7 @@ enum Keychain {
         delete()
         let item = query.merging([kSecValueData: Data(token.utf8), kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) { $1 }
         guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else {
-            throw APIError(code: "keychain", message: "Không lưu được phiên đăng nhập trên thiết bị này.")
+            throw APIError(code: "keychain", message: tr("Không lưu được phiên đăng nhập trên thiết bị này."))
         }
     }
 
@@ -177,11 +217,11 @@ enum Accent: String, CaseIterable, Identifiable {
     var id: Self { self }
     var label: String {
         switch self {
-        case .green: "Xanh rêu"
-        case .brown: "Nâu ấm"
-        case .clay: "Đất nung"
-        case .blue: "Xanh logo"
-        case .graphite: "Than chì"
+        case .green: tr("Xanh rêu")
+        case .brown: tr("Nâu ấm")
+        case .clay: tr("Đất nung")
+        case .blue: tr("Xanh logo")
+        case .graphite: tr("Than chì")
         }
     }
     var color: Color {
@@ -258,12 +298,12 @@ struct SoftDiamonds: View {
     }
 }
 
-/// The system's form and list on the app's own soft page and cards.
+/// The system's form and list on the app's own soft page and cards. The system's grey for headings and details is too faint here.
 struct SoftForm<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        Form { Group { content }.listRowBackground(Color.card) }.scrollContentBackground(.hidden).background(Color.page)
+        Form { Group { content }.listRowBackground(Color.card) }.disclosureGroupStyle(Folds()).scrollContentBackground(.hidden).background(Color.page).foregroundStyle(Color.primary, Color.muted)
     }
 }
 
@@ -271,10 +311,39 @@ struct SoftList<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        List { Group { content }.listRowBackground(Color.card) }.scrollContentBackground(.hidden).background(Color.page)
+        List { Group { content }.listRowBackground(Color.card) }.disclosureGroupStyle(Folds()).scrollContentBackground(.hidden).background(Color.page).foregroundStyle(Color.primary, Color.muted)
+    }
+}
+
+/// Opens in place, so its arrow points down; the arrow to the right belongs to rows that open a page.
+private struct Folds: DisclosureGroupStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button { withAnimation { configuration.isExpanded.toggle() } } label: {
+                HStack {
+                    configuration.label.multilineTextAlignment(.leading)
+                    Spacer()
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
+                        .rotationEffect(.degrees(configuration.isExpanded ? 180 : 0)).accessibilityHidden(true)
+                }
+                .frame(minHeight: 32).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(configuration.isExpanded ? "Đang mở" : "Đang gập")
+            if configuration.isExpanded { configuration.content.frame(maxWidth: .infinity, alignment: .leading) }
+        }
     }
 }
 
 extension View {
-    func prominent() -> some View { buttonStyle(.borderedProminent).foregroundStyle(Color.onAccent) }
+    /// A row that removes something. The colours of the form would hide its red.
+    func removes() -> some View { foregroundStyle(Color(light: 0xB3261E, dark: 0xFF8A80)) }
+    func prominent() -> some View { buttonStyle(.borderedProminent).modifier(OnAccent()).listRowSeparator(.hidden, edges: .bottom) }
+}
+
+/// White on the grey of a button that is off can't be read.
+private struct OnAccent: ViewModifier {
+    @Environment(\.isEnabled) private var on
+
+    func body(content: Content) -> some View { content.foregroundStyle(on ? Color.onAccent : Color.muted) }
 }

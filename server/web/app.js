@@ -189,7 +189,7 @@ const SCREENS = { home: [tr('Nhà'), 'house'], cameras: [tr('Camera'), 'cctv'], 
 /** Places from large to small: one only holds smaller ones, and a level may be left out. */
 const PLACES = { site: [tr('Địa điểm'), 'map-pin', 1], building: [tr('Toà nhà'), 'building-2', 2], floor: [tr('Tầng'), 'layers', 3], room: [tr('Phòng'), 'door-closed', 4], open: [tr('Khoảng trống'), 'trees', 4] };
 const SUBJECTS = { person: [tr('Người'), 'person-standing', tr('Đây là ai?')], vehicle: [tr('Xe'), 'car', tr('Đây là xe nào?')], pet: [tr('Vật nuôi'), 'paw-print', tr('Đây là con nào?')], object: [tr('Đồ vật'), 'package', tr('Đây là gì?')] };
-const SECTIONS = { map: [tr('Bản đồ nhà'), 'box'], assistant: [tr('Trợ lý nhà'), 'sparkles'], cameras: [tr('Camera'), 'cctv'], events: [tr('Vừa xảy ra'), 'bell'] };
+const SECTIONS = { map: [tr('Bản đồ nhà'), 'box'], cameras: [tr('Camera'), 'cctv'], assistant: [tr('Trợ lý nhà'), 'sparkles'], events: [tr('Vừa xảy ra'), 'bell'] };
 const WATCHES = {
   door: [tr('Cửa, cổng'), 'door-open'], shutter: [tr('Cửa cuốn'), 'warehouse'], light: [tr('Đèn'), 'lightbulb'], delivery: [tr('Giao hàng'), 'package'], person: [tr('Có người'), 'person-standing'], route: [tr('Đi từ camera này sang camera khác'), 'footprints'], laundry: [tr('Đồ đang phơi gặp mưa'), 'cloud-rain'],
 };
@@ -708,8 +708,7 @@ function home() {
   const open = id => { location.hash = `#/camera/${encodeURIComponent(id)}`; };
   const make = {
     map() {
-      const box = h('div', { className: 'house' }), reset = iconButton('rotate-ccw', tr('Về góc nhìn ban đầu'), () => house.home(), { hidden: true, className: 'square' });
-      const tools = h('div', { className: 'corner row' }, reset, can('admin') && button('pencil', tr('Sửa bản đồ'), editMap));
+      const box = h('div', { className: 'house' }), reset = iconButton('rotate-ccw', tr('Về góc nhìn ban đầu'), () => house.home(), { hidden: true, className: 'plain square' });
       const el = h('section', { className: 'card map', 'aria-label': tr('Bản đồ nhà') }, box);
       const scans = state.map.scans ?? [];
       if (!state.map.surfaces.length && !scans.length) {
@@ -725,8 +724,9 @@ function home() {
       parts.push(() => house.update({ map: state.map, names: names(), events: state.events, now: now(), lost: state.cameras.filter(c => c.offline).map(c => c.id), silent: state.cameras.filter(c => c.events === 'failed').map(c => c.id) }));
       const mark = (name, text, props) => h('span', props, h('span', { className: `key ${name}` }), text), legend = mark('lost', tr('Mất kết nối'), { hidden: true }), muted = h('span', { hidden: true }, icon('bell-off'), tr('Không báo sự kiện'));
       parts.push(() => { legend.hidden = !state.cameras.some(c => c.offline); muted.hidden = !state.cameras.some(c => !c.offline && c.events === 'failed'); });
-      el.append(h('div', { className: 'legend' }, mark('', tr('Vùng camera nhìn thấy')), mark('hot', tr('Đang phát hiện')), legend, muted, h('span', {}, tr('Kéo ngang để xoay')), helpLink('map')), tools);
-      if (scans.length > 1) el.append(select([['0', tr('Cả nhà')], ...scans.map(s => [s.id, s.name])], '0', id => house.show(+id), { 'aria-label': tr('Phần nhà đang xem'), className: 'floors' }));
+      el.append(h('div', { className: 'legend' }, mark('', tr('Vùng camera nhìn thấy')), mark('hot', tr('Đang phát hiện')), legend, muted, h('span', {}, tr('Kéo ngang để xoay'))));
+      const parted = scans.length > 1 && select([['0', tr('Cả nhà')], ...scans.map(s => [s.id, s.name])], '0', id => house.show(+id), { 'aria-label': tr('Phần nhà đang xem') });
+      el.prepend(h('header', {}, h('h2', {}, icon('box'), tr('Bản đồ nhà'), helpLink('map')), h('div', { className: 'row' }, reset, parted, can('admin') && button('pencil', tr('Sửa bản đồ'), editMap, { className: 'icon-only' }))));
       return el;
     },
     assistant() {
@@ -739,26 +739,26 @@ function home() {
       const list = sortedCameras().slice(0, shown('tab', 'cameras') ? 24 : undefined).map(tile), grid = fit(h('div', { className: 'tiles compact' }, list.map(t => t.el)), 230, false);
       tiles.push(...list);
       parts.push(() => list.forEach(t => t.tick()));
-      return h('section', {}, h('h2', {}, tr('Camera'), shown('tab', 'cameras') && h('a', { href: '#/cameras' }, list.length < state.cameras.length ? tr`Xem tất cả (${state.cameras.length})` : tr('Xem tất cả'))),
+      return h('section', {}, h('h2', {}, icon('cctv'), tr('Camera'), shown('tab', 'cameras') && h('a', { href: '#/cameras' }, list.length < state.cameras.length ? tr`Xem tất cả (${state.cameras.length})` : tr('Xem tất cả'))),
         list.length ? grid : noCameras());
     },
     events() {
       const list = h('ul', { className: 'events' });
-      parts.push(() => refresh(list, [state.events, !!activeEvent()], () => state.events.length ? eventRows(state.events, bare && !narrow.matches ? 4 : 5) : h('li', { className: 'muted' }, tr('Chưa có sự kiện nào.'))));
+      parts.push(() => refresh(list, [state.events, !!activeEvent()], () => state.events.length ? eventRows(state.events, narrow.matches ? 5 : 4) : h('li', { className: 'muted' }, tr('Chưa có sự kiện nào.'))));
       return h('section', { className: 'card' }, h('h2', {}, icon('bell'), tr('Vừa xảy ra'), shown('tab', 'events') && h('a', { href: '#/events' }, tr('Xem tất cả'))), list);
     },
   };
   const sections = state.layout.home.filter(s => shown('home', s));
-  // One column keeps the person's own order. On a wide window the cameras take the whole width, above or below the rest.
-  // A map nobody has made yet is one short row at the end, so that the cameras are what one sees first.
+  // The map and the cameras take the whole width, in the person's own order; the other two stand beside each other,
+  // above them if one of them comes first. One column keeps the person's order as it is.
   const bare = sections.includes('map') && !state.map.surfaces.length && !state.map.scans?.length;
-  if (bare) sections.push(...sections.splice(sections.indexOf('map'), 1));
-  const rest = sections.filter(s => narrow.matches || s !== 'cameras' && !(bare && s === 'map')), first = rest.includes('map') ? 'map' : rest[0], wide = narrow.matches ? rest : rest.filter(s => s === first), side = rest.filter(s => !wide.includes(s));
-  const row = !narrow.matches && sections.includes('cameras') && make.cameras(), above = bare || sections.indexOf('cameras') < sections.indexOf(first);
+  if (bare && !can('admin')) sections.push(...sections.splice(sections.indexOf('map'), 1)); // nothing this person can do there
+  const large = ['map', 'cameras'], halves = sections.filter(s => !large.includes(s)), order = narrow.matches ? sections : halves.includes(sections[0]) ? [...halves, ...sections.filter(s => large.includes(s))] : [...sections.filter(s => large.includes(s)), ...halves];
+  const drawn = order.map(s => [s, make[s]()]).filter(([, el]) => el), pair = drawn.filter(([s]) => !large.includes(s)).length === 2;
+  for (const [s, el] of drawn) if (large.includes(s) || !pair) el.classList.add('whole');
   main.className = 'home';
   main.replaceChildren(h('header', { className: 'top' }, logo(44), h('div', {}, title, note), h('div', { className: 'row' }, button('layout-dashboard', tr('Cá nhân hoá'), () => { const { looks, order } = arranger(); dialog(tr('Cá nhân hoá'), h('div', { className: 'stack' }, looks, order), route); }, { className: 'icon-only', title: tr('Cá nhân hoá') }))), alerts,
-    h('div', { className: `columns${side.length ? '' : ' single'}${bare ? ' equal' : ''}` }, above && row,
-      wide.length > 0 && h('div', {}, wide.map(s => make[s]())), side.length > 0 && h('div', {}, side.map(s => make[s]())), !above && row, bare && !narrow.matches && make.map()));
+    h('div', { className: 'columns' }, drawn.map(([, el]) => el)));
   const tick = () => {
     const e = activeEvent(), dead = state.cameras.filter(c => c.offline), quiet = state.cameras.filter(c => !c.offline && c.events), broken = quiet.filter(c => c.events === 'failed' || quiet.length === state.cameras.length), waiting = standing().filter(a => !a.takenBy).length;
     title.textContent = state.offline ? tr('Chưa rõ tình hình') : waiting ? e ? tr`${who([e])} ở ${e.cameraName}, ${waiting} việc cần xem` : tr('Có việc cần xem') : !state.cameras.length ? tr('Chưa có camera') : e ? tr`${who([e])} ở ${e.cameraName}` : dead.length ? (dead.length === 1 ? tr`${dead[0].name} mất kết nối` : tr`${dead.length} camera mất kết nối`)
@@ -787,6 +787,7 @@ function across(count, width, min = 230, gap = 16) {
  * hole beside it (pictures keep one size), and a .whole one stands on its own row. lay(el) again after some were hidden or shown.
  */
 const fits = new WeakMap(), widths = new ResizeObserver(list => list.forEach(e => lay(e.target)));
+const redrawn = new MutationObserver(list => new Set(list.map(e => e.target)).forEach(lay)); // new cards of the same size don't change the width
 function lay(el) {
   const { min, cards } = fits.get(el), shown = [...el.children].filter(c => !c.hidden && !c.matches('.whole')), width = el.clientWidth, n = across(shown.length, width, cards || width < 600 ? min : Math.min(min, width / 2 - 16)); // a tablet shows two pictures side by side
   el.style.setProperty('--across', n);
@@ -796,6 +797,7 @@ function fit(el, min, cards = true) {
   el.classList.add('fit');
   fits.set(el, { min, cards });
   widths.observe(el);
+  redrawn.observe(el, { childList: true });
   return el;
 }
 
@@ -2247,7 +2249,7 @@ function arranger() {
         h('label', { className: 'line' }, h('span', {}, tr('Cỡ ô camera')), select([['large', tr('Ô lớn')], ['compact', tr('Ô nhỏ')]], l.tile, v => change(x => { x.tile = v; }))),
         h('div', { className: 'line' }, h('span', {}, tr('Màu nhấn')), h('div', { className: 'row' }, Object.entries(ACCENTS).map(([id, label]) => h('button', { type: 'button', className: 'swatch', 'data-accent': id, 'aria-label': label, title: label, 'aria-pressed': String(l.accent === id), onclick: () => change(x => { x.accent = id; }) }, l.accent === id && icon('check')))))));
     order.replaceChildren(...[
-      h('section', {}, h('h2', {}, tr('Màn hình nhà'), helpLink('personal')), h('p', { className: 'muted' }, tr('Kéo để đổi thứ tự, bấm con mắt để ẩn. Trên màn hình rộng, camera trải hết chiều ngang, bản đồ nằm bên trái và phần còn lại bên phải.')), list('home', l.home, id => SECTIONS[id], 'home')),
+      h('section', {}, h('h2', {}, tr('Màn hình nhà'), helpLink('personal')), h('p', { className: 'muted' }, tr('Kéo để đổi thứ tự, bấm con mắt để ẩn. Trên màn hình rộng, bản đồ và camera trải hết chiều ngang, Trợ lý nhà và Vừa xảy ra nằm cạnh nhau.')), list('home', l.home, id => SECTIONS[id], 'home')),
       h('section', {}, h('h2', {}, tr('Thanh điều hướng')), h('p', { className: 'muted' }, tr('Mục đầu tiên mở khi bạn vào ứng dụng. Trợ giúp và Cài đặt luôn hiện, nên không có ở đây.')), list('tabs', l.tabs, id => SCREENS[id], 'tab')),
       state.cameras.length > 1 && h('section', {}, h('h2', {}, tr('Thứ tự camera')), h('p', { className: 'muted' }, tr('Dùng cho trang Nhà, trang Camera và mọi danh sách camera.')), list('cameras', sortedCameras().map(c => c.id), id => [names()[id], 'cctv'])),
       reset(tr('Đặt lại cách sắp xếp'), ['home', 'tabs', 'cameras', 'hidden'])].filter(Boolean));

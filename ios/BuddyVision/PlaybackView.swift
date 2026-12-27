@@ -13,6 +13,26 @@ struct PlainVideo: UIViewRepresentable {
     func updateUIView(_ view: Surface, context: Context) { (view.layer as? AVPlayerLayer)?.player = player }
 }
 
+/// A recording to open over the current screen; without a moment it opens at the newest one.
+struct Replaying: Identifiable {
+    var camera: Camera
+    var from: Int?
+    var id: String { "\(camera.id)#\(from ?? 0)" }
+}
+
+extension View {
+    func replays(_ item: Binding<Replaying?>, api: API, live: @escaping (Camera) -> Void) -> some View {
+        fullScreenCover(item: item) { wanted in
+            NavigationStack {
+                PlaybackView(api: api, camera: wanted.camera, from: wanted.from) { item.wrappedValue = nil; live(wanted.camera) }
+                    .background(Color.page)
+                    .navigationTitle(wanted.camera.name).navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Đóng") { item.wrappedValue = nil } }
+            }
+        }
+    }
+}
+
 /// Plays what the camera kept on its memory card or recorder, one day at a time.
 struct PlaybackView: View {
     let api: API
@@ -23,6 +43,8 @@ struct PlaybackView: View {
     @State private var wanted: Int? // a moment to open at, instead of the usual one
     @State private var day: Date
     @State private var recordings: [Recording]?
+    @State private var searching = false
+    @State private var noneBefore = false
     @State private var events: [CameraEvent] = []
     @State private var missing: String? // why there is nothing to choose from
     @State private var start: UUID? // changes with every jump
@@ -36,6 +58,7 @@ struct PlaybackView: View {
     @State private var muted = true
     @State private var opening = false
     @State private var finished = false
+    @State private var unmarked = false // where something happened could not be asked
     @State private var problem: String?
 
     init(api: API, camera: Camera, from: Int? = nil, results: (() -> Void)? = nil, close: @escaping () -> Void) {
@@ -54,7 +77,7 @@ struct PlaybackView: View {
         row {
             picture
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(spacing: 20) {
                     if let results {
                         Button(action: results) { Label("Về kết quả Rewind", systemImage: "viewfinder").frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
                     }
@@ -62,15 +85,27 @@ struct PlaybackView: View {
                     if let missing {
                         ContentUnavailableView {
                             Label("Chưa xem lại được", systemImage: "externaldrive.badge.questionmark")
-                        } description: { Text(missing) } actions: { Button("Thử lại") { Task { await load() } }.buttonStyle(.bordered) }
+                        } description: { Text(missing) } actions: {
+                            Button("Thử lại") { Task { await load() } }.buttonStyle(.bordered)
+                            HelpLink(.recordings)
+                        }
                     } else if let recordings {
                         if recordings.isEmpty {
-                            ContentUnavailableView("Ngày này không có bản ghi", systemImage: "film", description: Text("Hãy chọn ngày khác. Thẻ nhớ và đầu ghi thường tự xoá bản ghi cũ khi đầy."))
+                            ContentUnavailableView {
+                                Label("Ngày này không có bản ghi", systemImage: "film")
+                            } description: { Text(noneBefore ? "Không có bản ghi nào trong 30 ngày trước đó." : "Hãy chọn ngày khác. Thẻ nhớ và đầu ghi thường tự xoá bản ghi cũ khi đầy.") } actions: {
+                                if searching { ProgressView() } else if !noneBefore { Button("Tìm ngày gần nhất có bản ghi") { Task { await nearest() } }.buttonStyle(.bordered) }
+                                HelpLink(.recordings)
+                            }
                         } else {
                             Timeline(from: day.timeIntervalSince1970, until: dayEnd.timeIntervalSince1970, recordings: recordings, moments: moments,
                                      position: shown, drag: { dragged = $0 }, seek: { seek(Int($0)) })
+                            // One hour around the moment that plays, for a finger to aim within seconds. It follows the playing, not the finger.
+                            let near = min(max(position - 1800, day.timeIntervalSince1970), dayEnd.timeIntervalSince1970 - 3600)
+                            Timeline(from: near, until: near + 3600, recordings: recordings, moments: moments, position: shown, close: true, drag: { dragged = $0 }, seek: { seek(Int($0)) })
                             controls
                             legend
+                            if unmarked { RetryRow(text: "Chưa tải được các mốc sự kiện") { await mark() } }
                         }
                     } else {
                         ProgressView("Đang hỏi camera có những bản ghi nào").frame(minHeight: 160)
@@ -136,8 +171,8 @@ struct PlaybackView: View {
     private var controls: some View {
         HStack(spacing: 10) {
             let now = Int(position)
-            control("Sự kiện trước", "backward.end.fill", to: moments.last { $0 < now - 10 })
-            control("Lùi 30 giây", "gobackward.30", to: now - 30)
+            control(tr("Sự kiện trước"), "backward.end.fill", to: moments.last { $0 < now - 10 })
+            control(tr("Lùi 30 giây"), "gobackward.30", to: now - 30)
             Button {
                 if finished { seek(recordings?.first?.start ?? now) } else {
                     paused.toggle()
@@ -145,8 +180,8 @@ struct PlaybackView: View {
                 }
             } label: { Image(systemName: paused || finished ? "play.fill" : "pause.fill").font(.title2).frame(width: 44, height: 40) }
                 .prominent().accessibilityLabel(paused || finished ? "Phát" : "Tạm dừng")
-            control("Tới 30 giây", "goforward.30", to: now + 30)
-            control("Sự kiện sau", "forward.end.fill", to: moments.first { $0 > now + 10 })
+            control(tr("Tới 30 giây"), "goforward.30", to: now + 30)
+            control(tr("Sự kiện sau"), "forward.end.fill", to: moments.first { $0 > now + 10 })
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // five buttons in one row
     }
@@ -174,15 +209,38 @@ struct PlaybackView: View {
         start = UUID()
     }
 
+    /// Goes back to the last day before this one that has something to play.
+    private func nearest() async {
+        (searching, noneBefore) = (true, false)
+        defer { searching = false }
+        let empty = day
+        do {
+            for back in 1 ... 30 {
+                guard let date = Calendar.current.date(byAdding: .day, value: -back, to: empty), let end = Calendar.current.date(byAdding: .day, value: 1, to: date) else { return }
+                let found: Recordings = try await api.get("/api/cameras/\(camera.id)/recordings?from=\(Int(date.timeIntervalSince1970))&until=\(Int(end.timeIntervalSince1970))")
+                guard day == empty else { return } // another day was picked meanwhile
+                if !found.recordings.isEmpty { day = date; return }
+            }
+            noneBefore = true
+        } catch where !error.isCancellation { missing = error.localizedDescription } catch {}
+    }
+
+    private func mark() async {
+        let from = Int(day.timeIntervalSince1970), until = Int(min(dayEnd, Date()).timeIntervalSince1970)
+        // shortcut: only the day's newest 50 events are marked, page through them if busy days need it
+        let seen: [CameraEvent]? = try? await api.get("/api/events?camera=\(camera.id)&until=\(until)")
+        guard !Task.isCancelled else { return }
+        (events, unmarked) = ((seen ?? []).filter { $0.at >= from }, seen == nil)
+    }
+
     private func load() async {
+        noneBefore = false
         (recordings, missing, start, events, problem, finished) = (nil, nil, nil, [], nil, false)
         let from = Int(day.timeIntervalSince1970), until = Int(min(dayEnd, Date()).timeIntervalSince1970)
         do {
             let found: Recordings = try await api.get("/api/cameras/\(camera.id)/recordings?from=\(from)&until=\(until)")
-            // shortcut: only the day's newest 50 events are marked, page through them if busy days need it
-            let seen: [CameraEvent] = (try? await api.get("/api/events?camera=\(camera.id)&until=\(until)")) ?? []
+            await mark()
             guard !Task.isCancelled else { return }
-            events = seen.filter { $0.at >= from }
             recordings = found.recordings
             // Today opens a few minutes back, another day at its beginning.
             if let time = wanted {
@@ -206,7 +264,7 @@ struct PlaybackView: View {
                 if !(error is URLError) { tries = 2 } // the server said why
                 if tries >= 2 {
                     (player, opening) = (nil, false)
-                    problem = error is URLError ? "Bản ghi bị ngắt. Hãy thử lại." : error.localizedDescription
+                    problem = error is URLError ? tr("Bản ghi bị ngắt. Hãy thử lại.") : error.localizedDescription
                     return
                 }
                 try? await Task.sleep(for: .seconds(1))
@@ -259,6 +317,7 @@ private struct Timeline: View {
     var recordings: [Recording]
     var moments: [Int]
     var position: Double
+    var close = false // an hour instead of a day
     var drag: (Double) -> Void
     var seek: (Double) -> Void
 
@@ -266,18 +325,18 @@ private struct Timeline: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(time(position)).font(.title3.bold()).monospacedDigit().accessibilityHidden(true)
+            if close { Text("Một giờ quanh lúc này").font(.footnote).foregroundStyle(Color.muted) } else { Text(time(position)).font(.title3.bold()).monospacedDigit() }
             GeometryReader { frame in
                 let width = frame.size.width
                 let x = { (at: Double) in width * CGFloat((min(max(at, from), until) - from) / (until - from)) }
                 ZStack(alignment: .topLeading) {
                     Rectangle().fill(Color(.tertiarySystemFill))
                     Canvas { canvas, size in
-                        for part in recordings {
+                        for part in recordings where Double(part.end) > from && Double(part.start) < until {
                             let left = x(Double(part.start))
                             canvas.fill(Path(CGRect(x: left, y: 0, width: max(1.5, x(Double(part.end)) - left), height: size.height)), with: .style(TintShapeStyle().opacity(0.55)))
                         }
-                        for moment in moments {
+                        for moment in moments where Double(moment) >= from && Double(moment) <= until {
                             canvas.fill(Path(CGRect(x: x(Double(moment)) - 1, y: 0, width: 3, height: size.height)), with: .color(.alert))
                         }
                     }
@@ -289,19 +348,19 @@ private struct Timeline: View {
                     .onChanged { drag(from + (until - from) * Double(min(max($0.location.x / width, 0), 1))) }
                     .onEnded { seek(from + (until - from) * Double(min(max($0.location.x / width, 0), 1))) })
             }
-            .frame(height: 64)
+            .frame(height: close ? 44 : 64)
             HStack {
-                ForEach([0, 6, 12, 18, 24], id: \.self) { hour in
-                    Text("\(hour)h").monospacedDigit()
-                    if hour < 24 { Spacer() }
+                ForEach(0 ..< 5) { mark in
+                    Text(close ? time(from + Double(mark) * 900) : "\(mark * 6)h").monospacedDigit()
+                    if mark < 4 { Spacer() }
                 }
             }
             .font(.footnote).foregroundStyle(Color.muted).accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Dòng thời gian")
+        .accessibilityLabel(close ? "Một giờ quanh lúc này" : "Dòng thời gian")
         .accessibilityValue(time(position))
-        .accessibilityHint("Vuốt lên hoặc xuống để đi tới hoặc lùi 10 phút")
-        .accessibilityAdjustableAction { seek(position + ($0 == .increment ? 600 : -600)) }
+        .accessibilityHint(close ? "Vuốt lên hoặc xuống để đi tới hoặc lùi 10 giây" : "Vuốt lên hoặc xuống để đi tới hoặc lùi 10 phút")
+        .accessibilityAdjustableAction { seek(position + ($0 == .increment ? 1 : -1) * (close ? 10 : 600)) }
     }
 }
