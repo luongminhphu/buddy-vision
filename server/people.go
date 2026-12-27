@@ -52,8 +52,8 @@ const (
 var peopleGap = 1500 * time.Millisecond // tests make it shorter
 
 type personSeen struct {
-	X, Y, Width, Height float64
-	Look                []float32
+	X, Y, Width, Height, Score float64
+	Look                       []float32
 }
 
 type sceneSeen struct {
@@ -69,7 +69,13 @@ type cameraLook struct {
 	told   bool // somebody was recognised, or the flows about strangers heard of it
 }
 
-type sceneReader = func(jpeg []byte, faces bool) (sceneSeen, error)
+// What to look for besides people who are clearly there.
+const (
+	wantFaces byte = 1
+	wantFaint byte = 2 // people it is hardly sure of
+)
+
+type sceneReader = func(jpeg []byte, want byte) (sceneSeen, error)
 
 // peopleWatch is what the server remembers between two pictures.
 type peopleWatch struct {
@@ -102,17 +108,13 @@ func openScenes(ctx context.Context) (sceneReader, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return func(jpeg []byte, faces bool) (got sceneSeen, err error) {
-		head := []byte{0}
-		if faces {
-			head[0] = 1
-		}
-		return got, send(head, jpeg, &got)
+	return func(jpeg []byte, want byte) (got sceneSeen, err error) {
+		return got, send([]byte{want}, jpeg, &got)
 	}, stop, nil
 }
 
 // see looks at one picture, and leaves bv-face running for the next.
-func (p *peopleWatch) see(jpeg []byte, faces bool) (sceneSeen, error) {
+func (p *peopleWatch) see(jpeg []byte, want byte) (sceneSeen, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.look == nil {
@@ -133,7 +135,7 @@ func (p *peopleWatch) see(jpeg []byte, faces bool) (sceneSeen, error) {
 	}
 	started := time.Now()
 	stuck := time.AfterFunc(time.Minute, p.stop) // ends the read below
-	got, err := p.look(jpeg, faces)
+	got, err := p.look(jpeg, want)
 	stuck.Stop()
 	p.note(time.Since(started), err)
 	if err != nil {
@@ -281,6 +283,8 @@ type spotted struct {
 	name    string
 	face    bool      // the name comes from the face
 	clear   bool      // the face was seen well
+	how     string    // where the name comes from: face, alike, clothes or earlier; see learn.go
+	match   float64   // how alike it was
 	numbers []float64 // of that face; only kept for somebody who agreed
 }
 
@@ -313,7 +317,7 @@ func tellApart(got sceneSeen, known []knownFace, looks, old []lookSeen) []spotte
 				like[k.ID] = max(like[k.ID], likeness(mine.Numbers, k.numbers))
 			}
 			if who := whose(*mine, known); who != nil && !names[who.ID] {
-				x.subject, x.name, x.face = who.ID, who.Name, true
+				x.subject, x.name, x.face, x.how, x.match = who.ID, who.Name, true, byFace, like[who.ID]
 			}
 		}
 		best := sameLook
@@ -330,7 +334,7 @@ func tellApart(got sceneSeen, known []knownFace, looks, old []lookSeen) []spotte
 			}
 			best, x.group = how, l.group
 			if !x.face {
-				x.subject = l.subject
+				x.subject, x.how, x.match = l.subject, byClothes, how
 			}
 		}
 		if x.group != 0 {
@@ -340,10 +344,13 @@ func tellApart(got sceneSeen, known []knownFace, looks, old []lookSeen) []spotte
 			names[x.subject] = true
 		}
 		if x.group == 0 && x.subject == 0 {
-			x.maybe = lookedLike(p.Look, old, like)
+			x.maybe, x.match = lookedLike(p.Look, old, like)
+			x.how = byEarlier
 			// A small face, or one that two people of the household share, only suggests.
 			if f := cmp.Or(mine, small); f != nil {
-				x.maybe = cmp.Or(likeliest(*f, known), x.maybe)
+				if id, how := likeliest(*f, known); id != 0 {
+					x.maybe, x.how, x.match = id, byAlike, how
+				}
 			}
 		}
 		list = append(list, x)
@@ -353,7 +360,7 @@ func tellApart(got sceneSeen, known []knownFace, looks, old []lookSeen) []spotte
 
 // lookedLike finds the one person who looked like this on an earlier day, 0 when nobody did or two are alike. like is how
 // near the face comes to those that are remembered.
-func lookedLike(look []float32, old []lookSeen, like map[int64]float64) (who int64) {
+func lookedLike(look []float32, old []lookSeen, like map[int64]float64) (who int64, match float64) {
 	best := map[int64]float64{}
 	for _, l := range old {
 		if face, ok := like[l.subject]; !ok || face >= otherOne {
@@ -367,10 +374,10 @@ func lookedLike(look []float32, old []lookSeen, like map[int64]float64) (who int
 	}
 	for id, how := range best {
 		if id != who && how > best[who]-clearerLook {
-			return 0
+			return 0, 0
 		}
 	}
-	return who
+	return who, best[who]
 }
 
 // addPerson keeps a sighting. The same person in a later picture of the event only makes it better.
@@ -384,11 +391,12 @@ func (s *store) addPerson(e event, x spotted, picture []byte) (group int64, err 
 		return 0, err
 	}
 	defer tx.Rollback()
-	err = tx.QueryRow(`INSERT INTO people (event_id, camera_id, at, group_id, subject_id, by_face, clear, size, look_enc, picture, maybe_id)
-		VALUES ($1, $2, $3, COALESCE(NULLIF($4::BIGINT, 0), nextval('people_groups')), NULLIF($5::BIGINT, 0), $6, $7, $8, $9, $10, NULLIF($11::BIGINT, 0))
+	err = tx.QueryRow(`INSERT INTO people (event_id, camera_id, at, group_id, subject_id, by_face, clear, size, look_enc, picture, maybe_id, how, match)
+		VALUES ($1, $2, $3, COALESCE(NULLIF($4::BIGINT, 0), nextval('people_groups')), NULLIF($5::BIGINT, 0), $6, $7, $8, $9, $10, NULLIF($11::BIGINT, 0), $12, $13)
 		ON CONFLICT (event_id, group_id) DO UPDATE SET subject_id = COALESCE(excluded.subject_id, people.subject_id), by_face = people.by_face OR excluded.by_face, clear = people.clear OR excluded.clear,
+		how = CASE WHEN people.by_face THEN people.how ELSE excluded.how END, match = CASE WHEN people.by_face = excluded.by_face THEN GREATEST(people.match, excluded.match) WHEN people.by_face THEN people.match ELSE excluded.match END,
 		size = GREATEST(people.size, excluded.size), picture = CASE WHEN (excluded.clear, excluded.size) > (people.clear, people.size) THEN excluded.picture ELSE people.picture END RETURNING group_id`,
-		e.ID, e.CameraID, e.At, x.group, x.subject, x.face, x.clear, int64(x.Width*x.Height), s.seal(raw), picture, x.maybe).Scan(&group)
+		e.ID, e.CameraID, e.At, x.group, x.subject, x.face, x.clear, int64(x.Width*x.Height), s.seal(raw), picture, x.maybe, x.how, x.match).Scan(&group)
 	if err != nil {
 		return 0, err
 	}
@@ -517,6 +525,10 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 		slog.Error("people", "err", err)
 		return false, false
 	}
+	want := byte(0)
+	if len(known) > 0 {
+		want = wantFaces
+	}
 	told := map[int64]string{}      // by subject
 	unnamed := map[int64]*spotted{} // by group
 	certain, doubt, broken := map[int64]bool{}, false, false
@@ -538,7 +550,7 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 				break
 			}
 		}
-		got, err := a.people.see(picture, len(known) > 0)
+		got, err := a.people.see(picture, want)
 		if err != nil {
 			broken = true
 			break
@@ -678,6 +690,7 @@ type peopleGroup struct {
 	Sure      bool     `json:"sure"`     // somebody confirmed the name
 	MaybeID   int64    `json:"maybeId"`  // who looked like this on an earlier day, only a suggestion; 0 with a name
 	Maybe     string   `json:"maybe"`
+	Percent   int      `json:"percent"` // how often such a guess was right, 0 when too few were answered
 }
 
 func (a *app) listPeople(w http.ResponseWriter, r *request) error {
@@ -687,28 +700,36 @@ func (a *app) listPeople(w http.ResponseWriter, r *request) error {
 	}
 	rows, err := a.store.db.Query(`SELECT p.group_id, COALESCE(max(p.subject_id), 0), COALESCE(max(s.name), ''), bool_or(p.by_face), bool_or(p.clear), count(*), max(p.at), min(p.at), bool_or(p.sure),
 		CASE WHEN max(p.subject_id) IS NULL THEN COALESCE(max(m.id), 0) ELSE 0 END, CASE WHEN max(p.subject_id) IS NULL THEN COALESCE(max(m.name), '') ELSE '' END,
-		string_agg(DISTINCT p.camera_id, ' '), COALESCE(string_agg(p.id::TEXT, ' ' ORDER BY p.clear DESC, p.size DESC) FILTER (WHERE p.picture IS NOT NULL), '')
+		`+guessedBy+`, COALESCE(max(p.match) FILTER (WHERE p.by_face), max(p.match), 0), string_agg(DISTINCT p.camera_id, ' '), COALESCE(string_agg(p.id::TEXT, ' ' ORDER BY p.clear DESC, p.size DESC) FILTER (WHERE p.picture IS NOT NULL), '')
 		FROM people p LEFT JOIN subjects s ON s.id = p.subject_id LEFT JOIN subjects m ON m.id = p.maybe_id WHERE p.at > $1 AND ($2 OR p.camera_id = ANY($3)) GROUP BY p.group_id ORDER BY max(p.at) DESC LIMIT $4`,
 		time.Now().Add(-peoplePictures).Unix(), r.scope.all, r.scope.list(), peopleShown)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	answers, err := a.store.answers()
+	if err != nil {
+		return err
+	}
 	list := []peopleGroup{}
 	for rows.Next() {
 		var g peopleGroup
-		var cameras, pictures string
-		if err := rows.Scan(&g.ID, &g.SubjectID, &g.Name, &g.Face, &g.Clear, &g.Count, &g.At, &g.Since, &g.Sure, &g.MaybeID, &g.Maybe, &cameras, &pictures); err != nil {
+		var cameras, pictures, how string
+		var match float64
+		if err := rows.Scan(&g.ID, &g.SubjectID, &g.Name, &g.Face, &g.Clear, &g.Count, &g.At, &g.Since, &g.Sure, &g.MaybeID, &g.Maybe, &how, &match, &cameras, &pictures); err != nil {
 			return err
 		}
 		g.Cameras, g.Pictures = strings.Fields(cameras), idsOf(pictures)
 		g.Pictures = g.Pictures[:min(4, len(g.Pictures))]
+		if !g.Sure && g.SubjectID+g.MaybeID != 0 {
+			g.Percent = answers.chance(how, match)
+		}
 		list = append(list, g)
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	scores, err := a.store.scores(time.Now())
+	weeks, err := a.store.weeks(time.Now())
 	if err != nil {
 		return err
 	}
@@ -720,7 +741,7 @@ func (a *app) listPeople(w http.ResponseWriter, r *request) error {
 		left = p.left
 	}
 	setup.Off = slices.DeleteFunc(setup.Off, func(id string) bool { return !r.scope.sees(id) })
-	writeJSON(w, http.StatusOK, map[string]any{"ready": p.open != nil, "on": setup.On, "off": setup.Off, "failed": p.sceneErr != "", "tookMs": p.took.Milliseconds(), "leftOut": left, "groups": list, "scores": scores})
+	writeJSON(w, http.StatusOK, map[string]any{"ready": p.open != nil, "on": setup.On, "off": setup.Off, "failed": p.sceneErr != "", "tookMs": p.took.Milliseconds(), "leftOut": left, "groups": list, "weeks": weeks, "needed": answers.needed()})
 	return nil
 }
 
@@ -850,7 +871,12 @@ func (a *app) putPeople(w http.ResponseWriter, r *request) error {
 /* ---------- the household's faces ---------- */
 
 // addSubjectFace remembers the face of somebody in the household, from a picture that is sent or from those of a group.
-func (a *app) addSubjectFace(w http.ResponseWriter, r *request) error {
+func (a *app) addSubjectFace(w http.ResponseWriter, r *request) (err error) {
+	defer func() {
+		if why := (apiError{}); errors.As(err, &why) {
+			slog.Info("face refused", "reason", why.code)
+		}
+	}()
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	x, err := a.store.subject(id)
 	if err != nil {
@@ -937,7 +963,7 @@ func (a *app) facesOf(ctx context.Context, sees scope, group, subject int64, pic
 		}
 	}
 	if len(list) == 0 {
-		return nil, badRequest("Ảnh từ camera chưa đủ rõ mặt. Hãy chụp một ảnh bằng điện thoại, nhìn thẳng vào máy.")
+		return nil, badFace("face_unclear", "Ảnh từ camera chưa đủ rõ mặt. Hãy chụp một ảnh bằng điện thoại, nhìn thẳng vào máy.")
 	}
 	return list, nil
 }
