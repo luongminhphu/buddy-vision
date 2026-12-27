@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -10,6 +12,7 @@ import (
 	"html/template"
 	"io"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -367,7 +370,7 @@ func (l *spokeLink) scan(ctx context.Context) (list []discovered) {
 
 /* ---------- the spokes themselves ---------- */
 
-const linkLife = 7 * 24 * time.Hour // it has to reach somebody in another home, who may not be at the computer today
+const linkLife = 30 * 24 * time.Hour // a memory card may have to go by post
 
 type spokeInfo struct {
 	ID       int64    `json:"id"`
@@ -742,6 +745,62 @@ func (a *app) spokeDownload(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="BuddyVision-Spoke~`+host+`~`+r.PathValue("code")+`.exe"`)
 	}
 	sendProgram(w, r, target)
+}
+
+const (
+	seedAt    = 1 << 20 // an empty place before the first partition
+	seedMagic = "BUDDY-SPOKE-LINK\n"
+)
+
+// writeSeed puts the link of a home into the first part of the card. The program reads it there: see appliance.
+func writeSeed(start []byte, link string) error {
+	line := seedMagic + link + "\n"
+	if len(start) < seedAt+512 || len(line) > 512 {
+		return errors.New("no room for the link")
+	}
+	copy(start[seedAt:], line)
+	return nil
+}
+
+// spokeCard sends the memory card for a Raspberry Pi, made for this one home: whoever plugs it in has nothing to set.
+func (a *app) spokeCard(w http.ResponseWriter, r *http.Request) {
+	name, ok := a.codeWorks(r)
+	start, err := os.ReadFile(filepath.Join(spokeDir, "raspberry-pi.start"))
+	if !ok || err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	rest, err := os.Open(filepath.Join(spokeDir, "raspberry-pi.rest.gz"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer rest.Close()
+	var head bytes.Buffer
+	if err = writeSeed(start, a.public+"/spoke/"+r.PathValue("code")); err == nil {
+		zip := gzip.NewWriter(&head)
+		zip.Write(start)
+		err = zip.Close()
+	}
+	info, statErr := rest.Stat()
+	if err = errors.Join(err, statErr); err != nil {
+		fail(w, r, err)
+		return
+	}
+	// Two compressed files one after the other are one compressed file.
+	w.Header().Set("Content-Type", "application/gzip")
+	w.Header().Set("Content-Length", strconv.FormatInt(int64(head.Len())+info.Size(), 10))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": "BuddyVision " + strings.Map(fileSafe, name) + ".img.gz"}))
+	w.Write(head.Bytes())
+	io.Copy(w, rest)
+}
+
+func fileSafe(r rune) rune {
+	if strings.ContainsRune(`/\:*?"<>|`, r) || r < ' ' {
+		return '-'
+	}
+	return r
 }
 
 func (a *app) spokeUpdate(w http.ResponseWriter, r *http.Request) {

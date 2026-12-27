@@ -94,6 +94,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /mcp", diagnose)
 	mux.HandleFunc("GET /spoke/{code}", a.spokePage) // the code in the link, or the spoke's key, is the permission
 	mux.HandleFunc("GET /spoke/{code}/install.sh", a.spokeScript)
+	mux.HandleFunc("GET /spoke/{code}/raspberry-pi", a.spokeCard)
 	mux.HandleFunc("GET /spoke/{code}/{target}", a.spokeDownload)
 	mux.HandleFunc("GET /spoke-program/{target}", a.spokeUpdate)
 	mux.HandleFunc("POST /spoke/join", a.joinSpoke)

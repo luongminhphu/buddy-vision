@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"syscall"
@@ -28,6 +30,8 @@ func main() {
 	switch {
 	case args[0] == "run":
 		err = run(ctx)
+	case args[0] == "appliance":
+		err = appliance(ctx)
 	case args[0] == "check":
 		var c spoke.Config
 		if c, err = spoke.Load(spoke.ConfigPath()); err == nil {
@@ -62,6 +66,7 @@ func join(ctx context.Context, hub, code, path string) error {
 }
 
 func run(ctx context.Context) error {
+	time.AfterFunc(time.Minute, func() { os.Remove(filepath.Join(filepath.Dir(spoke.ConfigPath()), "starts")) }) // see appliance
 	for {
 		c, err := spoke.Load(spoke.ConfigPath())
 		if err != nil {
@@ -104,4 +109,18 @@ func fromName(name string) (hub, code string, ok bool) {
 		hub += ":" + m[2]
 	}
 	return hub, m[3], true
+}
+
+func copyFile(from, to string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(to)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	return errors.Join(err, out.Close())
 }
