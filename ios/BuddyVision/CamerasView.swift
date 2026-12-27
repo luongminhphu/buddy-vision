@@ -84,7 +84,7 @@ struct CamerasView: View {
                     ContentUnavailableView {
                         Label("Chưa có camera", systemImage: "web.camera")
                     } description: {
-                        Text(session.role == .admin ? "Buddy Vision tự tìm camera của mọi hãng trong mạng nhà bạn." : "Quản trị viên chưa thêm camera nào.")
+                        Text(session.role == .admin ? "Buddy Vision tự tìm camera của mọi hãng trong mạng nhà bạn, hoặc bạn nhập địa chỉ." : "Quản trị viên chưa thêm camera nào.")
                     } actions: {
                         if session.role == .admin { Button("Thêm camera") { adding = true }.prominent() }
                     }

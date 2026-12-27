@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Several homes under one server: how each is doing, the rules they follow, lights and sirens, and Nếp nhà.
+// Several homes under one server: how each is doing, the rules they follow, lights and sirens, and Hoạt động thường nhật.
 
 nonisolated struct Homes: Codable {
     nonisolated struct Rules: Codable, Equatable {
@@ -162,9 +162,9 @@ struct HomesView: View {
                         }
                         .accessibilityElement(children: .combine)
                     }
-                    if news.rhythm.shared.isEmpty { Text("Chưa ai chia sẻ Nếp nhà với bạn. Người sống ở đó tự bật trong Cài đặt của họ.").foregroundStyle(Color.muted) }
+                    if news.rhythm.shared.isEmpty { Text("Chưa ai chia sẻ hoạt động thường nhật với bạn. Người sống ở đó tự bật trong Cài đặt của họ.").foregroundStyle(Color.muted) }
                     NavigationLink(news.rhythm.mine == nil ? "Bật cho nhà tôi" : "Của tôi") { RhythmView(api: api) }
-                } header: { TipHeader("Nếp nhà", "rhythm") }
+                } header: { TipHeader("Hoạt động thường nhật", "rhythm") }
                 ForEach(homes) { home($0) }
                 if homes.isEmpty {
                     ContentUnavailableView { Label("Chưa có nhà nào", systemImage: "house") } description: { Text("Bạn chưa được xem camera ở nhà nào.") } actions: { Button("Thử lại") { Task { await load() } } }
@@ -255,7 +255,7 @@ struct GadgetRow: View {
     }
 }
 
-// MARK: - Nếp nhà
+// MARK: - Hoạt động thường nhật
 
 struct RhythmView: View {
     let api: API
@@ -277,7 +277,7 @@ struct RhythmView: View {
                         Button("Tắt", role: .destructive) { turnOff() }.removes()
                     } else {
                         Lamp(mark: .quiet, text: tr("Đang tắt"))
-                        if cameras.isEmpty { Text("Bạn chưa được xem camera nào.").foregroundStyle(Color.muted) } else { GoButton(title: "Bật Nếp nhà", busy: false) { choosing = true } }
+                        if cameras.isEmpty { Text("Bạn chưa được xem camera nào.").foregroundStyle(Color.muted) } else { GoButton(title: "Bật hoạt động thường nhật", busy: false) { choosing = true } }
                     }
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
@@ -287,7 +287,7 @@ struct RhythmView: View {
                 }
             } else { LoadingOrRetry { await load() } }
         }
-        .navigationTitle("Nếp nhà của tôi").navigationBarTitleDisplayMode(.inline).tip("rhythm")
+        .navigationTitle("Hoạt động thường nhật của tôi").navigationBarTitleDisplayMode(.inline).tip("rhythm")
         .sheet(isPresented: $choosing, onDismiss: { Task { await load() } }) {
             if let rhythm { RhythmForm(api: api, cameras: cameras, people: rhythm.people, isOn: rhythm.mine != nil, next: rhythm.mine ?? .init()) }
         }
@@ -327,7 +327,7 @@ private struct RhythmForm: View {
     var body: some View {
         NavigationStack {
             SoftForm {
-                Text("Người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Nếp nhà không gửi hình và không cho biết ai làm gì.")
+                Text("Người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Hoạt động thường nhật không gửi hình và không cho biết ai làm gì.")
                 Section {
                     ForEach(session.layout.sorted(cameras)) { camera in Toggle(camera.name, isOn: has(\.cameras, camera.id)) }
                 } header: { Text("Camera nơi bạn hay đi qua buổi sáng") } footer: { Text("Camera phải tự nhận ra người. Phòng khách hoặc bếp là hợp nhất.") }
@@ -337,7 +337,7 @@ private struct RhythmForm: View {
                 }
                 Section { GoButton(title: isOn ? "Lưu" : "Tôi đồng ý bật", busy: busy, action: save).disabled(busy || next.cameras.isEmpty || next.people.isEmpty) }
             }
-            .navigationTitle("Nếp nhà của tôi").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Hoạt động thường nhật của tôi").navigationBarTitleDisplayMode(.inline)
             .cancels(original != nil && next != original, busy: busy)
             .errorAlert($error)
         }

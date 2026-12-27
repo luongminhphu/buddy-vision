@@ -44,7 +44,7 @@ enum Guide {
             case .signin: "Đăng nhập Google, Microsoft"
             case .problems: "Nhật ký lỗi"
             case .homes: "Nhà từ xa"
-            case .rhythm: "Nếp nhà"
+            case .rhythm: "Hoạt động thường nhật"
             case .gadgets: "Đèn, còi, khoá"
             case .rules: "Quy tắc cho các nhà"
             }
@@ -60,8 +60,9 @@ enum Guide {
 
     static let chapters: [Chapter] = [
         Chapter(title: "Bắt đầu với camera", symbol: "web.camera", topics: [
-            Topic(id: "add", question: "Thêm camera", tip: "Buddy Vision tự tìm camera trong mạng nhà. Bạn chỉ cần tài khoản của camera.", also: "hang brand", cover: 1, shots: [
+            Topic(id: "add", question: "Thêm camera", tip: "Chọn để Buddy Vision tự tìm, hoặc tự nhập địa chỉ. Bạn chỉ cần tài khoản của camera.", also: "hang brand quet scan ip", cover: 2, shots: [
                 "Ở trang Camera, bấm dấu cộng.",
+                "Chọn Tự tìm trong mạng, hoặc Tự nhập địa chỉ nếu đã biết.",
                 "Chọn camera vừa tìm thấy.",
                 "Nhập tài khoản của camera. Chưa rõ thì mở Hướng dẫn theo hãng.",
             ]),
@@ -135,7 +136,7 @@ enum Guide {
                 "Mở Cài đặt, Thông báo rồi bật trên từng thiết bị.",
                 "Xem máy có chặn thông báo hoặc đang ở chế độ không làm phiền không.",
             ]),
-            Topic(id: "rhythm", name: "Nếp nhà", question: "Nếp nhà cho người thân biết gì", tip: "Người thân biết nhà đã bắt đầu ngày mới hay chưa, không thấy hình. Chỉ người sống ở đó bật được.", note: "Đây không phải báo động hay thiết bị y tế. Khi lo lắng, hãy gọi điện.", also: "ba me ong ba yen tam binh an", page: .rhythm, shots: [
+            Topic(id: "rhythm", name: "Hoạt động thường nhật", question: "Hoạt động thường nhật cho người thân biết gì", tip: "Người thân biết nhà đã bắt đầu ngày mới hay chưa, không thấy hình. Chỉ người sống ở đó bật được.", note: "Đây không phải báo động hay thiết bị y tế. Khi lo lắng, hãy gọi điện.", also: "ba me ong ba yen tam binh an", page: .rhythm, shots: [
                 "Người sống ở đó tự bật trên tài khoản của mình, chọn camera và người được xem.",
                 "App cần 7 ngày để biết giờ thường lệ của nhà.",
                 "Người thân thấy một dòng chữ. Camera không nhìn rõ thì app nói không biết.",

@@ -9,6 +9,7 @@ struct AddCamerasView: View {
     @State private var homes: [Spoke] = [] // others than the server's own
     @State private var place = 0 // the one whose cameras are wanted
     @State private var way: Way? // nothing is scanned before the person asks
+    @State private var turn = 0 // of the search whose answer counts
     @State private var found: [Found]?
     @State private var brands: [Brand] = []
     @State private var chosen: Set<String> = []
@@ -47,7 +48,7 @@ struct AddCamerasView: View {
                     typing
                     if found?.isEmpty == false { results }
                 }
-                if way != nil { Section { Button("Cách khác", systemImage: "arrow.uturn.backward") { (way, found) = (nil, nil) }.disabled(busy) } } else {
+                if way != nil { Section { Button("Cách khác", systemImage: "arrow.uturn.backward") { (way, found, turn) = (nil, nil, turn + 1) }.disabled(busy) } } else {
                     Section { NavigationLink("Thêm camera Xiaomi, IMILAB") { XiaomiView(api: api) } }
                 }
                 ForEach(pending.map(\.account).unique, id: \.self) { account in
@@ -190,13 +191,15 @@ struct AddCamerasView: View {
 
     private func search() async {
         found = nil
+        turn += 1
+        let mine = turn
         do {
             let list: [Found] = try await api.send("POST", "/api/discover", Place(spoke: there?.id ?? 0, network: there == nil ? PhoneNetwork.current ?? "" : ""))
-            guard way == .scan else { return } // too late, the person took the other way
+            guard mine == turn else { return } // too late, the person took another way
             found = list
             chosen = Set(list.filter { !$0.added && $0.closed != true }.map(\.id))
         } catch where !error.isCancellation {
-            guard way == .scan else { return }
+            guard mine == turn else { return }
             found = []
             self.error = error
         } catch {}

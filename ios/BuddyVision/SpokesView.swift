@@ -137,7 +137,7 @@ private struct InstallView: View {
                         Label("\(home.name) đã nối.", systemImage: "checkmark.circle.fill")
                         GoButton(title: "Thêm camera ở đây", busy: false) { filling = true }
                     } else {
-                        HStack(spacing: 12) { ProgressView(); Text("Đang chờ thiết bị nối về. Có thể đóng cửa sổ này, app sẽ báo khi nối xong.") }
+                        HStack(spacing: 12) { ProgressView(); Text("Đang chờ thiết bị nối về. Có thể đóng cửa sổ này, trong 30 ngày cắm lúc nào cũng được.") }
                     }
                 }
                 if home.card, let card {

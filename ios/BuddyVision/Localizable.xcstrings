@@ -937,22 +937,12 @@
     }
    }
   },
-  "Buddy Vision tự tìm camera của mọi hãng trong mạng nhà bạn.": {
+  "Buddy Vision tự tìm camera của mọi hãng trong mạng nhà bạn, hoặc bạn nhập địa chỉ.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Buddy Vision finds cameras of every brand on your home network by itself."
-     }
-    }
-   }
-  },
-  "Buddy Vision tự tìm camera trong mạng nhà. Bạn chỉ cần tài khoản của camera.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Buddy Vision finds the cameras on your home network by itself. You only need the camera's account."
+      "value": "Buddy Vision finds cameras of every brand on your home network, or you type an address."
      }
     }
    }
@@ -1467,22 +1457,22 @@
     }
    }
   },
-  "Bật Nếp nhà": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Turn on Daily rhythm"
-     }
-    }
-   }
-  },
   "Bật cho nhà tôi": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Turn on for my home"
+     }
+    }
+   }
+  },
+  "Bật hoạt động thường nhật": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on Daily routine"
      }
     }
    }
@@ -2317,12 +2307,12 @@
     }
    }
   },
-  "Chưa ai chia sẻ Nếp nhà với bạn. Người sống ở đó tự bật trong Cài đặt của họ.": {
+  "Chưa ai chia sẻ hoạt động thường nhật với bạn. Người sống ở đó tự bật trong Cài đặt của họ.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Nobody shares their daily rhythm with you yet. The person who lives there turns it on in their own settings."
+      "value": "Nobody shares their daily routine with you yet. The person who lives there turns it on in their own settings."
      }
     }
    }
@@ -3167,6 +3157,16 @@
     }
    }
   },
+  "Chọn Tự tìm trong mạng, hoặc Tự nhập địa chỉ nếu đã biết.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose Search my network, or Type an address if you know it."
+     }
+    }
+   }
+  },
   "Chọn Webhooks, bấm New Webhook.": {
    "localizations": {
     "en": {
@@ -3323,6 +3323,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Choose light or dark, colours and logo, then arrange things your way."
+     }
+    }
+   }
+  },
+  "Chọn để Buddy Vision tự tìm, hoặc tự nhập địa chỉ. Bạn chỉ cần tài khoản của camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Let Buddy Vision search, or type an address. You only need the camera's account."
      }
     }
    }
@@ -5117,6 +5127,36 @@
     }
    }
   },
+  "Hoạt động thường nhật": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Daily routine"
+     }
+    }
+   }
+  },
+  "Hoạt động thường nhật cho người thân biết gì": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "What Daily routine tells your family"
+     }
+    }
+   }
+  },
+  "Hoạt động thường nhật của tôi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "My daily routine"
+     }
+    }
+   }
+  },
   "Hoặc nhập địa chỉ": {
    "localizations": {
     "en": {
@@ -6872,7 +6912,7 @@
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The server scans the home network, usually in under 15 seconds."
+      "value": "The server scans your home network, usually in under 15 seconds."
      }
     }
    }
@@ -7879,7 +7919,7 @@
     }
    }
   },
-  "Người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Nếp nhà không gửi hình và không cho biết ai làm gì.": {
+  "Người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Hoạt động thường nhật không gửi hình và không cho biết ai làm gì.": {
    "localizations": {
     "en": {
      "stringUnit": {
@@ -8364,7 +8404,7 @@
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Enter the camera's address"
+      "value": "Type the camera's address"
      }
     }
    }
@@ -8585,36 +8625,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Inside"
-     }
-    }
-   }
-  },
-  "Nếp nhà": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Daily rhythm"
-     }
-    }
-   }
-  },
-  "Nếp nhà cho người thân biết gì": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "What Daily rhythm tells your family"
-     }
-    }
-   }
-  },
-  "Nếp nhà của tôi": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "My daily rhythm"
      }
     }
    }
@@ -11488,7 +11498,7 @@
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Enter the address"
+      "value": "Type an address"
      }
     }
    }
@@ -11508,7 +11518,7 @@
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Scan the network"
+      "value": "Search my network"
      }
     }
    }
@@ -12713,12 +12723,12 @@
     }
    }
   },
-  "Đang chờ thiết bị nối về. Có thể đóng cửa sổ này, app sẽ báo khi nối xong.": {
+  "Đang chờ thiết bị nối về. Có thể đóng cửa sổ này, trong 30 ngày cắm lúc nào cũng được.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Waiting for the device to connect. You can close this window, the app tells you when it is connected."
+      "value": "Waiting for the device to connect. You can close this window and plug it in any time within 30 days."
      }
     }
    }

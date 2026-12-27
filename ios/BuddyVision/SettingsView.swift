@@ -30,7 +30,7 @@ struct SettingsView: View {
                 }
                 Section("Cảnh báo và tự động") {
                     link("Lời nhắc trong nhà", "shield", "Cửa, đèn, giao hàng, có người, mưa") { GuardView(api: api) }
-                    link("Nếp nhà", "sun.max", rhythm ? "Đang bật" : "Để người thân yên tâm mỗi sáng") { RhythmView(api: api) }
+                    link("Hoạt động thường nhật", "sun.max", rhythm ? "Đang bật" : "Để người thân yên tâm mỗi sáng") { RhythmView(api: api) }
                     if session.role == .admin {
                         link("Kênh cảnh báo", "paperplane", "Email, Teams và Discord") { ChannelsView(api: api) }
                     }

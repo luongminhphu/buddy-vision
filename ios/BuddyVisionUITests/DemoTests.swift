@@ -520,7 +520,7 @@ final class DemoTests: XCTestCase {
         XCTAssertGreaterThan(clock(), still)
     }
 
-    /// Several homes: how they are doing, lights, rules, Nếp nhà and the device that links a home.
+    /// Several homes: how they are doing, lights, rules, Hoạt động thường nhật and the device that links a home.
     @MainActor
     func testHomes() {
         let app = launch("-demo")
@@ -571,8 +571,8 @@ final class DemoTests: XCTestCase {
         shot("107-gadgets")
         app.navigationBars.buttons.firstMatch.tap()
 
-        row("Nếp nhà", app).tap()
-        app.buttons["Bật Nếp nhà"].tap()
+        row("Hoạt động thường nhật", app).tap()
+        app.buttons["Bật hoạt động thường nhật"].tap()
         XCTAssertTrue(app.buttons["Tôi đồng ý bật"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Tôi đồng ý bật"].isEnabled) // not before a camera and a person are chosen
         flip("Phòng khách", app)
