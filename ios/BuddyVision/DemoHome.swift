@@ -18,6 +18,7 @@ final class DemoHome {
         Subject(id: 1, kind: "person", name: tr("Ba"), note: tr("Hay mặc áo sơ mi"), auto: true, samples: 6, seen: DemoHome.ago(35), faces: 0, recent: .init(right: 27, all: 30), before: .init(right: 32, all: 40), faceSeen: [1, 2], looks: 3, adminId: 0),
         Subject(id: 2, kind: "vehicle", name: tr("Xe nhà"), note: tr("Xe trắng, 7 chỗ"), auto: true, samples: 12, seen: DemoHome.ago(20)),
         Subject(id: 3, kind: "pet", name: tr("Mực"), samples: 3, seen: DemoHome.ago(1500)),
+        Subject(id: 40, kind: "person", name: tr("Bi"), samples: 2, seen: DemoHome.ago(12), faces: 0),
     ]
     private var labels: [Int: [EventLabel]] = [:] // what the person changed, by event
     private let makers = ["gate": ("Hikvision", "DS-2CD2143"), "yard": ("Dahua", "IPC-HFW2431"), "living": ("TP-Link", "Tapo C225")]
@@ -64,14 +65,16 @@ final class DemoHome {
     private lazy var counter = Counter(cards: [.init(id: 1, flow: tr("Khách quen tới quầy"), text: tr("Chị Lan: cà phê sữa ít đường"), guess: false, at: Self.ago(1))],
                                        customers: [.init(id: 1, name: tr("Chị Lan"), note: tr("cà phê sữa ít đường"), code: "482160")], used: true, checkin: true)
     private var shelf: [Flow.Ready] {
-        func ready(_ id: String, _ group: String, _ name: String, _ about: String, note: String = "", _ flow: Flow) -> Flow.Ready {
+        func ready(_ id: String, _ group: String, _ name: String, _ about: String, note: String = "", asks: Bool = false, _ flow: Flow) -> Flow.Ready {
             var flow = flow
             flow.name = name
-            return .init(id: id, group: group, name: name, about: about, missing: "", note: note, href: "", automation: flow)
+            return .init(id: id, group: group, name: name, about: about, missing: "", note: note, href: "", child: asks, automation: flow)
         }
         return [
             ready("child-home", "child", tr("Bé đi học về"), tr("Khi cô giáo hoặc người nhà đưa bé từ trường về, app báo bé đã về tới nhà và về cùng ai. Quá giờ mà chưa thấy bé thì app báo ngay. Hôm nào bạn tự đón thì bấm Bỏ qua."),
                   Flow(when: .init(kind: "arrival", cameras: ["gate"], from: "15:30", to: "17:30", days: [1, 2, 3, 4, 5]), thens: [.init(kind: "notify", text: "{note}")])),
+            ready("child-avoid", "child", tr("Bé tới khu vực cần tránh"), tr("Khi camera bạn chọn nhận ra bé, như ở bếp, ban công hay cầu thang, app báo ngay. Bật thêm đèn hoặc còi cũng được."), asks: true,
+                  Flow(when: .init(kind: "recognised", cameras: ["yard"]), ifs: [.init(kind: "gap", minutes: 5)], thens: [.init(kind: "notify", text: tr("{name} tới khu vực cần tránh, {camera} lúc {time}"))])),
             .init(id: "child-where", group: "child", name: tr("Bé đang ở đâu"), about: tr("Mở trang của bé để xem camera nào vừa thấy bé, và app chắc tới đâu."), missing: "", note: "", href: "#/children"),
             ready("night-indoor", "family", tr("Người lạ trong nhà ban đêm"), tr("Từ 0 giờ tới 6 giờ, camera trong nhà thấy ai không nhận ra là người nhà thì báo ngay. Camera thêm sau cũng được canh."),
                   Flow(when: .init(kind: "stranger", around: "indoor", stays: 0), ifs: [.init(kind: "hours", from: "00:00", to: "06:00"), .init(kind: "gap", minutes: 5)], thens: [.init(kind: "notify", text: tr("Có người lạ hoặc chưa nhận ra ở {camera} lúc {time}"))])),
@@ -246,7 +249,7 @@ final class DemoHome {
             for i in kids.indices {
                 kids[i].home = flows.filter { $0.enabled && $0.when?.kind == "arrival" }.map { .init(id: $0.id, name: $0.name, from: $0.when?.from ?? "", to: $0.when?.to ?? "", days: $0.when?.days ?? [], skips: $0.skips, today: "", state: "") }
             }
-            return try json(Children(children: kids, adults: subjects.filter { $0.kind == "person" }.map { .init(id: $0.id, name: $0.name, today: $0.id == 1) }, looks: 212, maxLooks: 1500))
+            return try json(Children(children: kids, adults: subjects.filter { $0.kind == "person" && $0.id != 40 }.map { .init(id: $0.id, name: $0.name, today: $0.id == 1) }, looks: 212, maxLooks: 1500))
         case ("DELETE", "children", _): kids.removeAll { String($0.id) == id }
         case (_, "children", _):
             guard let body, var kid = try? JSONDecoder().decode(Child.self, from: body) else { break }

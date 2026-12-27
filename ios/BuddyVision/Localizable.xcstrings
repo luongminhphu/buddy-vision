@@ -181,6 +181,16 @@
     }
    }
   },
+  "%@ qua có thấy %@ ở cùng camera": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%2$@ seen by the same camera in the last %1$@"
+     }
+    }
+   }
+  },
   "%@ qua không thấy %@": {
    "localizations": {
     "en": {
@@ -1239,6 +1249,16 @@
     }
    }
   },
+  "App chưa nhớ khuôn mặt của %@, nên chưa tự nhận ra.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app doesn't remember %@'s face yet, so it can't recognise them."
+     }
+    }
+   }
+  },
   "App chỉ chặn phần xem trong app, nên camera hoặc đầu ghi có thể vẫn ghi hình. Camera Dahua, Imou nào tự che được ống kính thì app bảo nó che luôn. Trong lúc che, An toàn cho bé, Hoạt động thường nhật và Tự động hoá không biết gì từ camera đó. Người xem không bấm được con mắt.": {
    "localizations": {
     "en": {
@@ -1265,6 +1285,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The app learns only faces of people who agreed. Pictures and features of people without a name are deleted after 3 days. A percentage shows after at least 10 answers. The rate counts only guesses you answered, so it goes up some weeks and down others. Siblings who look alike sometimes leave the app unsure, and it asks. With a camera that is far away, in the dark or never sees a face, learning can't help much."
+     }
+    }
+   }
+  },
+  "App chỉ nhận ra bé khi thấy rõ mặt. Bé quay lưng, ở xa hoặc trong phòng tối thì app có thể bỏ sót. Giáo viên hay khách chưa được nhớ khuôn mặt cũng tính là chưa nhận ra. Bé đang ở đâu và Hành trình trong ngày vẫn cần An toàn cho bé, vì app phải nhìn camera liên tục bằng dịch vụ AI.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app only recognises your child when the face is clear. It can miss a child who faces away, is far off or in a dark room. A teacher or guest whose face isn't remembered counts as not recognised. Where the child is now and Today's path still need Child safety, because the app has to keep looking at the cameras with the AI service."
      }
     }
    }
@@ -1345,16 +1375,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "No alerts when it is only me"
-     }
-    }
-   }
-  },
-  "App nhận người theo quần áo trong ngày, nên người đưa bé thường hiện là chưa nhận ra cho tới khi bạn bấm tên họ. Hôm nào bạn tự đón, bấm Bỏ qua ở luồng này.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "The app knows people by today's clothes, so whoever brings your child is often shown as not recognised until you tap their name. On a day you pick up yourself, press Skip on this flow."
      }
     }
    }
@@ -1839,12 +1859,32 @@
     }
    }
   },
+  "Bé nào?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Which child?"
+     }
+    }
+   }
+  },
   "Bé trông thế nào": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "What your child looks like"
+     }
+    }
+   }
+  },
+  "Bé tới khu vực cần tránh": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Child in an off-limits area"
      }
     }
    }
@@ -2199,6 +2239,16 @@
     }
    }
   },
+  "Bấm Chạy thử để xem 7 ngày qua luồng sẽ báo mấy lần, rồi Lưu và bật.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Try it to see how often it would have alerted in the past 7 days, then Save and turn on."
+     }
+    }
+   }
+  },
   "Bấm Continue to summary, rồi Create Token, và sao chép token.": {
    "localizations": {
     "en": {
@@ -2225,6 +2275,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Press Create client and choose Web application. The first time, Google also asks for an app name and your email."
+     }
+    }
+   }
+  },
+  "Bấm Dùng mẫu này rồi chọn bé. Chưa có tên thì thêm ngay tại đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Use this template, then choose your child. No name yet? Add it right there."
      }
     }
    }
@@ -2285,6 +2345,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Press New registration. Under Supported account types, choose Personal Microsoft accounts."
+     }
+    }
+   }
+  },
+  "Bấm Nhớ khuôn mặt. Bố mẹ đánh dấu đồng ý, chụp 3 ảnh. Khuôn mặt chỉ nằm trên máy chủ của bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Remember face. A parent ticks the consent and takes 3 pictures. The face stays on your own server."
      }
     }
    }
@@ -2495,6 +2565,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Turn on the Google Drive API"
+     }
+    }
+   }
+  },
+  "Bật báo giờ ngủ: bé ra khỏi phòng trong giờ đó thì app báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on the bedtime alert: you are told when your child leaves the room in those hours."
+     }
+    }
+   }
+  },
+  "Bật báo lâu không thấy: quá thời gian đó mà chưa camera nào thấy bé thì app nhắc.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on the not-seen alert: you are reminded when no camera has seen your child for that long."
      }
     }
    }
@@ -2989,12 +3079,12 @@
     }
    }
   },
-  "Camera có thể bỏ sót hoặc nhầm. App nhận người theo quần áo trong ngày, nên cần bấm tên người đưa bé khi họ tới lần đầu trong ngày. Chưa thấy bé về thì hãy gọi điện, đừng chỉ dựa vào app.": {
+  "Camera có thể bỏ sót hoặc nhầm. App cần nhớ khuôn mặt của bé, trừ khi đã bật An toàn cho bé. Người đưa bé chưa được nhớ khuôn mặt thì hiện là chưa nhận ra. Chưa thấy bé về thì hãy gọi điện, đừng chỉ dựa vào app.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Cameras can miss things or be wrong. The app knows people by today's clothes, so tap the name of whoever brings your child the first time they come each day. If your child wasn't seen, call. Don't rely on the app alone."
+      "value": "Cameras can miss things or be wrong. The app has to remember your child's face, unless Child safety is on. Whoever brings your child is shown as not recognised until their face is remembered. If your child wasn't seen, call. Don't rely on the app alone."
      }
     }
    }
@@ -3195,6 +3285,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Camera receives"
+     }
+    }
+   }
+  },
+  "Camera nào cũng được": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Any camera"
      }
     }
    }
@@ -5159,6 +5259,26 @@
     }
    }
   },
+  "Chọn bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose a child"
+     }
+    }
+   }
+  },
+  "Chọn bé từ người đã đặt tên, rồi cho app nhớ khuôn mặt bé. Luồng chỉ báo trong giờ và ngày bạn chọn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose your child from the people you named, then let the app remember the face. The flow only alerts in the hours and on the days you choose."
+     }
+    }
+   }
+  },
   "Chọn camera": {
    "localizations": {
     "en": {
@@ -5265,6 +5385,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Choose the backup file"
+     }
+    }
+   }
+  },
+  "Chọn giờ và ngày. Ngoài lúc đó app không báo, nên bé đi học cả ngày không sao.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose hours and days. There are no alerts outside them, so a whole day at school is fine."
      }
     }
    }
@@ -6259,6 +6389,16 @@
     }
    }
   },
+  "Cùng camera với ô Khi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The same camera as under When"
+     }
+    }
+   }
+  },
   "Cơ bản": {
    "localizations": {
     "en": {
@@ -7207,16 +7347,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Time"
-     }
-    }
-   }
-  },
-  "Giờ ngủ mà bé ra khỏi phòng: app báo.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Your child leaves the room at bedtime: you hear about it."
      }
     }
    }
@@ -8591,6 +8721,16 @@
     }
    }
   },
+  "Khi camera bạn chọn nhận ra bé, như ở bếp, ban công hay cầu thang, app báo ngay. Bật thêm đèn hoặc còi cũng được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When a camera you choose recognises your child, such as in the kitchen, on the balcony or the stairs, you are told at once. It can also turn on a light or a siren."
+     }
+    }
+   }
+  },
   "Khi camera phát hiện người, xe hay chuyển động, bạn sẽ thấy ở đây.": {
    "localizations": {
     "en": {
@@ -9257,6 +9397,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "No events match the filters"
+     }
+    }
+   }
+  },
+  "Không cần bật An toàn cho bé. App nhận ra bé bằng khuôn mặt, ngay trên máy chủ của bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Child safety doesn't have to be on. The app recognises your child by the face, on your own server."
      }
     }
    }
@@ -9977,16 +10127,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Brightens people or things in front of a strong light."
-     }
-    }
-   }
-  },
-  "Lâu không camera nào thấy bé: app nhắc bạn tới xem.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "No camera has seen your child for a while: the app asks you to go and look."
      }
     }
    }
@@ -11083,6 +11223,16 @@
     }
    }
   },
+  "Mẫu cho bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Child templates"
+     }
+    }
+   }
+  },
   "Mẫu chung": {
    "localizations": {
     "en": {
@@ -11223,6 +11373,16 @@
     }
    }
   },
+  "Mọi bé trong An toàn cho bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every child in Child safety"
+     }
+    }
+   }
+  },
   "Mọi camera": {
    "localizations": {
     "en": {
@@ -11239,16 +11399,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "All cameras play together, fitted to one screen."
-     }
-    }
-   }
-  },
-  "Mọi camera của bé": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "All of the child's cameras"
      }
     }
    }
@@ -12349,6 +12499,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Viewer: watches cameras and events, and takes on alerts."
+     }
+    }
+   }
+  },
+  "Người đưa bé hiện là chưa nhận ra cho tới khi app nhớ khuôn mặt họ, hoặc bạn bấm tên họ trong ngày. Hôm nào bạn tự đón, bấm Bỏ qua ở luồng này.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Whoever brings your child is shown as not recognised until the app remembers their face, or you tap their name that day. On a day you pick up yourself, press Skip on this flow."
      }
     }
    }
@@ -15357,6 +15517,16 @@
     }
    }
   },
+  "Thấy ở đâu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Seen where"
+     }
+    }
+   }
+  },
   "Thẻ hiện ở đây khi khách quen tới quầy hoặc một luồng gửi lên.": {
    "localizations": {
     "en": {
@@ -15597,12 +15767,12 @@
     }
    }
   },
-  "Trong Cài đặt, Tự động hoá, chọn mẫu Bé đi học về rồi đặt giờ, ngày và camera ở cửa.": {
+  "Trong Cài đặt, Tự động hoá, chọn mẫu Bé đi học về, chọn bé, rồi đặt giờ, ngày và camera ở cửa.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "In Settings, Automations, pick the Home from school template and set the hours, days and door camera."
+      "value": "In Settings, Automations, pick the Home from school template, choose the child, then set the hours, days and door camera."
      }
     }
    }
@@ -16437,6 +16607,16 @@
     }
    }
   },
+  "Tạo luồng cho bé khi không bật An toàn cho bé": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Make flows about a child without Child safety"
+     }
+    }
+   }
+  },
   "Tạo mật khẩu ứng dụng": {
    "localizations": {
     "en": {
@@ -17023,6 +17203,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Opens by itself %@"
+     }
+    }
+   }
+  },
+  "Tự nhận ra người đang tắt.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Recognising people is off."
      }
     }
    }
@@ -18893,6 +19083,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "{time}"
+     }
+    }
+   }
+  },
+  "{name} tới khu vực cần tránh, {camera} lúc {time}": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "{name} is in an off-limits area, {camera} at {time}"
      }
     }
    }

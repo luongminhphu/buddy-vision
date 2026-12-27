@@ -875,6 +875,29 @@ final class DemoTests: XCTestCase {
         shot("149-face")
     }
 
+    /// A flow about a child without Child safety: who it is, then the face, right there.
+    @MainActor
+    func testChildFlow() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Cài đặt"].tap()
+        setting("Tự động hoá", app)
+        let use = app.buttons["Dùng mẫu Bé tới khu vực cần tránh"]
+        for _ in 0 ..< 6 where !use.exists || !use.isHittable { app.swipeUp() }
+        app.swipeUp() // out from under the tab bar
+        shot("160-child-templates")
+        use.tap()
+        XCTAssertTrue(app.navigationBars["Bé nào?"].waitForExistence(timeout: 5))
+        shot("161-which-child")
+        app.buttons["Bi"].firstMatch.tap()
+        let face = app.buttons["Nhớ khuôn mặt của Bi"]
+        XCTAssertTrue(face.waitForExistence(timeout: 10))
+        shot("162-child-flow")
+        face.tap()
+        XCTAssertTrue(app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Bi là trẻ em")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Bi là người lớn")).firstMatch.exists)
+        shot("163-child-face")
+    }
+
     @MainActor
     func testHomes() {
         let app = launch("-demo")

@@ -260,16 +260,22 @@ enum Guide {
                 "Chọn camera, và nơi nào là khu vực cần tránh.",
                 "Bé tới khu vực cần tránh một mình: cả nhà nhận thông báo.",
                 "Người app chưa nhận ra bế, dắt hoặc ở cạnh bé: app báo ngay.",
-                "Giờ ngủ mà bé ra khỏi phòng: app báo.",
-                "Lâu không camera nào thấy bé: app nhắc bạn tới xem.",
+                "Bật báo giờ ngủ: bé ra khỏi phòng trong giờ đó thì app báo.",
+                "Bật báo lâu không thấy: quá thời gian đó mà chưa camera nào thấy bé thì app nhắc.",
             ]),
             Topic(id: "child-people", name: "Người quen của bé", question: "Chỉ cho app ai là người nhà", tip: "App nhận người theo quần áo trong ngày. Mỗi ngày bấm tên một lần khi họ ở cạnh bé.", note: "Bấm tên rồi thì cảnh báo người lạ của lần đó tự tắt. Sang ngày mới, app cần nhìn lại quần áo mới.", also: "an toan cho be nguoi la ba me ong ba giup viec", page: .child, shots: [
                 "Ở An toàn cho bé, mở lần thấy có người ở cạnh.",
                 "Bấm tên của người đó.",
                 "Tới hết ngày, app biết bé đang ở cùng người nhà.",
             ]),
-            Topic(id: "way-home", name: "Bé đi học về", question: "Báo khi bé được đưa về nhà", tip: "Trong khung giờ bạn đặt, app báo bé đã về cùng ai, hoặc hết giờ mà chưa thấy bé. Hôm nào bạn tự đón thì bấm Bỏ qua.", note: "Camera có thể bỏ sót hoặc nhầm. App nhận người theo quần áo trong ngày, nên cần bấm tên người đưa bé khi họ tới lần đầu trong ngày. Chưa thấy bé về thì hãy gọi điện, đừng chỉ dựa vào app.", also: "don con di hoc ve co giao truong bo qua nghi phep skip school pickup", cover: 1, page: .child, shots: [
-                "Trong Cài đặt, Tự động hoá, chọn mẫu Bé đi học về rồi đặt giờ, ngày và camera ở cửa.",
+            Topic(id: "child-flows", name: "Mẫu cho bé", question: "Tạo luồng cho bé khi không bật An toàn cho bé", tip: "Chọn bé từ người đã đặt tên, rồi cho app nhớ khuôn mặt bé. Luồng chỉ báo trong giờ và ngày bạn chọn.", note: "App chỉ nhận ra bé khi thấy rõ mặt. Bé quay lưng, ở xa hoặc trong phòng tối thì app có thể bỏ sót. Giáo viên hay khách chưa được nhớ khuôn mặt cũng tính là chưa nhận ra. Bé đang ở đâu và Hành trình trong ngày vẫn cần An toàn cho bé, vì app phải nhìn camera liên tục bằng dịch vụ AI.", also: "be di hoc ca ngay bao nham false alarm mau tu dong hoa khong can bat child template school", cover: 1, page: .automations, shots: [
+                "Bấm Dùng mẫu này rồi chọn bé. Chưa có tên thì thêm ngay tại đó.",
+                "Bấm Nhớ khuôn mặt. Bố mẹ đánh dấu đồng ý, chụp 3 ảnh. Khuôn mặt chỉ nằm trên máy chủ của bạn.",
+                "Chọn giờ và ngày. Ngoài lúc đó app không báo, nên bé đi học cả ngày không sao.",
+                "Bấm Chạy thử để xem 7 ngày qua luồng sẽ báo mấy lần, rồi Lưu và bật.",
+            ]),
+            Topic(id: "way-home", name: "Bé đi học về", question: "Báo khi bé được đưa về nhà", tip: "Trong khung giờ bạn đặt, app báo bé đã về cùng ai, hoặc hết giờ mà chưa thấy bé. Hôm nào bạn tự đón thì bấm Bỏ qua.", note: "Camera có thể bỏ sót hoặc nhầm. App cần nhớ khuôn mặt của bé, trừ khi đã bật An toàn cho bé. Người đưa bé chưa được nhớ khuôn mặt thì hiện là chưa nhận ra. Chưa thấy bé về thì hãy gọi điện, đừng chỉ dựa vào app.", also: "don con di hoc ve co giao truong bo qua nghi phep skip school pickup", cover: 1, page: .automations, shots: [
+                "Trong Cài đặt, Tự động hoá, chọn mẫu Bé đi học về, chọn bé, rồi đặt giờ, ngày và camera ở cửa.",
                 "Camera thấy bé: điện thoại báo bé đã về, và ai đi cùng.",
                 "Hết giờ mà chưa thấy bé, app báo ngay. Camera mất tín hiệu thì app nói là không biết.",
                 "Người đưa nghỉ, ba mẹ tự đón: bấm Bỏ qua hôm nay, hoặc chọn ngày giờ khác. Hết hạn thì tự chạy lại.",

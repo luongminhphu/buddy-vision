@@ -56,7 +56,7 @@ nonisolated struct Child: Codable, Identifiable, Equatable {
             && (a.seenFrom, a.seenTo, a.sleepFrom, a.sleepTo) == (b.seenFrom, b.seenTo, b.sleepFrom, b.sleepTo)
     }
 
-    static func new(_ cameras: [Camera]) -> Child { Child(cameras: Dictionary(uniqueKeysWithValues: cameras.compactMap { c in guess(c).map { (c.id, $0) } })) }
+    static func new(_ cameras: [Camera]) -> Child { Child(cameras: Dictionary(uniqueKeysWithValues: cameras.compactMap { c in guess(c).map { (c.id, $0) } }), unseenMinutes: 0, seenFrom: "", seenTo: "", sleepFrom: "", sleepTo: "") }
 
     /// A first choice by the camera's name. Bedrooms and bathrooms stay out until a parent picks them.
     static func guess(_ camera: Camera) -> String? {

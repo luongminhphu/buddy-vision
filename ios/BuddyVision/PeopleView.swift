@@ -249,6 +249,7 @@ private struct ScoreRow: View {
 struct HouseholdFace: View {
     let api: API
     var subject: Subject
+    var kid = false // known to be a child, so only a parent can agree
     var done: () async -> Void
     @State private var child: Bool?
 
@@ -260,7 +261,7 @@ struct HouseholdFace: View {
                      notes: [tr("App chỉ giữ dãy số mô tả khuôn mặt, đã mã hoá, trên máy chủ này. Không gửi đi đâu.")],
                      loses: tr("Từ ngày mai app không tự nhận ra người này nữa. Tên trên các sự kiện cũ vẫn còn."), seen: subject.faceSeen ?? [], done: done)
         } else {
-            ProgressView().task { child = (try? await api.get("/api/children") as Children)?.children.contains { $0.id == subject.id } ?? false } // the server checks again
+            ProgressView().task { child = kid || ((try? await api.get("/api/children") as Children)?.children.contains { $0.id == subject.id } ?? false) } // the server checks again
         }
     }
 }
