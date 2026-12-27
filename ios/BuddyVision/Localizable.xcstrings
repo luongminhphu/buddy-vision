@@ -51,6 +51,16 @@
     }
    }
   },
+  "%@ che %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Covered by %1$@ %2$@"
+     }
+    }
+   }
+  },
   "%@ không báo sự kiện": {
    "localizations": {
     "en": {
@@ -3025,6 +3035,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Highest %@"
+     }
+    }
+   }
+  },
+  "Che %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Covered %@"
+     }
+    }
+   }
+  },
+  "Che %@?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cover %@?"
      }
     }
    }
