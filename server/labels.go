@@ -24,6 +24,9 @@ type subject struct {
 	Samples int    `json:"samples"`
 	Seen    int64  `json:"seen"`  // when it was last labelled, 0 for never
 	Faces   int    `json:"faces"` // pictures of the face that are remembered
+	Looks   int    `json:"looks"` // of earlier days, to suggest the name
+	// Pictures of cameras that may do to remember the face, while there is none. Somebody confirmed whose they are.
+	FaceSeen []int64 `json:"faceSeen"`
 	me
 }
 
@@ -57,7 +60,10 @@ func (s *store) subjects(sees scope) ([]subject, error) {
 		(SELECT COUNT(*) FROM samples x WHERE x.subject_id = s.id AND ($1 OR x.camera_id = ANY($2))),
 		COALESCE((SELECT MAX(e.at) FROM labels l JOIN events e ON e.id = l.event_id
 			WHERE l.subject_id = s.id AND NOT l.guess AND ($3 OR e.camera_id = ANY($4))), 0),
-		(SELECT COUNT(*) FROM subject_faces f WHERE f.subject_id = s.id), `+meColumns+`
+		(SELECT COUNT(*) FROM subject_faces f WHERE f.subject_id = s.id), (SELECT COUNT(*) FROM subject_looks l WHERE l.subject_id = s.id),
+		(SELECT COALESCE(string_agg(id::TEXT, ' '), '') FROM (SELECT id FROM people p WHERE p.subject_id = s.id AND p.picture IS NOT NULL AND ($1 OR p.camera_id = ANY($2))
+			AND NOT EXISTS (SELECT 1 FROM subject_faces f WHERE f.subject_id = s.id) AND (p.clear OR NOT EXISTS (SELECT 1 FROM subject_faces))
+			AND EXISTS (SELECT 1 FROM people q WHERE q.group_id = p.group_id AND q.subject_id = p.subject_id AND q.sure) ORDER BY p.clear DESC, p.size DESC LIMIT 4) x), `+meColumns+`
 		FROM subjects s ORDER BY name, id`, sees.all, sees.list(), sees.all, sees.list())
 	if err != nil {
 		return nil, err
@@ -66,9 +72,11 @@ func (s *store) subjects(sees scope) ([]subject, error) {
 	list := []subject{}
 	for rows.Next() {
 		var x subject
-		if err := rows.Scan(&x.ID, &x.Kind, &x.Name, &x.Note, &x.Auto, &x.Samples, &x.Seen, &x.Faces, &x.AdminID, &x.MeByClothes); err != nil {
+		var seen string
+		if err := rows.Scan(&x.ID, &x.Kind, &x.Name, &x.Note, &x.Auto, &x.Samples, &x.Seen, &x.Faces, &x.Looks, &seen, &x.AdminID, &x.MeByClothes); err != nil {
 			return nil, err
 		}
+		x.FaceSeen = idsOf(seen)
 		list = append(list, x)
 	}
 	return list, rows.Err()
@@ -322,7 +330,9 @@ func (a *app) setLabel(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	if r.Method == http.MethodDelete {
-		err = a.store.removeLabel(id, subjectID)
+		if err = a.store.removeLabel(id, subjectID); err == nil {
+			_, err = a.store.db.Exec(`UPDATE people SET subject_id = NULL, sure = FALSE, by_face = FALSE WHERE event_id = $1 AND subject_id = $2`, id, subjectID)
+		}
 	} else {
 		x, lookErr := a.store.subject(subjectID)
 		if lookErr != nil {
@@ -331,7 +341,11 @@ func (a *app) setLabel(w http.ResponseWriter, r *request) error {
 		if !slices.Contains(labelKinds(e.Kind), x.Kind) {
 			return badRequest("Loại đối tượng này không khớp với sự kiện.")
 		}
-		if err = a.store.addLabel(e, subjectID, false); err == nil {
+		if err = a.store.addLabel(e, subjectID, false); err == nil && x.Kind == "person" && x.guarded(r) == nil {
+			// With one person in the picture it is clear whom the name is for.
+			_, err = a.store.db.Exec(`UPDATE people SET sure = TRUE, subject_id = $1, maybe_id = NULL WHERE group_id = (SELECT CASE count(*) WHEN 1 THEN max(group_id) END FROM people WHERE event_id = $2) AND COALESCE(subject_id, $1) = $1`, subjectID, id)
+		}
+		if err == nil {
 			go a.recognised(e, subjectID, false)
 		}
 	}

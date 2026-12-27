@@ -514,7 +514,7 @@ button,.button{display:block;margin-top:1rem;background:var(--accent);color:ligh
 .quiet{margin-top:2rem}
 a:not(.button){display:inline-block;padding:.6rem 0;color:var(--accent)}
 small{color:var(--muted);font-size:.95rem}
-.logo{width:4rem;border-radius:24%;box-shadow:0 0 0 1px light-dark(#e8e3d8,#363e4c)}
+.logo{width:4rem}
 .qr{display:block;width:13rem;margin:1rem auto;image-rendering:pixelated;border-radius:12px}
 [role=alert]{border-left:4px solid light-dark(#a93226,#f5a397);padding-left:.75rem}
 </style>

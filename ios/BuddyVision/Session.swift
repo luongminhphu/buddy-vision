@@ -287,13 +287,18 @@ struct LogoView: View {
     let size: CGFloat
 
     var body: some View {
-        let picture = own.flatMap { UIImage(data: $0) }
-        Image(uiImage: picture ?? UIImage(resource: .logo)).resizable().scaledToFit()
-            .frame(width: size, height: size)
-            .background(.white, in: .rect(cornerRadius: size * 0.24))
-            .clipShape(.rect(cornerRadius: size * 0.24))
-            .overlay { RoundedRectangle(cornerRadius: size * 0.24).strokeBorder(Color(.separator).opacity(0.5)) }
-            .accessibilityHidden(true)
+        Group {
+            if let picture = own.flatMap({ UIImage(data: $0) }) {
+                Image(uiImage: picture).resizable().scaledToFit()
+                    .frame(width: size, height: size)
+                    .background(.white, in: .rect(cornerRadius: size * 0.24))
+                    .clipShape(.rect(cornerRadius: size * 0.24))
+                    .overlay { RoundedRectangle(cornerRadius: size * 0.24).strokeBorder(Color(.separator).opacity(0.5)) }
+            } else {
+                Image(.logo).resizable().scaledToFit().frame(width: size, height: size) // has its round corners in the picture
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

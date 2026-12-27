@@ -468,6 +468,15 @@ CREATE INDEX IF NOT EXISTS people_group ON people(group_id);
 CREATE INDEX IF NOT EXISTS people_at ON people(at);
 CREATE INDEX IF NOT EXISTS people_camera ON people(camera_id);
 CREATE INDEX IF NOT EXISTS people_subject ON people(subject_id);
+CREATE TABLE IF NOT EXISTS subject_looks ( -- how the household looked on earlier days, numbers only; see people.go
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  subject_id BIGINT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  group_id   BIGINT NOT NULL,
+  at         BIGINT NOT NULL,
+  size       BIGINT NOT NULL,
+  look_enc   BYTEA NOT NULL
+);
+CREATE INDEX IF NOT EXISTS subject_looks_subject ON subject_looks(subject_id);
 CREATE TABLE IF NOT EXISTS people_setup (
   id    BIGINT PRIMARY KEY CHECK (id = 1),
   is_on BOOLEAN NOT NULL
@@ -537,6 +546,8 @@ ALTER TABLE subjects ADD COLUMN IF NOT EXISTS face_agreed_at BIGINT NOT NULL DEF
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS finds_people BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE subjects ADD COLUMN IF NOT EXISTS user_id BIGINT UNIQUE REFERENCES users(id) ON DELETE SET NULL, -- the admin who is this person
   ADD COLUMN IF NOT EXISTS me_by_clothes BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE people ADD COLUMN IF NOT EXISTS maybe_id BIGINT REFERENCES subjects(id) ON DELETE SET NULL; -- who looked like this on an earlier day; only shown, never used
+CREATE INDEX IF NOT EXISTS people_maybe ON people(maybe_id);
 ALTER TABLE events ADD COLUMN IF NOT EXISTS only_me BOOLEAN NOT NULL DEFAULT FALSE; -- nobody but admins who marked themselves, for certain
 `
 

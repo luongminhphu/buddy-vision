@@ -4,15 +4,20 @@ import { tr } from './i18n.js';
 export default function facesOf({ h, button, api, run, confirm, dialog }) {
   /**
    * who: { name, faces }, url: where the faces are kept, consents: [value, words] of which one has to be ticked before the first picture,
-   * seen: a group of sightings whose pictures may do, notes: more to say, loses: what taking it back means.
+   * seen: pictures of cameras that may do, once somebody looked at them, notes: more to say, loses: what taking it back means.
    */
-  return ({ who, url, consents, seen, notes = [], loses, done }) => {
+  return ({ who, url, consents, seen = [], notes = [], loses, done }) => {
     let agreed = '';
+    const picked = new Set(seen);
     const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => { if (file.files[0]) run(shoot, () => send(file.files[0])).finally(() => { file.value = ''; }); } });
     file.setAttribute('capture', 'user');
-    const shoot = button('camera', tr('Chụp khuôn mặt'), () => file.click(), { className: 'primary' }), use = seen && button('cctv', tr('Dùng ảnh từ camera'), () => run(use, () => keep(`group=${seen}`)));
+    const shoot = button('camera', tr('Chụp khuôn mặt'), () => file.click(), { className: seen.length ? '' : 'primary' }), use = seen.length > 0 && button('check', tr('Nhớ từ ảnh này'), () => run(use, () => keep(`pictures=${[...picked].join('+')}`)), { className: 'primary' });
+    const choose = seen.length > 0 && h('div', { className: 'stack' }, h('p', {}, tr`Ảnh từ camera. Bỏ chọn ảnh không phải ${who.name} hoặc không thấy mặt.`), h('div', { className: 'pick' }, seen.map((id, i) => {
+      const input = h('input', { type: 'checkbox', checked: true, 'aria-label': tr`Ảnh ${i + 1}`, onchange: () => { picked[input.checked ? 'add' : 'delete'](id); allow(); } });
+      return h('label', {}, h('img', { src: `/api/people/pictures/${id}`, alt: '' }), input);
+    })));
     const told = h('p', { role: 'status' }), box = h('div', { className: 'stack' });
-    const allow = () => { for (const b of [shoot, use]) if (b) b.disabled = !who.faces && !agreed; };
+    const allow = () => { for (const b of [shoot, use]) if (b) b.disabled = !who.faces && !agreed || b === use && !picked.size; };
     const keep = async (query, body) => {
       const got = await api('POST', `${url}?${[query, !who.faces && `agreed=${agreed}`].filter(Boolean).join('&')}`, body);
       who.faces = got.faces;
@@ -32,7 +37,7 @@ export default function facesOf({ h, button, api, run, confirm, dialog }) {
     const remove = button('trash-2', tr('Xoá khuôn mặt'), async () => { if (await confirm(tr`Xoá khuôn mặt của ${who.name}?`, tr('Xoá'), loses, true)) await run(remove, async () => { await api('DELETE', url); who.faces = 0; agreed = ''; draw(); await done(); }, tr('Đã xoá khuôn mặt')); }, { className: 'risky' });
     const draw = () => {
       told.replaceChildren(who.faces ? tr`Đã có ${who.faces} ảnh. ${who.faces < 3 ? tr('Nên có 3 ảnh: nhìn thẳng, hơi nghiêng trái, hơi nghiêng phải.') : tr('Vậy là đủ.')}` : tr('Chưa đăng ký khuôn mặt.'));
-      box.replaceChildren(told, ...[!who.faces && h('div', { className: 'stack' }, consents.map(tick)), ...notes, h('div', { className: 'row end wrap' }, who.faces > 0 && remove, use, shoot, file)].flat().filter(Boolean));
+      box.replaceChildren(told, ...[!who.faces && choose, !who.faces && h('div', { className: 'stack' }, consents.map(tick)), ...notes, h('div', { className: 'row end wrap' }, who.faces > 0 && remove, shoot, !who.faces && use, file)].flat().filter(Boolean));
       allow();
     };
     draw();

@@ -947,7 +947,7 @@ code{display:block;font:1rem/1.6 ui-monospace,monospace;overflow-wrap:anywhere;u
 li{margin:.5rem 0}
 summary{padding:.6rem 0;color:var(--accent);cursor:pointer}
 small{color:var(--muted);font-size:.95rem}
-.logo{width:4rem;border-radius:24%;box-shadow:0 0 0 1px light-dark(#e8e3d8,#363e4c)}
+.logo{width:4rem}
 </style>
 <img class="logo" src="{{logo}}" alt="">
 {{if not .Link}}<h1>{{t "Liên kết này đã được dùng hoặc đã hết hạn"}}</h1>
