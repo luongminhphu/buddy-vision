@@ -510,9 +510,24 @@ func TestNothingAnswersStrangers(t *testing.T) {
 			}
 			continue
 		}
+		if method, route, _ := strings.Cut(path[1], " "); strings.HasPrefix(route, "/spoke") { // a code or a spoke's key opens these
+			if status, body := p.api(method, regexp.MustCompile(`\{\w+\}`).ReplaceAllString(route, "x"), "x", map[string]string{"code": "x"}); status != 404 && status != 410 {
+				t.Errorf("%s with a wrong key: %d %v", path[1], status, body)
+			}
+			continue
+		}
 		if !slices.Contains([]string{"GET /healthz", "GET /api/info", "GET /auth/{provider}/start", "GET /auth/{provider}/callback", "POST /auth/code",
 			"POST /auth/email/send", "POST /auth/email/code", "POST /auth/passkey/check", "POST /api/session", "POST /api/language", "GET /live/{ticket}/{file}", "GET /"}, path[1]) {
 			t.Errorf("%s is open to everyone: is that meant?", path[1])
 		}
 	}
+}
+
+func newRequest(method, path, body, token, kind string) (*http.Request, *httptest.ResponseRecorder) {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Header.Set("Authorization", "Bearer "+token)
+	if kind != "" {
+		r.Header.Set("Content-Type", kind)
+	}
+	return r, httptest.NewRecorder()
 }

@@ -1,0 +1,146 @@
+package main
+
+import (
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// An admin updates the server from the app. The server only asks, by leaving an empty file: deploy/docker/updater.sh on the
+// machine itself does the work, installs nothing but the main branch, and tells here how it goes.
+
+const (
+	updateSilence = 2 * time.Minute  // to begin with what was asked
+	updateLimit   = 50 * time.Minute // the helper itself stops after 45
+	helperSilence = 3 * time.Hour    // it looks for a new version every hour
+)
+
+// Tests replace it. ask is the only folder the server can write to.
+var updateDir = "/update"
+
+type updateState struct {
+	Possible  bool     `json:"possible"` // false in Kubernetes, which has its own way
+	Installed bool     `json:"installed"`
+	Silent    bool     `json:"silent"` // the helper stopped reporting
+	Phase     string   `json:"phase"`  // "" | asked | fetching | building | restarting | done | failed
+	Reason    string   `json:"reason"` // why it failed, in words
+	At        int64    `json:"at"`
+	Running   int64    `json:"running"` // when that version was written
+	Latest    int64    `json:"latest"`
+	CheckedAt int64    `json:"checkedAt"`
+	Changes   []string `json:"changes"` // in the latest and not in the running one
+}
+
+var updateFailures = map[string]string{
+	"network": "Máy chủ chưa tải được bản mới. Hãy kiểm tra Internet rồi thử lại. Bản hiện tại vẫn chạy.",
+	"changed": "Code trên máy chủ đã bị sửa tay nên không ghép được bản mới. Bản hiện tại vẫn chạy.",
+	"build":   "Chưa dựng được bản mới. Bản hiện tại vẫn chạy.",
+	"back":    "Bản mới không chạy được, nên máy chủ đã tự quay lại bản cũ.",
+	"down":    "Bản mới không chạy được, và chưa quay lại được bản cũ.",
+	"stopped": "Việc cập nhật dừng giữa chừng. Hãy thử lại.",
+	"unheard": "Bộ cập nhật trên máy chủ không trả lời.",
+}
+
+// readFacts reads key=value lines. A key may come several times.
+func readFacts(name string) map[string][]string {
+	facts := map[string][]string{}
+	raw, err := os.ReadFile(filepath.Join(updateDir, "state", name))
+	if err != nil {
+		return facts
+	}
+	for line := range strings.Lines(string(raw)) {
+		if key, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+			facts[key] = append(facts[key], value)
+		}
+	}
+	return facts
+}
+
+func fact(facts map[string][]string, key string) string {
+	if len(facts[key]) == 0 {
+		return ""
+	}
+	return facts[key][0]
+}
+
+func factTime(text string) int64 {
+	n, _ := strconv.ParseInt(text[strings.LastIndex(text, " ")+1:], 10, 64)
+	return n
+}
+
+func readUpdate(now time.Time) updateState {
+	status, versions := readFacts("status"), readFacts("versions")
+	s := updateState{Possible: os.Getenv("KUBERNETES_SERVICE_HOST") == "", Installed: len(versions) > 0, Phase: fact(status, "phase"), At: factTime(fact(status, "at")),
+		Running: factTime(fact(versions, "running")), Latest: factTime(fact(versions, "latest")), CheckedAt: factTime(fact(versions, "checked")), Changes: append([]string{}, versions["change"]...)}
+	reason := fact(status, "reason")
+	if asked, err := os.Stat(filepath.Join(updateDir, "ask", "update")); err == nil {
+		s.Phase, s.At = "asked", asked.ModTime().Unix()
+		if now.Sub(asked.ModTime()) > updateSilence {
+			s.Phase, reason = "failed", "unheard"
+		}
+	} else if s.running() && now.Sub(time.Unix(s.At, 0)) > updateLimit {
+		s.Phase, reason = "failed", "stopped"
+	}
+	if s.Phase == "failed" {
+		s.Reason = updateFailures[firstNonEmpty(reason, "stopped")]
+	}
+	s.Silent = s.Installed && !s.running() && now.Sub(time.Unix(s.CheckedAt, 0)) > helperSilence
+	return s
+}
+
+func (s updateState) running() bool {
+	return slices.Contains([]string{"asked", "fetching", "building", "restarting"}, s.Phase)
+}
+
+func updateRefusal(message string) error {
+	return apiError{http.StatusUnprocessableEntity, "update", message}
+}
+
+func (a *app) getUpdate(w http.ResponseWriter, r *request) error {
+	s := readUpdate(time.Now())
+	s.Reason = said(w, s.Reason)
+	writeJSON(w, http.StatusOK, s)
+	return nil
+}
+
+// startUpdate keeps the data of now first, in case the new version spoils something.
+func (a *app) startUpdate(w http.ResponseWriter, r *request) error {
+	s := readUpdate(time.Now())
+	if !s.Installed {
+		return updateRefusal("Máy chủ chưa có bộ cập nhật.")
+	}
+	if s.running() {
+		return updateRefusal("Máy chủ đang cập nhật.")
+	}
+	a.mu.Lock()
+	flashing := a.upgrade != nil
+	a.mu.Unlock()
+	if flashing {
+		return updateRefusal("Đang nâng cấp firmware một camera. Hãy chờ xong rồi làm tiếp.")
+	}
+	if canSaveBackups() {
+		if err := a.saveBackup(r.Context(), "undo"); err != nil {
+			slog.Error("backup before updating failed", "err", err)
+			return updateRefusal("Chưa sao lưu được dữ liệu hiện tại, nên chưa cập nhật. Có thể ổ đĩa của máy chủ đã đầy.")
+		}
+	}
+	return askHelper(w, "update")
+}
+
+func (a *app) checkUpdate(w http.ResponseWriter, r *request) error {
+	return askHelper(w, "check")
+}
+
+func askHelper(w http.ResponseWriter, what string) error {
+	if err := os.WriteFile(filepath.Join(updateDir, "ask", what), nil, 0o644); err != nil {
+		slog.Error("update helper not asked", "err", err)
+		return updateRefusal("Chưa gửi được yêu cầu tới bộ cập nhật trên máy chủ. Hãy cài lại bộ cập nhật.")
+	}
+	w.WriteHeader(http.StatusAccepted)
+	return nil
+}

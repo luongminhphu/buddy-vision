@@ -25,35 +25,41 @@ import (
 )
 
 type app struct {
-	store     *store
-	auth      *auth
-	live      *liveManager
-	providers []*provider
-	asker     atomic.Pointer[asker]  // nil when no AI is set up; an admin can change it while others use it
-	push      *pusher                // nil only in tests
-	mail      atomic.Pointer[mailer] // where alerts and sign-in codes are sent from; nil for none
-	envMail   *mailer                // the one in the environment
-	public    string                 // the address of the app
-	passkeys  *webauthn.WebAuthn     // nil when the address can't have them
-	admins    []string               // "provider:principal" from BV_ADMINS
+	store       *store
+	auth        *auth
+	live        *liveManager
+	providersMu sync.Mutex
+	providers   []*provider            // set up with Google and Microsoft
+	asker       atomic.Pointer[asker]  // nil when no AI is set up; an admin can change it while others use it
+	push        *pusher                // nil only in tests
+	mail        atomic.Pointer[mailer] // where alerts and sign-in codes are sent from; nil for none
+	envMail     *mailer                // the one in the environment
+	public      string                 // the address of the app
+	passkeys    *webauthn.WebAuthn     // nil when the address can't have them
+	admins      []string               // "provider:principal" from BV_ADMINS
 
 	shrinking chan struct{} // limits how many ffmpeg run at once
 	learning  chan struct{} // held by whoever works out sun hours, and guards learned
 	learned   map[string]sunView
 
-	mu          sync.Mutex
-	conns       map[string]cachedConn
-	address     homeAddress // has its own locks
-	sendMail    func(to, code, language string) error
-	channelNews map[string]channelNews // the last message to each alert channel
-	missed      map[string]int         // failed health checks in a row, by camera
-	lookbacks   lookbacks
-	rain        map[int64]*rainWatch // washing left outside, by watch
-	silent      map[string]string    // why a camera reports no events, by camera
-	shots       map[string]*shot     // latest picture, by camera and size
-	monitor     monitor
-	upgrade     *upgrade // the camera getting new firmware, nil when none is
-	seen        sync.Map // when each session last asked for something, for getPresence
+	mu           sync.Mutex
+	conns        map[string]cachedConn
+	address      homeAddress // has its own locks
+	sendMail     func(to, code, language string) error
+	channelNews  map[string]channelNews // the last message to each alert channel
+	missed       map[string]int         // failed health checks in a row, by camera
+	lookbacks    lookbacks
+	rain         map[int64]*rainWatch // washing left outside, by watch
+	silent       map[string]string    // why a camera reports no events, by camera
+	shots        map[string]*shot     // latest picture, by camera and size
+	monitor      monitor
+	upgrade      *upgrade   // the camera getting new firmware, nil when none is
+	backups      sync.Mutex // held while one is made on the disk
+	backupFailed bool       // the last nightly one
+	restoring    sync.Mutex
+	xiaomi       xiaomiBridge
+	restart      func()   // ends the server, which its supervisor starts again
+	seen         sync.Map // when each session last asked for something, for getPresence
 }
 
 type cachedConn struct {
@@ -187,6 +193,23 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/mail", admin, a.removeMail},
 		{"GET /api/address", admin, a.getAddress},
 		{"PUT /api/address", admin, a.putAddress},
+		{"GET /api/backups", admin, a.listBackups},
+		{"POST /api/backups", admin, a.makeBackup},
+		{"POST /api/backups/download", admin, a.downloadBackup},
+		{"POST /api/backups/restore", admin, a.restoreFile},
+		{"POST /api/backups/saved/{name}/restore", admin, a.restoreSaved},
+		{"GET /api/problems", admin, a.listProblems},
+		{"GET /api/signin", admin, a.listSignIns},
+		{"POST /api/signin/{provider}/try", admin, a.trySignIn},
+		{"DELETE /api/signin/{provider}", admin, a.removeSignIn},
+		{"DELETE /api/address", admin, a.removeAddressToken},
+		{"GET /api/xiaomi", admin, a.listXiaomi},
+		{"POST /api/xiaomi/login", admin, a.loginXiaomi},
+		{"DELETE /api/xiaomi/{account}", admin, a.removeXiaomi},
+		{"POST /api/xiaomi/cameras", admin, a.addXiaomi},
+		{"GET /api/update", admin, a.getUpdate},
+		{"POST /api/update", admin, a.startUpdate},
+		{"POST /api/update/check", admin, a.checkUpdate},
 		{"GET /api/diagnosis", admin, a.getDiagnosis},
 		{"PUT /api/diagnosis", admin, a.putDiagnosis},
 		{"DELETE /api/diagnosis", admin, a.removeDiagnosis},
@@ -263,8 +286,10 @@ func (a *app) require(min role, h handler) http.HandlerFunc {
 			return
 		}
 		limit := 30 * time.Second
-		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/questions") || r.URL.Path == "/api/ai" || r.URL.Path == "/api/address" || r.URL.Path == "/api/mail" || strings.HasPrefix(r.URL.Path, "/api/channels") {
+		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/questions") || r.URL.Path == "/api/ai" || r.URL.Path == "/api/address" || r.URL.Path == "/api/mail" || strings.HasPrefix(r.URL.Path, "/api/xiaomi") || strings.HasPrefix(r.URL.Path, "/api/channels") {
 			limit = askTimeout
+		} else if strings.HasPrefix(r.URL.Path, "/api/backups") || r.URL.Path == "/api/update" {
+			limit = 2 * backupWait
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), limit)
 		defer cancel()
@@ -292,6 +317,8 @@ func logRequests(next http.Handler) http.Handler {
 		limit := int64(2 << 20) // the largest honest body is the house map
 		if r.URL.Path == "/api/scans" {
 			limit = maxScanSize
+		} else if r.URL.Path == "/api/backups/restore" {
+			limit = maxBackupSize
 		} else if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/cameras/") && strings.HasSuffix(r.URL.Path, "/firmware") {
 			limit = maxFirmwareSize
 		}

@@ -18,13 +18,18 @@ COPY camera/Cargo.toml camera/Cargo.lock ./
 COPY camera/src ./src
 RUN cargo build --release --locked
 
+# Speaks with Xiaomi cameras. It runs only while there is one. The version matches go.mod.
+FROM alexxit/go2rtc:1.11.0 AS bridge
+
 FROM alpine:3.23
 # tini reaps ffmpeg children; tzdata lets TZ set the clock that "Trợ lý nhà" reasons with.
 RUN apk add --no-cache ffmpeg ca-certificates tini tzdata \
- && adduser -D -u 10001 app
+ && adduser -D -u 10001 app \
+ && install -d -o 10001 -g 10001 -m 700 /backups # a new volume takes over whose it is
 COPY --from=build /buddy-vision /usr/local/bin/buddy-vision
 COPY --from=build /spokes /usr/local/share/buddy-spoke
 COPY --from=camera /src/target/release/bv-camera /usr/local/bin/bv-camera
+COPY --from=bridge /usr/local/bin/go2rtc /usr/local/bin/go2rtc
 USER 10001
 EXPOSE 8080
 HEALTHCHECK CMD wget -qO /dev/null http://127.0.0.1:8080/healthz || exit 1

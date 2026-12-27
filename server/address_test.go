@@ -84,7 +84,7 @@ func TestDomainFollowsThePublicAddress(t *testing.T) {
 	if want := `PATCH /zones/z/dns_records/r1 {"name":"smart.example.com","type":"A","content":"116.100.7.7","ttl":1}`; len(patches) != 1 || patches[0] != want {
 		t.Fatalf("changes %q", patches)
 	}
-	if moved, err := a.followAddress(t.Context()); moved || err != nil || len(patches) != 1 {
+	if moved, err := a.followAddress(t.Context(), "good"); moved || err != nil || len(patches) != 1 {
 		t.Errorf("an unchanged address: %v %v %v", moved, err, patches)
 	}
 	_, raw := p.api("GET", "/api/address", token, nil)
@@ -92,7 +92,7 @@ func TestDomainFollowsThePublicAddress(t *testing.T) {
 		t.Errorf("admins see %s", raw)
 	}
 	seen = []string{"", "", ""}
-	if a.followAddress(t.Context()); len(patches) != 1 {
+	if a.followAddress(t.Context(), "good"); len(patches) != 1 {
 		t.Error("changed without an address")
 	}
 	if _, raw = p.api("GET", "/api/address", token, nil); !strings.Contains(raw, "Chưa xác định chắc") {

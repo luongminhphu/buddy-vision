@@ -33,13 +33,16 @@ jobs:
       - run: docker build -t ghcr.io/luongminhphu/buddy-vision server
       - name: Start the image the way Compose and Kubernetes do
         run: |
-          docker run -d --name bv --read-only --tmpfs /tmp --cap-drop ALL --network host \
+          docker run -d --name bv --read-only --tmpfs /tmp -v backups:/backups --cap-drop ALL --network host \
             -e BV_DATABASE_URL=postgres://postgres:test@127.0.0.1/postgres \
             -e BV_SECRET_KEY="$(openssl rand -base64 32)" -e BV_PUBLIC_URL=https://camera.example.com \
             -e BV_ADMINS=google:you@example.com -e GOOGLE_CLIENT_ID=x ghcr.io/luongminhphu/buddy-vision
           curl --retry 10 --retry-all-errors --retry-delay 1 -fsS localhost:8080/api/info || { docker logs bv; exit 1; }
           docker exec bv ffmpeg -v error -f lavfi -i testsrc=duration=1 -c:v libx264 -c:a aac -f null -
           echo rtsp://127.0.0.1:9/ | docker exec -i bv bv-camera || test $? = 3
+          docker exec bv go2rtc --version
+          docker exec bv sh -c 'touch /backups/x && rm /backups/x'
+          sh -n deploy/docker/updater.sh
       - run: kubectl kustomize deploy/k8s > /dev/null
       - name: Publish the image
         if: startsWith(github.ref, 'refs/tags/v')

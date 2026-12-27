@@ -110,7 +110,7 @@ type dnsRecord struct {
 	TTL     int    `json:"ttl"`
 }
 
-func cloudflare(ctx context.Context, method, path string, body, out any) error {
+func cloudflare(ctx context.Context, token, method, path string, body, out any) error {
 	raw := []byte(nil)
 	if body != nil {
 		raw, _ = json.Marshal(body)
@@ -119,7 +119,7 @@ func cloudflare(ctx context.Context, method, path string, body, out any) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+os.Getenv("CLOUDFLARE_API_TOKEN"))
+	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := onlyIPv4.Do(req)
 	if err != nil {
@@ -146,10 +146,10 @@ func cloudflare(ctx context.Context, method, path string, body, out any) error {
 }
 
 // domainRecord finds the one A record of the app's domain and the zone it is in.
-func domainRecord(ctx context.Context, domain string) (zone string, found dnsRecord, err error) {
+func domainRecord(ctx context.Context, token, domain string) (zone string, found dnsRecord, err error) {
 	for name := domain; strings.Contains(name, "."); _, name, _ = strings.Cut(name, ".") {
 		var zones []struct{ ID, Name string }
-		if err = cloudflare(ctx, "GET", "/zones?name="+url.QueryEscape(name), nil, &zones); err != nil {
+		if err = cloudflare(ctx, token, "GET", "/zones?name="+url.QueryEscape(name), nil, &zones); err != nil {
 			return "", found, err
 		}
 		for _, z := range zones {
@@ -165,7 +165,7 @@ func domainRecord(ctx context.Context, domain string) (zone string, found dnsRec
 		return "", found, addressRefusal("Token Cloudflare không thấy tên miền này. Token cần quyền Zone:Read và DNS:Edit cho tên miền này.")
 	}
 	var records []dnsRecord
-	if err = cloudflare(ctx, "GET", "/zones/"+zone+"/dns_records?type=A&name.exact="+url.QueryEscape(domain), nil, &records); err != nil {
+	if err = cloudflare(ctx, token, "GET", "/zones/"+zone+"/dns_records?type=A&name.exact="+url.QueryEscape(domain), nil, &records); err != nil {
 		return "", found, err
 	}
 	n := 0
@@ -181,14 +181,14 @@ func domainRecord(ctx context.Context, domain string) (zone string, found dnsRec
 }
 
 // followAddress compares the domain with the home's public address and corrects the domain. It says if it did.
-func (a *app) followAddress(ctx context.Context) (moved bool, err error) {
+func (a *app) followAddress(ctx context.Context, token string) (moved bool, err error) {
 	a.address.mu.Lock()
 	defer a.address.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	ip, err := publicAddress(ctx)
 	if err == nil {
-		moved, err = pointDomain(ctx, os.Getenv("BV_DOMAIN"), ip)
+		moved, err = pointDomain(ctx, token, a.domain(), ip)
 	}
 	a.address.seen.Lock()
 	if ip.IsValid() {
@@ -204,8 +204,8 @@ func (a *app) followAddress(ctx context.Context) (moved bool, err error) {
 	return moved, err
 }
 
-func pointDomain(ctx context.Context, domain string, ip netip.Addr) (bool, error) {
-	zone, record, err := domainRecord(ctx, domain)
+func pointDomain(ctx context.Context, token, domain string, ip netip.Addr) (bool, error) {
+	zone, record, err := domainRecord(ctx, token, domain)
 	if err != nil {
 		return false, err
 	}
@@ -218,7 +218,7 @@ func pointDomain(ctx context.Context, domain string, ip netip.Addr) (bool, error
 	}
 	var now dnsRecord
 	// What is not sent, such as "DNS only", stays as it is.
-	if err := cloudflare(ctx, "PATCH", "/zones/"+zone+"/dns_records/"+record.ID, dnsRecord{Name: record.Name, Type: "A", Content: ip.String(), TTL: record.TTL}, &now); err != nil {
+	if err := cloudflare(ctx, token, "PATCH", "/zones/"+zone+"/dns_records/"+record.ID, dnsRecord{Name: record.Name, Type: "A", Content: ip.String(), TTL: record.TTL}, &now); err != nil {
 		return false, err
 	}
 	if now.Content != ip.String() {
@@ -228,17 +228,40 @@ func pointDomain(ctx context.Context, domain string, ip netip.Addr) (bool, error
 	return true, nil
 }
 
-func canFollowAddress() bool {
-	return os.Getenv("CLOUDFLARE_API_TOKEN") != "" && os.Getenv("BV_DOMAIN") != ""
+// domain is the app's own.
+func (a *app) domain() string {
+	u, _ := url.Parse(a.public)
+	if own := os.Getenv("BV_DOMAIN"); own != "" || u == nil {
+		return own
+	}
+	return u.Hostname()
+}
+
+// cloudflareToken is the one entered in the app, or else the environment's. source tells which: app, server or "".
+func (a *app) cloudflareToken() (token, source string, err error) {
+	var sealed []byte
+	if err := a.store.db.QueryRow(`SELECT token_enc FROM address`).Scan(&sealed); err != nil {
+		return "", "", err
+	}
+	if sealed != nil {
+		plain, err := a.store.open(sealed)
+		return string(plain), "app", err
+	}
+	if token = os.Getenv("CLOUDFLARE_API_TOKEN"); token != "" {
+		source = "server"
+	}
+	return token, source, nil
 }
 
 // watchAddress checks every 5 minutes, which is how long others may remember the old address anyway.
 func (a *app) watchAddress(ctx context.Context) {
-	for canFollowAddress() {
-		if on, _, err := a.store.address(); err != nil {
+	for {
+		on, _, err := a.store.address()
+		token, _, tokenErr := a.cloudflareToken()
+		if err := errors.Join(err, tokenErr); err != nil {
 			slog.Error("address setting", "err", err)
-		} else if on {
-			if _, err := a.followAddress(ctx); err != nil {
+		} else if on && token != "" {
+			if _, err := a.followAddress(ctx, token); err != nil {
 				slog.Warn("domain not checked", "err", err)
 			}
 		}
@@ -253,9 +276,14 @@ func (a *app) getAddress(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	token, source, err := a.cloudflareToken()
+	if err != nil {
+		return err
+	}
 	a.address.seen.Lock()
 	defer a.address.seen.Unlock()
-	out := map[string]any{"possible": canFollowAddress(), "on": on, "domain": os.Getenv("BV_DOMAIN"), "ip": a.address.ip, "checkedAt": 0, "changedAt": changed, "error": ""}
+	// token says where it was entered, never what it is.
+	out := map[string]any{"possible": token != "", "token": source, "spare": os.Getenv("CLOUDFLARE_API_TOKEN") != "", "on": on, "domain": a.domain(), "ip": a.address.ip, "checkedAt": 0, "changedAt": changed, "error": ""}
 	if !a.address.checkedAt.IsZero() {
 		out["checkedAt"] = a.address.checkedAt.Unix()
 	}
@@ -270,19 +298,41 @@ func (a *app) getAddress(w http.ResponseWriter, r *request) error {
 
 // putAddress turns it on only when a first check succeeds, so a wrong token or a private address shows at once.
 func (a *app) putAddress(w http.ResponseWriter, r *request) error {
-	var in struct{ On bool }
+	var in struct {
+		On    bool
+		Token string // "" keeps the one there is
+	}
 	if !readJSON(w, r.Request, &in) {
 		return nil
 	}
 	if in.On {
-		if !canFollowAddress() {
-			return addressRefusal("Máy chủ chưa có token Cloudflare trong cấu hình.")
-		}
-		if _, err := a.followAddress(r.Context()); err != nil {
+		token, _, err := a.cloudflareToken()
+		if err != nil {
 			return err
+		}
+		fresh := strings.TrimSpace(in.Token)
+		if token = firstNonEmpty(fresh, token); token == "" {
+			return addressRefusal("Chưa có token Cloudflare. Hãy nhập trong Cài đặt, mục Tên miền và IP public.")
+		}
+		if _, err := a.followAddress(r.Context(), token); err != nil {
+			return err
+		}
+		if fresh != "" {
+			if _, err := a.store.db.Exec(`UPDATE address SET token_enc = $1`, a.store.seal([]byte(fresh))); err != nil {
+				return err
+			}
 		}
 	}
 	if err := a.store.setAddress(in.On); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// removeAddressToken goes back to the environment's token, or stops following.
+func (a *app) removeAddressToken(w http.ResponseWriter, r *request) error {
+	if _, err := a.store.db.Exec(`UPDATE address SET token_enc = NULL, is_on = is_on AND $1`, os.Getenv("CLOUDFLARE_API_TOKEN") != ""); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

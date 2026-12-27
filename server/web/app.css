@@ -404,6 +404,8 @@ h2 > .square, h2 + .row > .plain.square:last-child { margin-right: -.75rem } /* 
 h2 > .square { flex: none; margin-block: -.7rem; font-size: 1rem }
 .where-to { overflow-wrap: anywhere; font-weight: 550 }
 .command { display: block; padding: .75rem; border: 1px solid var(--line); border-radius: .6rem; overflow-wrap: anywhere; font-size: .85rem; user-select: all }
+.copied > code { min-width: 0; overflow-wrap: anywhere }
+input[type=file] { padding-block: .55rem }
 .steps { padding-left: 1.3rem; display: grid; gap: .35rem; color: var(--muted) }
 .risky { color: var(--danger) }
 .risky:not(.square) { border-color: color-mix(in oklab, var(--danger) 45%, transparent) }
@@ -699,7 +701,6 @@ dt:has(+ .copied) { align-self: center }
 .upgrading progress { width: 100%; accent-color: var(--accent) }
 .notes { white-space: pre-line; overflow-wrap: anywhere; max-height: 30vh; overflow: auto }
 .sure { flex-direction: row-reverse; justify-content: flex-end }
-dialog input[type=file] { padding-block: .55rem }
 .sure input { flex: none; width: 24px; height: 24px; accent-color: var(--accent) }
 @media (max-width: 400px) { .controls .lens .icon { display: none } }
 @media (max-width: 370px) { .top > .row:not(:first-child, #x) { flex-wrap: wrap } .until { flex-wrap: wrap; white-space: normal } h1 { font-size: 1.35rem } }

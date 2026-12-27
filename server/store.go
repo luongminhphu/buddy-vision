@@ -274,6 +274,24 @@ CREATE TABLE IF NOT EXISTS options_build ( -- the server that asked them
   one   BOOLEAN PRIMARY KEY CHECK (one),
   build TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sign_in ( -- set in the app instead of the environment
+  provider   TEXT PRIMARY KEY CHECK (provider IN ('google', 'entra')),
+  client_id  TEXT NOT NULL CHECK (client_id <> ''),
+  secret_enc BYTEA NOT NULL,
+  tenant     TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS xiaomi_accounts (
+  id        TEXT PRIMARY KEY,
+  token_enc BYTEA NOT NULL
+);
+CREATE TABLE IF NOT EXISTS xiaomi_cameras ( -- what go2rtc needs to bring a camera's video here
+  camera_id TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
+  account   TEXT NOT NULL REFERENCES xiaomi_accounts(id) ON DELETE CASCADE,
+  region    TEXT NOT NULL,
+  did       TEXT NOT NULL UNIQUE,
+  model     TEXT NOT NULL,
+  address   TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS spokes ( -- other homes, each linked by a small program that calls this server
   id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   name       TEXT NOT NULL CHECK (name <> ''),
@@ -292,6 +310,7 @@ ALTER TABLE cameras ADD COLUMN IF NOT EXISTS mac TEXT NOT NULL DEFAULT '', ADD C
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS spoke_id BIGINT -- the other home it is in, read from its address; see hub.go
   GENERATED ALWAYS AS (substring(url from '^[a-z]+://[0-9.]+\.s([0-9]+)\.spoke(?:[:/]|$)')::BIGINT) STORED;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS keys TEXT NOT NULL DEFAULT '';
+ALTER TABLE address ADD COLUMN IF NOT EXISTS token_enc BYTEA; -- NULL: the environment's
 ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT '';
 ALTER TABLE watches DROP CONSTRAINT IF EXISTS watches_kind_check,
   ADD CONSTRAINT watches_kind_check CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person', 'route', 'laundry'));
@@ -307,6 +326,7 @@ var errNotFound = errors.New("not found")
 
 type store struct {
 	db   *sql.DB
+	key  []byte
 	aead cipher.AEAD
 }
 
@@ -350,13 +370,17 @@ type user struct {
 	TOTPLastStep int64  `json:"-"`
 }
 
-// openStore waits for the database, which may start together with this server.
-func openStore(url string, key []byte) (*store, error) {
+func newAEAD(key []byte) (cipher.AEAD, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
-	aead, err := cipher.NewGCM(block)
+	return cipher.NewGCM(block)
+}
+
+// openStore waits for the database, which may start together with this server.
+func openStore(url string, key []byte) (*store, error) {
+	aead, err := newAEAD(key)
 	if err != nil {
 		return nil, err
 	}
@@ -382,7 +406,7 @@ func openStore(url string, key []byte) (*store, error) {
 		db.Close()
 		return nil, err
 	}
-	st := &store{db: db, aead: aead}
+	st := &store{db: db, key: key, aead: aead}
 	if err := st.checkKey(); err != nil {
 		db.Close()
 		return nil, err

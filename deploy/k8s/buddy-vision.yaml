@@ -114,9 +114,22 @@ spec:
             capabilities: {drop: [ALL]}
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
+            - {name: backups, mountPath: /backups}
       volumes:
         - name: tmp
           emptyDir: {sizeLimit: 256Mi}
+        - name: backups
+          persistentVolumeClaim: {claimName: buddy-vision-backups}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: buddy-vision-backups
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
 ---
 apiVersion: v1
 kind: Service
