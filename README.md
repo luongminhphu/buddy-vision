@@ -114,7 +114,7 @@ kubectl -n buddy-vision get secret buddy-vision -o jsonpath='{.data.BV_SECRET_KE
 
 Dữ liệu nằm trong PostgreSQL 19, chạy cạnh máy chủ trong một container riêng. Muốn dùng PostgreSQL có sẵn, hãy đặt `BV_DATABASE_URL`.
 
-Máy chủ tự sao lưu lúc 3 giờ sáng và giữ 7 bản. Trong *Cài đặt*, *Sao lưu và khôi phục*, quản trị viên khôi phục một bản, hoặc tải một file có mật khẩu về máy khác. File này mở được cả trên máy chủ mới có `BV_SECRET_KEY` khác. Các bản trên máy chủ nằm cùng ổ đĩa với dữ liệu, nên hãy giữ thêm một file tải về. Bản sao lưu không có ảnh sự kiện và số liệu giám sát.
+Máy chủ tự sao lưu lúc 3 giờ sáng và giữ 7 bản. Trong *Cài đặt*, *Sao lưu và khôi phục*, quản trị viên đổi lịch và số bản giữ lại, khôi phục một bản, hoặc tải một file có mật khẩu về máy khác. File này mở được cả trên máy chủ mới có `BV_SECRET_KEY` khác. Các bản trên máy chủ nằm cùng ổ đĩa với dữ liệu, nên hãy giữ thêm một file tải về. Bản sao lưu không có ảnh sự kiện và số liệu giám sát.
 
 Giữ một bản sao `BV_SECRET_KEY` ở nơi an toàn. Mất khoá này là mất mật khẩu camera đã lưu và các bản sao lưu trên máy chủ, chỉ còn file đã tải về dùng được.
 
