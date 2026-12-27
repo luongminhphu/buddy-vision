@@ -97,4 +97,4 @@ Người dùng thấy số phiên bản và ghi chú phát hành trong *Cài đ�
 3. **Ghi chú**: `title` ngắn, rồi `new`, `better`, `fixed`, bỏ nhóm trống. Mỗi dòng một câu, viết cho người dùng app: họ làm được gì, hết lỗi gì. Không nhắc tên file, hàm hay commit. Có cả tiếng Việt và tiếng Anh.
 4. Luồng khác đã lấy mất số đó thì đổi sang số kế tiếp và sửa `date`. Không sửa số hay ghi chú của phiên bản đã vào `main`.
 
-Thay đổi chỉ có bên trong (kiểm thử, dọn code, tài liệu) thì không cần file. App tự ghi đó là bản dựng lại của số hiện tại. Không có danh sách nào khác phải sửa: file có số lớn nhất là phiên bản của máy chủ, và `TestReleases` kiểm tra số, ngày và hai ngôn ngữ.
+Thay đổi chỉ có bên trong (kiểm thử, dọn code, tài liệu) thì không cần file. App tự ghi đó là bản dựng lại của số hiện tại. Không có danh sách nào khác phải sửa: file có số lớn nhất là phiên bản của máy chủ, và `TestReleases` kiểm tra số, ngày và hai ngôn ngữ. App chỉ hiện 18 phiên bản gần nhất và tự bỏ bản cũ hơn, nên không cần xoá file.

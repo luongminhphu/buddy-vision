@@ -1,0 +1,9 @@
+{
+  "version": "1.20.1",
+  "date": "2026-12-27T21:34:00+07:00",
+  "title": {"vi": "Lịch sử phiên bản gọn hơn", "en": "A shorter version history"},
+  "better": [
+    {"vi": "Ghi chú phát hành giữ 18 phiên bản gần nhất.", "en": "The release notes keep the 18 most recent versions."},
+    {"vi": "Mở mục Cập nhật là app tự tìm bản mới, không cần bấm Kiểm tra ngay.", "en": "Opening Update looks for a new version by itself, without pressing Check now."}
+  ]
+}
