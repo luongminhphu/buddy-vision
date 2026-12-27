@@ -100,6 +100,7 @@ func (c *onvifConn) recordings(ctx context.Context, from, until time.Time) ([]sp
 		imou = brandOf(info.Manufacturer) == "imou"
 	}
 	if imou && c.cloud != nil { // on the home network it would only keep us waiting
+		c.askOtherWays()
 		wall, err := c.wallAhead(ctx)
 		if err != nil {
 			return nil, err
@@ -546,13 +547,7 @@ func (c *onvifConn) dahuaRecordings(ctx context.Context, u url.URL, channel stri
 	now, err := ask(ctx, "global.cgi?action=getCurrentTime")
 	if errors.Is(err, errCameraUnreachable) { // it has just answered over ONVIF, or is known by its stream alone
 		slog.Info("the maker's API does not answer", "camera", c.cam.ID, "err", err)
-		if _, tried := askedOtherWays.LoadOrStore(c.cam.ID, struct{}{}); !tried {
-			go func() {
-				ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-				defer cancel()
-				slog.Info("other ways to the recordings", "camera", c.cam.ID, "why", c.otherWays(ctx, u, channel))
-			}()
-		}
+		c.askOtherWays()
 		return nil, errClosedRecordings
 	}
 	if err != nil {
@@ -634,6 +629,24 @@ func (c *onvifConn) dahuaRecordings(ctx context.Context, u url.URL, channel stri
 }
 
 var askedOtherWays sync.Map // cameras already asked since the server started
+
+// askOtherWays does so once, and keeps nobody waiting.
+func (c *onvifConn) askOtherWays() {
+	if _, asked := askedOtherWays.LoadOrStore(c.cam.ID, struct{}{}); asked {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+		defer cancel()
+		said := "no stream address"
+		if addr, err := c.streamURL(ctx, c.profiles[0].Token); err == nil {
+			if u, err := url.Parse(addr); err == nil {
+				said = c.otherWays(ctx, *u, firstNonEmpty(u.Query().Get("channel"), "1"))
+			}
+		}
+		slog.Info("other ways to the recordings", "camera", c.cam.ID, "why", said)
+	}()
+}
 
 // otherWays tells the measurements how else a camera with a closed API may give its recordings: whether the port of the
 // maker's own apps is open, and whether it plays a past time by its address. A camera that also "plays" tomorrow
