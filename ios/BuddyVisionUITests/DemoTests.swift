@@ -530,12 +530,22 @@ final class DemoTests: XCTestCase {
         setting("Trên thiết bị này", app)
         let toggle = app.switches["Báo khi trong nhà có việc"]
         XCTAssertTrue(toggle.appears(within: 5))
-        for _ in 0 ..< 3 where toggle.value as? String == "0" { // a tap while the page still slides in is lost
+        for attempt in 1 ... 3 where toggle.value as? String == "0" {
+            if attempt == 3 { // iOS now and then never answers the app, and then only a new start asks again
+                app.terminate()
+                app.launch()
+                app.tabBars.buttons["Cài đặt"].tap()
+                setting("Trên thiết bị này", app)
+                XCTAssertTrue(toggle.appears(within: 10))
+            }
             toggle.switches.firstMatch.tap()
+            sleep(1)
+            // The app locks the switch while it waits for iOS. Still free means that the tap was lost, in a page that was sliding in.
             let question = phone.alerts.firstMatch
-            if question.appears(within: 40) { question.buttons.element(boundBy: question.buttons.count - 1).tap() }
+            if question.appears(within: toggle.isEnabled ? 5 : 90) { question.buttons.element(boundBy: question.buttons.count - 1).tap() }
             // The answer takes a moment to come through, and a second tap would switch it off again.
             _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)], timeout: 20)
+            print("AUDIT notifications after tap \(attempt): \(toggle.value ?? "gone"), free \(toggle.isEnabled)")
         }
         let sample = app.buttons["Xem thử thông báo"]
         XCTAssertTrue(sample.appears(within: 10))

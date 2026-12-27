@@ -1,44 +1,49 @@
 name: iPhone
 on:
   push:
-    paths: ["ios/**", ".github/workflows/ios.yml"] # the Macs are few and slow
+    paths: ["ios/**", ".github/workflows/ios.yml", ".github/ios-tests.sh"] # the Macs are few and slow
 permissions:
+  actions: read
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  ios:
-    runs-on: xcode-27
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: ios
+  # All tests take most of an hour on one Mac, so three share them. On a branch, a line "Tests: testRewind testHomes" in the
+  # newest commit's message runs only those, and new words or pictures alone run the walk through every screen in both languages.
+  # main runs them all, unless a branch already passed them all with exactly these files.
+  choose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.tests.outputs.parts }}
     steps:
       - uses: actions/checkout@v6
         with: {fetch-depth: 0, filter: "blob:none"}
-      # All tests take most of an hour. On a branch, a line "Tests: testRewind testHomes" in the newest commit's message runs
-      # only those, and new words or pictures alone run the walk through every screen in both languages. main runs them all.
-      - name: Choose the tests
+      - id: tests
         env:
+          GH_TOKEN: ${{ github.token }}
           MESSAGE: ${{ github.event.head_commit.message }}
-        run: |
-          tests=
-          if [ "$GITHUB_REF" != refs/heads/main ]; then
-            tests=$(printf '%s\n' "$MESSAGE" | sed -n 's/^Tests: *//p' | tail -1 | tr -d '\r')
-            changed=$(git diff --name-only origin/main...HEAD -- . ../.github/workflows/ios.yml)
-            if [ -z "$tests" ] && [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '\.xcassets/|\.xcstrings$|/Guide\.swift$|/pictures\.mjs$'; then
-              tests="testEveryScreen testEnglish"
-            fi
-          fi
-          only=
-          for test in $tests; do
-            [[ $test =~ ^test[A-Za-z0-9]+$ ]] && grep -q "func $test()" BuddyVisionUITests/DemoTests.swift || { echo "::error::There is no test called $test"; exit 1; }
-            only="$only -only-testing:BuddyVisionUITests/DemoTests/$test"
-          done
-          echo "ONLY=$only" >> "$GITHUB_ENV"
-          echo "::notice::Runs ${tests:-every test}"
+        run: .github/ios-tests.sh >> "$GITHUB_OUTPUT"
+
+  ios:
+    needs: choose
+    if: needs.choose.outputs.parts != '[]'
+    name: ios (${{ matrix.part.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.choose.outputs.parts) }}
+    runs-on: xcode-27
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      ONLY: ${{ matrix.part.only }}
+    steps:
+      - uses: actions/checkout@v6
       # The Mac has three cores. A new iPhone keeps them all busy, so the app is built before there is one.
       - name: Build
         run: xcodebuild build-for-testing -scheme BuddyVision -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 -quiet
@@ -67,11 +72,13 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: screens
+          name: screens-${{ strategy.job-index }}
           path: ios/screens
 
   # The room scan only compiles for a real iPhone, not for the simulator.
   ios-device:
+    needs: choose
+    if: needs.choose.outputs.parts != '[]'
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
