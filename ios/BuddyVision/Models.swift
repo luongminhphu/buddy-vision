@@ -433,6 +433,8 @@ nonisolated struct Subject: Codable, Identifiable, Equatable {
     var samples = 0
     var seen = 0 // 0 for never
     var faces: Int? // pictures of the face that are remembered
+    var faceSeen: [Int]? // pictures of cameras to remember the face from, while none is
+    var looks: Int? // how often they were seen on earlier days, to suggest the name
     var adminId: Int? // the admin who said this is them, 0 for nobody
     var meByClothes: Bool? // their clothes are enough all day
 

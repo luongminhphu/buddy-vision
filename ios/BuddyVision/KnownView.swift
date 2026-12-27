@@ -56,7 +56,10 @@ struct KnownView: View {
                 HStack { Text(subject.name).font(.headline); AdminBadge(text: subject.mark(session.user)) }
                 if !subject.note.isEmpty { Text(subject.note).font(.subheadline).foregroundStyle(Color.muted) }
                 Text(detail(subject)).font(.subheadline).foregroundStyle(Color.muted)
-                if subject.kind == "person", let faces = subject.faces { Text(faces > 0 ? "Đã nhớ khuôn mặt" : "Chưa nhớ khuôn mặt, nên chỉ nhận ra trong ngày").font(.subheadline).foregroundStyle(Color.muted) }
+                if subject.kind == "person", let faces = subject.faces { Text(faces > 0 ? "Đã nhớ khuôn mặt" : (subject.looks ?? 0) > 0 ? "Chưa nhớ khuôn mặt. App nhớ dáng những ngày trước để gợi ý tên" : "Chưa nhớ khuôn mặt, nên chỉ nhận ra trong ngày").font(.subheadline).foregroundStyle(Color.muted) }
+                if session.role != .viewer, subject.faceSeen?.isEmpty == false, session.role == .admin || (subject.adminId ?? 0) == 0 {
+                    Button("Nhớ khuôn mặt", systemImage: "faceid") { facing = subject }.buttonStyle(.bordered).padding(.top, 6).accessibilityLabel("Nhớ khuôn mặt của \(subject.name)")
+                }
             }
             Spacer()
             if session.role != .viewer {

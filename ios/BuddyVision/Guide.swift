@@ -169,14 +169,15 @@ enum Guide {
                 "Chấm vàng: có người đi từ camera này sang camera khác.",
                 "Bấm mũi tên ở góc, rồi kéo để xoay, chụm để phóng.",
             ]),
-            Topic(id: "names", question: "Đặt tên cho người, xe, vật nuôi", tip: "Đặt tên để sự kiện ghi rõ là ai, thay vì chỉ có người.", note: "App nhận ra người theo quần áo trong ngày. Muốn nhận ra cả những ngày sau thì cho app nhớ khuôn mặt.", also: "doi ten nguoi quen", page: .known, shots: [
+            Topic(id: "names", question: "Đặt tên cho người, xe, vật nuôi", tip: "Đặt tên để sự kiện ghi rõ là ai, thay vì chỉ có người.", note: "App nhận ra người theo quần áo trong ngày, những ngày sau chỉ gợi ý tên. Muốn nhận ra chắc hơn thì cho app nhớ khuôn mặt.", also: "doi ten nguoi quen", page: .known, shots: [
                 "Mở một sự kiện có ảnh, bấm Đặt tên.",
                 "Bật AI gợi ý, lần sau app đoán tên và chờ bạn xác nhận.",
             ]),
-            Topic(id: "people", name: "Nhận ra người", question: "App tự nhận ra ai đang ở trước camera", tip: "App gom ảnh của cùng một người. Bạn đặt tên một lần, lần sau app tự nhận ra.", note: "App có thể nhầm, nên tên app đoán luôn chờ bạn xác nhận. Không thấy rõ mặt thì chỉ nhận ra theo quần áo trong ngày. Khuôn mặt chỉ được nhớ khi người đó đồng ý, trẻ em thì bố mẹ đồng ý. Đừng dùng để mở cửa hay thay người trông trẻ.", also: "nhan dien nguoi khuon mat face human detection identity danh tinh nguoi la nguoi nha tre em dong y", cover: 1, page: .known, shots: [
+            Topic(id: "people", name: "Nhận ra người", question: "App tự nhận ra ai đang ở trước camera", tip: "App gom ảnh của cùng một người. Bạn đặt tên một lần, lần sau app tự nhận ra.", note: "App có thể nhầm, nên tên app đoán luôn chờ bạn xác nhận. Không thấy rõ mặt thì chỉ nhận ra theo quần áo trong ngày. Những ngày sau app chỉ gợi ý tên theo dáng và quần áo đã thấy, nên người mặc đồ mới có thể không được gợi ý. Gợi ý này không tắt cảnh báo và không chạy luồng nào. Khuôn mặt chỉ được nhớ khi người đó đồng ý, trẻ em thì bố mẹ đồng ý. Đừng dùng để mở cửa hay thay người trông trẻ.", also: "nhan dien nguoi khuon mat face human detection identity danh tinh nguoi la nguoi nha tre em dong y", cover: 1, page: .known, shots: [
                 "Camera thấy chuyển động, máy chủ tự tìm người trong ảnh. Camera không cần có tính năng này.",
                 "Ở Nhận diện, bấm Đặt tên cho người chưa rõ là ai.",
                 "Muốn nhận ra cả những ngày sau, bấm Khuôn mặt, đánh dấu đồng ý rồi chụp 3 ảnh.",
+                "Camera đã thấy rõ mặt thì không cần chụp. Bấm Nhớ khuôn mặt, xem lại ảnh rồi đánh dấu đồng ý.",
                 "App đoán đúng thì bấm Đúng. Sai thì bấm Không phải.",
                 "Dùng tên trong Tự động hoá: khi nhận ra ai, khi có người chưa quen, hoặc khi không thấy ai ở nhà.",
             ]),

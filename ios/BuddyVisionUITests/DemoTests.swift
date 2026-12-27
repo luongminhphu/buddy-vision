@@ -763,7 +763,7 @@ final class DemoTests: XCTestCase {
         app.buttons["Ba"].firstMatch.tap()
 
         // A name lasts for the day, a face for longer: asked for at once, kept only after somebody agrees.
-        let use = app.buttons["Dùng ảnh từ camera"]
+        let use = app.buttons["Nhớ từ ảnh này"]
         XCTAssertTrue(use.waitForExistence(timeout: 5))
         XCTAssertFalse(use.isEnabled)
         app.switches.matching(NSPredicate(format: "label CONTAINS %@", "là người lớn và đã đồng ý")).firstMatch.switches.firstMatch.tap()

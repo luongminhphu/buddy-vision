@@ -15,8 +15,12 @@ nonisolated struct People: Codable {
         var cameras: [String]
         var pictures: [Int] // the best ones
         var sure: Bool // somebody confirmed the name
+        var maybeId: Int? // looks like them on earlier days; only while subjectId is 0
+        var maybe: String?
 
-        var title: String { subjectId == 0 ? tr("Chưa rõ là ai") : sure ? name : tr("Có thể là \(name)") }
+        var who: Int { subjectId > 0 ? subjectId : maybeId ?? 0 }
+        var called: String { subjectId > 0 ? name : maybe ?? "" }
+        var title: String { who == 0 ? tr("Chưa rõ là ai") : sure ? called : tr("Có thể là \(called)") }
     }
     var ready: Bool // this server can look for people
     var on: Bool
@@ -38,18 +42,13 @@ struct PeopleList<Rest: View>: View {
     @State private var cameras: [Camera] = []
     @State private var all = false
     @State private var naming: People.Group?
-    @State private var named: Named? // somebody new, asked for the face once the names are gone
-    @State private var facing: Named?
+    @State private var named: Subject? // somebody new, asked for the face once the names are gone
+    @State private var facing: Subject?
     @State private var removing: People.Group?
     @State private var busy = false
     @State private var problem: String?
     @State private var error: Error?
 
-    private struct Named: Identifiable {
-        var subject: Subject
-        var group: Int?
-        var id: Int { subject.id }
-    }
     private nonisolated struct Change: Encodable { var on: Bool; var off: [String] }
 
     var body: some View {
@@ -67,11 +66,11 @@ struct PeopleList<Rest: View>: View {
         .sheet(item: $naming, onDismiss: { (facing, named) = (named, nil) }) { one in
             WhoPicker(api: api, group: one) { subject in
                 try await api.perform("PUT", "/api/people/\(one.id)", ["subjectId": subject.id])
-                if subject.faces == 0 { named = Named(subject: subject, group: one.clear ? one.id : nil) }
+                named = try await (api.get("/api/subjects") as [Subject]).first { $0.id == subject.id && $0.faces == 0 } // with the pictures just named
                 await fresh()
             }
         }
-        .sheet(item: $facing) { HouseholdFace(api: api, subject: $0.subject, group: $0.group) { await fresh() } }
+        .sheet(item: $facing) { HouseholdFace(api: api, subject: $0) { await fresh() } }
         .confirmationDialog("Xoá ảnh của người này?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { one in
             Button("Xoá", role: .destructive) { run { try await api.perform("DELETE", "/api/people/\(one.id)") } }
         } message: { _ in Text("App quên các ảnh đã gom của lần này. Sự kiện vẫn còn.") }
@@ -99,14 +98,14 @@ struct PeopleList<Rest: View>: View {
     }
 
     private func row(_ one: People.Group) -> some View {
-        let guess = one.subjectId > 0 && !one.sure, who = known?.first { $0.id == one.subjectId }
+        let guess = one.who > 0 && !one.sure, who = known?.first { $0.id == one.who }
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 PersonPicture(api: api, id: one.pictures.first).frame(width: 56, height: 72).clipShape(.rect(cornerRadius: 10))
                 VStack(alignment: .leading) {
                     HStack { Text(one.title).font(.headline); AdminBadge(text: who?.mark(session.user)) }
                     Group {
-                        if guess { Text(one.face ? "nhận ra khuôn mặt" : "giống quần áo hôm nay") }
+                        if guess { Text(one.subjectId == 0 ? "giống những ngày trước, chờ bạn xác nhận" : one.face ? "nhận ra khuôn mặt" : "giống quần áo hôm nay") }
                         Text(one.count > 1 ? tr("\(String(one.count)) lần, gần nhất \(when(one.at))") : when(one.at))
                         Text(one.cameras.map { id in cameras.first { $0.id == id }?.name ?? id }.joined(separator: ", "))
                     }
@@ -116,7 +115,7 @@ struct PeopleList<Rest: View>: View {
                 Spacer(minLength: 0)
                 if session.role != .viewer {
                     Menu {
-                        if one.subjectId > 0 { Button("Đổi tên", systemImage: "pencil") { naming = one } }
+                        if one.who > 0 { Button("Đổi tên", systemImage: "pencil") { naming = one } }
                         Button("Xoá ảnh này", systemImage: "trash", role: .destructive) { removing = one }
                     } label: { Label("Tuỳ chọn cho \(one.title)", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44) }
                 }
@@ -124,10 +123,10 @@ struct PeopleList<Rest: View>: View {
             if session.role != .viewer {
                 if guess {
                     HStack {
-                        if session.role == .admin || (who?.adminId ?? 0) == 0 { Button { answer(one, one.subjectId) } label: { Text("Đúng").frame(maxWidth: .infinity, minHeight: 30) }.prominent().accessibilityLabel("Đúng là \(one.name)") }
-                        Button { answer(one, 0) } label: { Text("Không phải").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered).tint(.primary).accessibilityLabel("Không phải \(one.name)")
+                        if session.role == .admin || (who?.adminId ?? 0) == 0 { Button { answer(one, one.who) } label: { Text("Đúng").frame(maxWidth: .infinity, minHeight: 30) }.prominent().accessibilityLabel("Đúng là \(one.called)") }
+                        Button { answer(one, 0) } label: { Text("Không phải").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered).tint(.primary).accessibilityLabel("Không phải \(one.called)")
                     }
-                } else if one.subjectId == 0 {
+                } else if one.who == 0 {
                     Button { naming = one } label: { Label("Đặt tên", systemImage: "tag").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered)
                 }
             }
@@ -181,7 +180,6 @@ struct PeopleList<Rest: View>: View {
 struct HouseholdFace: View {
     let api: API
     var subject: Subject
-    var group: Int?
     var done: () async -> Void
     @State private var child: Bool?
 
@@ -191,14 +189,14 @@ struct HouseholdFace: View {
             FaceForm(api: api, name: subject.name, faces: subject.faces ?? 0, path: "/api/subjects/\(subject.id)/faces", help: "people",
                      consents: child ? [guardian] : [("self", tr("\(subject.name) là người lớn và đã đồng ý cho app nhớ khuôn mặt.")), guardian],
                      notes: [tr("App chỉ giữ dãy số mô tả khuôn mặt, đã mã hoá, trên máy chủ này. Không gửi đi đâu.")],
-                     loses: tr("Từ ngày mai app không tự nhận ra người này nữa. Tên trên các sự kiện cũ vẫn còn."), group: group, done: done)
+                     loses: tr("Từ ngày mai app không tự nhận ra người này nữa. Tên trên các sự kiện cũ vẫn còn."), seen: subject.faceSeen ?? [], done: done)
         } else {
             ProgressView().task { child = (try? await api.get("/api/children") as Children)?.children.contains { $0.id == subject.id } ?? false } // the server checks again
         }
     }
 }
 
-private struct PersonPicture: View {
+struct PersonPicture: View {
     let api: API
     var id: Int?
     @State private var image: UIImage?
@@ -238,8 +236,6 @@ private struct WhoPicker: View {
             .navigationTitle("Đây là ai?").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } } }
             .sheet(item: $adding) { SubjectForm(api: api, kinds: ["person"], subject: $0) { saved in
-                var saved = saved
-                saved.faces = saved.faces ?? 0
                 try await pick(saved)
                 dismiss()
             } }

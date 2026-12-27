@@ -15,7 +15,7 @@ final class DemoHome {
         Place(id: 3, parentId: 2, kind: "room", name: tr("Phòng sinh hoạt")), Place(id: 4, parentId: 1, kind: "floor", name: tr("Tầng 2")), Place(id: 5, kind: "open", name: tr("Ngoài trời")),
     ]
     private var subjects = [
-        Subject(id: 1, kind: "person", name: tr("Ba"), note: tr("Hay mặc áo sơ mi"), auto: true, samples: 6, seen: DemoHome.ago(35), faces: 0, adminId: 0),
+        Subject(id: 1, kind: "person", name: tr("Ba"), note: tr("Hay mặc áo sơ mi"), auto: true, samples: 6, seen: DemoHome.ago(35), faces: 0, faceSeen: [1, 2], looks: 3, adminId: 0),
         Subject(id: 2, kind: "vehicle", name: tr("Xe nhà"), note: tr("Xe trắng, 7 chỗ"), auto: true, samples: 12, seen: DemoHome.ago(20)),
         Subject(id: 3, kind: "pet", name: tr("Mực"), samples: 3, seen: DemoHome.ago(1500)),
     ]
@@ -92,6 +92,7 @@ final class DemoHome {
     private var people = People(ready: true, on: true, off: [], failed: false, tookMs: 640, leftOut: 0, groups: [
         .init(id: 1, subjectId: 0, name: "", face: false, clear: true, count: 4, at: DemoHome.ago(12), cameras: ["gate"], pictures: [1], sure: false),
         .init(id: 2, subjectId: 1, name: tr("Ba"), face: true, clear: true, count: 2, at: DemoHome.ago(35), cameras: ["yard", "gate"], pictures: [2], sure: false),
+        .init(id: 3, subjectId: 0, name: "", face: false, clear: false, count: 1, at: DemoHome.ago(80), cameras: ["yard"], pictures: [3], sure: false, maybeId: 1, maybe: tr("Ba")),
     ])
     private static let notes: [ServerUpdate.Notes] = [
         .init(version: "1.17.0", date: ago(300), title: tr("Xem nhiều camera cùng lúc"), new: [tr("Cửa sổ nổi luôn nằm trên ứng dụng khác, tới 2 camera.")]),
@@ -299,11 +300,13 @@ final class DemoHome {
                 if method == "DELETE" { people.groups.remove(at: i) } else {
                     let subject = wish?.subjectId ?? 0
                     (people.groups[i].subjectId, people.groups[i].name, people.groups[i].sure) = (subject, subjects.first { $0.id == subject }?.name ?? "", subject > 0)
+                    people.groups[i].maybeId = nil
                 }
             } else { (people.on, people.off) = (wish?.on ?? people.on, wish?.off ?? people.off) }
         case (_, "subjects", "faces"):
             guard let i = subjects.firstIndex(where: { String($0.id) == id }) else { break }
             subjects[i].faces = method == "DELETE" ? 0 : min((subjects[i].faces ?? 0) + 1, 5)
+            subjects[i].faceSeen = subjects[i].faces == 0 ? [1, 2] : []
             return try json(["faces": subjects[i].faces ?? 0])
         case (_, "subjects", "me"):
             guard let i = subjects.firstIndex(where: { String($0.id) == id }) else { break }

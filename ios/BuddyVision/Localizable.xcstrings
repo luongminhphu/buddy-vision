@@ -1179,12 +1179,12 @@
     }
    }
   },
-  "App có thể nhầm, nên tên app đoán luôn chờ bạn xác nhận. Không thấy rõ mặt thì chỉ nhận ra theo quần áo trong ngày. Khuôn mặt chỉ được nhớ khi người đó đồng ý, trẻ em thì bố mẹ đồng ý. Đừng dùng để mở cửa hay thay người trông trẻ.": {
+  "App có thể nhầm, nên tên app đoán luôn chờ bạn xác nhận. Không thấy rõ mặt thì chỉ nhận ra theo quần áo trong ngày. Những ngày sau app chỉ gợi ý tên theo dáng và quần áo đã thấy, nên người mặc đồ mới có thể không được gợi ý. Gợi ý này không tắt cảnh báo và không chạy luồng nào. Khuôn mặt chỉ được nhớ khi người đó đồng ý, trẻ em thì bố mẹ đồng ý. Đừng dùng để mở cửa hay thay người trông trẻ.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The app can be wrong, so a guessed name always waits for you to confirm it. Without a clear face it goes by clothes, within the day only. A face is remembered only when that person agrees, or a parent agrees for a child. Don't use it to open doors or to replace somebody watching a child."
+      "value": "The app can be wrong, so a guessed name always waits for you to confirm it. Without a clear face it goes by clothes, within the day only. On later days it only suggests a name by build and clothes it has seen, so somebody in new clothes may not be suggested. A suggestion silences no alert and starts no flow. A face is remembered only when that person agrees, or a parent agrees for a child. Don't use it to open doors or to replace somebody watching a child."
      }
     }
    }
@@ -1269,12 +1269,12 @@
     }
    }
   },
-  "App nhận ra người theo quần áo trong ngày. Muốn nhận ra cả những ngày sau thì cho app nhớ khuôn mặt.": {
+  "App nhận ra người theo quần áo trong ngày, những ngày sau chỉ gợi ý tên. Muốn nhận ra chắc hơn thì cho app nhớ khuôn mặt.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The app recognises people by their clothes within a day. To recognise them on later days too, let it remember their face."
+      "value": "The app recognises people by their clothes within a day, and only suggests a name on later days. To be more certain, let it remember their face."
      }
     }
    }
@@ -3319,6 +3319,16 @@
     }
    }
   },
+  "Camera đã thấy rõ mặt thì không cần chụp. Bấm Nhớ khuôn mặt, xem lại ảnh rồi đánh dấu đồng ý.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No need for photos when a camera saw the face well. Press Remember the face, check the pictures and tick that they agree."
+     }
+    }
+   }
+  },
   "Camera đã xoay, không so được": {
    "localizations": {
     "en": {
@@ -4085,6 +4095,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Face not remembered, so recognised only within the day"
+     }
+    }
+   }
+  },
+  "Chưa nhớ khuôn mặt. App nhớ dáng những ngày trước để gợi ý tên": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Face not remembered. The app suggests the name by how they looked on earlier days"
      }
     }
    }
@@ -6617,16 +6637,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Works at %@"
-     }
-    }
-   }
-  },
-  "Dùng ảnh từ camera": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Use the camera pictures"
      }
     }
    }
@@ -12543,6 +12553,36 @@
     }
    }
   },
+  "Nhớ khuôn mặt": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remember the face"
+     }
+    }
+   }
+  },
+  "Nhớ khuôn mặt của %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remember the face of %@"
+     }
+    }
+   }
+  },
+  "Nhớ từ ảnh này": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remember from these"
+     }
+    }
+   }
+  },
   "Nhờ quản trị viên mở Cài đặt, Người dùng.": {
    "localizations": {
     "en": {
@@ -17937,6 +17977,16 @@
     }
    }
   },
+  "giống những ngày trước, chờ bạn xác nhận": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "looks like on earlier days, waiting for you to confirm"
+     }
+    }
+   }
+  },
   "giống quần áo hôm nay": {
    "localizations": {
     "en": {
@@ -20609,6 +20659,16 @@
     }
    }
   },
+  "Ảnh %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Picture %@"
+     }
+    }
+   }
+  },
   "Ảnh chỉ giữ 1 ngày.": {
    "localizations": {
     "en": {
@@ -20655,6 +20715,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "This picture is kept as a sample for the name you choose. "
+     }
+    }
+   }
+  },
+  "Ảnh từ camera. Bỏ chọn ảnh không phải %@ hoặc không thấy mặt.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Pictures from cameras. Untick any that aren't %@ or don't show the face."
      }
     }
    }

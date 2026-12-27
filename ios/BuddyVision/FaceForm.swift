@@ -10,10 +10,11 @@ struct FaceForm: View {
     var consents: [(value: String, words: String)] // one of them has to be ticked before the first picture
     var notes: [String]
     var loses: String // what taking it back means
-    var group: Int? // of people a camera saw, whose pictures may do
+    var seen: [Int] = [] // pictures of cameras that may do, once somebody looked at them
     var done: () async -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var agreed = ""
+    @State private var dropped: Set<Int> = []
     @State private var shooting = false
     @State private var removing = false
     @State private var busy = false
@@ -26,13 +27,21 @@ struct FaceForm: View {
             SoftForm {
                 Section {
                     Text(faces == 0 ? tr("Chưa đăng ký khuôn mặt.") : tr("Đã có \(String(faces)) ảnh. \(faces < 3 ? tr("Nên có 3 ảnh: nhìn thẳng, hơi nghiêng trái, hơi nghiêng phải.") : tr("Vậy là đủ."))"))
+                    if faces == 0, !seen.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Ảnh từ camera. Bỏ chọn ảnh không phải \(name) hoặc không thấy mặt.")
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 12)], spacing: 12) { ForEach(Array(seen.enumerated()), id: \.element) { pick($0.element, $0.offset + 1) } }
+                        }
+                    }
                     if faces == 0 {
                         ForEach(consents, id: \.value) { one in
                             Toggle(isOn: Binding(get: { agreed == one.value }, set: { agreed = $0 ? one.value : "" })) { Text(one.words).font(.subheadline) }
                         }
                     }
-                    GoButton(title: "Chụp khuôn mặt", busy: busy) { shooting = true }.disabled(locked)
-                    if let group { Button("Dùng ảnh từ camera", systemImage: "web.camera") { keep("group=\(group)", nil) }.disabled(locked) }
+                    if faces == 0, !seen.isEmpty {
+                        GoButton(title: "Nhớ từ ảnh này", busy: busy) { keep("pictures=" + seen.filter { !dropped.contains($0) }.map(String.init).joined(separator: "+"), nil) }.disabled(locked || dropped.count == seen.count)
+                        Button("Chụp khuôn mặt", systemImage: "camera") { shooting = true }.disabled(locked)
+                    } else { GoButton(title: "Chụp khuôn mặt", busy: busy) { shooting = true }.disabled(locked) }
                 } footer: { VStack(alignment: .leading, spacing: 8) { ForEach(notes, id: \.self) { Text($0) } } }
                 if faces > 0 { Button("Xoá khuôn mặt", role: .destructive) { removing = true }.disabled(busy).removes() }
             }
@@ -44,6 +53,17 @@ struct FaceForm: View {
             } message: { Text(loses) }
             .errorAlert($error)
         }
+    }
+
+    private func pick(_ id: Int, _ number: Int) -> some View {
+        let on = !dropped.contains(id)
+        return Button { if on { dropped.insert(id) } else { dropped.remove(id) } } label: {
+            PersonPicture(api: api, id: id).frame(height: 112).clipShape(.rect(cornerRadius: 10))
+                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 3) }
+                .overlay(alignment: .topTrailing) { Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title2).symbolRenderingMode(.palette).foregroundStyle(.white, on ? AnyShapeStyle(.tint) : AnyShapeStyle(.white)).shadow(radius: 2).padding(6) }
+                .opacity(on ? 1 : 0.6)
+        }
+        .buttonStyle(.plain).accessibilityLabel("Ảnh \(String(number))").accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var locked: Bool { busy || faces == 0 && agreed.isEmpty }
