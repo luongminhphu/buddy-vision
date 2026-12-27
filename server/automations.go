@@ -756,16 +756,20 @@ type flowHome struct {
 	subjects []subject
 	children []child
 	gadgets  []gadget
+	covers   map[string]*cover
+	areas    map[string][]int64
 	ai       bool
 }
 
 func (a *app) flowHome() (h flowHome, err error) {
-	var errs [5]error
+	var errs [7]error
 	h.cameras, errs[0] = a.store.cameras()
 	h.places, errs[1] = a.store.places()
 	h.subjects, errs[2] = a.store.subjects(scope{all: true})
 	h.children, errs[3] = a.store.children()
 	h.gadgets, errs[4] = a.store.gadgets()
+	h.covers, errs[5] = a.store.covers(time.Now())
+	h.areas, errs[6] = a.store.areas()
 	h.ai = a.mayLook()
 	return h, errors.Join(errs[:]...)
 }
@@ -813,6 +817,30 @@ func (h flowHome) problem(x automation) string {
 		}
 		if h.gadgets[i].Kind == "lock" {
 			return noLock
+		}
+	}
+	return ""
+}
+
+// trouble is a problem, or that a camera of the flow is covered for now, which is no reason to refuse the flow.
+func (h flowHome) trouble(x automation) string {
+	if why := h.problem(x); why != "" || !x.Enabled {
+		return why
+	}
+	t, asks := x.When, ""
+	if c, ok := x.condition("ask"); ok {
+		asks = c.CameraID
+	}
+	for id := range h.covers {
+		var sees bool
+		switch t.Kind {
+		case "seen", "recognised":
+			sees = t.looksAt(id, h.areas)
+		case "child", "arrival":
+			sees = t.looksAt(id, h.areas) && slices.ContainsFunc(h.children, func(c child) bool { return t.waitsFor(c) && c.Cameras[id] != "" })
+		}
+		if sees || id == asks {
+			return "Có camera của luồng này đang che riêng tư, nên app không nhìn được ở đó."
 		}
 	}
 	return ""
@@ -904,7 +932,7 @@ func (a *app) listAutomations(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	for i := range list {
-		list[i].Problem = said(w, h.problem(list[i]))
+		list[i].Problem = said(w, h.trouble(list[i]))
 	}
 	seen := map[string]bool{}
 	rows, err := a.store.db.Query(`SELECT DISTINCT kind FROM events`)
@@ -1022,7 +1050,7 @@ func (a *app) listMenu(w http.ResponseWriter, r *request) error {
 				return err
 			}
 		}
-		m := menuFlow{ID: x.ID, Name: x.Name, Kind: t.Kind, Enabled: x.Enabled, Problem: said(w, h.problem(x)), Skips: x.Skips, MaySkip: boss || arrival && r.user.Role.allows(operator)}
+		m := menuFlow{ID: x.ID, Name: x.Name, Kind: t.Kind, Enabled: x.Enabled, Problem: said(w, h.trouble(x)), Skips: x.Skips, MaySkip: boss || arrival && r.user.Role.allows(operator)}
 		if m.Runs, err = a.runs(w, x.ID, 10); err != nil {
 			return err
 		}

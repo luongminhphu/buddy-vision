@@ -83,6 +83,7 @@ type ticket struct {
 type source struct {
 	address  func(context.Context) (string, error)
 	keyframe func(context.Context) // asks the camera for a whole picture now; nil when it cannot
+	until    time.Time             // where a recording must stop, zero for its end
 	recorded time.Time             // when a recording starts, zero for live. It is on the camera's card or a recorder, which only ffmpeg asks the right way
 }
 
@@ -92,6 +93,7 @@ type stream struct {
 	muxer    *gohlslib.Muxer
 	now      nowFeed
 	began    time.Time // of a recording, zero for live
+	until    time.Time // where it must stop, zero for its end
 	keyframe func()    // nil when the camera cannot be asked
 	done     chan struct{}
 	ended    time.Time // set before done is closed
@@ -303,7 +305,7 @@ func (m *liveManager) pull(ctx context.Context, key string, s *stream, from sour
 	m.mu.Lock()
 	by := m.reader[key]
 	m.mu.Unlock()
-	s.began = from.recorded
+	s.began, s.until = from.recorded, from.until
 	if !s.began.IsZero() {
 		by = max(by, byCopy)
 	}
@@ -357,6 +359,8 @@ func (s *stream) read(ctx context.Context, encode bool, addr string) error {
 	}
 	return err
 }
+
+var errCoveredPart = errors.New("the next part was private")
 
 var errNoSound = errors.New("the device announces sound but sends none")
 
@@ -516,6 +520,9 @@ func (o *outlet) clock(pts int64) time.Time {
 }
 
 func (o *outlet) picture(pts, dts int64, frame [][]byte) error {
+	if !o.s.until.IsZero() && !o.first && !o.clock(pts).Before(o.s.until) {
+		return errCoveredPart
+	}
 	whole := !o.h265 && h264.IsRandomAccess(frame) || o.h265 && h265.IsRandomAccess(frame)
 	if o.s.pictures == 0 {
 		o.s.firstAfter, o.s.h265 = time.Since(o.s.opened), o.h265

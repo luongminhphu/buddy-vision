@@ -27,6 +27,8 @@ var deeds = map[string]string{
 	"PUT /api/cameras/{id}/sun":                "Sửa vùng nắng",
 	"POST /api/alerts/{id}/take":               "Nhận lo một cảnh báo",
 	"DELETE /api/alerts/{id}/take":             "Thôi lo một cảnh báo",
+	"PUT /api/cameras/{id}/privacy":            "Che camera riêng tư",
+	"DELETE /api/cameras/{id}/privacy":         "Mở lại camera đang che",
 	"POST /api/cameras/{id}/move":              "Quay camera",
 	"POST /api/cameras/{id}/presets/goto":      "Quay camera",
 	"PUT /api/cameras/{id}/options":            "Đổi tuỳ chọn camera",

@@ -640,6 +640,8 @@
 "Chưa chắc {0} đã về: có thấy một bé giống ở {1} lúc {2}": "Not sure {0} is home: a child who looks alike was at {1} at {2}",
 "Chưa thấy {0} về. Đã hết khung giờ {1} đến {2}": "{0} hasn't been seen coming home between {1} and {2}",
 "Không biết {0} đã về chưa: camera {1} bị mất tín hiệu": "Can't tell whether {0} is home: camera {1} lost its signal",
+"Không biết {0} đã về chưa: camera {1} đã che riêng tư trong khung giờ này": "Can't tell whether {0} is home: camera {1} was covered for privacy in these hours",
+"Có camera của luồng này đang che riêng tư, nên app không nhìn được ở đó.": "A camera of this flow is covered for privacy, so the app can't see there.",
 "Không biết {0} đã về chưa: app không theo dõi được đủ khung giờ": "Can't tell whether {0} is home: the app wasn't watching the whole time",
 "Không biết {0} đã về chưa: AI không nhìn được lúc này": "Can't tell whether {0} is home: the AI can't look right now",
 "Đã đặt quá nhiều lần bỏ qua. Hãy xoá bớt.": "Too many skips are set. Remove some.",
@@ -760,5 +762,13 @@
 "Loa": "Speaker",
 "Đèn": "Light",
 "Còi": "Siren",
-"Ngõ ra nối thiết bị": "Output for a device"
+"Ngõ ra nối thiết bị": "Output for a device",
+"Camera này đang che riêng tư.": "This camera is covered for privacy.",
+"Thời gian che cần từ 1 phút đến 24 giờ.": "A camera can be covered for 1 minute to 24 hours.",
+"Camera này đang theo dõi {0}. Khi che, app không thấy và không báo được gì ở đây.": "This camera looks after {0}. While it is covered, the app sees nothing here and can't warn you.",
+"Đoạn này đã che riêng tư nên không xem lại được.": "This part was covered for privacy, so it can't be played.",
+"Che camera riêng tư": "Covered a camera",
+"Mở lại camera đang che": "Uncovered a camera",
+"Chưa thấy bé lần nào từ lúc bắt đầu theo dõi. Hãy kiểm tra trực tiếp. Có camera đang che riêng tư nên app không nhìn được ở đó.": "Your child hasn't been seen since watching began. Please check in person. A camera is covered for privacy, so the app can't see there.",
+"Lần cuối: {0}, {1}. Hãy kiểm tra trực tiếp. Có camera đang che riêng tư nên app không nhìn được ở đó.": "Last seen: {0}, {1}. Please check in person. A camera is covered for privacy, so the app can't see there."
 }

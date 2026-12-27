@@ -168,6 +168,7 @@ func (a *app) answer(ctx context.Context, text, cameraID string, sees scope) (an
 		return answer{}, err
 	}
 	var pictures []picture
+	var covered []string
 	var lastErr error = errNotFound
 	for _, c := range cameras {
 		if cameraID != "" && c.ID != cameraID || !sees.sees(c.ID) {
@@ -175,6 +176,12 @@ func (a *app) answer(ctx context.Context, text, cameraID string, sees scope) (an
 		}
 		if len(pictures) == maxAskCameras {
 			break
+		}
+		if err := a.hidden(c.ID); err != nil {
+			if lastErr = err; errors.Is(err, errCovered) {
+				covered = append(covered, strconv.Quote(c.Name))
+			}
+			continue
 		}
 		conn, err := a.conn(ctx, c.ID)
 		var data []byte
@@ -194,6 +201,9 @@ func (a *app) answer(ctx context.Context, text, cameraID string, sees scope) (an
 	if len(pictures) == 0 {
 		return answer{}, lastErr
 	}
+	if len(covered) > 0 {
+		text += "\n\nThe household has covered these cameras for privacy, so there is no picture from them: " + strings.Join(covered, ", ") + ". When they may matter to the question, say that they are covered and do not guess what they would show."
+	}
 	got, err := a.asker.Load().ask(ctx, askSystem, text, time.Now(), pictures)
 	if err != nil {
 		slog.Error("AI question failed", "err", err)
@@ -208,6 +218,9 @@ func (a *app) answerSaved(ctx context.Context, q question) (question, error) {
 	q.AnsweredAt, q.Answer, q.State = time.Now().Unix(), got.Answer, got.State
 	if err != nil {
 		q.Answer, q.State = "Chưa trả lời được", "error"
+		if errors.Is(err, errCovered) {
+			q.Answer = errCovered.message
+		}
 	}
 	if saveErr := a.store.saveAnswer(q); saveErr != nil {
 		return q, saveErr

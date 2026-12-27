@@ -609,7 +609,11 @@ func (a *app) listRecordings(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"recordings": joinSpans(list, time.Unix(from, 0), time.Unix(until, 0))})
+	covered, err := a.store.coveredParts(r.PathValue("id"), time.Unix(from, 0), time.Unix(until, 0))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"recordings": without(joinSpans(list, time.Unix(from, 0), time.Unix(until, 0)), covered), "private": covered})
 	return nil
 }
 
@@ -637,8 +641,21 @@ func (a *app) startPlayback(w http.ResponseWriter, r *request) error {
 	if len(list) == 0 {
 		return apiError{http.StatusBadRequest, "no_recordings", "Không có video nào được ghi từ thời điểm này trong một ngày sau đó."}
 	}
-	start := time.Unix(list[0].Start, 0)
-	ticket := a.live.issue(r.session, id, "playback", true, source{address: func(ctx context.Context) (string, error) { return list[0].play(ctx, start) }, recorded: start})
+	covered, err := a.store.coveredParts(id, at, at.Add(longestSearch))
+	if err != nil {
+		return err
+	}
+	if list = without(list, covered); len(list) == 0 {
+		return apiError{http.StatusLocked, "private", "Đoạn này đã che riêng tư nên không xem lại được."}
+	}
+	start, until := time.Unix(list[0].Start, 0), time.Time{}
+	for _, c := range covered {
+		if c.Start > list[0].Start { // the file goes on, the player must not
+			until = time.Unix(c.Start, 0)
+			break
+		}
+	}
+	ticket := a.live.issue(r.session, id, "playback", true, source{address: func(ctx context.Context) (string, error) { return list[0].play(ctx, start) }, recorded: start, until: until})
 	writeJSON(w, http.StatusCreated, map[string]any{"path": "/live/" + ticket + "/index.m3u8", "now": "/live/" + ticket + "/now.mp4", "at": start.Unix()})
 	return nil
 }

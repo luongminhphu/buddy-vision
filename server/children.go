@@ -780,6 +780,12 @@ func (a *app) missChildren(now time.Time) {
 		if last.ID != 0 {
 			body = fmt.Sprintf("Lần cuối: %s, %s. Hãy kiểm tra trực tiếp.", last.CameraName, time.Unix(last.Until, 0).Format("15:04 02/01"))
 		}
+		for id := range c.Cameras {
+			if errors.Is(a.hidden(id), errCovered) {
+				body += " Có camera đang che riêng tư nên app không nhìn được ở đó."
+				break
+			}
+		}
 		if c.Cameras[camera] == "" {
 			camera = slices.Min(camerasOf([]child{c}))
 		}
@@ -810,7 +816,7 @@ func (a *app) listChildren(w http.ResponseWriter, r *request) error {
 	}
 	type blind struct {
 		CameraID string `json:"cameraId"`
-		Why      string `json:"why"` // offline | failed | none, the last two about events
+		Why      string `json:"why"` // private | offline | failed | none, the last two about events
 	}
 	type row struct {
 		child
@@ -826,6 +832,10 @@ func (a *app) listChildren(w http.ResponseWriter, r *request) error {
 		Looks    int     `json:"looks"`
 		MaxLooks int     `json:"maxLooks"`
 	}{Children: []row{}, MaxLooks: childLooksPerDay}
+	covers, err := a.store.covers(now)
+	if err != nil {
+		return err
+	}
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	for _, c := range list {
 		if !r.scope.all {
@@ -852,7 +862,9 @@ func (a *app) listChildren(w http.ResponseWriter, r *request) error {
 			}
 		}
 		for id := range c.Cameras {
-			if offline, events := a.health(id); offline {
+			if offline, events := a.health(id); covers[id] != nil {
+				x.Blind = append(x.Blind, blind{id, "private"})
+			} else if offline {
 				x.Blind = append(x.Blind, blind{id, "offline"})
 			} else if events != "" {
 				x.Blind = append(x.Blind, blind{id, events})

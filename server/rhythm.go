@@ -185,6 +185,11 @@ func (a *app) rhythmNow(r rhythm, now time.Time) (rhythmNow, error) {
 	if err != nil {
 		return rhythmNow{}, err
 	}
+	covered, err := a.store.coveredLong(r.Cameras, dayOf(now), now, rhythmBlind)
+	if err != nil {
+		return rhythmNow{}, err
+	}
+	whole = whole && !covered
 	for _, id := range r.Cameras {
 		if offline, events := a.health(id); offline || events != "" { // it may be on and tell us nothing
 			whole = false

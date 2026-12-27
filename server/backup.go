@@ -359,6 +359,10 @@ func (s *store) restore(ctx context.Context, in io.Reader, password string, by u
 		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE kept_cloud_password ON COMMIT DROP AS SELECT * FROM cloud_password`); err != nil {
 			return err
 		}
+		// Going back must not open a camera that is covered now, nor show what was covered since.
+		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE kept_covers ON COMMIT DROP AS SELECT * FROM covers`); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "TRUNCATE "+strings.Join(names, ", ")); err != nil {
 			return err
 		}
@@ -378,7 +382,9 @@ func (s *store) restore(ctx context.Context, in io.Reader, password string, by u
 			return err
 		}
 		for _, back := range []string{`DELETE FROM cloud WHERE kind IN (SELECT kind FROM kept_cloud)`, `INSERT INTO cloud SELECT * FROM kept_cloud`,
-			`DELETE FROM cloud_password WHERE id IN (SELECT id FROM kept_cloud_password)`, `INSERT INTO cloud_password SELECT * FROM kept_cloud_password`} {
+			`DELETE FROM cloud_password WHERE id IN (SELECT id FROM kept_cloud_password)`, `INSERT INTO cloud_password SELECT * FROM kept_cloud_password`,
+			`DELETE FROM covers c USING kept_covers k WHERE c.camera_id = k.camera_id AND (c.since = k.since OR c.ended_at = 0)`,
+			`INSERT INTO covers (camera_id, since, until, ended_at, by_name, lens) SELECT camera_id, since, until, ended_at, by_name, lens FROM kept_covers WHERE camera_id IN (SELECT id FROM cameras)`} {
 			if _, err := tx.Exec(ctx, back); err != nil {
 				return err
 			}

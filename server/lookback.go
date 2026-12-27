@@ -366,6 +366,9 @@ func (a *app) startLookback(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	id := r.PathValue("id")
+	if err := a.hidden(id); err != nil {
+		return err
+	}
 	conn, err := a.conn(r.Context(), id)
 	if err != nil {
 		return err
@@ -427,7 +430,11 @@ func (a *app) runLookback(ctx context.Context, conn *onvifConn, l *lookback, sp 
 	if err != nil {
 		return "", err
 	}
-	spans = joinSpans(spans, from, until.Add(time.Minute))
+	covered, err := a.store.coveredParts(l.CameraID, from, until.Add(time.Minute))
+	if err != nil {
+		return "", err
+	}
+	spans = without(joinSpans(spans, from, until.Add(time.Minute)), covered)
 	if len(spans) == 0 {
 		return "", apiError{http.StatusNotFound, "no_recordings", "Camera này chưa có bản ghi trong 24 giờ qua để tìm."}
 	}
