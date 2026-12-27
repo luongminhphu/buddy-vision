@@ -44,6 +44,15 @@ final class DemoTests: XCTestCase {
         return row
     }
 
+    /// Scrolls the list under a camera's picture, where a swipe from the middle of the screen starts above it.
+    @MainActor
+    private func dig(_ thing: XCUIElement, _ app: XCUIApplication) {
+        let list = app.collectionViews.firstMatch
+        for _ in 0 ..< 8 where !thing.exists || !thing.isHittable {
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+    }
+
     /// A row of a title and a figure is one element, which tells the figure as its value.
     @MainActor
     private func said(_ text: String, _ app: XCUIApplication) -> XCUIElement {
@@ -157,10 +166,7 @@ final class DemoTests: XCTestCase {
         shot("08-camera-advanced")
         app.buttons["Quét lại"].tap()
         let fence = app.switches["Vượt hàng rào ảo"]
-        let options = app.collectionViews.firstMatch // a swipe from the middle of the screen starts above it
-        for _ in 0 ..< 8 where !fence.exists {
-            options.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05, thenDragTo: options.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)), withVelocity: .slow, thenHoldForDuration: 0.2)
-        }
+        dig(fence, app)
         XCTAssertTrue(fence.exists)
 
         app.tabBars.buttons["Sự kiện"].tap()
@@ -705,7 +711,10 @@ final class DemoTests: XCTestCase {
         app.tabBars.buttons["Camera"].tap()
         app.staticTexts["Phòng khách"].firstMatch.tap()
         app.buttons["Nâng cao"].firstMatch.tap()
-        row("Nhập mật khẩu TP-Link", app).tap()
+        XCTAssertTrue(app.buttons["Quét lại"].waitForExistence(timeout: 5))
+        let ask = app.buttons["Nhập mật khẩu TP-Link"]
+        dig(ask, app)
+        ask.tap()
         XCTAssertTrue(app.secureTextFields["Mật khẩu"].waitForExistence(timeout: 5))
         shot("147-tapo")
         app.secureTextFields["Mật khẩu"].tap()
