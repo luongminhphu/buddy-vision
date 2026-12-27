@@ -185,7 +185,7 @@ export class House {
   }
 
   update(last) {
-    const { names, events, now, selected, lost = [], silent = [] } = last, first = !this.map;
+    const { names, events, now, selected, lost = [], silent = [], covered = [] } = last, first = !this.map;
     Object.assign(this, { last, map: last.map });
     const map = this.shown(), ids = (this.map.scans ?? []).map(s => s.id);
     for (const id of this.scans.keys()) if (!ids.includes(id)) this.dropScan(id);
@@ -205,9 +205,9 @@ export class House {
       mesh.applyMatrix4(new T.Matrix4().fromArray(s.transform));
       this.root.add(mesh);
     }
-    const active = id => !lost.includes(id) && events.find(e => e.cameraId === id && now - e.at < ACTIVE_FOR);
+    const active = id => !lost.includes(id) && !covered.includes(id) && events.find(e => e.cameraId === id && now - e.at < ACTIVE_FOR);
     for (const pin of map.pins) {
-      const hot = active(pin.cameraId), floor = scanAt(map, pin)?.y ?? 0, paint = color(hot ? '--alert' : lost.includes(pin.cameraId) ? '--control' : '--accent'), g = new T.Group();
+      const hot = active(pin.cameraId), floor = scanAt(map, pin)?.y ?? 0, paint = color(hot ? '--alert' : lost.includes(pin.cameraId) || covered.includes(pin.cameraId) ? '--control' : '--accent'), g = new T.Group();
       g.position.set(pin.x, floor, pin.z);
       g.rotation.y = pin.heading * rad;
       const ball = new T.Mesh(new T.BoxGeometry(1, 1, 1), solid(paint)); // a cube on its corner: the app's diamond
@@ -227,7 +227,7 @@ export class House {
       this.root.add(g);
     }
     this.trail(events, now, color('--alert'));
-    this.label(names, active, selected, lost, silent);
+    this.label(names, active, selected, lost, silent, covered);
     this.layer.style.color = '';
     if (first) this.resize(); else this.draw();
   }
@@ -254,7 +254,7 @@ export class House {
     }
   }
 
-  label(names, active, selected, lost, silent) {
+  label(names, active, selected, lost, silent, covered) {
     const { pins } = this.shown();
     for (const [id, el] of this.labels) if (!pins.some(p => p.cameraId === id)) { el.remove(); this.labels.delete(id); }
     for (const { cameraId } of pins) {
@@ -266,9 +266,9 @@ export class House {
         this.layer.append(el);
       }
       const hot = active(cameraId);
-      el.className = 'tag' + (hot ? ' hot' : '') + (selected === cameraId ? ' selected' : '') + (lost.includes(cameraId) ? ' lost' : '');
-      el.replaceChildren(...lost.includes(cameraId) ? [icon('wifi-off')] : silent.includes(cameraId) ? [icon('bell-off')] : [], names[cameraId] ?? '');
-      el.setAttribute('aria-label', (names[cameraId] ?? '') + (hot ? tr(', đang phát hiện') : lost.includes(cameraId) ? tr(', mất kết nối') : silent.includes(cameraId) ? tr(', không báo sự kiện') : ''));
+      el.className = 'tag' + (hot ? ' hot' : '') + (selected === cameraId ? ' selected' : '') + (lost.includes(cameraId) || covered.includes(cameraId) ? ' lost' : '');
+      el.replaceChildren(...covered.includes(cameraId) ? [icon('eye-off')] : lost.includes(cameraId) ? [icon('wifi-off')] : silent.includes(cameraId) ? [icon('bell-off')] : [], names[cameraId] ?? '');
+      el.setAttribute('aria-label', (names[cameraId] ?? '') + (hot ? tr(', đang phát hiện') : covered.includes(cameraId) ? tr(', đang che riêng tư') : lost.includes(cameraId) ? tr(', mất kết nối') : silent.includes(cameraId) ? tr(', không báo sự kiện') : ''));
     }
   }
 

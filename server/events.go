@@ -77,6 +77,12 @@ func (a *app) watchCamera(ctx context.Context, id string) {
 	var mu sync.Mutex
 	last := map[string]time.Time{}
 	found := func(kind string) {
+		if err := a.hidden(id); err != nil {
+			if !errors.Is(err, errCovered) {
+				slog.Error("event left out", "camera", id, "err", err)
+			}
+			return
+		}
 		now := time.Now()
 		go a.seekChildren(ctx, id, kind) // also when repeated: it keeps its own pace
 		mu.Lock()

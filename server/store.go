@@ -397,6 +397,17 @@ CREATE INDEX IF NOT EXISTS child_sightings_child ON child_sightings(subject_id, 
 CREATE INDEX IF NOT EXISTS child_sightings_camera ON child_sightings(camera_id);
 CREATE INDEX IF NOT EXISTS child_sightings_adult ON child_sightings(adult_id);
 CREATE TABLE IF NOT EXISTS child_looks (day TEXT PRIMARY KEY, looks BIGINT NOT NULL); -- questions to the AI service
+CREATE TABLE IF NOT EXISTS covers ( -- when a camera was private, now and before; see privacy.go
+  id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  since     BIGINT NOT NULL,
+  until     BIGINT NOT NULL, -- 0: until somebody opens it
+  ended_at  BIGINT NOT NULL DEFAULT 0, -- 0: not yet
+  by_name   TEXT NOT NULL,
+  lens      TEXT NOT NULL DEFAULT '' CHECK (lens IN ('', 'sent', 'closed')) -- of a camera that can close its own
+);
+CREATE INDEX IF NOT EXISTS covers_camera ON covers(camera_id, since);
+CREATE UNIQUE INDEX IF NOT EXISTS covers_standing ON covers(camera_id) WHERE ended_at = 0;
 CREATE TABLE IF NOT EXISTS customers ( -- regulars who asked to be remembered; see automations.go
   id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   name      TEXT NOT NULL CHECK (name <> ''),
@@ -494,6 +505,7 @@ type camera struct {
 	EnvironmentGuess string `json:"environmentGuess"` // a suggestion while Environment is "", in the list only
 	Offline          bool   `json:"offline"`          // this and Events are filled in for the list only
 	Events           string `json:"events"`           // "" when events arrive, "failed" or "none" when this camera reports nothing
+	Private          *cover `json:"private"`          // nil when anyone may look; in the list only
 }
 
 type role string

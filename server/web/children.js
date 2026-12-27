@@ -38,7 +38,7 @@ export default function childrenOf({ h, button, iconButton, field, select, empty
       h('div', { className: 'row end' }, h('a', { className: 'button primary', href: cameraHref(s.cameraId) }, icon('cctv'), tr('Xem trực tiếp')))));
   }
 
-  const WHY = { offline: tr('mất kết nối'), failed: tr('không báo sự kiện'), none: tr('không có tính năng báo sự kiện') };
+  const WHY = { private: tr('đang che riêng tư'), offline: tr('mất kết nối'), failed: tr('không báo sự kiện'), none: tr('không có tính năng báo sự kiện') };
   const PROBLEMS = { no_ai: tr('Dịch vụ AI đang tắt, nên app không theo dõi được bé.'), consent: tr('Chưa quản trị viên nào cho phép gửi hình tới dịch vụ AI, nên app không theo dõi được bé.'), failed: tr('Dịch vụ AI không trả lời, nên app không theo dõi được bé lúc này.'), spent: tr('Đã hết số lần nhìn trong ngày. App theo dõi lại từ 0 giờ.') };
   const warn = (text, ...more) => h('p', { className: 'failed told' }, icon('triangle-alert'), h('span', {}, text, more));
 

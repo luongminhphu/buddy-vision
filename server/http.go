@@ -60,8 +60,9 @@ type app struct {
 	restoring    sync.Mutex
 	sending      sync.Mutex // held while backups go to the clouds
 	xiaomi       xiaomiBridge
-	restart      func()   // ends the server, which its supervisor starts again
-	seen         sync.Map // when each session last asked for something, for getPresence
+	lenses       chan struct{} // wakes watchCovers
+	restart      func()        // ends the server, which its supervisor starts again
+	seen         sync.Map      // when each session last asked for something, for getPresence
 }
 
 type cachedConn struct {
@@ -156,6 +157,8 @@ func (a *app) routes() http.Handler {
 		{"GET /api/layout", viewer, a.getLayout},
 		{"PUT /api/layout", viewer, a.putLayout}, // each person's own
 
+		{"PUT /api/cameras/{id}/privacy", operator, a.putPrivacy},
+		{"DELETE /api/cameras/{id}/privacy", operator, a.removePrivacy},
 		{"POST /api/cameras/{id}/move", operator, a.moveCamera},
 		{"GET /api/cameras/{id}/presets", operator, a.listPresets},
 		{"POST /api/cameras/{id}/presets/goto", operator, a.gotoPreset},
@@ -534,6 +537,7 @@ func (a *app) open(ctx context.Context, id string) (*onvifConn, error) {
 func (a *app) keep(conn *onvifConn) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	conn.hidden = func() error { return a.hidden(conn.cam.ID) }
 	a.conns[conn.cam.ID] = cachedConn{conn, time.Now().Add(connLife)}
 }
 
@@ -563,7 +567,12 @@ func (a *app) listCameras(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	covers, err := a.store.covers(time.Now())
+	if err != nil {
+		return err
+	}
 	for i := range list {
+		list[i].Private = covers[list[i].ID]
 		if list[i].Environment == "" {
 			list[i].EnvironmentGuess = guessEnvironment(list[i], places)
 		}
@@ -835,6 +844,9 @@ func (a *app) getSnapshot(w http.ResponseWriter, r *request) error {
 // warmLive is told that someone points at this camera, so its video is likely next. Ready beforehand, it opens at once.
 func (a *app) warmLive(w http.ResponseWriter, r *request) error {
 	id := r.PathValue("id")
+	if err := a.hidden(id); err != nil {
+		return err
+	}
 	conn, err := a.conn(r.Context(), id)
 	if err != nil {
 		return err
@@ -878,6 +890,11 @@ func (a *app) shot(id string, small bool) *shot {
 		// Not the request's context: others wait for the same picture.
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
+		defer func() { // it may have been covered meanwhile
+			if err := a.hidden(id); err != nil && s.err == nil {
+				s.data, s.err = nil, err
+			}
+		}()
 		conn, err := a.conn(ctx, id)
 		if err != nil {
 			s.err = err
@@ -921,6 +938,9 @@ func (a *app) startLive(w http.ResponseWriter, r *request) error {
 		return nil
 	}
 	id := r.PathValue("id")
+	if err := a.hidden(id); err != nil {
+		return err
+	}
 	conn, err := a.conn(r.Context(), id)
 	if err != nil {
 		return err
@@ -943,6 +963,9 @@ func (a *app) liveSource(id, token string) source {
 		address: func(ctx context.Context) (string, error) {
 			conn, err := a.conn(ctx, id)
 			if err != nil {
+				return "", err
+			}
+			if err := a.hidden(id); err != nil { // last, as opening the camera takes a while
 				return "", err
 			}
 			return conn.streamURL(ctx, token)

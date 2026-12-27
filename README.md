@@ -9,6 +9,7 @@ Giao diện web cho máy tính và điện thoại, cùng ứng dụng iPhone, �
 - **Cá nhân hoá**: mỗi người tự sắp xếp, ẩn hiện từng mục, chọn màu và kiểu sáng tối. Cách sắp xếp theo tài khoản, giống nhau trên iPhone và web.
 - **Tiếng Việt và tiếng Anh**: chọn ở màn hình đăng nhập hoặc trong *Cài đặt*, *Giao diện*. Trang web, trang đăng nhập, email chứa mã, lỗi và thông báo đều theo ngôn ngữ mỗi người chọn. Ứng dụng iPhone theo ngôn ngữ chọn cho ứng dụng trong phần Cài đặt của iPhone. Khi sửa câu chữ, sửa cả bản tiếng Anh trong `server/web/en.json` (trang web), `server/en.json` (máy chủ) hoặc `ios/BuddyVision/Localizable.xcstrings` (iPhone), nếu thiếu thì bài kiểm tra sẽ báo.
 - **Cơ bản**: xem trực tiếp, chụp ảnh, xoay, phóng to, vị trí lưu sẵn. Màn hình này giống nhau cho mọi camera.
+- **Riêng tư**: bấm con mắt trên một camera để che camera đó với cả nhà, bấm lần nữa để mở lại, hoặc hẹn giờ tự mở. Trong lúc che, máy chủ không đưa ra hình trực tiếp, ảnh chụp, sự kiện hay đoạn xem lại của lúc đó, và không gửi hình cho AI. Camera hoặc đầu ghi có thể vẫn ghi hình; camera Dahua, Imou có tính năng tự che ống kính thì được bảo che luôn. Chưa thử trên camera thật.
 - **Rewind (Tìm checkpoint)**: khoanh một chỗ trên hình, app tìm ngược trong 24 giờ xem chỗ đó đổi từ lúc nào và mở đúng đoạn video. Cần bản ghi trên camera hoặc đầu ghi, và cần AI.
 - **Nâng cao**: tuỳ chọn riêng mà từng camera báo là có. Hikvision, Annke, Dahua và TP-Link VIGI có thêm công tắc cho tính năng AI, đèn, âm thanh, chữ trên hình và ghi hình.
 - **Firmware camera**: phiên bản từng camera đang chạy, bản mới do chính camera Hikvision, Annke, Dahua hỏi hãng mỗi ngày, hoặc trang của hãng để lấy file rồi tải lên. Quản trị viên xác nhận từng camera, mỗi lần một camera. Chưa thử trên camera thật.
@@ -19,7 +20,7 @@ Giao diện web cho máy tính và điện thoại, cùng ứng dụng iPhone, �
 | --- | --- | --- | --- |
 | Xem trực tiếp, sự kiện, bản đồ | Có | Có | Có |
 | Nhận cảnh báo, bấm "Để tôi lo", tự sắp xếp giao diện | Có | Có | Có |
-| Xoay camera, chỉnh hình ảnh, hỏi Trợ lý nhà, gán tên | | Có | Có |
+| Xoay camera, che riêng tư, chỉnh hình ảnh, hỏi Trợ lý nhà, gán tên | | Có | Có |
 | Luồng video, tính năng AI của camera, rơ-le, khởi động lại | | | Có |
 | Thêm camera, sửa bản đồ, khu vực, lời nhắc, người dùng | | | Có |
 | Giám sát tình trạng và băng thông camera | | | Có |

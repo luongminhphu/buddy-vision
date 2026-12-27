@@ -44,6 +44,7 @@ func TestWayHome(t *testing.T) {
 	again := func() {
 		a.store.db.Exec(`DELETE FROM automation_runs`)
 		a.store.db.Exec(`DELETE FROM child_sightings`)
+		a.store.db.Exec(`DELETE FROM covers`)
 		a.store.db.Exec(`UPDATE automations SET timed_at = 0, skips = '[]'`)
 	}
 	see := func(clock, camera string, sure bool, with string, adult int64) {
@@ -84,6 +85,9 @@ func TestWayHome(t *testing.T) {
 		{"nobody came", func() {}, "Chưa thấy Bin về. Đã hết khung giờ 15:00 đến 16:00"},
 		{"perhaps", func() { see("15:40", "cam", false, "", 0) }, "Chưa chắc Bin đã về: có thấy một bé giống ở Cổng lúc 15:40"},
 		{"the camera was out", func() { watched(10) }, "Không biết Bin đã về chưa: camera Cổng bị mất tín hiệu"},
+		{"the camera was covered", func() {
+			a.store.db.Exec(`INSERT INTO covers (camera_id, since, until, ended_at, by_name) VALUES ('cam', $1, 0, $2, 'Bà')`, monday("15:10").Unix(), monday("15:12").Unix())
+		}, "Không biết Bin đã về chưa: camera Cổng đã che riêng tư trong khung giờ này"},
 		{"the server was off", func() { a.store.db.Exec(`DELETE FROM camera_samples`) }, "Không biết Bin đã về chưa: app không theo dõi được đủ khung giờ"},
 	} {
 		again()

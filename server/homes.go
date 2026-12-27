@@ -231,6 +231,12 @@ func (a *app) saveLate(spokeID int64, list []lateEvent, now time.Time) ([]string
 			done = append(done, e.Key)
 			continue
 		}
+		if covered, err := a.store.coveredAt(e.Camera, time.Unix(e.At, 0)); err != nil {
+			return done, err
+		} else if covered {
+			done = append(done, e.Key)
+			continue
+		}
 		if len(e.Picture) > maxLatePicture || http.DetectContentType(e.Picture) != "image/jpeg" {
 			e.Picture = nil
 		}

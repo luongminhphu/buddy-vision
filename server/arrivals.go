@@ -130,8 +130,14 @@ func (a *app) blind(t trigger, c child, from, to time.Time) (string, error) {
 		if err := a.store.db.QueryRow(`SELECT count(*), count(*) FILTER (WHERE ms IS NULL) FROM camera_samples WHERE camera_id = $1 AND at >= $2 AND at < $3`, id, from.Unix(), to.Unix()).Scan(&checks, &lost); err != nil {
 			return "", err
 		}
+		covered, err := a.store.coveredLong([]string{id}, from, to, 0)
+		if err != nil {
+			return "", err
+		}
 		out, events := a.health(id)
 		switch {
+		case covered:
+			return fmt.Sprintf("Không biết %s đã về chưa: camera %s đã che riêng tư trong khung giờ này", c.Name, a.cameraName(id)), nil
 		case out || events != "" || lost >= lostAfter:
 			return fmt.Sprintf("Không biết %s đã về chưa: camera %s bị mất tín hiệu", c.Name, a.cameraName(id)), nil
 		case checks < int64(to.Sub(from)/time.Minute)/2: // two a minute when the server runs all the time

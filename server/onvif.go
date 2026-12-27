@@ -157,6 +157,7 @@ type onvifConn struct {
 	stopMove *time.Timer
 	kept     keptRecordings
 
+	hidden func() error           // refuses pictures while the camera is private; nil while it is being added
 	traits atomic.Pointer[traits] // does not change while the camera stays open
 	noTile atomic.Bool            // its light profile gave no good picture
 
@@ -541,6 +542,11 @@ func (c *onvifConn) tilePicture(ctx context.Context) ([]byte, string, error) {
 }
 
 func (c *onvifConn) snapshotOf(ctx context.Context, p profile) ([]byte, string, error) {
+	if c.hidden != nil {
+		if err := c.hidden(); err != nil {
+			return nil, "", err
+		}
+	}
 	if c.rtsp {
 		data, err := frame(ctx, p.address)
 		return data, "image/jpeg", err
