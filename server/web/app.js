@@ -705,8 +705,8 @@ function known() {
     add.hidden = !can('operator') || !state.subjects.length;
     help.hidden = !state.subjects.length;
   }
-  main.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/events', 'aria-label': tr('Về sự kiện'), title: tr('Về sự kiện') }, icon('arrow-left')), h('h1', {}, tr('Người và vật quen'))),
-    h('div', { className: 'row' }, find, add, help)),
+  main.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/events', 'aria-label': tr('Về sự kiện'), title: tr('Về sự kiện') }, icon('arrow-left')), h('h1', {}, tr('Người và vật quen'), help)),
+    h('div', { className: 'row' }, find, add)),
   can('admin') && state.questions.enabled && !state.user.aiAllowed ? h('p', { className: 'muted note-above' }, tr('Bạn chưa cho phép gửi hình, nên AI chỉ gợi ý tên khi một quản trị viên khác đã cho phép.'), ' ', h('a', { href: '#/settings/ai' }, tr('Mở Dịch vụ AI'))) : '',
   out, state.questions.enabled ? h('details', { className: 'card past' }, h('summary', {}, tr('AI gợi ý tên hoạt động thế nào')), h('p', {}, aiNote('person')), h('p', {}, tr('AI chỉ gợi ý khi có ít nhất một quản trị viên cho phép gửi hình.'))) : h('p', { className: 'muted lead' }, tr('AI đang tắt trên máy chủ, nên tên chỉ do người nhà đặt.')));
   if (state.subjects.length) draw(); else out.replaceChildren(h('p', { className: 'loading' }, tr('Đang tải')));
@@ -1829,7 +1829,7 @@ function camera(id, params) {
       }, tr('Đã lưu ảnh vào thư mục tải về')), { className: 'labelled' });
   const tools = h('div', { className: 'row tools' }, beside, replay, look, shoot,
       can('admin') && button('ellipsis', tr('Khác'), null, { className: 'labelled', popoverTargetElement: menu }), can('admin') && menu);
-  const top = h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': tr('Về danh sách camera'), title: tr('Về danh sách camera') }, icon('arrow-left')), h('div', {}, h('h1', {}, cam.name), h('div', { className: 'row' }, placeOf(cam) > 0 && h('a', { className: 'where', href: `#/cameras/${cam.placeId}` }, placePath(cam.placeId).join(', ')), cam.environment && h('small', {}, ENVIRONMENTS[cam.environment]))), badge));
+  const top = h('header', { className: 'top' }, h('div', { className: 'row named' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': tr('Về danh sách camera'), title: tr('Về danh sách camera') }, icon('arrow-left')), h('div', {}, h('h1', {}, cam.name), h('div', { className: 'row' }, placeOf(cam) > 0 && h('a', { className: 'where', href: `#/cameras/${cam.placeId}` }, placePath(cam.placeId).join(', ')), cam.environment && h('small', {}, ENVIRONMENTS[cam.environment]))), badge));
   const stage = h('div', { className: 'stage' }, h('div', {}, player.el, mini?.el), back.el), resized = () => (narrow.matches ? stage : top).append(tools);
   resized();
   main.replaceChildren(top, h('div', { className: 'camera' }, h('div', { className: 'seen' }, stage, h('section', { className: 'card' }, h('h2', {}, icon('bell'), tr('Vừa xảy ra'), helpLink('recent')), quiet, recent)), side));
@@ -2234,7 +2234,7 @@ function lens(el) {
     chip.lastChild.textContent = text;
     chip.setAttribute('aria-label', tr`Phóng hình, đang ${text}`);
   };
-  const at = e => { const r = el.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  const at = e => { const r = el.getBoundingClientRect(); return [(e.clientX - r.left) / video.offsetWidth, (e.clientY - r.top) / video.offsetHeight]; }; // on a phone a bar follows the picture
   const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
   const head = to => {
     if (to === heading) return;
