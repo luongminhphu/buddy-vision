@@ -854,21 +854,28 @@ func (a *app) shot(id string, small bool) *shot {
 			}
 			return
 		}
+		started := time.Now()
 		if key := a.live.lastKeyframe(id + "/" + conn.profiles[0].Token); conn.rtsp && key != nil {
 			// Its video is here already. Many of these cameras let only one or two in at a time.
 			s.data, s.err = decode(ctx, key)
 			s.kind = "image/jpeg"
+		} else if small {
+			s.data, s.kind, s.err = conn.tilePicture(ctx)
 		} else {
 			s.data, s.kind, s.err = conn.snapshot(ctx)
 		}
+		noted.time(noted.requests, "(part of a snapshot) picture from the camera", time.Since(started), s.err != nil, false)
 		if s.err != nil || !small || len(s.data) < 100<<10 {
 			return
 		}
+		started = time.Now()
 		a.shrinking <- struct{}{}
 		defer func() { <-a.shrinking }()
-		if data, err := shrink(ctx, s.data, 960, 4); err == nil { // else the full picture will do
+		data, err := shrink(ctx, s.data, 960, 4)
+		if err == nil { // else the full picture will do
 			s.data, s.kind = data, "image/jpeg"
 		}
+		noted.time(noted.requests, "(part of a snapshot) making it small", time.Since(started), err != nil, false)
 	}()
 	return s
 }
