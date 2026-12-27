@@ -123,6 +123,7 @@ func start() error {
 	go a.watchSun(ctx)
 	go a.watchAddress(ctx)
 	go a.watchActivity(ctx)
+	go a.watchFirmware(ctx)
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
 	slog.Info("listening", "addr", srv.Addr, "url", public)

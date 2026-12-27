@@ -563,7 +563,7 @@ func (a *app) saveCamera(w http.ResponseWriter, r *request) error {
 	if slices.ContainsFunc(existing, func(c camera) bool {
 		return c.ID == cam.ID && (c.URL != cam.URL || c.Username != cam.Username || c.Password != cam.Password)
 	}) {
-		if err := a.store.forgetOptions(cam.ID); err != nil {
+		if err := errors.Join(a.store.forgetOptions(cam.ID), a.store.forgetCheck(cam.ID)); err != nil {
 			return err
 		}
 	}

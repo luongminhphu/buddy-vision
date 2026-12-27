@@ -25,8 +25,9 @@ var placeRank = map[string]int{"site": 1, "building": 2, "floor": 3, "room": 4, 
 
 // scope is the cameras a person may see. Admins manage everything, so they always see all of them.
 type scope struct {
-	all bool
-	ids map[string]bool
+	all   bool
+	ids   map[string]bool
+	admin bool
 }
 
 func (s scope) sees(cameraIDs ...string) bool {
@@ -35,7 +36,7 @@ func (s scope) sees(cameraIDs ...string) bool {
 
 func (s *store) scopeOf(u user) (scope, error) {
 	if u.Role == admin || !u.Limited {
-		return scope{all: true}, nil
+		return scope{all: true, admin: u.Role == admin}, nil
 	}
 	rows, err := s.db.Query(`WITH RECURSIVE area(id) AS (
 		SELECT place_id FROM access WHERE user_id = $1 AND place_id IS NOT NULL
