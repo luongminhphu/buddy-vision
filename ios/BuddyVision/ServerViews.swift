@@ -282,10 +282,13 @@ struct BackupView: View {
                     if !now.possible { Text("Máy chủ này chưa có chỗ để tự sao lưu. Hãy tải một bản về máy ở dưới.") } else if let plan = now.plan { Text(plan.words) }
                 }
                 Section {
+                    NavigationLink("Bản sao lưu trên cloud") { CloudsView(api: api) }
+                } footer: { Text("Máy chủ hỏng hẳn vẫn khôi phục được. Cần nhớ mật khẩu của bản sao.") }
+                Section {
                     NavigationLink("Tải bản sao lưu về máy") { DownloadBackup(api: api, askCode: now.askCode) }
                     Button("Khôi phục từ file") { restoring = Restoring() }
                 } header: { Text("Tải về và khôi phục từ file") } footer: {
-                    Text("Bản trên máy chủ mất theo khi ổ đĩa hỏng. Hãy tải một bản về máy khác, và tải lại sau mỗi lần thay đổi lớn. File dùng được cả khi chuyển sang máy chủ mới.")
+                    Text("Bản trên máy chủ mất theo khi ổ đĩa hỏng. Nếu không dùng cloud, hãy tải một bản về máy khác sau mỗi lần thay đổi lớn. File dùng được cả khi chuyển sang máy chủ mới.")
                 }
             } else { LoadingOrRetry { await load() } }
         }
@@ -322,7 +325,7 @@ struct BackupView: View {
 }
 
 /// All data leaves here, or is replaced, so the server asks who is there.
-private struct CodeField: View {
+struct CodeField: View {
     @Binding var code: String
 
     var body: some View { TextField("Mã 6 số trong ứng dụng xác thực", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode).frame(minHeight: 34) }
@@ -382,9 +385,10 @@ private struct DownloadBackup: View {
     }
 }
 
-private struct RestoreForm: View {
+struct RestoreForm: View {
     let api: API
-    let saved: Backups.Saved?
+    let saved: Backups.Saved? // nil for a file, here or in a cloud
+    var cloud: (kind: String, file: Clouds.File, known: Bool)?
     let askCode: Bool
     @Environment(Session.self) private var session
     @State private var file: (name: String, data: Data)?
@@ -395,12 +399,14 @@ private struct RestoreForm: View {
     @State private var busy = false
     @State private var error: Error?
 
-    private var missing: Bool { saved == nil && (file == nil || password.isEmpty) || askCode && code.isEmpty }
+    private var missing: Bool { (cloud.map { !$0.known && password.isEmpty } ?? (saved == nil && (file == nil || password.isEmpty))) || askCode && code.isEmpty }
 
     var body: some View {
         NavigationStack {
             SoftForm {
-                if saved == nil {
+                if let cloud {
+                    Section { SecureField("Mật khẩu của bản sao", text: $password).frame(minHeight: 34) } footer: { if cloud.known { Text("Để trống nếu bản này dùng mật khẩu hiện tại.") } }
+                } else if saved == nil {
                     Section {
                         Button(file?.name ?? tr("Chọn file sao lưu"), systemImage: "doc") { picking = true }
                         SecureField("Mật khẩu của file", text: $password).frame(minHeight: 34)
@@ -413,7 +419,7 @@ private struct RestoreForm: View {
                     GoButton(title: "Khôi phục", busy: busy, role: .destructive, action: restore).disabled(!sure || busy || missing)
                 }
             }
-            .navigationTitle(saved.map { Text("Quay về \(when($0.at))?") } ?? Text("Khôi phục từ file")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle((saved?.at ?? cloud?.file.at).map { Text("Quay về \(when($0))?") } ?? Text("Khôi phục từ file")).navigationBarTitleDisplayMode(.inline)
             .cancels(file != nil || !password.isEmpty || sure, busy: busy)
             .fileImporter(isPresented: $picking, allowedContentTypes: [.data]) { picked in
                 do {
@@ -432,7 +438,9 @@ private struct RestoreForm: View {
         Task {
             defer { busy = false }
             do {
-                if let saved { try await api.perform("POST", "/api/backups/saved/\(saved.name)/restore", ["code": code]) } else if let file {
+                if let saved { try await api.perform("POST", "/api/backups/saved/\(saved.name)/restore", ["code": code]) } else if let cloud {
+                    try await api.perform("POST", "/api/backups/clouds/\(cloud.kind)/restore", ["file": cloud.file.id, "password": password, "code": code])
+                } else if let file {
                     _ = try await api.data("POST", "/api/backups/restore", API.form(["code": code, "password": password], file: file.data))
                 }
                 await Session.closeEverything()

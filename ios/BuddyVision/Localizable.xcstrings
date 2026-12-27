@@ -557,6 +557,16 @@
     }
    }
   },
+  "15 GB miễn phí. Bản sao nằm trong thư mục Buddy Vision.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "15 GB free. Backups go into a folder named Buddy Vision."
+     }
+    }
+   }
+  },
   "2. Ghi vào thẻ nhớ": {
    "localizations": {
     "en": {
@@ -593,6 +603,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "3. Plug it in at that home"
+     }
+    }
+   }
+  },
+  "5 GB miễn phí. Bản sao nằm trong thư mục Apps.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "5 GB free. Backups go into the Apps folder."
      }
     }
    }
@@ -867,6 +887,26 @@
     }
    }
   },
+  "Buddy Vision chỉ dùng thư mục riêng của nó, không đọc được file khác trong OneDrive của bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Buddy Vision uses only its own folder and can't read other files in your OneDrive."
+     }
+    }
+   }
+  },
+  "Buddy Vision chỉ thấy những file do chính nó tạo, không đọc được file khác trong Drive của bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Buddy Vision sees only the files it made and can't read other files in your Drive."
+     }
+    }
+   }
+  },
   "Buddy Vision giữ một hình xám rất nhỏ mỗi 5 phút ban ngày, tự xoá sau 14 ngày.": {
    "localizations": {
     "en": {
@@ -1003,6 +1043,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Now"
+     }
+    }
+   }
+  },
+  "Bước cuối: đặt mật khẩu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Last step: set a password"
      }
     }
    }
@@ -1187,6 +1237,16 @@
     }
    }
   },
+  "Bản sao lưu trên cloud": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Backups in the cloud"
+     }
+    }
+   }
+  },
   "Bản sao lưu trên máy chủ": {
    "localizations": {
     "en": {
@@ -1197,12 +1257,32 @@
     }
    }
   },
-  "Bản trên máy chủ mất theo khi ổ đĩa hỏng. Hãy tải một bản về máy khác, và tải lại sau mỗi lần thay đổi lớn. File dùng được cả khi chuyển sang máy chủ mới.": {
+  "Bản sao trên %@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Backups on the server are lost if its disk fails. Download one to another device, and again after big changes. The file also works on a new server."
+      "value": "Backups on %@"
+     }
+    }
+   }
+  },
+  "Bản sao được mã hoá trước khi rời máy chủ. Google hay Microsoft không đọc được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Backups are encrypted before they leave the server. Google and Microsoft can't read them."
+     }
+    }
+   }
+  },
+  "Bản trên máy chủ mất theo khi ổ đĩa hỏng. Nếu không dùng cloud, hãy tải một bản về máy khác sau mỗi lần thay đổi lớn. File dùng được cả khi chuyển sang máy chủ mới.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Backups on the server are lost with its disk. If you don't use a cloud, download one to another device after each big change. The file also works on a new server."
      }
     }
    }
@@ -1223,6 +1303,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Home map"
+     }
+    }
+   }
+  },
+  "Bấm Bật Google Drive API rồi bấm Enable.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Turn on the Google Drive API, then press Enable."
      }
     }
    }
@@ -1277,12 +1367,32 @@
     }
    }
   },
+  "Bấm Kết nối ngay ở nơi bạn muốn lưu, rồi cho phép ở trang của họ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Connect next to the storage you want, then allow it on their page."
+     }
+    }
+   }
+  },
   "Bấm New registration. Ở Redirect URI, chọn Web rồi dán địa chỉ ở trên.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Press New registration. Under Redirect URI, choose Web and paste the address above."
+     }
+    }
+   }
+  },
+  "Bấm New registration. Ở Supported account types, chọn Personal Microsoft accounts.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press New registration. Under Supported account types, choose Personal Microsoft accounts."
      }
     }
    }
@@ -1393,6 +1503,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Turn on AI suggestions, and next time the app guesses the name and waits for you to confirm."
+     }
+    }
+   }
+  },
+  "Bật Google Drive API": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on the Google Drive API"
      }
     }
    }
@@ -2467,6 +2587,16 @@
     }
    }
   },
+  "Chưa gửi bản nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Nothing sent yet"
+     }
+    }
+   }
+  },
   "Chưa hỏi lần nào": {
    "localizations": {
     "en": {
@@ -2513,6 +2643,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Not connected"
+     }
+    }
+   }
+  },
+  "Chưa kết nối được. Hãy thử lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Couldn't connect. Try again."
      }
     }
    }
@@ -3517,6 +3657,16 @@
     }
    }
   },
+  "Cá nhân (Outlook, Hotmail)": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Personal (Outlook, Hotmail)"
+     }
+    }
+   }
+  },
   "Cá nhân hoá": {
    "localizations": {
     "en": {
@@ -3533,6 +3683,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Older ones (%lld)"
+     }
+    }
+   }
+  },
+  "Các bản đã gửi vẫn dùng mật khẩu cũ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Backups already sent keep the old password."
      }
     }
    }
@@ -3907,6 +4067,16 @@
     }
    }
   },
+  "Công ty, trường học": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Work or school"
+     }
+    }
+   }
+  },
   "Cùng camera": {
    "localizations": {
     "en": {
@@ -4267,6 +4437,16 @@
     }
    }
   },
+  "Dùng chung cài đặt với Đăng nhập Microsoft. Microsoft có thể hỏi quản trị viên của công ty.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This uses the settings of Microsoft sign-in. Microsoft may ask your organisation's administrator."
+     }
+    }
+   }
+  },
   "Dùng gần nhất %@": {
    "localizations": {
     "en": {
@@ -4475,6 +4655,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Write the file to a memory card with Raspberry Pi Imager."
+     }
+    }
+   }
+  },
+  "Ghi mật khẩu này ra giấy hoặc lưu trong trình quản lý mật khẩu. Khi máy chủ hỏng, đây là thứ duy nhất mở được bản sao lưu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Write this password down or keep it in a password manager. If the server breaks, nothing else opens the backups."
      }
     }
    }
@@ -4969,6 +5159,16 @@
     }
    }
   },
+  "Gửi lên cloud ngay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Send to the cloud now"
+     }
+    }
+   }
+  },
   "Gửi lệnh sang máy tính": {
    "localizations": {
     "en": {
@@ -5285,6 +5485,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Ask an admin to check this camera's connection."
+     }
+    }
+   }
+  },
+  "Hãy thiết lập Đăng nhập Microsoft trước, rồi quay lại đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Set up Microsoft sign-in first, then come back here."
      }
     }
    }
@@ -5829,6 +6039,16 @@
     }
    }
   },
+  "Khôi phục từ %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Restore from %@"
+     }
+    }
+   }
+  },
   "Khôi phục từ file": {
    "localizations": {
     "en": {
@@ -6339,12 +6559,52 @@
     }
    }
   },
+  "Kết nối %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Connect %@"
+     }
+    }
+   }
+  },
   "Kết nối UniFi": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Connect UniFi"
+     }
+    }
+   }
+  },
+  "Kết nối lại": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Reconnect"
+     }
+    }
+   }
+  },
+  "Kết nối lại %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Reconnect %@"
+     }
+    }
+   }
+  },
+  "Kết nối ngay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Connect"
      }
     }
    }
@@ -6385,6 +6645,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Type"
+     }
+    }
+   }
+  },
+  "Loại tài khoản": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Kind of account"
      }
     }
    }
@@ -6519,6 +6789,16 @@
     }
    }
   },
+  "Lưu và gửi bản đầu tiên": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Save and send the first backup"
+     }
+    }
+   }
+  },
   "Lượng dữ liệu mỗi giây. Cao thì nét hơn, thấp thì nhẹ mạng.": {
    "localizations": {
     "en": {
@@ -6615,6 +6895,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The last nightly backup failed. The server's disk may be full."
+     }
+    }
+   }
+  },
+  "Lần đầu, bấm nút dưới đây rồi bấm Enable ở trang của Google.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The first time, press the button below, then press Enable on Google's page."
      }
     }
    }
@@ -6899,6 +7189,36 @@
     }
    }
   },
+  "Máy chủ hỏng hẳn vẫn khôi phục được. Cần nhớ mật khẩu của bản sao.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You can restore even if the server is gone. Remember the backup password."
+     }
+    }
+   }
+  },
+  "Máy chủ hỏng? Cài máy mới, kết nối lại cùng tài khoản, bấm Khôi phục và nhập mật khẩu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Server broken? Set up a new one, connect the same account, press Restore and enter the password."
+     }
+    }
+   }
+  },
+  "Máy chủ không gửi bản mới lên đó nữa. Các bản đã gửi vẫn còn nguyên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server stops sending new backups there. Those already sent stay."
+     }
+    }
+   }
+  },
   "Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.": {
    "localizations": {
     "en": {
@@ -6979,12 +7299,12 @@
     }
    }
   },
-  "Máy chủ tự sao lưu theo lịch bạn chọn. Hãy tải thêm một bản về máy khác.": {
+  "Máy chủ tự sao lưu theo lịch bạn chọn. Hãy gửi thêm lên cloud, phòng khi máy chủ hỏng.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The server backs up on the schedule you choose. Download one to another device too."
+      "value": "The server backs up on the schedule you choose. Send backups to a cloud too, in case the server breaks."
      }
     }
    }
@@ -7251,6 +7571,26 @@
     }
    }
   },
+  "Mật khẩu cho bản sao trên cloud": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Password for cloud backups"
+     }
+    }
+   }
+  },
+  "Mật khẩu của bản sao": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The backup's password"
+     }
+    }
+   }
+  },
   "Mật khẩu của file": {
    "localizations": {
     "en": {
@@ -7511,6 +7851,16 @@
     }
    }
   },
+  "Mở %@ để cho phép": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open %@ to allow it"
+     }
+    }
+   }
+  },
   "Mở %@? Khoá tự đóng lại sau 10 giây.": {
    "localizations": {
     "en": {
@@ -7521,12 +7871,32 @@
     }
    }
   },
+  "Mở Backblaze B2": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Backblaze B2"
+     }
+    }
+   }
+  },
   "Mở Buddy Vision để xem camera.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Open Buddy Vision to see your cameras."
+     }
+    }
+   }
+  },
+  "Mở Cloudflare R2": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Cloudflare R2"
      }
     }
    }
@@ -7741,6 +8111,16 @@
     }
    }
   },
+  "Mở trang Audience": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open the Audience page"
+     }
+    }
+   }
+  },
   "Mở trang của Google": {
    "localizations": {
     "en": {
@@ -7777,6 +8157,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open a home's name to give it its own rules."
+     }
+    }
+   }
+  },
+  "Mở Đăng nhập Microsoft": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Microsoft sign-in"
      }
     }
    }
@@ -8087,6 +8477,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Someone who can see an area can see every camera in it."
+     }
+    }
+   }
+  },
+  "Ngắt": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Disconnect"
+     }
+    }
+   }
+  },
+  "Ngắt %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Disconnect %@"
+     }
+    }
+   }
+  },
+  "Ngắt %@?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Disconnect %@?"
      }
     }
    }
@@ -9351,6 +9771,16 @@
     }
    }
   },
+  "Sao chép địa chỉ S3 và khoá vào đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Copy the S3 address and the key here."
+     }
+    }
+   }
+  },
   "Sao chép địa chỉ hiện ra và dán vào đây.": {
    "localizations": {
     "en": {
@@ -9387,6 +9817,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Back up now"
+     }
+    }
+   }
+  },
+  "Sao lưu trên cloud": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cloud backup"
      }
     }
    }
@@ -9757,6 +10197,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "On the server's clock."
+     }
+    }
+   }
+  },
+  "Theo lịch sao lưu, máy chủ gửi thêm một bản đã mã hoá lên đây và giữ cùng số bản. Máy chủ hỏng hẳn thì lấy lại từ đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On the backup schedule, the server also sends an encrypted copy here and keeps the same number of copies. If the server is lost, get it back from here."
+     }
+    }
+   }
+  },
+  "Theo lịch, máy chủ gửi bản mới lên. Không gửi được thì quản trị viên nhận thông báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server sends new backups on schedule. If one can't be sent, admins get a notification."
      }
     }
    }
@@ -10895,6 +11355,16 @@
     }
    }
   },
+  "Tên bucket": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Bucket name"
+     }
+    }
+   }
+  },
   "Tên file không có chữ %@. Hãy chắc chắn file này dành cho camera của bạn.": {
    "localizations": {
     "en": {
@@ -11161,6 +11631,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Create an app password"
+     }
+    }
+   }
+  },
+  "Tạo một bucket riêng, không công khai, ở nơi bạn chọn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Create a private bucket at the service you choose."
+     }
+    }
+   }
+  },
+  "Tạo một khoá (API token) có quyền đọc, ghi và xoá trong bucket đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Create a key (API token) that may read, write and delete in that bucket."
      }
     }
    }
@@ -11545,6 +12035,16 @@
     }
    }
   },
+  "Tự gửi bản sao lưu lên Google Drive, OneDrive": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Send backups to Google Drive or OneDrive automatically"
+     }
+    }
+   }
+  },
   "Tự lo khi mất mạng": {
    "localizations": {
     "en": {
@@ -11571,6 +12071,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Back up automatically"
+     }
+    }
+   }
+  },
+  "Tự sao lưu đang tắt, nên cloud chỉ nhận bản mới khi bạn bấm gửi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Automatic backup is off, so the cloud gets a new backup only when you press send."
      }
     }
    }
@@ -12775,6 +13285,26 @@
     }
    }
   },
+  "từ máy chủ %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "from the server %@"
+     }
+    }
+   }
+  },
+  "Ít nhất 10 ký tự.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "At least 10 characters."
+     }
+    }
+   }
+  },
   "Ít nhất 10 ký tự. Quên mật khẩu này thì không mở lại được file.": {
    "localizations": {
     "en": {
@@ -12831,6 +13361,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Switching to the new version. Cameras lose their picture for about a minute."
+     }
+    }
+   }
+  },
+  "Đang chuyển sang máy chủ mới? Hãy bấm Khôi phục ở trên trước, chưa cần đặt mật khẩu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Moving to a new server? Press Restore above first. No password needed yet."
      }
     }
    }
@@ -13445,6 +13985,16 @@
     }
    }
   },
+  "Đã gửi %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sent %@"
+     }
+    }
+   }
+  },
   "Đã gửi thử tới %@. Hãy mở xem tin đã tới chưa.": {
    "localizations": {
     "en": {
@@ -13481,6 +14031,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Already the maker's latest version"
+     }
+    }
+   }
+  },
+  "Đã lưu mật khẩu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Password saved"
      }
     }
    }
@@ -13985,6 +14545,16 @@
     }
    }
   },
+  "Đặt mật khẩu và ghi lại ở nơi khác. Quên thì không ai mở được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Set a password and write it down elsewhere. If it's forgotten, nobody can open the backups."
+     }
+    }
+   }
+  },
   "Đặt một lần cho mọi nhà từ xa. Nhà nào cần khác thì đặt riêng.": {
    "localizations": {
     "en": {
@@ -14135,6 +14705,16 @@
     }
    }
   },
+  "Để trống nếu bản này dùng mật khẩu hiện tại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Leave empty if this backup uses the current password."
+     }
+    }
+   }
+  },
   "Để trống nếu chỉ đổi model.": {
    "localizations": {
     "en": {
@@ -14155,6 +14735,16 @@
     }
    }
   },
+  "Để trống nếu địa chỉ đã có.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Leave empty if the address has it."
+     }
+    }
+   }
+  },
   "Để tôi lo": {
    "localizations": {
     "en": {
@@ -14171,6 +14761,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Address"
+     }
+    }
+   }
+  },
+  "Địa chỉ S3 (endpoint)": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "S3 address (endpoint)"
      }
     }
    }
@@ -14395,6 +14995,26 @@
     }
    }
   },
+  "Đổi mật khẩu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Change password"
+     }
+    }
+   }
+  },
+  "Đổi mật khẩu của bản sao trên cloud": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Change the cloud backup password"
+     }
+    }
+   }
+  },
   "Đổi token Cloudflare": {
    "localizations": {
     "en": {
@@ -14585,6 +15205,16 @@
     }
    }
   },
+  "Ở Redirect URI, chọn Web rồi dán địa chỉ ở trên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Under Redirect URI, choose Web and paste the address above."
+     }
+    }
+   }
+  },
   "Ở cổng của mạng camera, chạy ip flow monitor cho cả input và output.": {
    "localizations": {
     "en": {
@@ -14625,6 +15255,16 @@
     }
    }
   },
+  "Ở trang Audience, nếu thấy Testing thì bấm Publish app. Nếu không, Google ngắt kết nối sau 7 ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On the Audience page, if it says Testing, press Publish app. Otherwise Google disconnects after 7 days."
+     }
+    }
+   }
+  },
   "Ở trang Camera, bấm Chia khu vực rồi thêm nhà, tầng, phòng, sân.": {
    "localizations": {
     "en": {
@@ -14661,6 +15301,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "On the Overview page, copy the Application (client) ID and Directory (tenant) ID here."
+     }
+    }
+   }
+  },
+  "Ở trang Overview, sao chép Application (client) ID vào đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On the Overview page, copy the Application (client) ID here."
      }
     }
    }

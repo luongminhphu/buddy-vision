@@ -49,6 +49,8 @@ final class DemoHome {
     private var gadgets = [Gadget(id: 1, name: tr("Đèn sân"), kind: "light", cameraId: "yard", option: "relay/1", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: DemoHome.ago(700), problem: "")]
     private let siren = Gadget(id: 0, name: "2", kind: "", cameraId: "gate", option: "relay/2", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: 0, problem: "")
     private var rhythm: Rhythm.Choice?
+    private lazy var clouds = Clouds(askCode: false, password: false, plan: plan, clouds: [.init(kind: "google", name: "Google Drive", ready: true, clientId: "123-mau.apps.googleusercontent.com", redirect: "https://nha.example/auth/google/callback"),
+                                                                                           .init(kind: "onedrive", name: "OneDrive", redirect: "https://nha.example/auth/entra/callback"), .init(kind: "s3", name: "S3")])
     private var linked = true // Claude on a computer
     private var plan = Backups.Plan(on: true, hour: 3, weekday: -1, keep: 7)
     private var spokes = [Spoke(id: 1, name: tr("Nhà nghỉ Đà Lạt"), online: false, host: "raspberrypi", networks: ["192.168.5.0/24"], cameras: 0, joinedAt: DemoHome.ago(9000), lastSeen: DemoHome.ago(45), link: "", card: true)]
@@ -204,6 +206,15 @@ final class DemoHome {
         case ("GET", "update", _): return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: "", reason: "", at: 0, running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(20),
                                                                 changes: ["Show recordings within seconds, at their real time", "Keep what each camera can do, and scan again on request"]))
         case ("POST", "update", _): if id.isEmpty { throw APIError(code: "demo", message: tr("Nhà mẫu không có máy chủ thật nên không làm được việc này.")) }
+        case ("GET", "backups", _) where parts.last == "files":
+            return try json([Clouds.File(id: "1", home: "nha.example", mine: true, at: Self.ago(600), size: 4_800_000), Clouds.File(id: "2", home: "nha-cu.example", mine: false, at: Self.ago(9000), size: 4_100_000)])
+        case ("GET", "backups", _) where id == "clouds": return try json(clouds)
+        case ("PUT", "backups", _) where id == "clouds": clouds.password = true
+        case ("DELETE", "backups", _) where id == "clouds": if let i = clouds.clouds.firstIndex(where: { $0.kind == parts.last }) { clouds.clouds[i].connected = false }
+        case ("POST", "backups", _) where id == "clouds" && parts.last != "restore": // no real Google or Microsoft is asked from the demo home
+            for i in clouds.clouds.indices {
+                if clouds.clouds[i].kind == parts.dropFirst(2).first { (clouds.clouds[i].connected, clouds.clouds[i].account) = (true, "nha@example.com") } else if parts.count == 2, clouds.clouds[i].connected { clouds.clouds[i].sentAt = Self.ago(0) }
+            }
         case ("GET", "backups", _): return try json(Backups(possible: true, failed: false, askCode: true, backups: backups, plan: plan))
         case ("PUT", "backups", _):
             if let body, let new = try? JSONDecoder().decode(Backups.Plan.self, from: body) { (plan, backups) = (new, Array(backups.prefix(new.keep))) }

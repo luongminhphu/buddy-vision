@@ -227,10 +227,16 @@ enum Guide {
                 "Từ đó, có bản mới thì bấm Cập nhật.",
                 "Máy chủ sao lưu, cài, rồi tự kiểm tra. Có trục trặc thì quay lại bản cũ.",
             ]),
-            Topic(id: "backup", name: "Sao lưu", question: "Sao lưu và khôi phục", tip: "Máy chủ tự sao lưu theo lịch bạn chọn. Hãy tải thêm một bản về máy khác.", note: "Bản sao lưu không có hình quay từ camera và ảnh của sự kiện.", also: "lich gio hang tuan so ban giu mat du lieu backup restore chuyen may chu o dia hong", page: .backup, shots: [
+            Topic(id: "backup", name: "Sao lưu", question: "Sao lưu và khôi phục", tip: "Máy chủ tự sao lưu theo lịch bạn chọn. Hãy gửi thêm lên cloud, phòng khi máy chủ hỏng.", note: "Bản sao lưu không có hình quay từ camera và ảnh của sự kiện.", also: "lich gio hang tuan so ban giu mat du lieu backup restore chuyen may chu o dia hong", page: .backup, shots: [
                 "Mỗi đêm có một bản mới, giữ 7 bản gần nhất. Đổi lịch và số bản ở mục Đổi lịch và số bản giữ lại.",
                 "Tải một bản về máy tính hoặc điện thoại, có mật khẩu của riêng bạn.",
                 "Bấm Khôi phục ở bản muốn quay về. Mọi người đăng nhập lại sau đó.",
+            ]),
+            Topic(id: "cloud", name: "Sao lưu trên cloud", question: "Tự gửi bản sao lưu lên Google Drive, OneDrive", tip: "Máy chủ hỏng hẳn vẫn khôi phục được. Cần nhớ mật khẩu của bản sao.", note: "Bản sao được mã hoá trước khi rời máy chủ. Google hay Microsoft không đọc được.", also: "google drive onedrive s3 r2 backblaze cloud dam may may chu hong raspberry thay may moi", page: .backup, shots: [
+                "Bấm Kết nối ngay ở nơi bạn muốn lưu, rồi cho phép ở trang của họ.",
+                "Đặt mật khẩu và ghi lại ở nơi khác. Quên thì không ai mở được.",
+                "Theo lịch, máy chủ gửi bản mới lên. Không gửi được thì quản trị viên nhận thông báo.",
+                "Máy chủ hỏng? Cài máy mới, kết nối lại cùng tài khoản, bấm Khôi phục và nhập mật khẩu.",
             ]),
             Topic(id: "signin", question: "Bật đăng nhập Google hoặc Microsoft", tip: "Tạo một mã ở Google hoặc Microsoft, dán vào app, rồi đăng nhập thử.", note: "Đăng nhập thử không được thì cài đặt cũ vẫn giữ nguyên.", also: "entra id oauth client secret redirect uri azure", page: .signin, shots: [
                 "Sao chép địa chỉ trong app, rồi mở trang của Google hoặc Microsoft bằng nút có sẵn.",
