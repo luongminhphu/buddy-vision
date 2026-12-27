@@ -547,8 +547,8 @@ function snapshot(cam) {
   };
   load();
   addEventListener('recovered', load);
-  const timer = setInterval(() => { if (!document.hidden) load(); }, 15000);
-  return { el, tick: () => { if (hidden !== JSON.stringify(covered(cam.id))) load(); }, stop: () => { removeEventListener('recovered', load); clearInterval(timer); if (url) URL.revokeObjectURL(url); } };
+  const timer = setInterval(() => { if (!document.hidden && !el.hidden) load(); }, 15000);
+  return { el, load, tick: () => { if (hidden !== JSON.stringify(covered(cam.id))) load(); }, stop: () => { removeEventListener('recovered', load); clearInterval(timer); if (url) URL.revokeObjectURL(url); } };
 }
 
 const lost = id => state.cameras.find(c => c.id === id)?.offline;
@@ -572,7 +572,20 @@ function tile(cam) {
   const el = h('div', { className: 'tile' }, h('a', { href: `#/camera/${encodeURIComponent(cam.id)}`, onpointerenter: warm, onpointerleave: leave, onfocus: warm, onblur: leave }, pic.el, h('div', { className: 'caption' }, h('strong', {}, cam.name), badge)), lid && lid.el);
   const tick = () => { drawBadge(badge, cam.id); pic.tick(); if (lid) lid.tick(); };
   tick();
-  return { el, tick, stop: pic.stop };
+  let player;
+  /** Its lightest live video in place of the picture, or the picture again. */
+  const play = on => {
+    if (on === !!player) return;
+    pic.el.hidden = on;
+    if (on) el.prepend((player = livePlayer(`/api/cameras/${encodeURIComponent(cam.id)}`, () => '', true, cam.id)).el);
+    else {
+      player.stop();
+      player.el.remove();
+      player = undefined;
+      pic.load();
+    }
+  };
+  return { el, tick, play, wake: () => player?.wake(), stop: () => { player?.stop(); pic.stop(); } };
 }
 
 /**
@@ -879,6 +892,18 @@ function across(count, width, min = 230, gap = 16) {
   let best = most;
   for (let n = most; n > most / 2; n--) if (hole(n) < hole(best)) best = n;
   return best;
+}
+
+/** How `count` 16:9 pictures get as large as they can with all of them in view. Where they would be too small to tell anything, the page scrolls. */
+function wallOf(count, width, height, gap = 8, least = 160) {
+  let best = { across: 1, tile: 0 };
+  for (let across = 1; across <= count; across++) {
+    const rows = Math.ceil(count / across), tile = Math.floor(Math.min((width - gap * (across - 1)) / across, (height - gap * (rows - 1)) / rows * 16 / 9));
+    if (tile > best.tile) best = { across, tile };
+  }
+  if (best.tile >= least) return best;
+  const across = Math.max(1, Math.floor((width + gap) / (least + gap)));
+  return { across, tile: Math.floor((width - gap * (across - 1)) / across) };
 }
 
 /**
@@ -1222,6 +1247,9 @@ function scanRoom(onDone) {
 
 /* ---------- cameras ---------- */
 
+/** Over HTTP/1.1 a browser opens six connections to a server, and every video holds one: the rest of the app needs some too. */
+const mostLive = () => (performance.getEntriesByType('navigation')[0]?.nextHopProtocol === 'http/1.1' ? 4 : Infinity);
+
 function cameras(at = '') {
   const nodes = tree(), list = sortedCameras().map(cam => ({ ...tile(cam), name: plain(cam.name), id: cam.id, place: placeOf(cam) }));
   const groups = nodes.length ? [...nodes, { id: 0, kind: 'cctv', name: tr('Chưa xếp khu vực') }].map(p => ({ ...p, items: list.filter(t => t.place === p.id) })).filter(p => p.items.length) : [];
@@ -1242,6 +1270,7 @@ function cameras(at = '') {
     for (const t of list) t.el.hidden = ids && !ids.has(t.place) || !t.name.includes(plain(find.value.trim())) || (dead.ariaPressed === 'true' && !failing(t.id));
     none.hidden = !list.length || list.some(t => !t.el.hidden);
     for (const p of groups) p.el.hidden = p.items.every(t => t.el.hidden);
+    arrangeWall();
   }
   const min = state.layout.tile === 'compact' ? 180 : 380, grid = (items, own) => { const el = h('div', { className: `tiles ${state.layout.tile}` }, items.map(t => t.el)); return own ? el : fit(el, min, false); }, areas = h('div', { className: 'areas' });
   // Every area is as many columns wide as it has cameras, so that all pictures on the page line up.
@@ -1253,17 +1282,62 @@ function cameras(at = '') {
   for (const p of groups) p.el = h('section', { className: 'area' }, h('h2', {}, icon(PLACES[p.kind]?.[1] ?? p.kind), p.name, p.parentId > 0 && h('small', {}, placePath(p.parentId).join(', '))), grid(p.items, true));
   areas.append(...groups.map(p => p.el));
   line.observe(areas);
-  filter();
+  // Phát tất cả: all cameras on one screen, each with its lightest video. Only those in sight play, and none while the page is hidden.
+  // sessionStorage keeps it on after a look at one camera, and when the page renews itself.
+  const wall = h('div', {}, groups.length ? areas : grid(list)), playing = () => !!sessionStorage.playAll, sight = new Set();
+  const eyes = new IntersectionObserver(seen => { for (const e of seen) sight[e.isIntersecting ? 'add' : 'delete'](e.target); sync(); }, { rootMargin: '100px' });
+  const due = () => (playing() && !document.hidden ? list.filter(t => sight.has(t.el) && !lost(t.id) && !covered(t.id)) : []);
+  const sync = () => { const now = due().slice(0, mostLive()); list.filter(t => !now.includes(t)).forEach(t => t.play(false)); now.forEach(t => t.play(true)); };
+  const wake = () => list.forEach(t => t.wake());
+  function arrangeWall() {
+    if (!playing()) return;
+    const n = list.filter(t => !t.el.hidden).length, width = wall.clientWidth;
+    const height = innerHeight - (phone.matches ? nav.offsetHeight + 24 : wall.getBoundingClientRect().top + scrollY + parseFloat(getComputedStyle(main).paddingBottom)); // a phone scrolls the buttons away
+    const { across, tile } = wallOf(n, width, height);
+    wall.style.setProperty('--across', across);
+    wall.style.setProperty('--tile', `${tile}px`);
+  }
+  const playAll = button('', '', () => {
+    if (playing()) delete sessionStorage.playAll; else sessionStorage.playAll = 1;
+    drawWall();
+    if (playing() && phone.matches) wall.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (due().length > mostLive()) toast(tr`Kết nối này chỉ phát được ${mostLive()} camera cùng lúc. Các camera khác hiện ảnh chụp.`);
+  });
+  function drawWall() {
+    const on = playing();
+    playAll.replaceChildren(icon(on ? 'square' : 'play'), h('span', {}, on ? tr('Dừng tất cả') : tr('Phát tất cả')));
+    wall.className = on ? 'wall' : '';
+    size.disabled = on; // still there, so that no other button moves under the pointer
+    arrangeWall();
+    sync();
+  }
+  list.forEach(t => eyes.observe(t.el));
   const afloat = canFloat && list.length > 0 && button('picture-in-picture-2', tr('Cửa sổ nổi'), () => (floating.on() ? floating.close() : floating.start())), pressed = () => { if (afloat) afloat.ariaPressed = floating.on(); };
   pressed();
   addEventListener('floated', pressed);
-  main.replaceChildren(...[heading([tr('Camera'), helpLink('add')], dead, list.length > 6 && find, nodes.length > 0 && area, select([['large', tr('Ô lớn')], ['compact', tr('Ô nhỏ')]], state.layout.tile, async v => { await arrange(l => { l.tile = v; }); route(); }, { 'aria-label': tr('Cỡ ô camera') }),
+  const size = select([['large', tr('Ô lớn')], ['compact', tr('Ô nhỏ')]], state.layout.tile, async v => { await arrange(l => { l.tile = v; }); route(); }, { 'aria-label': tr('Cỡ ô camera') });
+  main.replaceChildren(...[heading([tr('Camera'), helpLink('add')], dead, list.length > 6 && find, nodes.length > 0 && area, size,
+    list.length > 0 && h('span', { className: 'asked' }, playAll, helpLink('play-all')),
     afloat && h('span', { className: 'asked' }, afloat, helpLink('several')),
     can('admin') && list.length > 0 && button('map-pin', tr('Khu vực'), managePlaces),
     phone.matches && can('admin') && list.length > 0 && h('a', { className: 'button', href: '#/monitor' }, icon('activity'), tr('Giám sát')),
     can('admin') && button('plus', tr('Thêm camera'), addCameras, { className: 'primary' })),
-  !list.length ? noCameras() : groups.length ? areas : grid(list), none].flat().filter(Boolean));
-  return { tick: () => { list.forEach(t => t.tick()); filter(); }, leave: () => { removeEventListener('floated', pressed); list.forEach(t => t.stop()); } };
+  list.length ? wall : noCameras(), none].flat().filter(Boolean));
+  filter();
+  drawWall();
+  const room = new ResizeObserver(arrangeWall);
+  room.observe(main);
+  addEventListener('resize', arrangeWall);
+  document.addEventListener('visibilitychange', sync);
+  addEventListener('recovered', wake);
+  return { tick: () => { list.forEach(t => t.tick()); filter(); sync(); }, leave: () => {
+    removeEventListener('floated', pressed);
+    removeEventListener('resize', arrangeWall);
+    document.removeEventListener('visibilitychange', sync);
+    removeEventListener('recovered', wake);
+    [room, eyes, line].forEach(o => o.disconnect());
+    list.forEach(t => t.stop());
+  } };
 }
 
 /* ---------- how the cameras are doing, for admins ---------- */
@@ -1989,9 +2063,10 @@ function livePlayer(path, repair, small, id, win = window) {
     video.poster = at ? '' : `${path}/snapshot?small`;
     if (!retries) say(h('p', { className: 'loading' }, small ? tr('Đang mở') : at ? tr('Đang mở bản ghi') : tr('Đang mở camera')));
     try {
-      const [{ path: url, now: nowUrl, lightest: least, at: start }, { playNow, supported }] = await Promise.all([at ? api('POST', `${path}/playback`, { at: Math.floor(at) }) : api('POST', `${path}/live`, { profile, light: saving }), import('./live.js')]);
+      const [{ path: url, now: nowUrl, lightest: least, wide, at: start }, { playNow, supported }] = await Promise.all([at ? api('POST', `${path}/playback`, { at: Math.floor(at) }) : api('POST', `${path}/live`, { profile, light: saving }), import('./live.js')]);
       if (mine !== turn) return;
       lightest = least;
+      el.classList.toggle('wide', !!wide);
       if (at) [at, origin] = [start, 0];
       if (nowUrl && quick && supported) {
         silent = video.muted;
