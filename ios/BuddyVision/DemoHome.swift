@@ -173,7 +173,8 @@ final class DemoHome {
         case (_, "homes", _): // the common rules, or those of the one other home
             let new = body.flatMap { try? JSONDecoder().decode(Homes.Rules.self, from: $0) }
             if id == "rules" { rules = new ?? rules } else { ownRules = new }
-        case ("GET", "gadgets", _): return try json(id == "found" ? GadgetsView.Search(found: gadgets.count > 1 ? [] : [siren], silent: []) as any Encodable : gadgets)
+        case ("GET", "gadgets", _) where id == "found": return try json(GadgetsView.Search(found: gadgets.count > 1 ? [] : [siren], silent: []))
+        case ("GET", "gadgets", _): return try json(gadgets)
         case ("POST", "gadgets", "switch"):
             guard let i = gadgets.firstIndex(where: { String($0.id) == id }) else { break }
             (gadgets[i].isOn, gadgets[i].switchedAt) = (fields?.on == true, Self.ago(0))
