@@ -63,9 +63,16 @@ nonisolated struct Rhythm: Codable {
         var mark: Mark { ["started": .good, "late": .bad][state] ?? .quiet }
     }
     var mine: Choice?
-    var now: Now? // what the others see of mine
+    var now: Now? // what everybody sees of mine
     var people: [Person] = []
     var shared: [Now] = []
+
+    /// Mine first, without a name.
+    var seen: [Now] {
+        guard var now else { return shared }
+        now.name = ""
+        return [now] + shared
+    }
 }
 
 nonisolated func clock(_ at: Int) -> String { Date(timeIntervalSince1970: TimeInterval(at)).formatted(date: .omitted, time: .shortened) }
@@ -151,16 +158,17 @@ struct HomesView: View {
         SoftForm {
             if !loaded { ProgressView().frame(maxWidth: .infinity) } else {
                 Section {
-                    ForEach(news.rhythm.shared.indices, id: \.self) { i in
-                        let one = news.rhythm.shared[i]
+                    let seen = news.rhythm.seen
+                    ForEach(seen.indices, id: \.self) { i in
+                        let one = seen[i]
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Nhà của \(one.name)").font(.headline)
+                            Text(one.name.isEmpty ? "Nhà của bạn" : "Nhà của \(one.name)").font(.headline)
                             Lamp(mark: one.mark, text: one.words)
                             if !one.usual.isEmpty { Text("Thường từ khoảng \(one.usual).").font(.subheadline).foregroundStyle(Color.muted) }
                         }
                         .accessibilityElement(children: .combine)
                     }
-                    if news.rhythm.shared.isEmpty { Text("Chưa ai chia sẻ hoạt động thường nhật với bạn. Người sống ở đó tự bật trong Cài đặt của họ.").foregroundStyle(Color.muted) }
+                    if seen.isEmpty { Text("Chưa ai chia sẻ hoạt động thường nhật với bạn. Người sống ở đó tự bật trong Cài đặt của họ.").foregroundStyle(Color.muted) }
                     NavigationLink(news.rhythm.mine == nil ? "Bật cho nhà tôi" : "Của tôi") { RhythmView(api: api) }
                 } header: { TipHeader("Hoạt động thường nhật", "rhythm") }
                 ForEach(homes) { home($0) }
@@ -268,8 +276,8 @@ struct RhythmView: View {
                 Section {
                     if let mine = rhythm.mine {
                         Lamp(mark: .good, text: tr("Đang bật"))
-                        if let now = rhythm.now { LabeledContent("Người khác đang thấy", value: now.words) }
-                        LabeledContent("Ai được xem", value: names(rhythm.people.filter { mine.people.contains($0.id) }.map(\.name)) ?? tr("Không còn ai"))
+                        if let now = rhythm.now { LabeledContent("Hôm nay", value: now.words) }
+                        LabeledContent("Ai được xem", value: names(rhythm.people.filter { mine.people.contains($0.id) }.map(\.name)) ?? tr("Chỉ mình bạn"))
                         LabeledContent("Camera", value: names(cameras.filter { mine.cameras.contains($0.id) }.map(\.name)) ?? tr("Không còn camera nào"))
                         Button("Đổi lựa chọn") { choosing = true }
                         Button("Tắt", role: .destructive) { turnOff() }.removes()
@@ -279,8 +287,8 @@ struct RhythmView: View {
                     }
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Để người thân ở xa yên tâm mỗi sáng mà không cần xem camera nhà bạn. Chỉ chính bạn bật được, không ai bật thay, kể cả quản trị viên.")
-                        if rhythm.mine != nil { Text("App cần 7 ngày để làm quen. Chưa có thông báo đẩy: người được chọn xem ở trang Các nhà.") }
+                        Text("Mỗi sáng người thân biết nhà bạn đã bắt đầu ngày mới, không cần xem camera. Bật được ở nhà này và ở nhà từ xa. Mỗi người tự bật trên tài khoản của mình, không ai bật thay, kể cả quản trị viên.")
+                        if rhythm.mine != nil { Text("App cần 7 ngày để làm quen. Chưa có thông báo đẩy, hãy xem ở trang Các nhà.") }
                     }
                 }
             } else { LoadingOrRetry { await load() } }
@@ -325,15 +333,18 @@ private struct RhythmForm: View {
     var body: some View {
         NavigationStack {
             SoftForm {
-                Text("Người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Hoạt động thường nhật không gửi hình và không cho biết ai làm gì.")
+                Text("Bạn và người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Hoạt động thường nhật không gửi hình và không cho biết ai làm gì.")
                 Section {
                     ForEach(session.layout.sorted(cameras)) { camera in Toggle(camera.name, isOn: has(\.cameras, camera.id)) }
                 } header: { Text("Camera nơi bạn hay đi qua buổi sáng") } footer: { Text("Camera phải tự nhận ra người. Phòng khách hoặc bếp là hợp nhất.") }
-                Section("Ai được xem") {
+                Section("Cho ai khác xem, không bắt buộc") {
                     ForEach(people) { person in Toggle(person.name, isOn: has(\.people, person.id)) }
-                    if people.isEmpty { Text("Chưa có ai khác từng đăng nhập vào nhà này.").foregroundStyle(Color.muted) }
+                    if people.isEmpty { 
+                        Text("Bạn luôn xem được của mình. Người thân hiện ở đây sau khi được thêm và đăng nhập lần đầu.").foregroundStyle(Color.muted)
+                        if session.role == .admin { NavigationLink("Thêm người") { SettingsPage(api: api, now: .users) } }
+                    }
                 }
-                Section { GoButton(title: isOn ? "Lưu" : "Tôi đồng ý bật", busy: busy, action: save).disabled(busy || next.cameras.isEmpty || next.people.isEmpty) }
+                Section { GoButton(title: isOn ? "Lưu" : "Tôi đồng ý bật", busy: busy, action: save).disabled(busy || next.cameras.isEmpty) } footer: { if next.cameras.isEmpty { Text("Hãy chọn ít nhất một camera ở trên.") } }
             }
             .navigationTitle("Hoạt động thường nhật của tôi").navigationBarTitleDisplayMode(.inline)
             .cancels(original != nil && next != original, busy: busy)

@@ -143,8 +143,8 @@ enum Guide {
                 "Mở Cài đặt, Thông báo rồi bật trên từng thiết bị.",
                 "Xem máy có chặn thông báo hoặc đang ở chế độ không làm phiền không.",
             ]),
-            Topic(id: "rhythm", name: "Hoạt động thường nhật", question: "Hoạt động thường nhật cho người thân biết gì", tip: "Người thân biết nhà đã bắt đầu ngày mới hay chưa, không thấy hình. Chỉ người sống ở đó bật được.", note: "Đây không phải báo động hay thiết bị y tế. Khi lo lắng, hãy gọi điện.", also: "ba me ong ba yen tam binh an", page: .rhythm, shots: [
-                "Người sống ở đó tự bật trên tài khoản của mình, chọn camera và người được xem.",
+            Topic(id: "rhythm", name: "Hoạt động thường nhật", question: "Hoạt động thường nhật cho người thân biết gì", tip: "Người thân biết nhà đã bắt đầu ngày mới hay chưa, không thấy hình. Dùng được cho nhà này và nhà từ xa. Chỉ người sống ở đó bật được.", note: "Đây không phải báo động hay thiết bị y tế. Khi lo lắng, hãy gọi điện.", also: "ba me ong ba yen tam binh an", page: .rhythm, shots: [
+                "Người sống ở đó tự bật trên tài khoản của mình, chọn camera. Người được xem chọn sau cũng được.",
                 "App cần 7 ngày để biết giờ thường lệ của nhà.",
                 "Người thân thấy một dòng chữ. Camera không nhìn rõ thì app nói không biết.",
             ]),

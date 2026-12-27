@@ -747,12 +747,12 @@
     }
    }
   },
-  "App cần 7 ngày để làm quen. Chưa có thông báo đẩy: người được chọn xem ở trang Các nhà.": {
+  "App cần 7 ngày để làm quen. Chưa có thông báo đẩy, hãy xem ở trang Các nhà.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The app needs 7 days to learn. There is no push notification yet: the people you chose look at the Homes page."
+      "value": "The app needs 7 days to learn. There is no push notification yet, so look at the Homes page."
      }
     }
    }
@@ -1057,6 +1057,16 @@
     }
    }
   },
+  "Bạn luôn xem được của mình. Người thân hiện ở đây sau khi được thêm và đăng nhập lần đầu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You always see your own. Family appear here once they have been added and have signed in for the first time."
+     }
+    }
+   }
+  },
   "Bạn nhận câu trả lời.": {
    "localizations": {
     "en": {
@@ -1073,6 +1083,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "You'll also need a code from your authenticator app."
+     }
+    }
+   }
+  },
+  "Bạn và người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Hoạt động thường nhật không gửi hình và không cho biết ai làm gì.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You and the people you choose see one line only: the home has started its day, hasn't yet, or the app doesn't know. It sends no pictures and doesn't say who does what."
      }
     }
    }
@@ -2167,6 +2187,16 @@
     }
    }
   },
+  "Cho ai khác xem, không bắt buộc": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Who else may see it, optional"
+     }
+    }
+   }
+  },
   "Cho phép gửi hình tới %@": {
    "localizations": {
     "en": {
@@ -2273,16 +2303,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "None yet"
-     }
-    }
-   }
-  },
-  "Chưa có ai khác từng đăng nhập vào nhà này.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Nobody else has signed in to this home yet."
      }
     }
    }
@@ -3053,6 +3073,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Only when pressed"
+     }
+    }
+   }
+  },
+  "Chỉ mình bạn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Only you"
      }
     }
    }
@@ -5199,6 +5229,16 @@
     }
    }
   },
+  "Hãy chọn ít nhất một camera ở trên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose at least one camera above."
+     }
+    }
+   }
+  },
   "Hãy kiểm tra mật khẩu và quyền ONVIF của tài khoản camera.": {
    "localizations": {
     "en": {
@@ -5345,6 +5385,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Pictures, video, passwords, API keys, names of people and cameras, addresses, questions to the home assistant, and who watched what."
+     }
+    }
+   }
+  },
+  "Hôm nay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Today"
      }
     }
    }
@@ -5845,16 +5895,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "No camera has another output or on/off command."
-     }
-    }
-   }
-  },
-  "Không còn ai": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Nobody any more"
      }
     }
    }
@@ -7381,6 +7421,16 @@
     }
    }
   },
+  "Mỗi sáng người thân biết nhà bạn đã bắt đầu ngày mới, không cần xem camera. Bật được ở nhà này và ở nhà từ xa. Mỗi người tự bật trên tài khoản của mình, không ai bật thay, kể cả quản trị viên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every morning your family knows that your home has started its day, without watching cameras. It works in this home and in remote homes. Each person turns it on in their own account. Nobody can do it for them, not even an admin."
+     }
+    }
+   }
+  },
   "Mỗi điện thoại cần bật riêng.": {
    "localizations": {
     "en": {
@@ -7881,16 +7931,6 @@
     }
    }
   },
-  "Người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Hoạt động thường nhật không gửi hình và không cho biết ai làm gì.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "The people you choose see one line only: the home has started its day, hasn't yet, or the app doesn't know. It sends no pictures and doesn't say who does what."
-     }
-    }
-   }
-  },
   "Người chỉ được so theo quần áo và dáng người trong ngày, không nhận diện khuôn mặt. AI có thể nhầm, nên tên AI đoán luôn chờ bạn xác nhận.": {
    "localizations": {
     "en": {
@@ -7941,32 +7981,22 @@
     }
    }
   },
-  "Người khác đang thấy": {
+  "Người sống ở đó tự bật trên tài khoản của mình, chọn camera. Người được xem chọn sau cũng được.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "What others see now"
+      "value": "The person who lives there turns it on in their own account and picks the cameras. Who may see it can be chosen later."
      }
     }
    }
   },
-  "Người sống ở đó tự bật trên tài khoản của mình, chọn camera và người được xem.": {
+  "Người thân biết nhà đã bắt đầu ngày mới hay chưa, không thấy hình. Dùng được cho nhà này và nhà từ xa. Chỉ người sống ở đó bật được.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The person who lives there turns it on in their own account, and picks the cameras and who may see it."
-     }
-    }
-   }
-  },
-  "Người thân biết nhà đã bắt đầu ngày mới hay chưa, không thấy hình. Chỉ người sống ở đó bật được.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Your family sees whether the home has started its day, never a picture. Only someone who lives there can turn it on."
+      "value": "Your family sees whether the home has started its day, never a picture. It works for this home and for remote homes. Only someone who lives there can turn it on."
      }
     }
    }
@@ -8117,6 +8147,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "%@'s home"
+     }
+    }
+   }
+  },
+  "Nhà của bạn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Your home"
      }
     }
    }
@@ -14071,16 +14111,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "To do this, your server sends camera pictures and the question to Anthropic (Claude). People in your home may be in them. You can change your mind at any time in Settings. The demo home sends nothing."
-     }
-    }
-   }
-  },
-  "Để người thân ở xa yên tâm mỗi sáng mà không cần xem camera nhà bạn. Chỉ chính bạn bật được, không ai bật thay, kể cả quản trị viên.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Lets family far away feel at ease every morning without watching your cameras. Only you can turn it on. Nobody can do it for you, not even an admin."
      }
     }
    }

@@ -617,7 +617,7 @@ final class DemoTests: XCTestCase {
         setting("Hoạt động thường nhật", app)
         app.buttons["Bật hoạt động thường nhật"].tap()
         XCTAssertTrue(app.buttons["Tôi đồng ý bật"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Tôi đồng ý bật"].isEnabled) // not before a camera and a person are chosen
+        XCTAssertFalse(app.buttons["Tôi đồng ý bật"].isEnabled) // not before a camera is chosen
         flip("Phòng khách", app)
         flip("Bà", app)
         shot("108-rhythm-form")
