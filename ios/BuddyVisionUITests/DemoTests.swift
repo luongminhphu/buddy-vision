@@ -778,7 +778,8 @@ final class DemoTests: XCTestCase {
         shot("153-known")
 
         // An admin's own name: no alerts about them, unless a flow wants to run.
-        app.buttons["Tuỳ chọn cho Ba"].firstMatch.tap()
+        let options = app.buttons.matching(identifier: "Tuỳ chọn cho Ba") // of the visit just named, then of the name
+        options.element(boundBy: options.count - 1).tap()
         app.buttons["Đây là tôi"].tap()
         XCTAssertTrue(app.buttons["Đánh dấu là Tôi"].waitForExistence(timeout: 5))
         shot("156-me")
