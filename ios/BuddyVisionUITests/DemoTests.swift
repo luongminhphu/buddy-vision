@@ -763,9 +763,14 @@ final class DemoTests: XCTestCase {
         for tab in ["Nhà", "Camera", "Sự kiện", "Trợ giúp", "Cài đặt"] {
             app.tabBars.buttons[tab].tap()
             sleep(2)
-            try app.performAccessibilityAudit { issue in
-                print("AUDIT \(tab): \(issue.compactDescription) | \(issue.element?.label ?? "-")")
-                return true
+            // One kind at a time: all at once take longer on a slow Mac than Apple allows.
+            for kind: XCUIAccessibilityAuditType in [.contrast, .elementDetection, .hitRegion, .sufficientElementDescription, .dynamicType, .textClipped, .trait] {
+                let start = Date()
+                try app.performAccessibilityAudit(for: kind) { issue in
+                    print("AUDIT \(tab): \(issue.compactDescription) | \(issue.element?.label ?? "-")")
+                    return true
+                }
+                print("AUDIT \(tab): kind \(kind.rawValue) took \(Int(Date().timeIntervalSince(start))) s")
             }
         }
     }
