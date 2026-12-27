@@ -29,3 +29,15 @@ Chỉ cài máy chủ lần đầu, và cứu hộ khi app không mở được,
 - Khoá và mật khẩu nhập trong app được mã hoá khi lưu và không bao giờ hiện lại.
 
 **Khi làm việc với người dùng**, Claude tự chạy, tự kiểm tra và tự sửa mọi thứ làm được từ phía mình. Chỉ nhờ họ khi không còn cách nào khác, gộp lại thành một lần nhờ, kèm đúng một việc phải bấm hoặc một lệnh để dán.
+
+## Mỗi tính năng mới phải có trợ giúp bằng hình
+
+Người dùng ít đọc chữ. Thêm một tính năng, hoặc đổi cách dùng một tính năng, thì viết luôn trợ giúp trong cùng lần đưa vào `main`, không để lại làm sau:
+
+1. **Mẹo nhanh**: một hoặc hai câu ngắn ở nút "?" ngay cạnh tính năng, qua `helpLink('<id>')`.
+2. **Chủ đề trong Trợ giúp**: thêm vào `HELP` trong `server/web/guide.js`, đúng nhóm, 2 đến 6 hình, mỗi hình một câu. Hình vẽ bằng các mảnh có sẵn trong file đó (`page`, `row`, `press`, `seen`, `phone`...), cùng phong cách với các chủ đề cũ.
+3. **Nói cả giới hạn**: điều tính năng không làm được, hoặc có thể nhầm, nằm ở `note`.
+4. **Hai ngôn ngữ**: tiếng Việt trong code, tiếng Anh trong `server/web/en.json`.
+5. **iPhone**: cùng chủ đề, cùng lời trong `ios/BuddyVision/Guide.swift`, hình vẽ lại bằng `node ios/pictures.mjs`. Nếu phần iPhone do luồng khác làm thì bàn giao rõ chủ đề nào mới.
+
+Hình luôn dùng dữ liệu mẫu, không bao giờ dùng ảnh thật trong nhà, vì repo công khai. Trước khi coi là xong, mở trang Trợ giúp ở cỡ máy tính và điện thoại, nền sáng và nền tối, xem chữ trong hình có bị tràn không.

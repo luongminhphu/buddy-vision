@@ -53,6 +53,7 @@ type app struct {
 	silent       map[string]string    // why a camera reports no events, by camera
 	shots        map[string]*shot     // latest picture, by camera and size
 	monitor      monitor
+	children     childWatch
 	upgrade      *upgrade   // the camera getting new firmware, nil when none is
 	backups      sync.Mutex // held while one is made on the disk
 	backupFailed bool       // the last nightly one
@@ -136,6 +137,8 @@ func (a *app) routes() http.Handler {
 		{"GET /api/map", viewer, a.getMap},
 		{"GET /api/scans/{id}", viewer, a.getScan},
 		{"GET /api/subjects", viewer, a.listSubjects},
+		{"GET /api/children", viewer, a.listChildren},
+		{"GET /api/sightings/{id}/picture", viewer, a.getSightingPicture},
 		{"GET /api/places", viewer, a.listPlaces},
 		{"GET /api/homes", viewer, a.listHomes},
 		{"GET /api/rhythm", viewer, a.listRhythm},
@@ -163,6 +166,7 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/subjects/{id}", operator, a.saveSubject},
 		{"PUT /api/events/{id}/labels/{subject}", operator, a.setLabel},
 		{"DELETE /api/events/{id}/labels/{subject}", operator, a.setLabel},
+		{"POST /api/sightings/{id}", operator, a.answerSighting},
 		// Every question costs AI usage, so viewers only read the answers.
 		{"POST /api/ask", operator, a.askOnce},
 		{"POST /api/questions/{id}/refresh", operator, a.refreshQuestion},
@@ -176,6 +180,8 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/cameras/{id}", admin, a.removeCamera},
 		{"PUT /api/cameras/environments", admin, a.putEnvironments},
 		{"PUT /api/cameras/{id}/place", admin, a.putCameraPlace},
+		{"POST /api/children", admin, a.saveChild},
+		{"DELETE /api/children/{id}", admin, a.removeChild},
 		{"DELETE /api/subjects/{id}", admin, a.removeSubject},
 		{"PUT /api/homes/rules", admin, a.putRules},
 		{"PUT /api/homes/{id}/rules", admin, a.putRules},
