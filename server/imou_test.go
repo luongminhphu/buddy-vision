@@ -250,6 +250,9 @@ func TestImouRecordings(t *testing.T) {
 		if !strings.Contains(body, "GetSystemDateAndTime") {
 			return false
 		}
+		for time.Now().Nanosecond() > 2e8 { // its clock has whole seconds: late in one, the app takes it for a second behind
+			time.Sleep(10 * time.Millisecond)
+		}
 		now := time.Now().UTC()
 		part := func(name string, t time.Time) string {
 			return fmt.Sprintf(`<tt:%s><tt:Time><tt:Hour>%d</tt:Hour><tt:Minute>%d</tt:Minute><tt:Second>%d</tt:Second></tt:Time><tt:Date><tt:Year>%d</tt:Year><tt:Month>%d</tt:Month><tt:Day>%d</tt:Day></tt:Date></tt:%s>`,
