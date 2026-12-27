@@ -199,6 +199,19 @@ CREATE TABLE IF NOT EXISTS backup_plan ( -- when the server backs up by itself
   keep    BIGINT NOT NULL CHECK (keep BETWEEN 1 AND 90)
 );
 INSERT INTO backup_plan VALUES (1, true, 3, -1, 7) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS cloud ( -- where backups are sent too
+  kind         TEXT PRIMARY KEY CHECK (kind IN ('google', 'onedrive', 's3')),
+  account      TEXT NOT NULL,
+  settings_enc BYTEA NOT NULL,
+  sent_at      BIGINT NOT NULL DEFAULT 0, -- 0: never yet
+  failed_at    BIGINT NOT NULL DEFAULT 0,
+  fault        TEXT NOT NULL DEFAULT '', -- of the last try
+  told         BOOLEAN NOT NULL DEFAULT false -- admins know of the fault
+);
+CREATE TABLE IF NOT EXISTS cloud_password ( -- opens the backups there
+  id           BIGINT PRIMARY KEY CHECK (id = 1),
+  password_enc BYTEA NOT NULL
+);
 CREATE TABLE IF NOT EXISTS questions (
   id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   text          TEXT NOT NULL CHECK (text <> ''),

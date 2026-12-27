@@ -111,6 +111,7 @@ func start() error {
 	defer stop()
 	a.restart = stop
 	go a.watchBackups(ctx)
+	go a.watchClouds(ctx)
 	go a.watchXiaomi(ctx)
 	go a.watchEvents(ctx)
 	go a.watchQuestions(ctx)

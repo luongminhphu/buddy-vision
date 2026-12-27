@@ -2533,7 +2533,7 @@ function settings(id) {
     homes: () => { const box = h('div', { className: 'pages' }); links.page(box); return [box]; },
     firmware: () => [firmwares()],
     update: () => [updates()],
-    backup: () => [filled(backups), filled(takeBackup)],
+    backup: () => [filled(backups), filled(clouds), filled(takeBackup)],
     signin: () => [signIns()],
     problems: () => [filled(problems)],
     activity: () => [presence(), pastActivity()],
@@ -2989,8 +2989,136 @@ const takeBackup = box => section(box, tr('Tải về và khôi phục từ file
       restored();
     });
   } }, h('div', { className: 'pair' }, field(tr('File sao lưu'), pick), field(tr('Mật khẩu của file'), open), code2 && field(tr('Mã 6 số trong ứng dụng xác thực'), code2)), whatIsLost(), agree(sure), h('div', { className: 'row end' }, go));
-  box.replaceChildren(h('h2', {}, tr('Tải về và khôi phục từ file')), h('p', { className: 'muted' }, tr('Bản trên máy chủ mất theo khi ổ đĩa hỏng. Hãy tải một bản về máy khác, và tải lại sau mỗi lần thay đổi lớn. File dùng được cả khi chuyển sang máy chủ mới.')),
+  box.replaceChildren(h('h2', {}, tr('Tải về và khôi phục từ file')), h('p', { className: 'muted' }, tr('Bản trên máy chủ mất theo khi ổ đĩa hỏng. Nếu không dùng cloud, hãy tải một bản về máy khác sau mỗi lần thay đổi lớn. File dùng được cả khi chuyển sang máy chủ mới.')),
     h('details', {}, h('summary', {}, tr('Tải bản sao lưu về máy')), down), h('details', {}, h('summary', {}, tr('Khôi phục từ file')), up));
+});
+
+/** Where to create what each storage asks for. */
+const CLOUDS = {
+  google: { sign: 'cloud', about: tr('15 GB miễn phí. Bản sao nằm trong thư mục Buddy Vision.') },
+  onedrive: { sign: 'cloud', about: tr('5 GB miễn phí. Bản sao nằm trong thư mục Apps.') },
+  s3: { sign: 'server', about: 'Cloudflare R2, Backblaze B2, Amazon S3, Wasabi' },
+};
+const outside = (name, href, text) => h('a', { className: 'button', href, target: '_blank', rel: 'noopener noreferrer' }, icon(name), h('span', {}, text));
+/** Google's own pages for the project that a client ID belongs to. */
+const googlePage = (path, clientId) => `https://console.cloud.google.com/${path}${/^\d+-/.test(clientId) ? `?project=${parseInt(clientId, 10)}` : ''}`;
+const driveSwitch = clientId => outside('globe', googlePage('apis/library/drive.googleapis.com', clientId), tr('Bật Google Drive API'));
+
+const clouds = box => section(box, tr('Bản sao lưu trên cloud'), () => api('GET', '/api/backups/clouds'), d => {
+  const reload = () => clouds(box), connected = d.clouds.filter(c => c.connected);
+  const code = () => d.askCode && codeField(), codeRow = input => input && field(tr('Mã 6 số trong ứng dụng xác thực'), input);
+  const plain = (value = '', more) => h('input', { type: 'text', value, required: true, autocomplete: 'off', spellcheck: false, ...more });
+  const hidden = (known, required = !known) => h('input', { type: 'password', autocomplete: 'off', required, placeholder: known ? '••••••••' : '' });
+
+  const connect = c => {
+    const digits = code(), go = h('button', { className: 'primary' }, c.kind === 's3' ? tr('Thử và lưu') : tr`Mở ${c.name} để cho phép`), body = h('div', { className: 'stack' });
+    let read;
+    const own = (known, id, secret) => h('div', { className: 'pair' }, field('Client ID', id), field('Client secret', secret, known && tr('Để trống nếu không đổi.')));
+    const address = () => [h('p', {}, tr('Địa chỉ cần dán vào trang đó (redirect URI):')), h('div', { className: 'row between copied' }, h('code', {}, c.redirect), copySign(tr('Sao chép địa chỉ'), c.redirect))];
+    const steps = list => h('ol', { className: 'steps' }, list.map(x => h('li', {}, x)));
+    const forms = {
+      google() {
+        if (c.ready) {
+          read = () => ({});
+          return [h('p', {}, tr('Buddy Vision chỉ thấy những file do chính nó tạo, không đọc được file khác trong Drive của bạn.')),
+            steps([tr('Lần đầu, bấm nút dưới đây rồi bấm Enable ở trang của Google.'), tr('Ở trang Audience, nếu thấy Testing thì bấm Publish app. Nếu không, Google ngắt kết nối sau 7 ngày.')]),
+            h('div', { className: 'row pairs' }, driveSwitch(c.clientId), outside('globe', googlePage('auth/audience', c.clientId), tr('Mở trang Audience')))];
+        }
+        const id = plain(c.clientId), secret = hidden(c.connected);
+        read = () => ({ clientId: id.value, secret: secret.value });
+        return [...address(), h('div', { className: 'row pairs' }, outside('globe', PROVIDERS.google.page, PROVIDERS.google.open), driveSwitch(c.clientId)),
+          steps([...PROVIDERS.google.steps, tr('Bấm Bật Google Drive API rồi bấm Enable.'), tr('Ở trang Audience, nếu thấy Testing thì bấm Publish app. Nếu không, Google ngắt kết nối sau 7 ngày.')]), own(c.connected, id, secret)];
+      },
+      onedrive() {
+        let personal = c.connected ? c.personal : !c.ready;
+        const id = plain(c.personal ? c.clientId : ''), secret = hidden(c.connected && c.personal), part = h('div', { className: 'stack' });
+        const draw = () => part.replaceChildren(...(personal ? [...address(), h('div', { className: 'row pairs' }, outside('globe', PROVIDERS.entra.page, PROVIDERS.entra.open)),
+          steps([tr('Bấm New registration. Ở Supported account types, chọn Personal Microsoft accounts.'), tr('Ở Redirect URI, chọn Web rồi dán địa chỉ ở trên.'), tr('Ở trang Overview, sao chép Application (client) ID vào đây.'), tr('Vào Certificates & secrets, bấm New client secret, rồi sao chép cột Value.')]), own(c.connected && c.personal, id, secret)]
+          : c.ready ? [h('p', {}, tr('Dùng chung cài đặt với Đăng nhập Microsoft. Microsoft có thể hỏi quản trị viên của công ty.'))]
+          : [h('p', { className: 'info' }, tr('Hãy thiết lập Đăng nhập Microsoft trước, rồi quay lại đây.')), h('div', { className: 'row' }, h('a', { className: 'button', href: '#/settings/signin', onclick: () => el.close() }, tr('Mở Đăng nhập Microsoft')))]));
+        draw();
+        read = () => (personal ? { personal, clientId: id.value, secret: secret.value } : { personal });
+        return [h('p', {}, tr('Buddy Vision chỉ dùng thư mục riêng của nó, không đọc được file khác trong OneDrive của bạn.')),
+          field(tr('Loại tài khoản'), select([['me', tr('Cá nhân (Outlook, Hotmail)')], ['work', tr('Công ty, trường học')]], personal ? 'me' : 'work', v => { personal = v === 'me'; draw(); })), part];
+      },
+      s3() {
+        const at = plain(c.address, { type: 'url', placeholder: 'https://….r2.cloudflarestorage.com/ten-bucket' }), bucket = plain(c.bucket, { required: false }), id = plain(c.clientId), secret = hidden(c.connected);
+        read = () => ({ address: at.value, bucket: bucket.value, clientId: id.value, secret: secret.value });
+        return [steps([tr('Tạo một bucket riêng, không công khai, ở nơi bạn chọn.'), tr('Tạo một khoá (API token) có quyền đọc, ghi và xoá trong bucket đó.'), tr('Sao chép địa chỉ S3 và khoá vào đây.')]),
+          h('div', { className: 'row pairs' }, outside('globe', 'https://dash.cloudflare.com/?to=/:account/r2/overview', tr('Mở Cloudflare R2')), outside('globe', 'https://secure.backblaze.com/b2_buckets.htm', tr('Mở Backblaze B2'))),
+          field(tr('Địa chỉ S3 (endpoint)'), at), h('div', { className: 'pair three' }, field(tr('Tên bucket'), bucket, tr('Để trống nếu địa chỉ đã có.')), field('Access key', id), field('Secret key', secret, c.connected && tr('Để trống nếu không đổi.')))];
+      },
+    };
+    body.append(...forms[c.kind]().filter(Boolean));
+    const el = dialog(tr`Kết nối ${c.name}`, h('form', { className: 'stack', onsubmit: e => {
+      e.preventDefault();
+      run(go, async () => {
+        const got = await api('POST', `/api/backups/clouds/${c.kind}/connect`, { ...read(), code: digits ? digits.value : '' });
+        el.close();
+        if (c.kind !== 's3') location.href = `${got.url}&web`;
+        else { toast(tr`Đã kết nối ${c.name}`); await reload(); }
+      });
+    } }, body, codeRow(digits), h('div', { className: 'row end' }, button('', tr('Huỷ'), () => el.close()), go)));
+  };
+
+  const send = () => api('POST', '/api/backups/clouds');
+  const secretForm = () => {
+    const fresh = () => h('input', { type: 'password', autocomplete: 'new-password', required: true, minLength: 10 });
+    const one = fresh(), two = fresh(), digits = code(), save = h('button', { className: 'primary' }, d.password ? tr('Đổi mật khẩu') : tr('Lưu và gửi bản đầu tiên'));
+    return h('form', { onsubmit: e => {
+      e.preventDefault();
+      run(save, async () => {
+        if (one.value !== two.value) { two.dataset.asked = ''; throw new Refused(tr('Hai mật khẩu chưa giống nhau.')); }
+        delete two.dataset.asked;
+        await api('PUT', '/api/backups/clouds/password', { password: one.value, code: digits ? digits.value : '' });
+        try { if (!d.password) await send(); } finally { await reload(); }
+      }, tr('Đã lưu mật khẩu'));
+    } }, h('p', { className: 'info' }, tr('Ghi mật khẩu này ra giấy hoặc lưu trong trình quản lý mật khẩu. Khi máy chủ hỏng, đây là thứ duy nhất mở được bản sao lưu.'), ' ', d.password && tr('Các bản đã gửi vẫn dùng mật khẩu cũ.')),
+      h('div', { className: 'pair' }, field(tr('Mật khẩu cho bản sao trên cloud'), one, tr('Ít nhất 10 ký tự.')), field(tr('Nhập lại mật khẩu'), two), codeRow(digits)), h('div', { className: 'row end' }, save));
+  };
+
+  const take = async c => {
+    const list = h('div', { className: 'stack' }, h('p', { className: 'loading' }, tr('Đang tải'))), el = dialog(tr`Bản sao trên ${c.name}`, list);
+    const show = async () => {
+      let files;
+      try { files = await api('GET', `/api/backups/clouds/${c.kind}/files`); } catch (error) {
+        if (!(error instanceof Refused)) throw error;
+        return list.replaceChildren(h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, error.message)), again(show));
+      }
+      list.replaceChildren(files.length ? h('ul', { className: 'people' }, files.map(f => h('li', {}, icon('cloud'), h('div', {}, h('strong', {}, sentence(when(f.at))), h('small', {}, [size(f.size), !f.mine && tr`từ máy chủ ${f.home}`].filter(Boolean).join(', '))),
+        button('rotate-ccw', tr('Khôi phục'), () => { el.close(); back(c, f); }, { 'aria-label': tr`Khôi phục bản ${when(f.at)}` })))) : h('p', { className: 'muted' }, tr('Chưa có bản nào.')));
+    };
+    await show();
+  };
+  const back = (c, f) => {
+    const key = hidden(d.password), digits = code(), sure = h('input', { type: 'checkbox', required: true }), go = h('button', { className: 'danger' }, tr('Khôi phục'));
+    const el = dialog(tr`Quay về ${when(f.at)}?`, h('form', { className: 'stack', onsubmit: e => {
+      e.preventDefault();
+      run(go, async () => { await api('POST', `/api/backups/clouds/${c.kind}/restore`, { file: f.id, password: key.value, code: digits ? digits.value : '' }); el.close(); restored(); });
+    } }, whatIsLost(), field(tr('Mật khẩu của bản sao'), key, d.password && tr('Để trống nếu bản này dùng mật khẩu hiện tại.')), codeRow(digits), agree(sure), h('div', { className: 'row end' }, button('', tr('Huỷ'), () => el.close()), go)));
+  };
+
+  const state = c => (!c.connected ? CLOUDS[c.kind].about : [c.account, c.sentAt ? tr`Đã gửi ${when(c.sentAt)}` : tr('Chưa gửi bản nào')].filter(Boolean).join('. '));
+  const row = c => h('li', {}, icon(CLOUDS[c.kind].sign), h('div', {}, h('strong', {}, c.name), h('small', {}, state(c)),
+    c.fault && h('small', { className: 'failed', role: 'alert' }, c.reason), c.fault === 'api' && h('div', { className: 'row' }, driveSwitch(c.clientId))),
+    h('div', { className: 'row wrap' }, c.connected && button('rotate-ccw', tr('Khôi phục'), () => take(c), { 'aria-label': tr`Khôi phục từ ${c.name}` }),
+      button(c.connected ? 'refresh-cw' : 'plug', c.connected ? tr('Kết nối lại') : tr('Kết nối ngay'), () => connect(c), { 'aria-label': c.connected ? tr`Kết nối lại ${c.name}` : tr`Kết nối ${c.name}`, className: ['signin', 'secret', 'refused', 'bucket'].includes(c.fault) ? 'primary' : '' }),
+      c.connected && button('trash-2', tr('Ngắt'), async e => {
+        const by = e.currentTarget;
+        if (await confirm(tr`Ngắt ${c.name}?`, tr('Ngắt'), tr('Máy chủ không gửi bản mới lên đó nữa. Các bản đã gửi vẫn còn nguyên.'))) await run(by, async () => { await api('DELETE', `/api/backups/clouds/${c.kind}`); await reload(); }, tr('Đã ngắt'));
+      }, { className: 'plain risky', 'aria-label': tr`Ngắt ${c.name}` })));
+
+  box.replaceChildren(...[h('h2', {}, tr('Bản sao lưu trên cloud'), helpLink('cloud')),
+    h('p', { className: 'muted' }, tr('Theo lịch sao lưu ở trên, máy chủ gửi thêm một bản đã mã hoá lên đây và giữ cùng số bản. Máy chủ hỏng hẳn thì lấy lại từ đây.')),
+    connected.length > 0 && !d.plan.on && h('p', { className: 'info' }, tr('Tự sao lưu đang tắt, nên cloud chỉ nhận bản mới khi bạn bấm gửi.')),
+    h('ul', { className: 'people roomy' }, d.clouds.map(row)),
+    connected.length > 0 && !d.password && [h('h3', {}, tr('Bước cuối: đặt mật khẩu')), h('p', { className: 'muted' }, tr('Đang chuyển sang máy chủ mới? Hãy bấm Khôi phục ở trên trước, chưa cần đặt mật khẩu.')), secretForm()],
+    connected.length > 0 && d.password && h('div', { className: 'row end pairs' }, button('upload', tr('Gửi lên cloud ngay'), e => run(e.currentTarget, async () => { try { await send(); } finally { await reload(); } }))),
+    d.password && h('details', {}, h('summary', {}, tr('Đổi mật khẩu của bản sao trên cloud')), secretForm())].flat().filter(Boolean));
+  if (new URLSearchParams(location.search).get('saved') === 'cloud') {
+    history.replaceState(null, '', `/${location.hash}`);
+    toast(d.password ? tr('Đã kết nối.') : tr('Đã kết nối. Còn một bước: đặt mật khẩu.'));
+  }
 });
 
 const newVersion = u => u?.installed && u.changes.length > 0;

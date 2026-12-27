@@ -57,6 +57,7 @@ type app struct {
 	backups      sync.Mutex // held while one is made on the disk
 	backupFailed bool       // the last nightly one
 	restoring    sync.Mutex
+	sending      sync.Mutex // held while backups go to the clouds
 	xiaomi       xiaomiBridge
 	restart      func()   // ends the server, which its supervisor starts again
 	seen         sync.Map // when each session last asked for something, for getPresence
@@ -214,6 +215,13 @@ func (a *app) routes() http.Handler {
 		{"POST /api/backups/download", admin, a.downloadBackup},
 		{"POST /api/backups/restore", admin, a.restoreFile},
 		{"POST /api/backups/saved/{name}/restore", admin, a.restoreSaved},
+		{"GET /api/backups/clouds", admin, a.listClouds},
+		{"POST /api/backups/clouds", admin, a.sendCloudsNow},
+		{"PUT /api/backups/clouds/password", admin, a.putCloudPassword},
+		{"POST /api/backups/clouds/{kind}/connect", admin, a.connectCloud},
+		{"DELETE /api/backups/clouds/{kind}", admin, a.removeCloud},
+		{"GET /api/backups/clouds/{kind}/files", admin, a.listCloudFiles},
+		{"POST /api/backups/clouds/{kind}/restore", admin, a.restoreCloud},
 		{"GET /api/problems", admin, a.listProblems},
 		{"GET /api/signin", admin, a.listSignIns},
 		{"POST /api/signin/{provider}/try", admin, a.trySignIn},
