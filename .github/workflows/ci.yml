@@ -1,6 +1,7 @@
 name: CI
 on:
   push:
+    paths: ["server/**", "deploy/**", ".github/workflows/ci.yml"] # what the image is made of; a tag always runs
 permissions:
   contents: read
 concurrency:
@@ -9,7 +10,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  server:
+  test:
     # A home server is often a Raspberry Pi, which has an ARM chip.
     strategy:
       matrix:
@@ -17,9 +18,7 @@ jobs:
           - {arch: amd64, runner: ubuntu-latest}
           - {arch: arm64, runner: ubuntu-24.04-arm}
     runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
-      packages: write
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:19-alpine
@@ -28,18 +27,73 @@ jobs:
         options: --health-cmd pg_isready --health-interval 2s --health-retries 20
     steps:
       - uses: actions/checkout@v6
+        with: {fetch-depth: 0}
+      # Two branches can each pass and still break each other, so a branch is tested as it would be once in main.
+      - name: Add the newest main
+        if: github.ref_type == 'branch' && github.ref_name != 'main'
+        run: |
+          git config user.name CI && git config user.email ci@localhost
+          git merge --no-edit origin/main || { git merge --abort; echo "::warning::This branch conflicts with main. It was tested without it."; }
       - uses: actions/setup-go@v6
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
+      - name: gofmt and vet
+        working-directory: server
+        run: test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./...
+      - name: Web tests
+        working-directory: server
+        run: node --test room.test.mjs i18n.test.mjs globals.test.mjs across.test.mjs house.test.mjs
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - working-directory: server
-        run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./... && node --test room.test.mjs i18n.test.mjs globals.test.mjs across.test.mjs house.test.mjs
+      - name: Server tests
+        working-directory: server
+        run: go test -race ./...
+
+  rust:
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
       - working-directory: server/camera
         run: cargo test --locked
       - working-directory: server/face
         run: cargo test --locked
-      - run: docker build -t ghcr.io/luongminhphu/buddy-vision server
+
+  image:
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-latest}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/luongminhphu/buddy-vision
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env: {POSTGRES_PASSWORD: test}
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Sign in to the registry
+        env: {TOKEN: "${{ github.token }}"}
+        run: echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      # The parts that did not change, such as those in Rust, come from the last build of main. Only main writes them.
+      - name: Build
+        env:
+          KEEP: ${{ true && format('--cache-to type=registry,ref=ghcr.io/luongminhphu/buddy-vision:cache-{0},mode=max,ignore-error=true', matrix.arch) || '' }}
+        run: |
+          docker buildx create --use
+          docker buildx build --load -t "$IMAGE" --build-arg WEEK="$(date +%G-%V)" \
+            --cache-from "type=registry,ref=$IMAGE:cache-${{ matrix.arch }}" $KEEP server
       - name: Start the image the way Compose and Kubernetes do
         run: |
           docker run -d --name bv --read-only --tmpfs /tmp -v backups:/backups --cap-drop ALL --network host \
@@ -55,21 +109,19 @@ jobs:
           docker exec bv sh -c 'touch /backups/x && rm /backups/x'
           sh -n deploy/docker/updater.sh
       - run: kubectl kustomize deploy/k8s > /dev/null
+      # A home server takes only an image named after a commit alone, which "publish" makes once everything has passed.
       - name: Keep the image for the next job
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
-        env:
-          TOKEN: ${{ github.token }}
-          IMAGE: ghcr.io/luongminhphu/buddy-vision:${{ github.sha }}-${{ matrix.arch }}
         run: |
-          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker tag ghcr.io/luongminhphu/buddy-vision "$IMAGE"
-          docker push "$IMAGE"
+          docker tag "$IMAGE" "$IMAGE:$GITHUB_SHA-${{ matrix.arch }}"
+          docker push "$IMAGE:$GITHUB_SHA-${{ matrix.arch }}"
 
   # deploy/docker/updater.sh installs only commits that have an image here, so those that passed on both kinds of chip.
   publish:
-    needs: server
+    needs: [test, rust, image]
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
     permissions:
       packages: write
     env:
