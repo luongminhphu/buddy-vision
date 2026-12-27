@@ -26,12 +26,13 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
   const list = items => items.length > 2 ? tr`${items.slice(0, 2).join(', ')} và ${items.length - 2} nơi khác` : items.join(', ');
   const where = w => list([...(w.places ?? []).map(id => place(id)?.name ?? tr('khu vực đã xoá')), ...(w.cameras ?? []).map(cameraName)]);
   const onDays = days => !days?.length || days.length === 7 ? '' : tr`, ${DAYS.filter(([d]) => days.includes(d)).map(([, t]) => t).join(' ')}`;
-  const subjectName = id => state.subjects.find(s => s.id === id)?.name ?? tr('tên đã xoá');
+  const withMe = s => (s.adminId === state.user.id ? tr`${s.name} (Tôi)` : s.name);
+  const subjectName = id => { const s = state.subjects.find(s => s.id === id); return s ? withMe(s) : tr('tên đã xoá'); };
 
   /** One block in words. */
   const says = {
-    when: w => ({ seen: () => tr`Camera thấy ${(w.sees ?? []).map(s => SEES[s].toLowerCase()).join(', ')} ở ${where(w) || '...'}`,
-      recognised: () => tr`Nhận ra ${w.subjects?.length ? w.subjects.map(subjectName).join(', ') : tr('bất kỳ ai đã đặt tên')}${where(w) ? tr` ở ${where(w)}` : ''}`,
+    when: w => ({ seen: () => tr`Camera thấy ${(w.sees ?? []).map(s => SEES[s].toLowerCase()).join(', ')} ở ${where(w) || '...'}${w.me === 'run' ? tr(', kể cả khi chỉ có Tôi') : ''}`,
+      recognised: () => tr`Nhận ra ${w.subjects?.length ? w.subjects.map(subjectName).join(', ') : tr('bất kỳ ai đã đặt tên')}${w.me === 'skip' ? tr(' trừ Tôi') : ''}${where(w) ? tr` ở ${where(w)}` : ''}`,
       stranger: () => `${tr('Thấy người app không nhận ra')}${where(w) ? tr` ở ${where(w)}` : ''}`,
       child: () => tr`An toàn cho bé báo: ${(w.alerts?.length ? w.alerts : Object.keys(ALERTS)).map(k => ALERTS[k].toLowerCase()).join(', ')}`,
       arrival: () => tr`Chờ ${state.children.children.find(c => c.id === w.child)?.name ?? tr('bé')} về từ ${w.from} đến ${w.to}${onDays(w.days)}`,
@@ -150,12 +151,17 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
         next.when?.kind === 'arrival' && h('small', {}, tr('Ghi chú là cả bản tin: bé đã về cùng ai, chưa thấy bé về, hoặc app không biết.')));
     };
     const which = x => state.children.children.length > 1 && field(tr('Bé nào'), select([['0', tr('Mọi bé')], ...state.children.children.map(c => [String(c.id), c.name])], String(x.child), v => { x.child = +v; changed(); draw(); }));
+    /** What to do about the admins who marked themselves; shown once there is one. usual is what "" means. */
+    const forMe = (x, usual) => {
+      const mes = state.subjects.filter(s => s.adminId);
+      return (mes.length > 0 || x.me) && field(tr('Khi chỉ có Tôi'), select([['skip', tr('Bỏ qua, không chạy')], ['run', tr('Vẫn chạy')]], x.me || usual, v => { x.me = v; changed(); }), mes.length > 0 && tr`Tôi là ${mes.map(s => s.name).join(', ')}. App chưa chắc hoặc có người khác thì luồng vẫn chạy.`);
+    };
     /** What there is to choose in a block. */
     const inside = {
       when: x => ({
-        seen: () => [h('fieldset', { className: 'choose' }, h('legend', {}, tr('Thấy gì')), h('div', { className: 'picks' }, Object.entries(SEES).map(([k, text]) => h('label', { className: 'row tick' }, h('input', { type: 'checkbox', checked: x.sees.includes(k), onchange: e => { if (e.target.checked) x.sees.push(k); else x.sees.splice(x.sees.indexOf(k), 1); marks.forEach(m => m()); changed(); } }), h('span', {}, text))))), places(x, tr('Ở đâu'), x.sees)],
-        recognised: () => [state.subjects.length ? checks(tr('Ai, cái gì. Để trống là mọi tên'), state.subjects.map(s => [s.id, s.name, { person: 'user', vehicle: 'car', pet: 'paw-print', object: 'package' }[s.kind], x.subjects])) : h('p', { className: 'info' }, tr('Chưa có ai được đặt tên.'), ' ', h('a', { href: '#/known' }, tr('Đặt tên cho người camera thấy'))),
-          places(x, tr('Ở đâu. Để trống là mọi camera')), field(tr('Tính cả tên app đoán'), select([['', tr('Có, và ghi rõ là app đoán')], ['x', tr('Không, chỉ tên người nhà đã xác nhận')]], x.sure ? 'x' : '', v => { x.sure = !!v; changed(); }))],
+        seen: () => [h('fieldset', { className: 'choose' }, h('legend', {}, tr('Thấy gì')), h('div', { className: 'picks' }, Object.entries(SEES).map(([k, text]) => h('label', { className: 'row tick' }, h('input', { type: 'checkbox', checked: x.sees.includes(k), onchange: e => { if (e.target.checked) x.sees.push(k); else x.sees.splice(x.sees.indexOf(k), 1); marks.forEach(m => m()); changed(); } }), h('span', {}, text))))), places(x, tr('Ở đâu'), x.sees), x.sees.some(k => ['person', 'motion'].includes(k)) && forMe(x, 'skip')],
+        recognised: () => [state.subjects.length ? checks(tr('Ai, cái gì. Để trống là mọi tên'), state.subjects.map(s => [s.id, withMe(s), { person: 'user', vehicle: 'car', pet: 'paw-print', object: 'package' }[s.kind], x.subjects])) : h('p', { className: 'info' }, tr('Chưa có ai được đặt tên.'), ' ', h('a', { href: '#/known' }, tr('Đặt tên cho người camera thấy'))),
+          places(x, tr('Ở đâu. Để trống là mọi camera')), field(tr('Tính cả tên app đoán'), select([['', tr('Có, và ghi rõ là app đoán')], ['x', tr('Không, chỉ tên người nhà đã xác nhận')]], x.sure ? 'x' : '', v => { x.sure = !!v; changed(); })), !x.subjects.length && forMe(x, 'run')],
         stranger: () => [places(x, tr('Ở đâu. Để trống là mọi camera')), field(tr('Khi không thấy rõ mặt'), select([['x', tr('Không báo')], ['', tr('Vẫn báo, dễ nhầm người nhà quay lưng')]], x.sure ? 'x' : '', v => { x.sure = !!v; changed(); })),
           h('p', { className: 'info' }, tr('App so với khuôn mặt người nhà đã đăng ký, rồi quên ngay mặt người lạ. Người nhà chưa đăng ký khuôn mặt cũng tính là chưa quen.'), ' ', h('a', { href: '#/known' }, tr('Xem ai đã đăng ký')))],
         child: () => [which(x), checks(tr('Loại cảnh báo. Để trống là mọi loại'), Object.entries(ALERTS).map(([k, text]) => [k, text, 'shield-alert', x.alerts])),
@@ -178,7 +184,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
         hours: () => [h('div', { className: 'pair' }, field(tr('Từ'), time(x, 'from')), field(tr('Đến'), time(x, 'to'))), days(x)],
         gap: () => [field(tr('Nghỉ giữa hai lần chạy'), pick(x, 'minutes', [1, 2, 5, 10, 30, 60, 240], v => length(v * 60)), tr('Tính riêng cho từng người, từng khách.'))],
         who: () => [field(tr('Trong nhà'), select([['', tr('Vừa thấy người trong số này')], ['x', tr('Không thấy ai trong số này')]], x.not ? 'x' : '', v => { x.not = !!v; changed(); })),
-          checks(tr('Ai. Để trống là bất kỳ ai đã đặt tên'), state.subjects.filter(s => s.kind === 'person').map(s => [s.id, s.name, 'user', x.subjects])), field(tr('Trong khoảng'), pick(x, 'minutes', [5, 10, 30, 60, 240, 480], v => length(v * 60))),
+          checks(tr('Ai. Để trống là bất kỳ ai đã đặt tên'), state.subjects.filter(s => s.kind === 'person').map(s => [s.id, withMe(s), 'user', x.subjects])), field(tr('Trong khoảng'), pick(x, 'minutes', [5, 10, 30, 60, 240, 480], v => length(v * 60))),
           h('p', { className: 'info' }, tr('Không thấy chưa chắc là vắng nhà: có thể họ ở chỗ không có camera. Có camera đang che riêng tư thì app coi là không biết và không chạy luồng.'))],
         ask: () => { const text = h('input', { type: 'text', value: x.text, maxLength: 200, required: true, placeholder: tr('Có hơn ba người đang đứng chờ không?'), oninput: () => { x.text = text.value; changed(); } }); return [next.when?.kind === 'time' && field(tr('Nhìn từ camera'), select(sortedCameras().map(c => [c.id, c.name]), x.cameraId ||= sortedCameras()[0]?.id, v => { x.cameraId = v; changed(); })), field(tr('Câu hỏi có hoặc không'), text, state.questions.enabled ? tr('Ảnh hiện tại được gửi tới dịch vụ AI, nhiều nhất 3 phút một lần. AI có thể nhầm.') : tr('AI đang tắt trên máy chủ.'))]; },
       })[x.kind](),

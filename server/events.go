@@ -92,10 +92,15 @@ func (a *app) noticed(ctx context.Context, id, kind string) {
 		slog.Error("event not saved", "camera", id, "err", err)
 	} else {
 		looks := (kind == "motion" || slices.Contains(peopleKinds, kind)) && a.findsPeople(id)
+		saw := occurrence{kind: "seen", cameraID: id, sees: kind, eventID: event, at: now, looked: !looks}
+		if looks && len(a.mes()) > 0 {
+			go a.waitForMe(ctx, saw)
+			return
+		}
 		go a.picture(ctx, id, event, kind, now, looks)
-		go a.automate(occurrence{kind: "seen", cameraID: id, sees: kind, eventID: event, at: now, looked: !looks})
+		go a.automate(saw)
 	}
-	go a.onEvent(ctx, id, kind, now)
+	go a.onEvent(ctx, id, kind, now, false)
 }
 
 func (a *app) watchCamera(ctx context.Context, id string) {
@@ -125,16 +130,18 @@ func (a *app) watchCamera(ctx context.Context, id string) {
 	}
 }
 
-// picture keeps what the camera saw when it reported an event, and finds out who it was.
-func (a *app) picture(ctx context.Context, cameraID string, id int64, kind string, at time.Time, looks bool) {
+// picture keeps what the camera saw when it reported an event, and finds out who it was. onlyMe is as in seekPeople.
+func (a *app) picture(ctx context.Context, cameraID string, id int64, kind string, at time.Time, looks bool) (onlyMe bool) {
 	e := event{ID: id, CameraID: cameraID, Kind: kind, At: at.Unix()}
 	seen := a.keepPicture(ctx, e)
-	if looks && a.seekPeople(ctx, e, seen) {
-		return // it has a name, and no picture had to leave the house for it
+	named := false
+	if looks {
+		named, onlyMe = a.seekPeople(ctx, e, seen)
 	}
-	if seen != nil {
+	if seen != nil && !named { // with a name no picture has to leave the house for it
 		a.suggest(context.WithoutCancel(ctx), e)
 	}
+	return onlyMe
 }
 
 // keepPicture returns the picture as the camera gave it, nil when there is none.
