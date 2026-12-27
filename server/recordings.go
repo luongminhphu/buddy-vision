@@ -12,13 +12,11 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/textproto"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -99,8 +97,18 @@ func (c *onvifConn) recordings(ctx context.Context, from, until time.Time) ([]sp
 		info, _ := c.info(ctx) // without it only the way for Imou is lost
 		imou = brandOf(info.Manufacturer) == "imou"
 	}
+	if imou {
+		list, err := c.portRecordings(ctx, from, until)
+		if err != nil {
+			slog.Info("no recordings", "camera", c.cam.ID, "source", "app port", "err", err)
+		} else if len(list) > 0 || c.cloud == nil {
+			c.mu.Lock()
+			c.kept = keptRecordings{list, from, until}
+			c.mu.Unlock()
+			return list, nil
+		}
+	}
 	if imou && c.cloud != nil { // on the home network it would only keep us waiting
-		c.askOtherWays()
 		wall, err := c.wallAhead(ctx)
 		if err != nil {
 			return nil, err
@@ -547,7 +555,6 @@ func (c *onvifConn) dahuaRecordings(ctx context.Context, u url.URL, channel stri
 	now, err := ask(ctx, "global.cgi?action=getCurrentTime")
 	if errors.Is(err, errCameraUnreachable) { // it has just answered over ONVIF, or is known by its stream alone
 		slog.Info("the maker's API does not answer", "camera", c.cam.ID, "err", err)
-		c.askOtherWays()
 		return nil, errClosedRecordings
 	}
 	if err != nil {
@@ -627,110 +634,6 @@ func (c *onvifConn) dahuaRecordings(ctx context.Context, u url.URL, channel stri
 	}
 	return list, nil
 }
-
-var askedOtherWays sync.Map // cameras already asked since the server started
-
-// askOtherWays does so once, and keeps nobody waiting.
-func (c *onvifConn) askOtherWays() {
-	if _, asked := askedOtherWays.LoadOrStore(c.cam.ID, struct{}{}); asked {
-		return
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
-		defer cancel()
-		said := "no stream address"
-		if addr, err := c.streamURL(ctx, c.profiles[0].Token); err == nil {
-			if u, err := url.Parse(addr); err == nil {
-				said = c.otherWays(ctx, *u, firstNonEmpty(u.Query().Get("channel"), "1"))
-			}
-		}
-		slog.Info("other ways to the recordings", "camera", c.cam.ID, "why", said)
-	}()
-}
-
-// otherWays tells the measurements how else a camera with a closed API may give its recordings: whether the port of the
-// maker's own apps is open, and whether it plays a past time by its address. A camera that also "plays" tomorrow
-// shows live video whatever is asked. Nothing is played or changed.
-func (c *onvifConn) otherWays(ctx context.Context, u url.URL, channel string) string {
-	said := "app port closed"
-	if conn, err := dialCamera(ctx, 3*time.Second, net.JoinHostPort(u.Hostname(), "37777")); err == nil {
-		conn.Close()
-		said = "app port open"
-	}
-	now := time.Now().Add(c.clockOffset)
-	for _, x := range []struct {
-		name        string
-		from, until time.Duration
-	}{{"last day", -24 * time.Hour, -time.Minute}, {"last hour", -time.Hour, -time.Minute}, {"tomorrow", 24 * time.Hour, 25 * time.Hour}} {
-		u := u
-		u.Path, u.RawPath = "/cam/playback", ""
-		wall := func(after time.Duration) string { return now.Add(after).Local().Format("2006_01_02_15_04_05") }
-		u.RawQuery = "channel=" + url.QueryEscape(channel) + "&starttime=" + wall(x.from) + "&endtime=" + wall(x.until)
-		status, length, err := rtspDescribe(ctx, u, c.cam)
-		if err != nil {
-			said += ", " + x.name + " no answer"
-			continue
-		}
-		said += fmt.Sprintf(", %s %d %s", x.name, status, length)
-		if status == http.StatusUnauthorized { // cameras lock after wrong passwords
-			break
-		}
-	}
-	return said
-}
-
-// rtspDescribe asks what an RTSP address would play, and returns the status and the length the camera states.
-func rtspDescribe(ctx context.Context, u url.URL, cam camera) (int, string, error) {
-	port := map[string]string{"rtsp": "554", "rtsps": "322"}[u.Scheme]
-	conn, err := dialCamera(ctx, 5*time.Second, net.JoinHostPort(u.Hostname(), firstNonEmpty(u.Port(), port)))
-	if err != nil {
-		return 0, "", err
-	}
-	if u.Scheme == "rtsps" {
-		conn = tls.Client(conn, cameraHTTP.Transport.(*http.Transport).TLSClientConfig)
-	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(6 * time.Second))
-	u.User = nil
-	in, authorization := textproto.NewReader(bufio.NewReader(io.LimitReader(conn, 64<<10))), ""
-	for try := 1; ; try++ {
-		request := fmt.Sprintf("DESCRIBE %s RTSP/1.0\r\nCSeq: %d\r\nAccept: application/sdp\r\n", u.String(), try)
-		if authorization != "" {
-			request += "Authorization: " + authorization + "\r\n"
-		}
-		if _, err := io.WriteString(conn, request+"\r\n"); err != nil {
-			return 0, "", err
-		}
-		line, err := in.ReadLine()
-		if err != nil {
-			return 0, "", err
-		}
-		var status int
-		if _, err := fmt.Sscanf(line, "RTSP/1.0 %d", &status); err != nil {
-			return 0, "", err
-		}
-		head, err := in.ReadMIMEHeader()
-		if err != nil {
-			return 0, "", err
-		}
-		size, _ := strconv.ParseInt(head.Get("Content-Length"), 10, 64)
-		body, err := io.ReadAll(io.LimitReader(in.R, size))
-		if err != nil {
-			return 0, "", err
-		}
-		if status == http.StatusUnauthorized && try == 1 && cam.Username != "" {
-			if authorization = httpAuthorization(head.Values("WWW-Authenticate"), "DESCRIBE", u.String(), cam.Username, cam.Password); authorization != "" {
-				continue
-			}
-		}
-		if m := statedLength.FindSubmatch(body); m != nil {
-			return status, string(m[1]), nil
-		}
-		return status, "no length", nil
-	}
-}
-
-var statedLength = regexp.MustCompile(`(?m)^a=range:(npt=[\d.]*-[\d.]*)`)
 
 func (a *app) listRecordings(w http.ResponseWriter, r *request) error {
 	from, err1 := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)

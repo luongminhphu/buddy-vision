@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Imou cameras don't show their memory card on the home network. Imou's service lists what is on it and gives an address
+// For Imou cameras whose memory card can't be read on the home network (dahuaport.go). Imou's service lists what is on it and gives an address
 // to play it from, so the video comes back over the internet and counts towards the traffic Imou allows.
 
 const imouTime = "2006-01-02 15:04:05"
