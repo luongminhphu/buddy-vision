@@ -117,9 +117,10 @@ final class DemoTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         app.staticTexts["Cổng"].firstMatch.tap()
         app.buttons["Nâng cao"].firstMatch.tap()
-        XCTAssertTrue(app.switches["Vượt hàng rào ảo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Quét lại"].waitForExistence(timeout: 5))
         shot("08-camera-advanced")
         app.buttons["Quét lại"].tap()
+        app.swipeUp() // the rest is below
         XCTAssertTrue(app.switches["Vượt hàng rào ảo"].waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Sự kiện"].tap()
@@ -504,6 +505,65 @@ final class DemoTests: XCTestCase {
         app.buttons["Phát"].tap()
         sleep(5)
         XCTAssertGreaterThan(clock(), still)
+    }
+
+    /// What an admin does with the server itself, and cameras that need Xiaomi's account.
+    @MainActor
+    func testServerPages() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Cài đặt"].tap()
+        row("Cập nhật", app).tap()
+        XCTAssertTrue(app.buttons["Cập nhật"].waitForExistence(timeout: 5))
+        shot("90-update")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        row("Sao lưu và khôi phục", app).tap()
+        XCTAssertTrue(app.buttons["Sao lưu ngay"].waitForExistence(timeout: 5))
+        shot("91-backup")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Khôi phục bản'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Khôi phục"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Khôi phục"].isEnabled) // not before the tick and the code
+        shot("92-restore")
+        app.buttons["Huỷ"].firstMatch.tap()
+        app.buttons["Tải bản sao lưu về máy"].tap()
+        XCTAssertTrue(app.buttons["Tải bản sao lưu"].waitForExistence(timeout: 5))
+        shot("93-backup-file")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        row("Đăng nhập Google, Microsoft", app).tap()
+        row("Microsoft", app).tap()
+        XCTAssertTrue(app.buttons["Sao chép địa chỉ"].waitForExistence(timeout: 5))
+        shot("94-signin")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        row("Nhật ký lỗi", app).tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'camera Sân trước'")).firstMatch.waitForExistence(timeout: 5)) // the name, not the id
+        app.buttons["Sao chép để gửi đi"].tap()
+        XCTAssertTrue(app.buttons["Đã sao chép"].waitForExistence(timeout: 3))
+        shot("95-problems")
+
+        app.tabBars.buttons["Camera"].tap()
+        app.buttons["Thêm camera"].firstMatch.tap()
+        row("Thêm camera Xiaomi, IMILAB", app).tap()
+        let name = app.textFields["Số điện thoại, email hoặc mã tài khoản"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        shot("96-xiaomi")
+        name.tap()
+        name.typeText("nha")
+        app.secureTextFields["Mật khẩu"].tap()
+        app.secureTextFields["Mật khẩu"].typeText("matkhau")
+        app.buttons["Đăng nhập Xiaomi"].tap()
+        let code = app.textFields["Mã xác nhận"]
+        XCTAssertTrue(code.waitForExistence(timeout: 5))
+        code.tap()
+        code.typeText("123456")
+        app.buttons["Tiếp tục"].tap()
+        XCTAssertTrue(app.buttons["Thêm Bếp"].waitForExistence(timeout: 5))
+        app.buttons["Thêm Bếp"].tap()
+        XCTAssertTrue(app.staticTexts["Đã thêm"].waitForExistence(timeout: 5))
+        shot("97-xiaomi-cameras")
     }
 
     @MainActor

@@ -52,6 +52,7 @@ struct AddCamerasView: View {
                 } footer: {
                     Text("Chỉ cần địa chỉ IP. Máy chủ tự tìm phần còn lại.")
                 }
+                Section { NavigationLink("Thêm camera Xiaomi, IMILAB") { XiaomiView(api: api) } }
                 ForEach(pending.map(\.brand).unique, id: \.self) { id in
                     Section {
                         TextField("Tên đăng nhập", text: login(id).username).textInputAutocapitalization(.never).autocorrectionDisabled()

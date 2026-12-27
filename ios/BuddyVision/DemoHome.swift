@@ -52,6 +52,10 @@ final class DemoHome {
     private let started = Date()
 
     private var upgrades: [Upgrade] = []
+    private var backups = [0, 1, 2].map { Backups.Saved(name: "night-\($0).bvbackup", kind: "night", at: DemoHome.ago(600 + $0 * 1440), size: 4_800_000 - $0 * 90_000) }
+    private var ways = [SignInWay(id: "google", name: "Google", source: "server", clientId: "123-mau.apps.googleusercontent.com", tenant: "", redirect: "https://nha.example/auth/google/callback", spare: true),
+                        SignInWay(id: "entra", name: "Microsoft", source: "", clientId: "", tenant: "", redirect: "https://nha.example/auth/entra/callback", spare: false)]
+    private var xiaomi = Xiaomi(possible: true, accounts: [])
 
     /// A stream for the tests to play. Without it the demo cameras show still pictures.
     let clip = ProcessInfo.processInfo.environment["NOW"].flatMap { Data(base64Encoded: $0) }
@@ -102,7 +106,7 @@ final class DemoHome {
     private static func ago(_ minutes: Int) -> Int { Int(Date().timeIntervalSince1970) - minutes * 60 }
 
     private struct Fields: Decodable {
-        var id, value, text, cameraId, name, url, username, provider, principal, model, target, server, user, from: String?
+        var did, clientId, tenant, id, value, text, cameraId, name, url, username, provider, principal, model, target, server, user, from: String?
         var on: Bool?
         var role: Role?
         var everyMinutes, placeId: Int?
@@ -159,6 +163,28 @@ final class DemoHome {
         case ("PUT", "diagnosis", _): return Data(#"{"on":true,"createdAt":\#(Self.ago(0)),"expiresAt":\#(Self.ago(-43200)),"usedAt":0,"url":"https://nha.example/mcp","key":"ma-mau"}"#.utf8)
         case ("GET", "router", _): return Data(#"{"router":null}"#.utf8)
         case ("GET", "flows", _): return Data(#"{"flows":null,"collector":"192.168.1.10"}"#.utf8)
+        case ("GET", "update", _): return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: "", reason: "", at: 0, running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(20),
+                                                                changes: ["Show recordings within seconds, at their real time", "Keep what each camera can do, and scan again on request"]))
+        case ("POST", "update", _): if id.isEmpty { throw APIError(code: "demo", message: tr("Nhà mẫu không có máy chủ thật nên không làm được việc này.")) }
+        case ("GET", "backups", _): return try json(Backups(possible: true, failed: false, askCode: true, backups: backups))
+        case ("POST", "backups", _):
+            guard id.isEmpty else { throw APIError(code: "demo", message: tr("Nhà mẫu không có máy chủ thật nên không làm được việc này.")) }
+            backups.insert(.init(name: "night-\(UUID().uuidString)", kind: "night", at: Self.ago(0), size: 4_900_000), at: 0)
+        case ("GET", "signin", _): return try json(ways)
+        case (_, "signin", _): // no real Google or Microsoft is asked from the demo home
+            guard let i = ways.firstIndex(where: { $0.id == id }) else { break }
+            (ways[i].source, ways[i].clientId, ways[i].tenant) = method == "DELETE" ? ("", "", "") : ("app", fields?.clientId ?? "", fields?.tenant ?? "")
+        case ("GET", "problems", _):
+            return Data(#"{"since":\#(Self.ago(3000)),"server":{"go":"demo"},"problems":[{"level":"ERROR","message":"alert not sent","details":"channel=discord","reason":"connection refused","count":2,"last":\#(Self.ago(95))},{"level":"WARN","message":"camera unreachable","details":"camera=yard","count":12,"last":\#(Self.ago(240))}]}"#.utf8)
+        case ("GET", "xiaomi", _): return try json(xiaomi)
+        case ("POST", "xiaomi", _):
+            if id == "cameras" { if let i = xiaomi.accounts.first?.cameras.firstIndex(where: { $0.did == fields?.did }) { xiaomi.accounts[0].cameras[i].cameraId = "x\(i)" } } else if fields?.username != nil {
+                return Data(#"{"step":"verify","sentTo":"0912***678"}"#.utf8)
+            } else {
+                xiaomi.accounts = [.init(id: "1234567890", failed: false, cameras: [.init(cameraId: "", did: "1", name: tr("Bếp"), model: "chuangmi.camera.v3", address: "192.168.1.41"), .init(cameraId: "", did: "2", name: tr("Hành lang"), model: "isa.camera.hlc7", address: "192.168.1.42")])]
+                return Data(#"{"step":"done"}"#.utf8)
+            }
+        case ("DELETE", "xiaomi", _): xiaomi.accounts = []
         case ("GET", "firmware", _) where id == "upgrades": return try json(upgrades)
         case ("GET", "firmware", _):
             return try json([Firmware(cameraId: "gate", manufacturer: "Hikvision", model: "DS-2CD2143G2-I", firmware: "V5.7.15", hardware: "G2", state: upgrades.isEmpty ? "new" : "latest", latest: "V5.7.18", changes: tr("Sửa lỗi bảo mật và ổn định hơn khi mạng yếu."), checkedAt: Self.ago(200)),
@@ -303,7 +329,7 @@ final class DemoHome {
                              Found(url: cameras.first?.url ?? "http://192.168.1.33/", name: tr("Cổng"), model: "", brand: "hikvision", added: true)])
         case ("GET", "brands", _):
             return try json([Brand(id: "tapo", name: "TP-Link Tapo", account: tr("Tài khoản camera, không phải tài khoản TP-Link"),
-                                   steps: [tr("Mở app Tapo, chọn camera, vào Cài đặt > Cài đặt nâng cao > Tài khoản camera."), tr("Tạo tên và mật khẩu, rồi nhập đúng tài khoản đó vào Buddy Vision.")],
+                                   steps: [tr("Mở app Tapo, chọn camera, vào Cài đặt > Cài đặt nâng cao > Tài khoản camera."), tr("Tạo tên và mật khẩu, mỗi thứ từ 6 đến 32 ký tự và khác mật khẩu TP-Link. Đặt giống nhau trên mọi camera Tapo để thêm tất cả một lần."), tr("Nhập đúng tài khoản đó vào Buddy Vision.")],
                                    extras: tr("Sự kiện người, thú cưng, xe từ camera"))])
         case ("GET", "users", _): return try json(users)
         case ("POST", "users", nil):

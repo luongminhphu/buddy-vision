@@ -56,10 +56,10 @@ final class API {
     private func answer(_ method: String, _ path: String, _ body: Data?, _ heard: (HTTPURLResponse) -> Void) async throws -> Data {
         if let demo { return try demo.answer(method, path, body) }
         guard let url = URL(string: path, relativeTo: base) else { throw URLError(.badURL) }
-        var request = URLRequest(url: url, timeoutInterval: path.hasPrefix("/api/scans") || path.contains("/firmware?") ? 300 : path == "/api/ask" || path == "/api/ai" || path == "/api/mail" || path.hasPrefix("/api/channels") || path.hasSuffix("/refresh") ? 130 : 35) // only large files and the AI may take longer
+        var request = URLRequest(url: url, timeoutInterval: Self.patience(path))
         request.httpMethod = method
         request.httpBody = body
-        request.setValue(path == "/api/scans" ? "model/gltf-binary" : path.contains("/firmware?") ? "application/octet-stream" : "application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(path == "/api/scans" ? "model/gltf-binary" : path.contains("/firmware?") ? "application/octet-stream" : path == "/api/backups/restore" ? "multipart/form-data; boundary=\(Self.boundary)" : "application/json", forHTTPHeaderField: "Content-Type")
         request.httpShouldHandleCookies = false // or the next line would be ignored
         request.setValue("bv_lang=\(appLanguage)", forHTTPHeaderField: "Cookie") // what the server writes comes in the same language
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
@@ -77,6 +77,23 @@ final class API {
         }
         heard(http)
         return data
+    }
+
+    /// Only large files, everything the server keeps, and other companies' services may take longer.
+    private static func patience(_ path: String) -> TimeInterval {
+        if path.hasPrefix("/api/backups") || path == "/api/update" { return 1800 }
+        if path.hasPrefix("/api/scans") || path.contains("/firmware?") { return 300 }
+        return ["/api/ask", "/api/ai", "/api/mail", "/api/address"].contains(path) || path.hasPrefix("/api/channels") || path.hasPrefix("/api/xiaomi") || path.hasSuffix("/refresh") ? 130 : 35
+    }
+
+    private static let boundary = UUID().uuidString
+
+    /// A form as browsers send it. The file comes last, as the server wants it.
+    static func form(_ fields: [String: String], file: Data) -> Data {
+        var body = Data()
+        for (name, value) in fields { body += Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8) }
+        body += Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"backup\"\r\n\r\n".utf8)
+        return body + file + Data("\r\n--\(boundary)--\r\n".utf8)
     }
 
     private static func decode<T: Decodable>(_ data: Data) throws -> T {

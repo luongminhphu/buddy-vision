@@ -85,7 +85,7 @@ struct ErrorAlert: ViewModifier {
     @Binding var error: Error?
 
     func body(content: Content) -> some View {
-        content.alert("Chưa làm được", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+        content.alert(Text(error is Restored ? "Đã khôi phục" : "Chưa làm được"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("Đóng", role: .cancel) {}
         } message: {
             Text(error?.localizedDescription ?? "")

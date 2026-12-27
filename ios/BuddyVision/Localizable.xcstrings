@@ -327,6 +327,16 @@
     }
    }
   },
+  "%lld lần, gần nhất %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%1$lld times, last %2$@"
+     }
+    }
+   }
+  },
   "%lld mất kết nối": {
    "localizations": {
     "en": {
@@ -575,6 +585,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Whoever can read the channel sees the alerts of every camera. Choose a channel only for your home."
+     }
+    }
+   }
+  },
+  "App bị lỗi, gửi gì để nhờ sửa": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Something is wrong. What to send for help"
+     }
+    }
+   }
+  },
+  "App cần một token của Cloudflare, nơi quản lý tên miền.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app needs a token from Cloudflare, which manages the domain."
      }
     }
    }
@@ -879,6 +909,16 @@
     }
    }
   },
+  "Bản %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "From %@"
+     }
+    }
+   }
+  },
   "Bản ghi bị ngắt. Hãy thử lại.": {
    "localizations": {
     "en": {
@@ -909,12 +949,62 @@
     }
    }
   },
+  "Bản mới đã chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The new version is running."
+     }
+    }
+   }
+  },
   "Bản quét": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Scan"
+     }
+    }
+   }
+  },
+  "Bản sao chép đã che mật khẩu, địa chỉ, tên người và tên camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Passwords, addresses, people's names and camera names are masked in the copy."
+     }
+    }
+   }
+  },
+  "Bản sao lưu không có hình quay từ camera và ảnh của sự kiện.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A backup holds no camera recordings and no event pictures."
+     }
+    }
+   }
+  },
+  "Bản sao lưu trên máy chủ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Backups on the server"
+     }
+    }
+   }
+  },
+  "Bản trên máy chủ mất theo khi ổ đĩa hỏng. Hãy tải một bản về máy khác, và tải lại sau mỗi lần thay đổi lớn. File dùng được cả khi chuyển sang máy chủ mới.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Backups on the server are lost if its disk fails. Download one to another device, and again after big changes. The file also works on a new server."
      }
     }
    }
@@ -939,6 +1029,16 @@
     }
    }
   },
+  "Bấm Continue to summary, rồi Create Token, và sao chép token.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Continue to summary, then Create Token, and copy the token."
+     }
+    }
+   }
+  },
   "Bấm Copy Webhook URL rồi dán vào đây.": {
    "localizations": {
     "en": {
@@ -949,12 +1049,62 @@
     }
    }
   },
+  "Bấm Create client, chọn loại Web application. Lần đầu, Google hỏi thêm tên app và email của bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Create client and choose Web application. The first time, Google also asks for an app name and your email."
+     }
+    }
+   }
+  },
   "Bấm Gửi thử, rồi mở kênh xem tin đã tới chưa.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Press Send a test, then check that it arrived."
+     }
+    }
+   }
+  },
+  "Bấm Khôi phục ở bản muốn quay về. Mọi người đăng nhập lại sau đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Restore next to the one you want. Everyone signs in again afterwards."
+     }
+    }
+   }
+  },
+  "Bấm New registration. Ở Redirect URI, chọn Web rồi dán địa chỉ ở trên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press New registration. Under Redirect URI, choose Web and paste the address above."
+     }
+    }
+   }
+  },
+  "Bấm Sao chép để gửi đi. Thông tin riêng đã được che.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Copy to send. Private details are masked."
+     }
+    }
+   }
+  },
+  "Bấm Thêm cạnh từng camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Add next to each camera."
      }
     }
    }
@@ -995,6 +1145,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Turn on AI suggestions, and next time the app guesses the name and waits for you to confirm."
+     }
+    }
+   }
+  },
+  "Bật hoặc đổi các cách đăng nhập": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on or change the ways to sign in"
      }
     }
    }
@@ -1065,6 +1225,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Turn on and make a key"
+     }
+    }
+   }
+  },
+  "Bật đăng nhập Google hoặc Microsoft": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on signing in with Google or Microsoft"
      }
     }
    }
@@ -1215,6 +1385,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Remove the name %@"
+     }
+    }
+   }
+  },
+  "Bộ cập nhật trên máy chủ đã ngừng trả lời. Hãy cài lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The updater on the server stopped answering. Install it again."
      }
     }
    }
@@ -1539,6 +1719,16 @@
     }
    }
   },
+  "Camera, người dùng, khu vực, bản đồ và mọi cài đặt hiện tại được thay bằng dữ liệu trong bản sao lưu. Ảnh của các sự kiện cũ và số liệu giám sát sẽ mất. Máy chủ khởi động lại, camera mất hình khoảng một phút và mọi người phải đăng nhập lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The current cameras, users, areas, map and all settings are replaced by what is in the backup. Pictures of past events and monitoring figures are lost. The server restarts, cameras lose their picture for about a minute, and everyone has to sign in again."
+     }
+    }
+   }
+  },
   "Cao hơn": {
    "localizations": {
     "en": {
@@ -1669,6 +1859,16 @@
     }
    }
   },
+  "Chưa có bản nào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "None yet."
+     }
+    }
+   }
+  },
   "Chưa có bản đồ nhà": {
    "localizations": {
     "en": {
@@ -1725,6 +1925,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "No activity yet."
+     }
+    }
+   }
+  },
+  "Chưa có lỗi nào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No problems so far."
      }
     }
    }
@@ -2129,6 +2339,16 @@
     }
    }
   },
+  "Chưa đọc được danh sách camera. Hãy đăng nhập lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The list of cameras couldn't be read. Sign in again."
+     }
+    }
+   }
+  },
   "Chưa đọc được firmware": {
    "localizations": {
     "en": {
@@ -2439,6 +2659,16 @@
     }
    }
   },
+  "Chọn file sao lưu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose the backup file"
+     }
+    }
+   }
+  },
   "Chọn khu vực hoặc từng camera mà mỗi người được xem.": {
    "localizations": {
     "en": {
@@ -2659,6 +2889,16 @@
     }
    }
   },
+  "Các nút ở màn hình đăng nhập. Chỉ người bạn đã thêm vào nhà mới vào được, dù bật cách nào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The buttons on the sign-in screen. Whichever you turn on, only people you added to the home can get in."
+     }
+    }
+   }
+  },
   "Các tuỳ chọn Nâng cao": {
    "localizations": {
     "en": {
@@ -2729,6 +2969,16 @@
     }
    }
   },
+  "Có bản mới": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "New version available"
+     }
+    }
+   }
+  },
   "Có bản mới %@": {
    "localizations": {
     "en": {
@@ -2755,6 +3005,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Motion"
+     }
+    }
+   }
+  },
+  "Có gì mới (%lld)": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "What's new (%lld)"
      }
     }
    }
@@ -2889,6 +3149,16 @@
     }
    }
   },
+  "Có thể đóng trang này. Máy chủ vẫn làm tiếp.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You can close this page. The server carries on."
+     }
+    }
+   }
+  },
   "Có thể đổi": {
    "localizations": {
     "en": {
@@ -3005,6 +3275,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Update"
+     }
+    }
+   }
+  },
+  "Cập nhật Buddy Vision": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Update Buddy Vision"
+     }
+    }
+   }
+  },
+  "Cập nhật Buddy Vision bằng một nút": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Update Buddy Vision with one button"
+     }
+    }
+   }
+  },
+  "Cập nhật Buddy Vision?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Update Buddy Vision?"
      }
     }
    }
@@ -3159,6 +3459,46 @@
     }
    }
   },
+  "Dán lệnh dưới đây. Máy hỏi mật khẩu của tài khoản máy chủ một lần.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Paste the command below. It asks once for the password of your account on the server."
+     }
+    }
+   }
+  },
+  "Dán vào app và bấm Đăng nhập thử và lưu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Paste them into the app and press Try signing in and save."
+     }
+    }
+   }
+  },
+  "Dán địa chỉ vào đó, lấy Client ID và Client secret.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Paste the address there and get the Client ID and Client secret."
+     }
+    }
+   }
+  },
+  "Dán địa chỉ ở trên vào Authorized redirect URIs, rồi bấm Create.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Paste the address above into Authorized redirect URIs, then press Create."
+     }
+    }
+   }
+  },
   "Dây phơi": {
    "localizations": {
     "en": {
@@ -3239,6 +3579,16 @@
     }
    }
   },
+  "Dùng tài khoản của app Xiaomi Home. Máy chủ không giữ mật khẩu, chỉ giữ khoá mà Xiaomi cấp, ở dạng mã hoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Use the account of the Xiaomi Home app. The server doesn't keep the password, only the key Xiaomi gives out, encrypted."
+     }
+    }
+   }
+  },
   "Dùng tính năng phát hiện người của camera, không gửi ảnh đi đâu.": {
    "localizations": {
     "en": {
@@ -3305,6 +3655,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Country data:"
+     }
+    }
+   }
+  },
+  "Dữ liệu được sao lưu trước mỗi lần cập nhật.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Your data is backed up before every update."
      }
     }
    }
@@ -3549,12 +3909,32 @@
     }
    }
   },
+  "Gỡ %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove %@"
+     }
+    }
+   }
+  },
   "Gỡ %@? Cảnh báo không còn gửi tới đây.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Remove %@? Alerts will no longer go there."
+     }
+    }
+   }
+  },
+  "Gỡ cài đặt %@ đã lưu ở đây? Máy chủ dùng lại cài đặt trong cấu hình của nó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove the %@ settings saved here? The server goes back to those in its configuration."
      }
     }
    }
@@ -3645,6 +4025,66 @@
      "stringUnit": {
       "state": "translated",
       "value": "Remove the passkey %@? That device can no longer sign in with it."
+     }
+    }
+   }
+  },
+  "Gỡ token đã lưu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove saved token"
+     }
+    }
+   }
+  },
+  "Gỡ token đã lưu ở đây? Máy chủ dùng lại token trong cấu hình của nó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove the token saved here? The server goes back to the one in its configuration."
+     }
+    }
+   }
+  },
+  "Gỡ token? Tên miền không còn tự đổi theo IP public.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove the token? The domain no longer follows the public IP."
+     }
+    }
+   }
+  },
+  "Gỡ tài khoản Xiaomi này? Các camera Xiaomi đã thêm bằng tài khoản này sẽ mất hình.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove this Xiaomi account? Xiaomi cameras added with it will lose their picture."
+     }
+    }
+   }
+  },
+  "Gỡ tài khoản này": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove this account"
+     }
+    }
+   }
+  },
+  "Gỡ đăng nhập bằng %@? Người đang dùng cách này không đăng nhập lại được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove signing in with %@? People who use it can't sign in again."
      }
     }
    }
@@ -3809,6 +4249,16 @@
     }
    }
   },
+  "Hai mật khẩu chưa giống nhau.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The two passwords are different."
+     }
+    }
+   }
+  },
   "Hay mất kết nối": {
    "localizations": {
     "en": {
@@ -3875,6 +4325,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Cancel"
+     }
+    }
+   }
+  },
+  "Hành lang": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Hallway"
      }
     }
    }
@@ -3985,6 +4445,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Camera picture"
+     }
+    }
+   }
+  },
+  "Hình có chữ của Xiaomi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Xiaomi's picture with letters"
      }
     }
    }
@@ -4409,6 +4879,36 @@
     }
    }
   },
+  "Khôi phục": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Restore"
+     }
+    }
+   }
+  },
+  "Khôi phục bản %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Restore the backup from %@"
+     }
+    }
+   }
+  },
+  "Khôi phục từ file": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Restore from a file"
+     }
+    }
+   }
+  },
   "Không": {
    "localizations": {
     "en": {
@@ -4749,6 +5249,16 @@
     }
    }
   },
+  "Kiểm tra ngay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Check now"
+     }
+    }
+   }
+  },
   "Kiểu mã hoá": {
    "localizations": {
     "en": {
@@ -5049,6 +5559,16 @@
     }
    }
   },
+  "Lần cập nhật %@ không xong.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The update %@ didn't finish."
+     }
+    }
+   }
+  },
   "Lần nâng cấp %@ không xong. %@": {
    "localizations": {
     "en": {
@@ -5065,6 +5585,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Next time, look at the device or touch its fingerprint reader and you're in."
+     }
+    }
+   }
+  },
+  "Lần tự sao lưu gần nhất không xong. Có thể ổ đĩa của máy chủ đã đầy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The last nightly backup failed. The server's disk may be full."
+     }
+    }
+   }
+  },
+  "Lần đầu, chép lệnh trong mục Cập nhật và dán vào máy chủ. Chỉ làm một lần.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The first time, copy the command under Update and paste it on the server. Only once."
      }
     }
    }
@@ -5115,6 +5655,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Filter by person"
+     }
+    }
+   }
+  },
+  "Lỗi gần đây nằm ở Nhật ký lỗi, lỗi giống nhau được gộp lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Recent problems are in the Error log, with the same ones grouped."
+     }
+    }
+   }
+  },
+  "Lỗi gần đây, sao chép để nhờ sửa": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Recent problems, to copy when asking for help"
+     }
+    }
+   }
+  },
+  "Lỗi và cảnh báo từ khi máy chủ khởi động, %@. Lỗi giống nhau được gộp lại. Nội dung bằng tiếng Anh, dành cho người sửa app.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Errors and warnings since the server started, %@. The same ones are grouped. They are written for whoever fixes the app."
      }
     }
    }
@@ -5239,6 +5809,16 @@
     }
    }
   },
+  "Máy chủ chưa có bộ cập nhật. Chỉ cần cài một lần, sau đó mọi bản mới đều cập nhật bằng một nút ở đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server has no updater yet. Install it once, and every new version after that takes one button here."
+     }
+    }
+   }
+  },
   "Máy chủ chặn hẳn phần còn lại, không chỉ ẩn đi.": {
    "localizations": {
     "en": {
@@ -5269,6 +5849,56 @@
     }
    }
   },
+  "Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server checks every 5 minutes. When the router gets a new IP, the domain's A record at Cloudflare is changed to match. Other records are never touched."
+     }
+    }
+   }
+  },
+  "Máy chủ này chưa có chỗ để tự sao lưu. Hãy tải một bản về máy ở dưới.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This server has nowhere to keep nightly backups. Download one below."
+     }
+    }
+   }
+  },
+  "Máy chủ này chưa có phần đọc camera Xiaomi. Hãy cập nhật Buddy Vision.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This server can't read Xiaomi cameras yet. Update Buddy Vision."
+     }
+    }
+   }
+  },
+  "Máy chủ này chạy trong Kubernetes, nên được cập nhật ở đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This server runs in Kubernetes, so it is updated there."
+     }
+    }
+   }
+  },
+  "Máy chủ sao lưu, cài, rồi tự kiểm tra. Có trục trặc thì quay lại bản cũ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server backs up, installs and checks itself. If something is wrong, it goes back."
+     }
+    }
+   }
+  },
   "Máy chủ thư và cổng": {
    "localizations": {
     "en": {
@@ -5289,6 +5919,56 @@
     }
    }
   },
+  "Máy chủ tự sao lưu lúc 3 giờ sáng mỗi ngày và giữ 7 bản gần nhất.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server backs up at 3 every morning and keeps the last 7."
+     }
+    }
+   }
+  },
+  "Máy chủ tự sao lưu mỗi đêm. Hãy tải thêm một bản về máy khác.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server backs up every night. Download one to another device too."
+     }
+    }
+   }
+  },
+  "Máy chủ đang khởi động lại với dữ liệu trong bản sao lưu. Hãy chờ khoảng một phút rồi đăng nhập lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server is starting again with the data of the backup. Wait about a minute, then sign in again."
+     }
+    }
+   }
+  },
+  "Mã 6 số trong ứng dụng xác thực": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "6-digit code from your authenticator app"
+     }
+    }
+   }
+  },
+  "Mã Xiaomi vừa gửi tới %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The code Xiaomi just sent to %@"
+     }
+    }
+   }
+  },
   "Mã dùng được 30 ngày. Mỗi lần Claude đọc đều hiện trong Hoạt động.": {
    "localizations": {
     "en": {
@@ -5305,6 +5985,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Code sent by email"
+     }
+    }
+   }
+  },
+  "Mã xác nhận": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Confirmation code"
      }
     }
    }
@@ -5491,6 +6181,16 @@
     }
    }
   },
+  "Mật khẩu của file": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The file's password"
+     }
+    }
+   }
+  },
   "Mật khẩu mã hoá": {
    "localizations": {
     "en": {
@@ -5651,6 +6351,16 @@
     }
    }
   },
+  "Mỗi đêm có một bản mới, giữ 7 bản gần nhất.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A new one every night, and the last 7 are kept."
+     }
+    }
+   }
+  },
   "Một app xem được camera của nhiều hãng.": {
    "localizations": {
     "en": {
@@ -5667,6 +6377,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "One hour around this moment"
+     }
+    }
+   }
+  },
+  "Một nút tải và cài bản mới. Bản mới không chạy thì máy chủ tự quay lại bản cũ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "One button downloads and installs the new version. If it doesn't run, the server goes back by itself."
      }
     }
    }
@@ -5761,6 +6481,16 @@
     }
    }
   },
+  "Mở Nhật ký lỗi, bấm Sao chép để gửi đi, rồi dán cho người sửa app.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open the Error log, press Copy to send, and paste it to whoever fixes the app."
+     }
+    }
+   }
+  },
   "Mở Settings, Control Plane, Integrations rồi tạo API key.": {
    "localizations": {
     "en": {
@@ -5777,6 +6507,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open Settings, CyberSecure, Traffic Logging and turn on NetFlow (IPFIX)."
+     }
+    }
+   }
+  },
+  "Mở Thêm camera, chọn Thêm camera Xiaomi, IMILAB.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Add cameras and choose Add Xiaomi, IMILAB cameras."
      }
     }
    }
@@ -5857,6 +6597,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open an event with a picture, press Name this."
+     }
+    }
+   }
+  },
+  "Mở trang của Google": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Google's page"
+     }
+    }
+   }
+  },
+  "Mở trang của Microsoft": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Microsoft's page"
+     }
+    }
+   }
+  },
+  "Mở trang tạo token": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open the token page"
      }
     }
    }
@@ -6181,6 +6951,16 @@
     }
    }
   },
+  "Nhà mẫu không có máy chủ thật nên không làm được việc này.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The sample home has no real server, so this can't be done there."
+     }
+    }
+   }
+  },
   "Nhà ở quê": {
    "localizations": {
     "en": {
@@ -6281,12 +7061,32 @@
     }
    }
   },
+  "Nhập chữ trong hình": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Type the letters in the picture"
+     }
+    }
+   }
+  },
   "Nhập kích thước phòng": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Type a room size"
+     }
+    }
+   }
+  },
+  "Nhập lại mật khẩu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Repeat the password"
      }
     }
    }
@@ -6331,6 +7131,16 @@
     }
    }
   },
+  "Nhập đúng tài khoản đó vào Buddy Vision.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Enter that same account in Buddy Vision."
+     }
+    }
+   }
+  },
   "Nhập địa chỉ trang UniFi trong mạng nhà, ví dụ 192.168.0.1.": {
    "localizations": {
     "en": {
@@ -6347,6 +7157,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Enter: %@"
+     }
+    }
+   }
+  },
+  "Nhật ký lỗi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Error log"
      }
     }
    }
@@ -6537,6 +7357,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Inside"
+     }
+    }
+   }
+  },
+  "Nếu code nằm ở thư mục khác, hãy đổi phần đầu của lệnh.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If the code is in another folder, change the start of the command."
      }
     }
    }
@@ -6777,6 +7607,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Pan and tilt"
+     }
+    }
+   }
+  },
+  "Quay về %@?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Go back to %@?"
      }
     }
    }
@@ -7131,12 +7971,82 @@
     }
    }
   },
+  "Sao chép Client ID và Client secret vào đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Copy the Client ID and Client secret here."
+     }
+    }
+   }
+  },
+  "Sao chép để gửi đi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Copy to send"
+     }
+    }
+   }
+  },
+  "Sao chép địa chỉ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Copy the address"
+     }
+    }
+   }
+  },
   "Sao chép địa chỉ hiện ra và dán vào đây.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Copy the address it shows and paste it here."
+     }
+    }
+   }
+  },
+  "Sao chép địa chỉ trong app, rồi mở trang của Google hoặc Microsoft bằng nút có sẵn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Copy the address in the app, then open Google's or Microsoft's page with the button there."
+     }
+    }
+   }
+  },
+  "Sao lưu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Backup"
+     }
+    }
+   }
+  },
+  "Sao lưu ngay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Back up now"
+     }
+    }
+   }
+  },
+  "Sao lưu và khôi phục": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Backup and restore"
      }
     }
    }
@@ -7297,6 +8207,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "A small number opens the picture faster but uses more network."
+     }
+    }
+   }
+  },
+  "Số điện thoại, email hoặc mã tài khoản": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Phone number, email or account ID"
      }
     }
    }
@@ -7551,6 +8471,16 @@
     }
    }
   },
+  "Thêm %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add %@"
+     }
+    }
+   }
+  },
   "Thêm %@ làm quản trị viên?": {
    "localizations": {
     "en": {
@@ -7609,6 +8539,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Add camera"
+     }
+    }
+   }
+  },
+  "Thêm camera Xiaomi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add Xiaomi cameras"
+     }
+    }
+   }
+  },
+  "Thêm camera Xiaomi, IMILAB": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add Xiaomi, IMILAB cameras"
      }
     }
    }
@@ -7935,6 +8885,16 @@
     }
    }
   },
+  "Thử và bật": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Try and turn on"
+     }
+    }
+   }
+  },
   "Thử và lưu": {
    "localizations": {
     "en": {
@@ -7985,6 +8945,16 @@
     }
    }
   },
+  "Trang %@ mở ra để bạn đăng nhập thử. Cài đặt chỉ được lưu khi đăng nhập thử thành công, nên không ai bị khoá ngoài.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@'s page opens for you to try signing in. The settings are saved only if that works, so nobody gets locked out."
+     }
+    }
+   }
+  },
   "Trang của camera": {
    "localizations": {
     "en": {
@@ -8001,6 +8971,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Maker's page"
+     }
+    }
+   }
+  },
+  "Trang đã điền sẵn hai quyền Zone:Read và DNS:Edit. Nên giới hạn ở đúng tên miền của bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The page already has the two permissions Zone:Read and DNS:Edit. It is best to limit them to your own domain."
      }
     }
    }
@@ -8101,6 +9081,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Outside the gate"
+     }
+    }
+   }
+  },
+  "Trước khi khôi phục hoặc cập nhật": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Before a restore or an update"
      }
     }
    }
@@ -8285,6 +9275,16 @@
     }
    }
   },
+  "Tài khoản này không có camera nào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This account has no cameras."
+     }
+    }
+   }
+  },
   "Tên": {
    "localizations": {
     "en": {
@@ -8455,6 +9455,16 @@
     }
    }
   },
+  "Tôi đồng ý thay toàn bộ dữ liệu hiện tại": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "I agree to replace all current data"
+     }
+    }
+   }
+  },
   "Tạm dừng": {
    "localizations": {
     "en": {
@@ -8535,6 +9545,16 @@
     }
    }
   },
+  "Tạo một mã ở Google hoặc Microsoft, dán vào app, rồi đăng nhập thử.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Create a client at Google or Microsoft, paste it into the app and try signing in."
+     }
+    }
+   }
+  },
   "Tạo trong UniFi một admin riêng chỉ xem, bật Restrict to Local Access Only, không bật xác thực hai lớp.": {
    "localizations": {
     "en": {
@@ -8545,12 +9565,32 @@
     }
    }
   },
-  "Tạo tên và mật khẩu, rồi nhập đúng tài khoản đó vào Buddy Vision.": {
+  "Tạo tên và mật khẩu, mỗi thứ từ 6 đến 32 ký tự và khác mật khẩu TP-Link. Đặt giống nhau trên mọi camera Tapo để thêm tất cả một lần.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Create a name and password, then enter that same account in Buddy Vision."
+      "value": "Create a name and password, 6 to 32 characters each and different from your TP-Link password. Use the same ones on every Tapo camera to add them all at once."
+     }
+    }
+   }
+  },
+  "Tải bản sao lưu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Download backup"
+     }
+    }
+   }
+  },
+  "Tải bản sao lưu về máy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Download a backup"
      }
     }
    }
@@ -8571,6 +9611,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Upload a file"
+     }
+    }
+   }
+  },
+  "Tải một bản về máy tính hoặc điện thoại, có mật khẩu của riêng bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Download one to a computer or phone, under a password of your own."
+     }
+    }
+   }
+  },
+  "Tải về và khôi phục từ file": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Download, and restore from a file"
      }
     }
    }
@@ -8785,6 +9845,16 @@
     }
    }
   },
+  "Từ đó, có bản mới thì bấm Cập nhật.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "From then on, press Update when there is a new version."
+     }
+    }
+   }
+  },
   "Từng camera": {
    "localizations": {
     "en": {
@@ -8801,6 +9871,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Update %@ when the IP changes"
+     }
+    }
+   }
+  },
+  "Tự sao lưu mỗi đêm, tải về, quay lại bản cũ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Nightly backups, download, go back"
      }
     }
    }
@@ -8851,6 +9931,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Roles and which cameras they see"
+     }
+    }
+   }
+  },
+  "Việc này mất khoảng 5 đến 15 phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This takes about 5 to 15 minutes. Cameras keep running while it prepares, then lose their picture for about a minute. Your data is backed up first, and the server goes back to the old version if the new one doesn't run."
      }
     }
    }
@@ -8911,6 +10001,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "A few minutes later, each camera shows the countries it sends to."
+     }
+    }
+   }
+  },
+  "Vào Certificates & secrets, bấm New client secret, rồi sao chép cột Value.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Go to Certificates & secrets, press New client secret and copy the Value column."
      }
     }
    }
@@ -9201,6 +10301,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "See it in pictures"
+     }
+    }
+   }
+  },
+  "Xem hình và hỏi Trợ lý nhà được. Không báo sự kiện, không quay quét. Một số mẫu chưa được hỗ trợ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You can watch and ask the Home assistant. No events, no pan and tilt. Some models aren't supported yet."
      }
     }
    }
@@ -9805,6 +10915,16 @@
     }
    }
   },
+  "Ít nhất 10 ký tự. Quên mật khẩu này thì không mở lại được file.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "At least 10 characters. Without this password the file can't be opened again."
+     }
+    }
+   }
+  },
   "Ô camera": {
    "localizations": {
     "en": {
@@ -9831,6 +10951,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "On"
+     }
+    }
+   }
+  },
+  "Đang chuyển sang bản mới. Camera mất hình khoảng một phút.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Switching to the new version. Cameras lose their picture for about a minute."
      }
     }
    }
@@ -9895,12 +11025,52 @@
     }
    }
   },
+  "Đang dùng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In use"
+     }
+    }
+   }
+  },
+  "Đang dùng bản mới nhất": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You have the latest version"
+     }
+    }
+   }
+  },
   "Đang dùng hộp thư trong cấu hình máy chủ.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Using the mailbox in the server configuration."
+     }
+    }
+   }
+  },
+  "Đang dùng, đặt trong cấu hình máy chủ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In use, set in the server's configuration"
+     }
+    }
+   }
+  },
+  "Đang dựng bản mới. Camera vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Building the new version. Cameras keep running."
      }
     }
    }
@@ -9951,6 +11121,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Sending to the camera"
+     }
+    }
+   }
+  },
+  "Đang gửi yêu cầu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sending the request"
+     }
+    }
+   }
+  },
+  "Đang hỏi Xiaomi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Asking Xiaomi"
      }
     }
    }
@@ -10075,6 +11265,16 @@
     }
    }
   },
+  "Đang sao lưu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Backing up"
+     }
+    }
+   }
+  },
   "Đang thử với Claude": {
    "localizations": {
     "en": {
@@ -10101,6 +11301,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Searching your home network"
+     }
+    }
+   }
+  },
+  "Đang tải bản mới": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Downloading the new version"
      }
     }
    }
@@ -10315,6 +11525,16 @@
     }
    }
   },
+  "Đã khôi phục": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Restored"
+     }
+    }
+   }
+  },
   "Đã kết nối": {
    "localizations": {
     "en": {
@@ -10365,6 +11585,16 @@
     }
    }
   },
+  "Đã sao chép": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Copied"
+     }
+    }
+   }
+  },
   "Đã thêm": {
    "localizations": {
     "en": {
@@ -10391,6 +11621,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Tested: the key works, and it is saved. Turn on Allow sending pictures to use the AI."
+     }
+    }
+   }
+  },
+  "Đã tải bản sao lưu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Backup downloaded"
      }
     }
    }
@@ -10495,12 +11735,32 @@
     }
    }
   },
+  "Đăng nhập Google, Microsoft": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Google and Microsoft sign-in"
+     }
+    }
+   }
+  },
   "Đăng nhập UniFi bằng tài khoản chỉ xem, vì API key có đúng quyền của người tạo.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Sign in to UniFi with a view-only account, because an API key has the same rights as whoever creates it."
+     }
+    }
+   }
+  },
+  "Đăng nhập Xiaomi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sign in to Xiaomi"
      }
     }
    }
@@ -10551,6 +11811,76 @@
      "stringUnit": {
       "state": "translated",
       "value": "Sign in again and scan the new QR code. Old passkeys are deleted too, so add them again."
+     }
+    }
+   }
+  },
+  "Đăng nhập như trong app Xiaomi Home. Xiaomi có thể gửi một mã xác nhận.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sign in as in the Xiaomi Home app. Xiaomi may send a code."
+     }
+    }
+   }
+  },
+  "Đăng nhập thử không được thì cài đặt cũ vẫn giữ nguyên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If the trial sign-in fails, the old settings stay."
+     }
+    }
+   }
+  },
+  "Đăng nhập thử thành công. Đã lưu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The trial sign-in worked. Saved."
+     }
+    }
+   }
+  },
+  "Đăng nhập thử và lưu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Try signing in and save"
+     }
+    }
+   }
+  },
+  "Đăng nhập tài khoản Xiaomi Home, rồi chọn camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sign in with your Xiaomi Home account, then choose cameras."
+     }
+    }
+   }
+  },
+  "Đăng nhập tài khoản khác": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sign in with another account"
+     }
+    }
+   }
+  },
+  "Đăng nhập vào máy chủ như lúc cài đặt.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Log in to the server the way you did when installing."
      }
     }
    }
@@ -10685,6 +12015,16 @@
     }
    }
   },
+  "Đặt mật khẩu cho file": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Set a password for the file"
+     }
+    }
+   }
+  },
   "Đặt tên cho %@": {
    "localizations": {
     "en": {
@@ -10815,6 +12155,16 @@
     }
    }
   },
+  "Để trống nếu không đổi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Leave empty to keep it."
+     }
+    }
+   }
+  },
   "Để tôi lo": {
    "localizations": {
     "en": {
@@ -10841,6 +12191,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "UniFi address"
+     }
+    }
+   }
+  },
+  "Địa chỉ cần dán vào trang đó (redirect URI):": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The address to paste there (redirect URI):"
      }
     }
    }
@@ -11021,6 +12381,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Change the look and arrange the screens"
+     }
+    }
+   }
+  },
+  "Đổi token Cloudflare": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Change the Cloudflare token"
      }
     }
    }
@@ -11231,6 +12601,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "On the Cameras page, tap the plus."
+     }
+    }
+   }
+  },
+  "Ở trang Overview, sao chép Application (client) ID và Directory (tenant) ID vào đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On the Overview page, copy the Application (client) ID and Directory (tenant) ID here."
      }
     }
    }

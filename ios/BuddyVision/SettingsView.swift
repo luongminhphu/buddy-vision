@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(Session.self) private var session
     @State private var address: PublicAddress?
     @State private var noAddress = false
+    @State private var newVersion = false
 
     var body: some View {
         NavigationStack {
@@ -33,12 +34,18 @@ struct SettingsView: View {
                         link("Giám sát camera", "waveform.path.ecg", "Tình trạng, băng thông từng camera") { MonitorView(api: api) }
                         link("Router", "wifi.router", "Lưu lượng, camera gửi tới nước nào") { RouterView(api: api) }
                         link("Firmware camera", "arrow.up.circle", "Phiên bản đang chạy, bản mới, nâng cấp") { FirmwareView(api: api) }
+                        link("Hoạt động", "list.bullet.clipboard", "Ai đang xem, lịch sử 90 ngày") { ActivityView(api: api) }
+                    }
+                    Section("Máy chủ") {
+                        link("Cập nhật", "server.rack", newVersion ? "Có bản mới" : "Cập nhật Buddy Vision bằng một nút") { UpdateView(api: api) }
+                        link("Sao lưu và khôi phục", "externaldrive", "Tự sao lưu mỗi đêm, tải về, quay lại bản cũ") { BackupView(api: api) }
+                        link("Đăng nhập Google, Microsoft", "person.badge.key", "Bật hoặc đổi các cách đăng nhập") { SignInsView(api: api) }
                         if noAddress { RetryRow(text: "Chưa đọc được tên miền") { await load() } }
-                        if let address, address.possible {
+                        if let address, !address.domain.isEmpty {
                             link("Tên miền và IP public", "globe", address.on ? "Đang tự cập nhật" : "Đang tắt") { AddressView(api: api, address: $address) }
                         }
+                        link("Nhật ký lỗi", "exclamationmark.bubble", "Lỗi gần đây, sao chép để nhờ sửa") { ProblemsView(api: api) }
                         link("Chẩn đoán bằng Claude", "stethoscope", "Cho Claude đọc số liệu của app") { DiagnosisView(api: api) }
-                        link("Hoạt động", "list.bullet.clipboard", "Ai đang xem, lịch sử 90 ngày") { ActivityView(api: api) }
                     }
                 }
             }
@@ -49,6 +56,7 @@ struct SettingsView: View {
     }
 
     private func load() async {
+        if let update: ServerUpdate = try? await api.get("/api/update") { newVersion = update.isNew }
         do { address = try await api.get("/api/address"); noAddress = false } catch { noAddress = !error.isCancellation }
     }
 
@@ -137,6 +145,7 @@ func ago(_ at: Int) -> String { Date(timeIntervalSince1970: TimeInterval(at)).fo
 func when(_ date: Date) -> String {
     Calendar.current.isDateInToday(date) ? tr("lúc \(date.formatted(date: .omitted, time: .shortened))") : date.formatted(.dateTime.day().month().hour().minute())
 }
+func when(_ at: Int) -> String { when(Date(timeIntervalSince1970: TimeInterval(at))) }
 
 struct UsersView: View {
     let api: API

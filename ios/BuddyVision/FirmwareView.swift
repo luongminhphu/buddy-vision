@@ -64,7 +64,7 @@ struct FirmwareView: View {
                 Section {
                     Group {
                         if let last = rows.compactMap(\.checkedAt).filter({ $0 > 0 }).min() {
-                            Text("App tự tìm bản mới mỗi ngày. Lần gần nhất \(when(Date(timeIntervalSince1970: TimeInterval(last)))).")
+                            Text("App tự tìm bản mới mỗi ngày. Lần gần nhất \(when(last)).")
                         } else { Text("App tự tìm bản mới mỗi ngày.") }
                     }
                     .font(.footnote).foregroundStyle(Color.muted)

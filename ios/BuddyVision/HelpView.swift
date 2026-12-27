@@ -145,6 +145,10 @@ struct TopicView: View {
         case .account: AccountView(api: api)
         case .order: ArrangeView(api: api)
         case .router: RouterView(api: api)
+        case .update: UpdateView(api: api)
+        case .backup: BackupView(api: api)
+        case .signin: SignInsView(api: api)
+        case .problems: ProblemsView(api: api)
         }
     }
 }

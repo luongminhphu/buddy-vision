@@ -23,7 +23,7 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router
+        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems
 
         var name: LocalizedStringResource {
             switch self {
@@ -39,6 +39,10 @@ enum Guide {
             case .account: "Tài khoản"
             case .order: "Sắp xếp"
             case .router: "Router"
+            case .update: "Cập nhật"
+            case .backup: "Sao lưu và khôi phục"
+            case .signin: "Đăng nhập Google, Microsoft"
+            case .problems: "Nhật ký lỗi"
             }
         }
 
@@ -182,6 +186,32 @@ enum Guide {
                 "Ở Cài đặt, Router, bật nhận dữ liệu rồi làm theo các bước cho hãng router của bạn.",
                 "Vài phút sau, mỗi camera hiện các nước nó gửi tới.",
                 "Chưa thấy gì? Xem lại địa chỉ nhận và cổng trong router, rồi tường lửa của máy chủ.",
+            ]),
+        ]),
+        Chapter(title: "Máy chủ", symbol: "server.rack", topics: [
+            Topic(id: "update", name: "Phiên bản", question: "Cập nhật Buddy Vision", tip: "Một nút tải và cài bản mới. Bản mới không chạy thì máy chủ tự quay lại bản cũ.", note: "Dữ liệu được sao lưu trước mỗi lần cập nhật.", also: "phien ban moi nang cap may chu", page: .update, shots: [
+                "Lần đầu, chép lệnh trong mục Cập nhật và dán vào máy chủ. Chỉ làm một lần.",
+                "Từ đó, có bản mới thì bấm Cập nhật.",
+                "Máy chủ sao lưu, cài, rồi tự kiểm tra. Có trục trặc thì quay lại bản cũ.",
+            ]),
+            Topic(id: "backup", name: "Sao lưu", question: "Sao lưu và khôi phục", tip: "Máy chủ tự sao lưu mỗi đêm. Hãy tải thêm một bản về máy khác.", note: "Bản sao lưu không có hình quay từ camera và ảnh của sự kiện.", also: "mat du lieu backup restore chuyen may chu o dia hong", page: .backup, shots: [
+                "Mỗi đêm có một bản mới, giữ 7 bản gần nhất.",
+                "Tải một bản về máy tính hoặc điện thoại, có mật khẩu của riêng bạn.",
+                "Bấm Khôi phục ở bản muốn quay về. Mọi người đăng nhập lại sau đó.",
+            ]),
+            Topic(id: "signin", question: "Bật đăng nhập Google hoặc Microsoft", tip: "Tạo một mã ở Google hoặc Microsoft, dán vào app, rồi đăng nhập thử.", note: "Đăng nhập thử không được thì cài đặt cũ vẫn giữ nguyên.", also: "entra id oauth client secret redirect uri azure", page: .signin, shots: [
+                "Sao chép địa chỉ trong app, rồi mở trang của Google hoặc Microsoft bằng nút có sẵn.",
+                "Dán địa chỉ vào đó, lấy Client ID và Client secret.",
+                "Dán vào app và bấm Đăng nhập thử và lưu.",
+            ]),
+            Topic(id: "xiaomi", question: "Thêm camera Xiaomi", tip: "Đăng nhập tài khoản Xiaomi Home, rồi chọn camera.", note: "Xem hình và hỏi Trợ lý nhà được. Không báo sự kiện, không quay quét. Một số mẫu chưa được hỗ trợ.", also: "imilab mijia go2rtc", shots: [
+                "Mở Thêm camera, chọn Thêm camera Xiaomi, IMILAB.",
+                "Đăng nhập như trong app Xiaomi Home. Xiaomi có thể gửi một mã xác nhận.",
+                "Bấm Thêm cạnh từng camera.",
+            ]),
+            Topic(id: "problems", name: "Nhật ký lỗi", question: "App bị lỗi, gửi gì để nhờ sửa", tip: "Mở Nhật ký lỗi, bấm Sao chép để gửi đi, rồi dán cho người sửa app.", note: "Bản sao chép đã che mật khẩu, địa chỉ, tên người và tên camera.", also: "log loi hong su co bao loi", page: .problems, shots: [
+                "Lỗi gần đây nằm ở Nhật ký lỗi, lỗi giống nhau được gộp lại.",
+                "Bấm Sao chép để gửi đi. Thông tin riêng đã được che.",
             ]),
         ]),
     ]
