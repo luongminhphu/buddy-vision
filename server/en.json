@@ -799,7 +799,7 @@
 "Trong ảnh có nhiều người. Hãy chụp riêng một người.": "There are several people in the picture. Take one of a single person.",
 "Khuôn mặt trong ảnh còn nhỏ. Hãy đứng gần máy hơn rồi chụp lại.": "The face is too small. Move closer and take another one.",
 "Khuôn mặt đang quay sang bên. Hãy nhìn thẳng vào máy rồi chụp lại.": "The face is turned to the side. Look straight at the camera and take another one.",
-"Khuôn mặt này giống người đã đăng ký tên {0}. Hãy kiểm tra lại trước khi thêm.": "This face looks like {0}, who is already registered. Check before adding it.",
+"Khuôn mặt này giống {0}, người đã đăng ký. Anh chị em ruột có thể giống nhau.": "This face looks like {0}, who is already registered. Siblings can look alike.",
 "Khuôn mặt này không giống ảnh đã đăng ký của người này. Hãy chụp lại, hoặc xoá khuôn mặt cũ rồi đăng ký lại.": "This face doesn't match this person's earlier pictures. Take another one, or delete the old face and start again.",
 "Nhập mật khẩu Tapo": "Enter a Tapo password",
 "Camera không nhận mật khẩu này. Hãy nhập đúng mật khẩu của tài khoản TP-Link mà bạn dùng trong app Tapo.": "The camera didn't take this password. Enter the password of the TP-Link account you use in the Tapo app.",

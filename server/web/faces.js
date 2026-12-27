@@ -19,7 +19,11 @@ export default function facesOf({ h, button, api, run, confirm, dialog }) {
     const told = h('p', { role: 'status' }), box = h('div', { className: 'stack' });
     const allow = () => { for (const b of [shoot, use]) if (b) b.disabled = !who.faces && !agreed || b === use && !picked.size; };
     const keep = async (query, body) => {
-      const got = await api('POST', `${url}?${[query, !who.faces && `agreed=${agreed}`].filter(Boolean).join('&')}`, body);
+      const put = other => api('POST', `${url}?${[query, !who.faces && `agreed=${agreed}`, other && 'other=1'].filter(Boolean).join('&')}`, body);
+      const got = await put().catch(async error => {
+        if (error.code !== 'looks_like' || !await confirm(tr`Đây đúng là ${who.name}?`, tr('Đúng, là người khác'), `${error.message} ${tr('Nếu là hai người khác nhau, app nhớ cả hai và hỏi lại khi chưa chắc.')}`)) throw error;
+        return put(true);
+      });
       who.faces = got.faces;
       draw();
       await done();

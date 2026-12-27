@@ -460,7 +460,7 @@ CREATE TABLE IF NOT EXISTS people ( -- somebody seen at an event; those who look
   sure       BOOLEAN NOT NULL DEFAULT FALSE, -- a person confirmed the name
   clear      BOOLEAN NOT NULL, -- the face was seen well
   size       BIGINT NOT NULL,
-  look_enc   BYTEA, -- how they looked, kept 18 hours
+  look_enc   BYTEA, -- how they looked, compared for 18 hours and kept 3 days
   picture    BYTEA, -- kept 3 days
   UNIQUE (event_id, group_id)
 );
@@ -546,6 +546,16 @@ ALTER TABLE subjects ADD COLUMN IF NOT EXISTS face_agreed_at BIGINT NOT NULL DEF
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS finds_people BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE subjects ADD COLUMN IF NOT EXISTS user_id BIGINT UNIQUE REFERENCES users(id) ON DELETE SET NULL, -- the admin who is this person
   ADD COLUMN IF NOT EXISTS me_by_clothes BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE customer_faces ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'taken'; -- always, so that both tables are read the same way
+ALTER TABLE subject_faces ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'taken', -- taken | confirmed | learned, see learn.go
+  ADD COLUMN IF NOT EXISTS group_id BIGINT NOT NULL DEFAULT 0; -- of people, where it was seen
+CREATE TABLE IF NOT EXISTS people_answers ( -- whether a guess was right, when somebody said so; see learn.go
+  id    BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  at    BIGINT NOT NULL,
+  how   TEXT NOT NULL, -- face | clothes | earlier
+  is_right BOOLEAN NOT NULL
+);
+CREATE INDEX IF NOT EXISTS people_answers_at ON people_answers(at);
 ALTER TABLE people ADD COLUMN IF NOT EXISTS maybe_id BIGINT REFERENCES subjects(id) ON DELETE SET NULL; -- who looked like this on an earlier day; only shown, never used
 CREATE INDEX IF NOT EXISTS people_maybe ON people(maybe_id);
 ALTER TABLE events ADD COLUMN IF NOT EXISTS only_me BOOLEAN NOT NULL DEFAULT FALSE; -- nobody but admins who marked themselves, for certain

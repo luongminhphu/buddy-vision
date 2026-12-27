@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/binary"
@@ -44,7 +45,8 @@ const (
 	peopleRest     = 2 * time.Minute  // bv-face ends when nothing happened for so long
 	peoplePictures = 3 * 24 * time.Hour
 	peopleShown    = 40
-	enrolFromSeen  = 3 // faces taken from the pictures of a camera
+	smallFace      = 40 // pixels across, enough to suggest a name; measured on 8 people, 32 of 32 right
+	enrolFromSeen  = 3  // faces taken from the pictures of a camera
 )
 
 var peopleGap = 1500 * time.Millisecond // tests make it shorter
@@ -223,9 +225,13 @@ func (s *store) looks(now time.Time) ([]lookSeen, error) {
 	return s.readLooks(`SELECT group_id, COALESCE(subject_id, 0), look_enc FROM people WHERE at > $1 AND look_enc IS NOT NULL ORDER BY at DESC, id DESC LIMIT 600`, now.Add(-samplesFresh).Unix())
 }
 
-// oldLooks is how the household looked on earlier days.
-func (s *store) oldLooks() ([]lookSeen, error) {
-	return s.readLooks(`SELECT group_id, subject_id, look_enc FROM subject_looks`)
+// certainPerson holds for people p whose name comes from the face or from a person.
+const certainPerson = `p.subject_id IS NOT NULL AND (p.by_face OR EXISTS (SELECT 1 FROM people q WHERE q.group_id = p.group_id AND q.subject_id = p.subject_id AND q.sure))`
+
+// oldLooks is how the household looked on earlier days. The last three can still be corrected.
+func (s *store) oldLooks(now time.Time) ([]lookSeen, error) {
+	return s.readLooks(`SELECT group_id, subject_id, look_enc FROM subject_looks UNION ALL
+		SELECT group_id, subject_id, look_enc FROM people p WHERE look_enc IS NOT NULL AND at <= $1 AND `+certainPerson, now.Add(-samplesFresh).Unix())
 }
 
 func (s *store) readLooks(query string, args ...any) ([]lookSeen, error) {
@@ -271,8 +277,9 @@ type spotted struct {
 	subject int64 // 0: nobody the household named
 	maybe   int64 // who looked like this on an earlier day, when there is no name
 	name    string
-	face    bool // the name comes from the face
-	clear   bool // the face was seen well
+	face    bool      // the name comes from the face
+	clear   bool      // the face was seen well
+	numbers []float64 // of that face; only kept for somebody who agreed
 }
 
 // tellApart finds out who the people in a picture are. Two of them are never the same person.
@@ -284,16 +291,22 @@ func tellApart(got sceneSeen, known []knownFace, looks, old []lookSeen) []spotte
 			continue
 		}
 		x := spotted{personSeen: p}
-		var mine *face
+		var mine, small *face
 		for i, f := range got.Faces { // from large to small
 			cx, cy := f.X+f.Width/2, f.Y+f.Height/2
-			if mine == nil && f.Width >= leastFace && f.Turned <= mostTurned && cx > p.X && cx < p.X+p.Width && cy > p.Y && cy < p.Y+p.Height/2 {
-				mine = &got.Faces[i]
+			if f.Width < smallFace || f.Turned > mostTurned || cx <= p.X || cx >= p.X+p.Width || cy <= p.Y || cy >= p.Y+p.Height/2 {
+				continue
 			}
+			if f.Width < leastFace {
+				small = &got.Faces[i]
+				break
+			}
+			mine = &got.Faces[i]
+			break
 		}
 		like := map[int64]float64{}
 		if mine != nil {
-			x.clear = true
+			x.clear, x.numbers = true, mine.Numbers
 			for _, k := range known {
 				like[k.ID] = max(like[k.ID], likeness(mine.Numbers, k.numbers))
 			}
@@ -326,6 +339,10 @@ func tellApart(got sceneSeen, known []knownFace, looks, old []lookSeen) []spotte
 		}
 		if x.group == 0 && x.subject == 0 {
 			x.maybe = lookedLike(p.Look, old, like)
+			// A small face, or one that two people of the household share, only suggests.
+			if f := cmp.Or(mine, small); f != nil {
+				x.maybe = cmp.Or(likeliest(*f, known), x.maybe)
+			}
 		}
 		list = append(list, x)
 	}
@@ -381,7 +398,7 @@ func (s *store) addPerson(e event, x spotted, picture []byte) (group int64, err 
 	return group, tx.Commit()
 }
 
-// forgetPeople ends what is only kept for a while. How the household looked outlives the day, when the face or a person said who
+// forgetPeople ends what is only kept for a while. How the household looked outlives the pictures, when the face or a person said who
 // it was; by then there was time to correct a name.
 func (s *store) forgetPeople(now time.Time) error {
 	tx, err := s.db.Begin()
@@ -389,14 +406,14 @@ func (s *store) forgetPeople(now time.Time) error {
 		return err
 	}
 	defer tx.Rollback()
-	day := now.Add(-samplesFresh).Unix()
+	day := now.Add(-peoplePictures).Unix()
 	for _, q := range []struct {
 		text string
 		args []any
 	}{
-		{`INSERT INTO subject_looks (subject_id, group_id, at, size, look_enc) SELECT subject_id, group_id, at, size, look_enc FROM people p WHERE look_enc IS NOT NULL AND at < $1 AND subject_id IS NOT NULL
-			AND (by_face OR EXISTS (SELECT 1 FROM people q WHERE q.group_id = p.group_id AND q.subject_id = p.subject_id AND q.sure))`, []any{day}},
+		{`INSERT INTO subject_looks (subject_id, group_id, at, size, look_enc) SELECT subject_id, group_id, at, size, look_enc FROM people p WHERE look_enc IS NOT NULL AND at < $1 AND ` + certainPerson, []any{day}},
 		{`UPDATE people SET look_enc = NULL WHERE look_enc IS NOT NULL AND at < $1`, []any{day}},
+		{`DELETE FROM people_answers WHERE at < $1`, []any{now.AddDate(-1, 0, 0).Unix()}},
 		{`DELETE FROM subject_looks WHERE at < $1 OR id IN (SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY subject_id, group_id ORDER BY size DESC, id) n FROM subject_looks) x WHERE n > $2)`, []any{now.Add(-looksLong).Unix(), looksEach}},
 		{`DELETE FROM subject_looks WHERE id IN (SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY subject_id ORDER BY at DESC, id DESC) n FROM subject_looks) x WHERE n > $1)`, []any{looksKept}},
 	} {
@@ -478,7 +495,7 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 		slog.Error("faces", "err", err)
 		return false, false
 	}
-	old, err := a.store.oldLooks()
+	old, err := a.store.oldLooks(time.Now())
 	if err != nil {
 		slog.Error("people", "err", err)
 		return false, false
@@ -538,6 +555,11 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 				slog.Error("person not saved", "err", err)
 				broken = true
 				continue
+			}
+			if x.face && teaches(x.numbers, x.subject, known, learned) {
+				if err := a.store.learnFace(x.subject, group, x.numbers, learned, time.Now()); err != nil {
+					slog.Error("face not learned", "err", err)
+				}
 			}
 			if m, ok := mes[x.subject]; !ok {
 				doubt = doubt || x.subject != 0
@@ -667,6 +689,10 @@ func (a *app) listPeople(w http.ResponseWriter, r *request) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	scores, err := a.store.scores(time.Now())
+	if err != nil {
+		return err
+	}
 	p := &a.people
 	p.count.Lock()
 	defer p.count.Unlock()
@@ -675,7 +701,7 @@ func (a *app) listPeople(w http.ResponseWriter, r *request) error {
 		left = p.left
 	}
 	setup.Off = slices.DeleteFunc(setup.Off, func(id string) bool { return !r.scope.sees(id) })
-	writeJSON(w, http.StatusOK, map[string]any{"ready": p.open != nil, "on": setup.On, "off": setup.Off, "failed": p.sceneErr != "", "tookMs": p.took.Milliseconds(), "leftOut": left, "groups": list})
+	writeJSON(w, http.StatusOK, map[string]any{"ready": p.open != nil, "on": setup.On, "off": setup.Off, "failed": p.sceneErr != "", "tookMs": p.took.Milliseconds(), "leftOut": left, "groups": list, "scores": scores})
 	return nil
 }
 
@@ -762,13 +788,14 @@ func (a *app) namePerson(w http.ResponseWriter, r *request) error {
 			}
 		}
 	}
+	if err := a.store.answered(group, in.SubjectID, time.Now()); err != nil {
+		return err
+	}
 	if _, err := a.store.db.Exec(`UPDATE people SET subject_id = $1, sure = $2, by_face = FALSE, maybe_id = NULL WHERE group_id = $3 AND ($4 OR camera_id = ANY($5))`, orNull(in.SubjectID), in.SubjectID != 0, group, r.scope.all, r.scope.list()); err != nil {
 		return err
 	}
-	if _, err := a.store.db.Exec(`DELETE FROM subject_looks WHERE group_id = $1 AND subject_id <> $2`, group, in.SubjectID); err != nil {
-		return err
-	}
 	if in.SubjectID != 0 {
+		go a.learnConfirmed(context.WithoutCancel(r.Context()), group, in.SubjectID)
 		go a.recognised(events[len(events)-1], in.SubjectID, false)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -831,7 +858,7 @@ func (a *app) addSubjectFace(w http.ResponseWriter, r *request) error {
 	var faces []face
 	group, _ := strconv.ParseInt(r.URL.Query().Get("group"), 10, 64)
 	if pictures := idsOf(r.URL.Query().Get("pictures")); group != 0 || len(pictures) > 0 {
-		faces, err = a.facesOf(r, group, id, pictures)
+		faces, err = a.facesOf(r.Context(), r.scope, group, id, pictures)
 	} else {
 		faces = make([]face, 1)
 		faces[0], err = a.sentFace(r)
@@ -841,7 +868,7 @@ func (a *app) addSubjectFace(w http.ResponseWriter, r *request) error {
 	}
 	kept := 0
 	for i, f := range faces {
-		n, err := a.store.addFace(household, id, f, r.user.Name)
+		n, err := a.store.addFace(household, id, f, r.user.Name, r.URL.Query().Get("other") == "1")
 		if err != nil && i == 0 {
 			return err
 		}
@@ -855,8 +882,8 @@ func (a *app) addSubjectFace(w http.ResponseWriter, r *request) error {
 
 // facesOf reads the faces in the pictures of a group, or in those that somebody picked for a person, the clearest first.
 // Before the first face is remembered nobody looked how clear they are.
-func (a *app) facesOf(r *request, group, subject int64, picked []int64) ([]face, error) {
-	rows, err := a.store.db.Query(`SELECT picture FROM people WHERE (group_id = $1 OR subject_id = $2 AND id = ANY($3)) AND picture IS NOT NULL AND ($4 OR camera_id = ANY($5)) ORDER BY clear DESC, size DESC LIMIT 8`, group, subject, orEmpty(picked), r.scope.all, r.scope.list())
+func (a *app) facesOf(ctx context.Context, sees scope, group, subject int64, picked []int64) ([]face, error) {
+	rows, err := a.store.db.Query(`SELECT picture FROM people WHERE (group_id = $1 OR subject_id = $2 AND id = ANY($3)) AND picture IS NOT NULL AND ($4 OR camera_id = ANY($5)) ORDER BY clear DESC, size DESC LIMIT 8`, group, subject, orEmpty(picked), sees.all, sees.list())
 	if err != nil {
 		return nil, err
 	}
@@ -874,7 +901,7 @@ func (a *app) facesOf(r *request, group, subject int64, picked []int64) ([]face,
 	}
 	var list []face
 	if len(pictures) > 0 {
-		look, stop, err := a.openFaces(r.Context())
+		look, stop, err := a.openFaces(ctx)
 		if err != nil {
 			return nil, err
 		}
