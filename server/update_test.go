@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -58,6 +59,26 @@ func TestUpdateFromTheApp(t *testing.T) {
 		t.Errorf("updating while a camera gets firmware: %d", code)
 	}
 	a.upgrade = nil
+	tell("status", "phase=done\nreason=\nat=1")
+	good := backupDir
+	backupDir = "/proc" // where nobody can save anything
+	a.backups.Lock()    // the backup takes a while
+	answered := make(chan int)
+	go func() { code, _ := call("POST", "/api/update"); answered <- code }()
+	for a.updateNow().Phase != "saving" {
+		time.Sleep(time.Millisecond)
+	}
+	if code, _ := call("POST", "/api/update"); code != http.StatusUnprocessableEntity {
+		t.Errorf("asking twice during the backup: %d", code)
+	}
+	a.backups.Unlock()
+	if code := <-answered; code != http.StatusUnprocessableEntity {
+		t.Errorf("updating without a backup: %d", code)
+	}
+	if _, s := call("GET", "/api/update"); s.Phase != "failed" || s.Reason != updateFailures["backup"] {
+		t.Errorf("after a backup that failed: %+v", s)
+	}
+	backupDir = good
 	if code, _ := call("POST", "/api/update"); code != http.StatusAccepted {
 		t.Fatalf("asking: %d", code)
 	}
@@ -91,5 +112,52 @@ func TestUpdateFromTheApp(t *testing.T) {
 	tell("versions", fmt.Sprintf("checked=%d\n", now-100_000))
 	if _, s := call("GET", "/api/update"); !s.Silent {
 		t.Errorf("a helper that stopped: %+v", s)
+	}
+}
+
+// The helper runs with a Docker and a Git that do nothing, and each time it calls one the app looks at how it goes.
+// The update before this one ended well, and must never be taken for this one.
+func TestUpdaterTellsHowItGoes(t *testing.T) {
+	dir := t.TempDir()
+	updateDir = filepath.Join(dir, "update")
+	t.Cleanup(func() { updateDir = "/update" })
+	script, err := os.ReadFile("../deploy/docker/updater.sh")
+	if err != nil {
+		t.Skip("only the server is here")
+	}
+	look := `for f in ask/update state/status; do [ ! -e "$HOME/update/$f" ] || { echo "$f $(grep -E '^(phase|progress)=' "$HOME/update/$f" | tr '\n' ' ')" >>"$HOME/seen"; break; }; done` + "\n"
+	for name, text := range map[string]string{
+		"updater.sh":          string(script),
+		"update/ask/update":   "",
+		"update/state/status": "phase=done\nreason=\nat=1\n",
+		"bin/git":             "#!/bin/sh\n" + look + `case $1 in rev-parse | rev-list) echo abc ;; log) echo "abc 100" ;; esac`,
+		"bin/docker": "#!/bin/sh\n" + look + `case $1 in inspect) echo image ;; compose) echo server ;; pull)
+	printf '%s\n' 'abc: Pulling from x' 'a1: Already exists' 'b2: Pulling fs layer' 'c3: Pulling fs layer' 'b2: Download complete' 'b2: Pull complete' 'c3: Download complete'
+	sleep 0.3
+	` + look + `echo 'c3: Pull complete' ;; esac`,
+		"bin/sleep": "#!/bin/sh\n[ $1 != 0.3 ] || exec /bin/sleep $1",
+	} {
+		os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755)
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := exec.Command("sh", filepath.Join(dir, "updater.sh"), "run")
+	run.Env = []string{"HOME=" + dir, "PATH=" + filepath.Join(dir, "bin") + ":/usr/bin:/bin"}
+	if out, err := run.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	seen, _ := os.ReadFile(filepath.Join(dir, "seen"))
+	var steps []string
+	for line := range strings.Lines(string(seen)) {
+		if line = strings.TrimSpace(line); len(steps) == 0 || steps[len(steps)-1] != line {
+			steps = append(steps, line)
+		}
+	}
+	if got, want := strings.Join(steps, "|"), "state/status phase=fetching progress=|state/status phase=fetching progress=75|state/status phase=fetching progress=100|state/status phase=restarting progress="; got != want {
+		t.Errorf("the app was told\n%s\nnot\n%s", got, want)
+	}
+	if s := readUpdate(time.Now()); s.Phase != "done" || time.Since(time.Unix(s.At, 0)) > time.Minute {
+		t.Errorf("in the end: %+v", s)
 	}
 }

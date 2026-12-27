@@ -856,6 +856,32 @@ dt:has(+ .copied) { align-self: center }
 /* ---------- firmware ---------- */
 .upgrading { display: grid; gap: .4rem; margin-top: .35rem }
 .upgrading progress { width: 100%; accent-color: var(--accent) }
+/* ---------- an update of the server ---------- */
+.upgrading:has(.stages), .outcome { gap: var(--near); margin: 0; padding: 1rem; border-radius: 14px; background: var(--sunken) }
+.upgrading output { font-weight: 600 }
+.stages { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem }
+.stages li { display: grid; gap: .5rem; align-content: start; color: var(--muted); font-size: var(--small); font-weight: 500 }
+.stages li > span { display: flex; align-items: center; gap: .4rem; line-height: 1.3 }
+.stages li:not(.done) .icon + .icon, .stages .done .icon:first-child { display: none }
+.stages i { position: relative; height: 8px; border-radius: 4px; overflow: hidden; background: color-mix(in oklab, var(--control) 35%, var(--sunken)) }
+.stages b { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 4px; background: var(--accent); transition: width .8s cubic-bezier(.2, .7, .3, 1) }
+@media (width < 480px) { .stages li > span { flex-direction: column; align-items: flex-start } }
+.stages .done b { width: 100% }
+.stages .done { color: var(--ink) }
+.stages .done .icon { color: var(--accent); animation: ticked .45s cubic-bezier(.3, 1.6, .5, 1) }
+.stages .here { color: var(--ink); font-weight: 600 }
+.stages .here .icon { color: var(--gold); animation: breathe 1.8s ease-in-out infinite }
+.stages .here b { background: var(--gold) }
+.stages .here:not(.known) b { width: 45%; animation: pass 1.7s cubic-bezier(.45, .1, .55, .9) infinite; transition: none } /* how long it takes isn't known, so it fills nothing */
+.stages .known b::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #fff9, transparent); animation: pass 1.7s linear infinite }
+@keyframes pass { from { translate: -110% } to { translate: 230% } }
+@keyframes breathe { 50% { opacity: .45 } }
+@keyframes ticked { from { scale: .2; opacity: 0 } }
+.outcome { display: flex; align-items: flex-start }
+.outcome > .icon { box-sizing: content-box; padding: .4rem; border-radius: 50%; color: var(--on-accent); background: var(--accent); animation: ticked .45s cubic-bezier(.3, 1.6, .5, 1) }
+.outcome.bad > .icon { color: var(--surface); background: var(--alert-ink) }
+.outcome p { color: var(--muted); font-size: var(--small) }
+@media (prefers-reduced-motion: reduce) { .stages *, .stages b::after, .outcome > .icon { animation: none !important } .stages .here:not(.known) b { width: 100%; opacity: .5 } }
 .notes { white-space: pre-line; overflow-wrap: anywhere; max-height: 30vh; overflow: auto }
 .sure { flex-direction: row-reverse; justify-content: flex-end }
 .sure input { flex: none; width: 24px; height: 24px; accent-color: var(--accent) }

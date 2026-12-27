@@ -336,10 +336,11 @@ enum Guide {
             ]),
         ]),
         Chapter(title: "Máy chủ", symbol: "server.rack", topics: [
-            Topic(id: "update", name: "Phiên bản", question: "Cập nhật Buddy Vision", tip: "Mỗi bản có một số và ghi chú phát hành. Một nút tải và cài bản mới, bản mới không chạy thì máy chủ tự quay lại bản cũ.", note: "Dữ liệu được sao lưu trước mỗi lần cập nhật. Số giữa tăng khi có tính năng mới, số cuối tăng khi chỉ sửa và cải thiện.", also: "phien ban moi nang cap may chu ghi chu phat hanh release notes so phien ban co gi moi", page: .update, shots: [
+            Topic(id: "update", name: "Phiên bản", question: "Cập nhật Buddy Vision", tip: "Mỗi bản có một số và ghi chú phát hành. Một nút tải và cài bản mới, bản mới không chạy thì máy chủ tự quay lại bản cũ.", note: "Lúc khởi động lại, app mất kết nối khoảng một phút là bình thường. Dữ liệu được sao lưu trước mỗi lần cập nhật. Số giữa tăng khi có tính năng mới, số cuối tăng khi chỉ sửa và cải thiện.", also: "phien ban moi nang cap may chu ghi chu phat hanh release notes so phien ban co gi moi", page: .update, shots: [
                 "Lần đầu, chép lệnh trong mục Cập nhật và dán vào máy chủ. Chỉ làm một lần.",
                 "Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.",
                 "Từ đó, có bản mới thì bấm Cập nhật.",
+                "Ba vạch cho biết máy chủ đang làm tới bước nào. Xong thì trang tự hiện phiên bản mới.",
                 "Máy chủ sao lưu, cài, rồi tự kiểm tra. Có trục trặc thì quay lại bản cũ.",
             ]),
             Topic(id: "backup", name: "Sao lưu", question: "Sao lưu và khôi phục", tip: "Máy chủ tự sao lưu theo lịch bạn chọn. Hãy gửi thêm lên cloud, phòng khi máy chủ hỏng.", note: "Bản sao lưu không có hình quay từ camera và ảnh của sự kiện.", also: "lich gio hang tuan so ban giu mat du lieu backup restore chuyen may chu o dia hong", page: .backup, shots: [

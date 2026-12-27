@@ -951,6 +951,13 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Cập nhật"].waitForExistence(timeout: 5))
         XCTAssertTrue(said("1.17.0", app).exists)
         shot("90-update")
+        app.buttons["Cập nhật"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Cập nhật lên phiên bản 1.17.0?"].waitForExistence(timeout: 5))
+        app.buttons.matching(NSPredicate(format: "label == 'Cập nhật'")).allElementsBoundByIndex.last?.tap()
+        XCTAssertTrue(said("Đang tải bản mới", app).waitForExistence(timeout: 15))
+        shot("90-updating")
+        XCTAssertTrue(said("Đã cập nhật lên phiên bản 1.17.0", app).waitForExistence(timeout: 30))
+        shot("90-updated")
         app.navigationBars.buttons.firstMatch.tap()
 
         setting("Sao lưu", app)

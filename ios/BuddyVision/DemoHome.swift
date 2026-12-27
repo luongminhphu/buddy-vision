@@ -108,6 +108,7 @@ final class DemoHome {
     private let started = Date()
 
     private var upgrades: [Upgrade] = []
+    private var updating: Date?
     private var backups = (0 ..< 5).map { Backups.Saved(name: "night-\($0).bvbackup", kind: "night", at: DemoHome.ago(600 + $0 * 1440), size: 4_800_000 - $0 * 90_000) }
     private var ways = [SignInWay(id: "google", name: "Google", source: "server", clientId: "123-mau.apps.googleusercontent.com", tenant: "", redirect: "https://nha.example/auth/google/callback", spare: true),
                         SignInWay(id: "entra", name: "Microsoft", source: "", clientId: "", tenant: "", redirect: "https://nha.example/auth/entra/callback", spare: false)]
@@ -349,10 +350,13 @@ final class DemoHome {
             return Data()
         case ("GET", "router", _): return Data(#"{"router":null}"#.utf8)
         case ("GET", "flows", _): return Data(#"{"flows":null,"collector":"192.168.1.10"}"#.utf8)
-        case ("GET", "update", _): return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: "", reason: "", at: 0, running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(2),
-                                                                changes: ["Show recordings within seconds, at their real time", "Keep what each camera can do, and scan again on request"],
-                                                                version: "1.16.0", next: "1.17.0", news: [Self.notes[0]], releases: Array(Self.notes.dropFirst())))
-        case ("POST", "update", _): if id.isEmpty { throw APIError(code: "demo", message: tr("Nhà mẫu không có máy chủ thật nên không làm được việc này.")) }
+        case ("GET", "update", _):
+            let t = updating.map { Date().timeIntervalSince($0) } ?? -1, done = t >= 16 // a short play of what a server does in minutes
+            return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: t < 0 ? "" : t < 3 ? "saving" : t < 11 ? "fetching" : done ? "done" : "restarting", progress: Int(min(max(t - 4, 0) * 14, 100)),
+                                         reason: "", at: Int(Date().timeIntervalSince1970), running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(2),
+                                         changes: done ? [] : ["Show recordings within seconds, at their real time", "Keep what each camera can do, and scan again on request"],
+                                         version: done ? "1.17.0" : "1.16.0", next: "1.17.0", news: done ? [] : [Self.notes[0]], releases: Array(Self.notes.dropFirst(done ? 0 : 1))))
+        case ("POST", "update", _): if id.isEmpty { updating = .now }
         case ("GET", "backups", _) where parts.last == "files":
             return try json([Clouds.File(id: "1", home: "nha.example", mine: true, at: Self.ago(600), size: 4_800_000), Clouds.File(id: "2", home: "nha-cu.example", mine: false, at: Self.ago(9000), size: 4_100_000)])
         case ("GET", "backups", _) where id == "clouds": return try json(clouds)

@@ -3403,20 +3403,49 @@ const newVersion = u => u?.installed && u.changes.length > 0;
 const release = (r, open) => h('details', { className: 'release', open }, h('summary', {}, h('strong', {}, r.version), h('span', {}, r.title), h('small', {}, new Date(r.date * 1000).toLocaleDateString(locale, { day: 'numeric', month: 'numeric', year: 'numeric' }))),
   h('div', { className: 'stack' }, [[tr('Mới'), r.new], [tr('Cải thiện'), r.better], [tr('Đã sửa'), r.fixed]].filter(([, list]) => list.length).map(([title, list]) => h('div', {}, h('h4', {}, title), h('ul', { className: 'steps' }, list.map(x => h('li', {}, x)))))));
 
+/** How far an update is, one stretch for each thing the server does. It is built once and then changed, so that it moves smoothly. */
+function updateProgress(title) {
+  const names = [['hard-drive', tr('Sao lưu')], ['file-down', tr('Tải bản mới')], ['refresh-cw', tr('Khởi động lại')]];
+  const says = { saving: tr('Đang sao lưu dữ liệu hiện tại. Camera vẫn chạy.'), asked: tr('Đang gọi bộ cập nhật. Camera vẫn chạy.'), fetching: tr('Đang tải bản mới. Camera vẫn chạy.'),
+    building: tr('Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.'), restarting: tr('Đang chuyển sang bản mới. Camera mất hình khoảng một phút.'), done: tr('Đã xong. Đang mở bản mới.') };
+  const at = { saving: 0, asked: 1, fetching: 1, building: 1, restarting: 2, done: 3 };
+  const say = h('p', { role: 'status' }), percent = h('output', { 'aria-hidden': 'true' }), stages = names.map(([name, text]) => h('li', {}, h('i', {}, h('b')), h('span', {}, icon(name), icon('check'), h('span', {}, text))));
+  const calm = h('p', { className: 'muted' }, tr('Có thể đóng trang này. Máy chủ vẫn làm tiếp.'));
+  const bar = h('ol', { className: 'stages', role: 'progressbar', 'aria-label': title }, stages);
+  const el = h('div', { className: 'upgrading' }, h('div', { className: 'row between' }, h('strong', {}, title), percent), bar, say, calm);
+  return { el, show(u, silence) {
+    const here = at[u.phase], known = u.phase === 'fetching' && u.progress > 0;
+    stages.forEach((li, i) => {
+      li.className = i < here ? 'done' : i > here ? '' : known ? 'here known' : 'here';
+      li.querySelector('b').style.width = known && i === here ? `${u.progress}%` : '';
+    });
+    stages[1].querySelector('span > span').textContent = u.phase === 'building' ? tr('Dựng bản mới') : names[1][1];
+    calm.hidden = here > 2;
+    percent.textContent = known ? `${u.progress}%` : '';
+    bar.setAttribute('aria-valuetext', here > 2 ? tr('Đã xong') : tr`Bước ${here + 1} trên 3: ${stages[here].textContent.trim()}` + (known ? `, ${u.progress}%` : ''));
+    const text = silence > 300 ? tr('Máy chủ chưa trả lời đã hơn 5 phút. Hãy xem máy chủ có điện và có mạng không. Trang vẫn tự thử lại.') : silence && u.phase !== 'restarting' ? tr('Chưa liên lạc được với máy chủ. Có thể máy chủ đang khởi động lại. Trang tự nối lại.') : says[u.phase];
+    if (say.textContent !== text) say.textContent = text;
+  } };
+}
+
 function updates() {
   const el = h('section', { className: 'card' });
   const SHOWN = 5; // versions, before the older ones are folded
   const STALE = 300; // seconds, after which an open page looks for a new version by itself
   let seen, waiting = 0; // the answer to "look now" is newer than this
+  let progress, sending, lost = 0, ended; // lost: since when the server is silent; ended: when the update before this one did
   const COMMAND = 'cd ~/buddy-vision/deploy/docker && git pull origin main && sh updater.sh install';
-  const STEPS = { asked: tr('Đang gửi yêu cầu'), fetching: tr('Đang tải bản mới'), building: tr('Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.'), restarting: tr('Đang chuyển sang bản mới. Camera mất hình khoảng một phút.') };
-  const running = u => u.phase in STEPS;
+  const running = u => ['saving', 'asked', 'fetching', 'building', 'restarting'].includes(u.phase);
   const install = why => h('div', { className: 'stack' }, h('p', {}, why), h('ol', { className: 'steps' }, h('li', {}, tr('Đăng nhập vào máy chủ như lúc cài đặt.')), h('li', {}, tr('Dán lệnh dưới đây. Máy hỏi mật khẩu của tài khoản máy chủ một lần.'))),
     h('code', { className: 'command' }, COMMAND), h('div', {}, copyButton(tr('Sao chép lệnh'), COMMAND)), h('p', { className: 'muted' }, tr('Nếu code nằm ở thư mục khác, hãy đổi phần đầu của lệnh.')));
-  const go = async e => {
-    const c = e.currentTarget;
+  const go = async () => {
     if (!await confirm(seen.next && seen.next !== seen.version ? tr`Cập nhật lên phiên bản ${seen.next}?` : tr('Cập nhật Buddy Vision?'), tr('Cập nhật'), tr('Việc này thường mất vài phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.'))) return;
-    await run(c, async () => { await api('POST', '/api/update'); await load(); });
+    let refusal;
+    sending = true;
+    draw(seen = { ...seen, phase: 'saving' }); // at once: the backup alone may take a minute
+    try { await api('POST', '/api/update'); } catch (error) { if (!(error instanceof Refused)) throw error; refusal = error; } finally { sending = false; }
+    await follow();
+    if (refusal && !refusal.offline && seen.phase !== 'failed') toast(refusal.message, true); // without a connection the server may be at it all the same
   };
   const look = async () => { await api('POST', '/api/update/check'); waiting = now() - 5; await load(); };
   const lookAgain = () => {
@@ -3427,17 +3456,21 @@ function updates() {
   };
   const draw = u => {
     state.update = u;
-    const fresh = newVersion(u), busy = running(u), looking = waiting && u.checkedAt < waiting;
-    refresh(el, [u, looking], () => [h('div', { className: 'row between' }, h('h2', {}, tr('Phiên bản'), helpLink('update')), u.installed && !busy && button('refresh-cw', tr('Kiểm tra ngay'), e => run(e.currentTarget, look), { 'aria-busy': looking ? 'true' : undefined })),
-      h('dl', {}, h('dt', {}, tr('Đang dùng')), h('dd', {}, h('strong', {}, u.version)),
+    const fresh = newVersion(u), busy = running(u), looking = waiting && u.checkedAt < waiting, updated = u.phase === 'done' && !fresh && now() - u.at < 86400;
+    if (!busy) progress = undefined;
+    else progress ??= updateProgress(u.next && (u.next !== u.version || u.phase === 'restarting') ? tr`Đang cập nhật lên phiên bản ${u.next}` : tr('Đang cập nhật Buddy Vision'));
+    progress?.show(u, lost && now() - lost);
+    refresh(el, busy ? ['busy', u.version, u.news.length] : [u, looking], () => [h('div', { className: 'row between' }, h('h2', {}, tr('Phiên bản'), helpLink('update')), u.installed && !busy && button('refresh-cw', tr('Kiểm tra ngay'), e => run(e.currentTarget, look), { 'aria-busy': looking ? 'true' : undefined })),
+      !busy && h('dl', {}, h('dt', {}, tr('Đang dùng')), h('dd', {}, h('strong', {}, u.version)),
         fresh && [h('dt', {}, tr('Bản mới')), h('dd', {}, !u.next ? tr`Bản ${when(u.latest)}` : u.next === u.version ? tr`Bản dựng lại của ${u.next}` : h('strong', {}, u.next))],
         u.installed && [h('dt', {}, tr('Kiểm tra gần nhất')), h('dd', {}, when(u.checkedAt))]),
       !u.possible ? h('p', { className: 'muted' }, tr('Máy chủ này chạy trong Kubernetes, nên được cập nhật ở đó.'))
         : !u.installed ? install(tr('Máy chủ chưa có bộ cập nhật. Chỉ cần cài một lần, sau đó mọi bản mới đều cập nhật bằng một nút ở đây.'))
-        : [busy && h('div', { className: 'upgrading', role: 'status' }, h('p', {}, STEPS[u.phase]), h('progress', { 'aria-label': tr('Đang cập nhật') }), h('p', { className: 'muted' }, tr('Có thể đóng trang này. Máy chủ vẫn làm tiếp.'))),
-          u.phase === 'failed' && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, `${tr`Lần cập nhật ${when(u.at)} không xong.`} ${u.reason}`)),
+        : [progress?.el,
+          u.phase === 'failed' && h('div', { className: 'outcome bad', role: 'alert' }, icon('triangle-alert'), h('div', {}, h('strong', {}, tr`Lần cập nhật ${when(u.at)} không xong.`), h('p', {}, u.reason))),
+          updated && h('div', { className: 'outcome', role: 'status' }, icon('check'), h('div', {}, h('strong', {}, tr`Đã cập nhật lên phiên bản ${u.version}`), h('p', {}, tr`Xong ${when(u.at)}. Máy chủ đã tự kiểm tra, bản mới chạy tốt.`))),
           u.silent && install(tr('Bộ cập nhật trên máy chủ đã ngừng trả lời. Hãy cài lại.')),
-          !busy && (fresh ? h('div', { className: 'row end pairs' }, button('upload', u.phase === 'failed' ? tr('Thử lại') : tr('Cập nhật'), go, { className: 'primary' })) : looking ? h('p', { className: 'loading', role: 'status' }, tr('Đang tìm bản mới')) : h('p', { className: 'lamp on' }, tr('Đang dùng bản mới nhất'))),
+          !busy && (fresh ? h('div', { className: 'row end pairs' }, button('upload', u.phase === 'failed' ? tr('Thử lại') : tr('Cập nhật'), go, { className: 'primary' })) : looking ? h('p', { className: 'loading', role: 'status' }, tr('Đang tìm bản mới')) : !updated && h('p', { className: 'lamp on' }, tr('Đang dùng bản mới nhất'))),
           fresh && u.next === u.version && h('p', { className: 'muted' }, tr('Bản này chỉ thay đổi bên trong, cách dùng không đổi.')),
           u.news.length > 0 && h('div', {}, h('h3', {}, tr('Có gì trong bản mới')), u.news.map((r, i) => release(r, !i)))],
       h('div', {}, h('h3', {}, tr('Ghi chú phát hành')), u.releases.slice(0, SHOWN).map((r, i) => release(r, !i && !u.news.length)),
@@ -3445,14 +3478,22 @@ function updates() {
   };
   async function load() {
     const u = await api('GET', '/api/update');
+    if (sending && !running(u)) return; // read before the server had heard of it
     const before = seen;
-    seen = u;
-    if (before && running(before) && u.phase === 'done') return comeBack(tr('Đã cập nhật'), tr('Bản mới đã chạy.'));
+    [seen, lost] = [u, 0];
+    if (running(before) && u.phase === 'done' && u.at !== ended) { // this page is still the old version's
+      clearInterval(timer);
+      progress.show(u);
+      return void setTimeout(() => location.reload(), 1800);
+    }
+    if (!running(u)) ended = u.at;
     if (u.checkedAt >= waiting || now() - waiting > 90) waiting = 0;
     draw(u);
   }
-  section(el, tr('Phiên bản'), () => api('GET', '/api/update'), u => { seen = u; draw(u); lookAgain(); });
-  const timer = setInterval(() => { if (!el.isConnected) clearInterval(timer); else if (!document.hidden && seen) { if (running(seen) || waiting) load().catch(() => {}); else lookAgain(); } }, 3000); // no answer while it restarts
+  /** While the server restarts it doesn't answer, which is told and not taken for a failure. */
+  const follow = () => load().catch(error => { if (!(error instanceof Refused)) throw error; if (running(seen)) { lost ||= now(); draw(seen); } });
+  section(el, tr('Phiên bản'), () => api('GET', '/api/update'), u => { seen = u; if (!running(u)) ended = u.at; draw(u); lookAgain(); });
+  const timer = setInterval(() => { if (!el.isConnected) clearInterval(timer); else if (!document.hidden && seen) { if (running(seen) || waiting) follow(); else lookAgain(); } }, 2000);
   return el;
 }
 

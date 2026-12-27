@@ -49,7 +49,8 @@ nonisolated struct ServerUpdate: Codable {
     var possible: Bool // false in Kubernetes, which has its own way
     var installed: Bool
     var silent: Bool // the helper on the server stopped reporting
-    var phase: String // asked, fetching, building, restarting, done, failed or empty
+    var phase: String // saving, asked, fetching, building, restarting, done, failed or empty
+    var progress: Int? // of the download, in percent; 0 when it isn't known
     var reason: String
     var at, running, latest, checkedAt: Int
     var changes: [String]
@@ -59,7 +60,9 @@ nonisolated struct ServerUpdate: Codable {
     var news: [Notes]? // of the versions after this one
     var releases: [Notes]? // of this one and those before
     var isNew: Bool { installed && !changes.isEmpty }
-    var isBusy: Bool { ["asked", "fetching", "building", "restarting"].contains(phase) }
+    var isBusy: Bool { ["saving", "asked", "fetching", "building", "restarting"].contains(phase) }
+    /// The last update ended well, not long ago.
+    var isUpdated: Bool { phase == "done" && !isNew && Date().timeIntervalSince1970 - Double(at) < 86400 }
 }
 
 struct UpdateView: View {
@@ -68,7 +71,7 @@ struct UpdateView: View {
     @State private var waiting = 0 // for a look at new versions that began then
     @State private var asking = false
     @State private var sending = false
-    @State private var done = false
+    @State private var lost: Date? // since when the server is silent during an update
     @State private var error: Error?
 
     private static let command = "cd ~/buddy-vision/deploy/docker && git pull origin main && sh updater.sh install"
@@ -76,7 +79,6 @@ struct UpdateView: View {
     var body: some View {
         SoftForm {
             if let now {
-                if done { Label("Bản mới đã chạy.", systemImage: "checkmark.circle.fill") }
                 if !now.possible || !now.installed, let version = now.version { LabeledContent("Đang dùng", value: version) }
                 if !now.possible { Text("Máy chủ này chạy trong Kubernetes, nên được cập nhật ở đó.") } else if !now.installed {
                     install("Máy chủ chưa có bộ cập nhật. Chỉ cần cài một lần, sau đó mọi bản mới đều cập nhật bằng một nút ở đây.")
@@ -97,8 +99,8 @@ struct UpdateView: View {
         .task {
             await load()
             lookAgain()
-            while (try? await Task.sleep(for: .seconds(3))) != nil {
-                if now?.isBusy == true || waiting > 0 { await load(quiet: true) } else { lookAgain() } // no answer while it restarts
+            while (try? await Task.sleep(for: .seconds(2))) != nil {
+                if now?.isBusy == true || waiting > 0 { await load(quiet: true) } else { lookAgain() }
             }
         }
     }
@@ -106,18 +108,22 @@ struct UpdateView: View {
     @ViewBuilder
     private func versions(_ now: ServerUpdate) -> some View {
         Section {
-            LabeledContent("Đang dùng", value: now.version ?? tr("Bản \(when(now.running))"))
-            if now.isNew { LabeledContent("Bản mới", value: fresh(now)) }
-            LabeledContent("Kiểm tra gần nhất", value: when(now.checkedAt))
             if now.isBusy {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(step(now.phase))
-                    ProgressView().progressViewStyle(.linear).accessibilityHidden(true)
-                    Text("Có thể đóng trang này. Máy chủ vẫn làm tiếp.").font(.subheadline).foregroundStyle(Color.muted)
-                }
+                UpdateProgress(now: now, lost: lost)
             } else {
+                LabeledContent("Đang dùng", value: now.version ?? tr("Bản \(when(now.running))"))
+                if now.isNew { LabeledContent("Bản mới", value: fresh(now)) }
+                LabeledContent("Kiểm tra gần nhất", value: when(now.checkedAt))
                 if now.phase == "failed" { Label { Text(verbatim: "\(tr("Lần cập nhật \(when(now.at)) không xong.")) \(now.reason)") } icon: { Image(systemName: "exclamationmark.triangle") } }
-                if now.isNew { GoButton(title: now.phase == "failed" ? "Thử lại" : "Cập nhật", busy: sending) { asking = true }.disabled(sending) } else if waiting > 0 { Text("Đang tìm bản mới") } else { Label("Đang dùng bản mới nhất", systemImage: "checkmark.circle") }
+                if now.isUpdated, let version = now.version {
+                    Label {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Đã cập nhật lên phiên bản \(version)").fontWeight(.semibold)
+                            Text("Xong \(when(now.at)). Máy chủ đã tự kiểm tra, bản mới chạy tốt.").font(.subheadline).foregroundStyle(Color.muted)
+                        }
+                    } icon: { Image(systemName: "checkmark.circle.fill") }
+                }
+                if now.isNew { GoButton(title: now.phase == "failed" ? "Thử lại" : "Cập nhật", busy: sending) { asking = true }.disabled(sending) } else if waiting > 0 { Text("Đang tìm bản mới") } else if !now.isUpdated { Label("Đang dùng bản mới nhất", systemImage: "checkmark.circle") }
                 if now.isNew, now.next == now.version, now.version != nil { Text("Bản này chỉ thay đổi bên trong, cách dùng không đổi.").font(.subheadline).foregroundStyle(Color.muted) }
                 Button { look() } label: {
                     HStack {
@@ -158,22 +164,17 @@ struct UpdateView: View {
         } footer: { Text("Nếu code nằm ở thư mục khác, hãy đổi phần đầu của lệnh.") }
     }
 
-    private func step(_ phase: String) -> String {
-        switch phase {
-        case "asked": tr("Đang gửi yêu cầu")
-        case "fetching": tr("Đang tải bản mới")
-        case "building": tr("Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.")
-        default: tr("Đang chuyển sang bản mới. Camera mất hình khoảng một phút.")
-        }
-    }
-
     private func load(quiet: Bool = false) async {
         do {
             let fresh: ServerUpdate = try await api.get("/api/update")
-            if now?.isBusy == true, fresh.phase == "done" { done = true }
+            if sending, !fresh.isBusy { return } // read before the server had heard of it
+            lost = nil
             if fresh.checkedAt >= waiting || Int(Date().timeIntervalSince1970) - waiting > 90 { waiting = 0 }
             now = fresh
-        } catch { if !quiet, !error.isCancellation { self.error = error } }
+        } catch {
+            if error.isCancellation { return }
+            if now?.isBusy == true { lost = lost ?? .now } else if !quiet { self.error = error } // while it restarts it doesn't answer, which is no failure
+        }
     }
 
     private func look(quiet: Bool = false) {
@@ -188,11 +189,86 @@ struct UpdateView: View {
     }
 
     private func start() {
-        (sending, done) = (true, false)
+        sending = true
+        now?.phase = "saving" // at once: the backup alone may take a minute
         Task {
-            defer { sending = false }
-            do { try await api.perform("POST", "/api/update"); await load() } catch { self.error = error }
+            var refusal: Error?
+            do { try await api.perform("POST", "/api/update") } catch { refusal = error }
+            sending = false
+            await load()
+            // Without a connection the server may be at it all the same.
+            if let refusal, (refusal as? APIError)?.code != "offline", !refusal.isCancellation, now?.phase != "failed" { error = refusal }
         }
+    }
+}
+
+/// How far an update is, one stretch for each thing the server does.
+private struct UpdateProgress: View {
+    var now: ServerUpdate
+    var lost: Date?
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var here: Int { now.phase == "saving" ? 0 : now.phase == "restarting" ? 2 : 1 }
+    private var share: Double? { now.phase == "fetching" ? now.progress.flatMap { $0 > 0 ? Double(min($0, 100)) / 100 : nil } : nil }
+    private var stages: [(String, String)] {
+        [(tr("Sao lưu"), "externaldrive"), (now.phase == "building" ? tr("Dựng bản mới") : tr("Tải bản mới"), "arrow.down.circle"), (tr("Khởi động lại"), "arrow.clockwise")]
+    }
+    private var title: String {
+        guard let next = now.next, !next.isEmpty, next != now.version || now.phase == "restarting" else { return tr("Đang cập nhật Buddy Vision") }
+        return tr("Đang cập nhật lên phiên bản \(next)")
+    }
+    private var says: String {
+        if let lost, Date().timeIntervalSince(lost) > 300 { return tr("Máy chủ chưa trả lời đã hơn 5 phút. Hãy xem máy chủ có điện và có mạng không. Trang vẫn tự thử lại.") }
+        if lost != nil, now.phase != "restarting" { return tr("Chưa liên lạc được với máy chủ. Có thể máy chủ đang khởi động lại. Trang tự nối lại.") }
+        return switch now.phase {
+        case "saving": tr("Đang sao lưu dữ liệu hiện tại. Camera vẫn chạy.")
+        case "asked": tr("Đang gọi bộ cập nhật. Camera vẫn chạy.")
+        case "fetching": tr("Đang tải bản mới. Camera vẫn chạy.")
+        case "building": tr("Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.")
+        default: tr("Đang chuyển sang bản mới. Camera mất hình khoảng một phút.")
+        }
+    }
+
+    var body: some View {
+        let percent = share?.formatted(.percent.precision(.fractionLength(0))) ?? ""
+        let step = tr("Bước \(String(here + 1)) trên 3: \(stages[here].0)")
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 6))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) { Text(title).font(.headline); Spacer(); Text(verbatim: percent).fontWeight(.semibold).monospacedDigit() }
+            layout {
+                ForEach(0 ..< 3, id: \.self) { i in
+                    VStack(alignment: .leading, spacing: 8) {
+                        bar(i)
+                        Image(systemName: i < here ? "checkmark" : stages[i].1).foregroundStyle(i < here ? Color.accentColor : i == here ? Color.alertText : Color.muted)
+                        Text(verbatim: stages[i].0).fontWeight(i == here ? .semibold : .regular).foregroundStyle(i > here ? Color.muted : Color.primary)
+                    }
+                    .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .animation(reduceMotion ? nil : .smooth(duration: 0.8), value: share)
+            .accessibilityElement().accessibilityLabel(title).accessibilityValue(percent.isEmpty ? step : "\(step), \(percent)")
+            .accessibilityIdentifier("update-progress")
+            Text(says).font(.subheadline)
+            if here < 2 { Text("Có thể đóng trang này. Máy chủ vẫn làm tiếp.").font(.subheadline).foregroundStyle(Color.muted) }
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// Full when done. How long the one that runs takes is mostly unknown, so then a light passes through it.
+    private func bar(_ i: Int) -> some View {
+        GeometryReader { box in
+            let width = box.size.width
+            if i < here { Capsule().fill(Color.accentColor) } else if i == here {
+                if let share { Capsule().fill(Color.alert).frame(width: width * share) } else if reduceMotion { Capsule().fill(Color.alert.opacity(0.5)) } else {
+                    TimelineView(.animation) { time in
+                        let turn = time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.7) / 1.7
+                        Capsule().fill(Color.alert).frame(width: width * 0.45).offset(x: width * (turn * 1.45 - 0.45))
+                    }
+                }
+            }
+        }
+        .frame(height: 8).background(Color.muted.opacity(0.25)).clipShape(Capsule())
     }
 }
 

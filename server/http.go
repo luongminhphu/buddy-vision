@@ -57,9 +57,10 @@ type app struct {
 	shots        map[string]*shot     // latest picture, by camera and size
 	monitor      monitor
 	children     childWatch
-	upgrade      *upgrade   // the camera getting new firmware, nil when none is
-	backups      sync.Mutex // held while one is made on the disk
-	backupFailed bool       // the last nightly one
+	upgrade      *upgrade    // the camera getting new firmware, nil when none is
+	saving       updateState // the backup before an update: only its phase, reason and time
+	backups      sync.Mutex  // held while one is made on the disk
+	backupFailed bool        // the last nightly one
 	restoring    sync.Mutex
 	sending      sync.Mutex // held while backups go to the clouds
 	xiaomi       xiaomiBridge

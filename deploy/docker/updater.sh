@@ -11,9 +11,9 @@ here=$(pwd)
 state=update/state
 
 # Both are read by the server. A new file takes the place of the old one in one step.
-tell() {
+tell() { # $1: the phase, $2: why it failed, $3: how much of the download is done, in percent
 	phase=$1
-	printf 'phase=%s\nreason=%s\nat=%s\n' "$1" "${2:-}" "$(date +%s)" >$state/.status
+	printf 'phase=%s\nreason=%s\nprogress=%s\nat=%s\n' "$1" "${2:-}" "${3:-}" "$(date +%s)" >$state/.status
 	mv $state/.status $state/status
 }
 
@@ -37,8 +37,22 @@ newest() { # what to update to
 	git rev-parse FETCH_HEAD
 }
 
+layers() { # reads what "docker pull" says: each new part of the image is first downloaded, then unpacked
+	all=0 did=0
+	while read -r _ what; do
+		case $what in
+		'Pulling fs layer') all=$((all + 1)) ;;
+		'Download complete' | 'Pull complete')
+			did=$((did + 1))
+			[ "${phase:-}" != fetching ] || [ $all = 0 ] || tell fetching '' $((did * 50 / all))
+			;;
+		esac
+	done
+}
+
 download() { # $1: the commit, $2: the name of the image in compose.yaml
-	docker pull -q "$2:$1" && docker tag "$2:$1" "$2" || return 1
+	docker pull "$2:$1" | layers
+	docker image inspect "$2:$1" >/dev/null 2>&1 && docker tag "$2:$1" "$2" || return 1
 	docker image rm "$2:$1" >/dev/null || true
 }
 
@@ -83,10 +97,12 @@ start() { # $1: the commit before
 }
 
 update() {
-	before=$(git rev-parse HEAD) name=$(name) old=buddy-vision:previous
+	# Told before the question is gone: in between, the app would read how the update before this one ended.
+	tell fetching
+	rm -rf update/ask/*
 	trap 'case $phase in done | failed) ;; *) tell failed stopped ;; esac' EXIT
 	trap 'exit 1' TERM INT
-	tell fetching
+	before=$(git rev-parse HEAD) name=$(name) old=buddy-vision:previous
 	# An image without a name may be gone as soon as nothing runs it. It is gone already when the same version was built
 	# twice, and then the name leads to its twin.
 	docker tag "$(image)" $old || docker tag "$name" $old
@@ -101,6 +117,7 @@ update() {
 		return
 	fi
 	tell restarting
+	sleep 3 # so that open pages hear it before the server is gone
 	if start "$before" && answers; then
 		mark "$target"
 		docker image rm $old >/dev/null 2>&1 || true
@@ -178,7 +195,6 @@ case ${1:-} in
 install) install ;;
 run)
 	if [ -e update/ask/update ]; then
-		rm -rf update/ask/*
 		update
 	else
 		rm -rf update/ask/*

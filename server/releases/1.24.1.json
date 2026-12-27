@@ -1,0 +1,24 @@
+{
+  "version": "1.24.1",
+  "date": "2026-12-27T23:58:00+07:00",
+  "title": {
+    "vi": "Theo dõi cập nhật rõ ràng hơn",
+    "en": "Clearer update progress"
+  },
+  "better": [
+    {
+      "vi": "Màn hình cập nhật có thanh tiến trình mới với ba bước Sao lưu, Tải bản mới, Khởi động lại, kèm phần trăm khi đang tải.",
+      "en": "The update screen has a new progress bar with three steps, Backup, Download and Restart, and shows the percentage while downloading."
+    },
+    {
+      "vi": "Khi máy chủ khởi động lại, trang nói rõ chuyện gì đang xảy ra, tự nối lại, rồi báo đã lên phiên bản nào.",
+      "en": "While the server restarts, the page says what is happening, reconnects by itself, then tells you which version you now have."
+    }
+  ],
+  "fixed": [
+    {
+      "vi": "Bấm Cập nhật là thấy tiến trình ngay, không phải sang mục khác rồi quay lại.",
+      "en": "Progress shows as soon as you press Update. You no longer have to leave the page and come back."
+    }
+  ]
+}

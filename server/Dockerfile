@@ -7,11 +7,18 @@ COPY makers.txt ./
 COPY web ./web
 COPY releases ./releases
 COPY spoke ./spoke
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /buddy-vision . \
- && for t in linux-amd64 linux-arm64 linux-arm windows-amd64; do \
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /buddy-vision .
+
+# The helper for other homes. It has a stage of its own, so it is built again only when it changes.
+FROM golang:1.27-alpine AS spokes
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY spoke ./spoke
+RUN for t in linux-amd64 linux-arm64 linux-arm windows-amd64; do \
       flags="-s -w"; case $t in windows-*) flags="$flags -H=windowsgui";; esac; \
       CGO_ENABLED=0 GOOS=${t%-*} GOARCH=${t#*-} go build -trimpath -ldflags="$flags" -o /spokes/$t ./spoke/app || exit 1; \
-    done
+    done && rm -rf /root/.cache
 
 # The memory card for a Raspberry Pi in another home. The server writes that home's link into it while it is downloaded.
 FROM golang:1.27-alpine AS card
@@ -21,20 +28,22 @@ COPY go.mod go.sum ./
 RUN cd spoke/pi && go mod download
 COPY spoke ./spoke
 # The card's tools want the clock of the computer they run on, and this image has none.
-RUN unzip -p "$(go env GOROOT)/lib/time/zoneinfo.zip" Etc/UTC > /etc/localtime && cd spoke/pi && sh build.sh /card
+RUN unzip -p "$(go env GOROOT)/lib/time/zoneinfo.zip" Etc/UTC > /etc/localtime && cd spoke/pi && sh build.sh /card && rm -rf /root/.cache
 
 FROM rust:1-alpine AS camera
 WORKDIR /src
 COPY camera/Cargo.toml camera/Cargo.lock ./
 COPY camera/src ./src
-RUN cargo build --release --locked
+RUN cargo build --release --locked && mv target/release/bv-camera / && rm -rf target "$CARGO_HOME/registry"
 
 # Finds people, and recognises the faces of those who agreed to it, on this machine. The models may be sold with a product: MIT and Apache 2.0.
 FROM rust:1-alpine AS face
 WORKDIR /src
 COPY face/Cargo.toml face/Cargo.lock ./
+# The libraries take the longest and seldom change, so they are built before our own code, with an empty program.
+RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo build --release --locked && rm -r src
 COPY face/src ./src
-RUN cargo build --release --locked
+RUN touch src/main.rs && cargo build --release --locked && mv target/release/bv-face / && rm -rf target "$CARGO_HOME/registry"
 COPY face/models /models
 # Too large for the repository. GitHub is sometimes away for a moment, so it is asked more than once.
 RUN set -e; get() { \
@@ -52,14 +61,16 @@ FROM alexxit/go2rtc:1.11.0 AS bridge
 
 FROM alpine:3.23
 # tini reaps ffmpeg children; tzdata lets TZ set the clock that "Trợ lý nhà" reasons with.
+# CI passes the week, so that a kept layer still gets the newest security fixes.
+ARG WEEK
 RUN apk add --no-cache ffmpeg ca-certificates tini tzdata \
  && adduser -D -u 10001 app \
  && install -d -o 10001 -g 10001 -m 700 /backups # a new volume takes over whose it is
 COPY --from=build /buddy-vision /usr/local/bin/buddy-vision
-COPY --from=build /spokes /usr/local/share/buddy-spoke
+COPY --from=spokes /spokes /usr/local/share/buddy-spoke
 COPY --from=card /card /usr/local/share/buddy-spoke
-COPY --from=camera /src/target/release/bv-camera /usr/local/bin/bv-camera
-COPY --from=face /src/target/release/bv-face /usr/local/bin/bv-face
+COPY --from=camera /bv-camera /usr/local/bin/bv-camera
+COPY --from=face /bv-face /usr/local/bin/bv-face
 COPY --from=face /models /usr/local/share/buddy-face
 COPY --from=bridge /usr/local/bin/go2rtc /usr/local/bin/go2rtc
 USER 10001

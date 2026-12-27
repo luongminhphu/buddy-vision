@@ -1499,6 +1499,16 @@
     }
    }
   },
+  "Ba vạch cho biết máy chủ đang làm tới bước nào. Xong thì trang tự hiện phiên bản mới.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Three bars show which step the server is at. When it is done, the page shows the new version by itself."
+     }
+    }
+   }
+  },
   "Ban ngày": {
    "localizations": {
     "en": {
@@ -1869,6 +1879,16 @@
     }
    }
   },
+  "Bước %@ trên 3: %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Step %1$@ of 3: %2$@"
+     }
+    }
+   }
+  },
   "Bước cuối: đặt mật khẩu": {
    "localizations": {
     "en": {
@@ -2035,16 +2055,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "New versions fix faults and security holes. An admin confirms each camera."
-     }
-    }
-   }
-  },
-  "Bản mới đã chạy.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "The new version is running."
      }
     }
    }
@@ -4215,6 +4225,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Couldn't connect. Try again."
+     }
+    }
+   }
+  },
+  "Chưa liên lạc được với máy chủ. Có thể máy chủ đang khởi động lại. Trang tự nối lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server can't be reached. It may be restarting. This page reconnects by itself."
      }
     }
    }
@@ -6971,12 +6991,12 @@
     }
    }
   },
-  "Dữ liệu được sao lưu trước mỗi lần cập nhật. Số giữa tăng khi có tính năng mới, số cuối tăng khi chỉ sửa và cải thiện.": {
+  "Dựng bản mới": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Your data is backed up before every update. The middle number goes up with new features, the last one with fixes and improvements only."
+      "value": "Build"
      }
     }
    }
@@ -10031,6 +10051,16 @@
     }
    }
   },
+  "Lúc khởi động lại, app mất kết nối khoảng một phút là bình thường. Dữ liệu được sao lưu trước mỗi lần cập nhật. Số giữa tăng khi có tính năng mới, số cuối tăng khi chỉ sửa và cải thiện.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "While it restarts, the app is disconnected for about a minute, which is normal. Your data is backed up before every update. The middle number goes up with new features, the last one with fixes and improvements only."
+     }
+    }
+   }
+  },
   "Lúc mấy giờ": {
    "localizations": {
     "en": {
@@ -10597,6 +10627,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The server has no updater yet. Install it once, and every new version after that takes one button here."
+     }
+    }
+   }
+  },
+  "Máy chủ chưa trả lời đã hơn 5 phút. Hãy xem máy chủ có điện và có mạng không. Trang vẫn tự thử lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server hasn't answered for over 5 minutes. Check that it has power and a network connection. This page keeps trying."
      }
     }
    }
@@ -16477,6 +16517,16 @@
     }
    }
   },
+  "Tải bản mới": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Download"
+     }
+    }
+   }
+  },
   "Tải bản sao lưu": {
    "localizations": {
     "en": {
@@ -17887,6 +17937,16 @@
     }
    }
   },
+  "Xong %@. Máy chủ đã tự kiểm tra, bản mới chạy tốt.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Finished %@. The server checked itself, and the new version works."
+     }
+    }
+   }
+  },
   "Xong: %@": {
    "localizations": {
     "en": {
@@ -19067,6 +19127,26 @@
     }
    }
   },
+  "Đang cập nhật Buddy Vision": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Updating Buddy Vision"
+     }
+    }
+   }
+  },
+  "Đang cập nhật lên phiên bản %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Updating to version %@"
+     }
+    }
+   }
+  },
   "Đang dùng": {
    "localizations": {
     "en": {
@@ -19137,6 +19217,16 @@
     }
    }
   },
+  "Đang gọi bộ cập nhật. Camera vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Calling the updater. Cameras keep working."
+     }
+    }
+   }
+  },
   "Đang gửi file tới camera": {
    "localizations": {
     "en": {
@@ -19163,16 +19253,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Sending to the camera"
-     }
-    }
-   }
-  },
-  "Đang gửi yêu cầu": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Sending the request"
      }
     }
    }
@@ -19357,6 +19437,16 @@
     }
    }
   },
+  "Đang sao lưu dữ liệu hiện tại. Camera vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Backing up the current data. Cameras keep working."
+     }
+    }
+   }
+  },
   "Đang theo dõi": {
    "localizations": {
     "en": {
@@ -19417,12 +19507,12 @@
     }
    }
   },
-  "Đang tải bản mới": {
+  "Đang tải bản mới. Camera vẫn chạy.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Downloading the new version"
+      "value": "Downloading the new version. Cameras keep working."
      }
     }
    }
@@ -19825,6 +19915,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "An API key is saved here."
+     }
+    }
+   }
+  },
+  "Đã cập nhật lên phiên bản %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Updated to version %@"
      }
     }
    }
