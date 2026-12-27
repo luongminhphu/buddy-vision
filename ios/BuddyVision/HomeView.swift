@@ -80,24 +80,26 @@ struct HomeView: View {
     private func section(_ name: String) -> some View {
         switch name {
         case "map":
-            Group {
-                if let map = editing ? draft : map {
-                    if map.isEmpty { emptyMap } else { house(map) }
-                } else if offline {
-                    ContentUnavailableView {
-                        Label("Chưa tải được bản đồ", systemImage: "wifi.slash")
-                    } actions: {
-                        Button("Thử lại") { Task { await load() } }.prominent()
+            if !editing, map?.isEmpty == true { emptyMap } else {
+                Group {
+                    if let map = editing ? draft : map {
+                        house(map)
+                    } else if offline {
+                        ContentUnavailableView {
+                            Label("Chưa tải được bản đồ", systemImage: "wifi.slash")
+                        } actions: {
+                            Button("Thử lại") { Task { await load() } }.prominent()
+                        }
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .containerRelativeFrame(.vertical) { height, _ in max(320, height * (editing ? 0.46 : turning ? 0.8 : 0.44)) }
+                .background { SoftDiamonds() }
+                .background(Color.card)
+                .clipShape(.rect(cornerRadius: 24))
+                .padding(.horizontal)
             }
-            .containerRelativeFrame(.vertical) { height, _ in max(320, height * (editing ? 0.46 : turning ? 0.8 : 0.44)) }
-            .background { SoftDiamonds() }
-            .background(Color.card)
-            .clipShape(.rect(cornerRadius: 24))
-            .padding(.horizontal)
             if map?.isEmpty == false, !editing {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 6) { legend }.font(.footnote).foregroundStyle(Color.muted)
@@ -122,22 +124,20 @@ struct HomeView: View {
             if !cameras.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     heading(tr("Camera"), opens: "cameras")
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 12) {
-                            ForEach(session.layout.sorted(cameras)) { camera in
-                                Button { opened = camera } label: {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        Snapshot(api: api, camera: camera, refreshed: refreshed).frame(width: 220)
-                                        CameraCaption(camera: camera, event: active.first { $0.cameraId == camera.id })
-                                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 16) { // all of them at a glance
+                        ForEach(session.layout.sorted(cameras)) { camera in
+                            Button { opened = camera } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Snapshot(api: api, camera: camera, refreshed: refreshed)
+                                    CameraCaption(camera: camera, event: active.first { $0.cameraId == camera.id })
                                 }
-                                .buttonStyle(.plain)
-                                .contextMenu { Button("Xem lại", systemImage: "clock.arrow.circlepath") { replay = Replaying(camera: camera) } }
+                                .frame(maxHeight: .infinity, alignment: .top)
                             }
+                            .buttonStyle(.plain)
+                            .contextMenu { Button("Xem lại", systemImage: "clock.arrow.circlepath") { replay = Replaying(camera: camera) } }
                         }
-                        .padding(.horizontal)
                     }
-                    .scrollIndicators(.hidden)
+                    .padding(.horizontal)
                 }
             }
         default:
@@ -305,14 +305,16 @@ struct HomeView: View {
     private func edit() { (draft, picked, turning, editing) = (map ?? HouseMap(), nil, false, true) }
 
     private var emptyMap: some View {
-        ContentUnavailableView {
-            Label("Chưa có bản đồ nhà", systemImage: "cube.transparent")
-        } description: {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Chưa có bản đồ nhà", systemImage: "cube.transparent").font(.headline)
             Text(session.role == .admin ? "Quét nhà bằng iPhone có LiDAR hoặc nhập kích thước phòng, rồi đặt camera vào mô hình."
-                : "Quản trị viên chưa dựng bản đồ. Bạn vẫn xem được camera ở mục Camera.")
-        } actions: {
+                : "Quản trị viên chưa dựng bản đồ. Bạn vẫn xem được camera ở mục Camera.").foregroundStyle(Color.muted)
             if session.role == .admin { Button("Dựng bản đồ", action: edit).prominent() }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color.card, in: .rect(cornerRadius: 18))
+        .padding(.horizontal)
     }
 
     private func take(_ alert: HouseAlert, _ mine: Bool) async {
