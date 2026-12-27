@@ -1,0 +1,31 @@
+name: Ask again for a Mac
+# GitHub is often short of Macs, and drops a job that waited 15 minutes for one. Nothing was tested then, so the job is put back in the queue.
+on:
+  workflow_run:
+    workflows: [iPhone]
+    types: [completed]
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  again:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 12 # about three hours
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          cd "$(mktemp -d)"
+          repo="repos/$GITHUB_REPOSITORY"
+          waited=$(gh api "$repo/actions/runs/$RUN/jobs" --jq '[.jobs[] | select(.conclusion == "cancelled" and (.runner_name // "") == "")] | length')
+          newest=$(gh api "$repo/branches/$BRANCH" --jq .commit.sha || true)
+          echo "$waited jobs got no Mac; the branch is at $newest"
+          # A newer push also cancels jobs that wait, and tests its own code.
+          if [ "$waited" -gt 0 ] && [ "$newest" = "$SHA" ]; then
+            gh api -X POST "$repo/actions/runs/$RUN/rerun-failed-jobs" || echo "::notice::Somebody already asked again."
+          fi
