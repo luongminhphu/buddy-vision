@@ -428,6 +428,19 @@ for (const size of [narrow, phone]) size.addEventListener('change', () => {
   if (!state.user || document.querySelector('dialog[open]')) return;
   if (view.resized) { drawNav(); view.resized(); } else if (![...main.querySelectorAll('input, textarea')].some(x => x.value !== x.defaultValue)) route(); // nothing typed is lost
 });
+/** An installed app can stay open for weeks. After the server got a new version the page loads it by itself, when nothing would be lost. */
+let version;
+async function renew() {
+  if (document.hidden || state.offline) return;
+  const tag = await fetch('app.js', { method: 'HEAD', cache: 'no-store' }).then(r => (r.ok ? r.headers.get('ETag')?.replace('W/', '') : undefined), () => undefined);
+  version ??= tag;
+  if (tag && tag !== version && !unsaved() && !document.fullscreenElement && !document.querySelector('dialog[open], .replaying, input:focus, textarea:focus') && ![...document.querySelectorAll('input, textarea')].some(x => x.value !== x.defaultValue)) location.reload();
+}
+renew();
+setInterval(renew, 60000);
+document.addEventListener('visibilitychange', renew);
+addEventListener('recovered', renew);
+
 setInterval(async () => {
   if (!nav || document.hidden) return;
   await poll();
@@ -2337,10 +2350,19 @@ function advanced(path) {
       const control = e.currentTarget;
       if (!o.confirm || await confirm({ 'system/reboot': tr('Khởi động lại camera?'), 'ptz/set-home': tr('Đặt hướng đang nhìn làm vị trí gốc?') }[o.id] ?? `${c.label}?`, c.label, { 'system/reboot': tr('Hình sẽ mất khoảng 1 đến 2 phút.'), 'ptz/set-home': tr('Vị trí gốc cũ bị thay.') }[o.id] ?? (o.id.startsWith('relay/') && tr`${o.label}. Nếu ngõ ra này nối với khoá cửa hoặc còi, nó có tác dụng ngay.`))) set(control, o, c.value);
     }))));
-    if (o.kind === 'note') return h('div', { className: 'info' }, h('strong', {}, o.label), h('p', {}, o.value), o.id === 'vendor/imou' && can('admin') && h('a', { className: 'button', href: '#/settings/imou' }, tr('Kết nối Imou')));
+    if (o.kind === 'note') return h('div', { className: 'info' }, h('strong', {}, o.label), h('p', {}, o.value), o.id === 'vendor/imou' && can('admin') && h('a', { className: 'button', href: '#/settings/imou' }, tr('Kết nối Imou')),
+      o.id === 'vendor/tapo' && can('admin') && h('div', { className: 'row' }, button('key-round', tr('Nhập mật khẩu TP-Link'), () => tapo(path, load)), helpLink('tapo')));
   };
   load();
   return el;
+}
+
+function tapo(path, done) {
+  const password = h('input', { type: 'password', required: true, autocomplete: 'off' }), save = h('button', { className: 'primary' }, tr('Thử và lưu'));
+  const el = dialog(tr('Mật khẩu TP-Link'), h('form', { className: 'stack', onsubmit: e => {
+    e.preventDefault();
+    run(save, async () => { await api('PUT', `${path}/tapo`, { password: password.value }); el.close(); done(); }, tr('Camera đã nhận mật khẩu'));
+  } }, field(tr('Mật khẩu'), password, tr('Là mật khẩu bạn đăng nhập app Tapo. Nhập một lần, các camera Tapo khác tự dùng chung.')), h('div', { className: 'row end' }, save)), undefined, { guarded: true });
 }
 
 function editCamera(cam) {

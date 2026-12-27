@@ -105,6 +105,15 @@ export const HELP = [
       [tr('Vị trí gốc: hướng camera quay về sau khi bạn điều khiển.'), () => `<path d="M88 66L206 16V116z" fill="${gold}" fill-opacity=".35"/>` + device(70, 74, 1.4) + disc('house', 176, 66, 16)],
       [tr('Đổi nhầm? Bấm Hoàn tác trong thông báo vừa hiện.'), () => page(tr('Hình ảnh'), words(32, 48, 90) + words(32, 64, 60) + flip(178, 46)) + box(28, 90, 184, 32, ink, 10) + text(40, 110, tr('Đã gửi tới camera'), { fill: paper }) + text(200, 110, tr('Hoàn tác'), { bold: true, fill: gold, at: 'end' }) + tap(200, 118)],
     ] },
+    { id: 'tapo', q: tr('Điều khiển camera Tapo'), tip: tr('Nhập mật khẩu TP-Link một lần để bật tắt AI, còi và che ống kính.'), also: 'tp-link tapo nguoi human person coi siren che ong kinh privacy', plain: true, note: tr('Nhập sai nhiều lần, camera tự khoá đăng nhập một lúc. Firmware mới của Tapo có thể đổi cách đăng nhập, khi đó app sẽ báo.'), shots: [
+      [tr('Mở Nâng cao của camera Tapo, bấm Nhập mật khẩu TP-Link.'), () => page(tr('AI trên camera'), text(32, 62, tr('Camera Tapo'), { size: 9.5 }) + press(120, 96, tr('Nhập mật khẩu TP-Link'), { main: true, tapped: true }))],
+      [tr('Điền mật khẩu của app Tapo, bấm Thử và lưu.'), () => page(tr('Mật khẩu TP-Link'), typed(32, 54, 176, '••••••••••') + press(120, 104, tr('Thử và lưu'), { main: true, tapped: true }))],
+      [tr('Bật tắt nhận diện người, che ống kính ngay tại đây.'), () => page(tr('Nâng cao'), row(32, 46, 176, 'user', tr('Nhận diện người'), flip(174, 50.5) + tap(192, 62)) + row(32, 78, 176, 'eye-off', tr('Che ống kính'), flip(174, 82.5, false)))],
+    ] },
+    { id: 'target', q: tr('Chỉ báo khi thấy người hoặc xe'), tip: tr('Camera Hikvision và Annke đời mới bỏ qua cây lay, mưa và ánh đèn.'), also: 'hikvision annke acusense nguoi xe human vehicle loc chuyen dong', plain: true, note: tr('Chỉ hiện với camera tự phân biệt được người và xe. Vùng cần canh thì vẽ trong trang của camera.'), shots: [
+      [tr('Trong Nâng cao, bật Phát hiện chuyển động.'), () => page(tr('AI trên camera'), row(32, 50, 176, 'activity', tr('Phát hiện chuyển động'), flip(174, 54.5) + tap(192, 66)))],
+      [tr('Ở Chỉ báo chuyển động của, chọn Người.'), () => page(tr('AI trên camera'), text(32, 60, tr('Chỉ báo chuyển động của'), { size: 9.5 }) + typed(32, 68, 176, tr('Người')) + tap(188, 80))],
+    ] },
     { id: 'imou', q: tr('Nhận diện người trên camera Imou'), tip: tr('Kết nối Imou một lần để bật tắt nhận diện người ngay trong app.'), also: 'imou life lechange nguoi human person app id secret', ...settings('imou', 'Imou', 'admin'), note: tr('Cần Internet, vì lệnh đi qua máy chủ của Imou. Mẫu nào Imou không cho phép thì app nói rõ, bạn chỉnh trong Imou Life.'), shots: [
       [tr('Ở trang của Imou, chép App ID và App Secret.'), () => page('App Information', text(32, 58, 'App ID', { size: 9.5 }) + typed(32, 63, 140, 'lc1a2b3c4d') + text(32, 100, 'App Secret', { size: 9.5 }) + typed(32, 105, 140, '••••••••••') + sign('copy', 190, 73, 14) + sign('copy', 190, 115, 14))],
       [tr('Dán vào Cài đặt, bấm Thử và kết nối.'), () => page('Imou', typed(32, 46, 176, 'lc1a2b3c4d') + typed(32, 74, 176, '••••••••••') + press(120, 116, tr('Thử và kết nối'), { main: true, tapped: true }))],
@@ -363,14 +372,15 @@ const OPTIONS = [
   [/^relay\//, tr('Chỗ nối còi, đèn hoặc cổng điện vào camera. Bật là có tác dụng ngay.')],
   [/^system\/ntp$/, tr('Camera tự lấy giờ đúng, để bản ghi và sự kiện không lệch giờ.')],
   [/^ptz\/set-home$/, tr('Lưu hướng đang nhìn, để sau này camera quay về đó.')],
+  [/\/targetType$/, tr('Bỏ qua cây lay, mưa và ánh đèn. Chỉ báo khi camera nhận ra đúng loại đã chọn.')],
   [/LineDetection/, tr('Báo khi có ai đi qua một đường bạn vẽ trong trang của camera.')],
   [/FieldDetection/, tr('Báo khi có ai vào và ở lại trong vùng bạn vẽ trong trang của camera.')],
   [/SceneChangeDetection/, tr('Báo khi ai đó che hoặc xoay camera.')],
   [/powerLineFrequencyMode$/, tr('Chọn 50 Hz ở Việt Nam để hình không nhấp nháy dưới đèn.')],
   [/(NoiseReduce\/mode|noiseReduce.*mode)$/i, tr('Bớt hạt trên hình lúc tối. Mức cao có thể làm hình hơi mờ.')],
   [/supplementLightMode$/, tr('Đèn trắng cho hình có màu ban đêm. Hồng ngoại thì kín đáo hơn.')],
-  [/^(dahua|imou)\/.*(Human|People|Person)/i, tr('Báo riêng khi thấy người, bớt báo nhầm vì cây lay hay ánh đèn. Trên một số camera phải bật cả Phát hiện chuyển động.')],
+  [/^(dahua|imou|tapo)\/.*(Human|People|Person)/i, tr('Báo riêng khi thấy người, bớt báo nhầm vì cây lay hay ánh đèn. Trên một số camera phải bật cả Phát hiện chuyển động.')],
   [/SmartMotionDetect\[0\]\.Enable$/, tr('Công tắc chung cho nhận diện người và xe.')],
-  [/LeLensMask/, tr('Che ống kính để không ai xem được, kể cả bạn.')],
+  [/LeLensMask|lens_mask$/, tr('Che ống kính để không ai xem được, kể cả bạn.')],
 ];
 export const optionTip = id => OPTIONS.find(([end]) => end.test(id))?.[1];

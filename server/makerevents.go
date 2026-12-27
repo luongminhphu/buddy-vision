@@ -3,17 +3,19 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/xml"
 	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
 
-// Dahua and Imou cameras tell people from other movement on their own event stream, and often only "motion" over ONVIF.
+// Dahua, Hikvision and Annke cameras tell people from other movement on their own event stream, and often only "motion" over ONVIF.
 
-const makerSilence = time.Minute // the camera was asked for a heartbeat every 5 seconds
+const makerSilence = time.Minute // Dahua was asked for a heartbeat every 5 seconds, Hikvision sends one every 10
 
 var (
 	dahuaEvent  = regexp.MustCompile(`^Code=(\w+);\s*action=(\w+);\s*index=(\d+)`)
@@ -48,7 +50,14 @@ func (a *app) makerEvents(ctx context.Context, id string, found func(kind string
 	if err != nil {
 		return true, err
 	}
-	if !dahuaMakers.MatchString(info.Manufacturer) {
+	var path string
+	var listen func(from io.Reader, alive func(), found func(kind string)) error
+	switch {
+	case dahuaMakers.MatchString(info.Manufacturer):
+		path, listen = "/cgi-bin/eventManager.cgi?action=attach&codes=[All]&heartbeat=5", dahuaEvents
+	case hikvisionMakers.MatchString(info.Manufacturer):
+		path, listen = "/ISAPI/Event/notification/alertStream", hikvisionEvents
+	default:
 		return false, nil
 	}
 	if _, refused := vendorRefused.Load(conn.cam); refused { // until the password changes or someone scans again
@@ -62,7 +71,7 @@ func (a *app) makerEvents(ctx context.Context, id string, found func(kind string
 	defer cancel()
 	quiet := time.AfterFunc(makerSilence, cancel)
 	defer quiet.Stop()
-	resp, err := conn.openStream(ctx, base+"/cgi-bin/eventManager.cgi?action=attach&codes=[All]&heartbeat=5")
+	resp, err := conn.openStream(ctx, base+path)
 	if err != nil {
 		return true, err
 	}
@@ -75,7 +84,7 @@ func (a *app) makerEvents(ctx context.Context, id string, found func(kind string
 		slog.Info("camera has no event stream of its own", "camera", id, "status", resp.StatusCode)
 		return false, nil
 	}
-	return true, dahuaEvents(resp.Body, func() { quiet.Reset(makerSilence) }, found)
+	return true, listen(resp.Body, func() { quiet.Reset(makerSilence) }, found)
 }
 
 func dahuaEvents(from io.Reader, alive func(), found func(kind string)) error {
@@ -101,6 +110,48 @@ func dahuaEvents(from io.Reader, alive func(), found func(kind string)) error {
 		if begun && dahuaPerson.MatchString(line) { // someone crossed a line or entered an area
 			found("person")
 			begun = false
+		}
+	}
+	return lines.Err()
+}
+
+// hikvisionEvents reads one XML document after another. The parts between them are left alone: cameras close the multipart
+// answer after each and go on, and their stated lengths are wrong.
+func hikvisionEvents(from io.Reader, alive func(), found func(kind string)) error {
+	const begin, end = "<EventNotificationAlert", "</EventNotificationAlert>"
+	lines := bufio.NewScanner(from)
+	lines.Buffer(nil, 1<<20)
+	var text strings.Builder
+	for lines.Scan() {
+		alive()
+		line := lines.Text()
+		if at := strings.Index(line, begin); at >= 0 {
+			text.Reset()
+			line = line[at:]
+		} else if text.Len() == 0 {
+			continue
+		}
+		text.WriteString(line + "\n")
+		if text.Len() > 1<<20 {
+			text.Reset()
+		}
+		doc, _, whole := strings.Cut(text.String(), end)
+		if !whole {
+			continue
+		}
+		text.Reset()
+		var event node
+		if xml.Unmarshal([]byte(doc+end), &event) != nil || event.text("eventState") != "active" {
+			continue
+		}
+		if channel := firstNonEmpty(event.text("dynChannelID"), event.text("channelID")); channel != "" && channel != "1" { // shortcut: channel 1 only, as in the options
+			continue
+		}
+		targets := append(event.all("targetType"), event.all("DetectionRegionList", "DetectionRegionEntry", "detectionTarget")...)
+		for kind, target := range map[string]string{"person": "human", "vehicle": "vehicle"} {
+			if slices.ContainsFunc(targets, func(n *node) bool { return strings.EqualFold(n.text(), target) }) {
+				found(kind)
+			}
 		}
 	}
 	return lines.Err()

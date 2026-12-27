@@ -310,6 +310,11 @@ CREATE TABLE IF NOT EXISTS imou_cameras (
   camera_id TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
   device_id TEXT NOT NULL UNIQUE
 );
+CREATE TABLE IF NOT EXISTS tapo ( -- the TP-Link password a Tapo camera took
+  camera_id    TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
+  password_enc BYTEA NOT NULL,
+  at           BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS xiaomi_accounts (
   id        TEXT PRIMARY KEY,
   token_enc BYTEA NOT NULL
