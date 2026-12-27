@@ -545,8 +545,8 @@
 "Đổi quy tắc chung của các nhà": "Changed the rules for all homes",
 "Đổi quy tắc của một nhà": "Changed one home's rules",
 "Cho một nhà theo quy tắc chung": "Put a home back on the common rules",
-"Đổi Nếp nhà của mình": "Changed their daily rhythm",
-"Tắt Nếp nhà của mình": "Turned off their daily rhythm",
+"Đổi hoạt động thường nhật của mình": "Changed their daily routine",
+"Tắt hoạt động thường nhật của mình": "Turned off their daily routine",
 "Thêm đèn, còi, khoá": "Added a light, siren or lock",
 "Sửa đèn, còi, khoá": "Edited a light, siren or lock",
 "Gỡ đèn, còi, khoá": "Removed a light, siren or lock",
@@ -564,5 +564,6 @@
 "Nhà này đang mất kết nối. Kiểm tra thiết bị ở đó còn điện và còn mạng, rồi thử lại.": "This home is not connected. Check that the device there has power and network, then try again.",
 "Chưa thấy camera nào ở đó. Kiểm tra camera đã bật và cùng mạng với thiết bị vừa cắm.": "No camera was found there yet. Check that the cameras are on and in the same network as the new device.",
 "Thấy {0} camera. Mở Buddy Vision để thêm.": "Found {0} cameras. Open Buddy Vision to add them.",
-"{0} đã nối với Buddy Vision": "{0} is connected to Buddy Vision"
+"{0} đã nối với Buddy Vision": "{0} is connected to Buddy Vision",
+"Camera chưa hỏi được Dahua về bản mới ({0}). Khi ở cùng mạng với camera, mở Trang của camera, vào phần nâng cấp rồi bấm kiểm tra.": "The camera couldn't ask Dahua for a new version ({0}). On the same network as the camera, open the camera's page, go to its update section and press check."
 }

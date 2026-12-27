@@ -26,6 +26,8 @@ type firmwareCamera struct {
 	online  string // the version its maker offers
 	cloud   string // what Dahua's cloud says
 	plain   bool   // ONVIF takes no file
+	proxy   bool   // wants the proxy named, even when there is none
+	record  string // what it found when it asked by itself
 	asked   int
 	got     [][]byte
 	orders  []string
@@ -69,12 +71,15 @@ func (c *firmwareCamera) answer(w http.ResponseWriter, r *http.Request, body str
 	case r.URL.Path == "/cgi-bin/api/CloudUpgrader/check":
 		if c.digestOK(w, r) {
 			c.asked++
-			if body != `{"way":0}` || c.cloud == "" {
+			if !strings.HasPrefix(body, `{"way":0`) || c.cloud == "" || c.proxy && !strings.Contains(body, "proxy") {
 				w.WriteHeader(400)
+				io.WriteString(w, `{"ErrorCode":10086,"ErrorMsg":"Bad Request!"}`)
 				return true
 			}
 			io.WriteString(w, c.cloud)
 		}
+	case r.URL.Query().Get("name") == "_DHCloudUpgrade_" && c.record != "":
+		io.WriteString(w, "table._DHCloudUpgrade_.LastSubVersion=R\r\ntable._DHCloudUpgrade_.LastVersion="+c.record+"\r\n")
 	case !strings.HasPrefix(r.URL.Path, "/ISAPI/System/"):
 		return false
 	case !c.digestOK(w, r):
@@ -402,6 +407,31 @@ func TestDahuaAsksItsCloud(t *testing.T) {
 	}
 	if row := b.row(); row.Firmware != "2.0" || row.State != "latest" {
 		t.Errorf("after: %+v", row)
+	}
+}
+
+func TestDahuaThatCannotAsk(t *testing.T) {
+	c := newFirmwareCamera(t, "Dahua")
+	c.version = "2.820.0000000.65.R, Build Date 2025-01-21"
+	b := newFirmwareBench(t, c)
+	if row := b.row(); row.State != "file" || !strings.Contains(row.Note, "HTTP 400, 10086 Bad Request!") || strings.Contains(english(row.Note), "Camera chưa") {
+		t.Errorf("%+v", row)
+	}
+	for _, x := range []struct{ record, state string }{{"2.820.0000000.70.R", "found"}, {"2.820.0000000.65.R", "file"}, {"2.800.0000000.90.R", "file"}, {"", "file"}} {
+		c.mu.Lock()
+		c.record = x.record
+		c.mu.Unlock()
+		b.a.store.forgetCheck("cam")
+		if row := b.row(); row.State != x.state || (row.Latest != "") != (x.state == "found") {
+			t.Errorf("record %q: %+v", x.record, row)
+		}
+	}
+	c.mu.Lock()
+	c.proxy, c.cloud = true, `{"info":{"State":"Regular","OldVersion":"0","NewVersion":"2.820.0000000.65.R"}}`
+	c.mu.Unlock()
+	b.a.store.forgetCheck("cam")
+	if row := b.row(); row.State != "latest" {
+		t.Errorf("%+v", row)
 	}
 }
 

@@ -94,6 +94,8 @@ func (s *store) policyFor(spokeID int64) (homeRules, error) {
 
 // giveRules sends a home its rules, and notes whether its program follows them.
 func (a *app) giveRules(ctx context.Context, l *spokeLink) {
+	l.ruling.Lock() // one at a time, or older rules could arrive last
+	defer l.ruling.Unlock()
 	r, err := a.store.policyFor(l.id)
 	if err == nil {
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)

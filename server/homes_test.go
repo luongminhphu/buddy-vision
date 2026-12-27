@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -87,9 +88,17 @@ func TestOutboxStaysSmall(t *testing.T) {
 }
 
 func TestHomeRules(t *testing.T) {
-	var got string
+	var got atomic.Value
+	var knows atomic.Bool
 	old := spoke.Policy
 	t.Cleanup(func() { spoke.Policy = old })
+	spoke.Policy = func(raw json.RawMessage) error {
+		if !knows.Load() {
+			return errors.New("not yet")
+		}
+		got.Store(string(raw))
+		return nil
+	}
 	a, p, token, home, _ := otherHome(t)
 	a.store.saveCamera(camera{ID: "far", Name: "Sân ba mẹ", URL: "http://" + spokeHost("192.168.1.2", home.ID) + "/", Username: "u"})
 	list := func(token string) (out struct {
@@ -107,7 +116,7 @@ func TestHomeRules(t *testing.T) {
 		t.Fatalf("before: %+v", x)
 	}
 	// From here on the program in the home knows rules.
-	spoke.Policy = func(raw json.RawMessage) error { got = string(raw); return nil }
+	knows.Store(true)
 	common, own := firstRules, firstRules
 	common.Days, own.Days, own.Kinds = 14, 3, []string{"vehicle", "person", "vehicle"}
 	for path, r := range map[string]homeRules{"/api/homes/rules": common, "/api/homes/" + jsonOf(home.ID) + "/rules": own} {
@@ -116,8 +125,9 @@ func TestHomeRules(t *testing.T) {
 		}
 	}
 	a.giveRules(t.Context(), hub.get(home.ID))
-	if x := list(token).Homes[1]; !x.Own || !x.Follows || x.Rules.Days != 3 || !slices.Equal(x.Rules.Kinds, []string{"person", "vehicle"}) || !strings.Contains(got, `"days":3`) {
-		t.Errorf("own rules: %+v, sent %s", x, got)
+	sent, _ := got.Load().(string)
+	if x := list(token).Homes[1]; !x.Own || !x.Follows || x.Rules.Days != 3 || !slices.Equal(x.Rules.Kinds, []string{"person", "vehicle"}) || !strings.Contains(sent, `"days":3`) {
+		t.Errorf("own rules: %+v, sent %s", x, sent)
 	}
 	p.api("DELETE", "/api/homes/"+jsonOf(home.ID)+"/rules", token, nil)
 	if x := list(token).Homes[1]; x.Own || x.Rules.Days != 14 {
