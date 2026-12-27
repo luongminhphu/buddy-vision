@@ -99,7 +99,7 @@ func TestReplayRelayAsksForTheTime(t *testing.T) {
 		got <- string(data)
 	}()
 	at := time.Date(2026, 12, 26, 8, 30, 0, 5e8, time.FixedZone("", 7*3600))
-	addr, err := replayAt(t.Context(), "rtsp://u:p@"+device.Addr().String()+"/rec?x=1", at)
+	addr, err := replayAt(t.Context(), "rtsp://u:p@"+device.Addr().String()+"/rec?x=1", "Range: clock="+at.UTC().Format("20060102T150405.000Z")+"-\r\n", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestReplayRelayAsksForTheTime(t *testing.T) {
 	setup, report := "SETUP rtsp://h/rec RTSP/1.0\r\nCSeq: 1\r\nRange: keep\r\n\r\n", "$\x01\x00\x04PLAY"
 	io.WriteString(player, setup+report+"PLAY rtsp://h/rec RTSP/1.0\r\nCSeq: 2\r\nRange: npt=0.000-\r\n\r\n")
 	player.(*net.TCPConn).CloseWrite()
-	want := setup + report + "PLAY rtsp://h/rec RTSP/1.0\r\nCSeq: 2\r\nRequire: onvif-replay\r\nRange: clock=20261226T013000.500Z-\r\n\r\n"
+	want := setup + report + "PLAY rtsp://h/rec RTSP/1.0\r\nCSeq: 2\r\nRange: clock=20261226T013000.500Z-\r\n\r\n"
 	if s := <-got; s != want {
 		t.Errorf("device got %q", s)
 	}

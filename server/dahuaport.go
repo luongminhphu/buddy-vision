@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"net"
 	"net/url"
 	"slices"
@@ -21,20 +20,14 @@ import (
 
 // Imou cameras refuse their recordings over ONVIF, RTSP and Dahua's HTTP API, but the port that the maker's own apps use
 // is open. Dahua publishes nothing about it. The packets here have the values that open clients checked on real devices
-// (BetterNVR, DahuaSharp); a wrong value is said to have restarted a recorder, so send nothing else.
+// (BetterNVR, DahuaSharp); a wrong value is said to have restarted a recorder, so send nothing else. The port only lists
+// the recordings: over RTSP the camera plays a file of its card by the path in that list (seen in cartao-camera).
 //
 // A packet is a head of 32 bytes, with the length of what follows at 4, little-endian.
 
 const (
-	dahuaLogin  = 0xa0
-	dahuaAlive  = 0xa1
-	dahuaText   = 0xf4
-	dahuaJSON   = 0xf6
-	dahuaBind   = 0xf1
-	dahuaPlay   = 0xc2
-	dahuaStop   = 0xc9
-	dahuaPlayed = 0xbb
-	dahuaLive   = 0xbc
+	dahuaLogin = 0xa0
+	dahuaJSON  = 0xf6
 
 	dahuaLongest = 16 << 20 // of one packet, or of one answer in parts
 )
@@ -49,7 +42,6 @@ type dahuaConn struct {
 	net.Conn
 	in      *bufio.Reader
 	session uint32
-	texts   bool // newer devices play by lines of text, older ones by bytes
 	asked   int
 }
 
@@ -65,7 +57,7 @@ func dialDahua(ctx context.Context, host string) (*dahuaConn, error) {
 func (d *dahuaConn) send(head dahuaHead, body []byte) error {
 	binary.LittleEndian.PutUint32(head[4:], uint32(len(body)))
 	d.SetWriteDeadline(time.Now().Add(5 * time.Second))
-	_, err := d.Write(append(head[:], body...)) // in one piece: the heartbeat writes too
+	_, err := d.Write(append(head[:], body...))
 	return err
 }
 
@@ -156,7 +148,7 @@ func (d *dahuaConn) login(cam camera) error {
 	default:
 		return fmt.Errorf("%w: app port, login 0x%04x", errCameraAuth, result)
 	}
-	d.session, d.texts, d.asked = binary.LittleEndian.Uint32(head[16:]), head[3]>>4 > 5, 1
+	d.session, d.asked = binary.LittleEndian.Uint32(head[16:]), 1
 	return nil
 }
 
@@ -219,37 +211,6 @@ func (d *dahuaConn) call(method string, params any, object json.RawMessage) (dah
 	}
 }
 
-// text sends one command in lines and returns the answer when the camera agrees.
-func (d *dahuaConn) text(lines string) (map[string]string, error) {
-	id := strconv.Itoa(d.asked)
-	if err := d.tell(lines); err != nil {
-		return nil, err
-	}
-	for {
-		head, body, err := d.next()
-		if err != nil {
-			return nil, fmt.Errorf("app port, playing: %w", err)
-		}
-		said := dahuaLines(body)
-		if other, ok := said["TransactionID"]; head[0] != dahuaText || ok && other != id {
-			continue
-		}
-		if said["FaultCode"] != "OK" {
-			_, name, _ := strings.Cut(lines, "ParameterName:Dahua.Device.Network.")
-			name, _, _ = strings.Cut(name, "\r\n")
-			return nil, cameraFault{fmt.Sprintf("app port, %s: %q", name, said["FaultCode"])}
-		}
-		return said, nil
-	}
-}
-
-// tell does not wait for the answer.
-func (d *dahuaConn) tell(lines string) error {
-	id := d.asked
-	d.asked++
-	return d.send(dahuaHead{0: dahuaText}, fmt.Appendf(nil, "TransactionID:%d\r\n%s\r\n", id, lines))
-}
-
 // wallAhead is wallClock by what this port says. Not every camera tells its local time over ONVIF.
 func (d *dahuaConn) wallAhead() (time.Duration, error) {
 	answer, err := d.call("global.getCurrentTime", nil, nil)
@@ -266,8 +227,7 @@ func (d *dahuaConn) wallAhead() (time.Duration, error) {
 // dahuaFile is a recording on the card. Times are the camera's own, read as if they were UTC.
 type dahuaFile struct {
 	StartTime, EndTime string
-	Disk, Cluster      *int64
-	Partition          int64
+	FilePath           string
 	Flags, Events      []string
 	start, end         time.Time
 }
@@ -310,9 +270,8 @@ func (d *dahuaConn) files(channel int, from, until time.Time) ([]dahuaFile, erro
 			if err1 != nil || err2 != nil {
 				return nil, cameraFault{"app port: unreadable time"}
 			}
-			// They go back to the camera when it plays, so a made-up one must never take their place.
-			if f.Disk == nil || f.Cluster == nil || min(*f.Disk, *f.Cluster, f.Partition) < 0 || *f.Disk > math.MaxUint16 || max(*f.Cluster, f.Partition) > math.MaxUint32 {
-				return nil, cameraFault{"app port: a recording without its place on the card"}
+			if !strings.HasPrefix(f.FilePath, "/") {
+				return nil, cameraFault{"app port: a recording without its path"}
 			}
 			list = append(list, f)
 		}
@@ -356,129 +315,20 @@ func (c *onvifConn) portRecordings(ctx context.Context, from, until time.Time) (
 		return nil, err
 	}
 	play := func(ctx context.Context, at time.Time) (string, error) {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			return "", err
+		at = at.Add(wall).UTC()
+		i := slices.IndexFunc(files, func(f dahuaFile) bool { return f.end.After(at.Add(2 * time.Second)) }) // the last moment of a file shows nothing
+		if i < 0 {
+			i = len(files) - 1
 		}
-		context.AfterFunc(ctx, func() { l.Close() })
-		go func() {
-			for {
-				player, err := l.Accept()
-				if err != nil {
-					return
-				}
-				go func() {
-					defer player.Close()
-					if err := playDahua(ctx, player, u.Hostname(), c.cam, channel, files, at.Add(wall).UTC()); err != nil && ctx.Err() == nil {
-						slog.Info("the app port stopped playing", "camera", c.cam.ID, "err", err)
-					}
-				}()
-			}
-		}()
-		return "tcp://" + l.Addr().String(), nil
+		u, f := *u, files[i]
+		at = later(at, f.start)
+		u.Path, u.RawPath, u.RawQuery = f.FilePath, f.FilePath, ""
+		// Some cameras say nothing at the end of a file, so the relay ends it.
+		return replayAt(ctx, u.String(), fmt.Sprintf("Range: npt=%.3f-\r\n", at.Sub(f.start).Seconds()), f.end.Sub(at)+2*time.Second)
 	}
 	var list []span
 	for _, f := range files {
 		list = append(list, span{f.start.Add(-wall).Unix(), f.end.Add(-wall).Unix(), len(f.Events) > 0 || slices.Contains(f.Flags, "Event"), play})
 	}
 	return list, nil
-}
-
-// playDahua writes the recording from a moment on, as far as it goes without a gap, in Dahua's own format, which ffmpeg reads.
-func playDahua(ctx context.Context, player io.Writer, host string, cam camera, channel int, files []dahuaFile, at time.Time) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	d, err := openDahua(ctx, host, cam)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	go func() {
-		for sleep(ctx, 20*time.Second) {
-			d.send(dahuaHead{0: dahuaAlive}, nil)
-		}
-	}()
-	for {
-		i := slices.IndexFunc(files, func(f dahuaFile) bool { return !f.start.After(at.Add(2*time.Second)) && f.end.After(at) })
-		if i < 0 {
-			return nil
-		}
-		if err := d.play(ctx, player, host, channel, files[i], later(at, files[i].start)); err != nil {
-			return err
-		}
-		at = files[i].end
-	}
-}
-
-// play asks on this connection for a part of a file, which comes on a second one.
-func (d *dahuaConn) play(ctx context.Context, player io.Writer, host string, channel int, f dahuaFile, at time.Time) error {
-	video, err := dialDahua(ctx, host)
-	if err != nil {
-		return err
-	}
-	defer video.Close()
-	if d.texts {
-		const get = "Method:GetParameterNames\r\nParameterName:Dahua.Device.Network."
-		const passive = "ParameterName:Dahua.Device.Network.ControlConnection.Passive\r\n"
-		made, err := d.text("Method:AddObject\r\n" + passive + "ConnectProtocol:0\r\n")
-		if err != nil {
-			return err
-		}
-		id, err := strconv.Atoi(made["ConnectionID"])
-		if err != nil {
-			return cameraFault{"app port: no connection to play on"}
-		}
-		defer func() {
-			d.tell(fmt.Sprintf(get+"PlayBack.Stop\r\nchannel:%d\r\nConnectionID:%d\r\n", channel, id))
-			d.tell(fmt.Sprintf("Method:DeleteObject\r\n"+passive+"ConnectionID:%d\r\n", id))
-		}()
-		if _, err := video.text(fmt.Sprintf(get+"ControlConnection.AckSubChannel\r\nSessionID:%d\r\nConnectionID:%d\r\nEncrypt:0\r\n", d.session, id)); err != nil {
-			return err
-		}
-		clock := func(t time.Time) string { // Go has no layout for an hour of one digit
-			return fmt.Sprintf("%d&%d&%d&%d&%d&%d", t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second())
-		}
-		if _, err := d.text(fmt.Sprintf(get+"PlayBack.General\r\nchannel:%d\r\nConnectionID:%d\r\nStartTime:%s\r\nEndTime:%s\r\nDriveNo:%d\r\nClusterNo:%d\r\nHint:%d\r\n"+
-			"Type:0\r\nIFrames:0\r\nIsTime:1\r\nOffLength:0\r\nDirection:0\r\nRecordStream:0\r\n",
-			channel, id, clock(at), clock(f.end), *f.Disk, *f.Cluster, max(f.Partition, 1))); err != nil {
-			return err
-		}
-	} else {
-		bind := dahuaHead{0: dahuaBind, 12: 2, 13: byte(channel)}
-		binary.LittleEndian.PutUint32(bind[8:], d.session)
-		if err := video.send(bind, nil); err != nil {
-			return err
-		}
-		if head, _, err := video.next(); err != nil || head[0] != dahuaBind {
-			return cameraFault{fmt.Sprintf("app port: no second connection, 0x%02x %v", head[0], err)}
-		}
-		ask := dahuaHead{0: dahuaPlay, 8: byte(channel), 11: byte(at.Month()), 12: byte(at.Day()), 13: byte(at.Hour()), 14: byte(at.Minute()), 15: byte(at.Second()),
-			16: byte(*f.Disk), 26: byte(*f.Disk >> 8), 27: 1}
-		binary.LittleEndian.PutUint16(ask[9:], uint16(at.Year()))
-		binary.LittleEndian.PutUint32(ask[17:], uint32(*f.Cluster))
-		binary.LittleEndian.PutUint32(ask[28:], dahuaClock(f.end))
-		if err := d.send(ask, nil); err != nil {
-			return err
-		}
-		defer d.send(dahuaHead{0: dahuaStop, 8: byte(channel)}, nil)
-	}
-	for {
-		head, part, err := video.next()
-		if err != nil {
-			return fmt.Errorf("app port, video: %w", err)
-		}
-		if head[0] == dahuaPlayed && len(part) == 0 {
-			return nil // the end of what was asked for
-		}
-		if head[0] == dahuaPlayed || head[0] == dahuaLive {
-			if _, err := player.Write(part); err != nil {
-				return nil // the player has left
-			}
-		}
-	}
-}
-
-// dahuaClock packs a time into 32 bits.
-func dahuaClock(t time.Time) uint32 {
-	return uint32(t.Year()-2000)<<26 | uint32(t.Month())<<22 | uint32(t.Day())<<17 | uint32(t.Hour())<<12 | uint32(t.Minute())<<6 | uint32(t.Second())
 }

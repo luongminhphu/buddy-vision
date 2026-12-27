@@ -211,7 +211,7 @@ func (c *onvifConn) onvifRecordings(ctx context.Context, from, until time.Time) 
 			if !isRTSP(addr) {
 				return "", errUnsupported
 			}
-			return replayAt(ctx, withLogin(addr, c.cam), device(at))
+			return replayAt(ctx, withLogin(addr, c.cam), "Require: onvif-replay\r\nRange: clock="+device(at).UTC().Format("20060102T150405.000Z")+"-\r\n", longestSearch)
 		}
 		spans, err := c.recordedParts(ctx, search, rec, device(from), device(until))
 		if err != nil {
@@ -351,7 +351,8 @@ func xmlTime(s string) (time.Time, bool) {
 
 // replayAt returns an address on which ffmpeg gets the recording from a moment on. ONVIF wants that moment as a
 // "clock" range in PLAY, and ffmpeg can only send "npt" ranges, so a relay on this machine rewrites that one request.
-func replayAt(ctx context.Context, addr string, at time.Time) (string, error) {
+// from is the lines that say the moment. The relay ends when the recording has lasted this long.
+func replayAt(ctx context.Context, addr, from string, lasts time.Duration) (string, error) {
 	u, err := url.Parse(addr)
 	if err != nil {
 		return "", err
@@ -369,7 +370,7 @@ func replayAt(ctx context.Context, addr string, at time.Time) (string, error) {
 				return
 			}
 			go func() {
-				if err := relayReplay(ctx, player, &device, at); err != nil && ctx.Err() == nil {
+				if err := relayReplay(ctx, player, &device, from, lasts); err != nil && ctx.Err() == nil {
 					slog.Info("replay relay ended", "err", err)
 				}
 			}()
@@ -379,7 +380,7 @@ func replayAt(ctx context.Context, addr string, at time.Time) (string, error) {
 	return u.String(), nil
 }
 
-func relayReplay(ctx context.Context, player net.Conn, u *url.URL, at time.Time) error {
+func relayReplay(ctx context.Context, player net.Conn, u *url.URL, from string, lasts time.Duration) error {
 	defer player.Close()
 	port := map[string]string{"rtsp": "554", "rtsps": "322"}[u.Scheme]
 	host := net.JoinHostPort(u.Hostname(), firstNonEmpty(u.Port(), port))
@@ -399,7 +400,7 @@ func relayReplay(ctx context.Context, player net.Conn, u *url.URL, at time.Time)
 	in := bufio.NewReader(player)
 	for {
 		first, err := in.Peek(4)
-		if err == io.EOF {
+		if err == io.EOF || errors.Is(err, net.ErrClosed) { // the end of either side
 			return nil
 		}
 		if err != nil {
@@ -426,7 +427,8 @@ func relayReplay(ctx context.Context, player net.Conn, u *url.URL, at time.Time)
 				continue
 			}
 			if play {
-				request.WriteString("Require: onvif-replay\r\nRange: clock=" + at.UTC().Format("20060102T150405.000Z") + "-\r\n")
+				request.WriteString(from)
+				defer time.AfterFunc(lasts, func() { player.Close(); device.Close() }).Stop()
 			}
 			request.WriteString("\r\n")
 			break

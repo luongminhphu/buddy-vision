@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -10,7 +9,8 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os/exec"
+	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -21,15 +21,11 @@ import (
 type fakeDahua struct {
 	t        *testing.T
 	password string
-	texts    bool
+	clock    bool            // it tells its time
 	files    [2][2]time.Time // the camera's own time
-	noPlace  bool            // its list does not say where on the card a recording is
-	video    []byte
 
 	mu     sync.Mutex
 	logins int
-	played []string
-	screen map[uint32]*dahuaConn // the second connections
 }
 
 func (f *fakeDahua) start() {
@@ -40,7 +36,6 @@ func (f *fakeDahua) start() {
 	old := dahuaPort
 	_, dahuaPort, _ = net.SplitHostPort(l.Addr().String())
 	f.t.Cleanup(func() { l.Close(); dahuaPort = old })
-	f.screen = map[uint32]*dahuaConn{}
 	go func() {
 		for {
 			conn, err := l.Accept()
@@ -54,16 +49,6 @@ func (f *fakeDahua) start() {
 
 func (f *fakeDahua) talk(d *dahuaConn) {
 	const session = 77
-	show := func(what string) {
-		f.mu.Lock()
-		f.played = append(f.played, what)
-		video := f.screen[session]
-		f.mu.Unlock()
-		for part := f.video; len(part) > 0; part = part[min(len(part), 1000):] { // pictures don't end where packets do
-			video.send(dahuaHead{0: dahuaPlayed}, part[:min(len(part), 1000)])
-		}
-		video.send(dahuaHead{0: dahuaPlayed}, nil)
-	}
 	for {
 		head, body, err := d.next()
 		if err != nil {
@@ -81,9 +66,6 @@ func (f *fakeDahua) talk(d *dahuaConn) {
 			answer := dahuaHead{0: 0xb0, 8: 1}
 			if string(body) == dahuaPassword(camera{Username: "admin", Password: f.password}, "Login to X", "123") {
 				answer = dahuaHead{0: 0xb0, 9: 8, 10: 1, 16: session}
-				if f.texts {
-					answer[3] = 0x60
-				}
 			}
 			d.send(answer, nil)
 		case dahuaJSON:
@@ -101,7 +83,7 @@ func (f *fakeDahua) talk(d *dahuaConn) {
 			answer := `"result":true`
 			switch q.Method {
 			case "global.getCurrentTime":
-				if answer = `"result":false`; f.texts {
+				if answer = `"result":false`; f.clock {
 					answer = `"result":true,"params":{"time":"` + time.Now().UTC().Add(7*time.Hour+500*time.Millisecond).Format(imouTime) + `"}`
 				}
 			case "mediaFileFind.factory.create":
@@ -113,11 +95,8 @@ func (f *fakeDahua) talk(d *dahuaConn) {
 			case "mediaFileFind.findNextFile":
 				var infos []string
 				for i, x := range f.files {
-					infos = append(infos, fmt.Sprintf(`{"Channel":0,"StartTime":"%s","EndTime":"%s","Disk":0,"Cluster":%d,"Partition":0,"Events":[%s]}`,
-						x[0].Format(imouTime), x[1].Format(imouTime), 40+i, []string{``, `"VideoMotion"`}[i]))
-				}
-				if f.noPlace {
-					infos[1] = strings.Replace(infos[1], `"Cluster":41,`, "", 1)
+					infos = append(infos, fmt.Sprintf(`{"Channel":0,"StartTime":"%s","EndTime":"%s","FilePath":"/mnt/sd/%d[M][0@0][0].dav","Events":[%s]}`,
+						x[0].Format(imouTime), x[1].Format(imouTime), i, []string{``, `"VideoMotion"`}[i]))
 				}
 				answer += `,"params":{"found":2,"infos":[` + strings.Join(infos, ",") + `]}`
 			}
@@ -128,31 +107,6 @@ func (f *fakeDahua) talk(d *dahuaConn) {
 			binary.LittleEndian.PutUint32(part[16:], uint32(len(whole)))
 			d.send(part, whole[:10])
 			d.send(part, whole[10:])
-		case dahuaText:
-			said := dahuaLines(body)
-			answer := "TransactionID:" + said["TransactionID"] + "\r\nFaultCode:OK\r\n"
-			name := strings.TrimPrefix(said["ParameterName"], "Dahua.Device.Network.")
-			switch {
-			case said["Method"] == "AddObject":
-				answer += "ConnectionID:5\r\n"
-			case name == "ControlConnection.AckSubChannel" && said["SessionID"] == "77" && said["ConnectionID"] == "5":
-				f.mu.Lock()
-				f.screen[session] = d
-				f.mu.Unlock()
-			}
-			d.send(dahuaHead{0: dahuaText}, []byte(answer+"\r\n"))
-			if name == "PlayBack.General" {
-				show(fmt.Sprint(said["channel"], " ", said["ClusterNo"], " ", said["StartTime"], " ", said["EndTime"]))
-			}
-		case dahuaBind:
-			f.mu.Lock()
-			f.screen[binary.LittleEndian.Uint32(head[8:])] = d
-			f.mu.Unlock()
-			d.send(head, nil)
-		case dahuaPlay:
-			end := binary.LittleEndian.Uint32(head[28:])
-			show(fmt.Sprintf("%d %d %d&%d&%d&%d&%d&%d %d&%d&%d&%d&%d&%d", head[8], binary.LittleEndian.Uint32(head[17:]), binary.LittleEndian.Uint16(head[9:]), head[11], head[12], head[13], head[14], head[15],
-				2000+end>>26, end>>22&15, end>>17&31, end>>12&31, end>>6&63, end&63))
 		}
 	}
 }
@@ -176,38 +130,75 @@ func localClock(w io.Writer, body string) bool {
 func TestRecordingsFromTheAppPort(t *testing.T) {
 	from := time.Date(2026, 12, 20, 1, 0, 0, 0, time.UTC) // 8 in the morning there
 	wall := func(minutes int) time.Time { return from.Add(7*time.Hour + time.Duration(minutes)*time.Minute) }
-	for _, texts := range []bool{true, false} {
-		t.Run(fmt.Sprint("by text ", texts), func(t *testing.T) {
-			port := &fakeDahua{t: t, password: "s3cret&", texts: texts, files: [2][2]time.Time{{wall(0), wall(30)}, {wall(30), wall(60)}}, video: bytes.Repeat([]byte("DHAV"), 700)}
+	for _, clock := range []bool{true, false} {
+		t.Run(fmt.Sprint("clock ", clock), func(t *testing.T) {
+			device, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer device.Close()
+			port := &fakeDahua{t: t, password: "s3cret&", clock: clock, files: [2][2]time.Time{{wall(0), wall(30)}, {wall(30), wall(60)}}}
 			port.start()
 			f := newFakeCamera(t, "LC")
 			f.clock = 0
 			f.extra = func(w http.ResponseWriter, r *http.Request, body string) bool {
-				return !texts && localClock(w, body) || strings.Contains(body, "<GetStreamUri") &&
-					soapAnswer(w, "GetStreamUri", `<x:MediaUri><tt:Uri>rtsp://127.0.0.1:554/cam/realmonitor?channel=1&amp;subtype=0</tt:Uri></x:MediaUri>`)
+				return !clock && localClock(w, body) || strings.Contains(body, "<GetStreamUri") &&
+					soapAnswer(w, "GetStreamUri", `<x:MediaUri><tt:Uri>rtsp://`+device.Addr().String()+`/cam/realmonitor?channel=1&amp;subtype=0</tt:Uri></x:MediaUri>`)
 			}
 			list, err := mustOpen(t, f.camera()).recordings(t.Context(), from, from.Add(2*time.Hour))
 			if err != nil || len(list) != 2 || list[0].Start != from.Unix() || list[1].End != from.Add(time.Hour).Unix() || list[0].Event || !list[1].Event {
 				t.Fatalf("%s, %v", short(list), err)
 			}
-			addr, err := list[0].play(t.Context(), from.Add(10*time.Minute))
-			if err != nil {
-				t.Fatal(err)
-			}
-			player, err := net.Dial("tcp", strings.TrimPrefix(addr, "tcp://"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, err := io.ReadAll(player)
-			if err != nil || !bytes.Equal(got, bytes.Repeat(port.video, 2)) {
-				t.Errorf("played %d bytes, %v", len(got), err)
-			}
-			port.mu.Lock()
-			defer port.mu.Unlock()
-			if want := "1 40 2026&12&20&8&10&0 2026&12&20&8&30&0, 1 41 2026&12&20&8&30&0 2026&12&20&9&0&0"; strings.Join(port.played, ", ") != want {
-				t.Errorf("asked to play %q", port.played)
+			for _, x := range []struct {
+				after      time.Duration
+				path, want string
+			}{
+				{10 * time.Minute, "/mnt/sd/0[M][0@0][0].dav", "600.000"},
+				{30*time.Minute - time.Second, "/mnt/sd/1[M][0@0][0].dav", "0.000"}, // where the player stands when the first file ends
+			} {
+				addr, err := list[0].play(t.Context(), from.Add(x.after))
+				u, _ := url.Parse(addr)
+				if err != nil || !strings.HasSuffix(addr, x.path) || u.User.Username() != "admin" {
+					t.Fatalf("plays %s, %v", addr, err)
+				}
+				player, err := net.Dial("tcp", u.Host)
+				if err != nil {
+					t.Fatal(err)
+				}
+				io.WriteString(player, "PLAY rtsp://h/x RTSP/1.0\r\nRange: npt=0.000-\r\n\r\n")
+				player.(*net.TCPConn).CloseWrite()
+				conn, err := device.Accept()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, _ := io.ReadAll(conn); string(got) != "PLAY rtsp://h/x RTSP/1.0\r\nRange: npt="+x.want+"-\r\n\r\n" {
+					t.Errorf("asked %q", got)
+				}
 			}
 		})
+	}
+}
+
+// Some cameras send nothing more at the end of a file and keep the player waiting.
+func TestReplayRelayEnds(t *testing.T) {
+	device, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer device.Close()
+	addr, err := replayAt(t.Context(), "rtsp://"+device.Addr().String()+"/rec", "", 100*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(addr)
+	player, err := net.Dial("tcp", u.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	player.SetDeadline(time.Now().Add(5 * time.Second))
+	io.WriteString(player, "PLAY rtsp://h/x RTSP/1.0\r\n\r\n")
+	if _, err := player.Read(make([]byte, 1)); errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Error("still waiting")
 	}
 }
 
@@ -216,19 +207,6 @@ func TestClockOfACameraThatTellsOnlyUTC(t *testing.T) {
 	want := time.Duration(zone)*time.Second - 3*time.Hour // the fake camera is 3 hours behind
 	if got, err := mustOpen(t, newFakeCamera(t, "LC").camera()).wallAhead(t.Context()); err != nil || (got-want).Abs() > 2*time.Second {
 		t.Errorf("%v instead of %v, %v", got, want, err)
-	}
-}
-
-// A wrong value is said to have restarted a recorder, so without the right one nothing may be played.
-func TestAppPortPlaysNothingWithoutItsPlace(t *testing.T) {
-	port := &fakeDahua{t: t, password: "s3cret", texts: true, noPlace: true}
-	port.start()
-	d, err := openDahua(t.Context(), "127.0.0.1", camera{ID: "cam", Username: "admin", Password: "s3cret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if list, err := d.files(0, time.Now().Add(-time.Hour), time.Now()); err == nil {
-		t.Errorf("listed %v", list)
 	}
 }
 
@@ -247,65 +225,5 @@ func TestAppPortTriesAPasswordOnce(t *testing.T) {
 	defer port.mu.Unlock()
 	if port.logins != 1 {
 		t.Errorf("tried %d times", port.logins)
-	}
-}
-
-func TestDahuaVideoPlays(t *testing.T) {
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("no ffmpeg")
-	}
-	raw, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=15", "-t", "8", "-pix_fmt", "yuv420p",
-		"-c:v", "libx264", "-bf", "0", "-g", "15", "-x264-params", "repeat-headers=1:aud=1:slices=1", "-f", "h264", "pipe:1").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var video []byte
-	began := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
-	mark := []byte{0, 0, 0, 1, 9} // what each picture begins with
-	for i, picture := range bytes.Split(raw, mark)[1:] {
-		at := began.Add(time.Duration(i) * time.Second / 15)
-		kind := byte(0xfc)
-		if i%15 == 0 {
-			kind = 0xfd
-		}
-		size := uint32(24 + 4 + len(mark) + len(picture) + 8)
-		frame := append([]byte("DHAV"), kind, 0, 0, 0)
-		frame = binary.LittleEndian.AppendUint32(frame, uint32(i))
-		frame = binary.LittleEndian.AppendUint32(frame, size)
-		frame = binary.LittleEndian.AppendUint32(frame, dahuaClock(at))
-		frame = binary.LittleEndian.AppendUint16(frame, uint16(at.Sub(began).Milliseconds()))
-		frame = append(frame, 4, 0, 0x81, 0, 2, 15) // H.264, 15 pictures a second
-		frame = append(append(frame, mark...), picture...)
-		video = binary.LittleEndian.AppendUint32(append(append(video, frame...), "dhav"...), size)
-	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	go func() {
-		if conn, err := l.Accept(); err == nil {
-			conn.Write(video)
-			conn.Close()
-		}
-	}()
-	s := &stream{ready: make(chan struct{}), tally: &tally{}, began: time.Now().Add(-time.Hour)}
-	ended := make(chan error, 1)
-	go func() { ended <- s.read(t.Context(), false, "tcp://"+l.Addr().String()) }()
-	select {
-	case <-s.ready:
-	case err := <-ended:
-		t.Fatalf("ended: %v", err)
-	case <-time.After(15 * time.Second):
-		t.Fatal("no picture")
-	}
-	time.Sleep(3 * time.Second)
-	if s.now.keyframe() == nil {
-		t.Error("no picture to show at once")
-	}
-	select {
-	case err := <-ended:
-		t.Errorf("8 s of video were over after 3: %v", err)
-	default:
 	}
 }

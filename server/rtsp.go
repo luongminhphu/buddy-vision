@@ -48,14 +48,6 @@ func speaksRTSP(ctx context.Context, host string) bool {
 // rtspInput prefers TCP, which loses no picture on Wi-Fi. Some Yoosee cameras only have UDP.
 var rtspInput = []string{"-rtsp_flags", "prefer_tcp", "-timeout", "10000000"}
 
-// inputFor also knows the relay behind which a camera plays in Dahua's own format.
-func inputFor(addr string) []string {
-	if strings.HasPrefix(addr, "tcp://") {
-		return []string{"-f", "dhav"}
-	}
-	return rtspInput
-}
-
 func withLogin(addr string, cam camera) string {
 	u, err := url.Parse(addr)
 	if err != nil {
