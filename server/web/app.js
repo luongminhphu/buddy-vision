@@ -1,6 +1,7 @@
 import { House, ACTIVE_FOR, addRoom, bounds } from './house.js';
 import { HELP, TIPS, draw as picture, optionTip, topic } from './guide.js';
 import homesOf from './homes.js';
+import childrenOf, { CHILD_ALERTS } from './children.js';
 import { icon } from './icons.js';
 import { inHome, localHost, spokes, whatIs } from './spokes.js';
 import { language, locale, tr } from './i18n.js';
@@ -204,7 +205,7 @@ const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidde
 /** The person's own logo, or the app's. */
 const logo = (size, own = state.layout.logo) => h('img', { className: 'logo', src: own ? `data:image/png;base64,${own}` : 'icon.png', alt: '', width: size, height: size });
 
-const state = { user: null, layout: INITIAL, cameras: [], places: [], subjects: [], events: [], questions: { enabled: false, questions: [] }, map: { surfaces: [], pins: [] }, alerts: [], updated: 0, offline: false, homes: { homes: [] }, gadgets: [], rhythm: { people: [], shared: [] }, homesAt: 0 };
+const state = { user: null, layout: INITIAL, cameras: [], places: [], subjects: [], events: [], questions: { enabled: false, questions: [] }, map: { surfaces: [], pins: [] }, alerts: [], updated: 0, offline: false, homes: { homes: [] }, gadgets: [], rhythm: { people: [], shared: [] }, homesAt: 0, children: { children: [], adults: [], problem: '' }, childrenAt: 0 };
 const app = document.getElementById('app');
 const can = role => ['viewer', 'operator', 'admin'].indexOf(state.user?.role) >= ['viewer', 'operator', 'admin'].indexOf(role);
 const shown = (area, name) => !state.layout.hidden.includes(`${area}:${name}`);
@@ -247,7 +248,7 @@ async function arrange(change) {
 async function loadAll() {
   [state.layout, state.cameras, state.map, state.places, state.subjects] = await Promise.all(['layout', 'cameras', 'map', 'places', 'subjects'].map(x => api('GET', `/api/${x}`)));
   applyLook();
-  await Promise.all([poll(), homes.load().catch(() => {})]); // the rest works without it
+  await Promise.all([poll(), homes.load().catch(() => {}), children.load().catch(() => {})]); // the rest works without it
 }
 
 /** The browser's tab says which screen it is, and how much is waiting. */
@@ -292,11 +293,11 @@ function look() {
 
 function drawNav() {
   if (!nav) return;
-  const here = { camera: 'cameras', known: 'events', ...phone.matches && { monitor: 'cameras', homes: 'home' } }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
+  const here = { camera: 'cameras', known: 'events', ...phone.matches && { monitor: 'cameras', homes: 'home', children: 'home' } }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
   const waiting = standing().filter(a => !a.takenBy).length;
   const link = (id, [text, name]) => h('a', { href: `#/${id}`, 'aria-current': here === id ? 'page' : undefined }, icon(name), h('span', {}, text), id === tabs()[0] && h('b', { className: 'count', hidden: !waiting, 'aria-label': tr`${waiting} việc cần xem` }, waiting));
   nav.replaceChildren(h('a', { href: '#/', className: 'brand' }, logo(36), h('span', {}, 'Buddy Vision')),
-    ...tabs().map(t => link(t, SCREENS[t])), homes.worth() && !phone.matches ? link('homes', [tr('Các nhà'), 'map-pin']) : '', can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
+    ...tabs().map(t => link(t, SCREENS[t])), children.worth() && !phone.matches ? link('children', [tr('An toàn cho bé'), 'baby']) : '', homes.worth() && !phone.matches ? link('homes', [tr('Các nhà'), 'map-pin']) : '', can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
   document.getElementById('look').replaceChildren(look()); // on a phone it is at the top, the bar below is full
 }
 
@@ -378,7 +379,7 @@ function route() {
   view = {};
   const [where, query] = location.hash.split('?'), [, name, id] = where.split('/');
   drawNav();
-  const screens = { home, cameras, events, settings, help, camera, known, homes: () => homes.page(main), ...can('admin') && { monitor } };
+  const screens = { home, cameras, events, settings, help, camera, known, homes: () => homes.page(main), children: () => children.page(main), ...can('admin') && { monitor } };
   keepFocus(main, () => { view = (name ? Object.hasOwn(screens, name) ? screens[name] : missing : screens[tabs()[0]])(id && decodeURIComponent(id), new URLSearchParams(query)) ?? {}; });
   main.dataset.title = view.title ?? (name && name !== 'home' ? main.querySelector('h1')?.textContent ?? '' : '');
   drawTitle();
@@ -651,10 +652,11 @@ function known() {
 /** An alert goes to the whole household; whoever takes it is shown to the others. */
 const alertCard = a => {
   const act = (method, done) => e => run(e.currentTarget, async () => { try { await api(method, `/api/alerts/${a.id}/take`); } finally { await poll(); view.tick?.(); } }, done).then(() => document.querySelector(`[data-alert='${a.id}'] button`)?.focus());
-  return h('li', { 'data-alert': a.id, className: a.takenBy ? 'taken' : '' }, icon(WATCHES[a.kind]?.[1] ?? 'bell'),
+  return h('li', { 'data-alert': a.id, className: a.takenBy ? 'taken' : '' }, icon(CHILD_ALERTS[a.kind] ?? WATCHES[a.kind]?.[1] ?? 'bell'),
     h('div', {}, h('strong', {}, a.text), h('span', {}, a.takenBy ? tr`${a.mine ? tr('Bạn') : a.takenBy} đang lo việc này` : tr`${when(a.at)}, camera ${a.cameraName}`)),
     a.fromCameraId && state.cameras.some(c => c.id === a.fromCameraId) ? h('a', { className: 'button', href: cameraHref(a.cameraId, { with: a.fromCameraId }) }, icon('picture-in-picture-2'), tr('Xem cả hai camera'))
       : h('a', { className: 'button', href: cameraHref(a.cameraId) }, tr('Xem camera')),
+    a.kind in CHILD_ALERTS && !location.hash.startsWith('#/children') && h('a', { className: 'button', href: '#/children' }, icon('baby'), tr('Hành trình của bé')),
     a.mine && button('undo-2', tr('Tôi không lo nữa'), act('DELETE', tr('Cả nhà sẽ thấy việc này chưa có ai lo'))),
     !a.takenBy && button('hand', tr('Để tôi lo'), act('POST', tr('Cả nhà sẽ thấy bạn đang lo việc này')), { className: 'primary' }));
 };
@@ -784,7 +786,8 @@ function home() {
     note.textContent = seen ? tr`Lần cuối có người: ${when(seen.at)}, ${seen.cameraName}` : tr`Cập nhật lúc ${clock(state.updated)}${unseen ? tr`. Không có hình từ ${unseen}` : ''}${unheard ? tr`. Không nhận được sự kiện từ ${unheard}` : ''}`;
     note.className = dead.length || broken.length ? 'failed' : 'muted';
     refresh(alerts, standing(), () => standing().map(alertCard));
-    refresh(others, [state.homes, state.rhythm], homes.strip);
+    refresh(others, [state.homes, state.rhythm, children.strip().map(x => x.textContent)], () => [children.strip(), homes.strip()]);
+    if (children.worth() && Date.now() - state.childrenAt > 15000) { state.childrenAt = Date.now(); children.load().catch(() => {}); }
     if (Date.now() - state.homesAt > 60000) { state.homesAt = Date.now(); homes.load().catch(() => {}); }
     parts.forEach(p => p());
   };
@@ -2475,6 +2478,7 @@ const SETTINGS = [
   ]],
   [tr('Cảnh báo và tự động'), 'bell', [
     ['reminders', tr('Lời nhắc trong nhà')],
+    ['children', tr('An toàn cho bé'), () => can('admin')],
     ['rhythm', tr('Hoạt động thường nhật')],
     ['channels', tr('Kênh cảnh báo'), () => can('admin'), true],
   ]],
@@ -2523,6 +2527,7 @@ function settings(id) {
     account: () => [account(), filled(passkeys)],
     rules: () => [homes.rules()],
     gadgets: () => [filled(homes.gadgets)],
+    children: () => [filled(children.settings)],
     rhythm: () => [filled(homes.rhythm)],
     reminders: () => [filled(guard)],
     channels: () => [channels()],
@@ -3391,6 +3396,7 @@ const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/u
 /* ---------- other homes ---------- */
 
 // Down here, since it takes what is defined above.
+const children = childrenOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, clock, now, plain, refresh, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, standing, alertCard });
 const homes = homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone });
 
 start();

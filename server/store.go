@@ -363,6 +363,40 @@ CREATE TABLE IF NOT EXISTS rhythm_viewers (
   PRIMARY KEY (user_id, viewer_id)
 );
 CREATE INDEX IF NOT EXISTS rhythm_viewers_viewer ON rhythm_viewers(viewer_id);
+CREATE TABLE IF NOT EXISTS children ( -- small children the cameras look out for; see children.go
+  subject_id     BIGINT PRIMARY KEY REFERENCES subjects(id) ON DELETE CASCADE,
+  enabled        BOOLEAN NOT NULL,
+  unseen_minutes BIGINT NOT NULL CHECK (unseen_minutes >= 0), -- 0: not told
+  seen_from      TEXT NOT NULL,
+  seen_to        TEXT NOT NULL,
+  sleep_from     TEXT NOT NULL, -- empty: no hours of sleep
+  sleep_to       TEXT NOT NULL,
+  since          BIGINT NOT NULL, -- when it was last turned on
+  agreed_by      TEXT NOT NULL -- who allowed the child's pictures to go to the AI service
+);
+CREATE TABLE IF NOT EXISTS child_cameras (
+  subject_id BIGINT NOT NULL REFERENCES children(subject_id) ON DELETE CASCADE,
+  camera_id  TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  role       TEXT NOT NULL CHECK (role IN ('inside', 'avoid', 'bedroom')),
+  PRIMARY KEY (subject_id, camera_id)
+);
+CREATE INDEX IF NOT EXISTS child_cameras_camera ON child_cameras(camera_id);
+CREATE TABLE IF NOT EXISTS child_sightings ( -- kept 7 days, their pictures 1 day
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  subject_id BIGINT NOT NULL REFERENCES children(subject_id) ON DELETE CASCADE,
+  camera_id  TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  at         BIGINT NOT NULL,
+  until      BIGINT NOT NULL,
+  sure       BOOLEAN NOT NULL,
+  company    TEXT NOT NULL CHECK (company IN ('', 'known', 'stranger', 'unclear')),
+  held       BOOLEAN NOT NULL,
+  adult_id   BIGINT REFERENCES subjects(id) ON DELETE SET NULL,
+  picture    BYTEA
+);
+CREATE INDEX IF NOT EXISTS child_sightings_child ON child_sightings(subject_id, until);
+CREATE INDEX IF NOT EXISTS child_sightings_camera ON child_sightings(camera_id);
+CREATE INDEX IF NOT EXISTS child_sightings_adult ON child_sightings(adult_id);
+CREATE TABLE IF NOT EXISTS child_looks (day TEXT PRIMARY KEY, looks BIGINT NOT NULL); -- questions to the AI service
 -- For a database from an earlier version, where the tables above are left as they were.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS mac TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT '';
@@ -378,6 +412,10 @@ ALTER TABLE camera_options ADD COLUMN IF NOT EXISTS build TEXT NOT NULL DEFAULT 
 DROP TABLE IF EXISTS options_build;
 ALTER TABLE watches DROP CONSTRAINT IF EXISTS watches_kind_check,
   ADD CONSTRAINT watches_kind_check CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person', 'route', 'laundry'));
+ALTER TABLE alerts ALTER COLUMN watch_id DROP NOT NULL, ADD COLUMN IF NOT EXISTS child_id BIGINT REFERENCES children(subject_id) ON DELETE CASCADE, -- an alert belongs to a watch or to a child
+  ADD COLUMN IF NOT EXISTS kind TEXT, ADD COLUMN IF NOT EXISTS camera_id TEXT REFERENCES cameras(id) ON DELETE CASCADE; -- these two only for a child's
+CREATE UNIQUE INDEX IF NOT EXISTS alerts_child ON alerts(child_id, kind, camera_id) WHERE ended_at = 0 AND child_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS alerts_camera ON alerts(camera_id);
 `
 
 const (
@@ -961,15 +999,15 @@ func (s *store) addAlert(w watch, text string, now time.Time) (id int64, err err
 // endOldAlerts ends alerts about a moment, and forgets everything past the event retention.
 func (s *store) endOldAlerts(before time.Time) error {
 	_, err := s.db.Exec(`UPDATE alerts SET ended_at = at + $1 WHERE ended_at = 0 AND at < $2
-		AND watch_id IN (SELECT id FROM watches WHERE kind IN ('delivery', 'person', 'route'))`, int64(alertFor.Seconds()), before.Unix())
+		AND (child_id IS NOT NULL OR watch_id IN (SELECT id FROM watches WHERE kind IN ('delivery', 'person', 'route')))`, int64(alertFor.Seconds()), before.Unix())
 	if err == nil {
 		_, err = s.db.Exec(`DELETE FROM alerts WHERE at < $1`, before.Add(-eventRetention).Unix())
 	}
 	return err
 }
 
-const alertColumns = `a.id, a.watch_id, a.text, w.kind, w.camera_id, c.name, COALESCE(w.from_camera_id, ''), a.at, COALESCE(a.taken_by, 0), COALESCE(u.name, ''), a.ended_at
-	FROM alerts a JOIN watches w ON w.id = a.watch_id JOIN cameras c ON c.id = w.camera_id LEFT JOIN users u ON u.id = a.taken_by`
+const alertColumns = `a.id, COALESCE(a.watch_id, 0), a.text, COALESCE(a.kind, w.kind), c.id, c.name, COALESCE(w.from_camera_id, ''), a.at, COALESCE(a.taken_by, 0), COALESCE(u.name, ''), a.ended_at
+	FROM alerts a LEFT JOIN watches w ON w.id = a.watch_id JOIN cameras c ON c.id = COALESCE(a.camera_id, w.camera_id) LEFT JOIN users u ON u.id = a.taken_by`
 
 func scanAlert(row interface{ Scan(...any) error }) (alert, error) {
 	var x alert

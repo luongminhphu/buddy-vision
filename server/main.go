@@ -116,6 +116,7 @@ func start() error {
 	go a.watchEvents(ctx)
 	go a.watchQuestions(ctx)
 	go a.watchHouse(ctx)
+	go a.watchChildren(ctx)
 	go a.watchHealth(ctx)
 	go a.watchHomes(ctx)
 	go a.watchGadgets(ctx)

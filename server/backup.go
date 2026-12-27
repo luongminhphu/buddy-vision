@@ -52,7 +52,7 @@ var (
 )
 
 // notKept are measurements, pictures of past events and what lets a device in. None of it should come back, or it fills up by itself.
-var notKept = []string{"event_pictures", "camera_samples", "flows", "flow_hours", "sessions", "devices", "diagnosis", "camera_options"}
+var notKept = []string{"event_pictures", "camera_samples", "flows", "flow_hours", "child_sightings", "child_looks", "sessions", "devices", "diagnosis", "camera_options"}
 
 /* ---------- the encrypted file ---------- */
 
