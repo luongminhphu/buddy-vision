@@ -418,6 +418,15 @@ h2 > .square { flex: none; margin-block: -.7rem; font-size: 1rem }
 .command { display: block; padding: .75rem; border: 1px solid var(--line); border-radius: .6rem; overflow-wrap: anywhere; font-size: .85rem; user-select: all }
 .copied > code { min-width: 0; overflow-wrap: anywhere }
 input[type=file] { padding-block: .55rem }
+.guide { list-style: none; counter-reset: step; display: grid; gap: var(--gap) }
+.guide > li { counter-increment: step; display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr); padding-left: 2.75rem; position: relative }
+.guide > li::before { content: counter(step); position: absolute; left: 0; top: -.15rem; width: 1.9rem; height: 1.9rem; display: grid; place-items: center; border-radius: 50%; background: var(--sunken); font-weight: 600 }
+.guide > li:has(> .row)::before { top: .45rem }
+.guide select { width: auto; flex: none }
+.settings details > .guide { padding-left: 0 }
+.linked { display: flex; gap: .6rem; align-items: flex-start }
+.linked .icon { color: var(--ok); margin-top: .12em }
+.linked small { display: block }
 .steps { padding-left: 1.3rem; display: grid; gap: .35rem; color: var(--muted) }
 .risky { color: var(--danger) }
 .risky:not(.square) { border-color: color-mix(in oklab, var(--danger) 45%, transparent) }
