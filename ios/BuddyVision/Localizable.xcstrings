@@ -1159,12 +1159,12 @@
     }
    }
   },
-  "App cần 7 ngày để làm quen. Chưa có thông báo đẩy, hãy xem ở trang Các nhà.": {
+  "App cần 7 ngày để làm quen. Chưa có thông báo đẩy, hãy xem ở trang Địa điểm.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The app needs 7 days to learn. There is no push notification yet, so look at the Homes page."
+      "value": "The app needs 7 days to learn. There is no push notification yet, so look at the Sites page."
      }
     }
    }
@@ -5335,16 +5335,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Backups already sent keep the old password."
-     }
-    }
-   }
-  },
-  "Các nhà": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Homes"
      }
     }
    }
@@ -20555,6 +20545,23 @@
      "stringUnit": {
       "state": "translated",
       "value": "Next to the customer's name, press Face. Ask them, and tick the box only if they agree."
+     }
+    }
+   }
+  },
+  "sites": {
+   "extractionState": "manual",
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sites"
+     }
+    },
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Địa điểm"
      }
     }
    }

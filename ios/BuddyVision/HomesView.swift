@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// The page of all homes. A key of its own, because "Địa điểm" alone is the kind of area, "Site" in English.
+private let sites = LocalizedStringResource("sites", defaultValue: "Địa điểm")
+
 // Several homes under one server: how each is doing, the rules they follow, lights and sirens, and Hoạt động thường nhật.
 
 nonisolated struct Homes: Codable {
@@ -131,7 +134,7 @@ struct HomesStrip: View {
             HStack(spacing: 12) {
                 Image(systemName: "house").foregroundStyle(Color.alert).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
-                    if news.words.isEmpty { Text("Các nhà") }
+                    if news.words.isEmpty { Text(sites) }
                     ForEach(news.words.indices, id: \.self) { Lamp(mark: news.words[$0].mark, text: news.words[$0].text) }
                 }
                 .multilineTextAlignment(.leading)
@@ -184,7 +187,7 @@ struct HomesView: View {
                 }
             }
         }
-        .navigationTitle("Các nhà").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(sites).navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task {
             repeat { await load() } while (try? await Task.sleep(for: .seconds(30))) != nil
@@ -288,7 +291,7 @@ struct RhythmView: View {
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Mỗi sáng người thân biết nhà bạn đã bắt đầu ngày mới, không cần xem camera. Bật được ở nhà này và ở nhà từ xa. Mỗi người tự bật trên tài khoản của mình, không ai bật thay, kể cả quản trị viên.")
-                        if rhythm.mine != nil { Text("App cần 7 ngày để làm quen. Chưa có thông báo đẩy, hãy xem ở trang Các nhà.") }
+                        if rhythm.mine != nil { Text("App cần 7 ngày để làm quen. Chưa có thông báo đẩy, hãy xem ở trang Địa điểm.") }
                     }
                 }
             } else { LoadingOrRetry { await load() } }
