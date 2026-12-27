@@ -1,0 +1,54 @@
+{
+ "sourceLanguage": "vi",
+ "strings": {
+  "NSFaceIDUsageDescription": {
+   "localizations": {
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Buddy Vision dùng Face ID để mở khoá ứng dụng."
+     }
+    },
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Buddy Vision uses Face ID to unlock the app."
+     }
+    }
+   }
+  },
+  "NSCameraUsageDescription": {
+   "localizations": {
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Buddy Vision dùng camera và LiDAR để quét nhà thành mô hình 3D."
+     }
+    },
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Buddy Vision uses the camera and LiDAR to scan your home into a 3D model."
+     }
+    }
+   }
+  },
+  "NSLocalNetworkUsageDescription": {
+   "localizations": {
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Buddy Vision kết nối tới máy chủ camera trong mạng nhà bạn."
+     }
+    },
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Buddy Vision connects to the camera server on your home network."
+     }
+    }
+   }
+  }
+ },
+ "version": "1.0"
+}

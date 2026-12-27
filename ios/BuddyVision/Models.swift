@@ -6,16 +6,16 @@ nonisolated enum Role: String, Codable, CaseIterable, Identifiable {
     var id: Self { self }
     var label: String {
         switch self {
-        case .viewer: "Người xem"
-        case .operate: "Người vận hành"
-        case .admin: "Quản trị viên"
+        case .viewer: tr("Người xem")
+        case .operate: tr("Người vận hành")
+        case .admin: tr("Quản trị viên")
         }
     }
     var detail: String {
         switch self {
-        case .viewer: "Xem camera, sự kiện và nhận việc khi có cảnh báo"
-        case .operate: "Xem, quay camera và chỉnh hình ảnh"
-        case .admin: "Toàn quyền, gồm camera và người dùng"
+        case .viewer: tr("Xem camera, sự kiện và nhận việc khi có cảnh báo")
+        case .operate: tr("Xem, quay camera và chỉnh hình ảnh")
+        case .admin: tr("Toàn quyền, gồm camera và người dùng")
         }
     }
 }
@@ -36,8 +36,49 @@ nonisolated struct Provider: Codable, Identifiable {
     var name: String
 }
 
+/// Signs in with the face, finger or PIN of a device, in place of account and code.
+nonisolated struct Passkeys: Codable {
+    nonisolated struct Key: Codable, Identifiable {
+        var id: String
+        var name: String
+        var createdAt, usedAt: Int // 0 for never used
+    }
+
+    var possible: Bool
+    var passkeys: [Key]
+}
+
+/// Who is signed in, and what they watch right now. Admins only.
+nonisolated struct Presence: Codable, Identifiable {
+    nonisolated struct Watching: Codable {
+        var cameraName: String
+        var recording: Bool
+    }
+
+    var userId: Int
+    var name: String
+    var devices: Int
+    var active: Bool
+    var lastSeen: Int
+    var watching: [Watching]
+    var id: Int { userId }
+}
+
+/// Something a person did, as the server words it in the app's language.
+nonisolated struct Activity: Codable, Identifiable {
+    var id: Int
+    var name: String
+    var kind: String // signin, watch, replay or change
+    var text: String
+    var about: String
+    var at: Int
+    var endedAt: Int
+    var date: Date { Date(timeIntervalSince1970: TimeInterval(at)) }
+    var minutes: Int { ["watch", "replay"].contains(kind) ? Int((Double(endedAt - at) / 60).rounded()) : 0 }
+}
+
 nonisolated struct ServerInfo: Codable { var providers: [Provider] }
-nonisolated struct SessionReply: Codable { var token: String?; var user: User; var ai: String? }
+nonisolated struct SessionReply: Codable { var token: String?; var user: User; var ai: String?; var push: Bool? }
 
 nonisolated struct Camera: Codable, Identifiable, Hashable {
     var id: String
@@ -118,14 +159,14 @@ nonisolated struct CameraEvent: Codable, Identifiable {
     var symbol: String { Self.symbol(kind) }
     static func label(_ kind: String) -> String {
         switch kind {
-        case "person": "Có người"
-        case "vehicle": "Có xe"
-        case "pet": "Có thú cưng"
-        case "face": "Có khuôn mặt"
-        case "line": "Vượt hàng rào ảo"
-        case "intrusion": "Xâm nhập vùng"
-        case "tamper": "Camera bị che hoặc xoay"
-        default: "Có chuyển động"
+        case "person": tr("Có người")
+        case "vehicle": tr("Có xe")
+        case "pet": tr("Có thú cưng")
+        case "face": tr("Có khuôn mặt")
+        case "line": tr("Vượt hàng rào ảo")
+        case "intrusion": tr("Xâm nhập vùng")
+        case "tamper": tr("Camera bị che hoặc xoay")
+        default: tr("Có chuyển động")
         }
     }
     static func symbol(_ kind: String) -> String {
@@ -186,13 +227,13 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
     static let kinds = ["door", "shutter", "light", "delivery", "person", "route", "laundry"]
     static func label(_ kind: String) -> String {
         switch kind {
-        case "door": "Cửa, cổng"
-        case "shutter": "Cửa cuốn"
-        case "light": "Đèn"
-        case "delivery": "Giao hàng"
-        case "route": "Đi từ camera này sang camera khác"
-        case "laundry": "Đồ đang phơi gặp mưa"
-        default: "Có người"
+        case "door": tr("Cửa, cổng")
+        case "shutter": tr("Cửa cuốn")
+        case "light": tr("Đèn")
+        case "delivery": tr("Giao hàng")
+        case "route": tr("Đi từ camera này sang camera khác")
+        case "laundry": tr("Đồ đang phơi gặp mưa")
+        default: tr("Có người")
         }
     }
     static func symbol(_ kind: String) -> String {
@@ -210,13 +251,13 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
     /// Doors, shutters and lights are looked at again and again; the rest wait for the camera to see something.
     var looks: Bool { ["door", "shutter", "light"].contains(kind) }
     var summary: String {
-        let hours = from.isEmpty ? "cả ngày" : "từ \(from) đến \(to)"
+        let hours = from.isEmpty ? tr("cả ngày") : tr("từ \(from) đến \(to)")
         switch kind {
-        case "delivery": return "Báo khi có thể có người giao hàng, \(hours)"
-        case "person": return "Báo khi camera thấy người, \(hours)"
-        case "laundry": return "Báo khi có vẻ mưa mà đồ còn phơi, \(hours)"
-        case "route": return "Báo khi có người đi từ camera này sang camera kia trong \(minutes) phút, \(hours)"
-        default: return "Nhắc khi \(kind == "light" ? "bật" : "mở")\(minutes > 0 ? " quá \(minutes) phút" : ""), \(hours)"
+        case "delivery": return tr("Báo khi có thể có người giao hàng, \(hours)")
+        case "person": return tr("Báo khi camera thấy người, \(hours)")
+        case "laundry": return tr("Báo khi có vẻ mưa mà đồ còn phơi, \(hours)")
+        case "route": return tr("Báo khi có người đi từ camera này sang camera kia trong \(minutes) phút, \(hours)")
+        default: return tr("Nhắc khi \(kind == "light" ? tr("bật") : tr("mở"))\(minutes > 0 ? tr(" quá \(minutes) phút") : ""), \(hours)")
         }
     }
 }
@@ -240,8 +281,8 @@ nonisolated struct HouseAlert: Codable, Identifiable {
 extension Camera {
     /// What keeps a camera from watching, if anything.
     var trouble: (label: String, symbol: String)? {
-        if offline == true { return ("Mất kết nối", "video.slash") }
-        return events == "failed" ? ("Không báo sự kiện", "bell.slash") : nil
+        if offline == true { return (tr("Mất kết nối"), "video.slash") }
+        return events == "failed" ? (tr("Không báo sự kiện"), "bell.slash") : nil
     }
 }
 
@@ -261,8 +302,23 @@ nonisolated struct HouseMap: Codable, Equatable {
         var range: Float = 5
         var id: String { cameraId }
     }
+    /// A 3D scan made with a phone, standing on the map. The model itself is fetched on its own.
+    nonisolated struct Scan: Codable, Equatable, Identifiable {
+        var id: Int // below zero until the server has it
+        var name: String
+        var x: Float = 0
+        var y: Float = 0 // height of its floor
+        var z: Float = 0
+        var turn: Float = 0 // degrees around Y
+        var min: [Float] // the box around the model before it is placed
+        var max: [Float]
+        var cut: Float = 0 // hides what is higher above its floor, 0 shows everything
+    }
     var surfaces: [Surface] = []
     var pins: [Pin] = []
+    var scans: [Scan]? // nil when the server shows none to this person, or has none
+
+    var isEmpty: Bool { surfaces.isEmpty && (scans ?? []).isEmpty }
 }
 
 /// How one person arranged the app. The server keeps it, so the browser version matches.
@@ -297,11 +353,11 @@ nonisolated struct Place: Codable, Identifiable, Hashable {
     static let kinds = ["site", "building", "floor", "room", "open"]
     static func label(_ kind: String) -> String {
         switch kind {
-        case "site": "Địa điểm"
-        case "building": "Toà nhà"
-        case "floor": "Tầng"
-        case "room": "Phòng"
-        default: "Khoảng trống"
+        case "site": tr("Địa điểm")
+        case "building": tr("Toà nhà")
+        case "floor": tr("Tầng")
+        case "room": tr("Phòng")
+        default: tr("Khoảng trống")
         }
     }
     static func symbol(_ kind: String) -> String {
@@ -358,10 +414,10 @@ nonisolated struct Subject: Codable, Identifiable, Equatable {
     static let kinds = ["person", "vehicle", "pet", "object"]
     static func label(_ kind: String) -> String {
         switch kind {
-        case "person": "Người"
+        case "person": tr("Người")
         case "vehicle": "Xe"
-        case "pet": "Thú cưng"
-        default: "Đồ vật"
+        case "pet": tr("Thú cưng")
+        default: tr("Đồ vật")
         }
     }
     static func symbol(_ kind: String) -> String {
@@ -392,7 +448,7 @@ nonisolated extension CameraEvent {
     }
     var names: String? {
         guard let labels, !labels.isEmpty else { return nil }
-        return labels.map { $0.guess ? "Có thể là \($0.name)" : $0.name }.joined(separator: ", ")
+        return labels.map { $0.guess ? tr("Có thể là \($0.name)") : $0.name }.joined(separator: ", ")
     }
 }
 

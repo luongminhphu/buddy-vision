@@ -39,7 +39,7 @@ struct PlacesView: View {
             if let places, !places.isEmpty, !cameras.isEmpty {
                 Section {
                     ForEach(cameras) { camera in
-                        PlacePicker(title: camera.name, none: "Chưa xếp", places: places, selection: Binding(get: { camera.placeId ?? 0 }, set: { id in
+                        PlacePicker(title: camera.name, none: tr("Chưa xếp"), places: places, selection: Binding(get: { camera.placeId ?? 0 }, set: { id in
                             run { try await api.perform("PUT", "/api/cameras/\(camera.id)/place", ["placeId": id]) }
                         }))
                     }
@@ -105,6 +105,7 @@ private struct PlaceForm: View {
     let api: API
     let places: [Place]
     @State var place: Place
+    @State private var original: Place?
     @Environment(\.dismiss) private var dismiss
     @State private var busy = false
     @State private var error: Error?
@@ -133,11 +134,12 @@ private struct PlaceForm: View {
             .navigationTitle(place.id == 0 ? "Thêm khu vực" : "Sửa khu vực")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Lưu", action: save).disabled(busy || place.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    SaveButton(busy: busy, action: save).disabled(place.name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            .cancels(original != nil && place != original, busy: busy)
+            .onAppear { original = original ?? place }
             .onChange(of: place.kind) {
                 if !parents.contains(where: { $0.id == place.parentId }) { place.parentId = 0 }
                 if place.kind != "site" { place.address = "" }
@@ -148,11 +150,11 @@ private struct PlaceForm: View {
 
     private var example: String {
         switch place.kind {
-        case "site": "Nhà ở quê"
-        case "building": "Nhà chính"
-        case "floor": "Tầng 1"
-        case "room": "Phòng khách"
-        default: "Sân trước"
+        case "site": tr("Nhà ở quê")
+        case "building": tr("Nhà chính")
+        case "floor": tr("Tầng 1")
+        case "room": tr("Phòng khách")
+        default: tr("Sân trước")
         }
     }
 
@@ -234,10 +236,9 @@ struct AccessView: View {
             .navigationTitle(user.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Lưu", action: save).disabled(busy) }
+                ToolbarItem(placement: .confirmationAction) { SaveButton(busy: busy, action: save) }
             }
-            .interactiveDismissDisabled(access != (user.access ?? Access()))
+            .cancels(access != (user.access ?? Access()), busy: busy)
             .task {
                 do {
                     places = try await api.get("/api/places")

@@ -123,14 +123,17 @@ func TestFamilyTakesAlertAndPhonesAreTold(t *testing.T) {
 			return ""
 		}
 	}
-	if both := next() + next(); !strings.Contains(both, "Có người ở Sân") {
+	if both := next() + next(); !strings.Contains(both, "Có người ở Sân") || strings.Count(both, `"category":"alert"`) != 2 || strings.Count(both, `"alert":1,`) != 2 {
 		t.Errorf("push: %s", both)
 	}
 
+	if _, body := p.api("GET", "/api/session", tokens["an"], nil); !strings.Contains(body, `"push":true`) {
+		t.Errorf("the phone is not told that push works: %s", body)
+	}
 	if status, body := p.api("POST", "/api/alerts/1/take", tokens["ba"], nil); status != 200 || !strings.Contains(body, `"takenBy":"ba"`) {
 		t.Errorf("take: %d %s", status, body)
 	}
-	if got := next(); !strings.HasPrefix(got, "a") || !strings.Contains(got, "ba đang lo việc này") {
+	if got := next(); !strings.HasPrefix(got, "a") || !strings.Contains(got, "ba đang lo việc này") || strings.Contains(got, "category") {
 		t.Errorf("the others were not told: %s", got)
 	}
 	if status, body := p.api("POST", "/api/alerts/1/take", tokens["an"], nil); status != 409 || !strings.Contains(body, "ba đã nhận") {

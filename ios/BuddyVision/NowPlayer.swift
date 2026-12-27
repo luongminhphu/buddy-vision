@@ -1,0 +1,108 @@
+import AVFoundation
+import SwiftUI
+
+/// Shows the near-real-time stream as close to the camera as the network allows, and says so when the network does not.
+/// The same rules as the web's live.js.
+@Observable final class NowPlayer {
+    enum Trouble: Error { case slow, format }
+
+    final class Surface: UIView {
+        override static var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }
+        var video: AVSampleBufferDisplayLayer { layer as! AVSampleBufferDisplayLayer }
+    }
+
+    static let close = 0.12, far = 1.0 // seconds kept in hand: at best, and on an uneven network
+
+    let surface = Surface()
+    let withSound: Bool
+    var isMuted: Bool { didSet { sound.isMuted = isMuted } }
+    @ObservationIgnored private let sound = AVSampleBufferAudioRenderer()
+    @ObservationIgnored private let clock = AVSampleBufferRenderSynchronizer()
+    @ObservationIgnored private var feed = NowFeed()
+    @ObservationIgnored private var formats: [UInt32: CMFormatDescription] = [:]
+    @ObservationIgnored private var newest: [String: Double] = [:] // the end of what each track has
+    @ObservationIgnored private var begun = 0.0 // by the iPhone's own clock, as the next four
+    @ObservationIgnored private var calm = 0.0
+    @ObservationIgnored private var looked = 0.0
+    @ObservationIgnored private var base = Double.infinity
+    @ObservationIgnored private var hand = NowPlayer.close
+    @ObservationIgnored private var late = 0
+
+    init(isMuted: Bool) {
+        (self.isMuted, withSound) = (isMuted, !isMuted)
+        sound.isMuted = isMuted
+        clock.addRenderer(surface.video.sampleBufferRenderer)
+        clock.delaysRateChangeUntilHasSufficientMediaData = false
+        surface.video.videoGravity = .resizeAspect
+    }
+
+    /// Plays until the stream ends. `shown` is called once there is a picture.
+    func play(_ stream: AsyncThrowingStream<Data, Error>, shown: () -> Void) async throws {
+        defer {
+            clock.rate = 0
+            sound.stopRequestingMediaData()
+            sound.flush()
+        }
+        for try await data in stream {
+            for frame in try feed.add(data) { try take(frame) }
+            let video = surface.video.sampleBufferRenderer
+            guard video.status != .failed, sound.status != .failed else { throw Trouble.format }
+            guard !video.requiresFlushToResumeDecoding else { return } // after a while in the background
+            if begun == 0, !newest.isEmpty { shown() }
+            try steer()
+        }
+    }
+
+    private func take(_ frame: NowFeed.Frame) throws {
+        let track = frame.track
+        guard withSound || track.codec != "mp4a" else { return }
+        if formats[track.id] == nil {
+            formats[track.id] = try NowSamples.format(track)
+            if track.codec == "mp4a" { clock.addRenderer(sound) }
+        }
+        guard let format = formats[track.id], !frame.data.isEmpty else { return }
+        let sample = try NowSamples.sample(frame, format)
+        if track.codec == "mp4a" { sound.enqueue(sample) } else { surface.video.sampleBufferRenderer.enqueue(sample) }
+        newest[track.codec] = max(newest[track.codec] ?? 0, Double(frame.show + frame.length) / Double(track.scale))
+    }
+
+    private func steer() throws {
+        guard let last = newest.values.min() else { return }
+        let now = CACurrentMediaTime(), ahead = last - clock.currentTime().seconds
+        if begun == 0 {
+            (begun, calm) = (now, now)
+            jump(to: last - hand)
+        } else if ahead < 0 { // the frames came unevenly: keep a little more in hand
+            if now - begun > 1 { (hand, calm) = (min(Self.far, hand * 1.5), now) }
+            jump(to: last - hand)
+        } else if ahead > hand + (now - begun < 1 ? 0.15 : 1) { // at first comes all since the last whole picture
+            jump(to: last - hand)
+        } else {
+            let rate: Float = ahead > hand * 1.5 + 0.05 ? 1.1 : ahead < hand / 3 ? 0.95 : 1
+            if clock.rate != rate { clock.rate = rate }
+        }
+        guard now - looked >= 0.5 else { return }
+        looked = now
+        // The network's own delay grows when it cannot keep up. The two clocks drift apart a little, hence the small step.
+        base = min(base + 0.0001, now - last)
+        late = now - last - base > 1.5 ? late + 1 : 0
+        if late > 3 { throw Trouble.slow }
+        if now - calm > 20 { (hand, calm) = (max(Self.close, hand * 0.8), now) }
+    }
+
+    private func jump(to time: Double) { clock.setRate(1, time: CMTime(seconds: time, preferredTimescale: 90000)) }
+}
+
+struct NowVideo: UIViewRepresentable {
+    var player: NowPlayer
+
+    /// The surface moves between the page and the full screen, so each place gets a holder of its own.
+    func makeUIView(context: Context) -> UIView { UIView() }
+    func updateUIView(_ view: UIView, context: Context) {
+        guard player.surface.superview !== view else { return }
+        player.surface.frame = view.bounds
+        player.surface.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.subviews.forEach { $0.removeFromSuperview() }
+        view.addSubview(player.surface)
+    }
+}

@@ -16,12 +16,12 @@ final class AppLock {
         return switch context.biometryType {
         case .faceID: "Face ID"
         case .touchID: "Touch ID"
-        default: "mật mã"
+        default: tr("mật mã")
         }
     }
 
     func set(_ on: Bool) async throws {
-        try await prove(on ? "Bật khoá Buddy Vision." : "Tắt khoá Buddy Vision.")
+        try await prove(on ? tr("Bật khoá Buddy Vision.") : tr("Tắt khoá Buddy Vision."))
         isOn = on
         UserDefaults.standard.set(on, forKey: "lock")
     }
@@ -37,7 +37,7 @@ final class AppLock {
 
     func unlock() async {
         asked = true
-        guard (try? await prove("Mở Buddy Vision để xem camera.")) != nil else { return }
+        guard (try? await prove(tr("Mở Buddy Vision để xem camera."))) != nil else { return }
         open()
     }
 
@@ -48,7 +48,7 @@ final class AppLock {
 
     private func prove(_ reason: String) async throws {
         do { _ = try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) } catch let error as LAError where error.code == .passcodeNotSet {
-            throw APIError(code: "lock", message: "iPhone này chưa đặt mật mã. Hãy đặt mật mã trong Cài đặt của iPhone trước.")
+            throw APIError(code: "lock", message: tr("iPhone này chưa đặt mật mã. Hãy đặt mật mã trong Cài đặt của iPhone trước."))
         }
     }
 
@@ -70,6 +70,7 @@ final class AppLock {
 struct LockView: View {
     let lock: AppLock
     let session: Session
+    @State private var goingOut = false
 
     var body: some View {
         VStack(spacing: 20) {
@@ -77,7 +78,10 @@ struct LockView: View {
             Text("Buddy Vision").font(.title2.bold())
             if lock.isLocked {
                 Button("Mở khoá bằng \(lock.method)") { Task { await lock.unlock() } }.prominent().controlSize(.large)
-                Button("Đăng xuất") { Task { await session.signOut(); lock.open() } }.frame(minHeight: 44)
+                Button("Đăng xuất") { goingOut = true }.frame(minHeight: 44)
+                    .confirmationDialog("Đăng xuất khỏi iPhone này? Lần tới bạn phải đăng nhập lại.", isPresented: $goingOut, titleVisibility: .visible) {
+                        Button("Đăng xuất khỏi iPhone này", role: .destructive) { Task { await session.signOut(); lock.open() } }
+                    }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

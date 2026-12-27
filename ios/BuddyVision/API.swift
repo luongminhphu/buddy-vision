@@ -6,6 +6,12 @@ nonisolated struct APIError: LocalizedError, Decodable {
     var errorDescription: String? { message }
 }
 
+/// A text of the app in the language it runs in. SwiftUI does this by itself for texts written straight into a view.
+nonisolated func tr(_ text: String.LocalizationValue) -> String { String(localized: text) }
+
+/// "vi" or "en". iOS picks it, and lets the person change it for this app in Settings.
+nonisolated let appLanguage = Bundle.main.preferredLocalizations.first ?? "vi"
+
 /// Talks to the person's own server, or to the built-in demo home.
 final class API {
     let base: URL
@@ -40,7 +46,7 @@ final class API {
     func data(_ method: String, _ path: String, _ body: Data? = nil) async throws -> Data {
         do { return try await answer(method, path, body) } catch let error as APIError where error.code == "ai_consent" {
             guard await askConsent(error.message) else {
-                throw APIError(code: "declined", message: "Bạn chưa cho phép gửi hình tới dịch vụ AI, nên việc này chưa làm được.")
+                throw APIError(code: "declined", message: tr("Bạn chưa cho phép gửi hình tới dịch vụ AI, nên việc này chưa làm được."))
             }
             try await perform("PUT", "/api/ai-consent", ["allowed": true])
             return try await answer(method, path, body)
@@ -50,20 +56,22 @@ final class API {
     private func answer(_ method: String, _ path: String, _ body: Data?) async throws -> Data {
         if let demo { return try demo.answer(method, path, body) }
         guard let url = URL(string: path, relativeTo: base) else { throw URLError(.badURL) }
-        var request = URLRequest(url: url, timeoutInterval: path == "/api/ask" || path.hasSuffix("/refresh") ? 130 : 35) // only the AI may take longer
+        var request = URLRequest(url: url, timeoutInterval: path.hasPrefix("/api/scans") || path.contains("/firmware?") ? 300 : path == "/api/ask" || path == "/api/ai" || path == "/api/mail" || path.hasPrefix("/api/channels") || path.hasSuffix("/refresh") ? 130 : 35) // only large files and the AI may take longer
         request.httpMethod = method
         request.httpBody = body
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(path == "/api/scans" ? "model/gltf-binary" : path.contains("/firmware?") ? "application/octet-stream" : "application/json", forHTTPHeaderField: "Content-Type")
+        request.httpShouldHandleCookies = false // or the next line would be ignored
+        request.setValue("bv_lang=\(appLanguage)", forHTTPHeaderField: "Cookie") // what the server writes comes in the same language
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         let (data, response): (Data, URLResponse)
         do {
             (data, response) = try await URLSession.shared.data(for: request)
         } catch let error as URLError where error.code != .cancelled {
-            throw APIError(code: "offline", message: "Không kết nối được tới máy chủ. Hãy kiểm tra mạng và địa chỉ máy chủ.")
+            throw APIError(code: "offline", message: tr("Không kết nối được tới máy chủ. Hãy kiểm tra mạng và địa chỉ máy chủ."))
         }
         guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode) else {
             let error = (try? JSONDecoder().decode(APIError.self, from: data))
-                ?? APIError(code: "server", message: "Địa chỉ này không trả lời như một máy chủ Buddy Vision.")
+                ?? APIError(code: "server", message: tr("Địa chỉ này không trả lời như một máy chủ Buddy Vision."))
             if error.code == "signed_out" { onSignedOut() }
             throw error
         }
@@ -74,7 +82,7 @@ final class API {
         do {
             return try JSONDecoder().decode(T.self, from: data)
         } catch {
-            throw APIError(code: "server", message: "Máy chủ trả về dữ liệu lạ. Hãy cập nhật ứng dụng hoặc máy chủ.")
+            throw APIError(code: "server", message: tr("Máy chủ trả về dữ liệu lạ. Hãy cập nhật ứng dụng hoặc máy chủ."))
         }
     }
 }

@@ -164,17 +164,18 @@ func (a *app) settle(w watch, openSince int64, now time.Time) {
 
 // raise tells the household, unless this watch already has an alert that still stands.
 func (a *app) raise(w watch, text string, now time.Time) {
-	created, err := a.store.addAlert(w, text, now)
+	id, err := a.store.addAlert(w, text, now)
 	if err != nil {
 		slog.Error("alert not saved", "watch", w.ID, "err", err)
 		return
 	}
-	if created {
+	if id != 0 {
 		a.tell(0, func(s scope) message {
 			m := about(text, "Mở Buddy Vision để xem camera.", w.CameraID, w.FromCameraID)(s)
 			if w.Kind == "route" && m.title != "" {
 				m.from = w.FromCameraID
 			}
+			m.alert = id
 			return m
 		})
 	}

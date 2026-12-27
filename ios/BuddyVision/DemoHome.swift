@@ -3,52 +3,78 @@ import UIKit
 /// A made-up home that answers like the server does. App Review and curious people can try
 /// everything in it without owning a camera.
 final class DemoHome {
-    private(set) var user = User(id: 1, provider: "google", principal: "demo@example.com", role: .admin, name: "Khách xem thử", protected: true)
+    private(set) var user = User(id: 1, provider: "google", principal: "demo@example.com", role: .admin, name: tr("Khách xem thử"), protected: true)
     private var users: [User]
     private var cameras = [
-        Camera(id: "gate", name: "Cổng", url: "http://192.168.1.21/onvif/device_service", username: "admin", placeId: 5),
-        Camera(id: "yard", name: "Sân trước", url: "http://192.168.1.22/onvif/device_service", username: "admin", placeId: 5),
-        Camera(id: "living", name: "Phòng khách", url: "http://192.168.1.23:2020/onvif/device_service", username: "buddy", placeId: 3),
+        Camera(id: "gate", name: tr("Cổng"), url: "http://192.168.1.21/onvif/device_service", username: "admin", placeId: 5),
+        Camera(id: "yard", name: tr("Sân trước"), url: "http://192.168.1.22/onvif/device_service", username: "admin", placeId: 5),
+        Camera(id: "living", name: tr("Phòng khách"), url: "http://192.168.1.23:2020/onvif/device_service", username: "buddy", placeId: 3),
     ]
     private var places = [
-        Place(id: 1, kind: "building", name: "Nhà chính"), Place(id: 2, parentId: 1, kind: "floor", name: "Tầng 1"),
-        Place(id: 3, parentId: 2, kind: "room", name: "Phòng sinh hoạt"), Place(id: 4, parentId: 1, kind: "floor", name: "Tầng 2"), Place(id: 5, kind: "open", name: "Ngoài trời"),
+        Place(id: 1, kind: "building", name: tr("Nhà chính")), Place(id: 2, parentId: 1, kind: "floor", name: tr("Tầng 1")),
+        Place(id: 3, parentId: 2, kind: "room", name: tr("Phòng sinh hoạt")), Place(id: 4, parentId: 1, kind: "floor", name: tr("Tầng 2")), Place(id: 5, kind: "open", name: tr("Ngoài trời")),
     ]
     private var subjects = [
-        Subject(id: 1, kind: "person", name: "Ba", note: "Hay mặc áo sơ mi", auto: true, samples: 6, seen: DemoHome.ago(35)),
-        Subject(id: 2, kind: "vehicle", name: "Xe nhà", note: "Xe trắng, 7 chỗ", auto: true, samples: 12, seen: DemoHome.ago(20)),
-        Subject(id: 3, kind: "pet", name: "Mực", samples: 3, seen: DemoHome.ago(1500)),
+        Subject(id: 1, kind: "person", name: tr("Ba"), note: tr("Hay mặc áo sơ mi"), auto: true, samples: 6, seen: DemoHome.ago(35)),
+        Subject(id: 2, kind: "vehicle", name: tr("Xe nhà"), note: tr("Xe trắng, 7 chỗ"), auto: true, samples: 12, seen: DemoHome.ago(20)),
+        Subject(id: 3, kind: "pet", name: tr("Mực"), samples: 3, seen: DemoHome.ago(1500)),
     ]
     private var labels: [Int: [EventLabel]] = [:] // what the person changed, by event
     private let makers = ["gate": ("Hikvision", "DS-2CD2143"), "yard": ("Dahua", "IPC-HFW2431"), "living": ("TP-Link", "Tapo C225")]
     private var map = HouseMap()
+    private var scans: [Int: Data] = [:]
     private var questions = [
-        Question(id: 1, text: "Cổng đã đóng chưa?", cameraId: "gate", everyMinutes: 15, answer: "Cổng đã đóng.", state: "yes", answeredAt: DemoHome.ago(4)),
-        Question(id: 2, text: "Xe đã về chưa?", cameraId: "yard", everyMinutes: 30, answer: "Chưa thấy xe trong sân.", state: "no", answeredAt: DemoHome.ago(12)),
+        Question(id: 1, text: tr("Cổng đã đóng chưa?"), cameraId: "gate", everyMinutes: 15, answer: tr("Cổng đã đóng."), state: "yes", answeredAt: DemoHome.ago(4)),
+        Question(id: 2, text: tr("Xe đã về chưa?"), cameraId: "yard", everyMinutes: 30, answer: tr("Chưa thấy xe trong sân."), state: "no", answeredAt: DemoHome.ago(12)),
     ]
     private var watches = [
-        Watch(id: 1, name: "Cổng", cameraId: "gate"),
-        Watch(id: 2, kind: "light", name: "Đèn sân", cameraId: "yard", minutes: 30, from: "05:30", to: "18:00"),
-        Watch(id: 3, kind: "delivery", name: "Trước cổng", cameraId: "gate", from: "07:00", to: "21:00"),
-        Watch(id: 4, kind: "route", name: "Từ cổng vào sân", cameraId: "yard", fromCameraId: "gate", minutes: 5, from: "22:00", to: "06:00"),
-        Watch(id: 5, kind: "laundry", name: "Dây phơi", cameraId: "yard", fromCameraId: "", from: "08:00", to: "18:00"),
+        Watch(id: 1, name: tr("Cổng"), cameraId: "gate"),
+        Watch(id: 2, kind: "light", name: tr("Đèn sân"), cameraId: "yard", minutes: 30, from: "05:30", to: "18:00"),
+        Watch(id: 3, kind: "delivery", name: tr("Trước cổng"), cameraId: "gate", from: "07:00", to: "21:00"),
+        Watch(id: 4, kind: "route", name: tr("Từ cổng vào sân"), cameraId: "yard", fromCameraId: "gate", minutes: 5, from: "22:00", to: "06:00"),
+        Watch(id: 5, kind: "laundry", name: tr("Dây phơi"), cameraId: "yard", fromCameraId: "", from: "08:00", to: "18:00"),
     ]
     private var alerts = [
-        HouseAlert(id: 2, text: "Đèn sân đang bật hơn 30 phút", kind: "light", cameraId: "yard", cameraName: "Sân trước", at: DemoHome.ago(1), takenBy: "", endedAt: 0),
-        HouseAlert(id: 1, text: "Có thể là người giao hàng ở Trước cổng", kind: "delivery", cameraId: "gate", cameraName: "Cổng", at: DemoHome.ago(130), takenBy: "An", endedAt: DemoHome.ago(100)),
-        HouseAlert(id: 3, text: "Có vẻ cùng một người đi từ Cổng tới Sân trước, sau khoảng 2 phút", kind: "route", cameraId: "yard", cameraName: "Sân trước", fromCameraId: "gate", at: DemoHome.ago(640), takenBy: "Bà", endedAt: DemoHome.ago(630)),
+        HouseAlert(id: 2, text: tr("Đèn sân đang bật hơn 30 phút"), kind: "light", cameraId: "yard", cameraName: tr("Sân trước"), at: DemoHome.ago(1), takenBy: "", endedAt: 0),
+        HouseAlert(id: 1, text: tr("Có thể là người giao hàng ở Trước cổng"), kind: "delivery", cameraId: "gate", cameraName: tr("Cổng"), at: DemoHome.ago(130), takenBy: "An", endedAt: DemoHome.ago(100)),
+        HouseAlert(id: 3, text: tr("Có vẻ cùng một người đi từ Cổng tới Sân trước, sau khoảng 2 phút"), kind: "route", cameraId: "yard", cameraName: tr("Sân trước"), fromCameraId: "gate", at: DemoHome.ago(640), takenBy: tr("Bà"), endedAt: DemoHome.ago(630)),
     ]
-    private var suns = ["yard": [SunArea(name: "Dây phơi", x: 0.08, y: 0.2, w: 0.36, h: 0.3, hours: [.init(from: 540, to: 780)], text: "Còn nắng khoảng 2 giờ 30 phút"),
-                                 SunArea(name: "Chỗ để xe", x: 0.55, y: 0.5, w: 0.35, h: 0.35, hours: [.init(from: 840, to: 960)], text: "Thường có nắng từ khoảng 14:00")]]
+    private var suns = ["yard": [SunArea(name: tr("Dây phơi"), x: 0.08, y: 0.2, w: 0.36, h: 0.3, hours: [.init(from: 540, to: 780)], text: tr("Còn nắng khoảng 2 giờ 30 phút")),
+                                 SunArea(name: tr("Chỗ để xe"), x: 0.55, y: 0.5, w: 0.35, h: 0.35, hours: [.init(from: 840, to: 960)], text: tr("Thường có nắng từ khoảng 14:00"))]]
     private var layout = Layout()
+    private var passkeys = [Passkeys.Key(id: "k1", name: "Laptop", createdAt: DemoHome.ago(3000), usedAt: DemoHome.ago(200))]
+    private var model = "claude-opus-5-6"
+    private var outside = Channels(channels: [.init(kind: "email", on: true, target: "nha@example.com", sentAt: DemoHome.ago(95), error: ""), .init(kind: "teams", on: false, target: "", sentAt: 0, error: ""),
+                                              .init(kind: "discord", on: false, target: "", sentAt: 0, error: "")],
+                                   mail: .init(source: "app", server: "smtp.example.com:587", user: "nha@example.com", from: "nha@example.com"))
     private var search: Lookback?
     private var options: [String: [CameraOption]] = [:]
     private let started = Date()
 
+    private var upgrades: [Upgrade] = []
+
+    /// A stream for the tests to play. Without it the demo cameras show still pictures.
+    let clip = ProcessInfo.processInfo.environment["NOW"].flatMap { Data(base64Encoded: $0) }
+
+    /// Sends a clip the way the server does: what has passed since the last whole picture at once, the rest piece by piece over ten seconds.
+    nonisolated static func stream(_ clip: Data) -> AsyncThrowingStream<Data, Error> {
+        AsyncThrowingStream { to in
+            let sending = Task {
+                let size = clip.count / 100
+                for part in 0 ..< 100 {
+                    to.yield(Data(clip[part * size ..< (part == 99 ? clip.count : (part + 1) * size)]))
+                    if part > 10 { try await Task.sleep(for: .milliseconds(100)) }
+                }
+                to.finish()
+            }
+            to.onTermination = { _ in sending.cancel() }
+        }
+    }
+
     init() {
         if ProcessInfo.processInfo.arguments.contains("-dark") { layout.theme = "dark" }
         users = [user, User(id: 2, provider: "entra", principal: "8f14e45f-ceea-467f-a1d2-1c3b5a7e9f00", role: .operate, name: "An", protected: false, access: Access(limited: true, places: [5], cameras: [])),
-                 User(id: 3, provider: "google", principal: "ba@example.com", role: .viewer, name: "Bà", protected: false, access: Access())]
+                 User(id: 3, provider: "google", principal: "ba@example.com", role: .viewer, name: tr("Bà"), protected: false, access: Access())]
         map.addRoom(width: 5, length: 6)
         map.addRoom(width: 4, length: 6)
         map.surfaces += [
@@ -60,6 +86,10 @@ final class DemoHome {
         map.pins = [.init(cameraId: "gate", x: 4.6, y: 2.5, z: -3.4, heading: -20, view: 95, range: 3.5),
                     .init(cameraId: "yard", x: -0.4, y: 2.8, z: 2.8, heading: 100, view: 100, range: 3.5),
                     .init(cameraId: "living", x: 0.4, y: 2.2, z: -2.6, heading: -145, view: 85, range: 5)]
+        if let room = ProcessInfo.processInfo.environment["SCAN"].flatMap({ Data(base64Encoded: $0) }) { // for the tests
+            scans[1] = room
+            (map.surfaces, map.scans) = ([], [.init(id: 1, name: tr("Tầng 1"), x: 4.5, min: [-4.5, 0, -3], max: [4.5, 2.6, 3], cut: 1.6)])
+        }
         for camera in cameras { options[camera.id] = Self.options(for: camera.id) }
     }
 
@@ -71,7 +101,8 @@ final class DemoHome {
     private static func ago(_ minutes: Int) -> Int { Int(Date().timeIntervalSince1970) - minutes * 60 }
 
     private struct Fields: Decodable {
-        var id, value, text, cameraId, name, url, username, provider, principal: String?
+        var id, value, text, cameraId, name, url, username, provider, principal, model, target, server, user, from: String?
+        var on: Bool?
         var role: Role?
         var everyMinutes, placeId: Int?
     }
@@ -83,15 +114,66 @@ final class DemoHome {
         let id = parts.count > 1 ? parts[1] : ""
 
         if method == "POST", parts.first == "ask" || parts.last == "lookback", user.aiAllowed != true {
-            throw APIError(code: "ai_consent", message: "Để làm việc này, máy chủ của bạn gửi hình từ camera và câu hỏi tới Anthropic (Claude). Trong hình có thể có người trong nhà. Bạn đổi ý lúc nào cũng được trong Cài đặt. Nhà mẫu không gửi gì đi.")
+            throw APIError(code: "ai_consent", message: tr("Để làm việc này, máy chủ của bạn gửi hình từ camera và câu hỏi tới Anthropic (Claude). Trong hình có thể có người trong nhà. Bạn đổi ý lúc nào cũng được trong Cài đặt. Nhà mẫu không gửi gì đi."))
         }
         switch (method, parts.first, parts.count > 2 ? parts[2] : nil) {
         case ("PUT", "ai-consent", _): user.aiAllowed = body.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) }?["allowed"]
+        case ("GET", "ai", _): return try json(["model": model, "source": "app", "ending": "MAU"])
+        case ("GET", "channels", _): return try json(outside)
+        case (_, "channels", _): // nothing is sent from the demo home
+            guard let i = outside.channels.firstIndex(where: { $0.kind == id }) else { break }
+            if method == "DELETE" { outside.channels[i] = .init(kind: id, on: false, target: "", sentAt: 0, error: "") } else {
+                if let target = fields?.target, !target.isEmpty { outside.channels[i].target = target }
+                if let on = fields?.on { outside.channels[i].on = on }
+                if method == "POST" || fields?.target?.isEmpty == false { outside.channels[i].sentAt = Self.ago(0) }
+            }
+        case (_, "mail", _): outside.mail = .init(source: method == "PUT" ? "app" : "", server: fields?.server ?? "", user: fields?.user ?? "", from: fields?.from ?? "")
+        case ("GET", "presence", _):
+            return try json([Presence(userId: 1, name: user.name, devices: 2, active: true, lastSeen: Self.ago(0), watching: []),
+                             Presence(userId: 2, name: "An", devices: 1, active: true, lastSeen: Self.ago(0), watching: [.init(cameraName: tr("Cổng"), recording: false)])])
+        case ("GET", "activity", _):
+            func item(_ id: Int, _ name: String, _ kind: String, _ text: String, _ about: String, _ minutes: Int, _ long: Int = 0) -> Activity {
+                Activity(id: id, name: name, kind: kind, text: text, about: about, at: Self.ago(minutes), endedAt: Self.ago(minutes - long))
+            }
+            let all = [item(5, "An", "watch", tr("Xem camera"), tr("Cổng"), 4, 4), item(4, "An", "signin", tr("Đăng nhập"), "Google, iPhone", 6),
+                       item(3, user.name, "change", tr("Đổi vai trò"), "An", 95), item(2, user.name, "replay", tr("Xem bản ghi"), tr("Sân sau"), 1500, 12),
+                       item(1, user.name, "signin", tr("Đăng nhập"), "Google, Mac", 1520)]
+            let asked = path.contains("user=2") ? "An" : path.contains("user=1") ? user.name : nil
+            return try json(all.filter { asked == nil || $0.name == asked })
+        case ("GET", "monitor", _):
+            let week = path.contains("days=7"), until = Self.ago(0), step = (week ? 7 * 86400 : 86400) / 96
+            func row(_ id: String, _ host: String, _ state: String, _ reasons: [String], _ rate: Double, snmp: Bool = false) -> Monitor.Row {
+                let points = (0 ..< 96).filter { $0 != 40 }.map { i in
+                    let wave = 1 + 0.25 * sin(Double(i) / 7), up = state == "trouble" && (60 ..< 63).contains(i) ? 0 : 1.0
+                    return Monitor.Point(at: until - (96 - i) * step, up: up, answer: up == 0 ? nil : 6 * wave, video: up == 0 ? nil : rate * wave, sent: snmp && up > 0 ? rate * wave * 1.2 : nil, received: snmp && up > 0 ? rate * 0.1 : nil)
+                }
+                return Monitor.Row(id: id, name: cameras.first { $0.id == id }?.name ?? id, host: host, state: state, reasons: reasons, bridged: false, checked: until, answer: 6, up: state == "trouble" ? 0.968 : 1, video: rate,
+                                   sent: snmp ? rate * 1.2 : nil, received: snmp ? rate * 0.1 : nil, source: snmp ? "snmp" : "", snmp: snmp ? .init(username: "buddy", uptime: 9 * 86400) : nil, points: points,
+                                   destinations: snmp ? [.init(country: "VN", abroad: false, sent: 2.1e6, received: 3e5, addresses: 1, top: [.init(ip: "203.0.113.9", sent: 2.1e6, received: 3e5, last: until - 60)]),
+                                                         .init(country: "SG", abroad: true, sent: 6.4e5, received: 9e4, addresses: 1, top: [.init(ip: "198.51.100.7", sent: 6.4e5, received: 9e4, last: until - 900)])] : [], tracked: true)
+            }
+            return try json(Monitor(from: until - 96 * step, until: until, cameras: [row("gate", "192.168.1.21", "good", [], 3.8e6, snmp: true), row("yard", "192.168.1.22", "trouble", [tr("Hay mất kết nối")], 2.1e6), row("living", "192.168.1.23", "good", [], 1.4e6)], flows: Flows(address: "192.168.1.1", country: "VN", last: until, hours: 24)))
+        case (_, "cameras", "snmp"): break
+        case ("GET", "diagnosis", _): return Data(#"{"on":false,"createdAt":0,"expiresAt":0,"usedAt":0,"url":""}"#.utf8)
+        case ("PUT", "diagnosis", _): return Data(#"{"on":true,"createdAt":\#(Self.ago(0)),"expiresAt":\#(Self.ago(-43200)),"usedAt":0,"url":"https://nha.example/mcp","key":"ma-mau"}"#.utf8)
+        case ("GET", "router", _): return Data(#"{"router":null}"#.utf8)
+        case ("GET", "flows", _): return Data(#"{"flows":null,"collector":"192.168.1.10"}"#.utf8)
+        case ("GET", "firmware", _) where id == "upgrades": return try json(upgrades)
+        case ("GET", "firmware", _):
+            return try json([Firmware(cameraId: "gate", manufacturer: "Hikvision", model: "DS-2CD2143G2-I", firmware: "V5.7.15", hardware: "G2", state: upgrades.isEmpty ? "new" : "latest", latest: "V5.7.18", changes: tr("Sửa lỗi bảo mật và ổn định hơn khi mạng yếu.")),
+                             Firmware(cameraId: "yard", manufacturer: "Dahua", model: "IPC-HFW2431S", firmware: "2.800.0000", state: "file", upload: true, note: tr("Hãng không cho hỏi bản mới từ xa. Hãy tìm trên trang của hãng."), page: "https://www.dahuasecurity.com"),
+                             Firmware(cameraId: "living", manufacturer: "TP-Link", model: "Tapo C210", firmware: "1.4.7", hardware: "2.0", state: "latest")])
+        case (_, "cameras", "firmware"):
+            upgrades = [Upgrade(cameraId: id, by: user.name, from: "V5.7.15", to: "V5.7.18", state: "done", percent: 100, message: "", startedAt: Self.ago(0), endedAt: Self.ago(0))]
+        case ("POST", "cameras", "live"): return Data(#"{"path":"/","now":"/now","lightest":true}"#.utf8)
+        case ("GET", "me", _): return try json(Passkeys(possible: true, passkeys: passkeys))
+        case ("DELETE", "me", _): passkeys.removeAll { $0.id == parts.last }
+        case ("PUT", "ai", _): model = fields?.model ?? model
         case ("GET", "cameras", nil) where id.isEmpty: return try json(cameras)
         case ("GET", "cameras", nil):
-            let maker = makers[id] ?? ("Camera", "Mẫu chung")
+            let maker = makers[id] ?? ("Camera", tr("Mẫu chung"))
             return try json(CameraDetail(info: .init(manufacturer: maker.0, model: maker.1, firmware: "1.0", serial: "DEMO"),
-                                         profiles: [.init(token: "main", name: "Chính", width: 1920, height: 1080)], panTilt: id == "living", zoom: id == "living"))
+                                         profiles: [.init(token: "main", name: tr("Chính"), width: 1920, height: 1080)], panTilt: id == "living", zoom: id == "living"))
         case ("GET", "cameras", "snapshot"): return picture(cameras.first { $0.id == id }?.name ?? "", of: id)
         case ("GET", "cameras", "sun"): return try json(Sun(areas: suns[id] ?? [], days: 9, minute: 630))
         case ("PUT", "cameras", "sun"):
@@ -100,11 +182,11 @@ final class DemoHome {
             suns[id] = new.map { area in
                 var area = area
                 let known = old.first { $0.name == area.name }
-                (area.hours, area.text) = (known?.hours ?? [], known?.text ?? "Gần đây chỗ này không có nắng")
+                (area.hours, area.text) = (known?.hours ?? [], known?.text ?? tr("Gần đây chỗ này không có nắng"))
                 return area
             }
             return try json(Sun(areas: suns[id] ?? [], days: 9, minute: 630))
-        case ("GET", "cameras", "presets"): return try json([Choice(value: "1", label: "Cửa chính"), Choice(value: "2", label: "Sofa")])
+        case ("GET", "cameras", "presets"): return try json([Choice(value: "1", label: tr("Cửa chính")), Choice(value: "2", label: "Sofa")])
         case ("PUT", "cameras", "place"): if let i = cameras.firstIndex(where: { $0.id == id }) { cameras[i].placeId = fields?.placeId }
         case ("GET", "cameras", "recordings"):
             let query = items(of: path), from = Int(query["from"] ?? "") ?? 0, until = Int(query["until"] ?? "") ?? 0
@@ -119,7 +201,7 @@ final class DemoHome {
             return try json(search)
         case ("GET", "lookbacks", "pictures"): 
             let fallen = parts.last == "after" || parts.last == "current" && (search?.at ?? 0) >= (search?.start ?? 0) + 18 * 3600
-            return picture(fallen ? "Chậu đã mất" : "Còn chậu cây", of: "gate", pot: !fallen)
+            return picture(fallen ? tr("Chậu đã mất") : tr("Còn chậu cây"), of: "gate", pot: !fallen)
         case ("GET", "lookbacks", _):
             // A pot fell six hours ago: hour by hour back, then halving the time in between.
             guard var next = search else { break }
@@ -150,6 +232,10 @@ final class DemoHome {
         case ("DELETE", "cameras", _):
             cameras.removeAll { $0.id == id }
             map.pins.removeAll { $0.cameraId == id }
+        case ("GET", "scans", _): return scans[Int(id) ?? 0] ?? Data()
+        case ("POST", "scans", _):
+            scans[scans.count + 1] = body
+            return try json(["id": scans.count])
         case ("GET", "map", _): return try json(map)
         case ("PUT", "map", _): if let body { map = try JSONDecoder().decode(HouseMap.self, from: body) }
         case ("GET", "layout", _): return try json(layout)
@@ -195,7 +281,7 @@ final class DemoHome {
             questions.append(Question(id: (questions.map(\.id).max() ?? 0) + 1, text: fields?.text ?? "", cameraId: fields?.cameraId ?? "", everyMinutes: fields?.everyMinutes ?? 0))
         case ("POST", "questions", _):
             if let i = questions.firstIndex(where: { String($0.id) == id }) {
-                (questions[i].answer, questions[i].state, questions[i].answeredAt) = ("Đây là câu trả lời mẫu.", "unknown", Self.ago(0))
+                (questions[i].answer, questions[i].state, questions[i].answeredAt) = (tr("Đây là câu trả lời mẫu."), "unknown", Self.ago(0))
             }
         case ("DELETE", "questions", _): questions.removeAll { String($0.id) == id }
         case ("GET", "watches", _): return try json(watches)
@@ -207,17 +293,17 @@ final class DemoHome {
             }
         case ("DELETE", "watches", _): watches.removeAll { String($0.id) == id }
         case ("GET", "alerts", _): return try json(alerts)
-        case ("POST", "alerts", _): if let i = alerts.firstIndex(where: { String($0.id) == id }) { (alerts[i].takenBy, alerts[i].mine) = ("Bạn", true) }
+        case ("POST", "alerts", _): if let i = alerts.firstIndex(where: { String($0.id) == id }) { (alerts[i].takenBy, alerts[i].mine) = (tr("Bạn"), true) }
         case ("DELETE", "alerts", _): if let i = alerts.firstIndex(where: { String($0.id) == id }) { (alerts[i].takenBy, alerts[i].mine) = ("", false) }
-        case ("POST", "ask", _): return try json(Answer(answer: "Đây là câu trả lời mẫu. Nhà của bạn sẽ được trả lời từ hình camera thật.", state: "unknown"))
+        case ("POST", "ask", _): return try json(Answer(answer: tr("Đây là câu trả lời mẫu. Nhà của bạn sẽ được trả lời từ hình camera thật."), state: "unknown"))
         case ("POST", "discover", _):
             return try json([Found(url: "http://192.168.1.31/onvif/device_service", name: "", model: "ANNKE C800", brand: "annke", added: false),
-                             Found(url: "http://192.168.1.32:2020/onvif/device_service", name: "Bếp", model: "Tapo C210", brand: "tapo", added: false),
-                             Found(url: cameras.first?.url ?? "http://192.168.1.33/", name: "Cổng", model: "", brand: "hikvision", added: true)])
+                             Found(url: "http://192.168.1.32:2020/onvif/device_service", name: tr("Bếp"), model: "Tapo C210", brand: "tapo", added: false),
+                             Found(url: cameras.first?.url ?? "http://192.168.1.33/", name: tr("Cổng"), model: "", brand: "hikvision", added: true)])
         case ("GET", "brands", _):
-            return try json([Brand(id: "tapo", name: "TP-Link Tapo", account: "Tài khoản camera, không phải tài khoản TP-Link",
-                                   steps: ["Mở app Tapo, chọn camera, vào Cài đặt > Cài đặt nâng cao > Tài khoản camera.", "Tạo tên và mật khẩu, rồi nhập đúng tài khoản đó vào Buddy Vision."],
-                                   extras: "Sự kiện người, thú cưng, xe từ camera")])
+            return try json([Brand(id: "tapo", name: "TP-Link Tapo", account: tr("Tài khoản camera, không phải tài khoản TP-Link"),
+                                   steps: [tr("Mở app Tapo, chọn camera, vào Cài đặt > Cài đặt nâng cao > Tài khoản camera."), tr("Tạo tên và mật khẩu, rồi nhập đúng tài khoản đó vào Buddy Vision.")],
+                                   extras: tr("Sự kiện người, thú cưng, xe từ camera"))])
         case ("GET", "users", _): return try json(users)
         case ("POST", "users", nil):
             users.append(User(id: (users.map(\.id).max() ?? 0) + 1, provider: fields?.provider ?? "google", principal: fields?.principal ?? "", role: fields?.role ?? .viewer, name: fields?.principal ?? "", protected: false))
@@ -257,17 +343,17 @@ final class DemoHome {
             CameraOption(id: id, group: group, label: label, kind: kind, value: value, min: 0, max: 100, step: 1, choices: choices, confirm: confirm)
         }
         let ai = switch id {
-        case "gate": ["Vượt hàng rào ảo", "Xâm nhập vùng", "Phát hiện khuôn mặt"]
-        case "yard": ["Nhận diện người", "Nhận diện xe", "Vượt hàng rào ảo (Cổng phụ)"]
+        case "gate": [tr("Vượt hàng rào ảo"), tr("Xâm nhập vùng"), tr("Phát hiện khuôn mặt")]
+        case "yard": [tr("Nhận diện người"), tr("Nhận diện xe"), tr("Vượt hàng rào ảo (Cổng phụ)")]
         default: [String]()
         }
         return [
-            option("brightness", "Hình ảnh", "Độ sáng", "range", "50"),
-            option("contrast", "Hình ảnh", "Độ tương phản", "range", "50"),
-            option("ir", "Hình ảnh", "Chế độ ngày đêm", "choice", "AUTO", [.init(value: "ON", label: "Ban ngày"), .init(value: "OFF", label: "Ban đêm"), .init(value: "AUTO", label: "Tự động")]),
-        ] + ai.map { option($0, "AI trên camera", $0, "toggle", "true") } + [
-            option("system/time", "Hệ thống", "Đồng hồ", "action", "", [.init(value: "sync", label: "Đồng bộ giờ với máy chủ")]),
-            option("system/reboot", "Hệ thống", "Khởi động lại", "action", "", [.init(value: "reboot", label: "Khởi động lại camera")], confirm: true),
+            option("brightness", tr("Hình ảnh"), tr("Độ sáng"), "range", "50"),
+            option("contrast", tr("Hình ảnh"), tr("Độ tương phản"), "range", "50"),
+            option("ir", tr("Hình ảnh"), tr("Chế độ ngày đêm"), "choice", "AUTO", [.init(value: "ON", label: tr("Ban ngày")), .init(value: "OFF", label: tr("Ban đêm")), .init(value: "AUTO", label: tr("Tự động"))]),
+        ] + ai.map { option($0, tr("AI trên camera"), $0, "toggle", "true") } + [
+            option("system/time", tr("Hệ thống"), tr("Đồng hồ"), "action", "", [.init(value: "sync", label: tr("Đồng bộ giờ với máy chủ"))]),
+            option("system/reboot", tr("Hệ thống"), tr("Khởi động lại"), "action", "", [.init(value: "reboot", label: tr("Khởi động lại camera"))], confirm: true),
         ]
     }
 
@@ -290,7 +376,7 @@ final class DemoHome {
                 UIColor.systemBrown.setFill()
                 context.fill(CGRect(x: 556, y: 300, width: 48, height: 50))
             }
-            ("\(name) · hình mẫu" as NSString).draw(at: CGPoint(x: 28, y: 24), withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 28, weight: .semibold), .foregroundColor: UIColor.black])
+            (tr("\(name) · hình mẫu") as NSString).draw(at: CGPoint(x: 28, y: 24), withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 28, weight: .semibold), .foregroundColor: UIColor.black])
         }
     }
 }

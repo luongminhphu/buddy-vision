@@ -1,6 +1,4 @@
-import AVFoundation
 import SwiftUI
-import UserNotifications
 
 /// Something in the house needs a look. Everyone sees it, and who is taking care of it.
 struct AlertCard: View {
@@ -16,7 +14,7 @@ struct AlertCard: View {
                 Image(systemName: Watch.symbol(alert.kind)).font(.title2).frame(width: 32).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(alert.text).font(.headline)
-                    Text(taken ? "\(alert.mine == true ? "Bạn" : alert.takenBy) đang lo việc này" : "\(alert.date.formatted(.relative(presentation: .named))), camera \(alert.cameraName)")
+                    Text(taken ? alert.mine == true ? tr("Bạn đang lo việc này") : tr("\(alert.takenBy) đang lo việc này") : tr("\(alert.date.formatted(.relative(presentation: .named))), camera \(alert.cameraName)"))
                         .font(.subheadline).foregroundStyle(taken ? Color.primary : Color.muted)
                 }
             }
@@ -35,28 +33,25 @@ struct AlertCard: View {
     private func buttons(_ taken: Bool) -> some View {
         if !taken {
             Button { busy = true; Task { await take(true); busy = false } } label: {
-                Label("Để tôi lo", systemImage: "hand.raised.fill").frame(minHeight: 30)
+                Label("Để tôi lo", systemImage: "hand.raised.fill").frame(maxWidth: .infinity, minHeight: 30)
             }
             .prominent().disabled(busy)
         }
         if alert.mine == true {
-            Button { busy = true; Task { await take(false); busy = false } } label: { Text("Nhờ người khác").frame(minHeight: 30) }
+            Button { busy = true; Task { await take(false); busy = false } } label: { Text("Tôi không lo nữa").frame(maxWidth: .infinity, minHeight: 30) }
                 .buttonStyle(.bordered).tint(.primary).disabled(busy)
         }
-        Button(action: open) { Text((alert.fromCameraId ?? "").isEmpty ? "Xem camera" : "Xem cả hai camera").frame(minHeight: 30) }.buttonStyle(.bordered).tint(.primary)
+        Button(action: open) { Text((alert.fromCameraId ?? "").isEmpty ? "Xem camera" : "Xem cả hai camera").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered).tint(.primary)
     }
 }
 
 struct GuardView: View {
     let api: API
     @Environment(Session.self) private var session
-    @Environment(\.openURL) private var openURL
     @State private var watches: [Watch]?
-    @State private var past: [HouseAlert] = []
     @State private var cameras: [Camera] = []
     @State private var editing: Watch?
     @State private var removing: Watch?
-    @State private var permission = UNAuthorizationStatus.notDetermined
     @State private var error: Error?
 
     var body: some View {
@@ -75,20 +70,8 @@ struct GuardView: View {
             } footer: {
                 Text("Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người, có người đi từ camera này sang camera khác, có thể có người giao hàng hoặc trời mưa khi đồ còn phơi.")
             }
-            if !session.isDemo { notifications }
-            if !past.isEmpty {
-                Section("Cảnh báo gần đây") {
-                    ForEach(past) { alert in
-                        VStack(alignment: .leading) {
-                            Text(alert.text)
-                            Text(alert.date.formatted(.relative(presentation: .named)) + (alert.takenBy.isEmpty ? "" : ", \(alert.takenBy) đã lo"))
-                                .font(.subheadline).foregroundStyle(Color.muted)
-                        }
-                    }
-                }
-            }
         }
-        .navigationTitle("Giữ nhà")
+        .navigationTitle("Lời nhắc trong nhà")
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { WatchForm(api: api, cameras: cameras, watch: $0) }
         .confirmationDialog("Xoá lời nhắc \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { watch in
@@ -103,7 +86,7 @@ struct GuardView: View {
             Image(systemName: Watch.symbol(watch.kind)).foregroundStyle(.tint).frame(width: 32).accessibilityHidden(true)
             VStack(alignment: .leading) {
                 Text(watch.name).font(.headline)
-                Text(watch.enabled ? watch.summary : "Đang tắt").fixedSize(horizontal: false, vertical: true).font(.subheadline).foregroundStyle(Color.muted)
+                Text(watch.enabled ? watch.summary : tr("Đang tắt")).fixedSize(horizontal: false, vertical: true).font(.subheadline).foregroundStyle(Color.muted)
             }
             Spacer()
             if session.role == .admin {
@@ -122,40 +105,11 @@ struct GuardView: View {
         }
     }
 
-    private var notifications: some View {
-        Section {
-            switch permission {
-            case .notDetermined:
-                Button("Bật thông báo", systemImage: "bell.badge") {
-                    run {
-                        if try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { UIApplication.shared.registerForRemoteNotifications() }
-                    }
-                }
-            case .denied:
-                Button("Mở Cài đặt để bật thông báo", systemImage: "gear") { openURL(URL(string: UIApplication.openNotificationSettingsURLString)!) }
-            default:
-                Label("Đã bật thông báo", systemImage: "checkmark.circle.fill")
-            }
-        } header: {
-            Text("Trên iPhone này")
-        } footer: {
-            if permission == .authorized, session.pushReady == false {
-                Text("Máy chủ chưa cài đặt thông báo đẩy, nên cảnh báo chỉ hiện khi bạn mở ứng dụng.")
-            } else {
-                Text("iPhone báo khi có việc cần xem, khi camera mất kết nối quá 2 phút và khi camera hoạt động lại.")
-            }
-        }
-    }
-
     private func load() async {
         do {
             cameras = try await api.get("/api/cameras")
             watches = try await api.get("/api/watches")
-            let alerts: [HouseAlert] = try await api.get("/api/alerts")
-            past = Array(alerts.filter { $0.endedAt > 0 }.prefix(10))
         } catch where !error.isCancellation { self.error = error } catch {}
-        // Last, because iOS can take long to answer this.
-        if !session.isDemo { permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
     }
 
     private func run(_ work: @escaping () async throws -> Void) {
@@ -219,9 +173,8 @@ struct WatchForm: View {
             .navigationTitle(watch.id == 0 ? "Thêm lời nhắc" : "Sửa lời nhắc")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Lưu") {
+                    SaveButton(busy: busy) {
                         if watch.name.trimmingCharacters(in: .whitespaces).isEmpty { watch.name = example } // the grey name is a real offer
                         busy = true
                         Task {
@@ -232,9 +185,10 @@ struct WatchForm: View {
                             } catch { self.error = error }
                         }
                     }
-                    .disabled(busy || watch.kind == "route" && watch.fromCameraId == watch.cameraId)
+                    .disabled(watch.kind == "route" && watch.fromCameraId == watch.cameraId)
                 }
             }
+            .cancels(original != nil && watch != original, busy: busy)
             .onChange(of: watch.kind) {
                 if watch.kind == "laundry" { (watch.fromCameraId, watch.from, watch.to) = ("", "08:00", "18:00") }
                 guard watch.kind == "route" else { return }
@@ -244,28 +198,27 @@ struct WatchForm: View {
             .errorAlert($error)
         }
         .onAppear { original = original ?? watch }
-        .interactiveDismissDisabled(original != nil && watch != original) // a swipe must not throw typed changes away
     }
 
     private var example: String {
         switch watch.kind {
-        case "door": "Cổng"
-        case "shutter": "Cửa cuốn trước"
-        case "light": "Đèn sân"
-        case "delivery": "Trước cổng"
-        case "route": "Từ cổng vào sân"
-        case "laundry": "Dây phơi"
-        default: "Sân sau"
+        case "door": tr("Cổng")
+        case "shutter": tr("Cửa cuốn trước")
+        case "light": tr("Đèn sân")
+        case "delivery": tr("Trước cổng")
+        case "route": tr("Từ cổng vào sân")
+        case "laundry": tr("Dây phơi")
+        default: tr("Sân sau")
         }
     }
 
     private var privacy: String {
         switch watch.kind {
-        case "person": "Dùng tính năng phát hiện người của camera, không gửi ảnh đi đâu."
-        case "route": "Hai camera phải tự nhận ra người. Khi máy chủ có AI, hai ảnh được gửi tới dịch vụ AI để so quần áo và dáng người, không nhận diện khuôn mặt. Không có AI thì chỉ dựa vào thời gian, nên hai người khác nhau cũng có thể bị báo."
-        case "laundry": "Camera cần nhìn rõ chỗ phơi. Ảnh được gửi tới dịch vụ AI mỗi 15 phút để xem có đồ không, và mỗi 3 phút khi có đồ để xem có mưa không. App chỉ biết khi mưa đã rơi và có thể nhầm, nhất là khi trời tối."
-        case "delivery": "Khi camera thấy chuyển động, một ảnh được gửi tới dịch vụ AI. AI có thể nhầm người giao hàng với khách."
-        default: "Mỗi 5 phút, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động. Khoảng giờ ngắn giúp giảm chi phí AI."
+        case "person": tr("Dùng tính năng phát hiện người của camera, không gửi ảnh đi đâu.")
+        case "route": tr("Hai camera phải tự nhận ra người. Khi máy chủ có AI, hai ảnh được gửi tới dịch vụ AI để so quần áo và dáng người, không nhận diện khuôn mặt. Không có AI thì chỉ dựa vào thời gian, nên hai người khác nhau cũng có thể bị báo.")
+        case "laundry": tr("Camera cần nhìn rõ chỗ phơi. Ảnh được gửi tới dịch vụ AI mỗi 15 phút để xem có đồ không, và mỗi 3 phút khi có đồ để xem có mưa không. App chỉ biết khi mưa đã rơi và có thể nhầm, nhất là khi trời tối.")
+        case "delivery": tr("Khi camera thấy chuyển động, một ảnh được gửi tới dịch vụ AI. AI có thể nhầm người giao hàng với khách.")
+        default: tr("Mỗi 5 phút, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động. Khoảng giờ ngắn giúp giảm chi phí AI.")
         }
     }
 
@@ -278,23 +231,5 @@ struct WatchForm: View {
             let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
             text.wrappedValue = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
         }
-    }
-}
-
-final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-    var onToken: (Data) -> Void = { _ in }
-
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        UNUserNotificationCenter.current().delegate = self
-        // Sound on is a choice made in the app, so it also plays with the ring switch off, and beside the person's music.
-        try? AVAudioSession.sharedInstance().setCategory(.playback, options: .mixWithOthers)
-        return true
-    }
-
-    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) { onToken(token) }
-
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
-                                            withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
-        done([.banner, .sound])
     }
 }

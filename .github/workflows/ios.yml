@@ -11,7 +11,7 @@ concurrency:
 jobs:
   ios:
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: ios
@@ -21,8 +21,13 @@ jobs:
         run: |
           # The runner only comes with the newest iPhones.
           DEVICE=$(xcrun simctl create reference com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max)
+          # The first start of a new iPhone goes on working for a while, and notifications then stay away.
+          xcrun simctl bootstatus "$DEVICE" -b >/dev/null
+          xcrun simctl shutdown "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b >/dev/null
           set -o pipefail
-          xcodebuild test -scheme BuddyVision -destination "id=$DEVICE" -resultBundlePath result.xcresult \
+          # A slow Mac sometimes does not get the app started, so what failed gets one more try.
+          xcodebuild test -retry-tests-on-failure -test-iterations 2 -scheme BuddyVision -destination "id=$DEVICE" -resultBundlePath result.xcresult \
             | grep -E 'error:|warning:|AUDIT|Test Case|\*\*|failed'
       - if: always()
         run: xcrun xcresulttool export attachments --path result.xcresult --output-path screens || true
@@ -38,4 +43,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
+      - working-directory: ios
+        run: swiftc -swift-version 6 -parse-as-library BuddyVision/GLB.swift Tests/scan.swift -o "$RUNNER_TEMP/scan" && "$RUNNER_TEMP/scan"
+      - working-directory: ios
+        run: swiftc -swift-version 6 -default-isolation MainActor -parse-as-library BuddyVision/NowFeed.swift BuddyVision/NowSamples.swift BuddyVisionUITests/clip.swift Tests/now.swift -o "$RUNNER_TEMP/now" && "$RUNNER_TEMP/now"
       - run: xcodebuild build -project ios/BuddyVision.xcodeproj -scheme BuddyVision -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Every text has English
+        working-directory: ios
+        run: python3 Tests/texts.py

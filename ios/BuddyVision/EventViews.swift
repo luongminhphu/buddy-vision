@@ -57,6 +57,7 @@ struct EventRow: View {
 struct EventPicture: View {
     let api: API
     var event: CameraEvent
+    var found: (UIImage?) -> Void = { _ in }
     @State private var image: UIImage?
 
     var body: some View {
@@ -68,7 +69,11 @@ struct EventPicture: View {
             .accessibilityHidden(true)
             .task(id: event.id) {
                 image = nil
-                if event.picture == true, let data = try? await api.data("GET", "/api/events/\(event.id)/picture") { image = UIImage(data: data) }
+                found(nil)
+                if event.picture == true, let data = try? await api.data("GET", "/api/events/\(event.id)/picture") {
+                    image = UIImage(data: data)
+                    found(image)
+                }
             }
     }
 }
@@ -81,17 +86,20 @@ struct EventDetail: View {
     var changed: (CameraEvent) -> Void = { _ in }
     var watch: (String) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var picture: UIImage?
+    @State private var replay: Replaying?
+    @State private var error: Error?
 
     var body: some View {
         let at = events.firstIndex { $0.id == event.id } ?? 0
         let visit = Array((events.grouped.first { $0.contains { $0.id == event.id } } ?? []).reversed())
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    EventPicture(api: api, event: event).aspectRatio(16 / 9, contentMode: .fit).clipShape(.rect(cornerRadius: 18))
+                VStack(alignment: .leading, spacing: 20) {
+                    EventPicture(api: api, event: event, found: { picture = $0 }).aspectRatio(16 / 9, contentMode: .fit).clipShape(.rect(cornerRadius: 18))
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(event.label) ở \(event.cameraName)").font(.title2.bold())
-                        Text(event.date.formatted(.dateTime.hour().minute().weekday(.wide).day().month())).foregroundStyle(Color.muted)
+                        Text(verbatim: "\(event.date.formatted(date: .omitted, time: .shortened)), \(event.date.formatted(.dateTime.weekday(.wide).day().month()))").foregroundStyle(Color.muted)
                         if event.picture != true { Text("Camera chưa gửi ảnh cho sự kiện này.").foregroundStyle(Color.muted) }
                     }
                     .accessibilityElement(children: .combine)
@@ -121,7 +129,7 @@ struct EventDetail: View {
                     HStack {
                         Button { event = events[at + 1] } label: { Label("Trước đó", systemImage: "chevron.left").frame(maxWidth: .infinity, minHeight: 34) }
                             .disabled(at + 1 >= events.count)
-                        Button { event = events[at - 1] } label: { Label("Sau đó", systemImage: "chevron.right").frame(maxWidth: .infinity, minHeight: 34) }
+                        Button { event = events[at - 1] } label: { HStack { Text("Sau đó"); Image(systemName: "chevron.right") }.frame(maxWidth: .infinity, minHeight: 34) }
                             .disabled(at == 0)
                     }
                     .buttonStyle(.bordered)
@@ -129,21 +137,41 @@ struct EventDetail: View {
                 .padding()
             }
             .safeAreaInset(edge: .bottom) {
-                Button { dismiss(); watch(event.cameraId) } label: { Label("Xem trực tiếp", systemImage: "web.camera").frame(maxWidth: .infinity, minHeight: 34) }
-                    .prominent()
+                HStack {
+                    Button { dismiss(); watch(event.cameraId) } label: { Label("Xem trực tiếp", systemImage: "web.camera").frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
+                    Button(action: play) { Label("Xem đoạn này", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 34) }.prominent()
+                }
                     .padding(.horizontal).padding(.vertical, 10)
                     .background(Color.page)
             }
             .background(Color.page)
             .navigationTitle("Sự kiện")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Xong") { dismiss() } }
+            .toolbar {
+                if let picture {
+                    let image = Image(uiImage: picture), title = "\(event.label), \(event.cameraName)"
+                    ToolbarItem { ShareLink("Chia sẻ ảnh", item: image, preview: SharePreview(title, image: image)) }
+                }
+                ToolbarItem { Button("Xong") { dismiss() } }
+            }
+            .errorAlert($error)
         }
+        .replays($replay, api: api) { dismiss(); watch($0.id) }
         .onChange(of: event.labels) {
             guard let i = events.firstIndex(where: { $0.id == event.id }), events[i].labels != event.labels else { return } // only another event was opened
             events[i] = event
             changed(event)
         }
-        .presentationDetents([.fraction(0.85), .large])
+        .presentationDetents([.large])
+    }
+
+    private func play() {
+        Task {
+            do {
+                let cameras: [Camera] = try await api.get("/api/cameras")
+                guard let camera = cameras.first(where: { $0.id == event.cameraId }) else { throw APIError(code: "gone", message: tr("Camera này không còn nữa.")) }
+                replay = Replaying(camera: camera, from: event.at - 10)
+            } catch { self.error = error }
+        }
     }
 }

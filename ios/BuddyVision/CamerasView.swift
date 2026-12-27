@@ -11,7 +11,9 @@ struct CamerasView: View {
     @State private var onlyTrouble = false
     @State private var refreshed = Date()
     @State private var adding = false
-    @State private var error: Error?
+    @State private var failed: String?
+    @State private var opened: Camera?
+    @State private var replay: Replaying?
 
     /// The cameras of each place in the order of the tree; those without a place come last.
     private var groups: [(Int, [Camera])] {
@@ -26,13 +28,27 @@ struct CamerasView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                if !places.isEmpty {
-                    Menu {
-                        PlacePicker(title: "Khu vực", none: "Mọi khu vực", places: places, selection: $place)
-                    } label: { Chip(text: place == 0 ? "Mọi khu vực" : places.path(place), on: place != 0) }
+                if cameras != nil, failed != nil {
+                    Label("Mất kết nối tới máy chủ. Đang thử lại.", systemImage: "wifi.slash").font(.subheadline)
                         .frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top])
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: session.layout.tile == "compact" ? 160 : 300), spacing: 16)], spacing: 16) {
+                if !places.isEmpty || session.role == .admin && cameras?.isEmpty == false {
+                    HStack {
+                        if !places.isEmpty {
+                            Menu {
+                                PlacePicker(title: tr("Khu vực"), none: tr("Mọi khu vực"), places: places, selection: $place)
+                            } label: { Chip(text: place == 0 ? tr("Mọi khu vực") : places.path(place), on: place != 0) }
+                        }
+                        Spacer(minLength: 0)
+                        if session.role == .admin {
+                            NavigationLink { PlacesView(api: api) } label: {
+                                Label(places.isEmpty ? "Chia khu vực" : "Sửa khu vực", systemImage: "square.3.layers.3d").font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                            }
+                        }
+                    }
+                    .padding([.horizontal, .top])
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: session.layout.tile == "compact" ? 160 : 300), spacing: 20)], spacing: 20) {
                     ForEach(groups, id: \.0) { id, list in
                         Section {
                             ForEach(list) { camera in
@@ -43,10 +59,11 @@ struct CamerasView: View {
                                     }
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu { Button("Xem lại", systemImage: "clock.arrow.circlepath") { replay = Replaying(camera: camera) } }
                             }
                         } header: {
                             if !places.isEmpty {
-                                Text(id == 0 ? "Chưa xếp khu vực" : places.path(id)).font(.title3.bold())
+                                Text(id == 0 ? tr("Chưa xếp khu vực") : places.path(id)).font(.title3.bold())
                                     .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
                             }
                         }
@@ -56,7 +73,13 @@ struct CamerasView: View {
                 if place != 0, groups.isEmpty { Text("Chưa có camera nào ở đây.").foregroundStyle(Color.muted).padding(.top, 40) }
             }
             .overlay {
-                if cameras == nil, error == nil { ProgressView() }
+                if cameras == nil {
+                    if let failed {
+                        ContentUnavailableView {
+                            Label("Chưa tải được camera", systemImage: "wifi.slash")
+                        } description: { Text(failed) } actions: { Button("Thử lại") { Task { await load() } }.prominent() }
+                    } else { ProgressView() }
+                }
                 if cameras?.isEmpty == true {
                     ContentUnavailableView {
                         Label("Chưa có camera", systemImage: "web.camera")
@@ -88,7 +111,8 @@ struct CamerasView: View {
                     try? await Task.sleep(for: .seconds(15))
                 }
             }
-            .errorAlert($error)
+            .navigationDestination(item: $opened) { CameraView(api: api, camera: $0) }
+            .replays($replay, api: api) { opened = $0 }
         }
     }
 
@@ -98,10 +122,11 @@ struct CamerasView: View {
             if place != 0, !places.contains(where: { $0.id == place }) { place = 0 }
             cameras = try await api.get("/api/cameras")
             refreshed = Date()
+            failed = nil
             let recent: [CameraEvent] = try await api.get("/api/events")
             events = recent.filter { refreshed.timeIntervalSince($0.date) < HouseScene.activeFor }
         } catch where !error.isCancellation {
-            if cameras == nil { self.error = error }
+            failed = error.localizedDescription // the next try is seconds away
         } catch {}
     }
 }
@@ -169,13 +194,13 @@ struct Snapshot: View {
             }
             .clipShape(.rect(cornerRadius: corners))
             .accessibilityElement()
-            .accessibilityLabel(problem ?? "Ảnh mới nhất từ \(camera.name)")
+            .accessibilityLabel(problem ?? tr("Ảnh mới nhất từ \(camera.name)"))
             .task(id: refreshed) {
                 do {
                     let data = try await api.data("GET", "/api/cameras/\(camera.id)/snapshot?small")
                     image = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 960, height: 540))
                     taken = Date()
-                    problem = image == nil ? "Không đọc được ảnh từ camera." : nil
+                    problem = image == nil ? tr("Không đọc được ảnh từ camera.") : nil
                 } catch where !error.isCancellation {
                     image = nil // an old picture must not pass for the current one
                     problem = error.localizedDescription
