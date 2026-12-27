@@ -939,6 +939,16 @@
     }
    }
   },
+  "Ai": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Who"
+     }
+    }
+   }
+  },
   "Ai bấm Để tôi lo thì cả nhà biết đã có người lo.": {
    "localizations": {
     "en": {
