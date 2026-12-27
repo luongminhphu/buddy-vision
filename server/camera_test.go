@@ -634,3 +634,54 @@ func TestNetworksToScan(t *testing.T) {
 		}
 	}
 }
+
+func TestTilePicture(t *testing.T) {
+	small := paint(false) // 640 by 360
+	for _, x := range []struct {
+		name, source, size string
+		picture            []byte
+		want               string
+		asked              string // profiles, in two calls
+	}{
+		{"light", "src", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", small, string(small), "light light"},
+		{"useless", "src", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", []byte("no picture"), "main", "light main main"},
+		{"squeezed", "src", "<tt:Width>704</tt:Width><tt:Height>576</tt:Height>", small, "main", "main main"},
+		{"tiny", "src", "<tt:Width>320</tt:Width><tt:Height>180</tt:Height>", small, "main", "main main"},
+		{"another lens", "src2", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", small, "main", "main main"},
+	} {
+		f := newFakeCamera(t, "Generic")
+		var asked []string
+		f.extra = func(w http.ResponseWriter, r *http.Request, body string) bool {
+			switch {
+			case strings.Contains(body, "<GetProfiles"):
+				one := func(token, source, size string) string {
+					return `<x:Profiles token="` + token + `"><tt:Name>n</tt:Name><tt:VideoSourceConfiguration token="v"><tt:SourceToken>` + source + `</tt:SourceToken></tt:VideoSourceConfiguration><tt:VideoEncoderConfiguration token="e"><tt:Encoding>H264</tt:Encoding><tt:Resolution>` + size + `</tt:Resolution></tt:VideoEncoderConfiguration></x:Profiles>`
+				}
+				return soapAnswer(w, "GetProfiles", one("main", "src", "<tt:Width>1920</tt:Width><tt:Height>1080</tt:Height>")+one("light", x.source, x.size))
+			case strings.Contains(body, "<GetSnapshotUri"):
+				token := "main"
+				if strings.Contains(body, ">light<") {
+					token = "light"
+				}
+				asked = append(asked, token)
+				return soapAnswer(w, "GetSnapshotUri", `<x:MediaUri><tt:Uri>`+f.URL+`/`+token+`.jpg</tt:Uri></x:MediaUri>`)
+			case r.URL.Path == "/light.jpg":
+				w.Write(x.picture)
+			case r.URL.Path == "/main.jpg":
+				io.WriteString(w, "\xff\xd8\xff\xe0 main")
+			default:
+				return false
+			}
+			return true
+		}
+		conn := mustOpen(t, f.camera())
+		for range 2 {
+			if data, _, err := conn.tilePicture(t.Context()); err != nil || !strings.Contains(string(data), x.want) {
+				t.Errorf("%s: %d bytes, %v", x.name, len(data), err)
+			}
+		}
+		if got := strings.Join(asked, " "); got != x.asked {
+			t.Errorf("%s: asked for %s", x.name, got)
+		}
+	}
+}
