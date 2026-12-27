@@ -192,7 +192,7 @@ nonisolated struct Backups: Codable {
             default: tr("Hằng ngày")
             }
         }
-        var words: String { on ? tr("Tự sao lưu: \(Self.often(weekday)), \(time). Giữ \(keep) bản gần nhất.") : tr("Tự sao lưu đang tắt. Máy chủ chỉ sao lưu khi bạn bấm, và trước mỗi lần cập nhật hoặc khôi phục.") }
+        var words: String { on ? tr("Tự sao lưu: \(Self.often(weekday)), \(time). Giữ \(String(keep)) bản gần nhất.") : tr("Tự sao lưu đang tắt. Máy chủ chỉ sao lưu khi bạn bấm, và trước mỗi lần cập nhật hoặc khôi phục.") }
     }
 }
 
