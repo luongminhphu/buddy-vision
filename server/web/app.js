@@ -4,6 +4,7 @@ import homesOf from './homes.js';
 import automationsOf from './automations.js';
 import facesOf from './faces.js';
 import peopleOf from './people.js';
+import floatingOf, { canFloat } from './floating.js';
 import childrenOf, { CHILD_ALERTS } from './children.js';
 import { icon } from './icons.js';
 import { inHome, localHost, spokes, whatIs } from './spokes.js';
@@ -435,7 +436,7 @@ for (const size of [narrow, phone]) size.addEventListener('change', () => {
  * loads it by itself, once for each version, when nothing would be lost.
  */
 async function renew() {
-  if (document.hidden || state.offline) return;
+  if (document.hidden || state.offline || window.documentPictureInPicture?.window) return; // loading again would close the floating window
   const mine = document.querySelector('meta[name=version]').content;
   const got = await fetch('app.js', { method: 'HEAD', cache: 'no-store' }).then(r => (r.ok ? r.headers.get('ETag')?.split('"')[1] : ''), () => '');
   if (!got || got === mine || sessionStorage.renewed === got || unsaved() || document.fullscreenElement || document.querySelector('dialog[open], .replaying, input:focus, textarea:focus') || [...document.querySelectorAll('input, textarea')].some(x => x.value !== x.defaultValue)) return;
@@ -452,6 +453,7 @@ setInterval(async () => {
   if (!nav || document.hidden) return;
   await poll();
   view.tick?.();
+  floating.tick();
 }, 5000);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyLook(); drawNav(); view.tick?.(); });
 
@@ -464,6 +466,7 @@ const languagePick = () => {
 };
 
 async function login() {
+  floating.close();
   lastPictures.clear(); // the next person may not be allowed to see them
   const box = h('div', { className: 'login' }, logo(80, ''), h('h1', {}, 'Buddy Vision'), h('p', {}, tr('Mọi camera trong nhà, trên một bản đồ.')));
   app.replaceChildren(h('div', { className: 'language' }, languagePick()), box);
@@ -474,7 +477,7 @@ async function login() {
   } catch (error) { box.append(h('p', { role: 'alert' }, error.message), button('refresh-cw', tr('Thử lại'), start, { className: 'primary' })); }
 }
 
-/** The address of a camera's screen, with a second camera beside it or the moment to look back at. */
+/** The address of a camera's screen, with other cameras beside it (ids and commas) or the moment to look back at. */
 const cameraHref = (id, more) => `#/camera/${encodeURIComponent(id)}${more ? `?${new URLSearchParams(more)}` : ''}`;
 
 /* ---------- pictures ---------- */
@@ -1251,12 +1254,16 @@ function cameras(at = '') {
   areas.append(...groups.map(p => p.el));
   line.observe(areas);
   filter();
+  const afloat = canFloat && list.length > 0 && button('picture-in-picture-2', tr('Cửa sổ nổi'), () => (floating.on() ? floating.close() : floating.start())), pressed = () => { if (afloat) afloat.ariaPressed = floating.on(); };
+  pressed();
+  addEventListener('floated', pressed);
   main.replaceChildren(...[heading([tr('Camera'), helpLink('add')], dead, list.length > 6 && find, nodes.length > 0 && area, select([['large', tr('Ô lớn')], ['compact', tr('Ô nhỏ')]], state.layout.tile, async v => { await arrange(l => { l.tile = v; }); route(); }, { 'aria-label': tr('Cỡ ô camera') }),
+    afloat && h('span', { className: 'asked' }, afloat, helpLink('several')),
     can('admin') && list.length > 0 && button('map-pin', tr('Khu vực'), managePlaces),
     phone.matches && can('admin') && list.length > 0 && h('a', { className: 'button', href: '#/monitor' }, icon('activity'), tr('Giám sát')),
     can('admin') && button('plus', tr('Thêm camera'), addCameras, { className: 'primary' })),
   !list.length ? noCameras() : groups.length ? areas : grid(list), none].flat().filter(Boolean));
-  return { tick: () => { list.forEach(t => t.tick()); filter(); }, leave: () => list.forEach(t => t.stop()) };
+  return { tick: () => { list.forEach(t => t.tick()); filter(); }, leave: () => { removeEventListener('floated', pressed); list.forEach(t => t.stop()); } };
 }
 
 /* ---------- how the cameras are doing, for admins ---------- */
@@ -1757,20 +1764,43 @@ function camera(id, params) {
   const cam = state.cameras.find(c => c.id === id);
   if (!cam) return void main.replaceChildren(empty('cctv', tr('Không tìm thấy camera'), tr('Có thể camera đã bị xoá.'), h('a', { className: 'button', href: '#/cameras' }, tr('Xem mọi camera'))));
   const path = `/api/cameras/${encodeURIComponent(id)}`, side = h('div', { className: 'side' }), badge = h('span', { className: 'badge', hidden: true });
-  const quality = h('div'), player = livePlayer(path, () => repair(), false, id), second = state.cameras.find(c => c.id === params.get('with') && c.id !== id);
+  const quality = h('div'), player = livePlayer(path, () => repair(), false, id);
+  const minis = new Map(), shelf = h('div', { className: 'minis' }), most = () => (phone.matches ? 2 : 3), others = sortedCameras().filter(c => c.id !== id);
   // The address follows without adding a step to go back through.
-  const go = (to, other) => location.replace(cameraHref(to, other && { with: other }));
-  const others = sortedCameras().filter(c => c.id !== id);
-  const beside = others.length > 0 && select([['', second ? tr('Chỉ một camera') : tr('Xem cùng…')], ...others.map(c => [c.id, c.name])], second?.id ?? '', v => go(id, v), { 'aria-label': tr('Xem cùng camera khác'), title: tr('Xem cùng camera khác') });
-  const mini = second && livePlayer(`/api/cameras/${encodeURIComponent(second.id)}`, () => '', true, second.id);
-  mini?.el.append(button('arrow-left-right', second.name, () => go(second.id, id), { className: 'swap', 'aria-label': tr`Đưa ${second.name} lên hình lớn`, title: tr`Đưa ${second.name} lên hình lớn` }), iconButton('x', tr`Đóng ${second.name}`, () => go(id)));
+  const address = (to, beside) => cameraHref(to, beside.length && { with: beside.join() });
+  const beside = others.length > 0 && select([], '', v => { if (v && minis.size < most()) { put(v); arranged(); } }, { 'aria-label': tr('Xem cùng camera khác'), title: tr('Xem cùng camera khác') });
+  function arranged() {
+    history.replaceState(null, '', address(id, [...minis.keys()]));
+    offer();
+  }
+  function offer() {
+    if (!beside) return;
+    const rest = others.filter(c => !minis.has(c.id)), full = minis.size >= most();
+    beside.replaceChildren(h('option', { value: '' }, full ? tr`Đủ ${most()} khung` : tr('Khung nhỏ')), ...rest.map(c => h('option', { value: c.id }, c.name)));
+    beside.disabled = full || !rest.length;
+    shelf.style.setProperty('--count', minis.size);
+  }
+  function put(other) {
+    const { name } = state.cameras.find(c => c.id === other), mini = livePlayer(`/api/cameras/${encodeURIComponent(other)}`, () => '', true, other);
+    mini.el.append(button('arrow-left-right', name, () => location.replace(address(other, [...minis.keys()].map(x => (x === other ? id : x)))), { className: 'swap', 'aria-label': tr`Đưa ${name} lên hình lớn`, title: tr`Đưa ${name} lên hình lớn` }),
+      iconButton('x', tr`Đóng ${name}`, () => { drop(other); arranged(); beside.focus(); }));
+    minis.set(other, mini);
+    shelf.append(mini.el);
+  }
+  function drop(other) {
+    minis.get(other).stop();
+    minis.get(other).el.remove();
+    minis.delete(other);
+  }
+  for (const other of new Set(params.get('with')?.split(','))) if (minis.size < most() && others.some(c => c.id === other)) put(other);
+  offer();
   let replaying = false; // the pad turns the real camera, which is not what a recording shows
   const back = recordings(path, player, +params.get('at'), on => { player.el.classList.toggle('replaying', on); if (on !== replaying) { replaying = on; if (current === 'basic') show('basic'); } }), replay = button('history', tr('Xem lại'), () => { replay.setAttribute('aria-expanded', back.toggle()); }, { className: 'labelled', 'aria-expanded': String(!!params.get('at')) });
   if (rewound?.camera === id && params.get('at')) back.el.prepend(button('scan-search', tr('Về kết quả Rewind'), () => rewind(cam, rewound)));
   const repair = () => can('admin') && button('pencil', tr('Sửa kết nối'), () => editCamera(cam));
   const picture = lens(player.el), lid = can('operator') && eye(cam);
   if (lid) player.el.append(lid.el);
-  player.el.querySelector('.controls').append(quality);
+  player.el.querySelector('.controls').append(canFloat ? iconButton('picture-in-picture-2', tr('Cửa sổ nổi'), () => floating.show([id, ...minis.keys()])) : '', quality);
   let detail, stopPad, sun;
   const tab = (key, text) => h('button', { type: 'button', role: 'tab', id: `tab-${key}`, 'aria-controls': 'panel', 'aria-selected': 'false', onclick: () => show(key), onkeydown: e => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const other = Object.values(tabsRow).find(t => t !== e.currentTarget); other.click(); other.focus(); }
@@ -1800,7 +1830,7 @@ function camera(id, params) {
   const tick = () => {
     sun?.tick();
     if (lid) lid.tick();
-    mini?.cover();
+    minis.forEach(m => m.cover());
     for (const el of [look, shoot]) if (el) el.hidden = !!covered(id);
     if (shut !== JSON.stringify(covered(id))) {
       shut = JSON.stringify(covered(id));
@@ -1811,7 +1841,7 @@ function camera(id, params) {
     const gone = state.offline || !!lost(id);
     if (away && !gone) { // back again: whatever gave up starts over by itself
       player.wake();
-      mini?.wake();
+      minis.forEach(m => m.wake());
       if (!detail) ask(); else if (body.querySelector('.empty')) show(current);
     }
     away = gone;
@@ -1836,10 +1866,14 @@ function camera(id, params) {
         h('a', { href: url, download: `${cam.name} ${new Date().toLocaleString('sv').replaceAll(':', '-')}.jpg` }).click();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
       }, tr('Đã lưu ảnh vào thư mục tải về')), { className: 'labelled' });
-  const tools = h('div', { className: 'row tools' }, beside, replay, look, shoot,
+  const tools = h('div', { className: 'row tools' }, beside && h('div', { className: 'asked' }, beside, helpLink('several')), replay, look, shoot,
       can('admin') && button('ellipsis', tr('Khác'), null, { className: 'labelled', popoverTargetElement: menu }), can('admin') && menu);
   const top = h('header', { className: 'top' }, h('div', { className: 'row named' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': tr('Về danh sách camera'), title: tr('Về danh sách camera') }, icon('arrow-left')), h('div', {}, h('h1', {}, cam.name), h('div', { className: 'row' }, placeOf(cam) > 0 && h('a', { className: 'where', href: `#/cameras/${cam.placeId}` }, placePath(cam.placeId).join(', ')), cam.environment && h('small', {}, ENVIRONMENTS[cam.environment]))), badge));
-  const stage = h('div', { className: 'stage' }, h('div', {}, player.el, mini?.el), back.el), resized = () => (narrow.matches ? stage : top).append(tools);
+  const stage = h('div', { className: 'stage' }, h('div', {}, player.el, shelf), back.el), resized = () => {
+    (narrow.matches ? stage : top).append(tools);
+    while (minis.size > most()) drop([...minis.keys()].at(-1));
+    offer();
+  };
   resized();
   main.replaceChildren(top, h('div', { className: 'camera' }, h('div', { className: 'seen' }, stage, h('section', { className: 'card' }, h('h2', {}, icon('bell'), tr('Vừa xảy ra'), helpLink('recent')), quiet, recent)), side));
   show(params.get('tab') === 'advanced' && can('operator') ? 'advanced' : 'basic');
@@ -1851,7 +1885,7 @@ function camera(id, params) {
     : empty('wifi-off', tr('Camera chưa trả lời'), tr('Kiểm tra nguồn điện, mạng và mật khẩu của camera.'), button('refresh-cw', tr('Thử lại'), () => { ask(); player.wake(); }), repair()), cam.environment === 'indoor' ? '' : (sun ??= weatherCard(path, cam, false)).el); });
   tick();
   ask();
-  return { resized, tick, leave: () => { picture.stop(); player.stop(); mini?.stop(); back.stop(); stopPad?.(); } };
+  return { resized, tick, leave: () => { picture.stop(); player.stop(); minis.forEach(m => m.stop()); back.stop(); stopPad?.(); } };
 }
 
 /** Beside a covered camera: what that means, and when it opens by itself. */
@@ -1868,8 +1902,10 @@ function privacyCard(cam) {
  * to the camera's lighter profile when the network cannot keep up. A quality the person picked stays.
  * A small one sits over another picture: always light, without controls. replay(at, last, next) plays a recording
  * instead, and calls next(position) when the device stops at the end of a file. While camera `id` is covered it shows that.
+
+ * `win` is the window it will stand in: its clock runs while the app's own page is out of sight.
  */
-function livePlayer(path, repair, small, id) {
+function livePlayer(path, repair, small, id, win = window) {
   const video = h('video', { muted: true, autoplay: true, playsInline: true });
   const note = h('div', { className: 'note', role: 'status' }), mark = h('span', { className: 'live' }), el = h('div', { className: small ? 'player mini' : 'player' }, video, mark, note);
   const sound = iconButton('volume-x', tr('Bật tiếng'), () => { video.muted = !video.muted; });
@@ -1894,11 +1930,11 @@ function livePlayer(path, repair, small, id) {
     shown = false;
     live('');
     say(h('p', { className: 'loading' }, tr('Đang kết nối lại')));
-    clearTimeout(retry);
-    retry = setTimeout(open, 1000 * 2 ** retries++);
+    win.clearTimeout(retry);
+    retry = win.setTimeout(open, 1000 * 2 ** retries++);
   };
   const finished = () => { const now = position(); if (now > end - 5) over(); else next(now); };
-  const over = () => { hls?.destroy(); hls = undefined; clearTimeout(retry); shown = false; live(''); say(h('p', {}, tr('Đã hết bản ghi của ngày này.'))); };
+  const over = () => { hls?.destroy(); hls = undefined; win.clearTimeout(retry); shown = false; live(''); say(h('p', {}, tr('Đã hết bản ghi của ngày này.'))); };
   const lost = tr('Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại.'), reason = text => (state.offline ? tr('Không kết nối được tới máy chủ. Hãy kiểm tra mạng.') : text);
   video.addEventListener('playing', () => { shown = true; say(); live(at ? tr('Xem lại') : tr('Trực tiếp')); });
   video.addEventListener('ended', () => { if (at) finished(); });
@@ -1912,8 +1948,8 @@ function livePlayer(path, repair, small, id) {
     toast(tr('Mạng đang yếu nên hình được giảm nhẹ để xem mượt hơn'));
     return true;
   };
-  const watch = setInterval(() => {
-    if (!shown || video.paused || document.hidden) { still = 0; return; }
+  const watch = win.setInterval(() => {
+    if (!shown || video.paused || win.document.hidden) { still = 0; return; }
     const moved = video.currentTime - last;
     last = video.currentTime;
     still = moved ? 0 : still + 1;
@@ -1939,7 +1975,7 @@ function livePlayer(path, repair, small, id) {
   const begin = mine => { video.play().catch(error => { if (error.name === 'NotAllowedError' && mine === turn) say(button('play', tr('Phát hình'), () => video.play(), { className: 'primary' })); }); }; // some browsers wait for a tap
   async function open() {
     const mine = ++turn;
-    clearTimeout(retry);
+    win.clearTimeout(retry);
     hls?.destroy();
     hls = undefined;
     [stuck, shown, still, last, held, video.onerror] = [false, false, 0, 0, false, null]; // the next stream has its own time
@@ -1994,7 +2030,7 @@ function livePlayer(path, repair, small, id) {
     const next = JSON.stringify(covered(id));
     if (next !== shut) { shut = next; if (!at) play(profile); }
   };
-  return { el, video, play, replay, position, cover, wake: () => { if (stuck || retries) at ? replay(position(), end, next) : play(profile); }, playing: () => shown && !video.paused, stop: () => { turn = -1; clearInterval(watch); clearTimeout(retry); hls?.destroy(); video.removeAttribute('src'); video.load(); } };
+  return { el, video, play, replay, position, cover, wake: () => { if (stuck || retries) at ? replay(position(), end, next) : play(profile); }, playing: () => shown && !video.paused, stop: () => { turn = -1; win.clearInterval(watch); win.clearTimeout(retry); hls?.destroy(); video.removeAttribute('src'); video.load(); } };
 }
 
 /** `first` may do something else than playing on; it returns true when it did not. */
@@ -3566,5 +3602,6 @@ const homes = homesOf({ h, button, iconButton, field, select, empty, api, run, s
 const takeFaces = facesOf({ h, button, api, run, confirm, dialog });
 const people = peopleOf({ h, button, iconButton, api, run, confirm, dialog, when, state, can, helpLink, cameraName, sortedCameras, subjectForm, takeFaces });
 const flows = automationsOf({ h, main: () => main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, drawNav, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash, takeFaces });
+const floating = floatingOf({ h, button, iconButton, toast, poll, state, livePlayer, sortedCameras, cameraHref });
 
 start();

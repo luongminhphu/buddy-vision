@@ -13,13 +13,14 @@ const CLOSE = 0.12, FAR = 1; // seconds kept in hand: at best, and on an uneven 
  * which the video itself says 'ended'. begins(seconds) tells where in the video the recording starts.
  */
 export function playNow(video, url, lost, begins) {
+  const page = video.ownerDocument, clock = page.defaultView; // the floating window's own, awake while the app's page is out of sight
   const stop = new AbortController(), media = new Source(), address = URL.createObjectURL(media);
   let over = false, hand = CLOSE, base = Infinity, late = 0, calm = performance.now(), buffer, queue = [], whole = false;
   const destroy = () => {
     if (over) return;
     over = true;
     stop.abort();
-    clearInterval(timer);
+    clock.clearInterval(timer);
     video.removeEventListener('waiting', waiting);
     video.playbackRate = 1;
     URL.revokeObjectURL(address);
@@ -28,7 +29,7 @@ export function playNow(video, url, lost, begins) {
   const newest = () => (video.buffered.length ? video.buffered.end(video.buffered.length - 1) : 0);
 
   const waiting = () => { // the frames came unevenly: keep a little more in hand
-    if (video.currentTime && !document.hidden) [hand, calm] = [Math.min(FAR, hand * 1.5), performance.now()];
+    if (video.currentTime && !page.hidden) [hand, calm] = [Math.min(FAR, hand * 1.5), performance.now()];
   };
   const steer = () => {
     const last = newest();
@@ -51,9 +52,9 @@ export function playNow(video, url, lost, begins) {
       else if (whole && media.readyState === 'open') media.endOfStream();
     } catch { end('ended'); }
   };
-  const timer = setInterval(() => {
+  const timer = clock.setInterval(() => {
     const now = performance.now() / 1000, last = newest();
-    if (begins || !last || document.hidden || video.paused) return;
+    if (begins || !last || page.hidden || video.paused) return;
     // The network's own delay grows when it cannot keep up. The two clocks drift apart a little, hence the small step.
     base = Math.min(base + 0.0001, now - last);
     late = now - last - base > 1.5 ? late + 1 : 0;
