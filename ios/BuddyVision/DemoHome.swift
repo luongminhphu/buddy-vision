@@ -408,6 +408,11 @@ final class DemoHome {
             search = next
             return try json(next)
         case ("DELETE", "lookbacks", _): search = nil
+        case ("PUT", "cameras", "tapo"):
+            if let i = options[id]?.firstIndex(where: { $0.id == "vendor/tapo" }), let old = options[id]?[i] {
+                options[id]?[i] = CameraOption(id: "tapo/people_detection", group: old.group, label: tr("Nhận diện người"), kind: "toggle", value: "true", min: 0, max: 0, step: 0, choices: [], confirm: false)
+            }
+            return Data()
         case ("GET", "cameras", "options"): return try json(options[id] ?? [])
         case ("PUT", "cameras", "options"):
             if let i = options[id]?.firstIndex(where: { $0.id == fields?.id }), options[id]?[i].kind != "action", let value = fields?.value { options[id]?[i].value = value }
@@ -556,7 +561,7 @@ final class DemoHome {
             option("brightness", tr("Hình ảnh"), tr("Độ sáng"), "range", "50"),
             option("contrast", tr("Hình ảnh"), tr("Độ tương phản"), "range", "50"),
             option("ir", tr("Hình ảnh"), tr("Chế độ ngày đêm"), "choice", "AUTO", [.init(value: "ON", label: tr("Ban ngày")), .init(value: "OFF", label: tr("Ban đêm")), .init(value: "AUTO", label: tr("Tự động"))]),
-        ] + ai.map { option($0, tr("AI trên camera"), $0, "toggle", "true") } + (id == "living" ? [option("vendor/imou", tr("AI trên camera"), tr("Nhận diện người"), "note", tr("Camera Imou không mở mục này trong mạng nhà. Quản trị viên kết nối Imou một lần trong Cài đặt là bật tắt được tại đây."))] : []) + [
+        ] + ai.map { option($0, tr("AI trên camera"), $0, "toggle", "true") } + (id == "living" ? [option("vendor/tapo", tr("AI trên camera"), "Camera Tapo", "note", tr("Nhập mật khẩu TP-Link một lần để bật tắt nhận diện người, còi báo động và che ống kính tại đây."))] : []) + [
             option("system/time", tr("Hệ thống"), tr("Đồng hồ"), "action", "", [.init(value: "sync", label: tr("Đồng bộ giờ với máy chủ"))]),
             option("system/reboot", tr("Hệ thống"), tr("Khởi động lại"), "action", "", [.init(value: "reboot", label: tr("Khởi động lại camera"))], confirm: true),
         ]

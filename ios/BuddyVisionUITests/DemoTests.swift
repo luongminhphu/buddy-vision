@@ -658,7 +658,7 @@ final class DemoTests: XCTestCase {
     }
 
     @MainActor
-    func testImouAndMailbox() {
+    func testMakersAndMailbox() {
         let app = launch("-demo")
         app.tabBars.buttons["Cài đặt"].tap()
         setting("Imou", app)
@@ -686,6 +686,18 @@ final class DemoTests: XCTestCase {
         app.buttons["Zoho Mail, cá nhân hoặc gói miễn phí"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["Xem máy chủ trong Zoho"].firstMatch.waitForExistence(timeout: 5))
         shot("146-zoho")
+
+        app.tabBars.buttons["Camera"].tap()
+        app.staticTexts["Phòng khách"].firstMatch.tap()
+        app.buttons["Nâng cao"].firstMatch.tap()
+        row("Nhập mật khẩu TP-Link", app).tap()
+        XCTAssertTrue(app.secureTextFields["Mật khẩu"].waitForExistence(timeout: 5))
+        shot("147-tapo")
+        app.secureTextFields["Mật khẩu"].tap()
+        app.secureTextFields["Mật khẩu"].typeText("mau")
+        app.buttons["Thử và lưu"].tap()
+        XCTAssertTrue(app.switches["Nhận diện người"].firstMatch.waitForExistence(timeout: 10))
+        shot("148-tapo-on")
     }
 
     @MainActor

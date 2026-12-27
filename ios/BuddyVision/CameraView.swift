@@ -727,6 +727,7 @@ struct AdvancedView: View {
     @State private var options: [CameraOption]?
     @State private var failed: String?
     @State private var confirming: (CameraOption, Choice)?
+    @State private var signingIn = false // to a Tapo camera
     @Environment(Session.self) private var session
     @State private var saving: String? // the option on its way to the camera, or "scan"
     @State private var asked = Date() // when the camera said all this
@@ -785,6 +786,7 @@ struct AdvancedView: View {
         } message: {
             if let (option, _) = confirming, option.id.hasPrefix("relay/") { Text("\(option.label). Nếu ngõ ra này nối với khoá cửa hoặc còi, nó có tác dụng ngay.") }
         }
+        .sheet(isPresented: $signingIn) { NavigationStack { TapoForm(api: api, camera: camera) { await load() } } }
         .task { await load() }
         .errorAlert($error)
     }
@@ -821,6 +823,7 @@ struct AdvancedView: View {
                 Text(option.value).font(.subheadline).foregroundStyle(Color.muted)
             }
             if option.id == "vendor/imou", session.role == .admin { NavigationLink("Kết nối Imou") { SettingsPage(api: api, now: .imou) } }
+            if option.id == "vendor/tapo", session.role == .admin { Button("Nhập mật khẩu TP-Link") { signingIn = true } }
         default:
             EmptyView() // a newer server may send a kind this version does not know
         }
@@ -878,6 +881,41 @@ struct AdvancedView: View {
                 if let i = options?.firstIndex(where: { $0.id == option.id }) { options?[i].value = option.value }
             }
             if option.id != "system/reboot" { await load() } // the camera has the last word on its value
+        }
+    }
+}
+
+private struct TapoForm: View {
+    let api: API
+    var camera: Camera
+    var done: () async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var password = ""
+    @State private var busy = false
+    @State private var error: Error?
+
+    var body: some View {
+        SoftForm {
+            Section {
+                SecureField("Mật khẩu", text: $password)
+                Button { save() } label: { if busy { ProgressView().frame(maxWidth: .infinity) } else { Text("Thử và lưu").frame(maxWidth: .infinity, minHeight: 30) } }
+                    .prominent().disabled(busy || password.isEmpty)
+            } footer: { Text("Là mật khẩu bạn đăng nhập app Tapo. Nhập một lần, các camera Tapo khác tự dùng chung.") }
+        }
+        .navigationTitle("Mật khẩu TP-Link").navigationBarTitleDisplayMode(.inline).tip("tapo")
+        .cancels(!password.isEmpty, busy: busy)
+        .errorAlert($error)
+    }
+
+    private func save() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await api.perform("PUT", "/api/cameras/\(camera.id)/tapo", ["password": password])
+                await done()
+                dismiss()
+            } catch { self.error = error }
         }
     }
 }

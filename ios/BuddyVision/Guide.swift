@@ -107,6 +107,15 @@ enum Guide {
                 "Ngõ ra: chỗ nối còi hoặc cổng điện vào camera.",
                 "Vị trí gốc: hướng camera quay về sau khi bạn điều khiển.",
             ]),
+            Topic(id: "tapo", question: "Điều khiển camera Tapo", tip: "Nhập mật khẩu TP-Link một lần để bật tắt AI, còi và che ống kính.", note: "Nhập sai nhiều lần, camera tự khoá đăng nhập một lúc. Firmware mới của Tapo có thể đổi cách đăng nhập, khi đó app sẽ báo.", also: "tp-link tapo nguoi human person coi siren che ong kinh privacy", steps: false, shots: [
+                "Mở Nâng cao của camera Tapo, bấm Nhập mật khẩu TP-Link.",
+                "Điền mật khẩu của app Tapo, bấm Thử và lưu.",
+                "Bật tắt nhận diện người, che ống kính ngay tại đây.",
+            ]),
+            Topic(id: "target", question: "Chỉ báo khi thấy người hoặc xe", tip: "Camera Hikvision và Annke đời mới bỏ qua cây lay, mưa và ánh đèn.", note: "Chỉ hiện với camera tự phân biệt được người và xe. Vùng cần canh thì vẽ trong trang của camera.", also: "hikvision annke acusense nguoi xe human vehicle loc chuyen dong", steps: false, shots: [
+                "Trong Nâng cao, bật Phát hiện chuyển động.",
+                "Ở Chỉ báo chuyển động của, chọn Người.",
+            ]),
             Topic(id: "imou", question: "Nhận diện người trên camera Imou", tip: "Kết nối Imou một lần để bật tắt nhận diện người ngay trong app.", note: "Cần Internet, vì lệnh đi qua máy chủ của Imou. Mẫu nào Imou không cho phép thì app nói rõ, bạn chỉnh trong Imou Life.", also: "imou life lechange nguoi human person app id secret", page: .imou, shots: [
                 "Ở trang của Imou, chép App ID và App Secret.",
                 "Dán vào Cài đặt, bấm Thử và kết nối.",
@@ -337,12 +346,13 @@ enum Guide {
         (#"^ptz/set-home$"#, "Lưu hướng đang nhìn, để sau này camera quay về đó."),
         (#"LineDetection"#, "Báo khi có ai đi qua một đường bạn vẽ trong trang của camera."),
         (#"FieldDetection"#, "Báo khi có ai vào và ở lại trong vùng bạn vẽ trong trang của camera."),
+        (#"/targetType$"#, "Bỏ qua cây lay, mưa và ánh đèn. Chỉ báo khi camera nhận ra đúng loại đã chọn."),
         (#"SceneChangeDetection"#, "Báo khi ai đó che hoặc xoay camera."),
         (#"powerLineFrequencyMode$"#, "Chọn 50 Hz ở Việt Nam để hình không nhấp nháy dưới đèn."),
         (#"(NoiseReduce/mode|noiseReduce.*mode)$"#, "Bớt hạt trên hình lúc tối. Mức cao có thể làm hình hơi mờ."),
         (#"supplementLightMode$"#, "Đèn trắng cho hình có màu ban đêm. Hồng ngoại thì kín đáo hơn."),
-        (#"(?i)^(dahua|imou)/.*(Human|People|Person)"#, "Báo riêng khi thấy người, bớt báo nhầm vì cây lay hay ánh đèn. Trên một số camera phải bật cả Phát hiện chuyển động."),
+        (#"(?i)^(dahua|imou|tapo)/.*(Human|People|Person)"#, "Báo riêng khi thấy người, bớt báo nhầm vì cây lay hay ánh đèn. Trên một số camera phải bật cả Phát hiện chuyển động."),
         (#"SmartMotionDetect\[0\]\.Enable$"#, "Công tắc chung cho nhận diện người và xe."),
-        (#"LeLensMask"#, "Che ống kính để không ai xem được, kể cả bạn."),
+        (#"LeLensMask|lens_mask$"#, "Che ống kính để không ai xem được, kể cả bạn."),
     ]
 }

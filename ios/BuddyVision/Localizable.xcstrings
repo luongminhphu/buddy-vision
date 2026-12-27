@@ -2149,6 +2149,16 @@
     }
    }
   },
+  "Bật tắt nhận diện người, che ống kính ngay tại đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Switch person detection and the lens cover right here."
+     }
+    }
+   }
+  },
   "Bật đèn hoặc còi": {
    "localizations": {
     "en": {
@@ -2349,6 +2359,16 @@
     }
    }
   },
+  "Bỏ qua cây lay, mưa và ánh đèn. Chỉ báo khi camera nhận ra đúng loại đã chọn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Ignores moving trees, rain and lights. Reports only what the camera recognises as the chosen kind."
+     }
+    }
+   }
+  },
   "Bỏ qua hôm nay": {
    "localizations": {
     "en": {
@@ -2439,12 +2459,12 @@
     }
    }
   },
-  "Camera Imou không mở mục này trong mạng nhà. Quản trị viên kết nối Imou một lần trong Cài đặt là bật tắt được tại đây.": {
+  "Camera Hikvision và Annke đời mới bỏ qua cây lay, mưa và ánh đèn.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Imou cameras don't open this on the home network. Once an admin connects Imou in Settings, it can be switched here."
+      "value": "Newer Hikvision and Annke cameras ignore moving trees, rain and lights."
      }
     }
    }
@@ -4239,6 +4259,16 @@
     }
    }
   },
+  "Chỉ báo khi thấy người hoặc xe": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Alerts only for people or vehicles"
+     }
+    }
+   }
+  },
   "Chỉ camera ngoài trời có phần Thời tiết hôm nay.": {
    "localizations": {
     "en": {
@@ -4295,6 +4325,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Only what this camera supports is shown. Changed the wrong thing? Choose the old value again."
+     }
+    }
+   }
+  },
+  "Chỉ hiện với camera tự phân biệt được người và xe. Vùng cần canh thì vẽ trong trang của camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Shown only for cameras that can tell people and vehicles apart. Draw the area to watch on the camera's own page."
      }
     }
    }
@@ -8861,6 +8901,16 @@
     }
    }
   },
+  "Là mật khẩu bạn đăng nhập app Tapo. Nhập một lần, các camera Tapo khác tự dùng chung.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The password you sign in to the Tapo app with. Enter it once and your other Tapo cameras use it too."
+     }
+    }
+   }
+  },
   "Làm sáng người hoặc vật đứng trước nguồn sáng mạnh.": {
    "localizations": {
     "en": {
@@ -9973,6 +10023,16 @@
     }
    }
   },
+  "Mật khẩu TP-Link": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "TP-Link password"
+     }
+    }
+   }
+  },
   "Mật khẩu cho bản sao trên cloud": {
    "localizations": {
     "en": {
@@ -10439,6 +10499,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open Advanced for %@"
+     }
+    }
+   }
+  },
+  "Mở Nâng cao của camera Tapo, bấm Nhập mật khẩu TP-Link.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open the Tapo camera's Advanced page and press Enter TP-Link password."
      }
     }
    }
@@ -11433,12 +11503,52 @@
     }
    }
   },
+  "Nhập mật khẩu TP-Link": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Enter TP-Link password"
+     }
+    }
+   }
+  },
+  "Nhập mật khẩu TP-Link một lần để bật tắt AI, còi và che ống kính.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Enter the TP-Link password once to control AI, the siren and the lens cover."
+     }
+    }
+   }
+  },
+  "Nhập mật khẩu TP-Link một lần để bật tắt nhận diện người, còi báo động và che ống kính tại đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Enter the TP-Link password once to control person detection, the siren and the lens cover here."
+     }
+    }
+   }
+  },
   "Nhập sai nhiều lần thì UniFi khoá tạm. Chờ 15 phút, rồi bấm Kiểm tra lại.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "After several wrong tries UniFi blocks sign-in for a while. Wait 15 minutes, then press Check again."
+     }
+    }
+   }
+  },
+  "Nhập sai nhiều lần, camera tự khoá đăng nhập một lúc. Firmware mới của Tapo có thể đổi cách đăng nhập, khi đó app sẽ báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "After several wrong passwords the camera locks sign-in for a while. New Tapo firmware may change how sign-in works, and the app will say so."
      }
     }
    }
@@ -14103,6 +14213,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "In Discord, open Edit Channel (the gear next to the channel's name) and choose Integrations."
+     }
+    }
+   }
+  },
+  "Trong Nâng cao, bật Phát hiện chuyển động.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Advanced, turn on Motion detection."
      }
     }
    }
@@ -17747,6 +17867,26 @@
     }
    }
   },
+  "Điền mật khẩu của app Tapo, bấm Thử và lưu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Type your Tapo app password and press Test and save."
+     }
+    }
+   }
+  },
+  "Điều khiển camera Tapo": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Control Tapo cameras"
+     }
+    }
+   }
+  },
   "Đo lần cuối": {
    "localizations": {
     "en": {
@@ -19295,6 +19435,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "In Child safety, open a moment when somebody was with your child."
+     }
+    }
+   }
+  },
+  "Ở Chỉ báo chuyển động của, chọn Người.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Under Report movement of, choose People."
      }
     }
    }
