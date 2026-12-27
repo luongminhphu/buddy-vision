@@ -1,0 +1,9 @@
+{
+  "version": "1.16.1",
+  "date": "2026-12-27T18:35:00+07:00",
+  "title": {"vi": "Xem lại camera Imou đang dùng với DMSS", "en": "Playback for Imou cameras used with DMSS"},
+  "fixed": [
+    {"vi": "Đọc được giờ của camera Imou không báo giờ địa phương, bước cần có để tìm bản ghi trên thẻ nhớ.", "en": "Reads the clock of Imou cameras that don't tell their local time, which finding recordings on the memory card needs."},
+    {"vi": "Lời nhắc ở phần xem lại không còn bảo phải kết nối Imou khi camera đang nằm trong app khác.", "en": "The playback message no longer says you must connect Imou when the camera is in another app."}
+  ]
+}
