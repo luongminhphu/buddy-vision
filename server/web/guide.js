@@ -332,6 +332,8 @@ const OPTIONS = [
   [/powerLineFrequencyMode$/, tr('Chọn 50 Hz ở Việt Nam để hình không nhấp nháy dưới đèn.')],
   [/(NoiseReduce\/mode|noiseReduce.*mode)$/i, tr('Bớt hạt trên hình lúc tối. Mức cao có thể làm hình hơi mờ.')],
   [/supplementLightMode$/, tr('Đèn trắng cho hình có màu ban đêm. Hồng ngoại thì kín đáo hơn.')],
+  [/^dahua\/.*(Human|People|Person)/i, tr('Báo riêng khi thấy người, bớt báo nhầm vì cây lay hay ánh đèn. Trên một số camera phải bật cả Phát hiện chuyển động.')],
+  [/SmartMotionDetect\[0\]\.Enable$/, tr('Công tắc chung cho nhận diện người và xe.')],
   [/LeLensMask/, tr('Che ống kính để không ai xem được, kể cả bạn.')],
 ];
 export const optionTip = id => OPTIONS.find(([end]) => end.test(id))?.[1];

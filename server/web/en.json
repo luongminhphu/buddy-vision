@@ -1837,5 +1837,7 @@
 "Đã đổi {0} camera": "Changed {0} camera|Changed {0} cameras",
 "Đã chọn {0} camera": "{0} camera selected|{0} cameras selected",
 "Chọn một hay nhiều camera, rồi đặt một lần.": "Select one or more cameras, then set them all at once.",
-"Đổi người xem được camera?": "Change who can see these cameras?"
+"Đổi người xem được camera?": "Change who can see these cameras?",
+"Báo riêng khi thấy người, bớt báo nhầm vì cây lay hay ánh đèn. Trên một số camera phải bật cả Phát hiện chuyển động.": "Tells you when it sees a person, with fewer false alerts from moving trees or lights. Some cameras also need Motion detection on.",
+"Công tắc chung cho nhận diện người và xe.": "The main switch for person and vehicle detection."
 }
