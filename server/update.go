@@ -15,9 +15,9 @@ import (
 // machine itself does the work, installs nothing but the main branch, and tells here how it goes.
 
 const (
-	updateSilence = 2 * time.Minute  // to begin with what was asked
-	updateLimit   = 50 * time.Minute // the helper itself stops after 45
-	helperSilence = 3 * time.Hour    // it looks for a new version every hour
+	updateSilence = 2 * time.Minute   // to begin with what was asked
+	updateLimit   = 190 * time.Minute // the helper itself stops after 3 hours, which a Raspberry Pi may need to build one
+	helperSilence = 3 * time.Hour     // it looks for a new version every hour
 )
 
 // Tests replace it. ask is the only folder the server can write to.
