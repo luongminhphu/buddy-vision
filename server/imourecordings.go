@@ -19,7 +19,7 @@ import (
 const imouTime = "2006-01-02 15:04:05"
 
 var errImouNeeded = error(apiError{422, "imou_needed",
-	"Camera Imou không cho xem bản ghi qua mạng nhà. Quản trị viên kết nối Imou một lần trong Cài đặt là xem lại được tại đây."})
+	"Chưa đọc được bản ghi của camera Imou qua mạng nhà. Nếu camera đang nằm trong app Imou, quản trị viên kết nối Imou trong Cài đặt để xem lại tại đây."})
 
 // imouRecordings returns nil for a camera that is not linked to Imou.
 func (a *app) imouRecordings(id string) (func(ctx context.Context, wall time.Duration, from, until time.Time) ([]span, error), error) {
@@ -102,6 +102,7 @@ func imouAddress(sealed, token string) (string, error) {
 }
 
 // wallAhead is wallClock by what the camera says over ONVIF.
+// shortcut: a camera that tells only UTC is taken to be in this server's zone; ask for its zone when a home is in another.
 func (c *onvifConn) wallAhead(ctx context.Context) (time.Duration, error) {
 	r, err := c.soap(ctx, c.device, nsDevice, "GetSystemDateAndTime", "", false)
 	if err != nil {
@@ -109,7 +110,8 @@ func (c *onvifConn) wallAhead(ctx context.Context) (time.Duration, error) {
 	}
 	t, ok := parseUTC(r.get("SystemDateAndTime", "LocalDateTime"))
 	if !ok {
-		return 0, cameraFault{"clock: no local time"}
+		_, zone := time.Now().Zone()
+		return c.clockOffset + time.Duration(zone)*time.Second, nil
 	}
 	return time.Until(t).Round(time.Second), nil
 }

@@ -95,11 +95,15 @@ func (f *fakeDahua) talk(d *dahuaConn) {
 				Params  struct{ Condition map[string]any }
 			}
 			json.Unmarshal(body, &q)
-			if q.Session != session || q.Method != "mediaFileFind.factory.create" && q.Object != 9 {
+			if q.Session != session || strings.HasPrefix(q.Method, "mediaFileFind.") != (q.Object == 9) && q.Method != "mediaFileFind.factory.create" {
 				f.t.Errorf("asked %s", body)
 			}
 			answer := `"result":true`
 			switch q.Method {
+			case "global.getCurrentTime":
+				if answer = `"result":false`; f.texts {
+					answer = `"result":true,"params":{"time":"` + time.Now().UTC().Add(7*time.Hour+500*time.Millisecond).Format(imouTime) + `"}`
+				}
 			case "mediaFileFind.factory.create":
 				answer = `"result":9`
 			case "mediaFileFind.findFile":
@@ -179,7 +183,7 @@ func TestRecordingsFromTheAppPort(t *testing.T) {
 			f := newFakeCamera(t, "LC")
 			f.clock = 0
 			f.extra = func(w http.ResponseWriter, r *http.Request, body string) bool {
-				return localClock(w, body) || strings.Contains(body, "<GetStreamUri") &&
+				return !texts && localClock(w, body) || strings.Contains(body, "<GetStreamUri") &&
 					soapAnswer(w, "GetStreamUri", `<x:MediaUri><tt:Uri>rtsp://127.0.0.1:554/cam/realmonitor?channel=1&amp;subtype=0</tt:Uri></x:MediaUri>`)
 			}
 			list, err := mustOpen(t, f.camera()).recordings(t.Context(), from, from.Add(2*time.Hour))
@@ -204,6 +208,14 @@ func TestRecordingsFromTheAppPort(t *testing.T) {
 				t.Errorf("asked to play %q", port.played)
 			}
 		})
+	}
+}
+
+func TestClockOfACameraThatTellsOnlyUTC(t *testing.T) {
+	_, zone := time.Now().Zone()
+	want := time.Duration(zone)*time.Second - 3*time.Hour // the fake camera is 3 hours behind
+	if got, err := mustOpen(t, newFakeCamera(t, "LC").camera()).wallAhead(t.Context()); err != nil || (got-want).Abs() > 2*time.Second {
+		t.Errorf("%v instead of %v, %v", got, want, err)
 	}
 }
 
