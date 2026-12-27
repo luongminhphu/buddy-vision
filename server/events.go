@@ -91,8 +91,9 @@ func (a *app) noticed(ctx context.Context, id, kind string) {
 	if event, err := a.store.addEvent(id, kind, now); err != nil {
 		slog.Error("event not saved", "camera", id, "err", err)
 	} else {
-		go a.picture(ctx, id, event, kind)
-		go a.automate(occurrence{kind: "seen", cameraID: id, sees: kind, eventID: event, at: now})
+		looks := (kind == "motion" || slices.Contains(peopleKinds, kind)) && a.findsPeople(id)
+		go a.picture(ctx, id, event, kind, now, looks)
+		go a.automate(occurrence{kind: "seen", cameraID: id, sees: kind, eventID: event, at: now, looked: !looks})
 	}
 	go a.onEvent(ctx, id, kind, now)
 }
@@ -124,28 +125,41 @@ func (a *app) watchCamera(ctx context.Context, id string) {
 	}
 }
 
-// picture keeps what the camera saw when it reported an event.
-func (a *app) picture(ctx context.Context, cameraID string, id int64, kind string) {
+// picture keeps what the camera saw when it reported an event, and finds out who it was.
+func (a *app) picture(ctx context.Context, cameraID string, id int64, kind string, at time.Time, looks bool) {
+	e := event{ID: id, CameraID: cameraID, Kind: kind, At: at.Unix()}
+	seen := a.keepPicture(ctx, e)
+	if looks && a.seekPeople(ctx, e, seen) {
+		return // it has a name, and no picture had to leave the house for it
+	}
+	if seen != nil {
+		a.suggest(context.WithoutCancel(ctx), e)
+	}
+}
+
+// keepPicture returns the picture as the camera gave it, nil when there is none.
+func (a *app) keepPicture(ctx context.Context, e event) []byte {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	conn, err := a.conn(ctx, cameraID)
+	conn, err := a.conn(ctx, e.CameraID)
 	if err != nil {
-		return // the watcher reports and retries lost cameras
+		return nil // the watcher reports and retries lost cameras
 	}
-	data, _, err := conn.snapshot(ctx)
+	whole, _, err := conn.snapshot(ctx)
+	data := whole
 	if err == nil {
 		a.shrinking <- struct{}{}
 		data, err = shrink(ctx, data, 960, 8) // kept by the thousand
 		<-a.shrinking
 	}
 	if err == nil {
-		err = a.store.addEventPicture(id, data)
+		err = a.store.addEventPicture(e.ID, data)
 	}
 	if err != nil {
-		slog.Info("no picture for event", "camera", cameraID, "err", err)
-		return
+		slog.Info("no picture for event", "camera", e.CameraID, "err", err)
+		return nil
 	}
-	a.suggest(context.WithoutCancel(ctx), event{ID: id, CameraID: cameraID, Kind: kind})
+	return whole
 }
 
 // watchHealth finds cameras that lost power or network, so that silence is not taken for calm.

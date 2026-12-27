@@ -1,0 +1,73 @@
+// Who the cameras saw lately. The server puts the pictures of one person together, somebody gives them a name, and from then on
+// the app knows them: by the clothes of that day, or for longer by the face, when they agreed to it.
+import { icon } from './icons.js';
+import { locale, tr } from './i18n.js';
+
+export default function peopleOf({ h, button, iconButton, api, run, confirm, dialog, when, state, can, helpLink, cameraName, sortedCameras, subjectForm, takeFaces }) {
+  let got, all = false;
+  const load = async () => { [got, state.subjects] = await Promise.all([api('GET', '/api/people'), api('GET', '/api/subjects')]); };
+  const picture = (id, props) => h('img', { src: `/api/people/pictures/${id}`, loading: 'lazy', onerror: e => e.target.replaceWith(icon('user')), ...props });
+
+  /** The face of somebody in the household. seen is a group whose pictures may do. */
+  function face(s, done, seen) {
+    const child = state.children.children.some(c => c.id === s.id);
+    const guardian = ['guardian', tr`${s.name} là trẻ em. Tôi là bố mẹ hoặc người giám hộ và đồng ý cho app nhớ khuôn mặt của bé.`];
+    takeFaces({ who: s, url: `/api/subjects/${s.id}/faces`, seen, done, consents: child ? [guardian] : [['self', tr`${s.name} là người lớn và đã đồng ý cho app nhớ khuôn mặt.`], guardian],
+      notes: [h('div', { className: 'row' }, h('small', {}, tr('App chỉ giữ dãy số mô tả khuôn mặt, đã mã hoá, trên máy chủ này. Không gửi đi đâu.')), helpLink('people'))],
+      loses: tr('Từ ngày mai app không tự nhận ra người này nữa. Tên trên các sự kiện cũ vẫn còn.') });
+  }
+
+  /** What the known page shows on top. changed tells it that the names are new. */
+  function section(changed) {
+    const box = h('div', { className: 'spotted' }), more = h('div', {}), told = h('div', { className: 'stack' }), el = h('section', { className: 'card' }, h('h2', {}, icon('scan-face'), tr('Camera vừa thấy ai'), helpLink('people')), told, box, more);
+    const fresh = async () => { await load(); draw(); changed(); };
+    const put = (g, id) => api('PUT', `/api/people/${g.id}`, { subjectId: id });
+
+    function name(g) {
+      const pick = async s => {
+        d.close();
+        await run(undefined, async () => { await put(g, s.id); await fresh(); }, tr`Đã ghi là ${s.name}`);
+        const now = state.subjects.find(x => x.id === s.id);
+        if (now && !now.faces) face(now, fresh, g.clear && g.id);
+      };
+      const known = state.subjects.filter(s => s.kind === 'person');
+      const d = dialog(tr('Đây là ai?'), h('div', { className: 'stack' }, h('div', { className: 'strip faces' }, g.pictures.map(id => picture(id, { alt: '' }))),
+        known.length > 0 && h('div', { className: 'row wrap' }, known.map(s => button('user', s.name, () => pick(s)))),
+        subjectForm({ kind: 'person', name: '', note: '', auto: false }, ['person'], pick, known.length ? tr('Hoặc thêm tên mới') : '')));
+    }
+
+    const card = g => {
+      const known = g.subjectId > 0, text = known ? g.sure ? g.name : tr`Có thể là ${g.name}` : tr('Chưa rõ là ai');
+      const why = known && !g.sure && (g.face ? tr('nhận ra khuôn mặt') : tr('giống quần áo hôm nay'));
+      return h('article', { className: known ? '' : 'unknown' }, h('div', { className: 'who' }, g.pictures.length ? picture(g.pictures[0], { alt: text }) : icon('user')),
+        h('div', {}, h('strong', {}, text), why && h('small', {}, why), h('small', {}, g.count > 1 ? tr`${g.count} lần, gần nhất ${when(g.at)}` : when(g.at)), h('small', {}, g.cameras.map(cameraName).join(', '))),
+        can('operator') && h('div', { className: 'row wrap' }, ...(known && !g.sure ? [button('check', tr('Đúng'), e => run(e.currentTarget, async () => { await put(g, g.subjectId); await fresh(); }, tr`Đã ghi là ${g.name}`), { 'aria-label': tr`Đúng là ${g.name}` }), button('x', tr('Không phải'), e => run(e.currentTarget, async () => { await put(g, 0); await fresh(); }, tr('Đã bỏ tên')), { 'aria-label': tr`Không phải ${g.name}` })]
+          : [button(known ? 'pencil' : 'tag', known ? tr('Đổi tên') : tr('Đặt tên'), () => name(g))]),
+        iconButton('trash-2', tr('Xoá ảnh này'), async e => { const b = e.currentTarget; if (await confirm(tr('Xoá ảnh của người này?'), tr('Xoá'), tr('App quên các ảnh đã gom của lần này. Sự kiện vẫn còn.'), true)) await run(b, async () => { await api('DELETE', `/api/people/${g.id}`); await fresh(); }, tr('Đã xoá')); })));
+    };
+
+    const save = (on, off) => api('PUT', '/api/people', { on, off });
+    function cameras() {
+      const off = [...got.off], keep = button('', tr('Lưu'), () => run(keep, async () => { await save(got.on, off); await fresh(); d.close(); }, tr('Đã lưu')), { className: 'primary' });
+      const d = dialog(tr('Tìm người ở camera nào'), h('div', { className: 'stack' }, h('div', { className: 'checks' }, sortedCameras().map(c => h('label', {}, h('input', { type: 'checkbox', checked: !off.includes(c.id), onchange: e => { if (e.target.checked) off.splice(off.indexOf(c.id), 1); else off.push(c.id); } }), icon('cctv'), h('span', {}, c.name)))),
+        h('p', { className: 'muted' }, tr('Bỏ chọn phòng riêng, hoặc camera nhìn ra đường đông người.')), h('div', { className: 'row end' }, keep)));
+    }
+    function draw() {
+      const on = h('input', { type: 'checkbox', className: 'switch', checked: got.on, 'aria-label': tr('Tự tìm và nhận ra người'), onchange: () => run(on, async () => { try { await save(on.checked, got.off); } catch (error) { on.checked = !on.checked; throw error; } await fresh(); }) });
+      const problem = !got.ready ? tr('Bản máy chủ này chưa có phần tìm người. Hãy bấm Cập nhật trong Cài đặt.') : got.failed ? tr('Lần tìm người gần nhất bị lỗi. Máy chủ tự thử lại khi camera thấy chuyển động.') : got.leftOut ? tr`Hôm nay máy chủ bận nên bỏ qua ${got.leftOut} lượt. Hãy bớt camera cần tìm người.` : '';
+      told.replaceChildren(...[can('admin') && got.ready && h('label', { className: 'line' }, h('span', {}, tr('Tự tìm và nhận ra người'), got.tookMs > 0 && got.on && h('small', {}, tr`Máy chủ mất ${(got.tookMs / 1000).toLocaleString(locale, { maximumFractionDigits: 1 })} giây cho mỗi ảnh.`)), on),
+        can('admin') && got.ready && got.on && h('div', {}, button('cctv', tr`Chọn camera, đang dùng ${state.cameras.length - got.off.length}/${state.cameras.length}`, cameras, { className: 'plain' })),
+        problem && h('p', { className: 'told' }, icon('triangle-alert'), h('span', {}, problem)),
+        !got.on && !can('admin') && h('p', { className: 'muted' }, tr('Quản trị viên đang tắt phần này.')),
+        got.on && got.ready && !got.groups.length && h('p', { className: 'muted' }, tr('Chưa thấy ai trong 3 ngày qua. Khi camera thấy chuyển động, app tự tìm người và gom ảnh vào đây.'))].filter(Boolean));
+      const some = all ? got.groups : got.groups.slice(0, 6), rest = got.groups.length - some.length;
+      box.replaceChildren(...some.map(card));
+      more.replaceChildren(...(rest ? [button('chevron-down', tr`Xem thêm ${rest} người`, () => { all = true; draw(); }, { className: 'plain' })] : []));
+      box.hidden = !got.groups.length;
+    }
+    const start = () => fresh().catch(error => told.replaceChildren(h('p', { className: 'muted' }, error.message)));
+    return { el, start };
+  }
+
+  return { section, face };
+}

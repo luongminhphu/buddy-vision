@@ -105,7 +105,7 @@ export default function childrenOf({ h, button, iconButton, field, select, empty
       run(save, async () => { await api('POST', '/api/children', { ...next, agreed: !c }); el.close(); await Promise.all([load(), api('GET', '/api/subjects').then(x => { state.subjects = x; })]); await done(); }, tr('Đã lưu An toàn cho bé'));
     } }, h('div', { className: 'stack' },
       !c && people.length > 0 && field(tr('Bé là'), select([['0', tr('Thêm tên mới')], ...people.map(s => [String(s.id), s.name])], '0', v => { const s = people.find(x => x.id === +v); next.id = s?.id ?? 0; name.value = next.name = s?.name ?? ''; note.value = next.note = s?.note ?? ''; })),
-      h('div', { className: 'pair' }, field(tr('Tên bé'), name), field(tr('Bé trông thế nào'), note, tr('Tuổi, chiều cao, tóc. App không nhận diện khuôn mặt.'))),
+      h('div', { className: 'pair' }, field(tr('Tên bé'), name), field(tr('Bé trông thế nào'), note, tr('Tuổi, chiều cao, tóc. An toàn cho bé không so khuôn mặt.'))),
       h('section', {}, h('h3', {}, tr('Camera')), h('ul', { className: 'people roles' }, sortedCameras().map(cam => h('li', {}, icon('cctv'), h('div', {}, h('strong', {}, cam.name), cam.events === 'none' && h('small', { className: 'failed' }, tr('Không báo chuyển động, nên không dùng được'))),
         select([['', tr('Không dùng')], ...Object.entries(ROLES)], next.cameras[cam.id] ?? '', v => { if (v) next.cameras[cam.id] = v; else delete next.cameras[cam.id]; }, { 'aria-label': tr`Dùng camera ${cam.name} để`, disabled: cam.events === 'none' && !next.cameras[cam.id] })))),
         h('small', {}, tr('Khu vực cần tránh: báo ngay khi bé tới đó một mình, như cửa ra ngoài, bếp, cầu thang.'))),

@@ -28,7 +28,7 @@ COPY camera/Cargo.toml camera/Cargo.lock ./
 COPY camera/src ./src
 RUN cargo build --release --locked
 
-# Recognises the faces of customers who agreed to it, on this machine. The models may be sold with a product: MIT and Apache 2.0.
+# Finds people, and recognises the faces of those who agreed to it, on this machine. The models may be sold with a product: MIT and Apache 2.0.
 FROM rust:1-alpine AS face
 WORKDIR /src
 COPY face/Cargo.toml face/Cargo.lock ./
@@ -36,9 +36,15 @@ COPY face/src ./src
 RUN cargo build --release --locked
 COPY face/models /models
 # Too large for the repository. GitHub is sometimes away for a moment, so it is asked more than once.
-RUN for wait in 5 15 45 90 0; do \
-      wget -q -O /models/sface.onnx https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface/face_recognition_sface_2021dec.onnx && break; sleep $wait; \
-    done; echo "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79  /models/sface.onnx" | sha256sum -c && chmod -R a+rX /models
+RUN set -e; get() { \
+      for wait in 5 15 45 90 0; do wget -q -O "/models/$1" "$3" && break; sleep $wait; done; \
+      echo "$2  /models/$1" | sha256sum -c; \
+    }; \
+    zoo=https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models; \
+    get sface.onnx 0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79 $zoo/face_recognition_sface/face_recognition_sface_2021dec.onnx; \
+    get person.onnx 0579683334d4b9440221606dcb461656dd0dc64143b18f48faedaced9b4f580d $zoo/person_reid_youtureid/person_reid_youtu_2021nov.onnx; \
+    get yolox.onnx 427cc366d34e27ff7a03e2899b5e3671425c262ea2291f88bb942bc1cc70b0f7 https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx; \
+    chmod -R a+rX /models
 
 # Speaks with Xiaomi cameras. It runs only while there is one. The version matches go.mod.
 FROM alexxit/go2rtc:1.11.0 AS bridge

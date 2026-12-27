@@ -11,7 +11,7 @@ import (
 )
 
 func TestWhose(t *testing.T) {
-	lan, mai := customer{ID: 1, Name: "Lan"}, customer{ID: 2, Name: "Mai"}
+	lan, mai := named{ID: 1, Name: "Lan"}, named{ID: 2, Name: "Mai"}
 	known := []knownFace{{lan, []float64{1, 0, 0}}, {mai, []float64{0, 1, 0}}, {mai, []float64{0, .8, .6}}}
 	for _, x := range []struct {
 		numbers []float64
@@ -74,7 +74,7 @@ func TestFaces(t *testing.T) {
 	for range 7 {
 		call(operator, "POST", path, draw(front(1, 0)))
 	}
-	if known, err := a.store.knownFaces(); err != nil || len(known) != facesKept {
+	if known, err := a.store.knownFaces(regulars); err != nil || len(known) != facesKept {
 		t.Error(len(known), err)
 	}
 	var sealed []byte
@@ -110,7 +110,7 @@ func TestFaces(t *testing.T) {
 	if _, body := call(operator, "GET", "/api/counter", nil); strings.Count(body, `"text":"Chị Lan: trà","guess":true`) != 1 || !strings.Contains(body, `"faces":true`) || !strings.Contains(body, `"faces":5`) {
 		t.Error(body)
 	}
-	a.greet(c, gate)
+	a.greet(named{c.ID, c.Name, c.Note}, gate)
 	if n := ran(t, a); n != 1 {
 		t.Error("told again at once:", n)
 	}
@@ -118,7 +118,7 @@ func TestFaces(t *testing.T) {
 	if status, _ := call(operator, "DELETE", path, nil); status != 204 {
 		t.Error(status)
 	}
-	if known, _ := a.store.knownFaces(); len(known) != 0 {
+	if known, _ := a.store.knownFaces(regulars); len(known) != 0 {
 		t.Error("a face is left")
 	}
 	if status, _ := call(operator, "POST", path, draw(front(1, 0))); status != 400 {

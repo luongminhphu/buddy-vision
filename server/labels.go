@@ -22,7 +22,8 @@ type subject struct {
 	Note    string `json:"note"` // what the AI should look for, such as a number plate
 	Auto    bool   `json:"auto"` // the AI may suggest this name on new events
 	Samples int    `json:"samples"`
-	Seen    int64  `json:"seen"` // when it was last labelled, 0 for never
+	Seen    int64  `json:"seen"`  // when it was last labelled, 0 for never
+	Faces   int    `json:"faces"` // pictures of the face that are remembered
 }
 
 type label struct {
@@ -54,7 +55,8 @@ func (s *store) subjects(sees scope) ([]subject, error) {
 	rows, err := s.db.Query(`SELECT id, kind, name, note, auto,
 		(SELECT COUNT(*) FROM samples x WHERE x.subject_id = s.id AND ($1 OR x.camera_id = ANY($2))),
 		COALESCE((SELECT MAX(e.at) FROM labels l JOIN events e ON e.id = l.event_id
-			WHERE l.subject_id = s.id AND NOT l.guess AND ($3 OR e.camera_id = ANY($4))), 0)
+			WHERE l.subject_id = s.id AND NOT l.guess AND ($3 OR e.camera_id = ANY($4))), 0),
+		(SELECT COUNT(*) FROM subject_faces f WHERE f.subject_id = s.id)
 		FROM subjects s ORDER BY name, id`, sees.all, sees.list(), sees.all, sees.list())
 	if err != nil {
 		return nil, err
@@ -63,7 +65,7 @@ func (s *store) subjects(sees scope) ([]subject, error) {
 	list := []subject{}
 	for rows.Next() {
 		var x subject
-		if err := rows.Scan(&x.ID, &x.Kind, &x.Name, &x.Note, &x.Auto, &x.Samples, &x.Seen); err != nil {
+		if err := rows.Scan(&x.ID, &x.Kind, &x.Name, &x.Note, &x.Auto, &x.Samples, &x.Seen, &x.Faces); err != nil {
 			return nil, err
 		}
 		list = append(list, x)
