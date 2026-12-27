@@ -86,6 +86,8 @@ var deeds = map[string]string{
 	"POST /api/customers":                      "Thêm khách quen",
 	"PUT /api/customers/{id}":                  "Sửa khách quen",
 	"DELETE /api/customers/{id}":               "Xoá khách quen",
+	"POST /api/customers/{id}/faces":           "Thêm khuôn mặt khách quen",
+	"DELETE /api/customers/{id}/faces":         "Xoá khuôn mặt khách quen",
 	"PUT /api/ai":                              "Đổi dịch vụ AI",
 	"DELETE /api/ai":                           "Gỡ dịch vụ AI",
 	"PUT /api/channels/{kind}":                 "Đổi kênh cảnh báo",

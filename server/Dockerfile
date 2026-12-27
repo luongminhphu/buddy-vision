@@ -28,6 +28,19 @@ COPY camera/Cargo.toml camera/Cargo.lock ./
 COPY camera/src ./src
 RUN cargo build --release --locked
 
+# Recognises the faces of customers who agreed to it, on this machine. The models may be sold with a product: MIT and Apache 2.0.
+FROM rust:1-alpine AS face
+WORKDIR /src
+COPY face/Cargo.toml face/Cargo.lock ./
+COPY face/src ./src
+RUN cargo build --release --locked
+ARG ZOO=opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models
+ADD --checksum=sha256:8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4 https://media.githubusercontent.com/media/$ZOO/face_detection_yunet/face_detection_yunet_2023mar.onnx /models/yunet.onnx
+ADD --checksum=sha256:0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79 https://media.githubusercontent.com/media/$ZOO/face_recognition_sface/face_recognition_sface_2021dec.onnx /models/sface.onnx
+ADD https://raw.githubusercontent.com/$ZOO/face_detection_yunet/LICENSE /models/yunet.LICENSE
+ADD https://raw.githubusercontent.com/$ZOO/face_recognition_sface/LICENSE /models/sface.LICENSE
+RUN chmod -R a+rX /models
+
 # Speaks with Xiaomi cameras. It runs only while there is one. The version matches go.mod.
 FROM alexxit/go2rtc:1.11.0 AS bridge
 
@@ -40,6 +53,8 @@ COPY --from=build /buddy-vision /usr/local/bin/buddy-vision
 COPY --from=build /spokes /usr/local/share/buddy-spoke
 COPY --from=card /card /usr/local/share/buddy-spoke
 COPY --from=camera /src/target/release/bv-camera /usr/local/bin/bv-camera
+COPY --from=face /src/target/release/bv-face /usr/local/bin/bv-face
+COPY --from=face /models /usr/local/share/buddy-face
 COPY --from=bridge /usr/local/bin/go2rtc /usr/local/bin/go2rtc
 USER 10001
 EXPOSE 8080

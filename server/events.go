@@ -85,6 +85,7 @@ func (a *app) watchCamera(ctx context.Context, id string) {
 		}
 		now := time.Now()
 		go a.seekChildren(ctx, id, kind) // also when repeated: it keeps its own pace
+		go a.seekRegulars(ctx, id, kind)
 		mu.Lock()
 		repeated := now.Sub(last[kind]) < sameEventWithin
 		last[kind] = now

@@ -416,6 +416,13 @@ CREATE TABLE IF NOT EXISTS customers ( -- regulars who asked to be remembered; s
   agreed_at BIGINT NOT NULL,
   agreed_with TEXT NOT NULL -- the member of staff who asked
 );
+CREATE TABLE IF NOT EXISTS customer_faces ( -- numbers, no pictures; only of those who agreed; see faces.go
+  id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  customer_id BIGINT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  numbers_enc BYTEA NOT NULL,
+  at          BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS customer_faces_customer ON customer_faces(customer_id);
 CREATE TABLE IF NOT EXISTS automations (
   id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   name      TEXT NOT NULL CHECK (name <> ''),
@@ -475,6 +482,8 @@ ALTER TABLE alerts ALTER COLUMN watch_id DROP NOT NULL, ADD COLUMN IF NOT EXISTS
   ADD COLUMN IF NOT EXISTS kind TEXT, ADD COLUMN IF NOT EXISTS camera_id TEXT REFERENCES cameras(id) ON DELETE CASCADE; -- these two only for a child's
 CREATE UNIQUE INDEX IF NOT EXISTS alerts_child ON alerts(child_id, kind, camera_id) WHERE ended_at = 0 AND child_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS alerts_camera ON alerts(camera_id);
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS face_agreed_at BIGINT NOT NULL DEFAULT 0, -- 0: not, apart from agreed_at
+  ADD COLUMN IF NOT EXISTS face_agreed_with TEXT NOT NULL DEFAULT '';
 `
 
 const (
