@@ -41,28 +41,6 @@
     }
    }
   },
-  "%@ camera ở đó cũng bị xoá khỏi Buddy Vision, cùng sự kiện đã lưu. Muốn có lại thì phải cài từ đầu.": {
-   "localizations": {
-    "en": {
-     "variations": {
-      "plural": {
-       "one": {
-        "stringUnit": {
-         "state": "translated",
-         "value": "%@ camera there is also removed from Buddy Vision, with its saved events. To get it back you set it up again."
-        }
-       },
-       "other": {
-        "stringUnit": {
-         "state": "translated",
-         "value": "%@ cameras there are also removed from Buddy Vision, with their saved events. To get them back you set them up again."
-        }
-       }
-      }
-     }
-    }
-   }
-  },
   "%@ chưa đo": {
    "localizations": {
     "en": {
@@ -79,26 +57,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "%@ to look at"
-     }
-    }
-   }
-  },
-  "%@ giây": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "%@ s"
-     }
-    }
-   }
-  },
-  "%@ giờ": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "%@ h"
      }
     }
    }
@@ -139,16 +97,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "%1$@ offline since %2$@"
-     }
-    }
-   }
-  },
-  "%@ phút": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "%@ min"
      }
     }
    }
@@ -325,7 +273,7 @@
     }
    }
   },
-  "%lld camera, %@ mất kết nối": {
+  "%lld camera ở đó cũng bị xoá khỏi Buddy Vision, cùng sự kiện đã lưu. Muốn có lại thì phải cài từ đầu.": {
    "localizations": {
     "en": {
      "variations": {
@@ -333,13 +281,35 @@
        "one": {
         "stringUnit": {
          "state": "translated",
-         "value": "%1$lld camera, %2$@ offline"
+         "value": "%lld camera there is also removed from Buddy Vision, with its saved events. To get it back you set it up again."
         }
        },
        "other": {
         "stringUnit": {
          "state": "translated",
-         "value": "%1$lld cameras, %2$@ offline"
+         "value": "%lld cameras there are also removed from Buddy Vision, with their saved events. To get them back you set them up again."
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "%lld camera, %lld mất kết nối": {
+   "localizations": {
+    "en": {
+     "variations": {
+      "plural": {
+       "one": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%1$lld camera, %2$lld offline"
+        }
+       },
+       "other": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%1$lld cameras, %2$lld offline"
         }
        }
       }
@@ -417,6 +387,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "%lld to look at"
+     }
+    }
+   }
+  },
+  "%lld giây": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%lld s"
+     }
+    }
+   }
+  },
+  "%lld giờ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%lld h"
      }
     }
    }
@@ -12753,12 +12743,12 @@
     }
    }
   },
-  "Đang làm quen, mới có %@ trên %@ ngày": {
+  "Đang làm quen, mới có %lld trên %lld ngày": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Still learning, %1$@ of %2$@ days so far"
+      "value": "Still learning, %1$lld of %2$lld days so far"
      }
     }
    }
