@@ -30,7 +30,8 @@ import (
 const (
 	flowsQuiet  = 15 * time.Minute // a router sends templates every few minutes even in a quiet home
 	flowsChecks = 30 * time.Second
-	addressesOf = 20 // shown per country
+	flowsWrites = 30 * time.Second // a router can report every second, and each write wakes the disk
+	addressesOf = 20               // shown per country
 )
 
 type flowSettings struct {
@@ -141,8 +142,22 @@ func (a *app) listenFlows(ctx context.Context, set *flowSettings) error {
 		checked   time.Time
 		trusted   bool
 		hour      int64
+		waiting   = traffic{}
+		written   time.Time // zero, so that the first report shows at once
 	)
+	write := func() {
+		written = time.Now()
+		if err := a.store.keepFlows(waiting); err != nil {
+			slog.Error("reports not kept", "err", err) // they wait for the next time
+			return
+		}
+		clear(waiting)
+	}
+	defer write()
 	for ctx.Err() == nil {
+		if len(waiting) > 0 && time.Since(written) > flowsWrites {
+			write()
+		}
 		a.monitor.mu.Lock()
 		current := a.monitor.flows.set == set
 		a.monitor.mu.Unlock()
@@ -207,9 +222,7 @@ func (a *app) listenFlows(ctx context.Context, set *flowSettings) error {
 				hour = this
 			}
 		}
-		if err := a.store.keepFlows(list, cameras, now); err != nil {
-			slog.Error("reports not kept", "err", err)
-		}
+		waiting.add(list, cameras, now)
 	}
 	return nil
 }
@@ -383,13 +396,19 @@ func addressesIn(frame []byte) (from, to netip.Addr, ok bool) {
 	return from, to, true
 }
 
-// keepFlows adds up what cameras exchanged with the internet, by the hour. Other devices are nobody's business here.
-func (s *store) keepFlows(list []passed, cameras map[netip.Addr]string, now time.Time) error {
-	tx, err := s.db.Begin() // a report shows whole or not at all
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+// traffic is what cameras exchanged with the internet, by the hour.
+type traffic map[talk]amount
+
+type talk struct {
+	camera string
+	hour   int64
+	other  netip.Addr
+}
+
+type amount struct{ sent, received, last int64 }
+
+// add leaves other devices out: they are nobody's business here.
+func (t traffic) add(list []passed, cameras map[netip.Addr]string, now time.Time) {
 	for _, p := range list {
 		id, sent, received, other := cameras[p.from], p.bytes, int64(0), p.to
 		if id == "" {
@@ -401,9 +420,24 @@ func (s *store) keepFlows(list []passed, cameras map[netip.Addr]string, now time
 		if id == "" || !isPublic(other) {
 			continue
 		}
+		k := talk{id, now.Unix() / 3600, other}
+		t[k] = amount{t[k].sent + sent, t[k].received + received, now.Unix()}
+	}
+}
+
+func (s *store) keepFlows(t traffic) error {
+	if len(t) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin() // all or nothing, so that trying again counts nothing twice
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for k, x := range t {
 		if _, err := tx.Exec(`INSERT INTO flows (camera_id, hour, address, sent, received, last) SELECT id, $2, $3, $4, $5, $6 FROM cameras WHERE id = $1
 			ON CONFLICT (camera_id, hour, address) DO UPDATE SET sent = flows.sent + excluded.sent, received = flows.received + excluded.received, last = excluded.last`,
-			id, now.Unix()/3600, other.String(), sent, received, now.Unix()); err != nil {
+			k.camera, k.hour, k.other.String(), x.sent, x.received, x.last); err != nil {
 			return err
 		}
 	}

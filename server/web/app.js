@@ -487,9 +487,12 @@ function drawBadge(el, id) {
 
 function tile(cam) {
   // Whoever points at a camera is likely to open it, and its video takes a moment to come.
-  const warm = () => { if (!lost(cam.id)) api('POST', `/api/cameras/${encodeURIComponent(cam.id)}/warm`).catch(() => {}); };
+  // Passing over it on the way elsewhere, or scrolling, is not pointing.
+  let resting;
+  const leave = () => clearTimeout(resting);
+  const warm = () => { leave(); resting = setTimeout(() => { if (!lost(cam.id)) api('POST', `/api/cameras/${encodeURIComponent(cam.id)}/warm`).catch(() => {}); }, 200); };
   const pic = snapshot(cam), badge = h('span', { className: 'badge', hidden: true });
-  const el = h('a', { className: 'tile', href: `#/camera/${encodeURIComponent(cam.id)}`, onpointerenter: warm, onfocus: warm }, pic.el, h('div', { className: 'caption' }, h('strong', {}, cam.name), badge));
+  const el = h('a', { className: 'tile', href: `#/camera/${encodeURIComponent(cam.id)}`, onpointerenter: warm, onpointerleave: leave, onfocus: warm, onblur: leave }, pic.el, h('div', { className: 'caption' }, h('strong', {}, cam.name), badge));
   const tick = () => drawBadge(badge, cam.id);
   tick();
   return { el, tick, stop: pic.stop };
