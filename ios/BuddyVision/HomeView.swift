@@ -74,7 +74,7 @@ struct HomeView: View {
                 }
             }
             .task {
-                repeat { await news.load(api) } while (try? await Task.sleep(for: .seconds(60))) != nil
+                repeat { news = await news.loaded(api) } while (try? await Task.sleep(for: .seconds(60))) != nil
             }
             .replays($replay, api: api) { opened = $0 }
             .errorAlert($error)
