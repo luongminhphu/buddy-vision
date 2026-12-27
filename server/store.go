@@ -292,10 +292,68 @@ CREATE TABLE IF NOT EXISTS xiaomi_cameras ( -- what go2rtc needs to bring a came
   model     TEXT NOT NULL,
   address   TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS spokes ( -- other homes, each linked by a small program that calls this server
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name       TEXT NOT NULL CHECK (name <> ''),
+  place_id   BIGINT REFERENCES places(id) ON DELETE SET NULL,
+  code_hash  TEXT UNIQUE, -- of the link that joins it; gone once used
+  code_until BIGINT NOT NULL,
+  token_hash TEXT UNIQUE,
+  about      JSONB NOT NULL DEFAULT '{}', -- what the program said about its machine
+  created_at BIGINT NOT NULL,
+  joined_at  BIGINT NOT NULL DEFAULT 0,
+  last_seen  BIGINT NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS home_rules ( -- what every other home follows, and what one of them does differently
+  spoke_id BIGINT UNIQUE REFERENCES spokes(id) ON DELETE CASCADE, -- NULL: the common rules
+  rules    JSONB NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS home_rules_common ON home_rules((TRUE)) WHERE spoke_id IS NULL;
+CREATE TABLE IF NOT EXISTS gadgets ( -- lights, sirens and locks wired to a camera; an admin said what each one is
+  id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name        TEXT NOT NULL CHECK (name <> ''),
+  kind        TEXT NOT NULL CHECK (kind IN ('light', 'siren', 'lock')),
+  camera_id   TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  option_id   TEXT NOT NULL, -- the camera's own command, with its values for on and off
+  on_value    TEXT NOT NULL,
+  off_value   TEXT NOT NULL,
+  is_on       BOOLEAN NOT NULL DEFAULT FALSE, -- as this server last left it: cameras don't say
+  off_at      BIGINT NOT NULL DEFAULT 0, -- 0: stays on until somebody switches it off
+  switched_at BIGINT NOT NULL DEFAULT 0,
+  problem     TEXT NOT NULL DEFAULT '', -- of the last try
+  UNIQUE (camera_id, option_id, on_value)
+);
+CREATE TABLE IF NOT EXISTS watch_gadgets ( -- what a watch switches on
+  watch_id  BIGINT NOT NULL REFERENCES watches(id) ON DELETE CASCADE,
+  gadget_id BIGINT NOT NULL REFERENCES gadgets(id) ON DELETE CASCADE,
+  seconds   BIGINT NOT NULL CHECK (seconds > 0),
+  PRIMARY KEY (watch_id, gadget_id)
+);
+CREATE INDEX IF NOT EXISTS watch_gadgets_gadget ON watch_gadgets(gadget_id);
+CREATE TABLE IF NOT EXISTS rhythms ( -- of the people who turned it on themselves
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  since   BIGINT NOT NULL -- nothing before this is looked at
+);
+CREATE TABLE IF NOT EXISTS rhythm_cameras (
+  user_id   BIGINT NOT NULL REFERENCES rhythms(user_id) ON DELETE CASCADE,
+  camera_id TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, camera_id)
+);
+CREATE INDEX IF NOT EXISTS rhythm_cameras_camera ON rhythm_cameras(camera_id);
+CREATE TABLE IF NOT EXISTS rhythm_viewers (
+  user_id   BIGINT NOT NULL REFERENCES rhythms(user_id) ON DELETE CASCADE,
+  viewer_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, viewer_id)
+);
+CREATE INDEX IF NOT EXISTS rhythm_viewers_viewer ON rhythm_viewers(viewer_id);
 -- For a database from an earlier version, where the tables above are left as they were.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS mac TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE cameras ADD COLUMN IF NOT EXISTS spoke_id BIGINT -- the other home it is in, read from its address; see hub.go
+  GENERATED ALWAYS AS (substring(url from '^[a-z]+://[0-9.]+\.s([0-9]+)\.spoke(?:[:/]|$)')::BIGINT) STORED;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS keys TEXT NOT NULL DEFAULT '';
+ALTER TABLE events ADD COLUMN IF NOT EXISTS late_key TEXT; -- a home kept this one while it was cut off; its name there, so that it is saved once
+CREATE UNIQUE INDEX IF NOT EXISTS events_late ON events(camera_id, late_key) WHERE late_key IS NOT NULL;
 ALTER TABLE address ADD COLUMN IF NOT EXISTS token_enc BYTEA; -- NULL: the environment's
 ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT '';
 ALTER TABLE watches DROP CONSTRAINT IF EXISTS watches_kind_check,
@@ -627,6 +685,7 @@ type event struct {
 	Kind       string  `json:"kind"`
 	At         int64   `json:"at"` // Unix seconds
 	Picture    bool    `json:"picture"`
+	Late       bool    `json:"late"` // sent by another home after it was cut off
 	Labels     []label `json:"labels"`
 }
 
@@ -663,16 +722,18 @@ type eventFilter struct {
 	camera, kind string
 	scope        scope
 	subject      int64 // 0 for any
+	id           int64 // this one only; 0 for any
 }
 
 // events returns up to 50 events, newest first.
 func (s *store) events(f eventFilter) ([]event, error) {
-	rows, err := s.db.Query(`SELECT e.id, e.camera_id, c.name, e.kind, e.at, p.event_id IS NOT NULL
+	rows, err := s.db.Query(`SELECT e.id, e.camera_id, c.name, e.kind, e.at, p.event_id IS NOT NULL, e.late_key IS NOT NULL
 		FROM events e JOIN cameras c ON c.id = e.camera_id LEFT JOIN event_pictures p ON p.event_id = e.id
-		WHERE e.id < $1 AND e.at < $2 AND ($3 = '' OR e.camera_id = $4) AND ($5 = '' OR e.kind = $6)
+		WHERE COALESCE((e.at, e.id) < (SELECT at, id FROM events WHERE id = $1), e.id < $1) AND e.at < $2 AND ($3 = '' OR e.camera_id = $4) AND ($5 = '' OR e.kind = $6)
 		AND ($7 OR e.camera_id = ANY($8))
-		AND ($9::BIGINT = 0 OR e.id IN (SELECT event_id FROM labels WHERE subject_id = $10)) ORDER BY e.id DESC LIMIT 50`,
-		f.before, f.until, f.camera, f.camera, f.kind, f.kind, f.scope.all, f.scope.list(), f.subject, f.subject)
+		AND ($11::BIGINT = 0 OR e.id = $11)
+		AND ($9::BIGINT = 0 OR e.id IN (SELECT event_id FROM labels WHERE subject_id = $10)) ORDER BY e.at DESC, e.id DESC LIMIT 50`,
+		f.before, f.until, f.camera, f.camera, f.kind, f.kind, f.scope.all, f.scope.list(), f.subject, f.subject, f.id)
 	if err != nil {
 		return nil, err
 	}
@@ -680,7 +741,7 @@ func (s *store) events(f eventFilter) ([]event, error) {
 	list := []event{}
 	for rows.Next() {
 		var e event
-		if err := rows.Scan(&e.ID, &e.CameraID, &e.CameraName, &e.Kind, &e.At, &e.Picture); err != nil {
+		if err := rows.Scan(&e.ID, &e.CameraID, &e.CameraName, &e.Kind, &e.At, &e.Picture, &e.Late); err != nil {
 			return nil, err
 		}
 		list = append(list, e)
@@ -782,7 +843,9 @@ func (s *store) saveLayout(userID int64, raw []byte) error {
 }
 
 func (s *store) watches() ([]watch, error) {
-	rows, err := s.db.Query(`SELECT id, kind, name, camera_id, COALESCE(from_camera_id, ''), minutes, from_time, to_time, enabled, open_since, checked_at FROM watches ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, kind, name, camera_id, COALESCE(from_camera_id, ''), minutes, from_time, to_time, enabled, open_since, checked_at,
+		COALESCE((SELECT json_agg(json_build_object('gadget', gadget_id, 'seconds', seconds) ORDER BY gadget_id) FROM watch_gadgets g WHERE g.watch_id = watches.id), '[]')
+		FROM watches ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -790,7 +853,11 @@ func (s *store) watches() ([]watch, error) {
 	list := []watch{}
 	for rows.Next() {
 		var w watch
-		if err := rows.Scan(&w.ID, &w.Kind, &w.Name, &w.CameraID, &w.FromCameraID, &w.Minutes, &w.From, &w.To, &w.Enabled, &w.openSince, &w.checkedAt); err != nil {
+		var switches []byte
+		if err := rows.Scan(&w.ID, &w.Kind, &w.Name, &w.CameraID, &w.FromCameraID, &w.Minutes, &w.From, &w.To, &w.Enabled, &w.openSince, &w.checkedAt, &switches); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(switches, &w.Switches); err != nil {
 			return nil, err
 		}
 		list = append(list, w)
@@ -800,18 +867,36 @@ func (s *store) watches() ([]watch, error) {
 
 // saveWatch starts a changed watch afresh, so its old alert cannot stand for the new settings.
 func (s *store) saveWatch(w watch) error {
-	if w.ID == 0 {
-		_, err := s.db.Exec(`INSERT INTO watches (kind, name, camera_id, from_camera_id, minutes, from_time, to_time, enabled) VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8)`,
-			w.Kind, w.Name, w.CameraID, w.FromCameraID, w.Minutes, w.From, w.To, w.Enabled)
-		return err
-	}
-	res, err := s.db.Exec(`UPDATE watches SET kind = $1, name = $2, camera_id = $3, from_camera_id = NULLIF($4, ''), minutes = $5, from_time = $6, to_time = $7, enabled = $8, checked_at = 0 WHERE id = $9`,
-		w.Kind, w.Name, w.CameraID, w.FromCameraID, w.Minutes, w.From, w.To, w.Enabled, w.ID)
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	defer tx.Rollback()
+	if w.ID == 0 {
+		err = tx.QueryRow(`INSERT INTO watches (kind, name, camera_id, from_camera_id, minutes, from_time, to_time, enabled) VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8) RETURNING id`,
+			w.Kind, w.Name, w.CameraID, w.FromCameraID, w.Minutes, w.From, w.To, w.Enabled).Scan(&w.ID)
+	} else {
+		err = tx.QueryRow(`UPDATE watches SET kind = $1, name = $2, camera_id = $3, from_camera_id = NULLIF($4, ''), minutes = $5, from_time = $6, to_time = $7, enabled = $8, checked_at = 0 WHERE id = $9 RETURNING id`,
+			w.Kind, w.Name, w.CameraID, w.FromCameraID, w.Minutes, w.From, w.To, w.Enabled, w.ID).Scan(&w.ID)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
 		return errNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if w.Switches != nil {
+		if _, err := tx.Exec(`DELETE FROM watch_gadgets WHERE watch_id = $1`, w.ID); err != nil {
+			return err
+		}
+		for _, x := range w.Switches {
+			if _, err := tx.Exec(`INSERT INTO watch_gadgets (watch_id, gadget_id, seconds) SELECT $1, id, $3 FROM gadgets WHERE id = $2 ON CONFLICT DO NOTHING`, w.ID, x.Gadget, x.Seconds); err != nil {
+				return err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
 	}
 	return s.setOpenSince(w.ID, 0, time.Now())
 }

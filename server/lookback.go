@@ -331,6 +331,9 @@ func recordedPicture(ctx context.Context, spans []span, at int64) ([]byte, error
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second) // also ends the relay behind the address
 	defer cancel()
 	addr, err := spans[i].play(ctx, time.Unix(at, 0))
+	if err == nil {
+		addr, err = forPlayer(ctx, addr)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -282,6 +282,9 @@ func (a *app) putSNMP(w http.ResponseWriter, r *request) error {
 	if set.Port == 0 {
 		return errInvalidValue
 	}
+	if _, far := spokeOf(hostOf(cam.URL)); far {
+		return badRequest("Camera ở nhà khác chưa dùng được SNMP.")
+	}
 	if err := cam.reach(r.Context()); err != nil { // before the password goes out
 		return err
 	}

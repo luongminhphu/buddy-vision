@@ -48,11 +48,24 @@ var deeds = map[string]string{
 	"POST /api/cameras/{id}/firmware":          "Nâng cấp firmware camera",
 	"PUT /api/cameras/{id}/firmware":           "Nâng cấp firmware camera bằng file",
 	"PUT /api/cameras/{id}/place":              "Đổi khu vực của camera",
+	"POST /api/spokes":                         "Thêm nhà từ xa",
+	"PUT /api/spokes/{id}":                     "Đổi tên nhà từ xa",
+	"POST /api/spokes/{id}/link":               "Tạo liên kết cài Spoke",
+	"DELETE /api/spokes/{id}":                  "Gỡ nhà từ xa",
 	"POST /api/places":                         "Thêm khu vực",
 	"PUT /api/places/{id}":                     "Sửa khu vực",
 	"DELETE /api/places/{id}":                  "Xoá khu vực",
 	"PUT /api/map":                             "Sửa bản đồ nhà",
 	"POST /api/scans":                          "Thêm mô hình 3D",
+	"PUT /api/homes/rules":                     "Đổi quy tắc chung của các nhà",
+	"PUT /api/homes/{id}/rules":                "Đổi quy tắc của một nhà",
+	"DELETE /api/homes/{id}/rules":             "Cho một nhà theo quy tắc chung",
+	"PUT /api/rhythm":                          "Đổi Nếp nhà của mình",
+	"DELETE /api/rhythm":                       "Tắt Nếp nhà của mình",
+	"POST /api/gadgets":                        "Thêm đèn, còi, khoá",
+	"PUT /api/gadgets/{id}":                    "Sửa đèn, còi, khoá",
+	"DELETE /api/gadgets/{id}":                 "Gỡ đèn, còi, khoá",
+	"POST /api/gadgets/{id}/switch":            "Bật tắt đèn, còi, khoá",
 	"POST /api/questions":                      "Thêm câu hỏi cho Trợ lý nhà",
 	"DELETE /api/questions/{id}":               "Xoá câu hỏi của Trợ lý nhà",
 	"POST /api/watches":                        "Thêm lời nhắc",
@@ -120,6 +133,10 @@ func (a *app) aboutOf(r *http.Request) string {
 		table = "cameras"
 	} else if strings.Contains(r.Pattern, " /api/users/{id}") {
 		table = "users"
+	} else if strings.Contains(r.Pattern, " /api/gadgets/{id}") {
+		table = "gadgets"
+	} else if strings.Contains(r.Pattern, " /api/homes/{id}") {
+		table = "spokes"
 	}
 	if table != "" {
 		a.store.db.QueryRow(`SELECT name FROM `+table+` WHERE id::text = $1`, r.PathValue("id")).Scan(&name)

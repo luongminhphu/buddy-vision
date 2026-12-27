@@ -204,7 +204,7 @@ func noEOF(err error) error {
 func tables(ctx context.Context, tx pgx.Tx) ([]backupTable, error) {
 	rows, err := tx.Query(ctx, `SELECT c.relname, array_agg(a.attname::TEXT ORDER BY a.attnum),
 		ARRAY(SELECT DISTINCT f.relname::TEXT FROM pg_constraint k JOIN pg_class f ON f.oid = k.confrelid WHERE k.conrelid = c.oid AND k.contype = 'f' AND f.oid <> c.oid)
-		FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+		FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''
 		WHERE c.relkind = 'r' AND c.relnamespace = current_schema()::regnamespace GROUP BY c.oid, c.relname ORDER BY c.relname`)
 	if err != nil {
 		return nil, err
