@@ -111,12 +111,12 @@
     }
    }
   },
-  "%@ và %lld nơi khác": {
+  "%@ và %@ nơi khác": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "%1$@ and %2$lld more"
+      "value": "%1$@ and %2$@ more"
      }
     }
    }
@@ -1195,6 +1195,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "How often"
+     }
+    }
+   }
+  },
+  "Bi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Bi"
      }
     }
    }
@@ -4139,12 +4149,12 @@
     }
    }
   },
-  "Chỉ hiện %lld lần gần nhất.": {
+  "Chỉ hiện %@ lần gần nhất.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Only the latest %lld are shown."
+      "value": "Only the latest %@ are shown."
      }
     }
    }
@@ -5811,12 +5821,12 @@
     }
    }
   },
-  "Dùng được %@/%lld camera": {
+  "Dùng được %@/%@ camera": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "%1$@ of %2$lld cameras work"
+      "value": "%1$@ of %2$@ cameras work"
      }
     }
    }
@@ -15127,16 +15137,6 @@
     }
    }
   },
-  "Và %lld địa chỉ khác": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "And %lld other addresses"
-     }
-    }
-   }
-  },
   "Vài camera không báo sự kiện được. Bạn vẫn xem trực tiếp như thường.": {
    "localizations": {
     "en": {
@@ -16137,12 +16137,12 @@
     }
    }
   },
-  "cách nhau ít nhất %lld": {
+  "cách nhau ít nhất %@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "at least %lld apart"
+      "value": "at least %@ apart"
      }
     }
    }
