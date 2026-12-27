@@ -693,6 +693,7 @@ final class DemoTests: XCTestCase {
         shot("145-imou")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.buttons["Gỡ kết nối"].waitForNonExistence(timeout: 5)) // a tap during the slide back hits this page
+        for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] where owner.buttons["Not Now"].waitForExistence(timeout: 3) { owner.buttons["Not Now"].tap() } // iOS offers to save the secret
 
         setting("Kênh cảnh báo", app)
         row("Hộp thư gửi", app).tap()
