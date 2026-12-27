@@ -186,17 +186,20 @@ func whose(f face, known []knownFace) *named {
 
 /* ---------- agreeing ---------- */
 
+// badFace refuses a picture. The code goes into the log; the message may not, as others hold a name.
+func badFace(code, message string) error { return apiError{http.StatusBadRequest, code, message} }
+
 // goodFace finds the one face of a picture taken to be remembered.
 func goodFace(seen []face) (face, error) {
 	switch {
 	case len(seen) == 0:
-		return face{}, badRequest("Chưa thấy khuôn mặt nào trong ảnh. Hãy chụp lại ở chỗ sáng, nhìn thẳng vào máy.")
+		return face{}, badFace("face_none", "Chưa thấy khuôn mặt nào trong ảnh. Hãy chụp lại ở chỗ sáng, nhìn thẳng vào máy.")
 	case len(seen) > 1 && seen[1].Width > seen[0].Width/2:
-		return face{}, badRequest("Trong ảnh có nhiều người. Hãy chụp riêng một người.")
+		return face{}, badFace("face_several", "Trong ảnh có nhiều người. Hãy chụp riêng một người.")
 	case seen[0].Width < enrolFace:
-		return face{}, badRequest("Khuôn mặt trong ảnh còn nhỏ. Hãy đứng gần máy hơn rồi chụp lại.")
+		return face{}, badFace("face_small", "Khuôn mặt trong ảnh còn nhỏ. Hãy đứng gần máy hơn rồi chụp lại.")
 	case seen[0].Turned > mostTurned:
-		return face{}, badRequest("Khuôn mặt đang quay sang bên. Hãy nhìn thẳng vào máy rồi chụp lại.")
+		return face{}, badFace("face_turned", "Khuôn mặt đang quay sang bên. Hãy nhìn thẳng vào máy rồi chụp lại.")
 	}
 	return seen[0], nil
 }
@@ -224,7 +227,7 @@ func (s *store) addFace(of faceOwner, id int64, f face, by string, other bool) (
 		return 0, apiError{http.StatusConflict, "looks_like", fmt.Sprintf("Khuôn mặt này giống %s, người đã đăng ký. Anh chị em ruột có thể giống nhau.", name)}
 	}
 	if before && own < sameFace {
-		return 0, badRequest("Khuôn mặt này không giống ảnh đã đăng ký của người này. Hãy chụp lại, hoặc xoá khuôn mặt cũ rồi đăng ký lại.")
+		return 0, badFace("face_differs", "Khuôn mặt này không giống ảnh đã đăng ký của người này. Hãy chụp lại, hoặc xoá khuôn mặt cũ rồi đăng ký lại.")
 	}
 	raw, err := json.Marshal(f.Numbers)
 	if err != nil {

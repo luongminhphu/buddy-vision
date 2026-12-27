@@ -852,7 +852,12 @@ func (a *app) putPeople(w http.ResponseWriter, r *request) error {
 /* ---------- the household's faces ---------- */
 
 // addSubjectFace remembers the face of somebody in the household, from a picture that is sent or from those of a group.
-func (a *app) addSubjectFace(w http.ResponseWriter, r *request) error {
+func (a *app) addSubjectFace(w http.ResponseWriter, r *request) (err error) {
+	defer func() {
+		if why := (apiError{}); errors.As(err, &why) {
+			slog.Info("face refused", "reason", why.code)
+		}
+	}()
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	x, err := a.store.subject(id)
 	if err != nil {
@@ -939,7 +944,7 @@ func (a *app) facesOf(ctx context.Context, sees scope, group, subject int64, pic
 		}
 	}
 	if len(list) == 0 {
-		return nil, badRequest("Ảnh từ camera chưa đủ rõ mặt. Hãy chụp một ảnh bằng điện thoại, nhìn thẳng vào máy.")
+		return nil, badFace("face_unclear", "Ảnh từ camera chưa đủ rõ mặt. Hãy chụp một ảnh bằng điện thoại, nhìn thẳng vào máy.")
 	}
 	return list, nil
 }
