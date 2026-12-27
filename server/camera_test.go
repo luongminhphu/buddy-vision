@@ -533,7 +533,7 @@ func TestParseNetwork(t *testing.T) {
 }
 
 func TestBrandOf(t *testing.T) {
-	for name, want := range map[string]string{"HIKVISION DS-2CD2143": "hikvision", "ANNKE C800": "annke", "Dahua": "dahua", "TP-IPC": "tapo",
+	for name, want := range map[string]string{"HIKVISION DS-2CD2143": "hikvision", "ANNKE C800": "annke", "LC": "imou", "Lechange": "imou", "IPC-GK2C-5C0WR": "imou", "DH-IPC-HFW2230SP-S-S2": "dahua", "Dahua": "dahua", "TP-IPC": "tapo",
 		"C200": "tapo", "VIGI C340": "vigi", "CS-H6c-R105": "ezviz", "IPC-A43P": "imou", "IPC-HFW2831": "dahua", "Reolink": "other", "": "other"} {
 		if got := brandOf(name); got != want {
 			t.Errorf("%q: %s, want %s", name, got, want)

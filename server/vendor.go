@@ -26,7 +26,7 @@ import (
 const aiGroup = "AI trên camera"
 
 // Imou is Dahua's home brand. Its cameras say Lechange or LC.
-var dahuaMakers = regexp.MustCompile(`(?i)dahua|amcrest|lorex|imou|lechange|^\s*lc\s*$`)
+var dahuaMakers = regexp.MustCompile(`(?i)dahua|amcrest|lorex|imou|lechange|^lc$`)
 
 var vendors = []struct {
 	match   *regexp.Regexp // on the manufacturer the camera reports
