@@ -1949,6 +1949,16 @@
     }
    }
   },
+  "Bấm Xem lại để xem bản ghi trên thẻ nhớ của camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Playback to watch what is on the camera's memory card."
+     }
+    }
+   }
+  },
   "Bấm con mắt để che camera: cả nhà không ai xem được. Bấm lần nữa để mở lại.": {
    "localizations": {
     "en": {
@@ -5539,12 +5549,12 @@
     }
    }
   },
-  "Cần Internet, vì lệnh đi qua máy chủ của Imou. Mẫu nào Imou không cho phép thì app nói rõ, bạn chỉnh trong Imou Life.": {
+  "Cần Internet, vì lệnh và bản ghi xem lại đi qua máy chủ của Imou. Imou giới hạn số lượt gọi và lưu lượng miễn phí. Mẫu nào Imou không cho phép thì app nói rõ.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Needs the internet, because commands go through Imou's servers. If Imou doesn't allow it for a model, the app says so and you change it in Imou Life."
+      "value": "Needs the internet, because commands and played recordings go through Imou's servers. Imou limits free calls and traffic. If Imou doesn't allow something for a model, the app says so."
      }
     }
    }
@@ -8711,12 +8721,12 @@
     }
    }
   },
-  "Kết nối Imou một lần để bật tắt nhận diện người ngay trong app.": {
+  "Kết nối Imou một lần để bật tắt nhận diện người và xem lại bản ghi ngay trong app.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Connect Imou once to switch person detection inside this app."
+      "value": "Connect Imou once to switch person detection and play recordings inside this app."
      }
     }
    }
@@ -8727,6 +8737,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Connect UniFi"
+     }
+    }
+   }
+  },
+  "Kết nối camera Imou": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Connect Imou cameras"
      }
     }
    }
@@ -11429,16 +11449,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Person detection"
-     }
-    }
-   }
-  },
-  "Nhận diện người trên camera Imou": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Person detection on Imou cameras"
      }
     }
    }
@@ -18849,12 +18859,12 @@
     }
    }
   },
-  "Để bật tắt nhận diện người trên camera Imou và biết khi camera thấy người. Lệnh và báo sự kiện đi qua máy chủ của Imou, hình thì không.": {
+  "Để bật tắt nhận diện người trên camera Imou, biết khi camera thấy người và xem lại bản ghi trên thẻ nhớ. Hình trực tiếp vẫn đi trong mạng nhà, còn lệnh và bản ghi xem lại đi qua máy chủ của Imou.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Switches person detection on Imou cameras and tells the app when they see a person. Commands and events go through Imou's servers, video does not."
+      "value": "Switches person detection on Imou cameras, tells the app when they see a person, and plays what is on their memory card. Live video stays on the home network, while commands and played recordings go through Imou's servers."
      }
     }
    }

@@ -48,6 +48,7 @@ struct PlaybackView: View {
     @State private var recordings: [Recording]?
     @State private var hidden: [Recordings.Hidden] = [] // when it was covered
     @State private var skipped: String? // why the playing starts later than asked
+    @State private var needsImou = false // its recordings come through Imou's own service
     @State private var searching = false
     @State private var noneBefore = false
     @State private var events: [CameraEvent] = []
@@ -60,6 +61,7 @@ struct PlaybackView: View {
     @State private var quick = true // until this iPhone turns out not to play it
     @State private var away = false
     @State private var paused = false
+    @Environment(Session.self) private var session
     @Environment(\.scenePhase) private var phase
     @Environment(\.verticalSizeClass) private var height
     @Environment(AppLock.self) private var lock
@@ -94,8 +96,10 @@ struct PlaybackView: View {
                         ContentUnavailableView {
                             Label("Chưa xem lại được", systemImage: "externaldrive.badge.questionmark")
                         } description: { Text(missing) } actions: {
-                            Button("Thử lại") { Task { await load() } }.buttonStyle(.bordered)
-                            HelpLink("no-recordings")
+                            if !needsImou {
+                                Button("Thử lại") { Task { await load() } }.buttonStyle(.bordered)
+                                HelpLink("no-recordings")
+                            } else if session.role == .admin { NavigationLink("Kết nối Imou") { SettingsPage(api: api, now: .imou) }.buttonStyle(.bordered) }
                         }
                     } else if let recordings {
                         if recordings.isEmpty {
@@ -271,7 +275,7 @@ struct PlaybackView: View {
             } else if let last = found.recordings.last, let first = found.recordings.first {
                 seek(Calendar.current.isDateInToday(day) ? max(last.start, last.end - 300) : first.start)
             }
-        } catch where !error.isCancellation { missing = error.localizedDescription } catch {}
+        } catch where !error.isCancellation { (missing, needsImou) = (error.localizedDescription, (error as? APIError)?.code == "imou_needed") } catch {}
     }
 
     /// Plays from `start` until another moment is chosen, opening the recording again when it stops.

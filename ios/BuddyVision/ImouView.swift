@@ -37,7 +37,7 @@ struct ImouView: View {
                         Button { run { try await api.perform("POST", "/api/imou/check") } } label: { if busy { ProgressView() } else { Text("Kiểm tra lại") } }.disabled(busy)
                     }
                 } header: { TipHeader("Imou", "imou") } footer: {
-                    Text("Để bật tắt nhận diện người trên camera Imou và biết khi camera thấy người. Lệnh và báo sự kiện đi qua máy chủ của Imou, hình thì không.")
+                    Text("Để bật tắt nhận diện người trên camera Imou, biết khi camera thấy người và xem lại bản ghi trên thẻ nhớ. Hình trực tiếp vẫn đi trong mạng nhà, còn lệnh và bản ghi xem lại đi qua máy chủ của Imou.")
                 }
                 if now.connected, now.error.isEmpty {
                     Section {
