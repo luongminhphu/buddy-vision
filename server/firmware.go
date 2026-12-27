@@ -51,6 +51,7 @@ type firmware struct {
 	brand   string
 	refused bool   // the maker's API turned this account down
 	asked   bool   // the maker answered whether there is a newer version
+	why     string // the camera's own words when it could not ask
 	latest  string // "" when there is none
 	changes string
 	file    string // where the maker keeps latest, as the camera was told
@@ -138,23 +139,36 @@ func (c *onvifConn) dahuaFirmware(ctx context.Context, f *firmware) error {
 	if err != nil {
 		return err
 	}
-	status, _, data, err := c.http(ctx, http.MethodGet, base+"/cgi-bin/api/CloudUpgrader/check", []byte(`{"way":0}`), "application/json", 1<<20)
-	if err != nil {
-		return err
-	}
-	if status == http.StatusUnauthorized {
-		return errCameraAuth
-	}
 	var answer struct {
-		Info struct{ State, OldVersion, NewVersion, Attention, PackageURL, CheckSum string }
+		Info      struct{ State, OldVersion, NewVersion, Attention, PackageURL, CheckSum string }
+		ErrorCode int
+		ErrorMsg  string
 	}
-	if status != http.StatusOK || json.Unmarshal(data, &answer) != nil {
-		slog.Info("no firmware check on this Dahua camera", "camera", c.cam.ID, "status", status)
-		return nil // too old for it, or it can't reach the internet
+	for _, body := range []string{`{"way":0}`, `{"way":0,"proxy":{"IP":"","Port":0}}`} { // the document doesn't say whether proxy may be left out
+		status, _, data, err := c.http(ctx, http.MethodGet, base+"/cgi-bin/api/CloudUpgrader/check", []byte(body), "application/json", 1<<20)
+		if err != nil {
+			return err
+		}
+		if status == http.StatusUnauthorized {
+			return errCameraAuth
+		}
+		if err = json.Unmarshal(data, &answer); err == nil && status == http.StatusOK {
+			f.why = ""
+			break
+		}
+		f.why = fmt.Sprintf("HTTP %d", status)
+		if answer.ErrorCode != 0 {
+			f.why += fmt.Sprintf(", %d %.80s", answer.ErrorCode, answer.ErrorMsg)
+		}
+	}
+	if f.why != "" {
+		slog.Info("no firmware check on this Dahua camera", "camera", c.cam.ID, "answer", f.why)
+		return c.dahuaRecord(ctx, f)
 	}
 	now := answer.Info
+	running, _, _ := strings.Cut(f.Firmware, ",") // the build date follows
 	switch {
-	case now.State == "None" || now.NewVersion != "" && (now.NewVersion == now.OldVersion || now.NewVersion == f.Firmware):
+	case now.State == "None" || now.NewVersion != "" && (now.NewVersion == now.OldVersion || now.NewVersion == running):
 		f.asked = true
 	case now.State != "" && now.NewVersion != "":
 		f.asked, f.latest, f.changes = true, now.NewVersion, now.Attention
@@ -163,8 +177,41 @@ func (c *onvifConn) dahuaFirmware(ctx context.Context, f *firmware) error {
 		} else if err == nil {
 			slog.Info("firmware is not on a known address of the maker", "camera", c.cam.ID, "scheme", u.Scheme, "host", u.Host)
 		}
+	default:
+		f.why = fmt.Sprintf("State %.40q, NewVersion %.40q", now.State, now.NewVersion)
+		return c.dahuaRecord(ctx, f)
 	}
 	return nil
+}
+
+// dahuaRecord reads what the camera wrote down when it last asked by itself. It may be old, so it only counts when it is
+// newer than what runs.
+func (c *onvifConn) dahuaRecord(ctx context.Context, f *firmware) error {
+	status, data, err := c.vendorHTTP(ctx, http.MethodGet, "/cgi-bin/configManager.cgi?action=getConfig&name=_DHCloudUpgrade_", nil)
+	if err != nil || status != http.StatusOK {
+		return err
+	}
+	for _, m := range dahuaLine.FindAllStringSubmatch(string(data), -1) {
+		if strings.HasSuffix(m[1], ".LastVersion") && newerFirmware(m[2], f.Firmware) {
+			f.latest = m[2]
+		}
+	}
+	return nil
+}
+
+var versionNumber = regexp.MustCompile(`^\D*(\d+)\.(\d+)\.(\d+)\.(\d+)`)
+
+// newerFirmware compares the four numbers of Dahua versions such as 2.820.0000000.65.R, Build Date 2025-01-21.
+func newerFirmware(a, b string) bool {
+	x, y := versionNumber.FindStringSubmatch(a), versionNumber.FindStringSubmatch(b)
+	if x == nil || y == nil {
+		return false
+	}
+	return slices.CompareFunc(x[1:], y[1:], func(p, q string) int {
+		m, _ := strconv.Atoi(p)
+		n, _ := strconv.Atoi(q)
+		return m - n
+	}) > 0
 }
 
 var makerDomains = []string{"dahuasecurity.com", "dahuatech.com"}
@@ -785,6 +832,9 @@ func (a *app) firmwareOf(ctx context.Context, cam camera) firmwareRow {
 		if u, err := url.Parse(cam.URL); err == nil {
 			row.Device = u.Scheme + "://" + u.Host + "/"
 		}
+	}
+	if f.why != "" {
+		row.Note = "Camera chưa hỏi được Dahua về bản mới (" + f.why + "). Khi ở cùng mạng với camera, mở Trang của camera, vào phần nâng cấp rồi bấm kiểm tra."
 	}
 	if f.refused && row.State != "latest" {
 		row.Note = "Tài khoản đang lưu không mở được API của hãng. Hãy sửa camera, nhập tài khoản quản trị của chính camera rồi xem lại."
