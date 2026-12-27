@@ -272,7 +272,7 @@
 "Không kết nối được tới địa chỉ này. Hãy sao chép lại từ kênh rồi dán.": "Couldn't connect to this address. Copy it again from the channel, then paste it.",
 "Dịch vụ nhận tin đang bận. Hãy thử lại sau ít phút.": "The receiving service is busy. Try again in a few minutes.",
 "Kênh này từ chối tin. Hãy tạo webhook mới rồi dán lại.": "The channel refused the message. Create a new webhook and paste it again.",
-"Máy chủ thư không nhận tên đăng nhập hoặc mật khẩu. Gmail cần mật khẩu ứng dụng.": "The mail server refused the user name or password. Gmail needs an app password.",
+"Máy chủ thư không nhận tên đăng nhập hoặc mật khẩu. Hãy thử mật khẩu ứng dụng. Nếu dùng Zoho, hãy xem lại loại tài khoản đã chọn.": "The mail server refused the user name or password. Try an app password. If you use Zoho, check the account type you chose.",
 "Máy chủ thư từ chối gửi. Hãy kiểm tra địa chỉ gửi và địa chỉ nhận.": "The mail server refused to send. Check the sender and recipient addresses.",
 "Không kết nối được tới máy chủ thư. Hãy kiểm tra tên máy chủ và cổng.": "Couldn't connect to the mail server. Check its name and port.",
 "Hãy nhập từ 1 đến 10 địa chỉ email.": "Enter 1 to 10 email addresses.",
