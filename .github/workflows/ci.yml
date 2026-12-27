@@ -37,6 +37,8 @@ jobs:
         run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./... && node --test room.test.mjs i18n.test.mjs globals.test.mjs across.test.mjs
       - working-directory: server/camera
         run: cargo test --locked
+      - working-directory: server/face
+        run: cargo test --locked
       - run: docker build -t ghcr.io/luongminhphu/buddy-vision server
       - name: Start the image the way Compose and Kubernetes do
         run: |
@@ -47,6 +49,7 @@ jobs:
           curl --retry 10 --retry-all-errors --retry-delay 1 -fsS localhost:8080/api/info || { docker logs bv; exit 1; }
           docker exec bv ffmpeg -v error -f lavfi -i testsrc=duration=1 -c:v libx264 -c:a aac -f null -
           echo rtsp://127.0.0.1:9/ | docker exec -i bv bv-camera || test $? = 3
+          docker exec bv bv-face /usr/local/share/buddy-face < /dev/null # reads its models
           docker exec bv go2rtc --version
           docker exec bv sh -c 'touch /backups/x && rm /backups/x'
           sh -n deploy/docker/updater.sh
