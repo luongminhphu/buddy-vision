@@ -36,7 +36,7 @@ type channelNews struct {
 // tell sends one piece of news to phones, browsers and channels.
 func (a *app) tell(except int64, write func(scope) message) {
 	a.push.send(a.store, except, write)
-	m := write(scope{all: true})
+	m := write(scope{all: true, admin: true}) // admins set the channels up
 	list, err := a.store.channels()
 	if err != nil {
 		slog.Error("alert channels", "err", err)

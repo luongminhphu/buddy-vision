@@ -52,7 +52,7 @@ var (
 )
 
 // notKept are measurements, pictures of past events and what lets a device in. None of it should come back, or it fills up by itself.
-var notKept = []string{"event_pictures", "camera_samples", "flows", "flow_hours", "sessions", "devices", "diagnosis", "camera_options", "options_build"}
+var notKept = []string{"event_pictures", "camera_samples", "flows", "flow_hours", "sessions", "devices", "diagnosis", "camera_options"}
 
 /* ---------- the encrypted file ---------- */
 
@@ -352,6 +352,13 @@ func (s *store) restore(ctx context.Context, in io.Reader, password string, by u
 		if err := tx.QueryRow(ctx, `SELECT keep FROM backup_plan`).Scan(&kept); err != nil {
 			return err
 		}
+		// The connections of now win over older ones in the backup: those may have ended since.
+		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE kept_cloud ON COMMIT DROP AS SELECT * FROM cloud`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE kept_cloud_password ON COMMIT DROP AS SELECT * FROM cloud_password`); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "TRUNCATE "+strings.Join(names, ", ")); err != nil {
 			return err
 		}
@@ -369,6 +376,12 @@ func (s *store) restore(ctx context.Context, in io.Reader, password string, by u
 		}
 		if err := s.adopt(ctx, tx, head); err != nil {
 			return err
+		}
+		for _, back := range []string{`DELETE FROM cloud WHERE kind IN (SELECT kind FROM kept_cloud)`, `INSERT INTO cloud SELECT * FROM kept_cloud`,
+			`DELETE FROM cloud_password WHERE id IN (SELECT id FROM kept_cloud_password)`, `INSERT INTO cloud_password SELECT * FROM kept_cloud_password`} {
+			if _, err := tx.Exec(ctx, back); err != nil {
+				return err
+			}
 		}
 		// The plan comes back too, but going back must not make the server drop backups that it keeps now.
 		if _, err := tx.Exec(ctx, `INSERT INTO backup_plan VALUES (1, true, 3, -1, $1) ON CONFLICT (id) DO UPDATE SET keep = greatest(backup_plan.keep, excluded.keep)`, kept); err != nil {

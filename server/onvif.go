@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"image/jpeg"
 	"io"
 	"net"
 	"net/http"
@@ -157,6 +158,7 @@ type onvifConn struct {
 	kept     keptRecordings
 
 	traits atomic.Pointer[traits] // does not change while the camera stays open
+	noTile atomic.Bool            // its light profile gave no good picture
 }
 
 type traits struct {
@@ -498,11 +500,50 @@ func (c *onvifConn) info(ctx context.Context) (deviceInfo, error) {
 }
 
 func (c *onvifConn) snapshot(ctx context.Context) ([]byte, string, error) {
+	return c.snapshotOf(ctx, c.profiles[0])
+}
+
+const tileWidth = 640 // at least, for a picture in a list
+
+// sameShape allows for sizes that are rounded to what a video encoder takes.
+func sameShape(w, h, w2, h2 int) bool {
+	return w > 0 && h > 0 && max(w*h2-w2*h, w2*h-w*h2)*33 <= w*h2
+}
+
+// tilePicture is for a list of cameras: a light profile's picture comes sooner and needs no shrinking.
+// Not every camera has a good one, and then it is the same as snapshot.
+func (c *onvifConn) tilePicture(ctx context.Context) ([]byte, string, error) {
+	first := c.profiles[0]
+	light := first
+	for _, p := range c.profiles[1:] {
+		// Another source is another lens, and another shape is a squeezed picture.
+		if p.sourceToken == first.sourceToken && p.Width >= tileWidth && p.Width < light.Width && sameShape(first.Width, first.Height, p.Width, p.Height) {
+			light = p
+		}
+	}
+	if light.Token == first.Token || c.noTile.Load() {
+		return c.snapshotOf(ctx, first)
+	}
+	data, kind, err := c.snapshotOf(ctx, light)
+	if err == nil {
+		size, bad := jpeg.DecodeConfig(bytes.NewReader(data))
+		if bad == nil && size.Width >= tileWidth && sameShape(first.Width, first.Height, size.Width, size.Height) {
+			return data, kind, nil
+		}
+	}
+	c.noTile.Store(true) // whatever went wrong, the first profile is asked from now on
+	if errors.Is(err, errCameraUnreachable) {
+		return nil, "", err // waiting for it twice would not help
+	}
+	return c.snapshotOf(ctx, first)
+}
+
+func (c *onvifConn) snapshotOf(ctx context.Context, p profile) ([]byte, string, error) {
 	if c.rtsp {
-		data, err := frame(ctx, c.profiles[0].address)
+		data, err := frame(ctx, p.address)
 		return data, "image/jpeg", err
 	}
-	r, err := c.call(ctx, c.media, nsMedia, "GetSnapshotUri", `<ProfileToken>`+esc(c.profiles[0].Token)+`</ProfileToken>`)
+	r, err := c.call(ctx, c.media, nsMedia, "GetSnapshotUri", `<ProfileToken>`+esc(p.Token)+`</ProfileToken>`)
 	if err != nil {
 		return nil, "", err
 	}

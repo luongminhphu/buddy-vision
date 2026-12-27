@@ -114,9 +114,11 @@ kubectl -n buddy-vision get secret buddy-vision -o jsonpath='{.data.BV_SECRET_KE
 
 Dữ liệu nằm trong PostgreSQL 19, chạy cạnh máy chủ trong một container riêng. Muốn dùng PostgreSQL có sẵn, hãy đặt `BV_DATABASE_URL`.
 
-Máy chủ tự sao lưu lúc 3 giờ sáng và giữ 7 bản. Trong *Cài đặt*, *Sao lưu và khôi phục*, quản trị viên đổi lịch và số bản giữ lại, khôi phục một bản, hoặc tải một file có mật khẩu về máy khác. File này mở được cả trên máy chủ mới có `BV_SECRET_KEY` khác. Các bản trên máy chủ nằm cùng ổ đĩa với dữ liệu, nên hãy giữ thêm một file tải về. Bản sao lưu không có ảnh sự kiện và số liệu giám sát.
+Máy chủ tự sao lưu lúc 3 giờ sáng và giữ 7 bản. Trong *Cài đặt*, *Sao lưu và khôi phục*, quản trị viên đổi lịch và số bản giữ lại, khôi phục một bản, hoặc tải một file có mật khẩu về máy khác. File này mở được cả trên máy chủ mới có `BV_SECRET_KEY` khác. Các bản trên máy chủ nằm cùng ổ đĩa với dữ liệu, nên hãy gửi thêm lên cloud hoặc giữ một file tải về. Bản sao lưu không có ảnh sự kiện và số liệu giám sát.
 
-Giữ một bản sao `BV_SECRET_KEY` ở nơi an toàn. Mất khoá này là mất mật khẩu camera đã lưu và các bản sao lưu trên máy chủ, chỉ còn file đã tải về dùng được.
+**Sao lưu trên cloud** (`server/cloud.go`): quản trị viên kết nối Google Drive, OneDrive hoặc một kho S3 (Cloudflare R2, Backblaze B2, Amazon S3...) ngay trong app, rồi đặt một mật khẩu. Theo lịch sao lưu, máy chủ gửi thêm một bản mã hoá bằng mật khẩu đó, kiểm tra file đã lên đủ, rồi mới xoá bản cũ vượt quá số bản giữ lại. Không gửi được thì máy chủ thử lại mỗi giờ và báo cho quản trị viên. Google Drive dùng chung client với Đăng nhập Google; cần bật Google Drive API và bấm Publish app một lần ở trang của Google, app có nút mở đúng trang. Khi máy chủ hỏng, cài máy mới, kết nối cùng tài khoản, bấm *Khôi phục* và nhập mật khẩu: không cần `BV_SECRET_KEY` cũ.
+
+Giữ một bản sao `BV_SECRET_KEY` ở nơi an toàn. Mất khoá này là mất mật khẩu camera đã lưu và các bản sao lưu trên máy chủ, chỉ còn file đã tải về và các bản trên cloud dùng được, vì chúng mở bằng mật khẩu riêng.
 
 ### Mất ứng dụng xác thực
 

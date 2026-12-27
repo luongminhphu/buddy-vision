@@ -106,17 +106,32 @@ func (s *store) options(id string) (list []option, at time.Time, err error) {
 	return list, time.Unix(unix, 0), err
 }
 
-func (s *store) saveOptions(id string, list []option, at time.Time) error {
+func optionsJSON(list []option) (string, error) {
 	saved := []savedOption{}
 	for _, o := range list {
 		saved = append(saved, savedOption{o, o.role})
 	}
 	raw, err := json.Marshal(saved)
+	return string(raw), err
+}
+
+func (s *store) saveOptions(id string, list []option, at time.Time) error {
+	raw, err := optionsJSON(list)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`INSERT INTO camera_options (camera_id, list, scanned_at) VALUES ($1, $2, $3)
-		ON CONFLICT (camera_id) DO UPDATE SET list = excluded.list, scanned_at = excluded.scanned_at`, id, string(raw), at.Unix())
+	_, err = s.db.Exec(`INSERT INTO camera_options (camera_id, list, scanned_at, build) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (camera_id) DO UPDATE SET list = excluded.list, scanned_at = excluded.scanned_at, build = excluded.build`, id, raw, at.Unix(), s.build)
+	return err
+}
+
+// renewOptions replaces the list read at was, unless a change or a new scan came first.
+func (s *store) renewOptions(id string, list []option, at, was time.Time) error {
+	raw, err := optionsJSON(list)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`UPDATE camera_options SET list = $2, scanned_at = $3 WHERE camera_id = $1 AND scanned_at = $4`, id, raw, at.Unix(), was.Unix())
 	return err
 }
 
@@ -125,12 +140,36 @@ func (s *store) forgetOptions(id string) error {
 	return err
 }
 
-// forgetOldOptions drops every list when this is another build, which may know more about the cameras.
-func (s *store) forgetOldOptions(build string) error {
-	_, err := s.db.Exec(`WITH now AS (INSERT INTO options_build (one, build) VALUES (TRUE, $1)
-		ON CONFLICT (one) DO UPDATE SET build = excluded.build WHERE options_build.build <> excluded.build RETURNING 1)
-		DELETE FROM camera_options WHERE EXISTS (SELECT 1 FROM now)`, build)
-	return err
+// oldOptions says whether another build read this list, as this one may know more about the camera. It says so once, so that
+// only one request reads it again.
+func (s *store) oldOptions(id string) (bool, error) {
+	r, err := s.db.Exec(`UPDATE camera_options SET build = $2 WHERE camera_id = $1 AND build <> $2`, id, s.build)
+	if err != nil {
+		return false, err
+	}
+	n, err := r.RowsAffected()
+	return n > 0, err
+}
+
+// renewOptions reads the list again while people use the one from an earlier build. When it can't, the next look tries again.
+func (a *app) renewOptions(ctx context.Context, id string, was time.Time) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	at := time.Now()
+	conn, err := a.conn(ctx, id)
+	var list []option
+	if err == nil {
+		list, err = conn.options(ctx)
+	}
+	if err != nil {
+		slog.Info("camera options not renewed", "camera", id, "err", err)
+		_, err = a.store.db.Exec(`UPDATE camera_options SET build = '' WHERE camera_id = $1 AND scanned_at = $2`, id, was.Unix())
+	} else {
+		err = a.store.renewOptions(id, list, at, was)
+	}
+	if err != nil {
+		slog.Error("camera options not renewed", "camera", id, "err", err)
+	}
 }
 
 // thisBuild tells one build of the server from another.

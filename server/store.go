@@ -199,6 +199,19 @@ CREATE TABLE IF NOT EXISTS backup_plan ( -- when the server backs up by itself
   keep    BIGINT NOT NULL CHECK (keep BETWEEN 1 AND 90)
 );
 INSERT INTO backup_plan VALUES (1, true, 3, -1, 7) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS cloud ( -- where backups are sent too
+  kind         TEXT PRIMARY KEY CHECK (kind IN ('google', 'onedrive', 's3')),
+  account      TEXT NOT NULL,
+  settings_enc BYTEA NOT NULL,
+  sent_at      BIGINT NOT NULL DEFAULT 0, -- 0: never yet
+  failed_at    BIGINT NOT NULL DEFAULT 0,
+  fault        TEXT NOT NULL DEFAULT '', -- of the last try
+  told         BOOLEAN NOT NULL DEFAULT false -- admins know of the fault
+);
+CREATE TABLE IF NOT EXISTS cloud_password ( -- opens the backups there
+  id           BIGINT PRIMARY KEY CHECK (id = 1),
+  password_enc BYTEA NOT NULL
+);
 CREATE TABLE IF NOT EXISTS questions (
   id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   text          TEXT NOT NULL CHECK (text <> ''),
@@ -277,10 +290,6 @@ CREATE TABLE IF NOT EXISTS camera_options ( -- what each camera last said it can
   camera_id  TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
   list       JSONB NOT NULL,
   scanned_at BIGINT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS options_build ( -- the server that asked them
-  one   BOOLEAN PRIMARY KEY CHECK (one),
-  build TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sign_in ( -- set in the app instead of the environment
   provider   TEXT PRIMARY KEY CHECK (provider IN ('google', 'entra')),
@@ -365,6 +374,8 @@ ALTER TABLE events ADD COLUMN IF NOT EXISTS late_key TEXT; -- a home kept this o
 CREATE UNIQUE INDEX IF NOT EXISTS events_late ON events(camera_id, late_key) WHERE late_key IS NOT NULL;
 ALTER TABLE address ADD COLUMN IF NOT EXISTS token_enc BYTEA; -- NULL: the environment's
 ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT '';
+ALTER TABLE camera_options ADD COLUMN IF NOT EXISTS build TEXT NOT NULL DEFAULT ''; -- the server that read it
+DROP TABLE IF EXISTS options_build;
 ALTER TABLE watches DROP CONSTRAINT IF EXISTS watches_kind_check,
   ADD CONSTRAINT watches_kind_check CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person', 'route', 'laundry'));
 `
@@ -378,9 +389,10 @@ const (
 var errNotFound = errors.New("not found")
 
 type store struct {
-	db   *sql.DB
-	key  []byte
-	aead cipher.AEAD
+	db    *sql.DB
+	key   []byte
+	aead  cipher.AEAD
+	build string // which server this is
 }
 
 type camera struct {

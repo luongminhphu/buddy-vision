@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHikvisionOffersWhatTheCameraSaysItCan(t *testing.T) {
@@ -139,17 +141,41 @@ func TestOptionsAreAskedOnce(t *testing.T) {
 		t.Error("a new scan did not ask the camera")
 	}
 
-	for _, x := range []struct {
-		build string
-		kept  bool
-	}{{"one", false}, {"one", true}, {"two", false}} {
-		if err := b.a.store.forgetOldOptions(x.build); err != nil {
-			t.Fatal(err)
+	// After an update the saved list opens at once, and is read again behind it.
+	c.mu.Lock()
+	c.brightness = "44"
+	c.mu.Unlock()
+	b.a.store.build = "two"
+	if _, err := b.a.store.db.Exec(`UPDATE camera_options SET scanned_at = scanned_at - 100`); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(list(admin, ""), `"33"`) {
+		t.Error("the saved list was not used after an update")
+	}
+	for end := time.Now().Add(5 * time.Second); !strings.Contains(list(admin, ""), `"44"`); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("not read again after an update")
 		}
-		if got, _, err := b.a.store.options("cam"); err != nil || (got != nil) != x.kept {
-			t.Errorf("build %s: %d options kept, %v", x.build, len(got), err)
-		}
-		list(admin, "")
+	}
+	asked()
+	if list(admin, ""); asked() != 0 {
+		t.Error("read again more than once")
+	}
+
+	// A change made meanwhile wins, and a camera that doesn't answer keeps its list and is tried again.
+	_, at, _ := b.a.store.options("cam")
+	if err := b.a.store.renewOptions("cam", nil, time.Now(), at.Add(-time.Second)); err != nil || !strings.Contains(list(admin, ""), `"44"`) {
+		t.Error("an older reading replaced a newer one", err)
+	}
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	b.a.forget("cam")
+	b.a.renewOptions(gone, "cam", at)
+	if got, _, err := b.a.store.options("cam"); err != nil || len(got) == 0 {
+		t.Error("the list was lost", err)
+	}
+	if old, err := b.a.store.oldOptions("cam"); err != nil || !old {
+		t.Error("not tried again", err)
 	}
 	if id, err := thisBuild(); err != nil || len(id) != 64 {
 		t.Error(id, err)

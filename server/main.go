@@ -41,11 +41,7 @@ func start() error {
 	if err := st.endLostUpgrades(); err != nil {
 		return err
 	}
-	build, err := thisBuild()
-	if err != nil {
-		return err
-	}
-	if err := st.forgetOldOptions(build); err != nil {
+	if st.build, err = thisBuild(); err != nil {
 		return err
 	}
 
@@ -115,6 +111,7 @@ func start() error {
 	defer stop()
 	a.restart = stop
 	go a.watchBackups(ctx)
+	go a.watchClouds(ctx)
 	go a.watchXiaomi(ctx)
 	go a.watchEvents(ctx)
 	go a.watchQuestions(ctx)

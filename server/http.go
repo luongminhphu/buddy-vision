@@ -57,6 +57,7 @@ type app struct {
 	backups      sync.Mutex // held while one is made on the disk
 	backupFailed bool       // the last nightly one
 	restoring    sync.Mutex
+	sending      sync.Mutex // held while backups go to the clouds
 	xiaomi       xiaomiBridge
 	restart      func()   // ends the server, which its supervisor starts again
 	seen         sync.Map // when each session last asked for something, for getPresence
@@ -214,6 +215,13 @@ func (a *app) routes() http.Handler {
 		{"POST /api/backups/download", admin, a.downloadBackup},
 		{"POST /api/backups/restore", admin, a.restoreFile},
 		{"POST /api/backups/saved/{name}/restore", admin, a.restoreSaved},
+		{"GET /api/backups/clouds", admin, a.listClouds},
+		{"POST /api/backups/clouds", admin, a.sendCloudsNow},
+		{"PUT /api/backups/clouds/password", admin, a.putCloudPassword},
+		{"POST /api/backups/clouds/{kind}/connect", admin, a.connectCloud},
+		{"DELETE /api/backups/clouds/{kind}", admin, a.removeCloud},
+		{"GET /api/backups/clouds/{kind}/files", admin, a.listCloudFiles},
+		{"POST /api/backups/clouds/{kind}/restore", admin, a.restoreCloud},
 		{"GET /api/problems", admin, a.listProblems},
 		{"GET /api/signin", admin, a.listSignIns},
 		{"POST /api/signin/{provider}/try", admin, a.trySignIn},
@@ -854,21 +862,28 @@ func (a *app) shot(id string, small bool) *shot {
 			}
 			return
 		}
+		started := time.Now()
 		if key := a.live.lastKeyframe(id + "/" + conn.profiles[0].Token); conn.rtsp && key != nil {
 			// Its video is here already. Many of these cameras let only one or two in at a time.
 			s.data, s.err = decode(ctx, key)
 			s.kind = "image/jpeg"
+		} else if small {
+			s.data, s.kind, s.err = conn.tilePicture(ctx)
 		} else {
 			s.data, s.kind, s.err = conn.snapshot(ctx)
 		}
+		noted.time(noted.requests, "(part of a snapshot) picture from the camera", time.Since(started), s.err != nil, false)
 		if s.err != nil || !small || len(s.data) < 100<<10 {
 			return
 		}
+		started = time.Now()
 		a.shrinking <- struct{}{}
 		defer func() { <-a.shrinking }()
-		if data, err := shrink(ctx, s.data, 960, 4); err == nil { // else the full picture will do
+		data, err := shrink(ctx, s.data, 960, 4)
+		if err == nil { // else the full picture will do
 			s.data, s.kind = data, "image/jpeg"
 		}
+		noted.time(noted.requests, "(part of a snapshot) making it small", time.Since(started), err != nil, false)
 	}()
 	return s
 }
@@ -1000,6 +1015,10 @@ func (a *app) listOptions(w http.ResponseWriter, r *request) error {
 		if err := a.store.saveOptions(id, list, at); err != nil {
 			return err
 		}
+	} else if old, err := a.store.oldOptions(id); err != nil {
+		return err
+	} else if old {
+		go a.renewOptions(context.WithoutCancel(r.Context()), id, at)
 	}
 	list = forRole(list, r.user.Role)
 	w.Header().Set("Last-Modified", at.UTC().Format(http.TimeFormat))
