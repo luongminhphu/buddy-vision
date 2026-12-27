@@ -50,6 +50,7 @@ var deeds = map[string]string{
 	"DELETE /api/flows":                        "Tắt nhận dữ liệu từ router",
 	"POST /api/cameras/{id}/firmware":          "Nâng cấp firmware camera",
 	"PUT /api/cameras/{id}/firmware":           "Nâng cấp firmware camera bằng file",
+	"PUT /api/cameras/places":                  "Đổi khu vực của camera",
 	"PUT /api/cameras/{id}/place":              "Đổi khu vực của camera",
 	"POST /api/spokes":                         "Thêm nhà từ xa",
 	"PUT /api/spokes/{id}":                     "Đổi tên nhà từ xa",

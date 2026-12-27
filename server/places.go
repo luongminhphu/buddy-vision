@@ -273,6 +273,110 @@ func (a *app) putCameraPlace(w http.ResponseWriter, r *request) error {
 	return nil
 }
 
+// putCameraPlaces moves one or many cameras at once. Who sees more or less by it is told first, and only done when confirmed.
+func (a *app) putCameraPlaces(w http.ResponseWriter, r *request) error {
+	var in struct {
+		Cameras   map[string]int64
+		Confirmed bool
+	}
+	if !readJSON(w, r.Request, &in) {
+		return nil
+	}
+	places, err := a.store.places()
+	if err != nil {
+		return err
+	}
+	cameras, err := a.store.cameras()
+	if err != nil {
+		return err
+	}
+	parent := map[int64]int64{}
+	for _, p := range places {
+		parent[p.ID] = p.ParentID
+	}
+	cameras = slices.DeleteFunc(cameras, func(c camera) bool { _, moved := in.Cameras[c.ID]; return !moved })
+	if len(cameras) != len(in.Cameras) {
+		return errNotFound
+	}
+	for _, id := range in.Cameras {
+		if _, ok := parent[id]; id != 0 && !ok {
+			return errNotFound
+		}
+	}
+	if !in.Confirmed {
+		users, err := a.store.users()
+		if err != nil {
+			return err
+		}
+		var gained, lost []string
+		for _, u := range users {
+			if u.Role == admin || !u.Limited {
+				continue
+			}
+			got, err := a.store.accessOf(u)
+			if err != nil {
+				return err
+			}
+			within := func(id int64) bool {
+				for ; id != 0; id = parent[id] {
+					if slices.Contains(got.Places, id) {
+						return true
+					}
+				}
+				return false
+			}
+			var more, less []string
+			for _, c := range cameras {
+				if slices.Contains(got.Cameras, c.ID) {
+					continue // given by itself, wherever it is
+				}
+				switch before, after := within(c.PlaceID), within(in.Cameras[c.ID]); {
+				case after && !before:
+					more = append(more, c.Name)
+				case before && !after:
+					less = append(less, c.Name)
+				}
+			}
+			name := firstNonEmpty(u.Name, u.Principal)
+			if len(more) > 0 {
+				gained = append(gained, name+" ("+strings.Join(more, ", ")+")")
+			}
+			if len(less) > 0 {
+				lost = append(lost, name+" ("+strings.Join(less, ", ")+")")
+			}
+		}
+		var changes []string
+		if len(gained) > 0 {
+			changes = append(changes, said(w, "Sẽ xem được thêm: "+strings.Join(gained, ", ")+"."))
+		}
+		if len(lost) > 0 {
+			changes = append(changes, said(w, "Sẽ không còn xem được: "+strings.Join(lost, ", ")+"."))
+		}
+		if len(changes) > 0 {
+			return apiError{http.StatusConflict, "access", strings.Join(changes, " ")}
+		}
+	}
+	if err := a.store.setPlaces(in.Cameras); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *store) setPlaces(cameras map[string]int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for id, place := range cameras {
+		if _, err := tx.Exec(`UPDATE cameras SET place_id = NULLIF($1::BIGINT, 0) WHERE id = $2`, place, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (a *app) putAccess(w http.ResponseWriter, r *request) error {
 	var in access
 	if !readJSON(w, r.Request, &in) {
