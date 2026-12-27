@@ -49,7 +49,11 @@ var brands = []brand{
 		Account: "Tài khoản camera, không phải tài khoản TP-Link",
 		Steps: []string{
 			"Mở app Tapo, chọn camera, vào Cài đặt > Cài đặt nâng cao > Tài khoản camera.",
-			"Tạo tên và mật khẩu, rồi nhập đúng tài khoản đó vào Buddy Vision.",
+			"Tạo tên và mật khẩu, mỗi thứ từ 6 đến 32 ký tự và khác mật khẩu TP-Link. Đặt giống nhau trên mọi camera Tapo để thêm tất cả một lần.",
+			"Nhập đúng tài khoản đó vào Buddy Vision.",
+			"Nếu vẫn không kết nối được, tìm mục Third-Party Compatibility trong app Tapo và bật lên. Mục này nằm ở thẻ Tôi hoặc Tapo Lab, tuỳ phiên bản app.",
+			"Camera và chuông cửa chạy pin thường không thêm được, vì hãng không mở ONVIF cho loại này.",
+			"Nếu hình bị ngắt khi vừa ghi thẻ nhớ vừa dùng Tapo Care, hãy tắt một trong hai: hãng không cho chạy cả ba cùng lúc.",
 		}, Extras: "Sự kiện người, thú cưng, xe từ camera"},
 	{ID: "vigi", Name: "TP-Link VIGI", match: regexp.MustCompile(`(?i)vigi|tp-?link`),
 		Account: "Tài khoản admin của camera",
