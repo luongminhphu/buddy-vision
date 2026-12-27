@@ -560,6 +560,13 @@ func (a *app) saveCamera(w http.ResponseWriter, r *request) error {
 			return err
 		}
 	}
+	if slices.ContainsFunc(existing, func(c camera) bool {
+		return c.ID == cam.ID && (c.URL != cam.URL || c.Username != cam.Username || c.Password != cam.Password)
+	}) {
+		if err := a.store.forgetOptions(cam.ID); err != nil {
+			return err
+		}
+	}
 	a.remember(cam)
 	a.live.drop(cam.ID)
 	a.keep(conn)
@@ -855,14 +862,34 @@ func (a *app) gotoPreset(w http.ResponseWriter, r *request) error {
 }
 
 func (a *app) listOptions(w http.ResponseWriter, r *request) error {
-	conn, err := a.conn(r.Context(), r.PathValue("id"))
+	id := r.PathValue("id")
+	list, at, err := a.store.options(id)
 	if err != nil {
 		return err
 	}
-	list, err := conn.optionsFor(r.Context(), r.user.Role)
-	if err != nil {
-		return err
+	scan := r.URL.Query().Has("scan")
+	if scan { // there may be another camera at this address now
+		a.forget(id)
 	}
+	if scan || list == nil {
+		conn, err := a.conn(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		if scan { // a person asks for one more try of a login the maker's API refused
+			vendorRefused.Delete(conn.cam)
+		}
+		at = time.Now()
+		if list, err = conn.options(r.Context()); err != nil {
+			return err
+		}
+		if err := a.store.saveOptions(id, list, at); err != nil {
+			return err
+		}
+	}
+	list = forRole(list, r.user.Role)
+	w.Header().Set("Last-Modified", at.UTC().Format(http.TimeFormat))
+	w.Header().Set("Cache-Control", "no-store")
 	for i := range list {
 		o := &list[i]
 		if o.Group, o.Label = said(w, o.Group), said(w, o.Label); o.Kind == "note" {
@@ -877,7 +904,10 @@ func (a *app) listOptions(w http.ResponseWriter, r *request) error {
 }
 
 func (a *app) setOption(w http.ResponseWriter, r *request) error {
-	var in struct{ ID, Value string }
+	var in struct {
+		ID, Value string
+		Was       *string // what the person saw
+	}
 	if !readJSON(w, r.Request, &in) {
 		return nil
 	}
@@ -885,7 +915,18 @@ func (a *app) setOption(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	if err := conn.setOption(r.Context(), r.user.Role, in.ID, in.Value); err != nil {
+	saved, _, err := a.store.options(conn.cam.ID)
+	if err != nil {
+		return err
+	}
+	err = conn.setOption(r.Context(), r.user.Role, in.ID, in.Value, in.Was)
+	// One setting can change others, so the next look asks the camera. Moving it or a relay changes none.
+	if !slices.ContainsFunc(saved, func(o option) bool { return o.ID == in.ID && o.Kind == "action" }) {
+		if err := a.store.forgetOptions(conn.cam.ID); err != nil {
+			return err
+		}
+	}
+	if err != nil {
 		return err
 	}
 	slog.Info("camera option set", "user", r.user.ID, "camera", conn.cam.ID, "option", in.ID, "value", in.Value)

@@ -746,6 +746,9 @@ func (a *app) startUpgrade(w http.ResponseWriter, r *request, u upgrade, data []
 			state, message = "failed", upgradeMessage(err)
 		}
 		a.forget(cam.ID)
+		if err := a.store.forgetOptions(cam.ID); err != nil { // new firmware may offer more
+			slog.Error("camera options not forgotten", "camera", cam.ID, "err", err)
+		}
 		if err := a.store.endUpgrade(started.ID, state, version, message); err != nil {
 			slog.Error("firmware upgrade not recorded", "camera", cam.ID, "err", err)
 		}

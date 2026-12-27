@@ -43,6 +43,13 @@ func start() error {
 	if err := st.endLostUpgrades(); err != nil {
 		return err
 	}
+	build, err := thisBuild()
+	if err != nil {
+		return err
+	}
+	if err := st.forgetOldOptions(build); err != nil {
+		return err
+	}
 
 	if len(os.Args) > 1 {
 		if len(os.Args) != 3 || os.Args[1] != "reset-mfa" {

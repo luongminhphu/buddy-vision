@@ -47,7 +47,7 @@ func TestHikvisionOffersWhatTheCameraSaysItCan(t *testing.T) {
 	if light.Kind != "choice" || light.Value != "irLight" || len(light.Choices) != 2 || light.Choices[0].Label != "Hồng ngoại" || bright.Kind != "range" || bright.Max != 100 {
 		t.Fatalf("light %+v, brightness %+v", light, bright)
 	}
-	if err := conn.setOption(t.Context(), admin, light.ID, "colorVuWhiteLight"); err != nil {
+	if err := conn.setOption(t.Context(), admin, light.ID, "colorVuWhiteLight", nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(sent, "SupplementLight ") || !strings.Contains(sent, ">colorVuWhiteLight<") || !strings.Contains(sent, ">40<") || strings.Contains(sent, "ImageFlip") {
@@ -79,10 +79,79 @@ func TestDahuaMore(t *testing.T) {
 	if strings.Contains(ids(list), "VideoWidget") {
 		t.Error("offered a table the camera does not have")
 	}
-	if err := conn.setOption(t.Context(), admin, "dahua/RecordMode[0].Mode", "7"); err == nil {
+	if err := conn.setOption(t.Context(), admin, "dahua/RecordMode[0].Mode", "7", nil); err == nil {
 		t.Error("took a value that is not a choice")
 	}
-	if err := conn.setOption(t.Context(), admin, "dahua/RecordMode[0].Mode", "1"); err != nil || !strings.HasSuffix(f.paths[len(f.paths)-1], "RecordMode[0].Mode=1") {
+	if err := conn.setOption(t.Context(), admin, "dahua/RecordMode[0].Mode", "1", nil); err != nil || !strings.HasSuffix(f.paths[len(f.paths)-1], "RecordMode[0].Mode=1") {
 		t.Errorf("%v, sent %s", err, f.paths[len(f.paths)-1])
+	}
+}
+
+func TestOptionsAreAskedOnce(t *testing.T) {
+	c := newFirmwareCamera(t, "Generic")
+	b := newFirmwareBench(t, c)
+	asked := func() (n int) {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		n, c.paths = len(c.paths), nil
+		return n
+	}
+	list := func(who role, query string) string {
+		t.Helper()
+		status, body := b.p.api("GET", "/api/cameras/cam/options"+query, b.tokens[who], nil)
+		if status != 200 {
+			t.Fatalf("%d %s", status, body)
+		}
+		return body
+	}
+	set := func(value, was string) int {
+		status, _ := b.p.api("PUT", "/api/cameras/cam/options", b.tokens[admin], map[string]string{"id": "imaging/src/Brightness", "value": value, "was": was})
+		return status
+	}
+	some := list(operator, "")
+	all := list(admin, "")
+	if strings.Contains(some, "system/reboot") || !strings.Contains(all, "system/reboot") {
+		t.Errorf("operator %s\nadmin %s", some, all)
+	}
+	asked()
+	b.a.forget("cam") // as after a restart
+	if list(admin, "") != all || list(operator, "") != some || asked() != 0 {
+		t.Error("the camera was asked again, or the saved list differs")
+	}
+
+	c.mu.Lock()
+	c.brightness = "80" // in the maker's app
+	c.mu.Unlock()
+	if status := set("60", "50"); status != 409 || c.brightness != "80" {
+		t.Errorf("an old value was the base for a change: %d, now %s", status, c.brightness)
+	}
+	if !strings.Contains(list(admin, ""), `"80"`) {
+		t.Error("the value was not read again")
+	}
+	if status := set("60", "80"); status != 204 || !strings.Contains(list(admin, ""), `"60"`) {
+		t.Errorf("change: %d", status)
+	}
+	asked()
+	c.mu.Lock()
+	c.brightness = "33"
+	c.mu.Unlock()
+	if !strings.Contains(list(admin, "?scan"), `"33"`) || asked() == 0 {
+		t.Error("a new scan did not ask the camera")
+	}
+
+	for _, x := range []struct {
+		build string
+		kept  bool
+	}{{"one", false}, {"one", true}, {"two", false}} {
+		if err := b.a.store.forgetOldOptions(x.build); err != nil {
+			t.Fatal(err)
+		}
+		if got, _, err := b.a.store.options("cam"); err != nil || (got != nil) != x.kept {
+			t.Errorf("build %s: %d options kept, %v", x.build, len(got), err)
+		}
+		list(admin, "")
+	}
+	if id, err := thisBuild(); err != nil || len(id) != 64 {
+		t.Error(id, err)
 	}
 }

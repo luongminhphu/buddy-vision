@@ -277,7 +277,7 @@ func TestOptionsByRoleAndValue(t *testing.T) {
 		{admin, "imaging/src/WideDynamicRange.Mode", "OFF", nil},
 		{admin, "encoder/enc/Resolution", "1280x720", nil},
 	} {
-		if err := conn.setOption(t.Context(), c.role, c.id, c.value); !errors.Is(err, c.want) {
+		if err := conn.setOption(t.Context(), c.role, c.id, c.value, nil); !errors.Is(err, c.want) {
 			t.Errorf("%s sets %s=%s: %v, want %v", c.role, c.id, c.value, err, c.want)
 		}
 	}
@@ -337,10 +337,10 @@ func TestHikvisionKeepsTheRestOfTheRule(t *testing.T) {
 	if o.Value != "false" || o.Kind != "toggle" {
 		t.Errorf("option = %+v", o)
 	}
-	if err := conn.setOption(t.Context(), operator, o.ID, "true"); !errors.Is(err, errNotFound) {
+	if err := conn.setOption(t.Context(), operator, o.ID, "true", nil); !errors.Is(err, errNotFound) {
 		t.Errorf("operator switched AI: %v", err)
 	}
-	if err := conn.setOption(t.Context(), admin, o.ID, "true"); err != nil {
+	if err := conn.setOption(t.Context(), admin, o.ID, "true", nil); err != nil {
 		t.Fatal(err)
 	}
 	b := f.bodies["ISAPI"]
@@ -384,7 +384,7 @@ func TestDahuaRules(t *testing.T) {
 	if o.Label != "Vượt hàng rào ảo (Cong)" || o.Value != "false" {
 		t.Errorf("option = %+v", o)
 	}
-	if err := conn.setOption(t.Context(), admin, o.ID, "true"); err != nil {
+	if err := conn.setOption(t.Context(), admin, o.ID, "true", nil); err != nil {
 		t.Fatal(err)
 	}
 	if want := "GET /cgi-bin/configManager.cgi?action=setConfig&VideoAnalyseRule[0][0].Enable=true"; f.paths[len(f.paths)-1] != want {

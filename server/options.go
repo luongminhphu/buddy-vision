@@ -3,10 +3,17 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
+	"net/http"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,6 +37,8 @@ type option struct {
 	role  role // the lowest role that may use it; empty means admin
 	apply func(ctx context.Context, value string) error
 }
+
+var errOptionChanged = apiError{http.StatusConflict, "changed", "Cài đặt này trên camera đã khác lúc bạn xem, nên chưa đổi gì. Hãy xem lại rồi chọn lại nếu cần."}
 
 var errInvalidValue = errors.New("value is not allowed for this option")
 
@@ -72,11 +81,83 @@ func rangeOption(limits *node, current string) (option, bool) {
 	return option{Kind: "range", Value: current, Min: lo, Max: hi, Step: step}, true
 }
 
+// savedOption is an option as the database keeps it, to show without asking the camera. It can't be applied.
+type savedOption struct {
+	option
+	Role role `json:"role"`
+}
+
+// options returns what a camera offered when it was last asked, and when that was. The list is nil when it has to be asked.
+func (s *store) options(id string) (list []option, at time.Time, err error) {
+	var raw []byte
+	var unix int64
+	err = s.db.QueryRow(`SELECT list, scanned_at FROM camera_options WHERE camera_id = $1`, id).Scan(&raw, &unix)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, at, nil
+	}
+	var saved []savedOption
+	if err == nil {
+		err = json.Unmarshal(raw, &saved)
+	}
+	for _, o := range saved {
+		o.role = o.Role
+		list = append(list, o.option)
+	}
+	return list, time.Unix(unix, 0), err
+}
+
+func (s *store) saveOptions(id string, list []option, at time.Time) error {
+	saved := []savedOption{}
+	for _, o := range list {
+		saved = append(saved, savedOption{o, o.role})
+	}
+	raw, err := json.Marshal(saved)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO camera_options (camera_id, list, scanned_at) VALUES ($1, $2, $3)
+		ON CONFLICT (camera_id) DO UPDATE SET list = excluded.list, scanned_at = excluded.scanned_at`, id, string(raw), at.Unix())
+	return err
+}
+
+func (s *store) forgetOptions(id string) error {
+	_, err := s.db.Exec(`DELETE FROM camera_options WHERE camera_id = $1`, id)
+	return err
+}
+
+// forgetOldOptions drops every list when this is another build, which may know more about the cameras.
+func (s *store) forgetOldOptions(build string) error {
+	_, err := s.db.Exec(`WITH now AS (INSERT INTO options_build (one, build) VALUES (TRUE, $1)
+		ON CONFLICT (one) DO UPDATE SET build = excluded.build WHERE options_build.build <> excluded.build RETURNING 1)
+		DELETE FROM camera_options WHERE EXISTS (SELECT 1 FROM now)`, build)
+	return err
+}
+
+// thisBuild tells one build of the server from another.
+func thisBuild() (string, error) {
+	path, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	sum := sha256.New()
+	_, err = io.Copy(sum, f)
+	return hex.EncodeToString(sum.Sum(nil)), err
+}
+
+func forRole(list []option, r role) []option {
+	return slices.DeleteFunc(list, func(o option) bool { return !r.allows(cmp.Or(o.role, admin)) })
+}
+
 // optionsFor returns the options a role may use. Operators get the picture, the movement and
 // the camera's own commands; anything that affects recording, doors or the system is admin's.
 func (c *onvifConn) optionsFor(ctx context.Context, r role) ([]option, error) {
 	list, err := c.options(ctx)
-	return slices.DeleteFunc(list, func(o option) bool { return !r.allows(cmp.Or(o.role, admin)) }), err
+	return forRole(list, r), err
 }
 
 // options asks the camera what it supports. A service that fails is logged and left out, so
@@ -132,7 +213,8 @@ func (c *onvifConn) options(ctx context.Context) ([]option, error) {
 	return append(list, c.systemOptions()...), nil
 }
 
-func (c *onvifConn) setOption(ctx context.Context, r role, id, value string) error {
+// setOption sets one value. was is what the person saw, which may be old; nil skips that check.
+func (c *onvifConn) setOption(ctx context.Context, r role, id, value string, was *string) error {
 	list, err := c.optionsFor(ctx, r)
 	if err != nil {
 		return err
@@ -157,7 +239,13 @@ func (c *onvifConn) setOption(ctx context.Context, r role, id, value string) err
 				return errInvalidValue
 			}
 		}
+		if was != nil && o.Kind != "action" && o.Value != *was {
+			return errOptionChanged
+		}
 		return o.apply(ctx, value)
+	}
+	if was != nil { // seen in a list from before, perhaps of another camera at this address
+		return errOptionChanged
 	}
 	return errNotFound
 }

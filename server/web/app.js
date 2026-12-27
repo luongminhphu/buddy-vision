@@ -34,7 +34,7 @@ const empty = (name, title, text, ...actions) => h('div', { className: 'empty' }
 
 class Refused extends Error {}
 
-async function api(method, path, body) {
+async function api(method, path, body, heard) {
   let response;
   try {
     response = await fetch(path, { method, headers: body && { 'Content-Type': body instanceof Blob ? body.type : 'application/json' }, body: body instanceof Blob ? body : body && JSON.stringify(body) });
@@ -42,6 +42,7 @@ async function api(method, path, body) {
     state.offline = true;
     throw Object.assign(new Refused(tr('Không kết nối được tới máy chủ. Hãy kiểm tra mạng.')), { offline: true });
   }
+  if (response.ok) heard?.(response.headers);
   if (response.ok) return response.headers.get('Content-Type')?.includes('json') ? response.json() : response;
   const error = await response.json().catch(() => ({ message: tr('Máy chủ không trả lời đúng. Hãy thử lại sau.') }));
   if (error.code === 'signed_out' && state.user) { state.user = null; start(); }
@@ -49,7 +50,7 @@ async function api(method, path, body) {
     if (!await confirm(tr('Cho phép gửi hình tới dịch vụ AI?'), tr('Đồng ý'), error.message)) throw Object.assign(new Refused(tr('Bạn chưa cho phép gửi hình tới dịch vụ AI, nên việc này chưa làm được. Đổi ý lúc nào cũng được trong Cài đặt, mục Dịch vụ AI.')), { calm: true });
     await api('PUT', '/api/ai-consent', { allowed: true });
     state.user.aiAllowed = true;
-    return api(method, path, body);
+    return api(method, path, body, heard);
   }
   throw Object.assign(new Refused(error.message), { code: error.code });
 }
@@ -2091,25 +2092,29 @@ function movePad(path, { panTilt, zoom }) {
 /** Draws whatever this camera says it can do. Nothing here knows about makers. */
 function advanced(path) {
   const el = h('div', { className: 'stack' }, h('p', { className: 'loading' }, tr('Đang hỏi camera có những gì'))), opened = new Set();
-  let options;
-  const load = async () => {
-    options = await run(null, () => api('GET', `${path}/options`)) || undefined;
+  let options, asked;
+  // The server keeps what the camera said, so only the first visit and a change wait for it.
+  const load = async scan => {
+    const got = await run(scan, () => api('GET', `${path}/options${scan ? '?scan' : ''}`, undefined, x => { asked = Date.parse(x.get('Last-Modified')) / 1000; }), scan && tr('Đã quét lại camera'));
+    if (scan && !got) return; // what was there stays
+    options = got || undefined;
     if (!options) return el.replaceChildren(empty('wifi-off', tr('Chưa đọc được tuỳ chọn'), '', again(load)));
-    if (!options.length) return el.replaceChildren(empty('settings', tr('Camera không có tuỳ chọn riêng')));
+    if (!options.length) return el.replaceChildren(empty('settings', tr('Camera không có tuỳ chọn riêng'), '', rescan()));
     draw();
   };
+  const rescan = () => button('refresh-cw', tr('Quét lại'), e => load(e.currentTarget));
   const draw = () => {
     const main = options.find(o => o.id.startsWith('encoder/'));
     // The second stream and what concerns the device itself are rarely wanted: they open on demand and stay open after a change.
     const seldom = o => /^(relay|device|system)\//.test(o.id) || o.id.startsWith('encoder/') && o.group !== main.group;
     const part = ([group, list]) => list.every(seldom) ? h('details', { className: 'card past', open: opened.has(group), ontoggle: e => opened[e.currentTarget.open ? 'add' : 'delete'](group) }, h('summary', {}, group), h('div', {}, list.map(row)))
       : h('section', { className: 'card' }, h('h2', {}, group, helpLink(main === list[0] ? 'stream' : /Detect|VideoAnalyse/.test(list[0].id) ? 'chip' : 'advanced')), list.map(row));
-    el.replaceChildren(...Object.entries(Object.groupBy(options, o => o.group)).sort((x, y) => x[1].every(seldom) - y[1].every(seldom)).map(part),
+    el.replaceChildren(h('div', { className: 'row wrap between' }, h('p', { className: 'muted' }, tr`Đọc từ camera ${when(asked)}. Quét lại khi thay camera khác hoặc vừa đổi cài đặt trong app của hãng.`), rescan()), ...Object.entries(Object.groupBy(options, o => o.group)).sort((x, y) => x[1].every(seldom) - y[1].every(seldom)).map(part),
       ...(can('admin') ? [h('section', { className: 'card' }, h('h2', {}, 'Firmware'), h('div', { className: 'line' }, h('span', {}, tr('Xem phiên bản và nâng cấp')), h('a', { className: 'button', href: '#/settings/firmware' }, tr('Mở Firmware camera'))))] : []));
   };
   const set = async (control, o, value) => {
-    const sent = await run(control, () => api('PUT', `${path}/options`, { id: o.id, value }));
-    if (sent) toast(tr`Đã gửi tới camera: ${o.label}`, false, o.kind !== 'action' && o.value !== value && [tr('Hoàn tác'), () => set(null, { ...o, value }, o.value)]);
+    const sent = await run(control, () => api('PUT', `${path}/options`, { id: o.id, value, was: o.value }).catch(async e => { if (e.code === 'changed') await load(); throw e; }));
+    if (sent) toast(tr`Đã gửi tới camera: ${o.label}`, false, o.kind !== 'action' && o.value !== value && [tr('Hoàn tác'), () => { const now = options?.find(x => x.id === o.id); if (now) set(null, now, o.value); }]);
     if (!sent) return keepFocus(el, draw); // nothing changed: back to what the camera last said
     if (o.id !== 'system/reboot') await load(); // the camera has the last word on its value
   };

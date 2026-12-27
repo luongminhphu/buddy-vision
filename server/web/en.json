@@ -1274,5 +1274,8 @@
 "Giải thích: {0}": "About: {0}",
 "Xem hình hướng dẫn": "See it in pictures",
 "Về Trợ giúp": "Back to Help",
-"Báo cho tôi": "Notify me"
+"Báo cho tôi": "Notify me",
+"Quét lại": "Scan again",
+"Đã quét lại camera": "Scanned the camera again",
+"Đọc từ camera {0}. Quét lại khi thay camera khác hoặc vừa đổi cài đặt trong app của hãng.": "Read from the camera {0}. Scan again after replacing the camera or changing settings in the maker's app."
 }

@@ -259,6 +259,15 @@ CREATE TABLE IF NOT EXISTS upgrades ( -- of camera firmware, and who confirmed t
   ended_at     BIGINT NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS upgrades_camera ON upgrades(camera_id, id);
+CREATE TABLE IF NOT EXISTS camera_options ( -- what each camera last said it can do
+  camera_id  TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
+  list       JSONB NOT NULL,
+  scanned_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS options_build ( -- the server that asked them
+  one   BOOLEAN PRIMARY KEY CHECK (one),
+  build TEXT NOT NULL
+);
 -- For a database from an earlier version, where the tables above are left as they were.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS mac TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT '';
