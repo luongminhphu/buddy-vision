@@ -90,6 +90,7 @@ final class DemoHome {
             scans[1] = room
             (map.surfaces, map.scans) = ([], [.init(id: 1, name: tr("Tầng 1"), x: 4.5, min: [-4.5, 0, -3], max: [4.5, 2.6, 3], cut: 1.6)])
         }
+        if clip != nil { map = HouseMap() } // the same test sees a home without a map
         for camera in cameras { options[camera.id] = Self.options(for: camera.id) }
     }
 

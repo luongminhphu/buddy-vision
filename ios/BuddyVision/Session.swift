@@ -277,7 +277,6 @@ struct LogoView: View {
     var body: some View {
         let picture = own.flatMap { UIImage(data: $0) }
         Image(uiImage: picture ?? UIImage(resource: .logo)).resizable().scaledToFit()
-            .padding(picture == nil ? size * 0.14 : 0)
             .frame(width: size, height: size)
             .background(.white, in: .rect(cornerRadius: size * 0.24))
             .clipShape(.rect(cornerRadius: size * 0.24))
