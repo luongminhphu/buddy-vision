@@ -29,6 +29,8 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         var from = ""
         var to = ""
         var days: [Int] = [] // 0 is Sunday, empty for every day
+        var around: String? // stranger: indoor or outdoor for every camera there, now and later; else the chosen ones
+        var stays: Int? // stranger: minutes they have to be around, 0 tells at once
         var me: String? // seen, recognised: skip or run when only an admin who marked themselves is there
     }
     nonisolated struct Condition: Codable, Equatable, Identifiable {
@@ -77,7 +79,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         var id, group, name, about, missing, note, href: String
         var automation: Flow?
     }
-    nonisolated struct Shelf: Codable { var automations: [Flow]; var templates: [Ready]; var ai: Bool }
+    nonisolated struct Shelf: Codable { var automations: [Flow]; var templates: [Ready]; var ai: Bool; var unwatched: [String]? }
     nonisolated struct Draft: Codable { var automation: Flow; var notes: [String] }
     nonisolated struct Outcome: Codable { var kind, failed: String }
     nonisolated struct Done: Codable { var done: [Outcome] }
@@ -159,6 +161,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
     }
     static func day(_ day: Int) -> String { [tr("CN"), tr("T2"), tr("T3"), tr("T4"), tr("T5"), tr("T6"), tr("T7")][day % 7] }
     static let week = [1, 2, 3, 4, 5, 6, 0]
+    static func around(_ side: String) -> String { side == "indoor" ? tr("Mọi camera trong nhà") : tr("Mọi camera ngoài trời") }
     static func on(_ days: [Int]) -> String { days.isEmpty || days.count == 7 ? "" : tr(", \(week.filter(days.contains).map(day).joined(separator: " "))") }
 
     /// What a message can hold. The server knows the short names, people see words in their language.
@@ -175,6 +178,7 @@ struct Household {
     var children: [Child] = []
     var gadgets: [Gadget] = []
     var able: [Able] = []
+    var unwatched: [String] = [] // cameras where nobody is looked for
     var user: Int? // who looks at it
 
     static func load(_ api: API, _ session: Session) async throws -> Household {
@@ -209,7 +213,9 @@ struct Household {
         case "recognised":
             let who = when.subjects.isEmpty ? tr("bất kỳ ai đã đặt tên") : when.subjects.map { called($0) }.joined(separator: ", ")
             return tr("Nhận ra \(who)\(when.me == "skip" ? tr(" trừ Tôi") : "")\(place.isEmpty ? "" : tr(" ở \(place)"))")
-        case "stranger": return tr("Thấy người app không nhận ra\(place.isEmpty ? "" : tr(" ở \(place)"))")
+        case "stranger":
+            let around = when.around.flatMap { $0.isEmpty ? nil : Flow.around($0).lowercased() }
+            return tr("Thấy người app không nhận ra") + [around, place.isEmpty ? nil : place].compactMap { $0.map { tr(" ở \($0)") } }.joined() + ((when.stays ?? 0) > 0 ? tr(", quanh quẩn từ \(length((when.stays ?? 0) * 60))") : "")
         case "child": return tr("An toàn cho bé báo: \((when.alerts.isEmpty ? Flow.childAlerts : when.alerts).map { Flow.label($0).lowercased() }.joined(separator: ", "))")
         case "arrival": return tr("Chờ \(children.first { $0.id == when.child }?.name ?? tr("bé")) về từ \(when.from) đến \(when.to)\(Flow.on(when.days))")
         case "checkin": return place.isEmpty ? tr("Khách quen tới quầy") : tr("Khách quen tới quầy, nhận khuôn mặt ở \(place)")
@@ -488,6 +494,7 @@ struct AutomationsView: View {
         do {
             home = try await .load(api, session)
             shelf = try await api.get("/api/automations")
+            home.unwatched = shelf?.unwatched ?? []
         } catch where !error.isCancellation { self.error = error } catch {}
     }
 
@@ -636,7 +643,7 @@ private struct FlowForm: View {
         if ["seen", "recognised", "stranger", "arrival"].contains(kind), home.cameras.count == 1 { when.cameras = home.cameras.map(\.id) }
         if kind == "arrival" { (when.from, when.to, when.days, flow.ifs) = ("15:30", "17:30", [1, 2, 3, 4, 5], []) }
         if kind == "time" { when.at = "08:00" }
-        if kind == "stranger" { when.sure = true }
+        if kind == "stranger" { (when.sure, when.around, when.stays) = (true, "", 0) }
         if Flow.noAI.contains(kind) { flow.ifs.removeAll { $0.kind == "ask" } }
         flow.when = when
     }
@@ -827,12 +834,21 @@ private struct TriggerRows: View {
             Toggle("Tính cả tên app đoán", isOn: Binding(get: { !when.sure }, set: { when.sure = !$0 }))
             if when.subjects.isEmpty { forMe("run") }
         case "stranger":
-            places(tr("Mọi camera"))
+            Picker("Canh ở đâu", selection: Binding(get: { when.around ?? "" }, set: { (when.around, when.cameras, when.places) = ($0, [], []) })) {
+                Text(Flow.around("indoor")).tag("indoor")
+                Text(Flow.around("outdoor")).tag("outdoor")
+                Text("Camera tôi chọn").tag("")
+            }
+            if let around = when.around, !around.isEmpty { guarded(around) } else { places(tr("Mọi camera")) }
+            Picker("Báo khi nào", selection: Binding(get: { when.stays ?? 0 }, set: { when.stays = $0 })) {
+                ForEach(Set([0, 5, 10, 15, 20, 30, 60, when.stays ?? 0]).sorted(), id: \.self) { Text($0 == 0 ? tr("Thấy là báo ngay") : tr("Quanh quẩn từ \(length($0 * 60))")).tag($0) }
+            }
             Picker("Khi không thấy rõ mặt", selection: $when.sure) {
                 Text("Không báo").tag(true)
                 Text("Vẫn báo, dễ nhầm người nhà quay lưng").tag(false)
             }
             note("App so với khuôn mặt người nhà đã đăng ký, rồi quên ngay mặt người lạ. Người nhà chưa đăng ký khuôn mặt cũng tính là chưa quen.")
+            HelpLink("strangers")
             NavigationLink("Xem ai đã đăng ký") { KnownView(api: api) }
         case "child":
             which
@@ -866,6 +882,22 @@ private struct TriggerRows: View {
         if !home.places.isEmpty { Several(title: "Ở khu vực", none: none, items: home.places.tree.map { ($0.0.id, $0.0.name, $0.1) }, chosen: $when.places) { home.mark($0, sees) } }
         Several(title: "Ở camera", none: when.places.isEmpty ? none : tr("Chưa chọn"), items: home.cameras.map { ($0.id, $0.name, 0) }, chosen: $when.cameras) { home.mark($0, sees) }
         NavigationLink("Camera làm được gì") { AbilitiesView(api: api, home: home) }
+    }
+
+    /// Which cameras an "every camera" stands for today, and which are left out and why.
+    @ViewBuilder
+    private func guarded(_ around: String) -> some View {
+        let side = { (camera: Camera) in [camera.environment, camera.environmentGuess].compactMap(\.self).first { !$0.isEmpty } }
+        let all = home.cameras.filter { side($0) == around }, on = all.filter { !home.unwatched.contains($0.id) }, off = all.filter { home.unwatched.contains($0.id) }, unsorted = home.cameras.filter { side($0) == nil }
+        let names = { (cameras: [Camera]) in cameras.map(\.name).joined(separator: ", ") }
+        if on.isEmpty { FitMark(fit: .no, text: tr("Chưa có camera nào")) } else { FitMark(fit: .good, text: tr("Đang có: \(names(on))")) }
+        if !off.isEmpty {
+            FitMark(fit: .off, text: tr("Đang tắt tìm người nên không canh: \(names(off))"))
+            NavigationLink("Mở Nhận diện") { KnownView(api: api) }
+        }
+        if !unsorted.isEmpty { FitMark(fit: .unknown, text: tr("Chưa rõ trong nhà hay ngoài trời: \(names(unsorted))") + ". " + tr("Xếp ở trang Camera")) }
+        let sites = home.places.filter { $0.parentId == 0 }
+        if sites.count > 1 { Several(title: "Chỉ ở khu vực này", none: tr("Mọi nơi"), items: sites.map { ($0.id, $0.name, 0) }, chosen: $when.places) }
     }
 
     /// What to do about the admins who marked themselves; shown once there is one. usual is what nothing chosen means.

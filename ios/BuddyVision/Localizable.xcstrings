@@ -51,6 +51,16 @@
     }
    }
   },
+  " ở %lld": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": " at %lld"
+     }
+    }
+   }
+  },
   "%@ (Tôi)": {
    "localizations": {
     "en": {
@@ -769,6 +779,16 @@
     }
    }
   },
+  ", quanh quẩn từ %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": ", staying around for %@"
+     }
+    }
+   }
+  },
   "1 giờ": {
    "localizations": {
     "en": {
@@ -1459,6 +1479,16 @@
     }
    }
   },
+  "Ban đêm hình tối, app có thể không nhìn ra người nhà và vẫn báo. Người nhà nên nhớ khuôn mặt, hoặc được đặt tên từ ảnh đêm đó. App chỉ canh camera đang bật tìm người và không che riêng tư. Ngoài trời, người ở quá xa hoặc quá tối thì app có thể không đếm được thời gian. Đây không phải hệ thống báo trộm.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Pictures are dark at night, so the app may not make out family and still tell you. Have it remember their faces, or name them from that night's pictures. It only watches cameras where looking for people is on and that aren't covered for privacy. Outdoors, it may not be able to count the time of someone too far away or in the dark. This is not a burglar alarm."
+     }
+    }
+   }
+  },
   "Bao lâu một lần": {
    "localizations": {
     "en": {
@@ -1605,6 +1635,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Tells you when someone crosses a line you drew on the camera's page."
+     }
+    }
+   }
+  },
+  "Báo khi có người lạ trong nhà hoặc quanh nhà lúc đêm": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tells you about strangers inside or around your home at night"
      }
     }
    }
@@ -3299,6 +3339,16 @@
     }
    }
   },
+  "Camera tôi chọn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cameras I choose"
+     }
+    }
+   }
+  },
   "Camera tự lấy giờ đúng, để bản ghi và sự kiện không lệch giờ.": {
    "localizations": {
     "en": {
@@ -3425,6 +3475,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The current cameras, users, areas, map and all settings are replaced by what is in the backup. Pictures of past events and monitoring figures are lost. The server restarts, cameras lose their picture for about a minute, and everyone has to sign in again."
+     }
+    }
+   }
+  },
+  "Canh ở đâu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Where to watch"
      }
     }
    }
@@ -4235,6 +4295,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Not set indoor or outdoor"
+     }
+    }
+   }
+  },
+  "Chưa rõ trong nhà hay ngoài trời: %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not known whether indoors or outdoors: %@"
      }
     }
    }
@@ -5189,6 +5259,16 @@
     }
    }
   },
+  "Chọn một trong hai mẫu ở nhóm Gia đình, rồi Lưu và bật.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose one of the two in the Family group, then Save and turn on."
+     }
+    }
+   }
+  },
   "Chọn một việc làm luồng bắt đầu.": {
    "localizations": {
     "en": {
@@ -5815,6 +5895,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "With somebody else there, or when the app isn't certain, you still get the alert. Child safety stays the same. Alerts about people come a few seconds later, about 20 seconds at most."
+     }
+    }
+   }
+  },
+  "Có người lạ hoặc chưa nhận ra ở {camera} lúc {time}": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A stranger or someone not recognised at {camera} at {time}"
+     }
+    }
+   }
+  },
+  "Có người lảng vảng ở {camera} lúc {time}": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Someone is loitering at {camera} at {time}"
      }
     }
    }
@@ -9751,6 +9851,16 @@
     }
    }
   },
+  "Là người nhà thì đặt tên ở Nhận diện, để đêm đó app nhớ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If it was family, name them under Recognition so the app remembers for that night."
+     }
+    }
+   }
+  },
   "Làm sáng người hoặc vật đứng trước nguồn sáng mạnh.": {
    "localizations": {
     "en": {
@@ -11013,6 +11123,26 @@
     }
    }
   },
+  "Mọi camera ngoài trời": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "All outdoor cameras"
+     }
+    }
+   }
+  },
+  "Mọi camera trong nhà": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "All indoor cameras"
+     }
+    }
+   }
+  },
   "Mọi camera trong nhà, trên một bản đồ.": {
    "localizations": {
     "en": {
@@ -11379,6 +11509,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open Network-wide, General, Reporting and turn on NetFlow traffic reporting."
+     }
+    }
+   }
+  },
+  "Mở Nhận diện": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Recognition"
      }
     }
    }
@@ -11783,6 +11923,16 @@
     }
    }
   },
+  "Ngoài trời: người lạ quanh quẩn từ 20 phút mới báo. Người đi ngang qua thì không.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Outdoors: it only tells you when a stranger stays around for 20 minutes, not about passers-by."
+     }
+    }
+   }
+  },
   "Ngày": {
    "localizations": {
     "en": {
@@ -11919,6 +12069,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Someone else"
+     }
+    }
+   }
+  },
+  "Người lạ ban đêm": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Strangers at night"
+     }
+    }
+   }
+  },
+  "Người lạ trong nhà ban đêm": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Stranger indoors at night"
+     }
+    }
+   }
+  },
+  "Người lảng vảng ngoài nhà ban đêm": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Loitering outdoors at night"
      }
     }
    }
@@ -13129,6 +13309,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Part of the home shown"
+     }
+    }
+   }
+  },
+  "Quanh quẩn từ %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "After %@ nearby"
      }
     }
    }
@@ -14967,12 +15157,22 @@
     }
    }
   },
-  "Thấy người app không nhận ra%@": {
+  "Thấy là báo ngay": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Somebody the app doesn't know is seen%@"
+      "value": "As soon as they are seen"
+     }
+    }
+   }
+  },
+  "Thấy người app không nhận ra": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A person the app doesn't recognise"
      }
     }
    }
@@ -15373,6 +15573,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Indoor"
+     }
+    }
+   }
+  },
+  "Trong nhà: thấy ai không phải người nhà từ 0 giờ đến 6 giờ là báo ngay.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Indoors: from midnight to 6 am it tells you at once about anyone who isn't family."
      }
     }
    }
@@ -16497,6 +16707,26 @@
     }
    }
   },
+  "Từ 0 giờ tới 6 giờ, camera trong nhà thấy ai không nhận ra là người nhà thì báo ngay. Camera thêm sau cũng được canh.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "From midnight to 6 am, tells you at once when an indoor camera sees anyone the app doesn't recognise as family. Cameras you add later are included."
+     }
+    }
+   }
+  },
+  "Từ 0 giờ tới 6 giờ, người app không nhận ra ở quanh một camera ngoài trời từ 20 phút thì báo, kể cả khi họ đi ra rồi quay lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "From midnight to 6 am, tells you when someone the app doesn't recognise stays around an outdoor camera for 20 minutes, even if they step out and come back."
+     }
+    }
+   }
+  },
   "Từ 22 giờ tới 6 giờ sáng, thấy người trong cửa hàng thì báo ngay.": {
    "localizations": {
     "en": {
@@ -16863,6 +17093,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Go to Control board, then App Information. If there is no app yet, create one."
+     }
+    }
+   }
+  },
+  "Vào Cài đặt, Tự động hoá, nhóm Gia đình, rồi bấm Dùng mẫu này. Đổi được giờ và số phút.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Go to Settings, Automations, the Family group, then press Use this one. You can change the hours and minutes."
      }
     }
    }
@@ -17897,6 +18137,16 @@
     }
    }
   },
+  "Xếp ở trang Camera": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Set it on the Cameras page"
+     }
+    }
+   }
+  },
   "Yahoo: mở phần bảo mật của tài khoản, tạo mật khẩu ứng dụng rồi dán vào ô Mật khẩu.": {
    "localizations": {
     "en": {
@@ -18697,6 +18947,16 @@
     }
    }
   },
+  "Đang có: %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Now: %@"
+     }
+    }
+   }
+  },
   "Đang dùng": {
    "localizations": {
     "en": {
@@ -19093,6 +19353,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Watching is off"
+     }
+    }
+   }
+  },
+  "Đang tắt tìm người nên không canh: %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not watched, looking for people is off: %@"
      }
     }
    }

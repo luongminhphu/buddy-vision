@@ -187,6 +187,12 @@ enum Guide {
                 "Khi nhận ra rất chắc, app tự nhớ thêm, nhiều nhất 2 ảnh mỗi ngày cho một người.",
                 "Nhận diện cho biết tuần này app đoán đúng bao nhiêu.",
             ]),
+            Topic(id: "strangers", name: "Người lạ ban đêm", question: "Báo khi có người lạ trong nhà hoặc quanh nhà lúc đêm", tip: "Vào Cài đặt, Tự động hoá, nhóm Gia đình, rồi bấm Dùng mẫu này. Đổi được giờ và số phút.", note: "Ban đêm hình tối, app có thể không nhìn ra người nhà và vẫn báo. Người nhà nên nhớ khuôn mặt, hoặc được đặt tên từ ảnh đêm đó. App chỉ canh camera đang bật tìm người và không che riêng tư. Ngoài trời, người ở quá xa hoặc quá tối thì app có thể không đếm được thời gian. Đây không phải hệ thống báo trộm.", also: "nguoi la dem trom dot nhap lang vang quanh quan rinh stranger night burglar loitering intruder", page: .automations, shots: [
+                "Trong nhà: thấy ai không phải người nhà từ 0 giờ đến 6 giờ là báo ngay.",
+                "Ngoài trời: người lạ quanh quẩn từ 20 phút mới báo. Người đi ngang qua thì không.",
+                "Chọn một trong hai mẫu ở nhóm Gia đình, rồi Lưu và bật.",
+                "Là người nhà thì đặt tên ở Nhận diện, để đêm đó app nhớ.",
+            ]),
             Topic(id: "me", name: "Tôi", question: "App không cảnh báo khi chỉ có tôi", tip: "Đánh dấu tên của bạn là Tôi. App nhận ra chắc chắn chỉ có bạn thì không báo.", note: "App chưa chắc, hoặc có người khác đi cùng, thì vẫn cảnh báo. An toàn cho bé không thay đổi. Cảnh báo có người tới chậm hơn vài giây. Lời nhắc có bật đèn thì đèn vẫn sáng khi bạn về.", also: "toi admin quan tri vien loai tru bo qua canh bao nham myself exclude", cover: 2, page: .known, shots: [
                 "Ở Nhận diện, bấm dấu ba chấm cạnh tên của bạn, rồi bấm Đây là tôi.",
                 "Chụp 3 ảnh khuôn mặt để app nhận ra bạn chắc chắn.",

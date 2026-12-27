@@ -73,6 +73,10 @@ final class DemoHome {
             ready("child-home", "child", tr("Bé về nhà"), tr("Trong khung giờ đưa bé về, báo khi camera thấy bé và ai đi cùng. Hết giờ mà chưa thấy bé thì báo ngay. Hôm nào nghỉ thì bấm Bỏ qua."),
                   Flow(when: .init(kind: "arrival", cameras: ["gate"], from: "15:30", to: "17:30", days: [1, 2, 3, 4, 5]), thens: [.init(kind: "notify", text: "{note}")])),
             .init(id: "child-where", group: "child", name: tr("Bé đang ở đâu"), about: tr("Mở trang của bé để xem camera nào vừa thấy bé, và app chắc tới đâu."), missing: "", note: "", href: "#/children"),
+            ready("night-indoor", "family", tr("Người lạ trong nhà ban đêm"), tr("Từ 0 giờ tới 6 giờ, camera trong nhà thấy ai không nhận ra là người nhà thì báo ngay. Camera thêm sau cũng được canh."),
+                  Flow(when: .init(kind: "stranger", around: "indoor", stays: 0), ifs: [.init(kind: "hours", from: "00:00", to: "06:00"), .init(kind: "gap", minutes: 5)], thens: [.init(kind: "notify", text: tr("Có người lạ hoặc chưa nhận ra ở {camera} lúc {time}"))])),
+            ready("night-outdoor", "family", tr("Người lảng vảng ngoài nhà ban đêm"), tr("Từ 0 giờ tới 6 giờ, người app không nhận ra ở quanh một camera ngoài trời từ 20 phút thì báo, kể cả khi họ đi ra rồi quay lại."),
+                  Flow(when: .init(kind: "stranger", around: "outdoor", stays: 20), ifs: [.init(kind: "hours", from: "00:00", to: "06:00"), .init(kind: "gap", minutes: 30)], thens: [.init(kind: "notify", text: tr("Có người lảng vảng ở {camera} lúc {time}"))])),
             ready("regular", "cafe", tr("Khách quen tới quầy"), tr("Khách đọc mã 6 số, nhân viên bấm tên, hoặc camera nhận ra khuôn mặt khách đã đồng ý. Quầy thấy ngay tên khách và món quen để chuẩn bị."),
                   Flow(when: .init(kind: "checkin"), thens: [.init(kind: "screen", text: "{name}: {note}", minutes: 10)])),
             ready("closed", "shop", tr("Có người sau giờ đóng cửa"), tr("Từ 22 giờ tới 6 giờ sáng, thấy người trong cửa hàng thì báo ngay."),
@@ -252,7 +256,7 @@ final class DemoHome {
         case ("GET", "menu", _): return try json(flows.filter(\.menu).map { Flow.Pinned(id: $0.id, name: $0.name, kind: $0.when?.kind ?? "", enabled: $0.enabled, problem: "", skips: $0.skips, maySkip: true, runs: $0.lastAt > 0 ? [.init(at: $0.lastAt, about: tr("Sân trước"), failed: "", test: false)] : []) })
         case ("GET", "capabilities", _): return try json(cameras.map(able))
         case ("GET", "automations", "runs"): return try json(flows.filter { String($0.id) == id && $0.lastAt > 0 }.map { Flow.Run(at: $0.lastAt, about: tr("Sân trước"), failed: "", test: false) })
-        case ("GET", "automations", _): return try json(Flow.Shelf(automations: flows, templates: shelf, ai: true))
+        case ("GET", "automations", _): return try json(Flow.Shelf(automations: flows, templates: shelf, ai: true, unwatched: ["yard"]))
         case ("PUT", "automations", "skips"):
             guard let i = flows.firstIndex(where: { String($0.id) == id }), let body else { break }
             flows[i].skips = try JSONDecoder().decode([Skip].self, from: body)
