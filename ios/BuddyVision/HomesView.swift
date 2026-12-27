@@ -94,14 +94,12 @@ struct HomesNews {
     var gadgets: [Gadget] = []
     var rhythm = Rhythm()
 
-    mutating func load(_ api: API) async {
+    func loaded(_ api: API) async -> HomesNews {
         async let homes: Homes? = try? api.get("/api/homes")
         async let gadgets: [Gadget]? = try? api.get("/api/gadgets")
         async let rhythm: Rhythm? = try? api.get("/api/rhythm")
         let fresh = await (homes, gadgets, rhythm)
-        self.homes = fresh.0 ?? self.homes
-        self.gadgets = fresh.1 ?? self.gadgets
-        self.rhythm = fresh.2 ?? self.rhythm
+        return HomesNews(homes: fresh.0 ?? self.homes, gadgets: fresh.1 ?? self.gadgets, rhythm: fresh.2 ?? self.rhythm)
     }
 
     /// Anybody with something to see there gets the page. An older server has none.
@@ -193,7 +191,7 @@ struct HomesView: View {
             Lamp(mark: home.waiting ? .quiet : home.online ? .good : .bad, text: home.waiting ? tr("Chờ nối lần đầu") : home.online ? tr("Đang kết nối") : tr("Mất kết nối từ \(when(home.lastSeen))"))
             LabeledContent("Camera") {
                 // A home that is cut off says nothing about its cameras.
-                Text(mine.isEmpty ? tr("Chưa có") : !home.online ? tr("\(mine.count) camera, chưa rõ còn chạy không") : lost > 0 ? tr("\(mine.count) camera, \(lost) mất kết nối") : tr("\(mine.count) camera, đều đang chạy"))
+                Text(mine.isEmpty ? tr("Chưa có") : !home.online ? tr("\(mine.count) camera, chưa rõ còn chạy không") : lost > 0 ? tr("\(mine.count) camera, \(String(lost)) mất kết nối") : tr("\(mine.count) camera, đều đang chạy"))
             }
             if let last = events.first(where: { home.cameras.contains($0.cameraId) }), let camera = mine.first(where: { $0.id == last.cameraId }) {
                 NavigationLink { CameraView(api: api, camera: camera) } label: { LabeledContent("Vừa xảy ra", value: "\(last.cameraName), \(when(last.at))") }
@@ -203,7 +201,7 @@ struct HomesView: View {
     }
 
     private func load() async {
-        await news.load(api)
+        news = await news.loaded(api)
         cameras = (try? await api.get("/api/cameras")) ?? cameras
         events = (try? await api.get("/api/events")) ?? events
         loaded = true

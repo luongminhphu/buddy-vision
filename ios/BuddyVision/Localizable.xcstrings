@@ -275,7 +275,7 @@
     }
    }
   },
-  "%lld camera, %lld mất kết nối": {
+  "%lld camera, %@ mất kết nối": {
    "localizations": {
     "en": {
      "variations": {
@@ -283,13 +283,13 @@
        "one": {
         "stringUnit": {
          "state": "translated",
-         "value": "%1$lld camera, %2$lld offline"
+         "value": "%1$lld camera, %2$@ offline"
         }
        },
        "other": {
         "stringUnit": {
          "state": "translated",
-         "value": "%1$lld cameras, %2$lld offline"
+         "value": "%1$lld cameras, %2$@ offline"
         }
        }
       }
