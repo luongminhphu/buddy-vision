@@ -534,6 +534,8 @@ final class DemoTests: XCTestCase {
             toggle.switches.firstMatch.tap()
             let question = phone.alerts.firstMatch
             if question.appears(within: 40) { question.buttons.element(boundBy: question.buttons.count - 1).tap() }
+            // The answer takes a moment to come through, and a second tap would switch it off again.
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)], timeout: 20)
         }
         let sample = app.buttons["Xem thử thông báo"]
         XCTAssertTrue(sample.appears(within: 10))
@@ -827,7 +829,11 @@ final class DemoTests: XCTestCase {
         wish.tap()
         if app.buttons["Continue"].appears(within: 2) { app.buttons["Continue"].tap() } // iOS introducing its keyboard
         wish.typeText("Bat den khi co nguoi")
-        for _ in 0 ..< 3 where !app.buttons["Dựng luồng"].isHittable { app.swipeUp() }
+        // Small steps: a whole swipe can carry the button past the top, and the list then drops it.
+        for _ in 0 ..< 8 where !app.buttons["Dựng luồng"].isHittable {
+            let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -120)))
+        }
         app.buttons["Dựng luồng"].tap()
         XCTAssertTrue(app.switches["Hiện ở trang Nhà"].appears(within: 5))
         flip("Hiện ở trang Nhà", app)
@@ -990,10 +996,12 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Cập nhật"].appears(within: 5))
         XCTAssertTrue(said("1.17.0", app).exists)
         shot("90-update")
-        app.buttons["Cập nhật"].firstMatch.tap()
+        let updates = app.buttons.matching(NSPredicate(format: "label == 'Cập nhật'"))
+        let before = updates.allElementsBoundByIndex.map(\.frame) // the page's name above and the wide button
+        updates.allElementsBoundByIndex.max { $0.frame.width < $1.frame.width }?.tap()
         XCTAssertTrue(said("Cập nhật lên phiên bản 1.17.0?", app).appears(within: 5))
-        // The question's own button: narrower than the one on the page, wider than the page's name above it.
-        let agree = app.buttons.matching(NSPredicate(format: "label == 'Cập nhật'")).allElementsBoundByIndex.first { (120 ..< 320).contains($0.frame.width) }
+        shot("90-question")
+        let agree = updates.allElementsBoundByIndex.first { !before.contains($0.frame) }
         XCTAssertNotNil(agree)
         agree?.tap()
         XCTAssertTrue(said("Đang tải bản mới", app).appears(within: 15))

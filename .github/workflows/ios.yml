@@ -47,20 +47,23 @@ jobs:
           # The runner only comes with the newest iPhones.
           DEVICE=$(xcrun simctl create reference com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max)
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
-          # The first start of a new iPhone goes on working for a while, and notifications then stay away.
-          xcrun simctl bootstatus "$DEVICE" -b >/dev/null
-          xcrun simctl shutdown "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b >/dev/null
       - name: Test
         run: |
           set -o pipefail
-          # A slow Mac sometimes does not get the app started, so what failed gets one more try. Apple's own report about a
-          # failure takes minutes and nobody reads it.
-          xcodebuild test-without-building -retry-tests-on-failure -test-iterations 2 -collect-test-diagnostics never $ONLY \
-            -scheme BuddyVision -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath result.xcresult \
-            | grep --line-buffered -E 'error:|AUDIT|Test Case|\*\*|failed'
+          # Apple's own report about a failure takes minutes and nobody reads it.
+          run() {
+            xcodebuild test-without-building -collect-test-diagnostics never -scheme BuddyVision -destination "id=$DEVICE" \
+              -derivedDataPath build -resultBundlePath "$1.xcresult" "${@:2}" | grep --line-buffered -E 'error:|AUDIT|Test Case|\*\*|failed' | tee "$1.log"
+          }
+          run first $ONLY && exit
+          # A slow Mac sometimes does not get the app started, so what failed gets one more try. Xcode's own retry leaves some out.
+          again=$(sed -nE "s/.*DemoTests (test[A-Za-z0-9]+)\]' failed.*/-only-testing:BuddyVisionUITests\/DemoTests\/\1/p" first.log | sort -u)
+          [ -n "$again" ] || exit 1
+          echo "::warning::Tried again: $(echo $again | sed 's#-only-testing:BuddyVisionUITests/DemoTests/##g')"
+          run second $again
       - if: always()
-        run: xcrun xcresulttool export attachments --path result.xcresult --output-path screens || true
+        run: for run in first second; do xcrun xcresulttool export attachments --path $run.xcresult --output-path screens/$run || true; done
       - uses: actions/upload-artifact@v5
         if: always()
         with:
