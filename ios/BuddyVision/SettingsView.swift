@@ -7,33 +7,40 @@ struct SettingsView: View {
     @State private var address: PublicAddress?
     @State private var noAddress = false
     @State private var newVersion = false
+    @State private var rhythm = false
 
     var body: some View {
         NavigationStack {
             SoftForm {
-                Section("Của bạn") {
+                Section("Cá nhân hoá") {
                     link("Giao diện", "paintpalette", "Ngôn ngữ, sáng tối, logo và màu") { LookView() }
                     link("Sắp xếp", "arrow.up.arrow.down", "Thứ tự và ẩn hiện các mục") { ArrangeView(api: api) }
                     link("Thông báo", "bell", "Bật, tắt trên iPhone này") { NotificationsView(api: api) }
                     link("Tài khoản", "person.crop.circle", "Khoá ứng dụng, passkey, đăng xuất") { AccountView(api: api) }
                 }
-                Section("Nhà") {
+                if session.role == .admin {
+                    Section("Các nhà và thiết bị") {
+                        link("Nhà từ xa", "building.2", "Camera ở nhà khác, qua thiết bị Spoke") { SpokesView(api: api) }
+                        link("Quy tắc cho các nhà", "checkmark.shield", "Đặt một lần cho mọi nhà từ xa") { HomeRulesView(api: api) }
+                        link("Đèn, còi, khoá", "lightbulb", "Thiết bị nối vào camera") { GadgetsView(api: api) }
+                        link("Giám sát camera", "waveform.path.ecg", "Tình trạng, băng thông từng camera") { MonitorView(api: api) }
+                        link("Firmware camera", "arrow.up.circle", "Phiên bản đang chạy, bản mới, nâng cấp") { FirmwareView(api: api) }
+                        link("Router", "wifi.router", "Lưu lượng, camera gửi tới nước nào") { RouterView(api: api) }
+                    }
+                }
+                Section("Cảnh báo và tự động") {
                     link("Lời nhắc trong nhà", "shield", "Cửa, đèn, giao hàng, có người, mưa") { GuardView(api: api) }
+                    link("Nếp nhà", "sun.max", rhythm ? "Đang bật" : "Để người thân yên tâm mỗi sáng") { RhythmView(api: api) }
                     if session.role == .admin {
                         link("Kênh cảnh báo", "paperplane", "Email, Teams và Discord") { ChannelsView(api: api) }
                     }
                     if session.role == .admin || !session.ai.isEmpty {
                         link("Dịch vụ AI", "sparkles", session.ai.isEmpty ? "Đang tắt" : session.user?.aiAllowed == true ? "Đang bật" : "Bạn chưa cho phép gửi hình") { AIView(api: api) }
                     }
-                    if session.role == .admin {
-                        link("Người dùng", "person.2", "Vai trò và camera được xem") { UsersView(api: api) }
-                    }
                 }
                 if session.role == .admin {
-                    Section("Hệ thống") {
-                        link("Giám sát camera", "waveform.path.ecg", "Tình trạng, băng thông từng camera") { MonitorView(api: api) }
-                        link("Router", "wifi.router", "Lưu lượng, camera gửi tới nước nào") { RouterView(api: api) }
-                        link("Firmware camera", "arrow.up.circle", "Phiên bản đang chạy, bản mới, nâng cấp") { FirmwareView(api: api) }
+                    Section("Mọi người") {
+                        link("Người dùng", "person.2", "Vai trò và camera được xem") { UsersView(api: api) }
                         link("Hoạt động", "list.bullet.clipboard", "Ai đang xem, lịch sử 90 ngày") { ActivityView(api: api) }
                     }
                     Section("Máy chủ") {
@@ -51,6 +58,7 @@ struct SettingsView: View {
             }
             .navigationTitle("Cài đặt")
             .toolbar { ThemeButton() }
+            .task { if let now: Rhythm = try? await api.get("/api/rhythm") { rhythm = now.mine != nil } }
             .task { if session.role == .admin, !session.isDemo { await load() } } // the sample home has no domain
         }
     }
@@ -142,10 +150,10 @@ struct AccountView: View {
 func ago(_ at: Int) -> String { Date(timeIntervalSince1970: TimeInterval(at)).formatted(.relative(presentation: .named)) }
 
 /// The time alone for today, with the day for any other.
-func when(_ date: Date) -> String {
+nonisolated func when(_ date: Date) -> String {
     Calendar.current.isDateInToday(date) ? tr("lúc \(date.formatted(date: .omitted, time: .shortened))") : date.formatted(.dateTime.day().month().hour().minute())
 }
-func when(_ at: Int) -> String { when(Date(timeIntervalSince1970: TimeInterval(at))) }
+nonisolated func when(_ at: Int) -> String { when(Date(timeIntervalSince1970: TimeInterval(at))) }
 
 struct UsersView: View {
     let api: API

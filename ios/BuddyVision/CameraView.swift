@@ -895,6 +895,7 @@ struct EditCameraView: View {
     @State var camera: Camera
     var onSave: (Camera) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var home = 0 // another home, whose number the address carries
     @State private var password = ""
     @State private var original: Camera?
     @State private var busy = false
@@ -914,7 +915,12 @@ struct EditCameraView: View {
                 ToolbarItem(placement: .confirmationAction) { SaveButton(busy: busy, action: save).disabled([camera.name, camera.url].contains { $0.trimmingCharacters(in: .whitespaces).isEmpty }) }
             }
             .cancels(original != nil && camera != original || !password.isEmpty, busy: busy)
-            .onAppear { original = original ?? camera }
+            .onAppear {
+                guard original == nil else { return }
+                home = Spoke.number(camera.url)
+                camera.url = Spoke.local(camera.url)
+                original = camera
+            }
             .errorAlert($error)
         }
     }
@@ -925,7 +931,7 @@ struct EditCameraView: View {
             defer { busy = false }
             do {
                 let saved: Camera = try await api.send("PUT", "/api/cameras/\(camera.id)",
-                                                       ["name": camera.name, "url": camera.url, "username": camera.username, "password": password])
+                                                       ["name": camera.name, "url": Spoke.address(camera.url.trimmingCharacters(in: .whitespaces), in: home), "username": camera.username, "password": password])
                 onSave(saved)
                 dismiss()
             } catch { self.error = error }

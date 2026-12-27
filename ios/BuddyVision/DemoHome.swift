@@ -44,6 +44,12 @@ final class DemoHome {
     private var layout = Layout()
     private var passkeys = [Passkeys.Key(id: "k1", name: "Laptop", createdAt: DemoHome.ago(3000), usedAt: DemoHome.ago(200))]
     private var model = "claude-opus-5-6"
+    private var rules = Homes.Rules(tellLost: true, lostMinutes: 5, keep: false, kinds: ["person", "vehicle"], days: 7)
+    private var ownRules: Homes.Rules?
+    private var gadgets = [Gadget(id: 1, name: tr("Đèn sân"), kind: "light", cameraId: "yard", option: "relay/1", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: DemoHome.ago(700), problem: "")]
+    private let siren = Gadget(id: 0, name: "2", kind: "", cameraId: "gate", option: "relay/2", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: 0, problem: "")
+    private var rhythm: Rhythm.Choice?
+    private var spokes = [Spoke(id: 1, name: tr("Nhà nghỉ Đà Lạt"), online: false, host: "raspberrypi", networks: ["192.168.5.0/24"], cameras: 0, joinedAt: DemoHome.ago(9000), lastSeen: DemoHome.ago(45), link: "", card: true)]
     private var outside = Channels(channels: [.init(kind: "email", on: true, target: "nha@example.com", sentAt: DemoHome.ago(95), error: ""), .init(kind: "teams", on: false, target: "", sentAt: 0, error: ""),
                                               .init(kind: "discord", on: false, target: "", sentAt: 0, error: "")],
                                    mail: .init(source: "app", server: "smtp.example.com:587", user: "nha@example.com", from: "nha@example.com"))
@@ -161,6 +167,35 @@ final class DemoHome {
         case (_, "cameras", "snmp"): break
         case ("GET", "diagnosis", _): return Data(#"{"on":false,"createdAt":0,"expiresAt":0,"usedAt":0,"url":""}"#.utf8)
         case ("PUT", "diagnosis", _): return Data(#"{"on":true,"createdAt":\#(Self.ago(0)),"expiresAt":\#(Self.ago(-43200)),"usedAt":0,"url":"https://nha.example/mcp","key":"ma-mau"}"#.utf8)
+        case ("GET", "homes", _):
+            return try json(Homes(homes: [.init(id: 0, name: "", online: true, waiting: false, lastSeen: 0, cameras: cameras.map(\.id), own: false)]
+                + spokes.map { .init(id: $0.id, name: $0.name, online: $0.online, waiting: $0.joinedAt == 0, lastSeen: $0.lastSeen, cameras: [], rules: ownRules ?? rules, own: ownRules != nil) }, rules: rules))
+        case (_, "homes", _): // the common rules, or those of the one other home
+            let new = body.flatMap { try? JSONDecoder().decode(Homes.Rules.self, from: $0) }
+            if id == "rules" { rules = new ?? rules } else { ownRules = new }
+        case ("GET", "gadgets", _): return try json(id == "found" ? GadgetsView.Search(found: gadgets.count > 1 ? [] : [siren], silent: []) as any Encodable : gadgets)
+        case ("POST", "gadgets", "switch"):
+            guard let i = gadgets.firstIndex(where: { String($0.id) == id }) else { break }
+            (gadgets[i].isOn, gadgets[i].switchedAt) = (fields?.on == true, Self.ago(0))
+        case ("DELETE", "gadgets", _): gadgets.removeAll { String($0.id) == id }
+        case (_, "gadgets", _):
+            guard let body, var gadget = try? JSONDecoder().decode(Gadget.self, from: body) else { break }
+            if let i = gadgets.firstIndex(where: { $0.id == gadget.id }) { gadgets[i] = gadget } else {
+                gadget.id = (gadgets.map(\.id).max() ?? 0) + 1
+                gadgets.append(gadget)
+            }
+        case ("GET", "rhythm", _):
+            func now(_ name: String) -> Rhythm.Now { .init(name: name, state: "started", usual: "06:10", at: Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970) + 6 * 3600 + 720, days: 7, needs: 7) }
+            return try json(Rhythm(mine: rhythm, now: rhythm == nil ? nil : now(user.name), people: users.dropFirst().map { .init(id: $0.id, name: $0.name) }, shared: [now(tr("Mẹ"))]))
+        case (_, "rhythm", _): rhythm = body.flatMap { try? JSONDecoder().decode(Rhythm.Choice.self, from: $0) }
+        case ("GET", "spokes", _): return try json(spokes)
+        case ("DELETE", "spokes", _): spokes.removeAll { String($0.id) == id }
+        case ("PUT", "spokes", _): if let i = spokes.firstIndex(where: { String($0.id) == id }) { spokes[i].name = fields?.name ?? spokes[i].name }
+        case ("POST", "spokes", _): // a link that leads nowhere
+            if id.isEmpty { spokes.append(Spoke(id: (spokes.map(\.id).max() ?? 0) + 1, name: fields?.name ?? "", online: false, host: "", cameras: 0, joinedAt: 0, lastSeen: 0, link: "", card: true)) }
+            guard var made = id.isEmpty ? spokes.last : spokes.first(where: { String($0.id) == id }) else { break }
+            made.link = "https://nha.example/spoke/MAU"
+            return try json(made)
         case ("GET", "router", _): return Data(#"{"router":null}"#.utf8)
         case ("GET", "flows", _): return Data(#"{"flows":null,"collector":"192.168.1.10"}"#.utf8)
         case ("GET", "update", _): return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: "", reason: "", at: 0, running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(20),

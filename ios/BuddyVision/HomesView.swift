@@ -1,0 +1,622 @@
+import SwiftUI
+
+// Several homes under one server: how each is doing, the rules they follow, lights and sirens, and Nếp nhà.
+
+nonisolated struct Homes: Codable {
+    nonisolated struct Rules: Codable, Equatable {
+        var tellLost: Bool // the family hears when the whole home is cut off
+        var lostMinutes: Int
+        var keep: Bool
+        var kinds: [String]
+        var days: Int
+    }
+    nonisolated struct Home: Codable, Identifiable {
+        var id: Int // 0 is the home the server is in
+        var name: String
+        var online, waiting: Bool
+        var lastSeen: Int
+        var cameras: [String]
+        var rules: Rules? // for admins, and not for home 0
+        var own: Bool // it has its own rules
+        var title: String { id == 0 ? tr("Nhà có máy chủ") : name }
+    }
+    var homes: [Home] = []
+    var rules: Rules?
+}
+
+nonisolated struct Gadget: Codable, Identifiable {
+    var id: Int
+    var name, kind, cameraId, option, on, off: String
+    var isOn: Bool
+    var offAt, switchedAt: Int
+    var problem: String
+    var key: String { cameraId + option + on } // one that isn't added yet has no number
+
+    static let kinds = ["light", "siren", "lock"]
+    static func label(_ kind: String) -> String { kind == "light" ? tr("Đèn") : kind == "siren" ? tr("Còi") : tr("Khoá cửa") }
+    static func symbol(_ kind: String) -> String { ["light": "lightbulb", "siren": "light.beacon.max"][kind] ?? "lock" }
+
+    var state: String {
+        if !problem.isEmpty { return problem }
+        if isOn { return offAt > 0 ? tr("Đang bật, tự tắt lúc \(clock(offAt))") : tr("Đang bật") }
+        if switchedAt == 0 { return tr("Chưa bấm lần nào") }
+        return kind == "lock" ? tr("Mở gần nhất \(when(switchedAt))") : tr("Đã tắt \(when(switchedAt))")
+    }
+}
+
+nonisolated struct Rhythm: Codable {
+    nonisolated struct Choice: Codable, Equatable { var cameras: [String] = [], people: [Int] = [] }
+    nonisolated struct Person: Codable, Identifiable { var id: Int; var name: String }
+    nonisolated struct Now: Codable {
+        var name, state, usual: String // state: started, waiting, late, learning or unknown
+        var at, days, needs: Int
+
+        var words: String {
+            switch state {
+            case "started": tr("Đã bắt đầu ngày mới, thấy có người từ \(clock(at))")
+            case "waiting": tr("Chưa thấy ai, vẫn trong giờ thường lệ")
+            case "late": tr("Hôm nay khác mọi ngày: chưa thấy ai")
+            case "learning": tr("Đang làm quen, mới có \(days) trên \(needs) ngày")
+            default: tr("Không biết: camera không nhìn thấy trọn buổi sáng")
+            }
+        }
+        var mark: Mark { ["started": .good, "late": .bad][state] ?? .quiet }
+    }
+    var mine: Choice?
+    var now: Now? // what the others see of mine
+    var people: [Person] = []
+    var shared: [Now] = []
+}
+
+nonisolated func clock(_ at: Int) -> String { Date(timeIntervalSince1970: TimeInterval(at)).formatted(date: .omitted, time: .shortened) }
+
+private func length(_ seconds: Int) -> String {
+    seconds < 60 ? tr("\(seconds) giây") : seconds < 3600 ? tr("\(seconds / 60) phút") : seconds == 3600 ? tr("1 giờ") : tr("\(seconds / 3600) giờ")
+}
+
+/// How something is doing, by colour and shape. The words beside it say the same.
+nonisolated enum Mark { case good, bad, quiet }
+
+struct Lamp: View {
+    var mark: Mark
+    var text: String
+
+    var body: some View {
+        Label { Text(text) } icon: {
+            Image(systemName: mark == .quiet ? "diamond" : "diamond.fill").font(.footnote).foregroundStyle(mark == .good ? AnyShapeStyle(.tint) : mark == .bad ? AnyShapeStyle(Color.alert) : AnyShapeStyle(Color.muted))
+        }
+    }
+}
+
+/// What the page and the first screen show. One part that fails leaves the others as they were.
+struct HomesNews {
+    var homes = Homes()
+    var gadgets: [Gadget] = []
+    var rhythm = Rhythm()
+
+    mutating func load(_ api: API) async {
+        async let homes: Homes? = try? api.get("/api/homes")
+        async let gadgets: [Gadget]? = try? api.get("/api/gadgets")
+        async let rhythm: Rhythm? = try? api.get("/api/rhythm")
+        let fresh = await (homes, gadgets, rhythm)
+        self.homes = fresh.0 ?? self.homes
+        self.gadgets = fresh.1 ?? self.gadgets
+        self.rhythm = fresh.2 ?? self.rhythm
+    }
+
+    /// Anybody with something to see there gets the page. An older server has none.
+    func worth(_ role: Role) -> Bool {
+        !homes.homes.isEmpty && (role == .admin || homes.homes.contains { $0.id != 0 } || !gadgets.isEmpty || rhythm.mine != nil || !rhythm.shared.isEmpty)
+    }
+
+    /// News from another home or from a loved one.
+    var words: [(mark: Mark, text: String)] {
+        rhythm.shared.map { ($0.mark, "\($0.name): \($0.words)") }
+            + homes.homes.filter { $0.id != 0 && !$0.waiting && !$0.online }.map { (.bad, tr("\($0.name) mất kết nối từ \(when($0.lastSeen))")) }
+    }
+}
+
+/// On the first screen; on a phone nothing else leads to the page.
+struct HomesStrip: View {
+    let api: API
+    var news: HomesNews
+
+    var body: some View {
+        NavigationLink { HomesView(api: api) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "house").foregroundStyle(Color.alert).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    if news.words.isEmpty { Text("Các nhà") }
+                    ForEach(news.words.indices, id: \.self) { Lamp(mark: news.words[$0].mark, text: news.words[$0].text) }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+            }
+            .padding(16).frame(maxWidth: .infinity).background(Color.card, in: .rect(cornerRadius: 18)).contentShape(.rect)
+        }
+        .buttonStyle(.plain).padding(.horizontal).accessibilityIdentifier("homes")
+    }
+}
+
+// MARK: - The page for every day
+
+struct HomesView: View {
+    let api: API
+    @Environment(Session.self) private var session
+    @State private var news = HomesNews()
+    @State private var cameras: [Camera] = []
+    @State private var events: [CameraEvent] = []
+    @State private var loaded = false
+
+    var body: some View {
+        SoftForm {
+            if !loaded { ProgressView().frame(maxWidth: .infinity) } else {
+                Section {
+                    ForEach(news.rhythm.shared.indices, id: \.self) { i in
+                        let one = news.rhythm.shared[i]
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Nhà của \(one.name)").font(.headline)
+                            Lamp(mark: one.mark, text: one.words)
+                            if !one.usual.isEmpty { Text("Thường từ khoảng \(one.usual).").font(.subheadline).foregroundStyle(Color.muted) }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                    if news.rhythm.shared.isEmpty { Text("Chưa ai chia sẻ Nếp nhà với bạn. Người sống ở đó tự bật trong Cài đặt của họ.").foregroundStyle(Color.muted) }
+                    NavigationLink(news.rhythm.mine == nil ? "Bật cho nhà tôi" : "Của tôi") { RhythmView(api: api) }
+                } header: { TipHeader("Nếp nhà", "rhythm") }
+                ForEach(homes) { home($0) }
+                if homes.isEmpty {
+                    ContentUnavailableView { Label("Chưa có nhà nào", systemImage: "house") } description: { Text("Bạn chưa được xem camera ở nhà nào.") } actions: { Button("Thử lại") { Task { await load() } } }
+                }
+                if session.role == .admin {
+                    Section {
+                        if news.homes.homes.contains(where: { $0.id != 0 }) { NavigationLink("Quy tắc cho các nhà") { HomeRulesView(api: api) } } else { NavigationLink("Thêm nhà") { SpokesView(api: api) } }
+                    } footer: {
+                        if !news.homes.homes.contains(where: { $0.id != 0 }) { Text("Nối thêm nhà khác bằng một thiết bị nhỏ luôn bật ở đó, như Raspberry Pi 4.") }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Các nhà").navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load() }
+        .task {
+            repeat { await load() } while (try? await Task.sleep(for: .seconds(30))) != nil
+        }
+    }
+
+    private var homes: [Homes.Home] { news.homes.homes.filter { session.role == .admin || !$0.cameras.isEmpty } }
+
+    private func home(_ home: Homes.Home) -> some View {
+        let mine = cameras.filter { home.cameras.contains($0.id) }, lost = mine.count { $0.offline == true }
+        return Section {
+            Lamp(mark: home.waiting ? .quiet : home.online ? .good : .bad, text: home.waiting ? tr("Chờ nối lần đầu") : home.online ? tr("Đang kết nối") : tr("Mất kết nối từ \(when(home.lastSeen))"))
+            LabeledContent("Camera") {
+                // A home that is cut off says nothing about its cameras.
+                Text(mine.isEmpty ? tr("Chưa có") : !home.online ? tr("\(mine.count) camera, chưa rõ còn chạy không") : lost > 0 ? tr("\(mine.count) camera, \(lost) mất kết nối") : tr("\(mine.count) camera, đều đang chạy"))
+            }
+            if let last = events.first(where: { home.cameras.contains($0.cameraId) }), let camera = mine.first(where: { $0.id == last.cameraId }) {
+                NavigationLink { CameraView(api: api, camera: camera) } label: { LabeledContent("Vừa xảy ra", value: "\(last.cameraName), \(when(last.at))") }
+            }
+            ForEach(news.gadgets.filter { home.cameras.contains($0.cameraId) }) { GadgetRow(api: api, gadget: $0) { await load() } }
+        } header: { Text(home.title) }
+    }
+
+    private func load() async {
+        await news.load(api)
+        cameras = (try? await api.get("/api/cameras")) ?? cameras
+        events = (try? await api.get("/api/events")) ?? events
+        loaded = true
+    }
+}
+
+/// Switches a light, a siren or a lock. The camera does not say back whether it worked, so the row tells the last command.
+struct GadgetRow: View {
+    let api: API
+    var gadget: Gadget
+    var changed: () async -> Void
+    @Environment(Session.self) private var session
+    @State private var asking = false
+    @State private var busy = false
+    @State private var error: Error?
+
+    var body: some View {
+        HStack {
+            Image(systemName: Gadget.symbol(gadget.kind)).foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
+            VStack(alignment: .leading) {
+                Text(gadget.name)
+                Text(gadget.state).font(.subheadline).foregroundStyle(gadget.problem.isEmpty ? AnyShapeStyle(Color.muted) : AnyShapeStyle(.primary))
+            }
+            Spacer()
+            if busy { ProgressView() } else if session.role == .admin || session.role == .operate && gadget.kind != "lock" {
+                if gadget.kind == "lock" { button("Mở", "Mở \(gadget.name)") { asking = true } } else {
+                    if !gadget.isOn { button("Bật", "Bật \(gadget.name)") { if gadget.kind == "siren" { asking = true } else { press(true) } } }
+                    if gadget.isOn || !gadget.problem.isEmpty { button("Tắt", "Tắt \(gadget.name)") { press(false) } }
+                }
+            }
+        }
+        .confirmationDialog(gadget.kind == "lock" ? "Mở \(gadget.name)? Khoá tự đóng lại sau 10 giây." : "Bật \(gadget.name)? Còi tự tắt sau 1 phút.", isPresented: $asking, titleVisibility: .visible) {
+            Button(gadget.kind == "lock" ? "Mở" : "Bật") { press(true) }
+        }
+        .errorAlert($error)
+    }
+
+    private func button(_ title: LocalizedStringKey, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(.bordered).frame(minHeight: 44).accessibilityLabel(label)
+    }
+
+    private func press(_ on: Bool) {
+        busy = true
+        Task {
+            do { try await api.perform("POST", "/api/gadgets/\(gadget.id)/switch", ["on": on]) } catch { self.error = error }
+            await changed()
+            busy = false
+        }
+    }
+}
+
+// MARK: - Nếp nhà
+
+struct RhythmView: View {
+    let api: API
+    @State private var rhythm: Rhythm?
+    @State private var cameras: [Camera] = []
+    @State private var choosing = false
+    @State private var error: Error?
+
+    var body: some View {
+        SoftForm {
+            if let rhythm {
+                Section {
+                    if let mine = rhythm.mine {
+                        Lamp(mark: .good, text: tr("Đang bật"))
+                        if let now = rhythm.now { LabeledContent("Người khác đang thấy", value: now.words) }
+                        LabeledContent("Ai được xem", value: names(rhythm.people.filter { mine.people.contains($0.id) }.map(\.name)) ?? tr("Không còn ai"))
+                        LabeledContent("Camera", value: names(cameras.filter { mine.cameras.contains($0.id) }.map(\.name)) ?? tr("Không còn camera nào"))
+                        Button("Đổi lựa chọn") { choosing = true }
+                        Button("Tắt", role: .destructive) { turnOff() }.removes()
+                    } else {
+                        Lamp(mark: .quiet, text: tr("Đang tắt"))
+                        if cameras.isEmpty { Text("Bạn chưa được xem camera nào.").foregroundStyle(Color.muted) } else { GoButton(title: "Bật Nếp nhà", busy: false) { choosing = true } }
+                    }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Để người thân ở xa yên tâm mỗi sáng mà không cần xem camera nhà bạn. Chỉ chính bạn bật được, không ai bật thay, kể cả quản trị viên.")
+                        if rhythm.mine != nil { Text("App cần 7 ngày để làm quen. Chưa có thông báo đẩy: người được chọn xem ở trang Các nhà.") }
+                    }
+                }
+            } else { LoadingOrRetry { await load() } }
+        }
+        .navigationTitle("Nếp nhà của tôi").navigationBarTitleDisplayMode(.inline).tip("rhythm")
+        .sheet(isPresented: $choosing, onDismiss: { Task { await load() } }) {
+            if let rhythm { RhythmForm(api: api, cameras: cameras, people: rhythm.people, isOn: rhythm.mine != nil, next: rhythm.mine ?? .init()) }
+        }
+        .task { await load() }
+        .errorAlert($error)
+    }
+
+    private func names(_ list: [String]) -> String? { list.isEmpty ? nil : list.joined(separator: ", ") }
+
+    private func load() async {
+        do {
+            cameras = try await api.get("/api/cameras")
+            rhythm = try await api.get("/api/rhythm")
+        } catch where !error.isCancellation { self.error = error } catch {}
+    }
+
+    private func turnOff() {
+        Task {
+            do { try await api.perform("DELETE", "/api/rhythm") } catch { self.error = error }
+            await load()
+        }
+    }
+}
+
+private struct RhythmForm: View {
+    let api: API
+    var cameras: [Camera]
+    var people: [Rhythm.Person]
+    var isOn: Bool
+    @State var next: Rhythm.Choice
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var original: Rhythm.Choice?
+    @State private var busy = false
+    @State private var error: Error?
+
+    var body: some View {
+        NavigationStack {
+            SoftForm {
+                Text("Người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Nếp nhà không gửi hình và không cho biết ai làm gì.")
+                Section {
+                    ForEach(session.layout.sorted(cameras)) { camera in Toggle(camera.name, isOn: has(\.cameras, camera.id)) }
+                } header: { Text("Camera nơi bạn hay đi qua buổi sáng") } footer: { Text("Camera phải tự nhận ra người. Phòng khách hoặc bếp là hợp nhất.") }
+                Section("Ai được xem") {
+                    ForEach(people) { person in Toggle(person.name, isOn: has(\.people, person.id)) }
+                    if people.isEmpty { Text("Chưa có ai khác từng đăng nhập vào nhà này.").foregroundStyle(Color.muted) }
+                }
+                Section { GoButton(title: isOn ? "Lưu" : "Tôi đồng ý bật", busy: busy, action: save).disabled(busy || next.cameras.isEmpty || next.people.isEmpty) }
+            }
+            .navigationTitle("Nếp nhà của tôi").navigationBarTitleDisplayMode(.inline)
+            .cancels(original != nil && next != original, busy: busy)
+            .errorAlert($error)
+        }
+        .onAppear { original = original ?? next }
+    }
+
+    private func has<ID: Equatable>(_ list: WritableKeyPath<Rhythm.Choice, [ID]>, _ id: ID) -> Binding<Bool> {
+        Binding { next[keyPath: list].contains(id) } set: { on in if on { next[keyPath: list].append(id) } else { next[keyPath: list].removeAll { $0 == id } } }
+    }
+
+    private func save() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do { try await api.perform("PUT", "/api/rhythm", next); dismiss() } catch { self.error = error }
+        }
+    }
+}
+
+// MARK: - Lights, sirens and locks
+
+struct GadgetsView: View {
+    nonisolated struct Search: Codable { var found: [Gadget]; var silent: [String] }
+
+    let api: API
+    @State private var gadgets: [Gadget]?
+    @State private var cameras: [Camera] = []
+    @State private var offer: Search?
+    @State private var searching = false
+    @State private var editing: Editing?
+    @State private var removing: Gadget?
+    @State private var error: Error?
+
+    private struct Editing: Identifiable { var gadget: Gadget; var id: String { "\(gadget.id)" + gadget.key } }
+
+    var body: some View {
+        SoftForm {
+            if let gadgets {
+                Section {
+                    ForEach(gadgets) { gadget in
+                        HStack {
+                            Image(systemName: Gadget.symbol(gadget.kind)).foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
+                            VStack(alignment: .leading) {
+                                Text(gadget.name)
+                                Text(verbatim: "\(Gadget.label(gadget.kind)), \(name(gadget.cameraId))").font(.subheadline).foregroundStyle(Color.muted)
+                            }
+                            Spacer()
+                            Menu {
+                                Button("Sửa", systemImage: "pencil") { editing = Editing(gadget: gadget) }
+                                Button("Gỡ", systemImage: "trash", role: .destructive) { removing = gadget }
+                            } label: { Label("Tuỳ chọn cho \(gadget.name)", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44) }
+                        }
+                    }
+                    if gadgets.isEmpty { Text("Chưa có thiết bị nào.") }
+                    GoButton(title: "Tìm thiết bị", busy: searching, action: search).disabled(searching)
+                } footer: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Thiết bị nối vào ngõ ra của camera, hoặc có sẵn trong camera. Lời nhắc bật được chúng, kể cả khi camera thấy người ở nhà khác.")
+                        Text("Khoá, đèn và cảm biến của hệ thống nhà thông minh khác chưa nối được.")
+                    }
+                }
+                if let offer {
+                    Section("Tìm thấy") {
+                        ForEach(offer.found, id: \.key) { gadget in
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(name(gadget.cameraId))
+                                    Text(gadget.option.hasPrefix("relay/") ? "Ngõ ra \(gadget.name)" : "Lệnh \(gadget.name)").font(.subheadline).foregroundStyle(Color.muted)
+                                }
+                                Spacer()
+                                Button("Thêm") { editing = Editing(gadget: gadget) }.buttonStyle(.bordered).frame(minHeight: 44).accessibilityLabel("Thêm \(gadget.name) của \(name(gadget.cameraId))")
+                            }
+                        }
+                        if offer.found.isEmpty { Text("Không camera nào có thêm ngõ ra hoặc lệnh bật tắt.") }
+                        if !offer.silent.isEmpty { Label("Chưa hỏi được: \(offer.silent.map(name).joined(separator: ", "))", systemImage: "exclamationmark.triangle") }
+                    }
+                }
+            } else { LoadingOrRetry { await load() } }
+        }
+        .navigationTitle("Đèn, còi, khoá").navigationBarTitleDisplayMode(.inline).tip("gadgets")
+        .sheet(item: $editing) { one in
+            GadgetForm(api: api, gadget: one.gadget, camera: name(one.gadget.cameraId)) {
+                offer?.found.removeAll { $0.key == one.gadget.key }
+                await load()
+            }
+        }
+        .confirmationDialog("Gỡ \(removing?.name ?? "")? Lời nhắc sẽ không bật thiết bị này nữa.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { gadget in
+            Button("Gỡ", role: .destructive) {
+                Task {
+                    do { try await api.perform("DELETE", "/api/gadgets/\(gadget.id)") } catch { self.error = error }
+                    await load()
+                }
+            }
+        }
+        .task { await load() }
+        .errorAlert($error)
+    }
+
+    private func name(_ id: String) -> String { cameras.first { $0.id == id }?.name ?? id }
+
+    private func load() async {
+        do {
+            cameras = try await api.get("/api/cameras")
+            gadgets = try await api.get("/api/gadgets")
+        } catch where !error.isCancellation { self.error = error } catch {}
+    }
+
+    private func search() {
+        searching = true
+        Task {
+            defer { searching = false }
+            do { offer = try await api.get("/api/gadgets/found") } catch where !error.isCancellation { self.error = error } catch {}
+        }
+    }
+}
+
+private struct GadgetForm: View {
+    let api: API
+    @State var gadget: Gadget
+    var camera: String
+    var done: () async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var typed = false
+    @State private var busy = false
+    @State private var error: Error?
+
+    var body: some View {
+        NavigationStack {
+            SoftForm {
+                Section {
+                    Picker("Đây là", selection: $gadget.kind) { ForEach(Gadget.kinds, id: \.self) { Label(Gadget.label($0), systemImage: Gadget.symbol($0)).tag($0) } }
+                    LabeledContent("Tên gọi") { TextField("Đèn sân", text: $name).multilineTextAlignment(.trailing) }
+                } header: {
+                    Text("Nối với camera \(camera). Camera không cho biết dây này nối tới gì, nên bạn hãy chọn.").textCase(nil)
+                } footer: {
+                    Text(gadget.kind == "light" ? "Người vận hành bấm được, lời nhắc tự bật được." : gadget.kind == "siren" ? "Tự tắt sau nhiều nhất 5 phút." : "Chỉ quản trị viên bấm được. Lời nhắc không bao giờ tự mở khoá.")
+                }
+            }
+            .navigationTitle(gadget.id == 0 ? "Thêm thiết bị" : "Sửa thiết bị").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { SaveButton(busy: busy, action: save).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty) } }
+            .cancels(gadget.id == 0 ? !name.isEmpty : name != gadget.name, busy: busy)
+            .errorAlert($error)
+        }
+        .onAppear {
+            if gadget.id != 0, !typed { name = gadget.name }
+            if gadget.kind.isEmpty { gadget.kind = "light" }
+            typed = true
+        }
+    }
+
+    private func save() {
+        busy = true
+        Task {
+            defer { busy = false }
+            var next = gadget
+            next.name = name.trimmingCharacters(in: .whitespaces)
+            do {
+                try await api.perform(next.id == 0 ? "POST" : "PUT", next.id == 0 ? "/api/gadgets" : "/api/gadgets/\(next.id)", next)
+                await done()
+                dismiss()
+            } catch { self.error = error }
+        }
+    }
+}
+
+/// In a reminder: what it switches on besides telling the family.
+struct SwitchingRows: View {
+    @Binding var watch: Watch
+    var gadgets: [Gadget]
+
+    var body: some View {
+        let usable = gadgets.filter { $0.kind != "lock" }
+        if !usable.isEmpty {
+            let first = watch.switches?.first, gadget = usable.first { $0.id == first?.gadget }
+            Section {
+                Picker("Bật thêm", selection: Binding(get: { gadget?.id ?? 0 }, set: { id in
+                    watch.switches = id == 0 ? [] : [.init(gadget: id, seconds: 60)] + (watch.switches ?? []).dropFirst()
+                })) {
+                    Text("Không bật gì").tag(0)
+                    ForEach(usable) { Text($0.name).tag($0.id) }
+                }
+                if let gadget, let first {
+                    Picker("Rồi tắt sau", selection: Binding(get: { first.seconds }, set: { watch.switches?[0].seconds = $0 })) {
+                        ForEach(Set([30, 60, 300, 900, 3600].filter { gadget.kind != "siren" || $0 <= 300 } + [first.seconds]).sorted(), id: \.self) { Text(length($0)).tag($0) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Rules for every home
+
+struct HomeRulesView: View {
+    let api: API
+    @State private var homes: Homes?
+    @State private var error: Error?
+
+    var body: some View {
+        SoftForm {
+            if let homes, let rules = homes.rules {
+                Section { NavigationLink { RulesForm(api: api, title: tr("Quy tắc chung"), path: "/api/homes/rules", next: rules, own: false) { await load() } } label: { Label("Quy tắc chung", systemImage: "checkmark.shield") } }
+                    footer: { Text("Đặt một lần, mọi nhà từ xa đều theo, kể cả nhà thêm sau này.") }
+                Section("Từng nhà") {
+                    ForEach(homes.homes.filter { $0.id != 0 }) { home in
+                        if let rules = home.rules {
+                            NavigationLink { RulesForm(api: api, title: home.name, path: "/api/homes/\(home.id)/rules", next: rules, own: home.own) { await load() } } label: {
+                                LabeledContent(home.name, value: home.own ? tr("Quy tắc riêng") : tr("Theo quy tắc chung"))
+                            }
+                        }
+                    }
+                    if !homes.homes.contains(where: { $0.id != 0 }) { Text("Chưa có nhà nào khác. Khi bạn nối thêm nhà, nhà đó hiện ở đây.").foregroundStyle(Color.muted) }
+                }
+            } else { LoadingOrRetry { await load() } }
+        }
+        .navigationTitle("Quy tắc cho các nhà").navigationBarTitleDisplayMode(.inline).tip("rules")
+        .task { await load() }
+        .errorAlert($error)
+    }
+
+    private func load() async {
+        do { homes = try await api.get("/api/homes") } catch where !error.isCancellation { self.error = error } catch {}
+    }
+}
+
+private struct RulesForm: View {
+    let api: API
+    var title: String
+    var path: String
+    @State var next: Homes.Rules
+    var own: Bool
+    var done: () async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var original: Homes.Rules?
+    @State private var busy = false
+    @State private var error: Error?
+
+    var body: some View {
+        SoftForm {
+            Section("Khi cả nhà mất kết nối") {
+                Toggle("Báo cho gia đình", isOn: $next.tellLost)
+                Picker("Báo sau khi mất", selection: $next.lostMinutes) { ForEach(Set([2, 5, 15, 60, next.lostMinutes]).sorted(), id: \.self) { Text(length($0 * 60)).tag($0) } }
+            }
+            Section {
+                Toggle("Spoke tự ghi nhận sự kiện", isOn: $next.keep)
+                Picker("Giữ tại Spoke", selection: $next.days) { ForEach(Set([3, 7, 14, 30, next.days]).sorted(), id: \.self) { Text("\($0) ngày").tag($0) } }
+                notice("person", "Người")
+                notice("vehicle", "Xe")
+                notice("pet", "Vật nuôi")
+                notice("motion", "Chuyển động")
+            } header: { Text("Tự lo khi mất mạng") } footer: {
+                Text("Chưa chạy: bản Spoke hiện nay chưa tự nhận ra người và xe. Lựa chọn được lưu sẵn và có hiệu lực khi Spoke làm được.")
+            }
+            Section {
+                GoButton(title: "Lưu quy tắc", busy: busy) { run { try await api.perform("PUT", path, next) } }.disabled(busy || next.kinds.isEmpty)
+                if own { Button("Theo quy tắc chung") { run { try await api.perform("DELETE", path) } }.disabled(busy) }
+            }
+        }
+        .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        .keepsTyped(original != nil && next != original)
+        .onAppear { original = original ?? next }
+        .errorAlert($error)
+    }
+
+    private func notice(_ kind: String, _ title: LocalizedStringKey) -> some View {
+        Toggle(title, isOn: Binding(get: { next.kinds.contains(kind) }, set: { on in if on { next.kinds.append(kind) } else { next.kinds.removeAll { $0 == kind } } }))
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await work()
+                original = next
+                await done()
+                dismiss()
+            } catch { self.error = error }
+        }
+    }
+}

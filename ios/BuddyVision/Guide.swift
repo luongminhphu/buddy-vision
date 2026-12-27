@@ -23,7 +23,7 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems
+        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, homes, rhythm, gadgets, rules
 
         var name: LocalizedStringResource {
             switch self {
@@ -43,10 +43,14 @@ enum Guide {
             case .backup: "Sao lưu và khôi phục"
             case .signin: "Đăng nhập Google, Microsoft"
             case .problems: "Nhật ký lỗi"
+            case .homes: "Nhà từ xa"
+            case .rhythm: "Nếp nhà"
+            case .gadgets: "Đèn, còi, khoá"
+            case .rules: "Quy tắc cho các nhà"
             }
         }
 
-        var forAdmins: Bool { ![.known, .notifications, .reminders, .account, .order].contains(self) }
+        var forAdmins: Bool { ![.known, .notifications, .reminders, .account, .order, .rhythm].contains(self) }
     }
 
     static func topic(_ id: String) -> Topic? { chapters.lazy.flatMap(\.topics).first { $0.id == id } }
@@ -60,6 +64,12 @@ enum Guide {
                 "Ở trang Camera, bấm dấu cộng.",
                 "Chọn camera vừa tìm thấy.",
                 "Nhập tài khoản của camera. Chưa rõ thì mở Hướng dẫn theo hãng.",
+            ]),
+            Topic(id: "homes", name: "Nhà từ xa", question: "Xem camera ở nhà khác", tip: "Cắm một Raspberry Pi ở nhà đó. Nó tự nối về đây, không phải chỉnh router.", note: "Nhà đó mất mạng thì tạm không xem được. Có mạng lại, thiết bị tự nối.", also: "spoke hub nha ba me tu xa raspberry pi cau noi", page: .homes, shots: [
+                "Ở Nhà từ xa, bấm Thêm nhà, đặt tên rồi tải ảnh thẻ nhớ.",
+                "Ghi file vào thẻ nhớ bằng Raspberry Pi Imager.",
+                "Ở nhà đó: lắp thẻ, cắm dây mạng và nguồn. Khoảng 2 phút là nối xong.",
+                "Bấm Thêm camera ở đây. Camera nhà đó hiện chung với camera của bạn.",
             ]),
             Topic(id: "onvif", question: "ONVIF là gì", tip: "ONVIF là tiếng nói chung giúp một app dùng được camera nhiều hãng.", steps: false, shots: [
                 "Một app xem được camera của nhiều hãng.",
@@ -124,6 +134,21 @@ enum Guide {
             Topic(id: "no-notifications", name: "Thông báo", question: "Không nhận được thông báo", tip: "Mỗi điện thoại cần bật riêng.", also: "canh bao chuong im lang", page: .notifications, shots: [
                 "Mở Cài đặt, Thông báo rồi bật trên từng thiết bị.",
                 "Xem máy có chặn thông báo hoặc đang ở chế độ không làm phiền không.",
+            ]),
+            Topic(id: "rhythm", name: "Nếp nhà", question: "Nếp nhà cho người thân biết gì", tip: "Người thân biết nhà đã bắt đầu ngày mới hay chưa, không thấy hình. Chỉ người sống ở đó bật được.", note: "Đây không phải báo động hay thiết bị y tế. Khi lo lắng, hãy gọi điện.", also: "ba me ong ba yen tam binh an", page: .rhythm, shots: [
+                "Người sống ở đó tự bật trên tài khoản của mình, chọn camera và người được xem.",
+                "App cần 7 ngày để biết giờ thường lệ của nhà.",
+                "Người thân thấy một dòng chữ. Camera không nhìn rõ thì app nói không biết.",
+            ]),
+            Topic(id: "gadgets", name: "Đèn, còi, khoá", question: "Tự bật đèn, còi khi có người", tip: "Camera thấy người thì đèn hoặc còi tự bật, ở cùng nhà hay nhà khác. Khoá cửa không bao giờ tự mở.", note: "Camera không báo lại đèn có sáng thật không. App ghi lệnh bật tắt gần nhất nó đã gửi.", also: "nha thong minh relay ngo ra tu dong", page: .gadgets, shots: [
+                "Bấm Tìm thiết bị, rồi chọn đây là đèn, còi hay khoá.",
+                "Mở một lời nhắc, chọn thiết bị ở ô Bật thêm.",
+                "Camera thấy người, đèn bật rồi tự tắt.",
+            ]),
+            Topic(id: "rules", name: "Quy tắc cho các nhà", question: "Đặt quy tắc cho nhiều nhà", tip: "Đặt một lần cho mọi nhà từ xa. Nhà nào cần khác thì đặt riêng.", also: "hub spoke nha tu xa chi nhanh cua hang", page: .rules, shots: [
+                "Quy tắc chung áp cho mọi nhà, kể cả nhà thêm sau.",
+                "Mở tên một nhà để đặt riêng cho nhà đó.",
+                "Cả nhà mất kết nối thì gia đình nhận một thông báo, không phải mỗi camera một cái.",
             ]),
             Topic(id: "assistant", name: "Trợ lý nhà", question: "Trợ lý nhà nhìn thấy gì", tip: "Hỏi về nhà bằng lời thường. AI trả lời từ một ảnh camera vừa chụp.", note: "AI có thể nhầm. Đừng dùng thay cho báo động.", also: "ai claude hoi nha api key", page: .ai, shots: [
                 "Hỏi như nói chuyện.",

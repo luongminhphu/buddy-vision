@@ -12,6 +12,12 @@ final class DemoTests: XCTestCase {
         return app
     }
 
+    @MainActor
+    private func flip(_ name: String, _ app: XCUIApplication) {
+        XCTAssertTrue(app.switches[name].waitForExistence(timeout: 5))
+        app.switches[name].switches.firstMatch.tap()
+    }
+
     /// A row whose label goes on with its details.
     @MainActor
     private func row(_ name: String, _ app: XCUIApplication) -> XCUIElement {
@@ -512,6 +518,77 @@ final class DemoTests: XCTestCase {
         app.buttons["Phát"].tap()
         sleep(5)
         XCTAssertGreaterThan(clock(), still)
+    }
+
+    /// Several homes: how they are doing, lights, rules, Nếp nhà and the device that links a home.
+    @MainActor
+    func testHomes() {
+        let app = launch("-demo")
+        let strip = app.buttons["homes"]
+        XCTAssertTrue(strip.waitForExistence(timeout: 10))
+        shot("100-home-strip")
+        strip.tap()
+        XCTAssertTrue(app.buttons["Bật Đèn sân"].waitForExistence(timeout: 5))
+        shot("101-homes")
+        app.buttons["Bật Đèn sân"].tap()
+        XCTAssertTrue(app.buttons["Tắt Đèn sân"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Cài đặt"].tap()
+        XCTAssertTrue(app.navigationBars["Cài đặt"].waitForExistence(timeout: 5))
+        shot("102-settings")
+        row("Nhà từ xa", app).tap()
+        XCTAssertTrue(app.staticTexts["raspberrypi"].waitForExistence(timeout: 5))
+        shot("103-spokes")
+        app.buttons["Thêm nhà"].firstMatch.tap()
+        app.alerts.textFields.firstMatch.tap()
+        app.alerts.textFields.firstMatch.typeText("Ba me")
+        app.alerts.buttons["Tiếp tục"].tap()
+        XCTAssertTrue(app.buttons["Gửi liên kết sang máy tính"].waitForExistence(timeout: 5))
+        shot("104-install")
+        app.buttons["Đóng"].firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        row("Quy tắc cho các nhà", app).tap()
+        row("Nhà nghỉ Đà Lạt", app).tap()
+        XCTAssertTrue(app.switches["Báo cho gia đình"].waitForExistence(timeout: 5))
+        shot("105-rules")
+        app.swipeUp()
+        app.buttons["Lưu quy tắc"].tap()
+        XCTAssertTrue(app.staticTexts["Quy tắc riêng"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        row("Đèn, còi, khoá", app).tap()
+        app.buttons["Tìm thiết bị"].tap()
+        let add = app.buttons["Thêm 2 của Cổng"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        XCTAssertTrue(app.textFields["Đèn sân"].waitForExistence(timeout: 5))
+        app.textFields["Đèn sân"].tap()
+        app.textFields["Đèn sân"].typeText("Coi")
+        shot("106-gadget")
+        app.buttons["Lưu"].tap()
+        XCTAssertTrue(app.staticTexts["Coi"].waitForExistence(timeout: 5))
+        shot("107-gadgets")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        row("Nếp nhà", app).tap()
+        app.buttons["Bật Nếp nhà"].tap()
+        XCTAssertTrue(app.buttons["Tôi đồng ý bật"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Tôi đồng ý bật"].isEnabled) // not before a camera and a person are chosen
+        flip("Phòng khách", app)
+        flip("Bà", app)
+        shot("108-rhythm-form")
+        app.buttons["Tôi đồng ý bật"].tap()
+        XCTAssertTrue(app.staticTexts["Đang bật"].waitForExistence(timeout: 5))
+        shot("109-rhythm")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        row("Lời nhắc trong nhà", app).tap()
+        app.buttons["Tuỳ chọn cho Trước cổng"].tap()
+        app.buttons["Sửa"].tap()
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts["Bật thêm"].waitForExistence(timeout: 5))
+        shot("110-reminder-switch")
     }
 
     /// What an admin does with the server itself, and cameras that need Xiaomi's account.

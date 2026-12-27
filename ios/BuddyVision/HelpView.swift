@@ -149,6 +149,10 @@ struct TopicView: View {
         case .backup: BackupView(api: api)
         case .signin: SignInsView(api: api)
         case .problems: ProblemsView(api: api)
+        case .homes: SpokesView(api: api)
+        case .rhythm: RhythmView(api: api)
+        case .gadgets: GadgetsView(api: api)
+        case .rules: HomeRulesView(api: api)
         }
     }
 }
