@@ -119,7 +119,7 @@ func TestRouter(t *testing.T) {
 		if err := a.readRouter(t.Context(), now); err != nil {
 			t.Fatal(err)
 		}
-		a.measure(t.Context(), cam, true, time.Millisecond, now)
+		a.store.keepSamples(a.measure(t.Context(), cam, true, time.Millisecond, now))
 		now = now.Add(30 * time.Second)
 		status, body := p.api("GET", "/api/monitor", tokens[admin], nil)
 		if strings.Contains(body, "s3cret") {

@@ -35,8 +35,15 @@ type vitals struct {
 	snmp   snmpState
 }
 
-// measure keeps one line about a camera. Only a camera that was just recognised is asked by SNMP.
-func (a *app) measure(ctx context.Context, c camera, answered bool, took time.Duration, now time.Time) {
+// sample is one line about a camera.
+type sample struct {
+	camera                    string
+	at                        int64
+	ms, video, sent, received *int64
+}
+
+// measure takes one sample of a camera. Only a camera that was just recognised is asked by SNMP.
+func (a *app) measure(ctx context.Context, c camera, answered bool, took time.Duration, now time.Time) *sample {
 	bytes, _ := a.live.traffic(c.ID)
 	a.monitor.mu.Lock()
 	if a.monitor.cameras == nil {
@@ -70,10 +77,27 @@ func (a *app) measure(ctx context.Context, c camera, answered bool, took time.Du
 			sent, received = d.sent, d.received
 		}
 	}
-	_, err := a.store.db.Exec(`INSERT INTO camera_samples (camera_id, at, ms, video, sent, received) SELECT id, $2, $3, $4, $5, $6 FROM cameras WHERE id = $1`,
-		c.ID, now.Unix(), ms, video, sent, received)
-	if err != nil {
-		slog.Error("measurement not kept", "camera", c.ID, "err", err)
+	return &sample{c.ID, now.Unix(), ms, video, sent, received}
+}
+
+// keepSamples writes a whole round at once: each write wakes the disk, and memory cards wear out. It skips nil.
+func (s *store) keepSamples(list ...*sample) {
+	var ids []string
+	var at []int64
+	var ms, video, sent, received []*int64
+	for _, x := range list {
+		if x != nil {
+			ids, at, ms = append(ids, x.camera), append(at, x.at), append(ms, x.ms)
+			video, sent, received = append(video, x.video), append(sent, x.sent), append(received, x.received)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	if _, err := s.db.Exec(`INSERT INTO camera_samples (camera_id, at, ms, video, sent, received) SELECT c.id, x.at, x.ms, x.video, x.sent, x.received
+		FROM unnest($1::TEXT[], $2::BIGINT[], $3::BIGINT[], $4::BIGINT[], $5::BIGINT[], $6::BIGINT[]) AS x(id, at, ms, video, sent, received)
+		JOIN cameras c ON c.id = x.id`, ids, at, ms, video, sent, received); err != nil {
+		slog.Error("measurements not kept", "err", err)
 	}
 }
 

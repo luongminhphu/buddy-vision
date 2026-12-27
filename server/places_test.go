@@ -102,7 +102,7 @@ func TestLimitedPersonSeesOnlyTheirCameras(t *testing.T) {
 			t.Errorf("alert from %s: %d", x.CameraID, status)
 		}
 	}
-	for _, route := range [][2]string{{"GET", ""}, {"GET", "/snapshot"}, {"POST", "/live"}, {"POST", "/move"}, {"GET", "/presets"}, {"GET", "/options"}} {
+	for _, route := range [][2]string{{"GET", ""}, {"GET", "/snapshot"}, {"POST", "/live"}, {"POST", "/warm"}, {"POST", "/move"}, {"GET", "/presets"}, {"GET", "/options"}} {
 		if status, _ := p.api(route[0], "/api/cameras/bedroom"+route[1], guest, map[string]any{}); status != 404 {
 			t.Errorf("%s %s of a hidden camera: %d", route[0], route[1], status)
 		}

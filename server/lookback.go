@@ -318,7 +318,7 @@ func cutSpot(ctx context.Context, picture []byte, sp spot) ([]byte, error) {
 	if out.Bounds().Dx() <= 800 {
 		return data.Bytes(), nil
 	}
-	return shrink(ctx, data.Bytes(), 800)
+	return shrink(ctx, data.Bytes(), 800, 4)
 }
 
 // recordedPicture gets one picture out of the recording. Callers ask only for moments inside a recorded span:
