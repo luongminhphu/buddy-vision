@@ -441,6 +441,37 @@ CREATE TABLE IF NOT EXISTS customer_faces ( -- numbers, no pictures; only of tho
   at          BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS customer_faces_customer ON customer_faces(customer_id);
+CREATE TABLE IF NOT EXISTS subject_faces ( -- numbers, no pictures; only the household's who agreed; see people.go
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  subject_id BIGINT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  numbers_enc BYTEA NOT NULL,
+  at         BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS subject_faces_subject ON subject_faces(subject_id);
+CREATE SEQUENCE IF NOT EXISTS people_groups;
+CREATE TABLE IF NOT EXISTS people ( -- somebody seen at an event; those who looked the same that day are one group
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  event_id   BIGINT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  camera_id  TEXT NOT NULL REFERENCES cameras(id) ON DELETE CASCADE,
+  at         BIGINT NOT NULL,
+  group_id   BIGINT NOT NULL,
+  subject_id BIGINT REFERENCES subjects(id) ON DELETE SET NULL,
+  by_face    BOOLEAN NOT NULL,
+  sure       BOOLEAN NOT NULL DEFAULT FALSE, -- a person confirmed the name
+  clear      BOOLEAN NOT NULL, -- the face was seen well
+  size       BIGINT NOT NULL,
+  look_enc   BYTEA, -- how they looked, kept 18 hours
+  picture    BYTEA, -- kept 3 days
+  UNIQUE (event_id, group_id)
+);
+CREATE INDEX IF NOT EXISTS people_group ON people(group_id);
+CREATE INDEX IF NOT EXISTS people_at ON people(at);
+CREATE INDEX IF NOT EXISTS people_camera ON people(camera_id);
+CREATE INDEX IF NOT EXISTS people_subject ON people(subject_id);
+CREATE TABLE IF NOT EXISTS people_setup (
+  id    BIGINT PRIMARY KEY CHECK (id = 1),
+  is_on BOOLEAN NOT NULL
+);
 CREATE TABLE IF NOT EXISTS automations (
   id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   name      TEXT NOT NULL CHECK (name <> ''),
@@ -502,6 +533,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS alerts_child ON alerts(child_id, kind, camera_
 CREATE INDEX IF NOT EXISTS alerts_camera ON alerts(camera_id);
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS face_agreed_at BIGINT NOT NULL DEFAULT 0, -- 0: not, apart from agreed_at
   ADD COLUMN IF NOT EXISTS face_agreed_with TEXT NOT NULL DEFAULT '';
+ALTER TABLE subjects ADD COLUMN IF NOT EXISTS face_agreed_at BIGINT NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS face_agreed_with TEXT NOT NULL DEFAULT '';
+ALTER TABLE cameras ADD COLUMN IF NOT EXISTS finds_people BOOLEAN NOT NULL DEFAULT TRUE;
 `
 
 const (

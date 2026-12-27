@@ -50,6 +50,7 @@ jobs:
           docker exec bv ffmpeg -v error -f lavfi -i testsrc=duration=1 -c:v libx264 -c:a aac -f null -
           echo rtsp://127.0.0.1:9/ | docker exec -i bv bv-camera || test $? = 3
           docker exec bv bv-face /usr/local/share/buddy-face < /dev/null # reads its models
+          docker exec bv nice -n 10 bv-face /usr/local/share/buddy-face people < /dev/null
           docker exec bv go2rtc --version
           docker exec bv sh -c 'touch /backups/x && rm /backups/x'
           sh -n deploy/docker/updater.sh

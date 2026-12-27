@@ -882,6 +882,19 @@ input[type=url] { width: 100% }
   dialog > form > footer .row > button { flex: 1 1 100% }
 }
 
+/* who the cameras saw */
+.spotted { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: .75rem; margin-top: .75rem }
+.spotted article { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: .5rem .85rem; align-content: start; padding: .75rem; border-radius: 16px; background: var(--bg) }
+.spotted .who { height: 124px; border-radius: 10px; overflow: hidden; background: var(--sunken); display: grid; place-items: center }
+.spotted .who img { width: 100%; height: 100%; object-fit: cover; object-position: top }
+.spotted article > div:nth-child(2) { display: grid; align-content: center; gap: .15rem; line-height: 1.35; overflow-wrap: anywhere }
+section:has(> .spotted) { margin-bottom: 1rem }
+section:has(> .spotted) .line small { display: block }
+.spotted small { color: var(--muted) }
+.spotted article > .row { grid-column: 1 / -1 }
+.spotted article > .row > button:not(.square) { flex: 1 }
+.strip.faces img { height: 170px; flex: none; border-radius: 10px }
+
 /* the counter */
 .counter { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 460px); gap: var(--gap); align-items: start }
 .orders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--gap); align-content: start }

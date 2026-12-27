@@ -115,7 +115,7 @@ kubectl -n buddy-vision get secret buddy-vision -o jsonpath='{.data.BV_SECRET_KE
 
 Dữ liệu nằm trong PostgreSQL 19, chạy cạnh máy chủ trong một container riêng. Muốn dùng PostgreSQL có sẵn, hãy đặt `BV_DATABASE_URL`.
 
-Máy chủ tự sao lưu lúc 3 giờ sáng và giữ 7 bản. Trong *Cài đặt*, *Sao lưu và khôi phục*, quản trị viên đổi lịch và số bản giữ lại, khôi phục một bản, hoặc tải một file có mật khẩu về máy khác. File này mở được cả trên máy chủ mới có `BV_SECRET_KEY` khác. Các bản trên máy chủ nằm cùng ổ đĩa với dữ liệu, nên hãy gửi thêm lên cloud hoặc giữ một file tải về. Bản sao lưu không có ảnh sự kiện và số liệu giám sát.
+Máy chủ tự sao lưu lúc 3 giờ sáng và giữ 7 bản. Trong *Cài đặt*, *Sao lưu và khôi phục*, quản trị viên đổi lịch và số bản giữ lại, khôi phục một bản, hoặc tải một file có mật khẩu về máy khác. File này mở được cả trên máy chủ mới có `BV_SECRET_KEY` khác. Các bản trên máy chủ nằm cùng ổ đĩa với dữ liệu, nên hãy gửi thêm lên cloud hoặc giữ một file tải về. Bản sao lưu không có ảnh sự kiện, ảnh người camera vừa thấy và số liệu giám sát.
 
 **Sao lưu trên cloud** (`server/cloud.go`): quản trị viên kết nối Google Drive, OneDrive hoặc một kho S3 (Cloudflare R2, Backblaze B2, Amazon S3...) ngay trong app, rồi đặt một mật khẩu. Theo lịch sao lưu, máy chủ gửi thêm một bản mã hoá bằng mật khẩu đó, kiểm tra file đã lên đủ, rồi mới xoá bản cũ vượt quá số bản giữ lại. Không gửi được thì máy chủ thử lại mỗi giờ và báo cho quản trị viên. Google Drive dùng chung client với Đăng nhập Google; cần bật Google Drive API và bấm Publish app một lần ở trang của Google, app có nút mở đúng trang. Khi máy chủ hỏng, cài máy mới, kết nối cùng tài khoản, bấm *Khôi phục* và nhập mật khẩu: không cần `BV_SECRET_KEY` cũ.
 
@@ -146,7 +146,9 @@ Giữ nhà dùng cùng dịch vụ này. Trong khoảng giờ bạn đặt, mỗ
 
 **Rewind**: mỗi lần tìm xem nhiều nhất 60 hình đã ghi và dừng sau 5 phút. Máy chủ cắt phần hình quanh chỗ đã khoanh rồi gửi cho AI so sánh, không lưu các hình này xuống đĩa. Người vận hành và quản trị viên dùng được, trên những camera họ được xem.
 
-**Gán tên**: người vận hành đặt tên cho người, xe, vật nuôi hoặc đồ vật ngay trên ảnh sự kiện. Nếu bật gợi ý cho một tên, AI so ảnh sự kiện mới với ảnh đã gán và ghi "Có thể là", rồi chờ người xác nhận. Mỗi sự kiện như vậy tốn một lần hỏi AI. Người chỉ được so theo quần áo và dáng, với ảnh trong 18 giờ gần nhất, không nhận diện khuôn mặt. Ảnh đã gán được giữ tối đa 40 ảnh cho mỗi tên và không bị xoá theo ảnh sự kiện.
+**Gán tên**: người vận hành đặt tên cho người, xe, vật nuôi hoặc đồ vật ngay trên ảnh sự kiện. Nếu bật gợi ý cho một tên, AI so ảnh sự kiện mới với ảnh đã gán và ghi "Có thể là", rồi chờ người xác nhận. Mỗi sự kiện như vậy tốn một lần hỏi AI. Người chỉ được so theo quần áo và dáng, với ảnh trong 18 giờ gần nhất, dịch vụ AI không so khuôn mặt. Ảnh đã gán được giữ tối đa 40 ảnh cho mỗi tên và không bị xoá theo ảnh sự kiện.
+
+**Nhận ra người** (`server/people.go`, `server/face`): camera nào có chuyển động thì máy chủ tự tìm người trong ảnh, kể cả khi camera không có tính năng này, rồi gom ảnh của cùng một người ở trang *Người và vật quen*. Đặt tên một lần thì app nhận ra người đó theo quần áo trong 18 giờ. Muốn lâu hơn, app nhớ khuôn mặt khi người đó đồng ý, trẻ em thì cần bố mẹ đồng ý. App chỉ giữ dãy số đã mã hoá, không giữ khuôn mặt người lạ. Mọi ảnh được xử lý ngay trên máy chủ. Trong *Tự động hoá*, tên dùng được ở *Nhận ra ai*, *Thấy người chưa quen* và *Ai vừa được thấy*. App có thể nhầm, nhất là khi xa, tối, quay lưng hoặc mặc giống nhau. Tắt hoặc chọn camera ngay ở trang đó.
 
 **Đi từ camera này sang camera khác**: lời nhắc này báo khi có người ở camera A rồi có người ở camera B trong số phút bạn đặt. Khi có AI, máy chủ so thêm quần áo. Khi không có AI, máy chủ chỉ dựa vào thời gian nên có thể báo nhầm hai người khác nhau.
 

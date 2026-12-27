@@ -2,6 +2,8 @@ import { House, ACTIVE_FOR, addRoom, bounds } from './house.js';
 import { HELP, TIPS, draw as picture, optionTip, topic } from './guide.js';
 import homesOf from './homes.js';
 import automationsOf from './automations.js';
+import facesOf from './faces.js';
+import peopleOf from './people.js';
 import childrenOf, { CHILD_ALERTS } from './children.js';
 import { icon } from './icons.js';
 import { inHome, localHost, spokes, whatIs } from './spokes.js';
@@ -681,7 +683,7 @@ function subjectForm(s, kinds, done, title) {
   } }, body);
 }
 
-const aiNote = k => tr`Khi bật, ảnh của sự kiện mới được gửi tới dịch vụ AI để so với ảnh bạn đã đặt tên. ${k === 'person' ? tr('Người chỉ được so bằng quần áo, dáng người và đồ mang theo trong khoảng 18 giờ gần nhất, không nhận diện khuôn mặt. ') : ''}AI có thể nhầm, nên tên luôn chờ bạn xác nhận.`;
+const aiNote = k => tr`Khi bật, ảnh của sự kiện mới được gửi tới dịch vụ AI để so với ảnh bạn đã đặt tên. ${k === 'person' ? tr('Người chỉ được so bằng quần áo, dáng người và đồ mang theo trong khoảng 18 giờ gần nhất. Dịch vụ AI không so khuôn mặt. ') : ''}AI có thể nhầm, nên tên luôn chờ bạn xác nhận.`;
 
 /** Everyone and everything the household has given a name. */
 function known() {
@@ -689,15 +691,16 @@ function known() {
   const out = h('div', { className: 'days' });
   const edit = s => { const el = dialog(s.id ? tr`Sửa ${s.name}` : tr('Thêm tên'), subjectForm(s, s.id ? [s.kind] : Object.keys(SUBJECTS), () => { el.close(); draw(); toast(tr('Đã lưu tên')); }), undefined, { guarded: true }); };
   const create = () => edit({ kind: 'person', name: '', note: '', auto: false });
+  const seen = people.section(() => { ready = true; draw(); });
   let ready = false;
   const fresh = async () => { state.subjects = await api('GET', '/api/subjects'); ready = true; draw(); };
   const first = () => fresh().catch(error => { if (!ready) out.replaceChildren(empty('wifi-off', tr('Chưa tải được tên'), error.message, again(first))); });
   const row = s => {
     const auto = h('input', { type: 'checkbox', className: 'switch', checked: s.auto, disabled: !can('operator'), 'aria-label': tr`AI gợi ý tên ${s.name}`, onchange: () => run(auto, async () => { try { await api('PUT', `/api/subjects/${s.id}`, { kind: s.kind, name: s.name, note: s.note, auto: auto.checked }); } catch (error) { auto.checked = !auto.checked; if (error instanceof Refused) error.message = `${tr('Chưa đổi được.')} ${error.message}`; throw error; } await fresh(); }) });
     return h('li', {}, icon(SUBJECTS[s.kind][1]), h('div', {}, h('strong', {}, s.name), s.note && h('span', {}, s.note),
-      h('small', {}, s.samples ? tr`${s.samples} ảnh đã đặt tên${s.seen ? tr`, gần nhất ${when(s.seen)}` : ''}` : tr('Chưa có ảnh. Mở một sự kiện và bấm Đặt tên.'))),
+      h('small', {}, s.samples ? tr`${s.samples} ảnh đã đặt tên${s.seen ? tr`, gần nhất ${when(s.seen)}` : ''}` : tr('Chưa có ảnh. Mở một sự kiện và bấm Đặt tên.')), s.kind === 'person' && h('small', {}, s.faces ? tr('Đã nhớ khuôn mặt') : tr('Chưa nhớ khuôn mặt, nên chỉ nhận ra trong ngày'))),
     h('div', { className: 'row' }, h('a', { className: 'button', href: `#/events/${s.id}`, 'aria-label': tr`Xem sự kiện của ${s.name}` }, tr('Sự kiện')),
-      can('operator') && rare(s, button('pencil', tr('Sửa'), () => edit(s), { 'aria-label': tr`Sửa ${s.name}` }),
+      can('operator') && rare(s, button('pencil', tr('Sửa'), () => edit(s), { 'aria-label': tr`Sửa ${s.name}` }), s.kind === 'person' && button('scan-face', tr('Khuôn mặt'), () => people.face(s, fresh), { 'aria-label': tr`Khuôn mặt của ${s.name}` }),
         can('admin') && button('trash-2', tr('Xoá'), async e => { const c = e.currentTarget; if (await confirm(tr`Xoá ${s.name}?`, tr('Xoá'), tr('Ảnh đã đặt tên và tên trên các sự kiện cũng bị xoá.'), true)) run(c, async () => { await api('DELETE', `/api/subjects/${s.id}`); await fresh(); }, tr('Đã xoá')); }, { 'aria-label': tr`Xoá ${s.name}`, className: 'risky' }))),
     state.questions.enabled && h('label', { className: 'told-by' }, h('small', {}, tr('AI gợi ý')), auto));
   };
@@ -713,9 +716,10 @@ function known() {
   main.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/events', 'aria-label': tr('Về sự kiện'), title: tr('Về sự kiện') }, icon('arrow-left')), h('h1', {}, tr('Người và vật quen'), help)),
     h('div', { className: 'row' }, find, add)),
   can('admin') && state.questions.enabled && !state.user.aiAllowed ? h('p', { className: 'muted note-above' }, tr('Bạn chưa cho phép gửi hình, nên AI chỉ gợi ý tên khi một quản trị viên khác đã cho phép.'), ' ', h('a', { href: '#/settings/ai' }, tr('Mở Dịch vụ AI'))) : '',
-  out, state.questions.enabled ? h('details', { className: 'card past' }, h('summary', {}, tr('AI gợi ý tên hoạt động thế nào')), h('p', {}, aiNote('person')), h('p', {}, tr('AI chỉ gợi ý khi có ít nhất một quản trị viên cho phép gửi hình.'))) : h('p', { className: 'muted lead' }, tr('AI đang tắt trên máy chủ, nên tên chỉ do người nhà đặt.')));
+  seen.el, out, state.questions.enabled ? h('details', { className: 'card past' }, h('summary', {}, tr('AI gợi ý tên hoạt động thế nào')), h('p', {}, aiNote('person')), h('p', {}, tr('AI chỉ gợi ý khi có ít nhất một quản trị viên cho phép gửi hình.'))) : h('p', { className: 'muted lead' }, tr('Dịch vụ AI đang tắt, nên xe, vật nuôi và đồ vật chỉ có tên do người nhà đặt.')));
   if (state.subjects.length) draw(); else out.replaceChildren(h('p', { className: 'loading' }, tr('Đang tải')));
   first();
+  seen.start();
 }
 
 /* ---------- keeping the house ---------- */
@@ -3559,6 +3563,8 @@ const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/u
 // Down here, since it takes what is defined above.
 const children = childrenOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, clock, now, plain, refresh, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, standing, alertCard, flows: () => flows });
 const homes = homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone });
-const flows = automationsOf({ h, main: () => main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, drawNav, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash });
+const takeFaces = facesOf({ h, button, api, run, confirm, dialog });
+const people = peopleOf({ h, button, iconButton, api, run, confirm, dialog, when, state, can, helpLink, cameraName, sortedCameras, subjectForm, takeFaces });
+const flows = automationsOf({ h, main: () => main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, drawNav, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash, takeFaces });
 
 start();
