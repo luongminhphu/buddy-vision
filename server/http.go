@@ -260,6 +260,7 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/router", admin, a.putRouter},
 		{"POST /api/router/test", admin, a.checkRouter},
 		{"DELETE /api/router", admin, a.removeRouter},
+		{"GET /api/capabilities", admin, a.listCapabilities},
 		{"GET /api/flows", admin, a.getFlows},
 		{"PUT /api/flows", admin, a.putFlows},
 		{"DELETE /api/flows", admin, a.removeFlows},
