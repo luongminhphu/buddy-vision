@@ -23,7 +23,7 @@ final class DemoTests: XCTestCase {
         guard part != page.value[0] else { return }
         let chip = app.buttons[part].firstMatch, strip = app.buttons[page.value[0]].firstMatch
         if !chip.waitForExistence(timeout: 5) { row(page.key, app).tap() } // the list was still coming back
-        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        if !chip.waitForExistence(timeout: 5) { shot("no-\(part)"); return XCTFail("\(part) is not there") }
         let y = strip.frame.midY, from = app.coordinate(withNormalizedOffset: .zero)
         for _ in 0 ..< 5 where chip.frame.maxX > app.frame.width { from.withOffset(CGVector(dx: 330, dy: y)).press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 80, dy: y))) }
         chip.tap()
@@ -685,6 +685,7 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Là camera Cổng")).firstMatch.waitForExistence(timeout: 5))
         shot("145-imou")
         app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Gỡ kết nối"].waitForNonExistence(timeout: 5)) // a tap during the slide back hits this page
 
         setting("Kênh cảnh báo", app)
         row("Hộp thư gửi", app).tap()
