@@ -3405,6 +3405,7 @@ const release = (r, open) => h('details', { className: 'release', open }, h('sum
 function updates() {
   const el = h('section', { className: 'card' });
   const SHOWN = 5; // versions, before the older ones are folded
+  const STALE = 300; // seconds, after which an open page looks for a new version by itself
   let seen, waiting = 0; // the answer to "look now" is newer than this
   const COMMAND = 'cd ~/buddy-vision/deploy/docker && git pull origin main && sh updater.sh install';
   const STEPS = { asked: tr('Đang gửi yêu cầu'), fetching: tr('Đang tải bản mới'), building: tr('Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.'), restarting: tr('Đang chuyển sang bản mới. Camera mất hình khoảng một phút.') };
@@ -3416,10 +3417,17 @@ function updates() {
     if (!await confirm(seen.next && seen.next !== seen.version ? tr`Cập nhật lên phiên bản ${seen.next}?` : tr('Cập nhật Buddy Vision?'), tr('Cập nhật'), tr('Việc này thường mất vài phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.'))) return;
     await run(c, async () => { await api('POST', '/api/update'); await load(); });
   };
+  const look = async () => { await api('POST', '/api/update/check'); waiting = now() - 5; await load(); };
+  const lookAgain = () => {
+    if (waiting || !seen.installed || seen.silent || running(seen) || now() - seen.checkedAt < STALE) return;
+    waiting = now() - 5; // also when asking fails, so that it is not asked again at once
+    draw(seen);
+    look().catch(() => {});
+  };
   const draw = u => {
     state.update = u;
     const fresh = newVersion(u), busy = running(u), looking = waiting && u.checkedAt < waiting;
-    refresh(el, [u, looking], () => [h('div', { className: 'row between' }, h('h2', {}, tr('Phiên bản'), helpLink('update')), u.installed && !busy && button('refresh-cw', tr('Kiểm tra ngay'), e => run(e.currentTarget, async () => { await api('POST', '/api/update/check'); waiting = now() - 5; await load(); }), { 'aria-busy': looking ? 'true' : undefined })),
+    refresh(el, [u, looking], () => [h('div', { className: 'row between' }, h('h2', {}, tr('Phiên bản'), helpLink('update')), u.installed && !busy && button('refresh-cw', tr('Kiểm tra ngay'), e => run(e.currentTarget, look), { 'aria-busy': looking ? 'true' : undefined })),
       h('dl', {}, h('dt', {}, tr('Đang dùng')), h('dd', {}, h('strong', {}, u.version)),
         fresh && [h('dt', {}, tr('Bản mới')), h('dd', {}, !u.next ? tr`Bản ${when(u.latest)}` : u.next === u.version ? tr`Bản dựng lại của ${u.next}` : h('strong', {}, u.next))],
         u.installed && [h('dt', {}, tr('Kiểm tra gần nhất')), h('dd', {}, when(u.checkedAt))]),
@@ -3428,7 +3436,7 @@ function updates() {
         : [busy && h('div', { className: 'upgrading', role: 'status' }, h('p', {}, STEPS[u.phase]), h('progress', { 'aria-label': tr('Đang cập nhật') }), h('p', { className: 'muted' }, tr('Có thể đóng trang này. Máy chủ vẫn làm tiếp.'))),
           u.phase === 'failed' && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, `${tr`Lần cập nhật ${when(u.at)} không xong.`} ${u.reason}`)),
           u.silent && install(tr('Bộ cập nhật trên máy chủ đã ngừng trả lời. Hãy cài lại.')),
-          !busy && (fresh ? h('div', { className: 'row end pairs' }, button('upload', u.phase === 'failed' ? tr('Thử lại') : tr('Cập nhật'), go, { className: 'primary' })) : h('p', { className: 'lamp on' }, tr('Đang dùng bản mới nhất'))),
+          !busy && (fresh ? h('div', { className: 'row end pairs' }, button('upload', u.phase === 'failed' ? tr('Thử lại') : tr('Cập nhật'), go, { className: 'primary' })) : looking ? h('p', { className: 'loading', role: 'status' }, tr('Đang tìm bản mới')) : h('p', { className: 'lamp on' }, tr('Đang dùng bản mới nhất'))),
           fresh && u.next === u.version && h('p', { className: 'muted' }, tr('Bản này chỉ thay đổi bên trong, cách dùng không đổi.')),
           u.news.length > 0 && h('div', {}, h('h3', {}, tr('Có gì trong bản mới')), u.news.map((r, i) => release(r, !i)))],
       h('div', {}, h('h3', {}, tr('Ghi chú phát hành')), u.releases.slice(0, SHOWN).map((r, i) => release(r, !i && !u.news.length)),
@@ -3442,8 +3450,8 @@ function updates() {
     if (u.checkedAt >= waiting || now() - waiting > 90) waiting = 0;
     draw(u);
   }
-  section(el, tr('Phiên bản'), () => api('GET', '/api/update'), u => { seen = u; draw(u); });
-  const timer = setInterval(() => { if (!el.isConnected) clearInterval(timer); else if (!document.hidden && seen && (running(seen) || waiting)) load().catch(() => {}); }, 3000); // no answer while it restarts
+  section(el, tr('Phiên bản'), () => api('GET', '/api/update'), u => { seen = u; draw(u); lookAgain(); });
+  const timer = setInterval(() => { if (!el.isConnected) clearInterval(timer); else if (!document.hidden && seen) { if (running(seen) || waiting) load().catch(() => {}); else lookAgain(); } }, 3000); // no answer while it restarts
   return el;
 }
 
