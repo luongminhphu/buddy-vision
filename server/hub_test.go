@@ -158,12 +158,23 @@ func TestSpokeNeedsTLSAndItsKey(t *testing.T) {
 	}
 }
 
+// One folder for the whole run: links of earlier tests may still be reading its name.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "spoke")
+	if err != nil {
+		panic(err)
+	}
+	spokeDir = dir
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
 func TestSpokeDownloadNamesItsHub(t *testing.T) {
 	_, p, token, home, _ := otherHome(t)
-	old := spokeDir
-	spokeDir = t.TempDir()
-	t.Cleanup(func() { spokeDir = old; spokeSums.Clear() })
-	os.WriteFile(filepath.Join(spokeDir, "windows-amd64"), []byte("MZ"), 0o600)
+	program := filepath.Join(spokeDir, "windows-amd64")
+	t.Cleanup(func() { os.Remove(program); spokeSums.Clear() })
+	os.WriteFile(program, []byte("MZ"), 0o600)
 	_, body := p.api("POST", "/api/spokes/"+jsonOf(home.ID)+"/link", token, nil)
 	json.Unmarshal([]byte(body), &home)
 	resp, err := p.srv.Client().Get(home.Link + "/windows-amd64")
@@ -256,9 +267,10 @@ func TestMessagesBetweenHubAndSpoke(t *testing.T) {
 // The card must unpack as one image, with the link where the program looks for it.
 func TestCardForRaspberryPi(t *testing.T) {
 	_, p, token, home, _ := otherHome(t)
-	old := spokeDir
-	spokeDir = t.TempDir()
-	t.Cleanup(func() { spokeDir = old })
+	t.Cleanup(func() {
+		os.Remove(filepath.Join(spokeDir, "raspberry-pi.start"))
+		os.Remove(filepath.Join(spokeDir, "raspberry-pi.rest.gz"))
+	})
 	var rest bytes.Buffer
 	zip := gzip.NewWriter(&rest)
 	zip.Write([]byte("the rest"))
