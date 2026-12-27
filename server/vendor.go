@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -23,10 +24,15 @@ import (
 // Makers' own APIs, for the AI features and settings ONVIF has no switch for. Each driver reads what the
 // camera has and leaves out what it does not answer.
 
-const aiGroup = "AI trên camera"
+const (
+	aiGroup = "AI trên camera"
+	vigiAPI = "VIGI OpenAPI"
+)
 
 // Imou is Dahua's home brand. Its cameras say Lechange or LC.
 var dahuaMakers = regexp.MustCompile(`(?i)dahua|amcrest|lorex|imou|lechange|^lc$`)
+
+var hikvisionMakers = regexp.MustCompile(`(?i)hik|annke|hilook|hiwatch`)
 
 var vendors = []struct {
 	match   *regexp.Regexp // on the manufacturer the camera reports
@@ -34,9 +40,9 @@ var vendors = []struct {
 	options func(*onvifConn, context.Context) ([]option, error)
 }{
 	// Annke, HiLook, HiWatch and others are Hikvision hardware with the same API.
-	{regexp.MustCompile(`(?i)hik|annke|hilook|hiwatch`), "Hikvision", (*onvifConn).hikvisionOptions},
+	{hikvisionMakers, "Hikvision", (*onvifConn).hikvisionOptions},
 	{dahuaMakers, "Dahua", (*onvifConn).dahuaOptions},
-	{regexp.MustCompile(`(?i)tp-?link|vigi`), "VIGI OpenAPI", (*onvifConn).vigiOptions},
+	{regexp.MustCompile(`(?i)tp-?link|vigi`), vigiAPI, (*onvifConn).vigiOptions},
 }
 
 // vendorRefused remembers logins a maker's API turned down. Hikvision and Dahua keep ONVIF
@@ -63,6 +69,9 @@ func (c *onvifConn) vendorOptions(ctx context.Context) ([]option, error) {
 				Value: "Tài khoản ONVIF này không dùng được cho API của hãng. Hãy sửa camera và nhập tài khoản quản trị của chính camera."}}, nil
 		}
 		if errors.Is(err, errCameraUnreachable) {
+			if v.name == vigiAPI && !strings.Contains(strings.ToLower(info.Model), "vigi") {
+				return c.tapoOptions(ctx)
+			}
 			return nil, errUnsupported // ONVIF answers, so only the maker's API is off
 		}
 		if brandOf(info.Manufacturer) == "imou" {
@@ -139,6 +148,15 @@ func (c *onvifConn) hikvisionOptions(ctx context.Context) ([]option, error) {
 			doc.get("enabled").Text = v
 			return c.isapiPut(ctx, f[0], doc)
 		}))
+		if strings.HasSuffix(f[0], "/motionDetection") {
+			o, ok, err := c.hikvisionTarget(ctx, f[0], doc)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				list = append(list, o)
+			}
+		}
 	}
 	for _, page := range hikvisionPages {
 		doc, err := c.isapi(ctx, http.MethodGet, page.path)
@@ -171,6 +189,47 @@ func (c *onvifConn) hikvisionOptions(ctx context.Context) ([]option, error) {
 		}
 	}
 	return list, nil
+}
+
+const anyTarget = "all" // the camera itself leaves the field empty
+
+// hikvisionTarget lets motion count only when people or vehicles make it. Cameras that can't tell them apart don't mention it.
+func (c *onvifConn) hikvisionTarget(ctx context.Context, path string, doc *node) (option, bool, error) {
+	layout := doc.get("MotionDetectionLayout")
+	if layout == nil {
+		return option{}, false, nil
+	}
+	limits, err := c.isapi(ctx, http.MethodGet, path+"/capabilities")
+	if err != nil {
+		return option{}, false, err
+	}
+	field := layout.get("targetType")
+	can := cmp.Or(limits.get("MotionDetectionLayout", "targetType"), limits.get("targetType"), field)
+	if can == nil {
+		return option{}, false, nil
+	}
+	allowed := firstNonEmpty(can.attr("opt"), "human,vehicle")
+	value := strings.ReplaceAll(field.text(), " ", "")
+	o := option{ID: "hikvision" + path + "/targetType", Group: aiGroup, Label: "Chỉ báo chuyển động của", Kind: "choice", Value: firstNonEmpty(value, anyTarget), Choices: []choice{{anyTarget, "Mọi thứ"}}}
+	if value == "vehicle,human" {
+		o.Value = "human,vehicle"
+	}
+	for _, x := range []choice{{"human", "Người"}, {"vehicle", "Xe"}, {"human,vehicle", "Người và xe"}} {
+		if !slices.ContainsFunc(strings.Split(x.Value, ","), func(one string) bool { return !strings.Contains(allowed, one) }) {
+			o.Choices = append(o.Choices, x)
+		}
+	}
+	o.apply = func(ctx context.Context, v string) error {
+		if field == nil {
+			field = &node{XMLName: xml.Name{Space: layout.XMLName.Space, Local: "targetType"}}
+			layout.Children = append(layout.Children, field)
+		}
+		if field.Text = v; v == anyTarget {
+			field.Text = ""
+		}
+		return c.isapiPut(ctx, path, doc)
+	}
+	return o, len(o.Choices) > 1, nil
 }
 
 const (
@@ -432,8 +491,7 @@ var vigiReactions = [][2]string{{"sound_alarm_enabled", "Phát còi khi phát hi
 
 var vigiVolumes = [][2]string{{"SpeakerVolume", "Âm lượng loa"}, {"MicrophoneVolume", "Độ nhạy micro"}}
 
-// vigiOptions uses VIGI OpenAPI, which the owner turns on in the camera's web page. Tapo has no
-// public API; its AI detections still arrive as ONVIF events.
+// vigiOptions uses VIGI OpenAPI, which the owner turns on in the camera's web page. Tapo cameras don't have it: tapoOptions is for them.
 func (c *onvifConn) vigiOptions(ctx context.Context) ([]option, error) {
 	token, err := c.vigiLogin(ctx)
 	if err != nil {

@@ -22,16 +22,16 @@ var capabilities = []struct {
 	option    *regexp.Regexp // on the ids of Advanced options
 	rule      string         // the label of rules whose id doesn't say what they are
 }{
-	{"person", "Nhận diện người", regexp.MustCompile(`^vigi/PeopleDetection$|^dahua/.*(?i:human|people|person)|^imou/detection\.person\.`), ""},
-	{"vehicle", "Nhận diện xe", regexp.MustCompile(`^vigi/VehicleDetection$|^dahua/.*ObjectTypes\.Vehicle$`), ""},
-	{"motion", "Phát hiện chuyển động", regexp.MustCompile(`^hikvision.*/motionDetection$|^dahua/MotionDetect\[0\]\.Enable$|^vigi/MotionDetection$|^imou/detection\.motion\.`), ""},
+	{"person", "Nhận diện người", regexp.MustCompile(`^vigi/PeopleDetection$|^dahua/.*(?i:human|people|person)|^imou/detection\.person\.|^hikvision.*/targetType$|^tapo/people_detection$`), ""},
+	{"vehicle", "Nhận diện xe", regexp.MustCompile(`^vigi/VehicleDetection$|^dahua/.*ObjectTypes\.Vehicle$|^hikvision.*/targetType$|^tapo/vehicle_detection$`), ""},
+	{"motion", "Phát hiện chuyển động", regexp.MustCompile(`^hikvision.*/motionDetection$|^dahua/MotionDetect\[0\]\.Enable$|^vigi/MotionDetection$|^imou/detection\.motion\.|^tapo/motion_detection$`), ""},
 	{"line", "Vượt hàng rào ảo", regexp.MustCompile(`^hikvision.*/LineDetection/1$|^vigi/CrosslineDetection$`), "Vượt hàng rào ảo"},
 	{"area", "Xâm nhập vùng", regexp.MustCompile(`^hikvision.*/FieldDetection/1$|^vigi/InvasionDetection$`), "Xâm nhập vùng"},
 	{"face", "Phát hiện khuôn mặt", regexp.MustCompile(`^hikvision.*/FaceDetect/1$`), "Phát hiện khuôn mặt"},
 	{"sound", "Âm thanh bất thường", regexp.MustCompile(`^vigi/AudioAnomalyDetection$`), ""},
 	{"speaker", "Loa", regexp.MustCompile(`(?i)/speakerVolume$`), ""},
-	{"light", "Đèn", regexp.MustCompile(`/light_alarm_enabled$|/whiteLightBrightness$`), ""},
-	{"siren", "Còi", regexp.MustCompile(`/sound_alarm_enabled$`), ""},
+	{"light", "Đèn", regexp.MustCompile(`/light_alarm_enabled$|/whiteLightBrightness$|^tapo/whitelamp$`), ""},
+	{"siren", "Còi", regexp.MustCompile(`/sound_alarm_enabled$|^tapo/alarm$`), ""},
 	{"output", "Ngõ ra nối thiết bị", regexp.MustCompile(`^relay/`), ""},
 	{"turn", "Quay quét", regexp.MustCompile(`^ptz/`), ""},
 	{"infrared", "Hồng ngoại", regexp.MustCompile(`/IrCutFilter$|/irLightBrightness$`), ""},

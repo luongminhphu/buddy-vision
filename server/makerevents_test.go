@@ -98,3 +98,80 @@ func TestDahuaRefusedStreamIsNotRetried(t *testing.T) {
 		t.Errorf("asked %d times", asked)
 	}
 }
+
+const hikvisionStream1 = "--boundary\r\nContent-Type: application/xml; charset=\"UTF-8\"\r\nContent-Length: 9\r\n\r\n" +
+	`<EventNotificationAlert version="2.0" xmlns="http://www.hikvision.com/ver20/XMLSchema">` + "\r\n<channelID>1</channelID><eventType>VMD</eventType>\r\n<eventState>active</eventState>\r\n<targetType>human</targetType></EventNotificationAlert>\r\n--boundary--\r\n" +
+	"--boundary\r\n\r\n<EventNotificationAlert><eventType>videoloss</eventType><eventState>inactive</eventState></EventNotificationAlert>\r\n--boundary--\r\n" +
+	"\xff\xd8 a picture\n\xff\xd9\r\n" +
+	"--boundary\r\n\r\n<EventNotificationAlert><eventType>VMD</eventType><eventState>active</eventState></EventNotificationAlert>\r\n" +
+	"--boundary\r\n\r\n<EventNotificationAlert><channelID>2</channelID><eventType>VMD</eventType><eventState>active</eventState><targetType>human</targetType></EventNotificationAlert>\r\n" +
+	"--boundary\r\n\r\n<EventNotificationAlert><channelID>1</channelID><eventType>fielddetection</eventType><eventState>inactive</eventState><DetectionRegionList><DetectionRegionEntry><detectionTarget>human</detectionTarget></DetectionRegionEntry></DetectionRegionList></EventNotificationAlert>\r\n" +
+	"--boundary\r\n\r\n<EventNotificationAlert><channelID>1</channelID><eventType>linedetection</eventType><eventState>active</eventState><DetectionRegionList><DetectionRegionEntry><detectionTarget>vehicle</detectionTarget></DetectionRegionEntry></DetectionRegionList></EventNotificationAlert>\r\n"
+
+func TestHikvisionTellsPeopleApart(t *testing.T) {
+	f := newFakeCamera(t, "HIKVISION")
+	target, allowed := "<targetType></targetType>", `<targetType opt="human,vehicle"/>`
+	f.extra = func(w http.ResponseWriter, r *http.Request, body string) bool {
+		const motion = "/ISAPI/System/Video/inputs/channels/1/motionDetection"
+		switch r.Method + " " + r.URL.Path {
+		case "GET /ISAPI/Event/notification/alertStream":
+			if f.digestOK(w, r) {
+				io.WriteString(w, hikvisionStream1)
+			}
+		case "GET " + motion:
+			if f.digestOK(w, r) {
+				io.WriteString(w, `<MotionDetection xmlns="http://www.isapi.org/ver20/XMLSchema"><enabled>true</enabled><MotionDetectionLayout><sensitivityLevel>60</sensitivityLevel>`+target+`</MotionDetectionLayout></MotionDetection>`)
+			}
+		case "GET " + motion + "/capabilities":
+			if f.digestOK(w, r) {
+				io.WriteString(w, `<MotionDetection><MotionDetectionLayout>`+allowed+`</MotionDetectionLayout></MotionDetection>`)
+			}
+		case "PUT " + motion:
+			if f.digestOK(w, r) {
+				f.bodies["motion"] = body
+			}
+		default:
+			return false
+		}
+		return true
+	}
+	a := testApp(t)
+	if err := a.store.saveCamera(f.camera()); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	again, err := a.makerEvents(t.Context(), "cam", func(kind string) { got = append(got, kind) })
+	if !again || err != nil || !slices.Equal(got, []string{"person", "vehicle"}) {
+		t.Errorf("%v, again %v, %v", got, again, err)
+	}
+
+	const id = "hikvision/ISAPI/System/Video/inputs/channels/1/motionDetection/targetType"
+	look := func() ([]option, *onvifConn) {
+		conn := mustOpen(t, f.camera())
+		list, err := conn.options(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list, conn
+	}
+	list, conn := look()
+	if o := findOption(t, list, id); o.Value != "all" || len(o.Choices) != 4 {
+		t.Errorf("%+v", o)
+	}
+	if err := conn.setOption(t.Context(), admin, id, "human", nil); err != nil || !strings.Contains(f.bodies["motion"], "<sensitivityLevel>60</sensitivityLevel><targetType>human</targetType>") {
+		t.Errorf("%v %s", err, f.bodies["motion"])
+	}
+	f.mu.Lock()
+	target = "" // it can, and leaves out what isn't set
+	f.mu.Unlock()
+	_, conn = look()
+	if err := conn.setOption(t.Context(), admin, id, "human,vehicle", nil); err != nil || !strings.Contains(f.bodies["motion"], "<targetType>human,vehicle</targetType></MotionDetectionLayout>") {
+		t.Errorf("%v %s", err, f.bodies["motion"])
+	}
+	f.mu.Lock()
+	allowed = "" // it can't
+	f.mu.Unlock()
+	if list, _ = look(); slices.ContainsFunc(list, func(o option) bool { return o.ID == id }) {
+		t.Error("offered to a camera that can't tell people apart")
+	}
+}
