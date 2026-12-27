@@ -239,6 +239,12 @@ main { padding: 1.5rem 2rem 2.5rem; min-width: 0; width: 100% }
 .live.on::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: .5rem; rotate: 45deg; border-radius: 28%; background: #ff6b5e }
 .badge { display: inline-flex; align-items: center; gap: .35rem; background: var(--alert); color: #241800; border-radius: 99px; padding: .15rem .65rem; font-size: .85rem; font-weight: 600; white-space: nowrap }
 .badge.lost { background: var(--ink); color: var(--bg) }
+.badge.ok { background: color-mix(in oklab, var(--ok) 22%, var(--surface)); color: var(--ink) }
+.badge.ok .icon { color: var(--ok) }
+.big-steps { display: grid; gap: 1.1rem; padding-left: 1.6rem }
+.big-steps li::marker { font-weight: 650; color: var(--accent) }
+.big-steps p { color: var(--muted) }
+.big-steps .button { margin-top: .6rem }
 .camera { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 25vw, 640px); gap: var(--gap); align-items: start }
 .camera > * { min-width: 0 }
 @media (641px <= width <= 1180px) {
@@ -525,6 +531,12 @@ dialog > header > h2 { padding-block: .5rem }
 dialog > footer { position: sticky; bottom: -1.5rem; z-index: 2; margin: 1rem -1.5rem -1.5rem; padding: .85rem 1.5rem; background: var(--surface); border-top: 1px solid var(--line) }
 dialog h2 { font-size: 1.25rem }
 .found { display: grid }
+.ways { display: grid; gap: var(--near) }
+.ways button { width: 100%; min-height: 76px; padding: .75rem 1rem; gap: .85rem; justify-content: flex-start; text-align: left; white-space: normal }
+.ways button > span { flex: 1; display: grid; line-height: 1.35 }
+.ways button > .icon:first-child { color: var(--accent) }
+.ways small { font-weight: 400 }
+.other-way { margin-left: -1rem }
 .item { border-top: 1px solid var(--line) }
 .item label { display: flex; align-items: center; gap: .85rem; min-height: 60px; cursor: pointer }
 .item label > span { display: grid; line-height: 1.35 }

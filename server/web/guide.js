@@ -64,8 +64,9 @@ const settings = (id, name, role) => ({ to: `#/settings/${id}`, open: tr`Mở ${
  */
 export const HELP = [
   [tr('Bắt đầu với camera'), 'cctv', [
-    { id: 'add', q: tr('Thêm camera'), tip: tr('Buddy Vision tự tìm camera trong mạng nhà. Bạn chỉ cần tài khoản của camera.'), also: 'hang brand', to: '#/cameras', open: tr('Mở Camera'), cover: 1, shots: [
+    { id: 'add', q: tr('Thêm camera'), tip: tr('Chọn để Buddy Vision tự tìm, hoặc tự nhập địa chỉ. Bạn chỉ cần tài khoản của camera.'), also: 'hang brand quet scan ip', to: '#/cameras', open: tr('Mở Camera'), cover: 2, shots: [
       [tr('Ở trang Camera, bấm Thêm camera.'), () => page(tr('Camera'), press(155, 32, tr('Thêm camera'), { main: true, name: 'plus', tapped: true }) + seen(32, 52, 84) + seen(124, 52, 84, person(80, 80, 1.1)) + words(32, 111, 50) + words(124, 111, 38))],
+      [tr('Chọn Tự tìm trong mạng, hoặc Tự nhập địa chỉ nếu đã biết.'), () => page(tr('Thêm camera'), row(32, 46, 176, 'search', tr('Tự tìm trong mạng'), tap(190, 60)) + row(32, 80, 176, 'pencil', tr('Tự nhập địa chỉ')))],
       [tr('Chọn camera vừa tìm thấy.'), () => [54, 38, 22].map((r, i) => dot(62, 75, r, blue, `fill-opacity="${.08 + i * .07}"`)).join('') + home(62, 75, 15) + [['Hikvision', 20], ['TP-Link', 60], ['Dahua', 100]].map(([s, y], i) => card(126, y, 98, 32, 9) + device(150, y + 21, .55) + text(168, y + 20, s, { size: 9.5, bold: true }) + (i < 2 ? yes(224, y + 3, 7) : '')).join('')],
       [tr('Nhập tài khoản của camera. Chưa rõ thì mở Hướng dẫn theo hãng.'), () => page('Hikvision', typed(32, 44, 176, 'admin') + typed(32, 70, 176, '••••••••') + press(120, 114, tr('Thêm camera'), { main: true }) + sign('lock', 196, 80, 11, muted))],
     ] },

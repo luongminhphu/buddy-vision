@@ -5,7 +5,7 @@ import { tr } from './i18n.js';
 const KINDS = { camera: tr('Camera'), ptz: tr('Camera quay quét'), doorbell: tr('Chuông cửa'), recorder: tr('Đầu ghi') };
 
 /** What a found device is, in one line: maker, kind, address. The name or model stands above it. */
-export const whatIs = (f, brand, address) => [f.maker || brand || tr('Chưa rõ hãng'), KINDS[f.kind], address].filter(Boolean).join(', ');
+export const whatIs = (f, brand, address) => [f.maker || brand || tr('Chưa rõ hãng'), KINDS[f.kind], address !== (f.name || f.model || address) && address].filter(Boolean).join(', ');
 
 /** The address as people know it. Cameras in another home carry the number of their spoke behind it. */
 export const localHost = host => host.replace(/\.s\d+\.spoke$/, '');
@@ -66,7 +66,7 @@ export function spokes(kit) {
   /** From the link to a home that is there. It watches by itself, so nobody has to come back and press something. */
   function install(s, changed) {
     const path = new URL(s.link).pathname, before = s.joinedAt;
-    const waiting = h('p', { className: 'loading', role: 'status' }, tr('Đang chờ thiết bị nối về. Có thể đóng cửa sổ này, app sẽ báo khi nối xong.')), live = h('div', {}, waiting);
+    const waiting = h('p', { className: 'loading', role: 'status' }, tr('Đang chờ thiết bị nối về. Có thể đóng cửa sổ này, trong 30 ngày cắm lúc nào cũng được.')), live = h('div', {}, waiting);
     const other = [h('p', {}, tr('Mở liên kết này trên máy Windows hoặc Linux luôn bật ở nhà đó, hoặc gửi cho người ở đó. Liên kết dùng được một lần, trong 30 ngày.')), h('code', { className: 'command' }, s.link), h('div', {}, copyButton(tr('Sao chép liên kết'), s.link))];
     let timer;
     const el = dialog(tr`Cài thiết bị cho ${s.name}`, h('div', { className: 'stack' },
