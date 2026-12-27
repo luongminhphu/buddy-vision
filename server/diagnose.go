@@ -476,3 +476,17 @@ func (m *liveManager) states(now time.Time) map[string][]streamState {
 	}
 	return list
 }
+
+// listProblems shows an admin the same masked list that Claude reads, to copy into a report.
+func (a *app) listProblems(w http.ResponseWriter, r *request) error {
+	list, err := a.readProblems(r.Context(), nothing{})
+	if err != nil {
+		return err
+	}
+	state, err := a.readOverview(r.Context(), nothing{})
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"since": list.Since, "problems": list.Problems, "server": state})
+	return nil
+}

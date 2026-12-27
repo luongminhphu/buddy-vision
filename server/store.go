@@ -274,10 +274,29 @@ CREATE TABLE IF NOT EXISTS options_build ( -- the server that asked them
   one   BOOLEAN PRIMARY KEY CHECK (one),
   build TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sign_in ( -- set in the app instead of the environment
+  provider   TEXT PRIMARY KEY CHECK (provider IN ('google', 'entra')),
+  client_id  TEXT NOT NULL CHECK (client_id <> ''),
+  secret_enc BYTEA NOT NULL,
+  tenant     TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS xiaomi_accounts (
+  id        TEXT PRIMARY KEY,
+  token_enc BYTEA NOT NULL
+);
+CREATE TABLE IF NOT EXISTS xiaomi_cameras ( -- what go2rtc needs to bring a camera's video here
+  camera_id TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
+  account   TEXT NOT NULL REFERENCES xiaomi_accounts(id) ON DELETE CASCADE,
+  region    TEXT NOT NULL,
+  did       TEXT NOT NULL UNIQUE,
+  model     TEXT NOT NULL,
+  address   TEXT NOT NULL
+);
 -- For a database from an earlier version, where the tables above are left as they were.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS mac TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS keys TEXT NOT NULL DEFAULT '';
+ALTER TABLE address ADD COLUMN IF NOT EXISTS token_enc BYTEA; -- NULL: the environment's
 ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT '';
 ALTER TABLE watches DROP CONSTRAINT IF EXISTS watches_kind_check,
   ADD CONSTRAINT watches_kind_check CHECK (kind IN ('door', 'shutter', 'light', 'delivery', 'person', 'route', 'laundry'));
@@ -293,6 +312,7 @@ var errNotFound = errors.New("not found")
 
 type store struct {
 	db   *sql.DB
+	key  []byte
 	aead cipher.AEAD
 }
 
@@ -336,13 +356,17 @@ type user struct {
 	TOTPLastStep int64  `json:"-"`
 }
 
-// openStore waits for the database, which may start together with this server.
-func openStore(url string, key []byte) (*store, error) {
+func newAEAD(key []byte) (cipher.AEAD, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
-	aead, err := cipher.NewGCM(block)
+	return cipher.NewGCM(block)
+}
+
+// openStore waits for the database, which may start together with this server.
+func openStore(url string, key []byte) (*store, error) {
+	aead, err := newAEAD(key)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +392,7 @@ func openStore(url string, key []byte) (*store, error) {
 		db.Close()
 		return nil, err
 	}
-	st := &store{db: db, aead: aead}
+	st := &store{db: db, key: key, aead: aead}
 	if err := st.checkKey(); err != nil {
 		db.Close()
 		return nil, err

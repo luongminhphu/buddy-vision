@@ -898,6 +898,9 @@ func (a *app) startUpgrade(w http.ResponseWriter, r *request, u upgrade, data []
 	if err != nil {
 		return err
 	}
+	if readUpdate(time.Now()).running() { // it would stop this server halfway
+		return updateRefusal("Máy chủ đang cập nhật.")
+	}
 	a.mu.Lock()
 	if a.upgrade != nil {
 		a.mu.Unlock()

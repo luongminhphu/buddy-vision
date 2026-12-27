@@ -14,8 +14,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	"golang.org/x/oauth2"
 )
 
 func main() {
@@ -73,13 +71,14 @@ func start() error {
 	}
 	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, channelNews: map[string]channelNews{}, silent: map[string]string{}, shots: map[string]*shot{}, rain: map[int64]*rainWatch{}, shrinking: make(chan struct{}, 2), learning: make(chan struct{}, 1), learned: map[string]sunView{}}
 	a.loadAI()
-	if a.providers, err = providersFromEnv(public); err != nil {
+	a.public = public
+	if err := a.loadProviders(); err != nil {
 		return err
 	}
 	if err := a.loadMail(); err != nil {
 		return err
 	}
-	a.sendMail, a.public = a.sendCode, public
+	a.sendMail = a.sendCode
 	if len(a.signIns()) == 0 {
 		return errors.New("set GOOGLE_CLIENT_ID, ENTRA_CLIENT_ID or BV_SMTP_HOST")
 	}
@@ -114,6 +113,9 @@ func start() error {
 	srv.RegisterOnShutdown(a.live.close) // live viewers would hold up the restart
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	a.restart = stop
+	go a.watchBackups(ctx)
+	go a.watchXiaomi(ctx)
 	go a.watchEvents(ctx)
 	go a.watchQuestions(ctx)
 	go a.watchHouse(ctx)
@@ -135,24 +137,4 @@ func start() error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second) // Docker kills after 10
 	defer cancel()
 	return srv.Shutdown(shutdown)
-}
-
-func providersFromEnv(public string) ([]*provider, error) {
-	var list []*provider
-	add := func(id, name, issuer, clientID, secret string) {
-		list = append(list, &provider{ID: id, Name: name, issuer: issuer, oauth: oauth2.Config{
-			ClientID: clientID, ClientSecret: secret, RedirectURL: public + "/auth/" + id + "/callback",
-			Scopes: []string{"openid", "email", "profile"}}})
-	}
-	if id := os.Getenv("GOOGLE_CLIENT_ID"); id != "" {
-		add("google", "Google", "https://accounts.google.com", id, os.Getenv("GOOGLE_CLIENT_SECRET"))
-	}
-	if id := os.Getenv("ENTRA_CLIENT_ID"); id != "" {
-		tenant := strings.ToLower(os.Getenv("ENTRA_TENANT_ID"))
-		if !objectID.MatchString(tenant) {
-			return nil, errors.New("ENTRA_TENANT_ID must be the tenant's ID, not common or a domain")
-		}
-		add("entra", "Microsoft", "https://login.microsoftonline.com/"+tenant+"/v2.0", id, os.Getenv("ENTRA_CLIENT_SECRET"))
-	}
-	return list, nil
 }

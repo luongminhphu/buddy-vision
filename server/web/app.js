@@ -20,7 +20,7 @@ function h(tag, props = {}, ...children) {
 
 const button = (name, text, onclick, props = {}) => h('button', { type: 'button', onclick, ...props }, name && icon(name), text && h('span', {}, text));
 const iconButton = (name, label, onclick, props = {}) => button(name, '', onclick, { 'aria-label': label, title: label, className: 'plain square', ...props });
-const copyButton = (label, value, props) => button('copy', label, e => run(e.currentTarget, async () => { try { await navigator.clipboard.writeText(value); } catch { throw new Refused(tr('Trình duyệt không cho sao chép. Hãy chọn chữ rồi sao chép bằng tay.')); } }, tr`Đã sao chép: ${value.length < 40 ? value : tr('lệnh kết nối')}`), props);
+const copyButton = (label, value, { told, ...props } = {}) => button('copy', label, e => run(e.currentTarget, async () => { try { await navigator.clipboard.writeText(value); } catch { throw new Refused(tr('Trình duyệt không cho sao chép. Hãy chọn chữ rồi sao chép bằng tay.')); } }, tr`Đã sao chép: ${told ?? (value.length < 40 ? value : tr('lệnh kết nối'))}`), props);
 const copySign = (label, value) => copyButton('', value, { className: 'plain square', 'aria-label': label, title: label });
 /** "Try again" for something that could not be loaded. When the server is back it is pressed by itself. */
 const again = (load, props) => button('refresh-cw', tr('Thử lại'), () => load(), { 'data-retry': '', ...props });
@@ -37,7 +37,7 @@ class Refused extends Error {}
 async function api(method, path, body, heard) {
   let response;
   try {
-    response = await fetch(path, { method, headers: body && { 'Content-Type': body instanceof Blob ? body.type : 'application/json' }, body: body instanceof Blob ? body : body && JSON.stringify(body) });
+    response = await fetch(path, { method, headers: !body || body instanceof FormData ? undefined : { 'Content-Type': body instanceof Blob ? body.type : 'application/json' }, body: body instanceof Blob || body instanceof FormData ? body : body && JSON.stringify(body) });
   } catch {
     state.offline = true;
     throw Object.assign(new Refused(tr('Không kết nối được tới máy chủ. Hãy kiểm tra mạng.')), { offline: true });
@@ -1442,6 +1442,7 @@ function addCameras() {
     for (const f of found) if (!f.added) chosen.add(f.url);
     draw();
   }
+  const xiaomiPart = h('details', { ontoggle: () => { if (xiaomiPart.open && xiaomiPart.childElementCount === 1) xiaomiPart.append(xiaomi()); } }, h('summary', {}, tr('Thêm camera Xiaomi, IMILAB')));
   dialog(tr('Thêm camera'), h('div', { className: 'stack' },
     h('section', {}, h('h3', {}, tr('Camera tìm thấy'), again), list,
       h('form', { className: 'row wrap by-hand', onsubmit: e => {
@@ -1470,6 +1471,7 @@ function addCameras() {
       draw();
     } }, accounts,
     h('small', {}, tr('Camera cùng hãng dùng chung một tài khoản. Nếu khác nhau, hãy chọn và thêm từng nhóm. Mỗi camera chỉ được thử một lần để không bị khoá tài khoản.')), h('div', { className: 'row end' }, why, add)),
+    xiaomiPart,
     h('section', {}, h('h3', {}, tr('Hướng dẫn theo hãng')), guides)), async () => { await run(null, reloadCameras); route(); }, { guarded: () => pending().some(f => login(f.brand).password.value) });
   draw();
   search();
@@ -2368,10 +2370,16 @@ const SETTINGS = [
     ['channels', tr('Kênh cảnh báo'), 'send', tr('Email, Teams, Discord'), () => can('admin')],
     ['router', 'Router', 'router', tr('Lưu lượng, camera gửi tới nước nào'), () => can('admin')],
     ['ai', tr('Dịch vụ AI'), 'sparkles', () => `${!state.questions.enabled ? tr('Đang tắt') : state.user.aiAllowed ? tr('Đang bật') : tr('Bạn chưa cho phép gửi hình')}, ${tr('model và API key')}`, () => state.ai || can('admin')],
-    ['domain', tr('Tên miền và IP public'), 'globe', tr('Tự cập nhật khi IP đổi'), () => can('admin') && state.domain],
     ['users', tr('Người dùng'), 'users', tr('Thêm người, vai trò, camera được xem'), () => can('admin')],
-    ['diagnosis', tr('Chẩn đoán bằng Claude'), 'scan-search', tr('Cho Claude đọc số liệu của app'), () => can('admin')],
     ['activity', tr('Hoạt động'), 'activity', tr('Ai đang xem, lịch sử 90 ngày'), () => can('admin')],
+  ]],
+  [tr('Máy chủ'), [
+    ['update', tr('Cập nhật'), 'server', () => (newVersion(state.update) ? tr('Có bản mới') : tr('Cập nhật Buddy Vision bằng một nút')), () => can('admin')],
+    ['backup', tr('Sao lưu và khôi phục'), 'hard-drive', tr('Tự sao lưu mỗi đêm, tải về, quay lại bản cũ'), () => can('admin')],
+    ['signin', tr('Đăng nhập Google, Microsoft'), 'lock', tr('Bật hoặc đổi các cách đăng nhập'), () => can('admin')],
+    ['domain', tr('Tên miền và IP public'), 'globe', tr('Tự cập nhật khi IP đổi'), () => can('admin') && state.domain],
+    ['problems', tr('Nhật ký lỗi'), 'triangle-alert', tr('Lỗi gần đây, sao chép để nhờ sửa'), () => can('admin')],
+    ['diagnosis', tr('Chẩn đoán bằng Claude'), 'scan-search', tr('Cho Claude đọc số liệu của app'), () => can('admin')],
   ]],
 ];
 
@@ -2380,7 +2388,11 @@ function settings(id) {
   const here = all.find(([x]) => x === id) ?? (phone.matches ? undefined : all[0]);
   if (can('admin') && state.domain === undefined) {
     state.domain = false;
-    api('GET', '/api/address').then(d => { state.domain = d.possible; if (d.possible && location.hash.startsWith('#/settings')) route(); }, () => { state.domain = undefined; });
+    api('GET', '/api/address').then(d => { state.domain = !!d.domain; if (d.domain && location.hash.startsWith('#/settings')) route(); }, () => { state.domain = undefined; });
+  }
+  if (can('admin') && state.update === undefined) {
+    state.update = null;
+    api('GET', '/api/update').then(u => { state.update = u; if (newVersion(u) && location.hash.startsWith('#/settings')) route(); }, () => { state.update = undefined; });
   }
   const menu = h('div', { className: 'menu-list', role: 'navigation', 'aria-label': tr('Các mục cài đặt') }, groups.map(([title, list]) => h('section', {}, h('h2', { className: 'group' }, title),
     h('ul', {}, list.map(([x, text, name, about]) => h('li', {}, h('a', { href: `#/settings/${x}`, 'aria-current': here?.[0] === x ? 'page' : undefined }, icon(name), h('span', {}, h('strong', {}, text), h('small', {}, typeof about === 'function' ? about() : about)), icon('chevron-right'))))))));
@@ -2401,6 +2413,10 @@ function settings(id) {
     domain: () => [filled(address)],
     diagnosis: () => [filled(diagnosis)],
     firmware: () => [firmwares()],
+    update: () => [updates()],
+    backup: () => [filled(backups), filled(takeBackup)],
+    signin: () => [signIns()],
+    problems: () => [filled(problems)],
     activity: () => [presence(), pastActivity()],
     users: () => [filled(users)],
   }[here[0]]().filter(Boolean));
@@ -2654,15 +2670,22 @@ const flowSource = box => section(box, tr('Camera gửi tới nước nào'), as
 
 /** The domain follows the router's public address. Not shown where the server has no way to do it. */
 const address = box => section(box, tr('Tên miền và IP public'), () => api('GET', '/api/address'), d => {
-  box.hidden = !d.possible;
   const on = h('input', { type: 'checkbox', className: 'switch', checked: d.on, onchange: async () => {
     await run(on, () => api('PUT', '/api/address', { on: on.checked }), on.checked ? tr('Đã bật. Tên miền đang trỏ đúng IP public.') : tr('Đã tắt tự cập nhật tên miền'));
     address(box);
   } });
-  box.replaceChildren(...[h('h2', {}, icon('globe'), tr('Tên miền và IP public'), helpLink('domain')), h('label', { className: 'line' }, h('span', {}, tr`Tự cập nhật ${d.domain} khi IP đổi`), on),
+  const token = h('input', { type: 'password', autocomplete: 'off', spellcheck: false, required: true, 'data-asked': '' }), save = h('button', { className: 'primary' }, tr('Thử và bật'));
+  const form = h('form', { onsubmit: e => {
+    e.preventDefault();
+    run(save, async () => { await api('PUT', '/api/address', { on: true, token: token.value }); await address(box); }, tr('Đã bật. Tên miền đang trỏ đúng IP public.'));
+  } }, h('p', {}, tr('App cần một token của Cloudflare, nơi quản lý tên miền.')), h('a', { className: 'button', href: CLOUDFLARE, target: '_blank', rel: 'noopener noreferrer' }, tr('Mở trang tạo token')),
+    h('ol', { className: 'steps' }, h('li', {}, tr('Trang đã điền sẵn hai quyền Zone:Read và DNS:Edit. Nên giới hạn ở đúng tên miền của bạn.')), h('li', {}, tr('Bấm Continue to summary, rồi Create Token, và sao chép token.'))), field('Token Cloudflare', token), h('div', { className: 'row end' }, save));
+  box.replaceChildren(...[h('h2', {}, icon('globe'), tr('Tên miền và IP public'), helpLink('domain')), d.possible && h('label', { className: 'line' }, h('span', {}, tr`Tự cập nhật ${d.domain} khi IP đổi`), on),
     d.on && h('dl', {}, h('dt', {}, tr('IP public hiện tại')), h('dd', {}, d.ip || tr('Chưa kiểm tra')), h('dt', {}, tr('Kiểm tra gần nhất')), h('dd', {}, d.checkedAt ? when(d.checkedAt) : tr('Chưa kiểm tra')), h('dt', {}, tr('Đổi IP gần nhất')), h('dd', {}, d.changedAt ? when(d.changedAt) : tr('Chưa đổi lần nào'))),
     d.on && d.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
-    h('p', { className: 'muted' }, tr('Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.'))].filter(Boolean));
+    h('p', { className: 'muted' }, tr('Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.')),
+    d.possible ? h('details', {}, h('summary', {}, tr('Đổi token Cloudflare')), form) : form,
+    d.token === 'app' && h('div', { className: 'row pairs' }, button('trash-2', tr('Gỡ token đã lưu'), async e => { const c = e.currentTarget; if (await confirm(d.spare ? tr('Gỡ token đã lưu ở đây? Máy chủ dùng lại token trong cấu hình của nó.') : tr('Gỡ token? Tên miền không còn tự đổi theo IP public.'), tr('Gỡ token đã lưu'))) await run(c, async () => { await api('DELETE', '/api/address'); await address(box); }, tr('Đã gỡ')); }, { className: 'plain risky' }))].filter(Boolean));
 });
 
 /** Lets Claude read how the app is doing. The key is shown once, when it is made. */
@@ -2693,6 +2716,212 @@ const diagnosis = (box, made) => section(box, tr('Chẩn đoán bằng Claude'),
 });
 
 /** What each camera runs, and how to update it. Every update is confirmed here by an admin, one camera at a time. */
+/* ---------- the server itself ---------- */
+
+/** What proves who is there before all data leaves or is replaced. Without a code the server wants a recent sign-in. */
+const codeField = () => h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9 ]{6,7}', required: true, 'data-asked': '' });
+const size = bytes => (bytes < 1e5 ? `${figure(Math.max(1, bytes / 1e3), 0)} KB` : volume(bytes));
+
+/** The page can't work while the server starts anew, so it waits and loads again. */
+function comeBack(title, why) {
+  const box = dialog(title, h('div', { className: 'stack', role: 'status' }, h('p', {}, why), h('p', { className: 'loading' }, tr('Đang chờ máy chủ. Trang sẽ tự tải lại.'))));
+  box.oncancel = e => e.preventDefault();
+  box.querySelector('header button').remove();
+  const look = async () => {
+    try { if ((await fetch('/api/info', { cache: 'no-store' })).ok) return location.reload(); } catch { /* still starting */ }
+    setTimeout(look, 2000);
+  };
+  setTimeout(look, 5000);
+}
+
+const KINDS_OF_BACKUP = { night: tr('Sao lưu'), undo: tr('Trước khi khôi phục hoặc cập nhật') };
+
+const backups = box => section(box, tr('Bản sao lưu trên máy chủ'), () => api('GET', '/api/backups'), d => {
+  const back = b => {
+    const code = d.askCode && codeField(), sure = h('input', { type: 'checkbox', required: true }), go = h('button', { className: 'danger' }, tr('Khôi phục'));
+    const el = dialog(tr`Quay về ${when(b.at)}?`, h('form', { className: 'stack', onsubmit: e => {
+      e.preventDefault();
+      run(go, async () => { await api('POST', `/api/backups/saved/${encodeURIComponent(b.name)}/restore`, { code: code ? code.value : '' }); el.close(); restored(); });
+    } }, whatIsLost(), code && field(tr('Mã 6 số trong ứng dụng xác thực'), code), agree(sure), h('div', { className: 'row end' }, button('', tr('Huỷ'), () => el.close()), go)));
+  };
+  box.replaceChildren(...[h('h2', {}, tr('Bản sao lưu trên máy chủ'), helpLink('backup')),
+    d.possible ? h('p', { className: 'muted' }, tr('Máy chủ tự sao lưu lúc 3 giờ sáng mỗi ngày và giữ 7 bản gần nhất.')) : h('p', { className: 'info' }, tr('Máy chủ này chưa có chỗ để tự sao lưu. Hãy tải một bản về máy ở dưới.')),
+    d.failed && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, tr('Lần tự sao lưu gần nhất không xong. Có thể ổ đĩa của máy chủ đã đầy.'))),
+    d.possible && !d.backups.length && h('p', { className: 'muted' }, tr('Chưa có bản nào.')),
+    d.backups.length > 0 && h('ul', { className: 'people' }, d.backups.map(b => h('li', {}, icon('hard-drive'), h('div', {}, h('strong', {}, sentence(when(b.at))), h('small', {}, `${KINDS_OF_BACKUP[b.kind]}, ${size(b.size)}`)),
+      button('rotate-ccw', tr('Khôi phục'), () => back(b), { 'aria-label': tr`Khôi phục bản ${when(b.at)}` })))),
+    d.possible && h('div', { className: 'row end pairs' }, button('', tr('Sao lưu ngay'), e => run(e.currentTarget, async () => { await api('POST', '/api/backups'); await backups(box); }, tr('Đã sao lưu')), { className: d.failed ? 'primary' : '' }))].filter(Boolean));
+});
+const sentence = text => text[0].toUpperCase() + text.slice(1);
+const whatIsLost = () => h('p', {}, tr('Camera, người dùng, khu vực, bản đồ và mọi cài đặt hiện tại được thay bằng dữ liệu trong bản sao lưu. Ảnh của các sự kiện cũ và số liệu giám sát sẽ mất. Máy chủ khởi động lại, camera mất hình khoảng một phút và mọi người phải đăng nhập lại.'));
+const agree = sure => h('label', { className: 'line sure' }, h('span', {}, tr('Tôi đồng ý thay toàn bộ dữ liệu hiện tại')), sure);
+const restored = () => comeBack(tr('Đã khôi phục'), tr('Máy chủ đang khởi động lại với dữ liệu trong bản sao lưu. Sau đó hãy đăng nhập lại.'));
+
+const takeBackup = box => section(box, tr('Tải về và khôi phục từ file'), () => api('GET', '/api/backups'), d => {
+  const password = () => h('input', { type: 'password', autocomplete: 'new-password', required: true, minLength: 10 });
+  const mine = password(), again = password(), code = d.askCode && codeField(), get = h('button', { className: 'primary' }, tr('Tải bản sao lưu'));
+  const down = h('form', { onsubmit: e => {
+    e.preventDefault();
+    run(get, async () => {
+      if (mine.value !== again.value) { again.dataset.asked = ''; delete mine.dataset.asked; throw new Refused(tr('Hai mật khẩu chưa giống nhau.')); }
+      const file = await (await api('POST', '/api/backups/download', { password: mine.value, code: code ? code.value : '' })).blob();
+      const link = h('a', { href: URL.createObjectURL(file), download: `buddy-vision-${new Date().toLocaleDateString('sv')}.bvbackup` });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+      e.target.reset();
+    }, tr('Đã tải bản sao lưu'));
+  } }, h('div', { className: 'pair' }, field(tr('Đặt mật khẩu cho file'), mine, tr('Ít nhất 10 ký tự. Quên mật khẩu này thì không mở lại được file.')), field(tr('Nhập lại mật khẩu'), again), code && field(tr('Mã 6 số trong ứng dụng xác thực'), code)), h('div', { className: 'row end' }, get));
+  const pick = h('input', { type: 'file', required: true, accept: '.bvbackup' }), open = h('input', { type: 'password', autocomplete: 'off', required: true }), code2 = d.askCode && codeField(), sure = h('input', { type: 'checkbox', required: true }), go = h('button', { className: 'danger' }, tr('Khôi phục từ file'));
+  const up = h('form', { onsubmit: e => {
+    e.preventDefault();
+    run(go, async () => {
+      const form = new FormData(); // the server reads it in this order
+      form.append('code', code2 ? code2.value : '');
+      form.append('password', open.value);
+      form.append('file', pick.files[0]);
+      await api('POST', '/api/backups/restore', form);
+      restored();
+    });
+  } }, h('div', { className: 'pair' }, field(tr('File sao lưu'), pick), field(tr('Mật khẩu của file'), open), code2 && field(tr('Mã 6 số trong ứng dụng xác thực'), code2)), whatIsLost(), agree(sure), h('div', { className: 'row end' }, go));
+  box.replaceChildren(h('h2', {}, tr('Tải về và khôi phục từ file')), h('p', { className: 'muted' }, tr('Bản trên máy chủ mất theo khi ổ đĩa hỏng. Hãy tải một bản về máy khác, và tải lại sau mỗi lần thay đổi lớn. File dùng được cả khi chuyển sang máy chủ mới.')),
+    h('details', {}, h('summary', {}, tr('Tải bản sao lưu về máy')), down), h('details', {}, h('summary', {}, tr('Khôi phục từ file')), up));
+});
+
+const newVersion = u => u?.installed && u.changes.length > 0;
+
+function updates() {
+  const el = h('section', { className: 'card' });
+  let seen, waiting = 0; // the answer to "look now" is newer than this
+  const COMMAND = 'cd ~/buddy-vision/deploy/docker && git pull origin main && docker compose up -d --build && sh updater.sh install';
+  const STEPS = { asked: tr('Đang gửi yêu cầu'), fetching: tr('Đang tải bản mới'), building: tr('Đang dựng bản mới. Camera vẫn chạy.'), restarting: tr('Đang chuyển sang bản mới. Camera mất hình khoảng một phút.') };
+  const running = u => u.phase in STEPS;
+  const install = why => h('div', { className: 'stack' }, h('p', {}, why), h('ol', { className: 'steps' }, h('li', {}, tr('Đăng nhập vào máy chủ như lúc cài đặt.')), h('li', {}, tr('Dán lệnh dưới đây. Máy hỏi mật khẩu của tài khoản máy chủ một lần.'))),
+    h('code', { className: 'command' }, COMMAND), h('div', {}, copyButton(tr('Sao chép lệnh'), COMMAND)), h('p', { className: 'muted' }, tr('Nếu code nằm ở thư mục khác, hãy đổi phần đầu của lệnh.')));
+  const go = async e => {
+    const c = e.currentTarget;
+    if (!await confirm(tr('Cập nhật Buddy Vision?'), tr('Cập nhật'), tr('Việc này mất khoảng 5 đến 15 phút. Camera vẫn chạy trong lúc chuẩn bị, rồi mất hình khoảng một phút. Dữ liệu được sao lưu trước, và máy chủ tự quay lại bản cũ nếu bản mới không chạy.'))) return;
+    await run(c, async () => { await api('POST', '/api/update'); await load(); });
+  };
+  const draw = u => {
+    state.update = u;
+    const fresh = newVersion(u), busy = running(u), looking = waiting && u.checkedAt < waiting;
+    refresh(el, [u, looking], () => [h('div', { className: 'row between' }, h('h2', {}, tr('Phiên bản'), helpLink('update')), u.installed && !busy && button('refresh-cw', tr('Kiểm tra ngay'), e => run(e.currentTarget, async () => { await api('POST', '/api/update/check'); waiting = now() - 5; await load(); }), { 'aria-busy': looking ? 'true' : undefined })),
+      !u.possible ? h('p', { className: 'muted' }, tr('Máy chủ này chạy trong Kubernetes, nên được cập nhật ở đó.'))
+        : !u.installed ? install(tr('Máy chủ chưa có bộ cập nhật. Chỉ cần cài một lần, sau đó mọi bản mới đều cập nhật bằng một nút ở đây.'))
+        : [h('dl', {}, h('dt', {}, tr('Đang dùng')), h('dd', {}, tr`Bản ${when(u.running)}`), fresh && [h('dt', {}, tr('Bản mới')), h('dd', {}, tr`Bản ${when(u.latest)}`)], h('dt', {}, tr('Kiểm tra gần nhất')), h('dd', {}, when(u.checkedAt))),
+          busy && h('div', { className: 'upgrading', role: 'status' }, h('p', {}, STEPS[u.phase]), h('progress', { 'aria-label': tr('Đang cập nhật') }), h('p', { className: 'muted' }, tr('Có thể đóng trang này. Máy chủ vẫn làm tiếp.'))),
+          u.phase === 'failed' && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, `${tr`Lần cập nhật ${when(u.at)} không xong.`} ${u.reason}`)),
+          u.silent && install(tr('Bộ cập nhật trên máy chủ đã ngừng trả lời. Hãy cài lại.')),
+          !busy && (fresh ? h('div', { className: 'row end pairs' }, button('upload', u.phase === 'failed' ? tr('Thử lại') : tr('Cập nhật'), go, { className: 'primary' })) : h('p', { className: 'lamp on' }, tr('Đang dùng bản mới nhất'))),
+          fresh && h('details', {}, h('summary', {}, tr`Có gì mới (${u.changes.length})`), h('ul', { className: 'steps', lang: 'en' }, u.changes.map(c => h('li', {}, c))))]].flat(3).filter(Boolean));
+  };
+  async function load() {
+    const u = await api('GET', '/api/update');
+    const before = seen;
+    seen = u;
+    if (before && running(before) && u.phase === 'done') return comeBack(tr('Đã cập nhật'), tr('Bản mới đã chạy.'));
+    if (u.checkedAt >= waiting || now() - waiting > 90) waiting = 0;
+    draw(u);
+  }
+  section(el, tr('Phiên bản'), () => api('GET', '/api/update'), u => { seen = u; draw(u); });
+  const timer = setInterval(() => { if (!el.isConnected) clearInterval(timer); else if (!document.hidden && seen && (running(seen) || waiting)) load().catch(() => {}); }, 3000); // no answer while it restarts
+  return el;
+}
+
+const problems = box => section(box, tr('Nhật ký lỗi'), () => api('GET', '/api/problems'), d => {
+  const named = text => (text ?? '').replace(/camera=(\S+)/, (all, id) => (names()[id] ? tr`camera ${names()[id]}` : all));
+  const report = [`Buddy Vision, ${new Date().toISOString()}`, JSON.stringify(d.server), ...d.problems.map(p => `${new Date(p.last * 1000).toISOString()} x${p.count} ${p.level} ${p.message}${p.details ? ` | ${p.details}` : ''}${p.reason ? ` | ${p.reason}` : ''}`)].join('\n');
+  box.replaceChildren(h('div', { className: 'row between' }, h('h2', {}, tr('Nhật ký lỗi'), helpLink('problems')), button('refresh-cw', tr('Tải lại'), e => run(e.currentTarget, () => problems(box)))),
+    h('p', { className: 'muted' }, tr`Lỗi và cảnh báo từ khi máy chủ khởi động, ${when(d.since)}. Lỗi giống nhau được gộp lại. Nội dung bằng tiếng Anh, dành cho người sửa app.`),
+    h('div', { className: 'row end pairs' }, copyButton(tr('Sao chép để gửi đi'), report, { className: d.problems.length ? 'primary' : '', told: tr('nhật ký lỗi') })),
+    h('p', { className: 'muted' }, tr('Bản sao chép đã che mật khẩu, địa chỉ, tên người và tên camera.')),
+    d.problems.length ? h('ul', { className: 'people' }, d.problems.map(p => h('li', {}, icon(p.level === 'ERROR' ? 'triangle-alert' : 'circle-question-mark'),
+      h('div', {}, h('strong', { lang: 'en' }, p.message), (p.details || p.reason) && h('small', { lang: 'en' }, [named(p.details), p.reason].filter(Boolean).join('. ')), h('small', {}, p.count > 1 ? tr`${p.count} lần, gần nhất ${when(p.last)}` : when(p.last))))))
+      : h('p', { className: 'lamp on' }, tr('Chưa có lỗi nào.')));
+});
+
+/** Where to create what Google or Microsoft asks for. */
+const PROVIDERS = {
+  google: { page: 'https://console.cloud.google.com/auth/clients', open: tr('Mở trang của Google'), steps: [tr('Bấm Create client, chọn loại Web application. Lần đầu, Google hỏi thêm tên app và email của bạn.'), tr('Dán địa chỉ ở trên vào Authorized redirect URIs, rồi bấm Create.'), tr('Sao chép Client ID và Client secret vào đây.')] },
+  entra: { page: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade', open: tr('Mở trang của Microsoft'), steps: [tr('Bấm New registration. Ở Redirect URI, chọn Web rồi dán địa chỉ ở trên.'), tr('Ở trang Overview, sao chép Application (client) ID và Directory (tenant) ID vào đây.'), tr('Vào Certificates & secrets, bấm New client secret, rồi sao chép cột Value.')] },
+};
+
+function signIns() {
+  const box = h('div', { className: 'pages' });
+  const load = () => section(box, tr('Đăng nhập'), () => api('GET', '/api/signin'), list => box.replaceChildren(h('p', { className: 'muted' }, tr('Các nút ở màn hình đăng nhập. Chỉ người bạn đã thêm vào nhà mới vào được, dù bật cách nào.')), ...list.map(p => {
+    const set = PROVIDERS[p.id], text = value => h('input', { type: 'text', value, required: true, autocomplete: 'off', spellcheck: false });
+    const id = text(p.clientId), tenant = p.id === 'entra' && text(p.tenant), secret = h('input', { type: 'password', autocomplete: 'off', required: !p.source, placeholder: p.source ? '••••••••' : '' }), save = h('button', { className: 'primary' }, tr('Đăng nhập thử và lưu'));
+    const form = h('form', { onsubmit: e => {
+      e.preventDefault();
+      run(save, async () => {
+        const { url } = await api('POST', `/api/signin/${p.id}/try`, { clientId: id.value, secret: secret.value, tenant: tenant ? tenant.value : '' });
+        typed.clear();
+        location.href = `${url}&web`;
+      });
+    } }, h('p', {}, tr('Địa chỉ cần dán vào trang đó (redirect URI):')), h('div', { className: 'row between copied' }, h('code', {}, p.redirect), copySign(tr('Sao chép địa chỉ'), p.redirect)),
+      h('a', { className: 'button', href: set.page, target: '_blank', rel: 'noopener noreferrer' }, set.open), h('ol', { className: 'steps' }, set.steps.map(s => h('li', {}, s))),
+      h('div', { className: 'pair' }, field(p.id === 'entra' ? 'Application (client) ID' : 'Client ID', id), tenant && field('Directory (tenant) ID', tenant), field('Client secret', secret, p.source && tr('Để trống nếu không đổi.'))),
+      h('p', { className: 'muted' }, tr`Trang ${p.name} mở ra để bạn đăng nhập thử. Cài đặt chỉ được lưu khi đăng nhập thử thành công, nên không ai bị khoá ngoài.`), h('div', { className: 'row end' }, save));
+    return h('section', { className: 'card' }, h('h2', {}, p.name, helpLink('signin')), h('dl', {}, condition(p.source ? 'on' : 'off', p.source === 'app' ? tr('Đang dùng') : p.source ? tr('Đang dùng, đặt trong cấu hình máy chủ') : tr('Chưa thiết lập'))),
+      h('details', {}, h('summary', {}, p.source ? tr('Đổi') : tr('Thiết lập')), form),
+      p.source === 'app' && h('div', { className: 'row pairs' }, button('trash-2', tr('Gỡ'), async e => {
+        const c = e.currentTarget;
+        if (await confirm(p.spare ? tr`Gỡ cài đặt ${p.name} đã lưu ở đây? Máy chủ dùng lại cài đặt trong cấu hình của nó.` : tr`Gỡ đăng nhập bằng ${p.name}? Người đang dùng cách này không đăng nhập lại được.`, tr('Gỡ'))) await run(c, async () => { await api('DELETE', `/api/signin/${p.id}`); await load(); }, tr('Đã gỡ'));
+      }, { className: 'plain risky', 'aria-label': tr`Gỡ ${p.name}` })));
+  })));
+  const saved = new URLSearchParams(location.search).get('saved');
+  if (saved) {
+    history.replaceState(null, '', `/${location.hash}`);
+    toast(tr('Đăng nhập thử thành công. Đã lưu.'));
+  }
+  load();
+  return box;
+}
+
+const CLOUDFLARE = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: JSON.stringify([{ key: 'zone', type: 'read' }, { key: 'dns', type: 'edit' }]), accountId: '*', zoneId: 'all', name: 'Buddy Vision' })}`;
+
+/** Signing in to Xiaomi takes up to three steps, and which ones is up to Xiaomi. */
+function xiaomi() {
+  const box = h('div', { className: 'stack' });
+  const ask = (parts, read, text) => {
+    const go = h('button', {}, text);
+    box.replaceChildren(h('form', { className: 'stack', onsubmit: e => {
+      e.preventDefault();
+      run(go, async () => { next(await api('POST', '/api/xiaomi/login', read())); });
+    } }, parts, h('div', { className: 'row end' }, go)));
+    box.querySelector('input').focus();
+  };
+  const next = got => {
+    const answer = h('input', { type: 'text', required: true, autocomplete: got.step === 'verify' ? 'one-time-code' : 'off', spellcheck: false, 'data-asked': '' });
+    if (got.step === 'captcha') ask([h('img', { src: `data:image/jpeg;base64,${got.captcha}`, alt: tr('Hình có chữ của Xiaomi') }), field(tr('Nhập chữ trong hình'), answer)], () => ({ captcha: answer.value }), tr('Tiếp tục'));
+    else if (got.step === 'verify') ask([field(tr`Mã Xiaomi vừa gửi tới ${got.sentTo}`, answer)], () => ({ verify: answer.value }), tr('Tiếp tục'));
+    else load();
+  };
+  const first = () => {
+    const user = h('input', { type: 'text', required: true, autocomplete: 'off', spellcheck: false }), password = h('input', { type: 'password', required: true, autocomplete: 'off', 'data-asked': '' });
+    ask([h('p', { className: 'muted' }, tr('Dùng tài khoản của app Xiaomi Home. Máy chủ không giữ mật khẩu, chỉ giữ khoá mà Xiaomi cấp, ở dạng mã hoá.')), h('div', { className: 'pair' }, field(tr('Số điện thoại, email hoặc mã tài khoản'), user), field(tr('Mật khẩu'), password))], () => ({ username: user.value, password: password.value }), tr('Đăng nhập Xiaomi'));
+  };
+  const load = async () => {
+    box.replaceChildren(h('p', { className: 'loading', role: 'status' }, tr('Đang hỏi Xiaomi')));
+    const d = await run(null, () => api('GET', '/api/xiaomi'));
+    if (!d) return box.replaceChildren(again(load));
+    if (!d.possible) return box.replaceChildren(h('p', { className: 'info' }, tr('Máy chủ này chưa có phần đọc camera Xiaomi. Hãy cập nhật Buddy Vision.')));
+    if (!d.accounts.length) return first();
+    box.replaceChildren(...d.accounts.map(x => h('section', {}, h('div', { className: 'row between' }, h('strong', {}, tr`Tài khoản ${x.id}`), button('trash-2', tr('Gỡ'), async e => {
+      const c = e.currentTarget;
+      if (await confirm(tr('Gỡ tài khoản Xiaomi này? Các camera Xiaomi đã thêm bằng tài khoản này sẽ mất hình.'), tr('Gỡ'))) await run(c, async () => { await api('DELETE', `/api/xiaomi/${encodeURIComponent(x.id)}`); await load(); });
+    }, { className: 'plain risky' })),
+      x.failed ? h('p', { className: 'failed' }, tr('Chưa đọc được danh sách camera. Hãy đăng nhập lại.')) : !x.cameras.length && h('p', { className: 'muted' }, tr('Tài khoản này không có camera nào.')),
+      x.cameras.length > 0 && h('ul', { className: 'people' }, x.cameras.map(c => h('li', {}, icon('cctv'), h('div', {}, h('strong', {}, c.name), h('small', {}, [c.model, c.address].filter(Boolean).join(', '))),
+        c.cameraId ? h('small', {}, tr('Đã thêm')) : button('plus', tr('Thêm'), e => run(e.currentTarget, async () => { await api('POST', '/api/xiaomi/cameras', { account: x.id, did: c.did }); await load(); }, tr`Đã thêm ${c.name}`), { 'aria-label': tr`Thêm ${c.name}` })))))));
+    box.append(h('div', { className: 'row end' }, button('', tr('Đăng nhập tài khoản khác'), first, { className: 'plain' })));
+  };
+  load();
+  return box;
+}
+
 function firmwares() {
   let rows, jobs = [], was = false;
   const list = h('div', {}, h('p', { className: 'loading' }, tr('Đang hỏi từng camera. Có thể mất nửa phút.')));

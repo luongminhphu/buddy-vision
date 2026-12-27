@@ -72,6 +72,7 @@ type login struct {
 	guesses                int
 	passkey                *webauthn.SessionData // what the browser was asked to sign
 	user                   *user                 // set once the provider has confirmed who this is
+	trial                  *trial                // set when an admin tries new sign-in settings
 	expires                time.Time
 }
 
@@ -79,6 +80,7 @@ type auth struct {
 	mu       sync.Mutex
 	logins   map[string]*login // by cookie
 	codes    map[string]*login // by one-time code, after MFA
+	trials   map[string]*login // by one-time code: new sign-in settings, not saved yet
 	failures map[int64][]time.Time
 	mails    map[string][]time.Time          // codes sent, by member's address
 	asks     map[int64][]time.Time           // questions and searches that cost money, by person
@@ -86,7 +88,7 @@ type auth struct {
 }
 
 func newAuth() *auth {
-	return &auth{logins: map[string]*login{}, codes: map[string]*login{}, failures: map[int64][]time.Time{}, mails: map[string][]time.Time{}, asks: map[int64][]time.Time{}, adding: map[int64]*webauthn.SessionData{}}
+	return &auth{logins: map[string]*login{}, codes: map[string]*login{}, trials: map[string]*login{}, failures: map[int64][]time.Time{}, mails: map[string][]time.Time{}, asks: map[int64][]time.Time{}, adding: map[int64]*webauthn.SessionData{}}
 }
 
 func (a *auth) add(m map[string]*login, l *login) string {
@@ -186,6 +188,10 @@ func (a *app) startLogin(w http.ResponseWriter, r *http.Request) {
 			rec.language = lang
 		}
 	}
+	if key := r.URL.Query().Get("try"); key != "" {
+		a.startTrial(w, r, key)
+		return
+	}
 	ways := a.signIns()
 	i := slices.IndexFunc(ways, func(p *provider) bool { return p.ID == r.PathValue("provider") })
 	challenge, web := r.URL.Query().Get("challenge"), r.URL.Query().Has("web")
@@ -215,6 +221,28 @@ func (a *app) startLogin(w http.ResponseWriter, r *http.Request) {
 		loginPage(w, http.StatusOK, page{AskEmail: true})
 		return
 	}
+	askProvider(w, r, cfg, l)
+}
+
+// startTrial begins a sign-in with settings that an admin has just entered.
+func (a *app) startTrial(w http.ResponseWriter, r *http.Request, key string) {
+	l := a.auth.find(a.auth.trials, key, true)
+	if l == nil || l.provider.ID != r.PathValue("provider") {
+		loginPage(w, http.StatusBadRequest, page{Error: "Yêu cầu đăng nhập không hợp lệ. Hãy mở lại."})
+		return
+	}
+	_, cfg, err := l.provider.connect(r.Context())
+	if err != nil {
+		loginPage(w, http.StatusBadGateway, page{Error: "Máy chủ chưa kết nối được tới " + l.provider.Name + ". Hãy thử lại sau."})
+		return
+	}
+	l.state, l.nonce, l.verifier, l.web = rand.Text(), rand.Text(), oauth2.GenerateVerifier(), r.URL.Query().Has("web")
+	http.SetCookie(w, &http.Cookie{Name: loginCookie, Value: a.auth.add(a.auth.logins, l), Path: "/", Secure: true,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(loginTTL.Seconds())})
+	askProvider(w, r, cfg, l)
+}
+
+func askProvider(w http.ResponseWriter, r *http.Request, cfg *oauth2.Config, l *login) {
 	http.Redirect(w, r, cfg.AuthCodeURL(l.state, oidc.Nonce(l.nonce), oauth2.S256ChallengeOption(l.verifier),
 		oauth2.SetAuthURLParam("prompt", "select_account")), http.StatusFound)
 }
@@ -227,9 +255,22 @@ func (a *app) finishProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, err := l.provider.verify(r.Context(), r.URL.Query().Get("code"), l)
+	if err != nil && l.trial != nil {
+		slog.Warn("new sign-in settings refused", "provider", l.provider.ID, "err", err)
+		message := "Đăng nhập thử chưa được, nên cài đặt mới chưa được lưu. Hãy quay lại Cài đặt và kiểm tra từng ô."
+		if refused := (*oauth2.RetrieveError)(nil); errors.As(err, &refused) && refused.ErrorCode == "invalid_client" {
+			message = "Client secret chưa đúng, nên cài đặt mới chưa được lưu. Hãy quay lại Cài đặt và dán lại secret."
+		}
+		loginPage(w, http.StatusForbidden, page{Error: message})
+		return
+	}
 	if err != nil {
 		slog.Warn("sign-in refused by provider check", "provider", l.provider.ID, "err", err)
 		loginPage(w, http.StatusForbidden, page{Error: "Không xác minh được tài khoản " + l.provider.Name + "."})
+		return
+	}
+	if l.trial != nil {
+		a.finishTrial(w, r, l, key)
 		return
 	}
 	u, err := a.store.signIn(l.provider.ID, id.principal, id.subject, id.name)

@@ -102,12 +102,12 @@ func (a *app) startPasskey(w http.ResponseWriter, r *request) error {
 	return nil
 }
 
-// sureItIs keeps a borrowed or stolen session from leaving a key behind that outlives it.
+// sureItIs keeps a borrowed or stolen session from leaving a key behind that outlives it, and from taking or replacing all data.
 func (a *app) sureItIs(r *request, code string) error {
 	if r.user.TOTPLastStep == 0 { // their provider does the second step, so this server has nothing to ask for
 		fresh, err := a.store.sessionYounger(r.session, freshSession)
 		if err == nil && !fresh {
-			err = apiError{http.StatusForbidden, "sign_in_again", "Để an toàn, hãy đăng xuất, đăng nhập lại rồi thêm passkey trong 15 phút."}
+			err = apiError{http.StatusForbidden, "sign_in_again", "Để an toàn, hãy đăng xuất, đăng nhập lại rồi làm tiếp trong 15 phút."}
 		}
 		return err
 	}

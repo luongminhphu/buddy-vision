@@ -362,7 +362,7 @@ func (a *app) sendCode(to, code, language string) error {
 
 // signIns are the ways to sign in now. The one by email comes and goes with the mailbox.
 func (a *app) signIns() []*provider {
-	ways := slices.Clone(a.providers)
+	ways := a.currentProviders()
 	if a.mail.Load() != nil {
 		ways = append(ways, &provider{ID: "email", Name: "email"})
 	}
@@ -407,7 +407,7 @@ func (a *app) putMail(w http.ResponseWriter, r *request) error {
 
 // removeMail goes back to the environment's mailbox, or to none.
 func (a *app) removeMail(w http.ResponseWriter, r *request) error {
-	if a.envMail == nil && (len(a.providers) == 0 || r.user.Provider == "email") {
+	if a.envMail == nil && (len(a.currentProviders()) == 0 || r.user.Provider == "email") {
 		return channelRefusal("Bạn đang đăng nhập bằng mã gửi từ hộp thư này, nên chưa xoá được.")
 	}
 	if _, err := a.store.db.Exec(`DELETE FROM mailbox`); err != nil {
