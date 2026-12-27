@@ -107,7 +107,11 @@ func seal(keys string, text, salt []byte, mine *ecdh.PrivateKey) ([]byte, error)
 }
 
 func (p *webPusher) deliver(d device, m message) (gone bool, err error) {
-	text, err := json.Marshal(m.data(map[string]any{"title": m.title, "body": m.body}))
+	fields := map[string]any{"title": m.title, "body": m.body}
+	if m.flow != 0 {
+		fields["skip"] = inLanguage(d.user.Language, "Bỏ qua hôm nay") // the words on the button
+	}
+	text, err := json.Marshal(m.data(fields))
 	if err != nil {
 		return false, err
 	}

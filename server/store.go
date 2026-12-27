@@ -397,6 +397,54 @@ CREATE INDEX IF NOT EXISTS child_sightings_child ON child_sightings(subject_id, 
 CREATE INDEX IF NOT EXISTS child_sightings_camera ON child_sightings(camera_id);
 CREATE INDEX IF NOT EXISTS child_sightings_adult ON child_sightings(adult_id);
 CREATE TABLE IF NOT EXISTS child_looks (day TEXT PRIMARY KEY, looks BIGINT NOT NULL); -- questions to the AI service
+CREATE TABLE IF NOT EXISTS customers ( -- regulars who asked to be remembered; see automations.go
+  id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name      TEXT NOT NULL CHECK (name <> ''),
+  note      TEXT NOT NULL,
+  code      TEXT NOT NULL UNIQUE,
+  agreed_at BIGINT NOT NULL,
+  agreed_with TEXT NOT NULL -- the member of staff who asked
+);
+CREATE TABLE IF NOT EXISTS automations (
+  id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name      TEXT NOT NULL CHECK (name <> ''),
+  enabled   BOOLEAN NOT NULL,
+  body      JSONB NOT NULL, -- when, ifs and thens
+  hooks_enc BYTEA NOT NULL, -- the webhook addresses of the thens
+  skips     JSONB NOT NULL DEFAULT '[]', -- when it is left out
+  menu      BOOLEAN NOT NULL DEFAULT FALSE, -- has a place in the main menu
+  asked_at  BIGINT NOT NULL DEFAULT 0, -- the last question to the AI service
+  timed_at  BIGINT NOT NULL DEFAULT 0  -- the last start by the clock
+);
+CREATE TABLE IF NOT EXISTS automation_runs ( -- kept 30 days
+  id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  automation_id BIGINT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+  event_id      BIGINT REFERENCES events(id) ON DELETE SET NULL,
+  subject_id    BIGINT REFERENCES subjects(id) ON DELETE CASCADE,
+  customer_id   BIGINT REFERENCES customers(id) ON DELETE CASCADE,
+  at            BIGINT NOT NULL,
+  about         TEXT NOT NULL,
+  alert         TEXT NOT NULL DEFAULT '', -- which news it was, for a flow with more than one
+  failed        TEXT NOT NULL DEFAULT '', -- what went wrong, one a line
+  test          BOOLEAN NOT NULL DEFAULT FALSE
+);
+CREATE INDEX IF NOT EXISTS automation_runs_automation ON automation_runs(automation_id, at);
+CREATE INDEX IF NOT EXISTS automation_runs_event ON automation_runs(event_id);
+CREATE INDEX IF NOT EXISTS automation_runs_subject ON automation_runs(subject_id);
+CREATE INDEX IF NOT EXISTS automation_runs_customer ON automation_runs(customer_id);
+CREATE TABLE IF NOT EXISTS counter_cards ( -- what the counter's screen shows; kept a day
+  id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  automation_id BIGINT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+  customer_id   BIGINT REFERENCES customers(id) ON DELETE CASCADE,
+  camera_id     TEXT REFERENCES cameras(id) ON DELETE CASCADE,
+  text          TEXT NOT NULL,
+  guess         BOOLEAN NOT NULL,
+  at            BIGINT NOT NULL,
+  until         BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS counter_cards_automation ON counter_cards(automation_id);
+CREATE INDEX IF NOT EXISTS counter_cards_customer ON counter_cards(customer_id);
+CREATE INDEX IF NOT EXISTS counter_cards_camera ON counter_cards(camera_id);
 -- For a database from an earlier version, where the tables above are left as they were.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS mac TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT '';

@@ -764,3 +764,72 @@ dt:has(+ .copied) { align-self: center }
 .whereabouts strong { font-size: 1.4rem; line-height: 1.25 }
 .whereabouts small { color: var(--muted) }
 .roles select { flex: 0 1 12rem; width: auto; min-width: 0 }
+
+/* flows people make themselves */
+.flow { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 1.5rem; align-items: start }
+.flow:has(> .palette[hidden]) { grid-template-columns: minmax(0, 1fr) }
+.palette { position: sticky; top: 4.5rem; display: grid; gap: var(--near) }
+.pieces { display: grid; gap: .4rem }
+.pieces > strong { font-size: .9rem }
+.piece { justify-content: flex-start; white-space: normal; text-align: left; line-height: 1.25; cursor: grab }
+.piece > .icon { color: var(--accent) }
+.lanes { display: grid; gap: var(--gap) }
+.lane { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--near); position: relative }
+.lane:not(:last-child)::before { content: ""; position: absolute; left: 1.35rem; top: 2.6rem; bottom: calc(-1 * var(--gap)); width: 2px; background: var(--line) }
+.lane > h3 { align-self: start; justify-self: start; min-height: 36px; padding: 0 .75rem; border-radius: 12px; background: var(--accent); color: var(--on-accent); position: relative }
+.blocks { display: grid; gap: var(--near) }
+.block { display: grid; gap: var(--near); padding: .5rem 1rem 1rem; border: 1px solid var(--line); border-radius: 16px; background: var(--bg) }
+.block > header { display: flex; align-items: center; gap: .6rem }
+.block > header > strong { flex: 1 }
+.block > header > .icon { color: var(--gold) }
+.block > header > button { margin-right: -.6rem }
+.slot { padding: 1rem; border: 2px dashed var(--line); border-radius: 16px; color: var(--muted) }
+.lanes[data-drop=when] [data-lane=when] .blocks, .lanes[data-drop=ifs] [data-lane=ifs] .blocks, .lanes[data-drop=thens] [data-lane=thens] .blocks { outline: 2px dashed var(--accent); outline-offset: 6px; border-radius: 16px }
+.choose { border: 0; margin: 0; padding: 0; min-width: 0 }
+.choose legend { padding: 0; margin-bottom: .3rem; font-size: .9rem; font-weight: 550 }
+.choose .checks { max-height: 14rem; background: var(--surface) }
+.weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .35rem }
+.weekdays button { padding: 0 }
+.message { display: grid; gap: .5rem }
+.message .fill { padding-inline: .7rem; font-weight: 500 }
+input[type=url] { width: 100% }
+.trial { display: grid; gap: var(--near) }
+.trial:empty { display: none }
+.times { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: var(--near) }
+.times li { display: flex; align-items: center; gap: .85rem }
+.times li > div { display: grid; line-height: 1.35; min-width: 0 }
+.kinds { display: flex; flex-wrap: wrap; gap: .5rem }
+.template { grid-template-rows: auto 1fr auto; align-content: stretch }
+.template:has(.needs) { grid-template-rows: auto 1fr auto auto }
+.needs { display: flex; gap: .5rem; color: var(--alert-ink); font-size: .9rem }
+.words > input { min-width: 0 }
+@media (max-width: 640px) {
+  .words { flex-wrap: wrap }
+  .words > * { flex: 1 1 100% }
+  .lane { grid-template-columns: minmax(0, 1fr) }
+  .lane::before { display: none }
+  dialog > form > footer .row > button { flex: 1 1 100% }
+}
+
+/* the counter */
+.counter { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 28vw, 460px); gap: var(--gap); align-items: start }
+.orders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--gap); align-content: start }
+.orders > :is(.empty, .loading) { grid-column: 1 / -1 }
+.order { border-left: 6px solid var(--alert) }
+.order > strong { font-size: 1.6rem; line-height: 1.25; overflow-wrap: anywhere }
+.code { font-size: 2.6rem; font-weight: 700; letter-spacing: .2em; text-align: center; font-variant-numeric: tabular-nums }
+.agree { align-items: flex-start; cursor: pointer }
+@media (max-width: 1000px) { .counter { grid-template-columns: minmax(0, 1fr) } }
+.way { display: flex; flex-wrap: wrap; align-items: center; gap: .85rem; padding: .75rem 1rem; border-radius: 16px; background: var(--bg) }
+.way > div { display: grid; flex: 1 1 9rem; min-width: 0; line-height: 1.35; overflow-wrap: anywhere }
+.way > .icon { color: var(--gold) }
+.way small { color: var(--muted) }
+small.off { display: flex; align-items: center; gap: .35rem }
+.people.flows li > .rare { flex: none }
+@media (max-width: 640px) {
+  .way > div { flex-basis: calc(100% - 3rem) }
+  .way > button:not([aria-haspopup]):first-of-type { flex: 1 }
+  .people.flows li { flex-wrap: wrap }
+  .people.flows li > div:first-of-type { flex-basis: calc(100% - 7.5rem) }
+  .people.flows li > :is(button, .rare) { order: 1; flex: 1 }
+}

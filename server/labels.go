@@ -253,7 +253,9 @@ func (a *app) suggest(ctx context.Context, e event) {
 	}
 	if err := a.store.addLabel(e, known[n-1].ID, true); err != nil {
 		slog.Error("label not saved", "event", e.ID, "err", err)
+		return
 	}
+	a.recognised(e, known[n-1].ID, true)
 }
 
 func (a *app) listSubjects(w http.ResponseWriter, r *request) error {
@@ -326,7 +328,9 @@ func (a *app) setLabel(w http.ResponseWriter, r *request) error {
 		if !slices.Contains(labelKinds(e.Kind), x.Kind) {
 			return badRequest("Loại đối tượng này không khớp với sự kiện.")
 		}
-		err = a.store.addLabel(e, subjectID, false)
+		if err = a.store.addLabel(e, subjectID, false); err == nil {
+			go a.recognised(e, subjectID, false)
+		}
 	}
 	if err != nil {
 		return err

@@ -162,6 +162,12 @@ func (a *app) routes() http.Handler {
 		{"GET /api/cameras/{id}/options", operator, a.listOptions},
 		{"PUT /api/cameras/{id}/options", operator, a.setOption},
 		{"POST /api/gadgets/{id}/switch", operator, a.pressGadget}, // a lock asks for an admin
+		{"GET /api/counter", operator, a.getCounter},
+		{"POST /api/counter/{id}/done", operator, a.endCard},
+		{"POST /api/counter/checkin", operator, a.checkIn},
+		{"POST /api/customers", operator, a.saveCustomer},
+		{"PUT /api/customers/{id}", operator, a.saveCustomer},
+		{"DELETE /api/customers/{id}", operator, a.removeCustomer},
 		{"POST /api/subjects", operator, a.saveSubject},
 		{"PUT /api/subjects/{id}", operator, a.saveSubject},
 		{"PUT /api/events/{id}/labels/{subject}", operator, a.setLabel},
@@ -249,6 +255,16 @@ func (a *app) routes() http.Handler {
 		{"POST /api/scans", admin, a.addScan},
 		{"POST /api/questions", admin, a.addQuestion},
 		{"DELETE /api/questions/{id}", admin, a.removeQuestion},
+		{"GET /api/automations", admin, a.listAutomations},
+		{"GET /api/menu", viewer, a.listMenu},
+		{"POST /api/automations", admin, a.saveAutomation},
+		{"PUT /api/automations/{id}", admin, a.saveAutomation},
+		{"DELETE /api/automations/{id}", admin, a.removeAutomation},
+		{"PUT /api/automations/{id}/skips", operator, a.skipAutomation},
+		{"POST /api/automations/try", admin, a.tryAutomation},
+		{"POST /api/automations/draft", admin, a.draftAutomation},
+		{"POST /api/automations/{id}/run", admin, a.testAutomation},
+		{"GET /api/automations/{id}/runs", admin, a.listRuns},
 		{"POST /api/watches", admin, a.saveWatch},
 		{"PUT /api/watches/{id}", admin, a.saveWatch},
 		{"DELETE /api/watches/{id}", admin, a.removeWatch},
@@ -260,6 +276,7 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/router", admin, a.putRouter},
 		{"POST /api/router/test", admin, a.checkRouter},
 		{"DELETE /api/router", admin, a.removeRouter},
+		{"GET /api/capabilities", admin, a.listCapabilities},
 		{"GET /api/flows", admin, a.getFlows},
 		{"PUT /api/flows", admin, a.putFlows},
 		{"DELETE /api/flows", admin, a.removeFlows},
@@ -317,7 +334,7 @@ func (a *app) require(min role, h handler) http.HandlerFunc {
 			return
 		}
 		limit := 30 * time.Second
-		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/questions") || r.URL.Path == "/api/ai" || r.URL.Path == "/api/address" || r.URL.Path == "/api/mail" || strings.HasPrefix(r.URL.Path, "/api/xiaomi") || strings.HasPrefix(r.URL.Path, "/api/channels") {
+		if strings.HasPrefix(r.URL.Path, "/api/ask") || strings.HasPrefix(r.URL.Path, "/api/automations/") || strings.HasPrefix(r.URL.Path, "/api/questions") || r.URL.Path == "/api/ai" || r.URL.Path == "/api/address" || r.URL.Path == "/api/mail" || strings.HasPrefix(r.URL.Path, "/api/xiaomi") || strings.HasPrefix(r.URL.Path, "/api/channels") {
 			limit = askTimeout
 		} else if strings.HasPrefix(r.URL.Path, "/api/backups") || r.URL.Path == "/api/update" {
 			limit = 2 * backupWait
