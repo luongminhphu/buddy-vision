@@ -2768,6 +2768,7 @@ function appPassword(server) {
   if (server.startsWith('smtp.gmail')) return [tr('Gmail: bật Xác minh 2 bước cho tài khoản, tạo mật khẩu ứng dụng rồi dán vào ô Mật khẩu.'), ...link('https://myaccount.google.com/apppasswords')];
   if (server.startsWith('smtp.mail.me')) return [tr('iCloud: mở Đăng nhập và bảo mật, tạo mật khẩu dành riêng cho ứng dụng rồi dán vào ô Mật khẩu.'), ...link('https://account.apple.com')];
   if (server.startsWith('smtp.mail.yahoo')) return [tr('Yahoo: mở phần bảo mật của tài khoản, tạo mật khẩu ứng dụng rồi dán vào ô Mật khẩu.'), ...link('https://login.yahoo.com/account/security')];
+  if (server.includes('.zoho.')) return [tr('Zoho: nếu tài khoản bật xác minh 2 bước, tạo mật khẩu ứng dụng rồi dán vào ô Mật khẩu. Địa chỉ gửi phải thuộc tài khoản này.'), ...link('https://accounts.zoho.com/home#security/app_password'), ' ', tr('Nếu Zoho ghi máy chủ khác cho tài khoản của bạn, chọn Dịch vụ khác rồi nhập máy chủ đó.'), ' ', h('a', { href: 'https://mail.zoho.com/zm/#settings/all/mailaccounts', target: '_blank', rel: 'noopener' }, tr('Xem máy chủ trong Zoho'))];
   return [tr('Tìm máy chủ gửi thư (SMTP) trong phần trợ giúp của dịch vụ thư. Cổng thường là 587. Nếu dịch vụ có mật khẩu ứng dụng thì dùng mật khẩu đó.')];
 }
 
@@ -2775,11 +2776,11 @@ function appPassword(server) {
 function mailbox(mail, reload, lone) {
   const too = h('input', { type: 'checkbox', checked: true });
   const text = (value, props) => h('input', { type: 'text', value: value ?? '', spellcheck: false, autocomplete: 'off', ...props });
-  const known = [['smtp.gmail.com:587', 'Gmail'], ['smtp.mail.me.com:587', 'iCloud'], ['smtp.mail.yahoo.com:587', 'Yahoo'], ['', tr('Dịch vụ khác')]];
+  const known = [['smtp.gmail.com:587', 'Gmail', 'gmail.com'], ['smtp.mail.me.com:587', 'iCloud', 'icloud.com'], ['smtp.mail.yahoo.com:587', 'Yahoo', 'yahoo.com'], ['smtp.zoho.com:465', tr('Zoho Mail, cá nhân hoặc gói miễn phí'), 'zohomail.com'], ['smtppro.zoho.com:465', tr('Zoho Mail, tên miền riêng gói trả phí'), 'example.com'], ['', tr('Dịch vụ khác'), 'example.com']];
   let listed = true; // a service from the list, where the sender is the user name
   const sender = () => { from.required = !listed && !user.value.includes('@'); };
-  const pick = v => { listed = !!v; settle(own); own.hidden = !!v; if (v || known.some(([x]) => x === server.value)) server.value = v; for (const [el, on] of [[server, !v], [user, v]]) if (on) el.dataset.asked = ''; else delete el.dataset.asked; hint.replaceChildren(...appPassword(v)); user.type = v ? 'email' : 'text'; user.required = !!v; sender(); password.required = !!v && !(mail.user && mail.server === v); };
-  const server = text(mail.server, { required: true, placeholder: 'mail.example.com:587' }), user = text(mail.user, { placeholder: 'name@gmail.com' }), password = h('input', { type: 'password', autocomplete: 'new-password', placeholder: mail.source && mail.user ? '••••••••' : '' });
+  const pick = v => { listed = !!v; settle(own); own.hidden = !!v; if (v || known.some(([x]) => x === server.value)) server.value = v; for (const [el, on] of [[server, !v], [user, v]]) if (on) el.dataset.asked = ''; else delete el.dataset.asked; hint.replaceChildren(...appPassword(v)); user.type = v ? 'email' : 'text'; user.placeholder = `name@${known.find(([x]) => x === v)[2]}`; user.required = !!v; sender(); password.required = !!v && !(mail.user && mail.server === v); };
+  const server = text(mail.server, { required: true, placeholder: 'mail.example.com:587' }), user = text(mail.user), password = h('input', { type: 'password', autocomplete: 'new-password', placeholder: mail.source && mail.user ? '••••••••' : '' });
   const from = text(mail.from === mail.user ? '' : mail.from), to = h('input', { type: 'email', required: true, autocomplete: 'email', value: mine() }), save = h('button', { className: 'primary' }, tr('Gửi thử và lưu'));
   const own = field(tr('Máy chủ thư và cổng'), server), first = mail.server ? known.find(([x]) => x === mail.server)?.[0] ?? '' : known[0][0];
   const hint = h('p', { className: 'muted' });
