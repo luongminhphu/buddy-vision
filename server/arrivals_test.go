@@ -137,6 +137,11 @@ func TestWayHome(t *testing.T) {
 	if status, _ := call(operator, "PUT", path, []skip{{From: now + 100, Until: now + 50}}); status != 400 {
 		t.Error("an empty time was taken")
 	}
+	a.store.db.Exec(`UPDATE automations SET menu = TRUE`)
+	if _, body := call(viewer, "GET", "/api/menu", nil); !strings.Contains(body, "Ba tự đón") || !strings.Contains(body, `"maySkip":false`) {
+		t.Error("the menu lacks the way home:", body)
+	}
+	a.store.db.Exec(`UPDATE automations SET menu = FALSE`)
 	x.When = trigger{Kind: "seen", Sees: []string{"person"}, Cameras: []string{"cam"}}
 	x.Thens[0].Text = "x"
 	_, body = call(admin, "POST", "/api/automations", x)

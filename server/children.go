@@ -858,7 +858,7 @@ func (a *app) listChildren(w http.ResponseWriter, r *request) error {
 				x.Blind = append(x.Blind, blind{id, events})
 			}
 		}
-		if x.Home, err = a.waysHome(c, r.scope, now); err != nil {
+		if x.Home, err = a.waysHome(w, c, r.scope, now); err != nil {
 			return err
 		}
 		slices.SortFunc(x.Blind, func(a, b blind) int { return strings.Compare(a.CameraID, b.CameraID) })

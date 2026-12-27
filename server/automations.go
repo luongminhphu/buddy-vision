@@ -76,6 +76,7 @@ type automation struct {
 	ID      int64       `json:"id"`
 	Name    string      `json:"name"`
 	Enabled bool        `json:"enabled"`
+	Menu    bool        `json:"menu"` // has a place in the main menu
 	When    trigger     `json:"when"`
 	Ifs     []condition `json:"ifs"`
 	Thens   []action    `json:"thens"`
@@ -110,7 +111,7 @@ type occurrence struct {
 /* ---------- what is kept ---------- */
 
 func (s *store) automations() ([]automation, error) {
-	rows, err := s.db.Query(`SELECT id, name, enabled, body, hooks_enc, skips, timed_at, COALESCE((SELECT max(at) FROM automation_runs r WHERE r.automation_id = a.id AND NOT test), 0) FROM automations a ORDER BY name, id`)
+	rows, err := s.db.Query(`SELECT id, name, enabled, menu, body, hooks_enc, skips, timed_at, COALESCE((SELECT max(at) FROM automation_runs r WHERE r.automation_id = a.id AND NOT test), 0) FROM automations a ORDER BY name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +120,7 @@ func (s *store) automations() ([]automation, error) {
 	for rows.Next() {
 		var x automation
 		var body, sealed, skips []byte
-		if err := rows.Scan(&x.ID, &x.Name, &x.Enabled, &body, &sealed, &skips, &x.timedAt, &x.LastAt); err != nil {
+		if err := rows.Scan(&x.ID, &x.Name, &x.Enabled, &x.Menu, &body, &sealed, &skips, &x.timedAt, &x.LastAt); err != nil {
 			return nil, err
 		}
 		id, name, enabled := x.ID, x.Name, x.Enabled
@@ -185,9 +186,9 @@ func (s *store) putAutomation(x automation, now time.Time) (int64, error) {
 	}
 	// The clock starts anew, so a flow saved a minute after its time waits for tomorrow.
 	if x.ID == 0 {
-		err = s.db.QueryRow(`INSERT INTO automations (name, enabled, body, hooks_enc, timed_at) VALUES ($1, $2, $3, $4, $5) RETURNING id`, x.Name, x.Enabled, string(body), s.seal(hooks), now.Unix()).Scan(&x.ID)
+		err = s.db.QueryRow(`INSERT INTO automations (name, enabled, body, hooks_enc, timed_at, menu) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, x.Name, x.Enabled, string(body), s.seal(hooks), now.Unix(), x.Menu).Scan(&x.ID)
 	} else {
-		err = s.db.QueryRow(`UPDATE automations SET name = $1, enabled = $2, body = $3, hooks_enc = $4, timed_at = $5 WHERE id = $6 RETURNING id`, x.Name, x.Enabled, string(body), s.seal(hooks), now.Unix(), x.ID).Scan(&x.ID)
+		err = s.db.QueryRow(`UPDATE automations SET name = $1, enabled = $2, body = $3, hooks_enc = $4, timed_at = $5, menu = $6 WHERE id = $7 RETURNING id`, x.Name, x.Enabled, string(body), s.seal(hooks), now.Unix(), x.Menu, x.ID).Scan(&x.ID)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
@@ -939,24 +940,38 @@ func (a *app) listAutomations(w http.ResponseWriter, r *request) error {
 	return nil
 }
 
+type run struct {
+	At     int64  `json:"at"`
+	About  string `json:"about"`
+	Failed string `json:"failed"`
+	Test   bool   `json:"test"`
+}
+
 func (a *app) listRuns(w http.ResponseWriter, r *request) error {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	rows, err := a.store.db.Query(`SELECT at, about, failed, test FROM automation_runs WHERE automation_id = $1 ORDER BY at DESC, id DESC LIMIT 50`, id)
+	list, err := a.runs(w, id, 50)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	type run struct {
-		At     int64  `json:"at"`
-		About  string `json:"about"`
-		Failed string `json:"failed"`
-		Test   bool   `json:"test"`
+	writeJSON(w, http.StatusOK, list)
+	return nil
+}
+
+func (a *app) runs(w http.ResponseWriter, id int64, most int) ([]run, error) {
+	rows, err := a.store.db.Query(`SELECT at, about, failed, test, alert IN ($3, $4) FROM automation_runs WHERE automation_id = $1 ORDER BY at DESC, id DESC LIMIT $2`, id, most, homeSeen, homeLate)
+	if err != nil {
+		return nil, err
 	}
+	defer rows.Close()
 	list := []run{}
 	for rows.Next() {
 		var x run
-		if err := rows.Scan(&x.At, &x.About, &x.Failed, &x.Test); err != nil {
-			return err
+		var news bool
+		if err := rows.Scan(&x.At, &x.About, &x.Failed, &x.Test, &news); err != nil {
+			return nil, err
+		}
+		if news {
+			x.About = said(w, x.About)
 		}
 		texts := strings.Split(x.Failed, "\n")
 		for i := range texts {
@@ -965,10 +980,55 @@ func (a *app) listRuns(w http.ResponseWriter, r *request) error {
 		x.Failed = strings.Join(texts, " ")
 		list = append(list, x)
 	}
-	if err := rows.Err(); err != nil {
+	return list, rows.Err()
+}
+
+// menuFlow is a flow with its own place in the main menu.
+type menuFlow struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"` // as trigger.Kind
+	Enabled bool   `json:"enabled"`
+	Problem string `json:"problem"`
+	Skips   []skip `json:"skips"`
+	MaySkip bool   `json:"maySkip"`
+	Runs    []run  `json:"runs"` // the latest
+}
+
+// listMenu gives each person the flows an admin put in the menu, as far as they may see all the cameras in them.
+func (a *app) listMenu(w http.ResponseWriter, r *request) error {
+	list, err := a.store.automations()
+	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, list)
+	out := []menuFlow{}
+	var h flowHome
+	for _, x := range list {
+		if !x.Menu {
+			continue
+		}
+		boss, t := r.user.Role.allows(admin), x.When
+		arrival, err := a.sharesArrival(x, r.scope)
+		if err != nil {
+			return err
+		}
+		may := boss || arrival || t.Kind == "checkin" && r.user.Role.allows(operator) ||
+			t.Kind != "checkin" && t.Kind != "arrival" && (r.scope.all || len(t.Places) == 0 && len(t.Cameras) > 0 && r.scope.sees(t.Cameras...))
+		if !may {
+			continue
+		}
+		if h.cameras == nil {
+			if h, err = a.flowHome(); err != nil {
+				return err
+			}
+		}
+		m := menuFlow{ID: x.ID, Name: x.Name, Kind: t.Kind, Enabled: x.Enabled, Problem: said(w, h.problem(x)), Skips: x.Skips, MaySkip: boss || arrival && r.user.Role.allows(operator)}
+		if m.Runs, err = a.runs(w, x.ID, 10); err != nil {
+			return err
+		}
+		out = append(out, m)
+	}
+	writeJSON(w, http.StatusOK, out)
 	return nil
 }
 

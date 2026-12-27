@@ -256,6 +256,7 @@ func (a *app) routes() http.Handler {
 		{"POST /api/questions", admin, a.addQuestion},
 		{"DELETE /api/questions/{id}", admin, a.removeQuestion},
 		{"GET /api/automations", admin, a.listAutomations},
+		{"GET /api/menu", viewer, a.listMenu},
 		{"POST /api/automations", admin, a.saveAutomation},
 		{"PUT /api/automations/{id}", admin, a.saveAutomation},
 		{"DELETE /api/automations/{id}", admin, a.removeAutomation},

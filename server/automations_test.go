@@ -445,6 +445,39 @@ func TestReadyFlows(t *testing.T) {
 	}
 }
 
+func TestFlowsInTheMenu(t *testing.T) {
+	a, _, call := flowHouse(t)
+	card := action{Kind: "screen", Text: "x", Minutes: 5}
+	for name, when := range map[string]trigger{"Của cổng": {Kind: "seen", Sees: []string{"person"}, Cameras: []string{"cam"}}, "Của phòng": {Kind: "seen", Sees: []string{"person"}, Cameras: []string{"phong"}}, "Của quầy": {Kind: "checkin"}, "Theo giờ": {Kind: "time", At: "08:00"}} {
+		x := flowOf(when, nil, card)
+		x.Name, x.Menu = name, true
+		if status, body := call(admin, "POST", "/api/automations", x); status != 200 {
+			t.Fatal(status, body)
+		}
+	}
+	if status, body := call(admin, "POST", "/api/automations", flowOf(trigger{Kind: "checkin"}, nil, card)); status != 200 {
+		t.Fatal(status, body)
+	}
+	count := func(who role) int {
+		_, body := call(who, "GET", "/api/menu", nil)
+		return strings.Count(body, `"runs"`)
+	}
+	if n := count(admin); n != 4 {
+		t.Errorf("an admin sees %d", n)
+	}
+	if n := count(viewer); n != 3 {
+		t.Errorf("a viewer of all cameras sees %d", n)
+	}
+	var id int64
+	a.store.db.QueryRow(`SELECT id FROM users WHERE principal = 'viewer@x.vn'`).Scan(&id)
+	if err := a.store.setAccess(id, access{Limited: true, Cameras: []string{"cam"}}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(viewer); n != 1 {
+		t.Errorf("a viewer of one camera sees %d", n)
+	}
+}
+
 func TestFlowNeverOpensALock(t *testing.T) {
 	a, _, call := flowHouse(t)
 	var id int64

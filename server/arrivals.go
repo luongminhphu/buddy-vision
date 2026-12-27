@@ -283,7 +283,7 @@ type wayHome struct {
 	State string `json:"state"` // of today: seen | late | ""
 }
 
-func (a *app) waysHome(c child, sees scope, now time.Time) ([]wayHome, error) {
+func (a *app) waysHome(w http.ResponseWriter, c child, sees scope, now time.Time) ([]wayHome, error) {
 	out := []wayHome{}
 	list, err := a.store.automations()
 	if err != nil {
@@ -300,6 +300,7 @@ func (a *app) waysHome(c child, sees scope, now time.Time) ([]wayHome, error) {
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
+		h.Today = said(w, h.Today)
 		out = append(out, h)
 	}
 	return out, nil

@@ -412,6 +412,7 @@ CREATE TABLE IF NOT EXISTS automations (
   body      JSONB NOT NULL, -- when, ifs and thens
   hooks_enc BYTEA NOT NULL, -- the webhook addresses of the thens
   skips     JSONB NOT NULL DEFAULT '[]', -- when it is left out
+  menu      BOOLEAN NOT NULL DEFAULT FALSE, -- has a place in the main menu
   asked_at  BIGINT NOT NULL DEFAULT 0, -- the last question to the AI service
   timed_at  BIGINT NOT NULL DEFAULT 0  -- the last start by the clock
 );

@@ -21,7 +21,7 @@ const LANES = { when: [tr('Khi'), tr('Chọn một việc làm luồng bắt đ�
 const FILLS = [['{name}', tr('{tên}'), tr('Tên')], ['{note}', tr('{ghi chú}'), tr('Ghi chú')], ['{camera}', tr('{camera}'), tr('Camera')], ['{time}', tr('{giờ}'), tr('Giờ')]];
 const shownText = text => FILLS.reduce((t, [k, word]) => t.replaceAll(k, word), text), sentText = text => FILLS.reduce((t, [k, word]) => t.replaceAll(word, k), text);
 
-export default function automationsOf({ h, main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash }) {
+export default function automationsOf({ h, main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, drawNav, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash }) {
   const length = s => (s < 60 ? tr`${s} giây` : s < 3600 ? tr`${s / 60} phút` : s === 3600 ? tr('1 giờ') : tr`${s / 3600} giờ`);
   const list = items => items.length > 2 ? tr`${items.slice(0, 2).join(', ')} và ${items.length - 2} nơi khác` : items.join(', ');
   const where = w => list([...(w.places ?? []).map(id => place(id)?.name ?? tr('khu vực đã xoá')), ...(w.cameras ?? []).map(cameraName)]);
@@ -141,7 +141,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       e.preventDefault();
       if (whole()) run(save, async () => { await api(fresh ? 'POST' : 'PUT', fresh ? '/api/automations' : `/api/automations/${next.id}`, { ...next, enabled: fresh || next.enabled }); el.close(); await done(); }, fresh ? tr('Đã lưu và bật luồng') : tr('Đã lưu luồng'));
     } }, h('div', { className: 'stack' }, notes.length > 0 && h('div', { className: 'info' }, h('strong', {}, tr('AI đã dựng bản nháp này. Hãy xem lại trước khi lưu.')), notes.map(n => h('span', {}, n))),
-      field(tr('Tên luồng'), name), h('div', { className: 'flow' }, palette, lanes), out), h('footer', {}, h('div', { className: 'row end wrap' }, test, save))), undefined, { guarded: true });
+      field(tr('Tên luồng'), name), h('label', { className: 'line' }, h('span', {}, tr('Hiện ở menu chính')), h('input', { type: 'checkbox', className: 'switch', checked: !!next.menu, onchange: e => { next.menu = e.target.checked; changed(); } })), h('div', { className: 'flow' }, palette, lanes), out), h('footer', {}, h('div', { className: 'row end wrap' }, test, save))), undefined, { guarded: true });
     el.classList.add('wide');
   }
 
@@ -171,6 +171,32 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       field(tr('Lý do, không bắt buộc'), why),
       !skipping(a) && button('calendar-off', tr('Bỏ qua hôm nay'), e => put(e.currentTarget, [...a.skips, { from: Math.floor(nowS()), until: midnight(0), why: why.value }], tr('Đã bỏ qua hôm nay')), { className: 'primary' }),
       h('details', {}, h('summary', {}, tr('Chọn ngày giờ khác')), h('form', { className: 'stack', onsubmit: e => { e.preventDefault(); put(add, [...a.skips, { from: at(from), until: at(until) + 60, why: why.value }], tr('Đã đặt lần bỏ qua')); } }, h('div', { className: 'pair' }, field(tr('Từ'), from), field(tr('Đến hết'), until)), h('div', { className: 'row end' }, add)))));
+  }
+
+  /* ---------- in the main menu ---------- */
+
+  /** What the flows in the menu are doing. */
+  function menu() {
+    const box = h('div', { className: 'pages' });
+    let drawn;
+    const reload = async () => { await load(); draw(); };
+    const draw = () => {
+      if (drawn === (drawn = JSON.stringify(flows.pinned))) return;
+      box.replaceChildren(...flows.pinned.map(a => {
+        const off = skipping(a);
+        return h('section', { className: 'card' }, h('h2', {}, icon(SIGN[a.kind]), a.name),
+          h('p', { className: a.problem ? 'failed' : 'muted' }, a.problem || (!a.enabled ? tr('Luồng đang tắt') : off ? tr`Đang bỏ qua ${skipText(off)}` : tr('Đang chạy'))),
+          h('h3', {}, tr('Gần đây')), a.runs.length ? h('ul', { className: 'people' }, a.runs.map(r => h('li', {}, icon(r.failed ? 'triangle-alert' : 'check'), h('div', {}, h('strong', {}, [r.test && tr('Gửi thử'), r.about].filter(Boolean).join(': ') || when(r.at)), h('small', {}, when(r.at)), r.failed && h('small', { className: 'failed' }, r.failed))))) : h('p', { className: 'muted' }, tr('Chưa chạy lần nào')),
+          h('div', { className: 'row end wrap' }, can('admin') && h('a', { className: 'button', href: '#/settings/automations' }, icon('pencil'), h('span', {}, tr('Sửa trong Cài đặt'))), a.maySkip && a.enabled && button('calendar-off', off ? tr('Đổi') : tr('Bỏ qua'), () => skipFlow(a, reload), { 'aria-label': tr`Bỏ qua ${a.name}` })));
+      }));
+      if (!flows.pinned.length) box.replaceChildren(empty('workflow', tr('Chưa có luồng nào ở menu'), can('admin') ? tr('Mở một luồng trong Cài đặt rồi gạt Hiện ở menu chính.') : tr('Quản trị viên chọn luồng nào hiện ở đây.')));
+    };
+    draw();
+    let asked = 0;
+    const tick = () => { if (Date.now() - asked > 9000) { asked = Date.now(); reload().catch(() => {}); } };
+    tick();
+    main().replaceChildren(heading(tr('Luồng tự động')), box);
+    return { tick, title: tr('Luồng tự động') };
   }
 
   /** On the page of the child: how today went, and the button to leave it out. */
@@ -206,13 +232,14 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       }), button('history', tr('Lịch sử'), () => past(a)), button('trash-2', tr('Xoá'), async e => { const c = e.currentTarget; if (await confirm(tr`Xoá luồng "${a.name}"?`, tr('Xoá'), tr('Lịch sử chạy của luồng này cũng bị xoá.'), true)) { await run(c, () => api('DELETE', path), tr('Đã xoá luồng')); await reload(); } }, { className: 'risky' })), on);
   };
 
-  function page(id, asked) {
-    let skip = +asked?.get('skip');
+  function all() {
+    let skip = +new URLSearchParams(location.hash.split('?')[1]).get('skip');
     const out = h('div', { className: 'pages' });
     let group = 'child';
-    const load = async () => {
+    const changed = () => Promise.all([redraw(), load()]); // the menu too
+    const redraw = async () => {
       let got;
-      try { got = await api('GET', '/api/automations'); } catch (error) { return void (out.dataset.drawn ?? out.replaceChildren(empty('wifi-off', tr('Chưa tải được các luồng'), error.message, again(load)))); }
+      try { got = await api('GET', '/api/automations'); } catch (error) { return void (out.dataset.drawn ?? out.replaceChildren(empty('wifi-off', tr('Chưa tải được các luồng'), error.message, again(redraw)))); }
       out.dataset.drawn = '';
       const { automations, templates, ai } = got;
       const words = h('input', { type: 'text', required: true, maxLength: 500, 'aria-label': tr('Mô tả luồng bằng lời'), placeholder: tr('Có người ở cổng sau 22 giờ thì bật đèn sân và báo cả nhà') }), send = h('button', { className: 'primary' }, icon('sparkles'), h('span', {}, tr('Dựng luồng')));
@@ -220,25 +247,25 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       const showShelf = () => {
         chips.replaceChildren(...Object.entries(GROUPS).filter(([k]) => templates.some(t => t.group === k)).map(([k, [text, sign]]) => button(sign, text, () => { group = k; showShelf(); chips.querySelector('[aria-pressed=true]').focus(); }, { 'aria-pressed': String(k === group) })));
         shelf.replaceChildren(...templates.filter(t => t.group === group).map(t => h('article', { className: 'card template' }, h('h3', {}, t.name), h('p', { className: 'muted' }, t.about), (t.missing || t.note) && h('p', { className: 'needs' }, icon('triangle-alert'), h('span', {}, t.missing || t.note)),
-          t.href ? h('a', { className: `button${t.missing ? '' : ' primary'}`, href: t.href }, t.missing ? tr('Thiết lập trước') : tr('Mở')) : button('plus', tr('Dùng mẫu này'), () => edit(structuredClone(t.automation), load), { className: 'primary' }))));
+          t.href ? h('a', { className: `button${t.missing ? '' : ' primary'}`, href: t.href }, t.missing ? tr('Thiết lập trước') : tr('Mở')) : button('plus', tr('Dùng mẫu này'), () => edit(structuredClone(t.automation), changed), { className: 'primary' }))));
       };
       showShelf();
       out.replaceChildren(
-        h('section', { className: 'card' }, h('h2', {}, icon('workflow'), tr('Luồng của bạn'), helpLink('automations')),
-          automations.length ? h('ul', { className: 'people flows' }, automations.map(a => row(a, load))) : h('p', { className: 'muted' }, tr('Chưa có luồng nào. Chọn một mẫu ở dưới, viết bằng lời, hoặc tự ghép từ khối trống.'))),
-        h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Viết bằng lời')), ai ? h('form', { className: 'row words', onsubmit: e => { e.preventDefault(); run(send, async () => { const { automation, notes } = await api('POST', '/api/automations/draft', { text: words.value }); edit(automation, load, notes); }); } }, words, send)
+        h('section', { className: 'card' }, h('h2', {}, icon('workflow'), tr('Tự động hoá'), helpLink('automations')), h('p', { className: 'muted' }, tr('Khi camera thấy một điều, nếu đúng lúc, thì app tự làm việc bạn chọn.')),
+          automations.length ? h('ul', { className: 'people flows' }, automations.map(a => row(a, changed))) : h('p', { className: 'muted' }, tr('Chưa có luồng nào. Chọn một mẫu ở dưới, viết bằng lời, hoặc tự ghép từ khối trống.')),
+          h('div', { className: 'row end wrap' }, h('a', { className: 'button', href: '#/counter' }, icon('monitor'), h('span', {}, tr('Màn hình quầy'))), button('plus', tr('Luồng trống'), () => edit(blank, changed), { className: 'primary' }))),
+        h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Viết bằng lời')), ai ? h('form', { className: 'row words', onsubmit: e => { e.preventDefault(); run(send, async () => { const { automation, notes } = await api('POST', '/api/automations/draft', { text: words.value }); edit(automation, changed, notes); }); } }, words, send)
           : h('p', { className: 'muted' }, tr('Cần bật dịch vụ AI để viết luồng bằng lời.'), ' ', h('a', { href: '#/settings/ai' }, tr('Mở Dịch vụ AI')))),
         h('section', { className: 'stack' }, h('h2', {}, icon('layers'), tr('Mẫu làm sẵn')), chips, shelf),
         h('p', { className: 'muted' }, tr('Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở'), ' ', h('a', { href: '#/settings/reminders' }, tr('Lời nhắc trong nhà')), '.'));
       fit(shelf, 270, false);
       const one = automations.find(a => a.id === skip); // from the button on a notification
       skip = 0;
-      if (one) skipFlow(one, load);
+      if (one) { history.replaceState(null, '', '#/settings/automations'); skipFlow(one, changed); }
     };
-    main().replaceChildren(heading(tr('Tự động hoá'), h('a', { className: 'button', href: '#/counter' }, icon('monitor'), h('span', {}, tr('Màn hình quầy'))), button('plus', tr('Luồng trống'), () => edit({ name: '', enabled: true, ifs: [], thens: [] }, load), { className: 'primary' })), out);
     out.replaceChildren(h('p', { className: 'loading' }, tr('Đang tải')));
-    load();
-    return { title: tr('Tự động hoá') };
+    redraw();
+    return out;
   }
 
   /* ---------- the counter ---------- */
@@ -253,7 +280,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
 
   function counter() {
     const cards = h('div', { className: 'orders', 'aria-live': 'polite' }), people = h('div', { className: 'regulars' }), code = h('input', { type: 'text', inputMode: 'numeric', autocomplete: 'off', pattern: '[0-9]{6}', maxLength: 6, required: true, placeholder: '000000', 'aria-label': tr('Mã khách 6 số') }), go = h('button', { className: 'primary' }, tr('Nhập'));
-    const find = h('input', { type: 'search', placeholder: slash(tr('Tìm khách')), 'aria-label': tr('Tìm khách'), oninput: () => draw() }), told = h('p', { className: 'info', hidden: true }, tr('Chưa bật luồng nào cho khách quen, nên bấm Đã tới chưa có tác dụng.'), ' ', can('admin') ? h('a', { href: '#/automations' }, tr('Bật mẫu Khách quen tới quầy')) : tr('Hãy nhờ quản trị viên bật mẫu Khách quen tới quầy.'));
+    const find = h('input', { type: 'search', placeholder: slash(tr('Tìm khách')), 'aria-label': tr('Tìm khách'), oninput: () => draw() }), told = h('p', { className: 'info', hidden: true }, tr('Chưa bật luồng nào cho khách quen, nên bấm Đã tới chưa có tác dụng.'), ' ', can('admin') ? h('a', { href: '#/settings/automations' }, tr('Bật mẫu Khách quen tới quầy')) : tr('Hãy nhờ quản trị viên bật mẫu Khách quen tới quầy.'));
     let got;
     const tick = async () => { try { got = await api('GET', '/api/counter'); draw(); } catch (error) { if (!got) cards.replaceChildren(empty('wifi-off', tr('Chưa tải được màn hình quầy'), error.message, again(tick))); } };
     const checkin = (control, body) => run(control, async () => { await api('POST', '/api/counter/checkin', body); code.value = ''; await tick(); });
@@ -277,19 +304,24 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
         : h('p', { className: 'muted' }, got.customers.length ? tr('Không có khách nào khớp.') : tr('Chưa có khách quen nào. Thêm khách khi họ đồng ý.')));
     }
     const m = main();
-    m.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, can('admin') && h('a', { className: 'button plain square', href: '#/automations', 'aria-label': tr('Về Tự động hoá'), title: tr('Về Tự động hoá') }, icon('arrow-left')), h('h1', {}, tr('Màn hình quầy'))), h('div', { className: 'row' }, button('plus', tr('Thêm khách'), () => editCustomer({ name: '', note: '' }, tick)))),
+    m.replaceChildren(h('header', { className: 'top' }, h('div', { className: 'row' }, can('admin') && h('a', { className: 'button plain square', href: '#/settings/automations', 'aria-label': tr('Về Cài đặt'), title: tr('Về Cài đặt') }, icon('arrow-left')), h('h1', {}, tr('Màn hình quầy'))), h('div', { className: 'row' }, button('plus', tr('Thêm khách'), () => editCustomer({ name: '', note: '' }, tick)))),
       h('div', { className: 'counter' }, cards, h('section', { className: 'card' }, h('h2', {}, icon('user-check'), tr('Khách tới quầy'), helpLink('counter')), h('form', { className: 'row', onsubmit: e => { e.preventDefault(); checkin(go, { code: code.value }); } }, code, go), told, find, people)));
     cards.replaceChildren(h('p', { className: 'loading' }, tr('Đang tải')));
     tick().then(() => cards.querySelector('.loading')?.remove());
     return { tick, title: tr('Màn hình quầy') };
   }
 
-  /** In the settings, for a phone and for those who only use the counter. */
-  const part = () => h('section', { className: 'card' }, h('h2', {}, icon('workflow'), tr('Tự động hoá'), can('admin') && helpLink('automations')), h('p', { className: 'muted' }, tr('Khi camera thấy một điều, nếu đúng lúc, thì app tự làm việc bạn chọn.')),
-    h('div', { className: 'row end wrap' }, h('a', { className: 'button', href: '#/counter' }, icon('monitor'), h('span', {}, tr('Màn hình quầy'))), can('admin') && h('a', { className: 'button primary', href: '#/automations' }, icon('workflow'), h('span', {}, tr('Mở Tự động hoá')))));
+  /** In the settings: everything for an admin, the way to the counter for an operator. */
+  const part = () => can('admin') ? all() : h('section', { className: 'card' }, h('h2', {}, icon('monitor'), tr('Màn hình quầy'), helpLink('counter')), h('p', { className: 'muted' }, tr('Khách quen tới thì tên và món quen hiện ở đây.')),
+    h('div', { className: 'row end' }, h('a', { className: 'button primary', href: '#/counter' }, icon('monitor'), h('span', {}, tr('Mở Màn hình quầy')))));
 
-  /** For the menu of somebody who only uses the counter. */
-  const load = async () => { if (can('operator') && !can('admin')) ({ used: flows.used } = await api('GET', '/api/counter')); };
-  const flows = { page, counter, part, load, waysHome, skipFlow, used: false };
+  /** For the menu: the flows that were put there, and the counter for somebody who uses only that. */
+  const load = async () => {
+    flows.pinned = await api('GET', '/api/menu');
+    drawNav();
+    if (can('operator') && !can('admin')) ({ used: flows.used } = await api('GET', '/api/counter'));
+  };
+  const flows = { counter, menu, part, load, waysHome, skipFlow, pinned: [], used: false };
+
   return flows;
 }
