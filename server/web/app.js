@@ -804,8 +804,8 @@ function fit(el, min, cards = true) {
 }
 
 const names = () => Object.fromEntries(state.cameras.map(c => [c.id, c.name]));
-const noCameras = () => empty('cctv', tr('Chưa có camera'), can('admin') ? tr('Buddy Vision tự tìm camera của mọi hãng trong mạng nhà bạn.') : tr('Quản trị viên chưa thêm camera nào.'),
-  can('admin') && button('plus', tr('Tìm camera'), addCameras, { className: 'primary' }));
+const noCameras = () => empty('cctv', tr('Chưa có camera'), can('admin') ? tr('Buddy Vision tự tìm camera của mọi hãng trong mạng nhà bạn, hoặc bạn nhập địa chỉ.') : tr('Quản trị viên chưa thêm camera nào.'),
+  can('admin') && button('plus', tr('Thêm camera'), addCameras, { className: 'primary' }));
 
 function answerRow(q) {
   const mark = { yes: ['check', 'yes'], no: ['x', 'no'], error: ['triangle-alert', 'error'] }[q.state] ?? ['circle-question-mark', 'no'];
@@ -1402,8 +1402,9 @@ function isAddress(text) {
   return url.hostname.startsWith('[') || (/^[\d.]+$/.test(name) ? url.hostname === name : /^[a-z\d-]+(\.[a-z\d-]+)+$/i.test(name));
 }
 
+/** First asks how: nothing is searched before the person chooses it. */
 function addCameras() {
-  let found, brands = [], busy = false;
+  let found = [], brands = [], busy = false, byHand = false, turn = 0;
   const chosen = new Set(), results = new Map(), list = h('div', { className: 'found' });
   const logins = new Map(), accounts = h('div', { className: 'stack' }); // each brand has its own account
   const login = id => {
@@ -1411,7 +1412,7 @@ function addCameras() {
     return logins.get(id);
   };
   const address = h('input', { type: 'text', placeholder: '192.168.1.20', spellcheck: false, required: true, 'data-asked': '', 'aria-label': tr('Địa chỉ camera') }), put = h('button', {}, tr('Thêm vào danh sách'));
-  const why = h('small', {}, tr('Hãy chọn ít nhất một camera ở trên.')), guides = h('div'), again = button('refresh-cw', tr('Tìm lại'), search), add = h('button', { className: 'primary' }, tr('Thêm camera'));
+  const why = h('small', {}, tr('Hãy chọn ít nhất một camera ở trên.')), guides = h('div'), again = button('refresh-cw', tr('Tìm lại'), search), back = button('arrow-left', tr('Cách khác'), () => show(false), { className: 'plain other-way' }), add = h('button', { className: 'primary' }, tr('Thêm camera'));
   const host = url => { try { return new URL(url.includes('://') ? url : `http://${url}`).hostname; } catch { return url; } };
   const title = f => f.name || f.model || host(f.url);
   const brand = id => brands.find(b => b.id === id);
@@ -1423,10 +1424,13 @@ function addCameras() {
     add.disabled = busy || !count;
     why.hidden = busy || !!count;
     again.disabled = !found || busy;
+    back.disabled = busy;
+    form.hidden = byHand && !found.length;
     const ids = [...new Set(pending().map(f => f.brand))];
     if (!busy) refresh(accounts, [ids, brands.length], () => ids.map(id => h('section', {}, h('h3', {}, tr`Tài khoản ${brand(id)?.name ?? 'camera'}`), brand(id) && h('small', {}, brand(id).account),
       h('div', { className: 'pair' }, field(tr('Tên đăng nhập'), login(id).user), field(tr('Mật khẩu'), login(id).password)))));
     if (!found) return list.replaceChildren(h('p', { className: 'loading', role: 'status' }, tr('Đang tìm camera trong mạng nhà bạn. Thường mất dưới 15 giây.')));
+    if (!found.length && byHand) return list.replaceChildren();
     if (!found.length) return list.replaceChildren(h('p', {}, tr('Chưa thấy camera nào. Hãy xem hướng dẫn theo hãng hoặc nhập địa chỉ bên dưới.')));
     list.replaceChildren(...found.map(f => {
       const done = f.added || results.get(f.url) === true, failed = typeof results.get(f.url) === 'string' && results.get(f.url);
@@ -1436,45 +1440,66 @@ function addCameras() {
     }));
   }
   async function search() {
+    const mine = ++turn;
     found = undefined;
     draw();
-    found = await run(null, () => api('POST', '/api/discover', { network: '' })) ?? [];
-    for (const f of found) if (!f.added) chosen.add(f.url);
+    const got = await run(null, () => api('POST', '/api/discover', { network: '' })) ?? [];
+    if (mine !== turn) return; // the person chose another way meanwhile
+    found = [...got, ...(found ?? []).filter(f => !got.some(g => g.url === f.url))]; // what was typed during the search stays
+    for (const f of got) if (!f.added) chosen.add(f.url);
     draw();
   }
+  /** Shows one way of adding cameras, or the choice between them. */
+  function show(way) {
+    turn++;
+    byHand = way === 'hand';
+    found = [];
+    chosen.clear();
+    ways.hidden = !!way;
+    steps.hidden = !way;
+    again.hidden = byHand;
+    caption.textContent = byHand ? tr('Nhập địa chỉ camera') : tr('Camera tìm thấy');
+    hint.textContent = byHand ? tr('Chỉ cần nhập địa chỉ IP, máy chủ tự tìm phần còn lại.') : tr('Không thấy camera? Chỉ cần nhập địa chỉ IP, máy chủ tự tìm phần còn lại.');
+    byHand ? typing.after(list) : typing.before(list);
+    draw();
+    if (way === 'scan') search();
+    (byHand ? address : way ? back : ways.querySelector('button')).focus();
+  }
   const xiaomiPart = h('details', { ontoggle: () => { if (xiaomiPart.open && xiaomiPart.childElementCount === 1) xiaomiPart.append(xiaomi()); } }, h('summary', {}, tr('Thêm camera Xiaomi, IMILAB')));
-  dialog(tr('Thêm camera'), h('div', { className: 'stack' },
-    h('section', {}, h('h3', {}, tr('Camera tìm thấy'), again), list,
-      h('form', { className: 'row wrap by-hand', onsubmit: e => {
-        e.preventDefault();
-        const url = address.value.trim();
-        run(put, async () => { if (!isAddress(url)) throw new Refused(tr('Hãy nhập địa chỉ IP như 192.168.1.20, hoặc tên miền của camera.')); });
-        if (!isAddress(url)) return;
-        if (!found?.some(f => f.url === url)) found = [...found ?? [], { url, name: tr`Camera ${url}`, model: '', brand: 'other', added: false }];
-        chosen.add(url);
-        address.value = '';
-        draw();
-      } }, address, put), h('small', {}, tr('Không thấy camera? Chỉ cần nhập địa chỉ IP, máy chủ tự tìm phần còn lại.'))),
-    h('form', { onsubmit: async e => {
-      e.preventDefault();
-      const open = [...new Set(pending().map(f => f.brand))].find(id => !login(id).password.value);
-      if (open !== undefined && !await confirm(tr('Thêm camera không có mật khẩu?'), tr('Thêm không mật khẩu'), tr('Ô mật khẩu đang trống. Hầu hết camera cần mật khẩu, và có thể khoá tài khoản sau vài lần thử sai.'))) return login(open).password.focus();
-      busy = true;
-      for (const f of pending()) {
-        draw();
-        try { await api('POST', '/api/cameras', { name: title(f), url: f.url, username: login(f.brand).user.value, password: login(f.brand).password.value }); results.set(f.url, true); } catch (error) {
-          results.set(f.url, error.message);
-          chosen.delete(f.url); // adding again is a deliberate click, not a repeat
-        }
-      }
-      busy = false;
+  const caption = h('span'), hint = h('small');
+  const typing = h('form', { className: 'row wrap by-hand', onsubmit: e => {
+    e.preventDefault();
+    const url = address.value.trim();
+    run(put, async () => { if (!isAddress(url)) throw new Refused(tr('Hãy nhập địa chỉ IP như 192.168.1.20, hoặc tên miền của camera.')); });
+    if (!isAddress(url)) return;
+    if (!found?.some(f => f.url === url)) found = [...found ?? [], { url, name: tr`Camera ${url}`, model: '', brand: 'other', added: false }];
+    chosen.add(url);
+    address.value = '';
+    draw();
+  } }, address, put);
+  const form = h('form', { onsubmit: async e => {
+    e.preventDefault();
+    const open = [...new Set(pending().map(f => f.brand))].find(id => !login(id).password.value);
+    if (open !== undefined && !await confirm(tr('Thêm camera không có mật khẩu?'), tr('Thêm không mật khẩu'), tr('Ô mật khẩu đang trống. Hầu hết camera cần mật khẩu, và có thể khoá tài khoản sau vài lần thử sai.'))) return login(open).password.focus();
+    busy = true;
+    for (const f of pending()) {
       draw();
-    } }, accounts,
-    h('small', {}, tr('Camera cùng hãng dùng chung một tài khoản. Nếu khác nhau, hãy chọn và thêm từng nhóm. Mỗi camera chỉ được thử một lần để không bị khoá tài khoản.')), h('div', { className: 'row end' }, why, add)),
-    xiaomiPart,
-    h('section', {}, h('h3', {}, tr('Hướng dẫn theo hãng')), guides)), async () => { await run(null, reloadCameras); route(); }, { guarded: () => pending().some(f => login(f.brand).password.value) });
-  draw();
-  search();
+      try { await api('POST', '/api/cameras', { name: title(f), url: f.url, username: login(f.brand).user.value, password: login(f.brand).password.value }); results.set(f.url, true); } catch (error) {
+        results.set(f.url, error.message);
+        chosen.delete(f.url); // adding again is a deliberate click, not a repeat
+      }
+    }
+    busy = false;
+    draw();
+  } }, accounts,
+  h('small', {}, tr('Camera cùng hãng dùng chung một tài khoản. Nếu khác nhau, hãy chọn và thêm từng nhóm. Mỗi camera chỉ được thử một lần để không bị khoá tài khoản.')), h('div', { className: 'row end' }, why, add));
+  const way = (id, name, title, about) => h('li', {}, h('button', { type: 'button', onclick: () => show(id) }, icon(name), h('span', {}, h('strong', {}, title), h('small', {}, about)), icon('chevron-right')));
+  const ways = h('div', { className: 'stack' }, h('ul', { className: 'ways' },
+    way('scan', 'search', tr('Tự tìm trong mạng'), tr('Máy chủ quét mạng nhà, thường mất dưới 15 giây.')),
+    way('hand', 'pencil', tr('Tự nhập địa chỉ'), tr('Khi bạn đã biết địa chỉ IP hoặc tên miền của camera.'))), xiaomiPart);
+  const steps = h('div', { className: 'stack' }, h('div', {}, back), h('section', {}, h('h3', {}, caption, again), list, typing, hint), form, h('section', {}, h('h3', {}, tr('Hướng dẫn theo hãng')), guides));
+  dialog(tr('Thêm camera'), h('div', {}, ways, steps), async () => { await run(null, reloadCameras); route(); }, { guarded: () => pending().some(f => login(f.brand).password.value) });
+  show(false);
   run(null, async () => { brands = await api('GET', '/api/brands'); guides.replaceChildren(...brands.map(guide)); draw(); });
 }
 
