@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 )
 
-// Bé về nhà: the flow that waits for a child in certain hours, on the days somebody brings the child home. An toàn cho bé
+// Bé đi học về: the flow that waits for a child in certain hours, on the days somebody brings the child home. An toàn cho bé
 // does the seeing. Not seeing is told as "not seen", and as "unknown" when a camera or the AI was out, never as calm.
 // Any flow can be left out for a while: a day off, a holiday, a parent who fetches the child.
 

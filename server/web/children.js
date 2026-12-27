@@ -43,13 +43,15 @@ export default function childrenOf({ h, button, iconButton, field, select, empty
   const PROBLEMS = { no_ai: tr('Dịch vụ AI đang tắt, nên app không theo dõi được bé.'), consent: tr('Chưa quản trị viên nào cho phép gửi hình tới dịch vụ AI, nên app không theo dõi được bé.'), failed: tr('Dịch vụ AI không trả lời, nên app không theo dõi được bé lúc này.'), spent: tr('Đã hết số lần nhìn trong ngày. App theo dõi lại từ 0 giờ.') };
   const warn = (text, ...more) => h('p', { className: 'failed told' }, icon('triangle-alert'), h('span', {}, text, more));
 
+  const blindness = c => c.blind.length > 0 && warn(tr`Không theo dõi được ở: ${c.blind.map(b => `${cameraName(b.cameraId)} (${WHY[b.why]})`).join(', ')}`);
+
   function childCard(c, done) {
     const here = isHere(c), last = c.last;
     return h('section', { className: 'card child' }, h('h2', {}, icon('baby'), c.name, helpLink('children')),
       h('div', { className: 'whereabouts' }, last && h('button', { type: 'button', className: 'thumb', 'aria-label': tr`Mở ảnh ${c.name} ở ${last.cameraName}`, onclick: () => show(c, last, done) }, photo(last, { alt: '' })),
         h('div', {}, h('small', {}, tr('Bé đang ở đâu')), h('strong', {}, !c.enabled ? tr('Đang tắt theo dõi') : here ? last.cameraName : last ? tr('Không biết') : tr('Chưa thấy lần nào')),
           last && h('span', { className: odd(last) ? 'failed' : '' }, here ? tr`Thấy ${when(last.until)}, ${company(last)}` : tr`Lần cuối ở ${last.cameraName}, ${when(last.until)}, ${company(last)}`))),
-      c.enabled && c.blind.length > 0 && warn(tr`Không theo dõi được ở: ${c.blind.map(b => `${cameraName(b.cameraId)} (${WHY[b.why]})`).join(', ')}`),
+      c.enabled && blindness(c),
       flows().waysHome(c, done),
       h('h3', {}, tr('Hành trình hôm nay')),
       c.path.length ? h('ul', { className: 'events' }, c.path.map(s => h('li', {}, h('button', { type: 'button', 'data-id': s.id, onclick: () => show(c, s, done) }, h('span', { className: 'thumb' }, photo(s, { alt: '', loading: 'lazy' })),
@@ -116,8 +118,13 @@ export default function childrenOf({ h, button, iconButton, field, select, empty
     if (!c) name.focus();
   }
 
+  let again = () => flows().fresh();
+  /** What adds the first child from elsewhere on that page, when nothing else is needed before. */
+  const adding = () => can('admin') && !worth() && state.questions.enabled && state.cameras.length > 0 && (() => edit(undefined, again));
+
   const settings = box => section(box, tr('An toàn cho bé'), load, () => {
-    const again = () => settings(box), { looks, maxLooks } = state.children;
+    again = () => { settings(box); flows().fresh(); }; // the templates above ask for a child that is watched
+    const { looks, maxLooks, problem } = state.children;
     const summary = c => { const n = Object.values(c.cameras), avoid = n.filter(r => r === 'avoid').length; return [tr`${n.length} camera, ${avoid} khu vực cần tránh`, c.unseenMinutes > 0 && tr`không thấy quá ${c.unseenMinutes} phút`, c.sleepFrom && tr`giờ ngủ ${c.sleepFrom} đến ${c.sleepTo}`].filter(Boolean).join(', '); };
     const add = button('plus', tr('Thêm bé'), () => edit(undefined, again), { className: 'primary' });
     box.replaceChildren(...[h('h2', {}, icon('baby'), tr('An toàn cho bé'), helpLink('children'), worth() && h('a', { href: '#/children' }, tr('Xem bé'))),
@@ -129,13 +136,13 @@ export default function childrenOf({ h, button, iconButton, field, select, empty
             if (!toggle.checked || agreed) await run(toggle, () => api('POST', '/api/children', { ...c, enabled: toggle.checked, agreed }));
             again();
           } });
-          return h('li', {}, icon('baby'), h('div', {}, h('strong', {}, c.name), h('small', {}, summary(c))), iconButton('pencil', tr`Sửa ${c.name}`, () => edit(c, again)),
+          return h('li', {}, icon('baby'), h('div', {}, h('strong', {}, c.name), h('small', {}, summary(c)), c.enabled && blindness(c)), iconButton('pencil', tr`Sửa ${c.name}`, () => edit(c, again)),
             iconButton('trash-2', tr`Xoá theo dõi ${c.name}`, async e => { const b = e.currentTarget; if (await confirm(tr`Xoá theo dõi ${c.name}?`, tr('Xoá'), tr('Lịch sử bé đã ở đâu và ảnh của bé trong mục này cũng bị xoá.'), true)) { await run(b, () => api('DELETE', `/api/children/${c.id}`), tr('Đã xoá')); again(); } }), toggle);
         })),
-        worth() && h('dl', {}, condition(looks >= maxLooks ? 'bad' : on().length ? 'on' : 'off', on().length ? looks >= maxLooks ? tr('Đã hết lượt hôm nay') : tr('Đang theo dõi') : tr('Đang tắt')), h('dt', {}, tr('Số lần AI đã nhìn hôm nay')), h('dd', {}, tr`${looks} trên tối đa ${maxLooks}`)),
+        worth() && h('dl', {}, condition(!on().length ? 'off' : problem ? 'bad' : 'on', !on().length ? tr('Đang tắt') : problem ? PROBLEMS[problem] : tr('Đang theo dõi')), h('dt', {}, tr('Số lần AI đã nhìn hôm nay')), h('dd', {}, tr`${looks} trên tối đa ${maxLooks}`)),
         h('div', { className: 'row end' }, add)],
       h('p', { className: 'info' }, tr('Mỗi lần nhìn gửi ảnh tới dịch vụ AI và tính vào chi phí AI của bạn. Ảnh giữ trên máy chủ 1 ngày, nơi bé đã ở giữ 7 ngày.'))].flat().filter(Boolean));
   });
 
-  return { load, worth, page, strip, settings };
+  return { load, worth, page, strip, settings, adding };
 }
