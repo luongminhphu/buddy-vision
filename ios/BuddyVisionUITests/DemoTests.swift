@@ -40,6 +40,12 @@ final class DemoTests: XCTestCase {
         return row
     }
 
+    /// A row of a title and a figure is one element, which tells the figure as its value.
+    @MainActor
+    private func said(_ text: String, _ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
+    }
+
     @MainActor
     private func shot(_ name: String) {
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -146,8 +152,9 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Quét lại"].waitForExistence(timeout: 5))
         shot("08-camera-advanced")
         app.buttons["Quét lại"].tap()
-        app.swipeUp() // the rest is below
-        XCTAssertTrue(app.switches["Vượt hàng rào ảo"].waitForExistence(timeout: 5))
+        let fence = app.switches["Vượt hàng rào ảo"]
+        for _ in 0 ..< 6 where !fence.exists { app.swipeUp() } // the rest is below
+        XCTAssertTrue(fence.exists)
 
         app.tabBars.buttons["Sự kiện"].tap()
         XCTAssertTrue(app.navigationBars["Sự kiện"].waitForExistence(timeout: 5))
@@ -550,7 +557,7 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Cài đặt"].waitForExistence(timeout: 5))
         shot("102-settings")
         setting("Nhà từ xa", app)
-        XCTAssertTrue(app.staticTexts["raspberrypi"].waitForExistence(timeout: 5))
+        XCTAssertTrue(said("raspberrypi", app).waitForExistence(timeout: 5))
         shot("103-spokes")
         app.buttons["Thêm nhà"].firstMatch.tap()
         app.alerts.textFields.firstMatch.tap()
@@ -567,7 +574,7 @@ final class DemoTests: XCTestCase {
         shot("105-rules")
         app.swipeUp()
         app.buttons["Lưu quy tắc"].tap()
-        XCTAssertTrue(app.staticTexts["Quy tắc riêng"].waitForExistence(timeout: 5))
+        XCTAssertTrue(said("Quy tắc riêng", app).waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
 
         setting("Đèn, còi, khoá", app)
