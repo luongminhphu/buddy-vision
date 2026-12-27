@@ -172,6 +172,7 @@ func (a *app) routes() http.Handler {
 		{"POST /api/cameras", admin, a.saveCamera},
 		{"PUT /api/cameras/{id}", admin, a.saveCamera},
 		{"DELETE /api/cameras/{id}", admin, a.removeCamera},
+		{"PUT /api/cameras/environments", admin, a.putEnvironments},
 		{"PUT /api/cameras/{id}/place", admin, a.putCameraPlace},
 		{"DELETE /api/subjects/{id}", admin, a.removeSubject},
 		{"PUT /api/homes/rules", admin, a.putRules},
@@ -525,7 +526,14 @@ func (a *app) listCameras(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	list = slices.DeleteFunc(list, func(c camera) bool { return !r.scope.sees(c.ID) })
+	places, err := a.store.places()
+	if err != nil {
+		return err
+	}
 	for i := range list {
+		if list[i].Environment == "" {
+			list[i].EnvironmentGuess = guessEnvironment(list[i], places)
+		}
 		list[i] = list[i].forRole(r.user.Role)
 		list[i].Offline, list[i].Events = a.health(list[i].ID)
 	}
@@ -591,7 +599,7 @@ func (a *app) saveCamera(w http.ResponseWriter, r *request) error {
 			}
 			cam.Password = old.Password
 		}
-		cam.PlaceID = old.PlaceID
+		cam.PlaceID, cam.Environment = old.PlaceID, old.Environment
 	}
 	if isRTSP(cam.URL) {
 		if cam.URL, err = findVideo(r.Context(), cam); err != nil {

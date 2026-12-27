@@ -426,6 +426,11 @@ func (a *app) setSun(w http.ResponseWriter, r *request) error {
 		}
 	}
 	id := r.PathValue("id")
+	if c, err := a.store.camera(id); err != nil {
+		return err
+	} else if c.Environment == indoor && len(in.Areas) > 0 {
+		return badRequest("Đây là camera trong nhà nên không có vùng nắng.")
+	}
 	if err := a.store.setSunAreas(id, in.Areas); err != nil {
 		return err
 	}
@@ -438,7 +443,7 @@ func (a *app) setSun(w http.ResponseWriter, r *request) error {
 }
 
 func (s *store) sunCameras() (list []string, err error) {
-	rows, err := s.db.Query(`SELECT DISTINCT camera_id FROM sun_areas ORDER BY camera_id`)
+	rows, err := s.db.Query(`SELECT DISTINCT camera_id FROM sun_areas JOIN cameras c ON c.id = camera_id WHERE c.environment <> 'indoor' ORDER BY camera_id`)
 	if err != nil {
 		return nil, err
 	}

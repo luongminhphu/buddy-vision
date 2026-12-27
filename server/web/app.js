@@ -197,6 +197,7 @@ const SECTIONS = { map: [tr('Bản đồ nhà'), 'box'], cameras: [tr('Camera'),
 const WATCHES = {
   door: [tr('Cửa, cổng'), 'door-open'], shutter: [tr('Cửa cuốn'), 'warehouse'], light: [tr('Đèn'), 'lightbulb'], delivery: [tr('Giao hàng'), 'package'], person: [tr('Có người'), 'person-standing'], route: [tr('Đi từ camera này sang camera khác'), 'footprints'], laundry: [tr('Đồ đang phơi gặp mưa'), 'cloud-rain'],
 };
+const ENVIRONMENTS = { indoor: tr('Trong nhà'), outdoor: tr('Ngoài trời') };
 const ACCENTS = { blue: tr('Xanh logo'), green: tr('Xanh rêu'), clay: tr('Đất nung'), brown: tr('Nâu ấm'), graphite: tr('Than chì') };
 const INITIAL = { home: Object.keys(SECTIONS), tabs: Object.keys(SCREENS), hidden: [], cameras: [], tile: 'large', theme: 'system', accent: 'blue' };
 
@@ -673,14 +674,15 @@ const guard = box => section(box, tr('Lời nhắc trong nhà'), () => api('GET'
 function editWatch(w, done) {
   const next = { ...w }, body = h('div', { className: 'stack' }), save = h('button', { className: 'primary' }, tr('Lưu lời nhắc'));
   const name = h('input', { type: 'text', value: w.name, maxLength: 60, oninput: () => { next.name = name.value; } });
+  const dry = sortedCameras().filter(c => c.environment !== 'indoor' || w.kind === 'laundry' && [w.cameraId, w.fromCameraId].includes(c.id)); // rain is only seen outside
   function draw() {
     const route = next.kind === 'route', laundry = next.kind === 'laundry', looks = !['delivery', 'person', 'route', 'laundry'].includes(next.kind), timed = next.from !== '';
     const time = key => h('input', { type: 'time', value: next[key], required: true, onchange: e => { next[key] = e.target.value; } });
     name.placeholder = { door: tr('Cổng'), shutter: tr('Cửa cuốn trước'), light: tr('Đèn sân'), delivery: tr('Trước cổng'), person: tr('Sân sau'), route: tr('Từ cổng vào sân'), laundry: tr('Dây phơi') }[next.kind];
-    body.replaceChildren(...[h('div', { className: 'pair' }, field(tr('Trông chừng'), select(Object.entries(WATCHES).filter(([id]) => id !== 'route' || state.cameras.length > 1).map(([id, [text]]) => [id, text]), next.kind, v => { next.kind = v; if (v === 'route') { next.minutes = 5; next.fromCameraId = sortedCameras().find(c => c.id !== next.cameraId)?.id; } if (v === 'laundry') [next.fromCameraId, next.from, next.to] = ['', '08:00', '18:00']; draw(); })),
+    body.replaceChildren(...[h('div', { className: 'pair' }, field(tr('Trông chừng'), select(Object.entries(WATCHES).filter(([id]) => (id !== 'route' || state.cameras.length > 1) && (id !== 'laundry' || dry.length)).map(([id, [text]]) => [id, text]), next.kind, v => { next.kind = v; if (v === 'route') { next.minutes = 5; next.fromCameraId = sortedCameras().find(c => c.id !== next.cameraId)?.id; } if (v === 'laundry') { [next.fromCameraId, next.from, next.to] = ['', '08:00', '18:00']; if (!dry.some(c => c.id === next.cameraId)) next.cameraId = dry[0].id; } draw(); })),
       route && field(tr('Thấy ở camera'), select(sortedCameras().map(c => [c.id, c.name]), next.fromCameraId, v => { next.fromCameraId = v; })),
-      field(route ? tr('Rồi tới camera') : laundry ? tr('Camera nhìn thấy đồ phơi') : tr('Nhìn từ camera'), select(sortedCameras().map(c => [c.id, c.name]), next.cameraId, v => { next.cameraId = v; draw(); })),
-      laundry && state.cameras.length > 1 && field(tr('Camera nhìn thấy mưa'), select([['', tr('Cùng camera')], ...sortedCameras().filter(c => c.id !== next.cameraId).map(c => [c.id, c.name])], next.fromCameraId ?? '', v => { next.fromCameraId = v; }))),
+      field(route ? tr('Rồi tới camera') : laundry ? tr('Camera nhìn thấy đồ phơi') : tr('Nhìn từ camera'), select((laundry ? dry : sortedCameras()).map(c => [c.id, c.name]), next.cameraId, v => { next.cameraId = v; draw(); })),
+      laundry && dry.length > 1 && field(tr('Camera nhìn thấy mưa'), select([['', tr('Cùng camera')], ...dry.filter(c => c.id !== next.cameraId).map(c => [c.id, c.name])], next.fromCameraId ?? '', v => { next.fromCameraId = v; }))),
     field(route ? tr('Tên lời nhắc') : looks || laundry ? tr('Tên gọi trong nhà') : tr('Tên khu vực'), name),
     route && field(tr('Cách nhau nhiều nhất'), select([1, 2, 5, 10, 15, 30, 60].map(m => [m, m === 60 ? tr('1 giờ') : tr`${m} phút`]), String(next.minutes), v => { next.minutes = +v; })),
     looks && field(tr`Nhắc khi ${next.kind === 'light' ? tr('bật') : tr('mở')} quá`, select([[0, tr('Ngay khi thấy')], [5, tr('5 phút')], [15, tr('15 phút')], [30, tr('30 phút')], [60, tr('1 giờ')], [120, tr('2 giờ')]], String(next.minutes), v => { next.minutes = +v; })),
@@ -1351,7 +1353,7 @@ function managePlaces() {
     if (await confirm(tr`Xoá "${p.name}"? Camera và khu vực bên trong được chuyển ra ${up}. Quyền xem đã cấp riêng cho khu vực này cũng mất.`, tr('Xoá khu vực'))) run(c, async () => { await api('DELETE', `/api/places/${p.id}`); await reload(); }, tr('Đã xoá khu vực'));
   };
   function draw() {
-    const nodes = tree();
+    const nodes = tree(), hints = state.cameras.filter(c => !c.environment && c.environmentGuess);
     list.replaceChildren(h('section', {}, h('h3', {}, h('span', {}, tr('Các khu vực'), helpLink('areas')), button('plus', tr('Thêm khu vực'), () => editPlace({ parentId: 0, kind: nodes.length ? 'room' : 'building', name: '', address: '' }, reload))),
       nodes.length ? h('ul', { className: 'people tree' }, nodes.map(p => {
         const count = state.cameras.filter(c => inside(p.id).has(c.placeId)).length;
@@ -1362,7 +1364,12 @@ function managePlaces() {
     nodes.length > 0 && h('section', {}, h('h3', {}, tr('Camera nằm ở đâu')), h('div', {}, sortedCameras().map(c => {
       const pick = select([['0', tr('Chưa xếp khu vực')], ...indented(nodes)], String(placeOf(c)), v => run(pick, async () => { try { await api('PUT', `/api/cameras/${encodeURIComponent(c.id)}/place`, { placeId: +v }); } finally { await reload(); } }, tr`Đã chuyển ${c.name}`));
       return h('label', { className: 'line' }, h('span', {}, c.name), pick);
-    })), h('small', {}, tr('Người chỉ được xem một khu vực sẽ thấy ngay camera vừa chuyển vào đó.'))) || '');
+    })), h('small', {}, tr('Người chỉ được xem một khu vực sẽ thấy ngay camera vừa chuyển vào đó.'))) || '',
+    h('section', {}, h('h3', {}, h('span', {}, tr('Trong nhà hay ngoài trời'), helpLink('environment')), hints.length > 0 && button('check', tr`Dùng gợi ý cho ${hints.length} camera`, async e => { await classify(e.currentTarget, Object.fromEntries(hints.map(c => [c.id, c.environmentGuess])), tr('Đã xếp theo gợi ý')); draw(); })),
+      h('div', {}, sortedCameras().map(c => {
+        const pick = select([['', c.environmentGuess === 'indoor' ? tr('Có vẻ trong nhà') : c.environmentGuess ? tr('Có vẻ ngoài trời') : tr('Chưa rõ')], ...Object.entries(ENVIRONMENTS)], c.environment, async v => { await classify(pick, { [c.id]: v }, tr`Đã đổi ${c.name}`); draw(); });
+        return h('label', { className: 'line' }, h('span', {}, c.name), pick);
+      })), h('small', {}, tr('Camera trong nhà không hiện phần nắng mưa. Ban công, sân, cổng là ngoài trời.'))));
   }
   draw();
   dialog(tr('Khu vực'), list, route);
@@ -1548,11 +1555,25 @@ function addCameras(home) {
 
 /* ---------- one camera ---------- */
 
+/** Sorts cameras into indoor and outdoor. When rain reminders or sun areas stop with it, the server says which, and it is asked first. */
+const classify = (control, cameras, done) => run(control, async () => {
+  const save = confirmed => api('PUT', '/api/cameras/environments', { cameras, confirmed });
+  try { await save(false); } catch (error) {
+    if (error.code !== 'stops') throw error;
+    if (!await confirm(tr('Xếp vào trong nhà?'), tr('Xếp vào trong nhà'), error.message, true)) return;
+    await save(true);
+  }
+  await reloadCameras();
+  toast(done);
+});
+
 /** The sun hours of places drawn on this camera, and the rain reminders that use it. Hidden while there is nothing to show or do. */
 function weatherCard(path, cam, moves) {
   const box = h('div', { className: 'stack' }), rain = h('div', { className: 'stack' }), draw = can('admin') && button('pencil', tr('Vẽ vùng'), () => editSun(path, cam, sun, moves, fill), { disabled: true });
   const start = button('cloud-rain', tr('Nhắc khi mưa'), () => editWatch({ kind: 'laundry', name: '', cameraId: cam.id, fromCameraId: '', minutes: 15, from: '08:00', to: '18:00', enabled: true }, loadRain), { hidden: true });
-  const el = h('section', { className: 'card sun', hidden: true }, h('h2', {}, icon('sun'), tr('Thời tiết hôm nay'), helpLink('weather')), h('div', { className: 'row between' }, h('h3', {}, tr('Nắng')), draw), box, h('div', { className: 'row between' }, h('h3', {}, tr('Mưa')), start), rain);
+  const sort = to => button('', ENVIRONMENTS[to], async e => { await classify(e.currentTarget, { [cam.id]: to }, to === 'indoor' ? tr('Đã xếp vào trong nhà') : tr('Đã xếp vào ngoài trời')); route(); }, { className: cam.environmentGuess === to ? 'primary' : '' });
+  const ask = can('admin') && !cam.environment && [h('p', {}, tr('Camera này ở trong nhà hay ngoài trời? Camera trong nhà sẽ không hiện phần nắng mưa.')), h('div', { className: 'even' }, sort('indoor'), sort('outdoor'))];
+  const el = h('section', { className: 'card sun', hidden: true }, h('h2', {}, icon('sun'), tr('Thời tiết hôm nay'), helpLink('weather')), ask, h('div', { className: 'row between' }, h('h3', {}, tr('Nắng')), draw), box, h('div', { className: 'row between' }, h('h3', {}, tr('Mưa')), start), rain);
   const at = m => `${Math.min(Math.max((m - 360) / 7.2, 0), 100)}%`, time = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; // from 6 to 18 o'clock
   let sun;
   const show = () => { el.hidden = !draw && !sun?.areas.length && !rain.childElementCount; };
@@ -1670,8 +1691,8 @@ function camera(id, params) {
     const pad = !replaying && (detail.panTilt || detail.zoom) && can('operator') && movePad(path, detail);
     stopPad = pad ? () => { pad.stop(); picture.turn = undefined; } : undefined;
     picture.turn = pad && detail.panTilt ? pad.turn : undefined;
-    sun ??= weatherCard(path, cam, detail.panTilt || detail.zoom);
-    body.replaceChildren(...[pad && pad.el, sun.el, !can('operator') && about()].filter(Boolean));
+    if (cam.environment !== 'indoor') sun ??= weatherCard(path, cam, detail.panTilt || detail.zoom);
+    body.replaceChildren(...[pad && pad.el, sun?.el, !can('operator') && about()].filter(Boolean));
   }
   const recent = h('ul', { className: 'events' }), quiet = h('div', { className: 'quiet' });
   let away = false;
@@ -1692,7 +1713,9 @@ function camera(id, params) {
     refresh(recent, [list, !!activeEvent(id), silent], () => list.length ? eventRows(list, 5, true) : !silent && h('li', { className: 'muted' }, tr('Chưa có sự kiện nào từ camera này.')));
   };
   side.append(can('operator') ? h('div', { role: 'tablist', className: 'tabs', 'aria-label': tr('Chế độ') }, tabsRow.basic, tabsRow.advanced) : '', body);
+  const other = cam.environment === 'indoor' ? 'outdoor' : 'indoor';
   const menu = h('div', { className: 'menu', popover: 'auto' }, button('pencil', tr('Sửa kết nối'), () => { menu.hidePopover(); editCamera(cam); }),
+    button(other === 'indoor' ? 'house' : 'trees', other === 'indoor' ? tr('Xếp vào trong nhà') : tr('Xếp vào ngoài trời'), async e => { const control = e.currentTarget; menu.hidePopover(); await classify(control, { [id]: other }, other === 'indoor' ? tr('Đã xếp vào trong nhà') : tr('Đã xếp vào ngoài trời')); route(); }),
     button('trash-2', tr('Xoá camera'), async e => {
       const control = e.currentTarget;
       menu.hidePopover();
@@ -1705,7 +1728,7 @@ function camera(id, params) {
         setTimeout(() => URL.revokeObjectURL(url), 10000);
       }, tr('Đã lưu ảnh vào thư mục tải về')), { className: 'labelled' }),
       can('admin') && button('ellipsis', tr('Khác'), null, { className: 'labelled', popoverTargetElement: menu }), can('admin') && menu);
-  const top = h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': tr('Về danh sách camera'), title: tr('Về danh sách camera') }, icon('arrow-left')), h('div', {}, h('h1', {}, cam.name), placeOf(cam) > 0 && h('a', { className: 'where', href: `#/cameras/${cam.placeId}` }, placePath(cam.placeId).join(', '))), badge));
+  const top = h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': tr('Về danh sách camera'), title: tr('Về danh sách camera') }, icon('arrow-left')), h('div', {}, h('h1', {}, cam.name), h('div', { className: 'row' }, placeOf(cam) > 0 && h('a', { className: 'where', href: `#/cameras/${cam.placeId}` }, placePath(cam.placeId).join(', ')), cam.environment && h('small', {}, ENVIRONMENTS[cam.environment]))), badge));
   const stage = h('div', { className: 'stage' }, h('div', {}, player.el, mini?.el), back.el), resized = () => (narrow.matches ? stage : top).append(tools);
   resized();
   main.replaceChildren(top, h('div', { className: 'camera' }, h('div', { className: 'seen' }, stage, h('section', { className: 'card' }, h('h2', {}, icon('bell'), tr('Vừa xảy ra'), helpLink('recent')), quiet, recent)), side));
@@ -1715,7 +1738,7 @@ function camera(id, params) {
     if (current === 'basic') show('basic');
     if (detail.profiles.length > 1) quality.replaceChildren(select([['', tr('Tự động')], ...detail.profiles.map(p => [p.token, `${p.width} × ${p.height}${detail.profiles.some(x => x !== p && x.width === p.width && x.height === p.height) ? `, ${p.name}` : ''}`])], '', p => player.play(p), { 'aria-label': tr('Chất lượng hình') }));
   })().catch(error => { if (!(error instanceof Refused)) throw error; if (detail) return; away = state.offline; body.replaceChildren(state.offline ? empty('wifi-off', tr('Mất kết nối tới máy chủ'), tr('Hình và nút điều khiển sẽ tự trở lại khi có mạng.'))
-    : empty('wifi-off', tr('Camera chưa trả lời'), tr('Kiểm tra nguồn điện, mạng và mật khẩu của camera.'), button('refresh-cw', tr('Thử lại'), () => { ask(); player.wake(); }), repair()), (sun ??= weatherCard(path, cam, false)).el); });
+    : empty('wifi-off', tr('Camera chưa trả lời'), tr('Kiểm tra nguồn điện, mạng và mật khẩu của camera.'), button('refresh-cw', tr('Thử lại'), () => { ask(); player.wake(); }), repair()), cam.environment === 'indoor' ? '' : (sun ??= weatherCard(path, cam, false)).el); });
   tick();
   ask();
   return { resized, tick, leave: () => { picture.stop(); player.stop(); mini?.stop(); back.stop(); stopPad?.(); } };
