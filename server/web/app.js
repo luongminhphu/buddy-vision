@@ -2390,7 +2390,7 @@ const SETTINGS = [
   ]],
   [tr('Cảnh báo và tự động'), [
     ['reminders', tr('Lời nhắc trong nhà'), 'bell', tr('Cửa, đèn, giao hàng, có người, mưa')],
-    ['rhythm', tr('Nếp nhà'), 'sun', () => (state.rhythm.mine ? tr('Đang bật') : tr('Để người thân yên tâm mỗi sáng'))],
+    ['rhythm', tr('Hoạt động thường nhật'), 'sun', () => (state.rhythm.mine ? tr('Đang bật') : tr('Để người thân yên tâm mỗi sáng'))],
     ['channels', tr('Kênh cảnh báo'), 'send', tr('Email, Teams, Discord'), () => can('admin')],
     ['ai', tr('Dịch vụ AI'), 'sparkles', () => `${!state.questions.enabled ? tr('Đang tắt') : state.user.aiAllowed ? tr('Đang bật') : tr('Bạn chưa cho phép gửi hình')}, ${tr('model và API key')}`, () => state.ai || can('admin')],
   ]],

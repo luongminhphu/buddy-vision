@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Nếp nhà: family elsewhere sees that a home has started its day, without a picture. Only the person who lives
+// Hoạt động thường nhật: family elsewhere sees that a home has started its day, without a picture. Only the person who lives
 // there can turn it on, and they choose the cameras and who is told. Nothing from before that moment is looked at.
 // What it cannot know, it says it does not know.
 
