@@ -1,0 +1,266 @@
+// Everything the app explains: the short tips behind each "?" and the pictures of Trợ giúp.
+// The pictures are drawn here from a few parts, so they follow the language, the accent colour and dark mode, and show nobody's home.
+import { paths } from './icons.js';
+import { tr } from './i18n.js';
+
+/* ---------- parts of a picture, 240 by 150 ---------- */
+
+const ink = 'var(--ink)', muted = 'var(--muted)', line = 'var(--line)', paper = 'var(--surface)', blue = 'var(--accent)', gold = 'var(--alert)', bad = 'var(--danger)', soft = 'var(--sunken)', onBlue = 'var(--on-accent)';
+const safe = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const text = (x, y, s, { size = 10, bold, fill = ink, at = 'start' } = {}) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="${bold ? 650 : 500}" fill="${fill}" text-anchor="${at}">${safe(s)}</text>`;
+const mid = (x, y, s, more) => text(x, y, s, { at: 'middle', ...more });
+const box = (x, y, w, hh, fill = paper, r = 8, more = '') => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="${r}" fill="${fill}" ${more}/>`;
+const card = (x, y, w, hh, r = 10) => box(x, y, w, hh, paper, r, `stroke="${line}"`);
+const dot = (x, y, r, fill, more = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${more}/>`;
+/** An icon around its middle. */
+const sign = (name, x, y, size = 16, color = blue, fill = 'none') => `<g transform="translate(${x - size / 2} ${y - size / 2}) scale(${size / 24})" fill="${fill}" color="${color}" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</g>`;
+const disc = (name, x, y, r = 16, fill = blue, color = onBlue) => dot(x, y, r, fill) + sign(name, x, y, r * 1.1, color);
+const words = (x, y, w, fill = line) => box(x, y, w, 5, fill, 2.5);
+/** A button around its middle, as wide as its words. */
+const press = (x, y, s, { main, name, tapped, w = s.length * 5.8 + 20 + (name ? 14 : 0) } = {}) => box(x - w / 2, y - 11, w, 22, main ? blue : paper, 7, main ? '' : `stroke="var(--control)"`)
+  + (name ? sign(name, x - w / 2 + 14, y, 11, main ? onBlue : ink) : '') + mid(x + (name ? 8 : 0), y + 3.6, s, { bold: true, fill: main ? onBlue : ink }) + (tapped ? tap(x + w / 2 - 5, y + 10) : '');
+const tap = (x, y) => dot(x, y, 10, gold, 'fill-opacity=".45"') + `<g transform="translate(${x - 2} ${y - 2}) scale(.85)" fill="${ink}" stroke="${paper}" stroke-width="2" stroke-linejoin="round">${paths['mouse-pointer-2']}</g>`;
+const flip = (x, y, on = true) => box(x, y, 26, 15, on ? blue : 'var(--control)', 7.5) + dot(on ? x + 18.5 : x + 7.5, y + 7.5, 5.5, paper);
+const yes = (x, y, r = 8) => dot(x, y, r, 'var(--ok)') + sign('check', x, y, r * 1.25, '#fff');
+const no = (x, y, r = 8) => dot(x, y, r, bad) + sign('x', x, y, r * 1.25, paper);
+const step = (d, color = blue, dash = '4 4') => `<path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${dash}"/>`;
+const arrow = (x1, y1, x2, y2, color = blue) => { const a = Math.atan2(y2 - y1, x2 - x1), end = d => `${(x2 - 6 * Math.cos(a + d)).toFixed(1)} ${(y2 - 6 * Math.sin(a + d)).toFixed(1)}`; return step(`M${x1} ${y1}L${x2} ${y2}`, color) + `<path d="M${end(.6)}L${x2} ${y2}L${end(-.6)}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`; };
+/** A page of the app with its title. */
+const page = (title, inside, { x = 20, y = 15, w = 200, hh = 120 } = {}) => card(x, y, w, hh) + text(x + 12, y + 19, title, { bold: true, size: 11 }) + inside;
+const phone = (x, y, w, hh, inside) => box(x, y, w, hh, ink, 11) + box(x + 3.5, y + 3.5, w - 7, hh - 7, paper, 8) + box(x + w / 2 - 8, y + 6, 16, 3.5, ink, 2) + inside;
+const typed = (x, y, w, s) => box(x, y, w, 20, paper, 6, `stroke="var(--control)"`) + text(x + 8, y + 13.5, s, { size: 9.5 });
+const pill = (x, y, s, fill = `color-mix(in oklab, ${gold} 35%, ${paper})`, color = ink) => { const w = s.length * 4.9 + 14; return box(x - w / 2, y - 8, w, 16, fill, 8) + mid(x, y + 3.2, s, { size: 9, bold: true, fill: color }); };
+const person = (x, y, s = 1, color = '#305390') => `<g transform="translate(${x} ${y}) scale(${s})"><circle cx="0" cy="-19" r="5.5" fill="#e3b993"/><path d="M-8 0v-6a8 7 0 0 1 16 0v6z" fill="${color}"/></g>`;
+/** The camera itself, looking right. */
+const device = (x, y, s = 1, color = '#f6f7fa') => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-20 14v-20" stroke="var(--control)" stroke-width="4" stroke-linecap="round"/><path d="M-20 4L-6 -2" stroke="var(--control)" stroke-width="4"/><rect x="-16" y="-14" width="34" height="17" rx="6" fill="${color}" stroke="var(--control)" stroke-width="1.5"/><circle cx="13" cy="-5.5" r="6.5" fill="#1f2a40"/><circle cx="13" cy="-5.5" r="2.8" fill="#6f93d6"/></g>`;
+
+let views = 0;
+/** What a camera sees: a front yard, always the colours of a photo. `more` is drawn on its 160 by 90. */
+function seen(x, y, w, more = '', { dark, wall = '#f4ecdc' } = {}) {
+  const id = `seen${views++}`, hh = w * 9 / 16;
+  return `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="6"/></clipPath><g clip-path="url(#${id})"><g transform="translate(${x} ${y}) scale(${w / 160})">
+    <rect width="160" height="90" fill="#c3d8ec"/><circle cx="118" cy="44" r="16" fill="#8fae86"/><circle cx="140" cy="40" r="20" fill="#7d9f77"/><circle cx="98" cy="50" r="11" fill="#9dba92"/>
+    <rect y="60" width="160" height="30" fill="#d9cfbd"/><path d="M0 66h70v24H0z" fill="#cbbfa9"/>
+    <rect x="8" y="26" width="58" height="40" fill="${wall}"/><path d="M2 28L37 8l35 20z" fill="#9b5f4a"/><rect x="42" y="42" width="15" height="24" rx="1" fill="#6f4f3a"/><rect x="15" y="38" width="17" height="13" rx="1" fill="#7fa3c7"/><path d="M23.5 38v13M15 44.500h17" stroke="#fff" stroke-width="1.5"/>
+    <path d="M86 46v22M94 46v22M102 46v22M110 46v22M118 46v22M126 46v22M134 46v22M142 46v22M150 46v22M82 51h78M82 63h78" stroke="#40587f" stroke-width="2"/>${more}${dark ? '<rect width="160" height="90" fill="#0e1830" fill-opacity=".55"/>' : ''}</g></g>`;
+}
+const frame = (x, y, w, hh, color = '#ecc077', dash = '') => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="3" fill="${color}" fill-opacity=".2" stroke="${color}" stroke-width="2.5" stroke-dasharray="${dash}"/>`;
+const pot = (x, y) => `<path d="M${x - 6} ${y - 10}h12l-2 10h-8z" fill="#b5653f"/><path d="M${x} ${y - 10}c-9-3-9-10-7-13 5 1 7 5 7 13 0-8 3-13 8-13 1 6-2 11-8 13" fill="#4f7f52"/>`;
+const clothes = '<path d="M84 30Q120 36 158 28" stroke="#5b6375" stroke-width="1.5" fill="none"/><path d="M92 32h15v20H92zM112 33h13v14h-13zM131 32h17v22h-17z" fill="#fff"/><path d="M92 32h15v6H92zM131 32h17v6h-17z" fill="#d98c7a"/>';
+const rain = '<path d="M20 4l-4 12M44 10l-4 12M70 2l-4 12M94 8l-4 12M120 3l-4 12M146 9l-4 12M30 34l-4 12M80 36l-4 12M110 56l-4 12M150 40l-4 12M58 62l-4 12M130 68l-4 12" stroke="#f4f8ff" stroke-width="2" stroke-linecap="round"/>';
+/** The bar of a day with what was recorded; gold is where something happened. */
+const track = (x, y, w, at) => box(x, y, w, 16, soft, 4) + box(x, y, w * .42, 16, `color-mix(in oklab, ${blue} 40%, ${paper})`, 4) + box(x + w * .52, y, w * .48, 16, `color-mix(in oklab, ${blue} 40%, ${paper})`, 4)
+  + [.12, .3, .62, .85].map(p => box(x + w * p, y, 4, 16, gold, 1)).join('') + (at ? box(x + w * at - 1.25, y - 5, 2.5, 26, ink, 1) : '');
+const row = (x, y, w, name, s, more = '') => box(x, y, w, 24, soft, 7) + sign(name, x + 14, y + 12, 12) + text(x + 26, y + 15.5, s, { size: 9.5 }) + more;
+const home = (x, y, r = 17) => box(x - r, y - r, r * 2, r * 2, blue, 9) + sign('house', x, y, r * 1.1, onBlue);
+
+/* ---------- questions and answers ---------- */
+
+const settings = (id, name, role) => ({ to: `#/settings/${id}`, open: tr`Mở ${name}`, role });
+
+/**
+ * Trợ giúp, grouped the way people look for things. A topic has the id of its address, a question, a tip for the "?" beside the thing itself,
+ * and pictures with a short line under each. `name` is the tip's title where the question would sound like a fault. `plain` ones stand side by side and are not steps. `also` are words people search with.
+ */
+export const HELP = [
+  [tr('Bắt đầu với camera'), 'cctv', [
+    { id: 'add', q: tr('Thêm camera'), tip: tr('Buddy Vision tự tìm camera trong mạng nhà. Bạn chỉ cần tài khoản của camera.'), also: 'hang brand', to: '#/cameras', open: tr('Mở Camera'), cover: 1, shots: [
+      [tr('Ở trang Camera, bấm Thêm camera.'), () => page(tr('Camera'), press(155, 32, tr('Thêm camera'), { main: true, name: 'plus', tapped: true }) + seen(32, 52, 84) + seen(124, 52, 84, person(80, 80, 1.1)) + words(32, 111, 50) + words(124, 111, 38))],
+      [tr('Chọn camera vừa tìm thấy.'), () => [54, 38, 22].map((r, i) => dot(62, 75, r, blue, `fill-opacity="${.08 + i * .07}"`)).join('') + home(62, 75, 15) + [['Hikvision', 20], ['TP-Link', 60], ['Dahua', 100]].map(([s, y], i) => card(126, y, 98, 32, 9) + device(150, y + 21, .55) + text(168, y + 20, s, { size: 9.5, bold: true }) + (i < 2 ? yes(224, y + 3, 7) : '')).join('')],
+      [tr('Nhập tài khoản của camera. Chưa rõ thì mở Hướng dẫn theo hãng.'), () => page('Hikvision', typed(32, 44, 176, 'admin') + typed(32, 70, 176, '••••••••') + press(120, 114, tr('Thêm camera'), { main: true }) + sign('lock', 196, 80, 11, muted))],
+    ] },
+    { id: 'onvif', q: tr('ONVIF là gì'), tip: tr('ONVIF là tiếng nói chung giúp một app dùng được camera nhiều hãng.'), plain: true, shots: [
+      [tr('Một app xem được camera của nhiều hãng.'), () => [['Hikvision', 28], ['Dahua', 75], ['TP-Link', 122]].map(([s, y]) => card(14, y - 17, 92, 34, 9) + device(38, y + 5, .55) + text(56, y + 3.5, s, { size: 9.5, bold: true }) + arrow(112, y, 160, 75 + (y - 75) / 3)).join('') + home(192, 75, 24)],
+      [tr('Không tìm thấy camera? Bật ONVIF trong trang của camera.'), () => page(tr('Trang của camera'), row(32, 48, 176, 'globe', tr('Mạng')) + row(32, 80, 176, 'cctv', 'ONVIF', flip(174, 84.5)) + tap(200, 98))],
+    ] },
+    { id: 'areas', q: tr('Chia camera theo khu vực'), tip: tr('Gom camera theo nhà, tầng, phòng hoặc sân, để dễ tìm và dễ chia quyền xem.'), also: 'tang phong san vuon', to: '#/cameras', open: tr('Mở Camera'), cover: 1, shots: [
+      [tr('Ở trang Camera, bấm Khu vực rồi thêm nhà, tầng, phòng, sân.'), () => page(tr('Khu vực'), row(32, 42, 176, 'building-2', tr('Nhà chính')) + row(48, 71, 160, 'layers', tr('Tầng 1')) + row(64, 100, 144, 'door-closed', tr('Phòng khách')))],
+      [tr('Chọn nơi đặt từng camera.'), () => card(14, 14, 102, 122) + card(124, 14, 102, 122) + sign('door-closed', 30, 30, 13) + text(42, 33.5, tr('Phòng khách'), { size: 9.5, bold: true }) + sign('trees', 140, 30, 13) + text(152, 33.5, tr('Sân'), { size: 9.5, bold: true }) + seen(24, 48, 82, '', { dark: true }) + seen(134, 48, 82, person(80, 82)) + device(65, 122, .6) + device(175, 122, .6)],
+    ] },
+    { id: 'camera-lost', q: tr('Camera mất kết nối'), tip: tr('Thường do mất điện, khác mạng với máy chủ hoặc sai mật khẩu.'), also: 'mat khau password wifi mat mang offline', to: '#/cameras', open: tr('Mở Camera'), note: tr('Router đổi địa chỉ của camera? Máy chủ thường tự tìm lại trong vài phút.'), shots: [
+      [tr('Xem camera có điện không.'), () => device(86, 62, 1.7) + step('M52 88V116H150', muted, '0') + disc('plug', 172, 116, 18, gold, '#1f2a40') + no(118, 28, 11)],
+      [tr('Camera và máy chủ phải cùng một mạng.'), () => device(48, 60, 1.1) + disc('router', 120, 72, 22) + disc('server', 198, 72, 18, paper, blue) + arrow(74, 66, 92, 70) + arrow(148, 72, 174, 72) + mid(48, 106, tr('Camera'), { bold: true }) + mid(120, 118, 'Router', { bold: true }) + mid(198, 106, tr('Máy chủ'), { bold: true })],
+      [tr('Mở camera, bấm Khác, chọn Sửa kết nối rồi nhập lại mật khẩu.'), () => page(tr('Sửa kết nối'), typed(32, 44, 176, '192.168.1.21') + typed(32, 70, 176, '••••••••') + press(120, 114, tr('Lưu'), { main: true, w: 70, tapped: true }))],
+    ] },
+    { id: 'no-events', q: tr('Camera không báo sự kiện'), tip: tr('Vẫn xem được hình nhưng không báo khi có người, thường do tài khoản camera.'), also: 'chuyen dong', note: tr('Vài camera không báo sự kiện được. Bạn vẫn xem trực tiếp như thường.'), to: '#/cameras', open: tr('Mở Camera'), shots: [
+      [tr('Có người mà không báo: sai mật khẩu, hoặc tài khoản chưa có quyền dùng ONVIF.'), () => seen(24, 22, 150, person(96, 82, 1.4)) + frame(98, 32, 34, 72) + disc('bell-off', 188, 60, 22, bad, paper)],
+      [tr('Mở camera, bấm Khác, chọn Sửa kết nối rồi nhập lại.'), () => page(tr('Sửa kết nối'), typed(32, 44, 176, 'admin') + typed(32, 70, 176, '••••••••') + press(120, 114, tr('Lưu'), { main: true, w: 70, tapped: true }))],
+    ] },
+    { id: 'advanced', q: tr('Các tuỳ chọn Nâng cao'), tip: tr('Chỉ hiện những gì camera này hỗ trợ. Đổi nhầm thì bấm Hoàn tác.'), also: 'wdr nguoc sang fps bitrate chat luong hinh', plain: true, shots: [
+      [tr('Chống ngược sáng (WDR): thấy rõ cả chỗ tối và chỗ nắng.'), () => seen(14, 42, 102, '<rect width="160" height="90" fill="#fff" fill-opacity=".65"/><path d="M0 0h80v90H0z" fill="#0e1830" fill-opacity=".8"/>') + seen(124, 42, 102) + no(116, 42) + yes(226, 42)],
+      [tr('Khung hình mỗi giây: càng cao càng mượt. Nhà ở chỉ cần 15.'), () => [0, 1, 2, 3].map(i => `<g opacity="${.3 + i * .23}">${person(42 + i * 26, 76, 1.5)}</g>`).join('') + box(24, 104, 192, 5, line, 2.5) + box(24, 104, 96, 5, blue, 2.5) + dot(120, 106.5, 8, blue) + mid(120, 130, '15', { bold: true, size: 13 }) + mid(188, 74, '15 fps', { bold: true, size: 14 })],
+      [tr('Chất lượng: càng nét thì thẻ nhớ càng mau đầy.'), () => seen(20, 26, 124, person(80, 80, 1.3)) + card(164, 24, 52, 92, 8) + box(172, 48, 36, 60, soft, 4) + box(172, 66, 36, 42, gold, 4) + mid(190, 40, 'SD', { bold: true }) + arrow(147, 61, 159, 61)],
+      [tr('Ngõ ra: chỗ nối còi hoặc cổng điện vào camera.'), () => device(62, 72, 1.5) + arrow(98, 66, 140, 46) + arrow(98, 74, 140, 98) + disc('siren', 168, 44, 20, gold, '#1f2a40') + disc('fence', 168, 102, 20)],
+      [tr('Vị trí gốc: hướng camera quay về sau khi bạn điều khiển.'), () => `<path d="M88 66L206 16V116z" fill="${gold}" fill-opacity=".35"/>` + device(70, 74, 1.4) + disc('house', 176, 66, 16)],
+      [tr('Đổi nhầm? Bấm Hoàn tác trong thông báo vừa hiện.'), () => page(tr('Hình ảnh'), words(32, 48, 90) + words(32, 64, 60) + flip(178, 46)) + box(28, 90, 184, 32, ink, 10) + text(40, 110, tr('Đã gửi tới camera'), { fill: paper }) + text(200, 110, tr('Hoàn tác'), { bold: true, fill: gold, at: 'end' }) + tap(200, 118)],
+    ] },
+    { id: 'firmware', q: tr('Nâng cấp firmware camera'), tip: tr('Bản mới sửa lỗi và vá bảo mật. Quản trị viên xác nhận từng camera.'), also: 'cap nhat phien ban', ...settings('firmware', tr('Firmware camera'), 'admin'), shots: [
+      [tr('Có bản mới thì app báo ngay ở Firmware camera.'), () => page(tr('Firmware camera'), row(32, 46, 176, 'cctv', tr('Cổng'), pill(204 - tr('Bản mới').length * 2.45 - 7, 58, tr('Bản mới'))) + row(32, 78, 176, 'cctv', tr('Sân'), yes(196, 90, 7)))],
+      [tr('Không hỏi được hãng? Tải file từ trang của hãng: đúng model, đúng phiên bản phần cứng, đúng vùng bán.'), () => card(24, 28, 84, 94) + disc('file-down', 66, 62, 20) + mid(66, 102, 'DS-2CD2143', { size: 9.5, bold: true }) + device(170, 74, 1.4) + mid(172, 116, 'DS-2CD2143', { size: 9.5, bold: true }) + yes(122, 70, 11)],
+      [tr('Bấm Tải file lên, rồi xác nhận từng camera.'), () => page(tr('Cổng'), box(32, 56, 176, 8, line, 4) + box(32, 56, 118, 8, blue, 4) + text(32, 82, '5.7.15  →  5.7.18', { bold: true, size: 11 }) + press(120, 112, tr('Xác nhận nâng cấp'), { main: true }))],
+    ] },
+  ]],
+  [tr('Xem và tìm lại'), 'history', [
+    { id: 'replay', q: tr('Xem lại hình đã ghi'), tip: tr('Phát hình đã ghi trên thẻ nhớ của camera hoặc đầu ghi.'), also: 'playback the nho ban ghi', cover: 1, note: tr('Hình nằm trên thẻ nhớ hoặc đầu ghi. Máy chủ không giữ bản sao.'), to: '#/cameras', open: tr('Mở Camera'), shots: [
+      [tr('Mở camera, bấm Xem lại.'), () => page(tr('Cổng'), seen(32, 44, 100, person(80, 82, 1.1)) + words(32, 112, 100) + words(32, 122, 60) + press(178, 64, tr('Xem lại'), { name: 'history', main: true, w: 76, tapped: true }))],
+      [tr('Chọn ngày, rồi bấm vào thanh thời gian. Vạch vàng là lúc có sự kiện.'), () => seen(52, 10, 136, person(90, 82, 1.2)) + disc('play', 120, 48, 14, 'rgb(0 0 0 / .6)', '#fff') + card(14, 94, 212, 46) + track(26, 104, 188, .62) + text(26, 133, '00:00', { size: 8.5, fill: muted }) + text(214, 133, '24:00', { size: 8.5, fill: muted, at: 'end' }) + tap(143, 116)],
+    ] },
+    { id: 'rewind', q: tr('Rewind khác Xem lại thế nào'), tip: tr('Rewind tìm lúc một chỗ trên hình thay đổi, khi bạn chưa biết chuyện xảy ra lúc nào.'), also: 'checkpoint tim', plain: true, cover: 1, shots: [
+      [tr('Xem lại: bạn đã biết lúc cần xem.'), () => seen(60, 14, 120) + card(14, 94, 212, 38) + track(26, 105, 188, .3) + tap(83, 116)],
+      [tr('Rewind: khoanh chỗ cần tìm, như chậu cây.'), () => seen(24, 20, 192, pot(76, 80)) + frame(94, 80, 42, 44, '#ecc077', '5 4') + tap(134, 122)],
+      [tr('Rewind tìm ra lúc chỗ đó đổi.'), () => seen(12, 26, 104, pot(80, 82)) + seen(124, 26, 104) + mid(64, 104, tr('Trước'), { bold: true }) + mid(176, 104, tr('Sau'), { bold: true }) + pill(120, 126, '14:32')],
+    ] },
+    { id: 'no-recordings', q: tr('Không có bản ghi'), tip: tr('Camera cần thẻ nhớ hoặc đầu ghi, và đang bật ghi hình.'), also: 'the nho sd dau ghi', note: tr('Một số camera không cho app khác đọc bản ghi.'), shots: [
+      [tr('Gắn thẻ nhớ hoặc nối đầu ghi, rồi bật ghi hình trên camera.'), () => device(64, 62, 1.5) + `<path d="M50 96h24l8 8v26H50z" fill="${gold}"/><path d="M56 101v7M62 101v7M68 101v7" stroke="#1f2a40" stroke-width="2"/>` + arrow(66, 92, 66, 74) + mid(126, 80, tr('hoặc'), { fill: muted }) + disc('hard-drive', 184, 74, 26) + mid(184, 120, tr('Đầu ghi'), { bold: true })],
+      [tr('Vào app hoặc trang của hãng, xem thẻ còn tốt không.'), () => page(tr('Trang của camera'), row(32, 48, 176, 'hard-drive', tr('Thẻ nhớ'), yes(196, 60, 7)) + row(32, 80, 176, 'radio', tr('Ghi hình'), flip(174, 84.5)))],
+    ] },
+    { id: 'map', name: tr('Bản đồ nhà'), q: tr('Đọc bản đồ nhà'), tip: tr('Vùng vàng là nơi camera vừa phát hiện. Kéo hoặc vuốt để xoay.'), also: '3d mo hinh', plain: true, note: tr('Bản đồ cho biết khu vực, không phải vị trí chính xác.'), shots: [
+      [tr('Vùng vàng: camera vừa phát hiện ở đó.'), () => plan(`<path d="M38 88L120 48l40 20-82 40z" fill="${gold}" fill-opacity=".75"/>`) + disc('cctv', 44, 60, 11) + person(98, 84, .9)],
+      [tr('Chấm vàng: có người đi từ camera này sang camera khác.'), () => plan('') + `<path d="M66 82L118 74L172 80" stroke="${gold}" stroke-width="5" stroke-linecap="round" stroke-dasharray="0 10" fill="none"/>` + disc('cctv', 52, 66, 11) + disc('cctv', 190, 66, 11) + person(178, 92, .9)],
+      [tr('Kéo hoặc vuốt để xoay. Trên máy tính, giữ Ctrl và cuộn để phóng to.'), () => plan('') + `<path d="M62 124A74 20 0 0 0 178 124" fill="none" stroke="${blue}" stroke-width="3" stroke-linecap="round"/><path d="M170 122l9 1-2 9M70 122l-9 1 2 9" fill="none" stroke="${blue}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` + tap(120, 80)],
+    ] },
+    { id: 'names', q: tr('Đặt tên cho người, xe, vật nuôi'), tip: tr('Đặt tên để sự kiện ghi rõ là ai, thay vì chỉ có người.'), also: 'doi ten nguoi quen', to: '#/known', open: tr('Mở Người và vật quen'), note: tr('Người chỉ được so theo quần áo và dáng người, không nhận diện khuôn mặt.'), shots: [
+      [tr('Mở một sự kiện có ảnh, bấm Đặt tên.'), () => seen(20, 16, 150, person(90, 82, 1.4)) + frame(88, 28, 34, 70) + press(166, 122, tr('Đặt tên'), { main: true, name: 'tag', tapped: true })],
+      [tr('Bật AI gợi ý, lần sau app đoán tên và chờ bạn xác nhận.'), () => seen(20, 16, 120, person(80, 82, 1.4)) + card(96, 74, 130, 62) + sign('sparkles', 112, 92, 13) + text(124, 95.5, tr('Có thể là Ba'), { bold: true }) + press(129, 118, tr('Đúng'), { main: true, w: 44 }) + press(188, 118, tr('Không phải'), { w: 66 })],
+    ] },
+    { id: 'monitor', q: tr('Giám sát camera'), tip: tr('Camera nào hay mất kết nối, trả lời chậm hay gửi nhiều dữ liệu.'), also: 'bang thong luu luong snmp netflow', to: '#/monitor', open: tr('Mở Giám sát'), role: 'admin', note: tr('Số liệu giữ 7 ngày. Nhiều camera gia đình không có SNMP.'), shots: [
+      [tr('Khoảng 30 giây một lần, máy chủ đo từng camera.'), () => page(tr('Giám sát'), text(32, 56, tr('Cổng')) + box(92, 48, 116, 10, blue, 3) + text(32, 76, tr('Sân')) + box(92, 68, 116, 10, blue, 3) + box(150, 68, 14, 10, bad, 1) + `<path d="M32 118l18-10 16 6 20-16 20 10 20-18 22 12 20-8 20 6 20-10" fill="none" stroke="${blue}" stroke-width="2.5" stroke-linejoin="round"/>`)],
+      [tr('Muốn thấy tổng lưu lượng: bật SNMP trên camera, rồi bấm Thiết lập SNMP.'), () => page(tr('Trang của camera'), row(32, 46, 176, 'activity', 'SNMP 3', flip(174, 50.5)) + press(120, 104, tr('Thiết lập SNMP'), { main: true, tapped: true }))],
+      [tr('Nhà dùng UniFi: kết nối ở Cài đặt, Router để thấy lưu lượng mọi camera.'), () => disc('router', 120, 74, 26) + [[40, 34], [40, 114], [200, 34], [200, 114]].map(([x, y]) => device(x, y, .8) + arrow(x + (x < 120 ? 24 : -26), y + (y < 74 ? 4 : -8), 120 + (x < 120 ? -30 : 30), 74 + (y < 74 ? -12 : 12))).join('')],
+    ] },
+  ]],
+  [tr('Trợ lý và nhắc việc'), 'sparkles', [
+    { id: 'no-notifications', name: tr('Thông báo'), q: tr('Không nhận được thông báo'), tip: tr('Mỗi điện thoại hoặc trình duyệt cần bật riêng.'), also: 'canh bao chuong im lang', ...settings('notifications', tr('Thông báo')), shots: [
+      [tr('Mở Cài đặt, Thông báo rồi bật trên từng thiết bị.'), () => page(tr('Thông báo'), row(32, 52, 176, 'bell', tr('Báo cho tôi'), flip(178, 56.5)) + tap(204, 70) + sign('smartphone', 84, 106, 26, muted) + sign('laptop', 140, 106, 30, muted))],
+      [tr('Xem máy có chặn thông báo hoặc đang ở chế độ không làm phiền không.'), () => phone(84, 8, 72, 134, disc('moon', 120, 58, 18, '#4a4f9c', '#fff') + mid(120, 94, '22:10', { bold: true, size: 13 }) + words(102, 108, 36)) + no(156, 26, 11)],
+      [tr('Trên iPhone: bấm Chia sẻ, chọn Thêm vào MH chính, rồi mở từ biểu tượng mới.'), () => phone(28, 8, 72, 134, words(42, 34, 44) + words(42, 46, 30) + disc('share', 64, 112, 14)) + arrow(108, 76, 134, 76) + phone(142, 8, 72, 134, [0, 1, 2, 3].map(i => box(154 + (i % 2) * 26, 32 + (i >> 1) * 28, 20, 20, i === 2 ? blue : soft, 6)).join('') + sign('house', 164, 70, 13, onBlue))],
+    ] },
+    { id: 'assistant', name: tr('Trợ lý nhà'), q: tr('Trợ lý nhà nhìn thấy gì'), tip: tr('Hỏi về nhà bằng lời thường. AI trả lời từ một ảnh camera vừa chụp.'), also: 'ai claude hoi nha api key', ...settings('ai', tr('Dịch vụ AI')), note: tr('AI có thể nhầm. Đừng dùng thay cho báo động.'), shots: [
+      [tr('Hỏi như nói chuyện.'), () => box(40, 40, 160, 34, blue, 14) + mid(120, 61.5, tr('Cổng đã đóng chưa?'), { fill: onBlue, bold: true, size: 11 }) + `<path d="M168 70l16 14v-14z" fill="${blue}"/>` + disc('user', 196, 104, 15, gold, '#1f2a40')],
+      [tr('Máy chủ chụp một ảnh và gửi tới dịch vụ AI mà quản trị viên đã chọn.'), () => seen(14, 44, 104) + arrow(126, 74, 152, 74) + disc('sparkles', 188, 74, 28)],
+      [tr('Bạn nhận câu trả lời.'), () => card(24, 24, 192, 102) + seen(36, 38, 76) + yes(132, 52, 9) + text(146, 56, tr('Đã đóng'), { bold: true, size: 12 }) + words(126, 72, 74) + words(36, 96, 164) + words(36, 108, 120)],
+    ] },
+    { id: 'reminders', q: tr('Nhắc cửa, đèn và giao hàng'), tip: tr('Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng hoặc có người giao hàng.'), also: 'cong cua cuon', ...settings('reminders', tr('Lời nhắc trong nhà')), cover: 1, shots: [
+      [tr('Quản trị viên chọn camera nhìn rõ cửa hoặc đèn, rồi đặt thời gian.'), () => page(tr('Lời nhắc trong nhà'), row(32, 44, 176, 'door-open', tr('Cổng'), text(200, 59.5, tr('10 phút'), { at: 'end', size: 9.5, bold: true })) + row(32, 74, 176, 'lightbulb', tr('Đèn sân'), text(200, 89.5, tr('30 phút'), { at: 'end', size: 9.5, bold: true })) + row(32, 104, 176, 'package', tr('Giao hàng')))],
+      [tr('Có việc thì điện thoại cả nhà cùng báo.'), () => [30, 94, 158].map((x, i) => phone(x, 24, 54, 104, box(x + 7, 44, 40, 34, `color-mix(in oklab, ${gold} 35%, ${paper})`, 6) + sign(['door-open', 'door-open', 'door-open'][i], x + 17, 61, 12) + words(x + 27, 54, 15, ink) + words(x + 27, 63, 12))).join('') + dot(148, 28, 8, bad) + dot(84, 28, 8, bad) + dot(212, 28, 8, bad)],
+      [tr('Ai bấm Để tôi lo thì cả nhà biết đã có người lo.'), () => card(24, 26, 192, 98) + sign('door-open', 44, 48, 18, 'var(--gold)') + text(60, 52, tr('Cổng mở hơn 10 phút'), { bold: true, size: 11 }) + press(120, 92, tr('Để tôi lo'), { main: true, name: 'hand', tapped: true })],
+    ] },
+    { id: 'channels', q: tr('Gửi cảnh báo vào email, Teams, Discord'), tip: tr('Gửi thêm cảnh báo của nhà tới email, Teams hoặc Discord.'), also: 'webhook', ...settings('channels', tr('Kênh cảnh báo'), 'admin'), note: tr('Ai đọc được kênh sẽ thấy cảnh báo của mọi camera. Hãy chọn kênh riêng của nhà.'), shots: [
+      [tr('Quản trị viên nhập nơi nhận.'), () => home(46, 75, 22) + [['mail', 'Email', 28], ['users', 'Teams', 75], ['message-circle', 'Discord', 122]].map(([n, s, y]) => arrow(76, 75 + (y - 75) / 4, 122, y) + card(130, y - 17, 94, 34, 9) + sign(n, 148, y, 15) + text(164, y + 3.5, s, { bold: true })).join('')],
+      [tr('Bấm Gửi thử, rồi mở kênh xem tin đã tới chưa.'), () => page('Discord', box(32, 46, 176, 32, soft, 8) + disc('bell', 48, 62, 9) + words(64, 55, 100, ink) + words(64, 66, 70, muted) + press(120, 108, tr('Gửi thử'), { main: true, name: 'send', tapped: true }))],
+    ] },
+    { id: 'mailbox', q: tr('Thiết lập hộp thư gửi'), tip: tr('Địa chỉ máy chủ dùng để gửi cảnh báo và mã đăng nhập, khác với nơi nhận.'), also: 'smtp gmail icloud yahoo mat khau ung dung', ...settings('channels', tr('Kênh cảnh báo'), 'admin'), note: tr('Gmail, iCloud và Yahoo không nhận mật khẩu thường ngày. Chưa thấy thư thì xem mục thư rác.'), shots: [
+      [tr('Chọn dịch vụ thư, nhập địa chỉ email đầy đủ và mật khẩu ứng dụng.'), () => page(tr('Hộp thư gửi'), typed(32, 44, 176, 'nha@example.com') + typed(32, 70, 176, '•••• •••• •••• ••••') + sign('key-round', 196, 80, 12, 'var(--gold)') + text(32, 106, tr('Mật khẩu ứng dụng'), { size: 9.5, fill: muted }))],
+      [tr('Máy chủ gửi một thư thử, và chỉ lưu khi thư đi được.'), () => home(50, 75, 22) + arrow(80, 75, 138, 75) + card(148, 48, 72, 54, 8) + `<path d="M150 52l34 26 34-26" fill="none" stroke="${blue}" stroke-width="2.5"/>` + yes(220, 48, 11)],
+    ] },
+    { id: 'weather', q: tr('Thời tiết hôm nay'), tip: tr('Nhắc cất đồ khi mưa, và cho biết chỗ nào thường có nắng lúc nào.'), also: 'mua nang phoi do', plain: true, note: tr('Đây không phải dự báo. Khi nhiều mây, app nói chưa chắc thay vì đoán.'), shots: [
+      [tr('Mưa: nhắc khi có vẻ đang mưa mà đồ còn phơi. Cần dịch vụ AI.'), () => seen(20, 16, 200, clothes + '<rect width="160" height="90" fill="#54657f" fill-opacity=".45"/>' + rain) + disc('bell', 212, 24, 13, gold, '#1f2a40')],
+      [tr('Nắng: quản trị viên khoanh tối đa 3 vùng trên camera đứng yên.'), () => seen(20, 18, 200, clothes + '<path d="M90 60h60l10 30H78z" fill="#ffe9a8" fill-opacity=".7"/>') + frame(120, 48, 98, 42, '#ecc077', '5 4') + disc('sun', 40, 34, 13, gold, '#1f2a40')],
+      [tr('Sau ít nhất 3 ngày nắng, app biết chỗ đó thường có nắng lúc nào.'), () => [0, 1, 2].map(i => card(28 + i * 64, 22, 56, 50, 9) + sign('sun', 56 + i * 64, 47, 24, 'var(--gold)')).join('') + box(28, 92, 184, 14, soft, 7) + box(84, 92, 66, 14, gold, 7) + mid(117, 124, '9:00 – 13:00', { bold: true })],
+    ] },
+  ]],
+  [tr('Người dùng và quản trị'), 'users', [
+    { id: 'roles', name: tr('Vai trò'), q: tr('Ba vai trò khác nhau ra sao'), tip: tr('Người xem chỉ xem. Người vận hành điều khiển camera. Quản trị viên làm được mọi việc.'), also: 'phan quyen admin', plain: true, shots: [
+      [tr('Người xem: xem camera, sự kiện và nhận việc khi có cảnh báo.'), () => role(['eye', 'bell', 'hand'], '#5f7fae')],
+      [tr('Người vận hành: thêm quay camera, chỉnh hình, đặt tên và hỏi Trợ lý nhà.'), () => role(['eye', 'bell', 'hand', 'rotate-ccw', 'tag', 'sparkles'], '#cc9942')],
+      [tr('Quản trị viên: thêm camera, bản đồ, lời nhắc và người dùng.'), () => role(['eye', 'bell', 'hand', 'rotate-ccw', 'tag', 'sparkles', 'cctv', 'box', 'users'], '#305390')],
+    ] },
+    { id: 'access', q: tr('Chỉ cho một người xem vài camera'), tip: tr('Chọn khu vực hoặc từng camera mà mỗi người được xem.'), also: 'phan quyen gioi han', ...settings('users', tr('Người dùng'), 'admin'), cover: 2, shots: [
+      [tr('Ở dòng của người đó, bấm Chọn camera.'), () => page(tr('Người dùng'), box(32, 50, 176, 44, soft, 9) + disc('user', 52, 72, 12, gold, '#1f2a40') + text(70, 76, 'An', { bold: true, size: 11 }) + press(154, 72, tr('Chọn camera'), { name: 'cctv', tapped: true }))],
+      [tr('Chọn cả khu vực hoặc từng camera.'), () => page(tr('Bà được xem'), [[tr('Sân'), 'trees', true], [tr('Cổng'), 'cctv', true], [tr('Phòng ngủ'), 'cctv', false]].map(([s, n, on], i) => row(32, 44 + i * 29, 176, n, s, flip(176, 48.5 + i * 29, on))).join(''))],
+      [tr('Máy chủ chặn hẳn phần còn lại, không chỉ ẩn đi.'), () => seen(14, 34, 100, person(90, 82)) + box(126, 34, 100, 56.25, 'var(--control)', 6) + sign('lock', 176, 62, 24, '#fff') + yes(114, 34, 9) + no(226, 34, 9) + mid(64, 112, tr('Sân'), { bold: true }) + mid(176, 112, tr('Phòng ngủ'), { bold: true })],
+    ] },
+    { id: 'watching', name: tr('Đang đăng nhập'), q: tr('Ai đang xem camera nào'), tip: tr('Quản trị viên thấy ai đang đăng nhập, đang xem gì và lịch sử 90 ngày.'), also: 'lich su hoat dong nhat ky', ...settings('activity', tr('Hoạt động'), 'admin'), plain: true, note: tr('Không ghi mật khẩu, mã, khoá hay câu hỏi gửi Trợ lý nhà. Xoá một người thì lịch sử của họ cũng bị xoá.'), shots: [
+      [tr('Ai đang đăng nhập và đang xem camera nào.'), () => page(tr('Đang đăng nhập'), [['An', tr('Cổng'), gold], [tr('Bà'), '', '#8fae86']].map(([s, at, c], i) => box(32, 44 + i * 40, 176, 34, soft, 8) + dot(50, 61 + i * 40, 9, c) + dot(57, 67 + i * 40, 4, 'var(--ok)', `stroke="${paper}"`) + text(66, 64.5 + i * 40, s, { bold: true }) + (at ? sign('eye', 152, 61 + i * 40, 12) + text(164, 64.5 + i * 40, at) : '')).join(''))],
+      [tr('Lịch sử đăng nhập, xem camera và thay đổi trong 90 ngày.'), () => page(tr('Lịch sử hoạt động'), `<path d="M44 52v68" stroke="${line}" stroke-width="2"/>` + ['key-round', 'eye', 'pencil'].map((n, i) => disc(n, 44, 54 + i * 30, 10) + words(64, 48 + i * 30, 90 - i * 14, muted) + words(64, 57 + i * 30, 54) + text(208, 57 + i * 30, ['08:10', '08:12', '09:30'][i], { at: 'end', size: 9, fill: muted })).join(''))],
+    ] },
+    { id: 'passkey', name: 'Passkey', q: tr('Đăng nhập bằng khuôn mặt hoặc vân tay'), tip: tr('Passkey thay cả hai bước đăng nhập bằng khuôn mặt, vân tay hoặc mã PIN của máy.'), also: 'mat khau face id windows hello', ...settings('account', tr('Tài khoản')), cover: 1, note: tr('Trên Windows, bật Windows Hello trước. Khuôn mặt và vân tay không rời khỏi máy.'), shots: [
+      [tr('Mở Cài đặt, Tài khoản rồi bấm Thêm passkey.'), () => page('Passkey', typed(32, 48, 176, 'Laptop') + press(120, 100, tr('Thêm passkey'), { main: true, name: 'key-round', tapped: true }))],
+      [tr('Lần sau, nhìn vào máy hoặc chạm vân tay là vào.'), () => box(44, 22, 152, 92, ink, 9) + box(50, 28, 140, 80, paper, 5) + box(28, 114, 184, 9, 'var(--control)', 4.5) + sign('scan-face', 94, 66, 40) + sign('fingerprint-pattern', 148, 66, 36, 'var(--gold)') + yes(190, 28, 10)],
+    ] },
+    { id: 'lost-phone', q: tr('Mất điện thoại tạo mã đăng nhập'), tip: tr('Quản trị viên đặt lại mã, rồi bạn quét mã QR mới.'), also: 'quen mat khau password otp ung dung xac thuc', ...settings('users', tr('Người dùng'), 'admin'), shots: [
+      [tr('Nhờ quản trị viên mở Cài đặt, Người dùng.'), () => person(66, 116, 2.4, '#cc9942') + person(174, 116, 2.4) + sign('shield-check', 174, 108, 17, '#fff') + sign('smartphone', 108, 76, 26, muted) + no(120, 62, 8)],
+      [tr('Ở dòng của bạn, bấm nút ba chấm, chọn Đặt lại mã đăng nhập.'), () => page(tr('Người dùng'), box(32, 44, 176, 32, soft, 8) + disc('user', 50, 60, 10, gold, '#1f2a40') + text(66, 63.5, 'An', { bold: true }) + sign('ellipsis', 194, 60, 15, ink)) + card(66, 82, 142, 30, 9) + sign('key-round', 82, 97, 13) + text(94, 100.5, tr('Đặt lại mã đăng nhập'), { bold: true, size: 9.5 }) + tap(200, 110)],
+      [tr('Đăng nhập lại và quét mã QR mới. Passkey cũ cũng bị xoá, hãy thêm lại.'), () => card(24, 26, 98, 98) + sign('qr-code', 73, 75, 70, ink) + arrow(130, 75, 152, 75) + phone(162, 16, 58, 118, mid(191, 72, '482 915', { bold: true, size: 11 }) + words(174, 84, 34, blue))],
+    ] },
+    { id: 'personal', q: tr('Đổi giao diện và sắp xếp màn hình'), tip: tr('Chọn sáng tối, màu và logo, rồi xếp các mục theo ý bạn.'), also: 'mau logo ngon ngu nen toi an hien', ...settings('order', tr('Sắp xếp')), note: tr('Mỗi người một kiểu, giống nhau trên mọi thiết bị của người đó.'), plain: true, shots: [
+      [tr('Mục Giao diện: ngôn ngữ, sáng tối, logo, cỡ ô camera và màu.'), () => box(24, 22, 94, 80, '#faf8f4', 10, `stroke="${line}"`) + box(122, 22, 94, 80, '#161a22', 10) + sign('sun', 71, 44, 20, '#a87622') + sign('moon', 169, 44, 20, '#ecc077') + words(44, 66, 54, '#dcd5c5') + words(44, 80, 36, '#305390') + words(142, 66, 54, '#363e4c') + words(142, 80, 36, '#a9c1ec') + ['#305390', '#55652f', '#964530', '#7a5238', '#45494f'].map((c, i) => dot(72 + i * 24, 124, 8, c)).join('')],
+      [tr('Mục Sắp xếp: kéo để đổi thứ tự, bấm con mắt để ẩn.'), () => page(tr('Màn hình nhà'), row(32, 42, 176, 'box', tr('Bản đồ nhà'), sign('eye', 194, 54, 13, ink)) + row(32, 100, 176, 'sparkles', tr('Trợ lý nhà'), sign('eye-off', 194, 112, 13, muted)) + `<g transform="rotate(-3 120 83)">` + box(38, 71, 176, 24, paper, 7, `stroke="${blue}" stroke-width="2"`) + sign('cctv', 52, 83, 12) + text(64, 86.5, tr('Camera'), { size: 9.5 }) + '</g>' + tap(150, 84))],
+    ] },
+    { id: 'unifi', name: tr('Kết nối UniFi'), q: tr('UniFi không kết nối được'), tip: tr('Nối UniFi bằng tài khoản chỉ xem, để biết lưu lượng của từng camera.'), also: 'router ubiquiti', ...settings('router', 'Router', 'admin'), note: tr('Thiếu camera trong danh sách? Có thể nó cắm vào switch không phải của UniFi.'), shots: [
+      [tr('Nhập địa chỉ trang UniFi trong mạng nhà, ví dụ 192.168.0.1.'), () => page(tr('Kết nối UniFi'), typed(32, 46, 176, '192.168.0.1') + disc('router', 80, 104, 18) + arrow(106, 104, 138, 104) + home(162, 104, 15))],
+      [tr('Tạo trong UniFi một admin riêng chỉ xem, bật Restrict to Local Access Only, không bật xác thực hai lớp.'), () => page('UniFi admin', row(32, 44, 176, 'lock', 'Local Access Only', flip(174, 48.5)) + row(32, 73, 176, 'eye', 'View Only', yes(196, 85, 7)) + row(32, 102, 176, 'smartphone', '2FA', flip(174, 106.5, false)))],
+      [tr('Nhập sai nhiều lần thì UniFi khoá tạm. Chờ 15 phút, rồi bấm Kiểm tra lại.'), () => sign('clock', 70, 72, 64, 'var(--gold)') + mid(70, 126, tr('15 phút'), { bold: true, size: 12 }) + press(168, 72, tr('Kiểm tra lại'), { main: true, name: 'refresh-cw', tapped: true })],
+    ] },
+    { id: 'abroad', q: tr('Camera gửi dữ liệu tới nước nào'), tip: tr('Router báo cho máy chủ biết mỗi camera nói chuyện với nước nào.'), also: 'netflow ipfix sflow nuoc ngoai trung quoc ip', ...settings('router', 'Router', 'admin'), cover: 1, note: tr('Gửi ra nước ngoài chưa chắc có hại: nhiều hãng đặt máy chủ xem từ xa ở nước khác.'), shots: [
+      [tr('Ở Cài đặt, Router, bật nhận dữ liệu rồi làm theo các bước cho hãng router của bạn.'), () => disc('router', 66, 66, 26) + arrow(100, 66, 146, 66) + home(178, 66, 24) + mid(66, 116, 'Router', { bold: true }) + mid(178, 116, tr('Máy chủ'), { bold: true })],
+      [tr('Vài phút sau, mỗi camera hiện các nước nó gửi tới.'), () => device(46, 78, 1.1) + sign('globe', 164, 75, 96, `color-mix(in oklab, ${blue} 35%, ${paper})`, paper) + step('M72 70Q110 24 148 54', gold) + step('M72 74Q120 100 178 92', gold) + pill(148, 50, 'VN', blue, onBlue) + pill(182, 94, 'SG', blue, onBlue)],
+      [tr('Chưa thấy gì? Xem lại địa chỉ nhận và cổng trong router, rồi tường lửa của máy chủ.'), () => disc('router', 40, 75, 20) + arrow(68, 75, 100, 75, bad) + [0, 1, 2, 3].map(r => [0, 1].map(c => box(108 + c * 17 - (r % 2) * 5, 38 + r * 19, 15, 17, '#b5653f', 2)).join('')).join('') + no(124, 75, 11) + home(196, 75, 20)],
+    ] },
+  ]],
+];
+
+function plan(more) { // a floor with low walls, seen from a corner
+  return `<path d="M30 84L120 40l90 44-90 44z" fill="${paper}" stroke="${line}"/>${more}<path d="M30 84V68L120 24V40zM210 84V68L120 24V40z" fill="var(--wall)"/><path d="M120 24v16" stroke="${paper}"/><path d="M78 107L122 85" stroke="var(--wall)" stroke-width="4"/>`;
+}
+function role(can, color) {
+  return person(54, 118, 3, color) + can.map((n, i) => card(110 + i % 3 * 38, 24 + (i / 3 | 0) * 36, 32, 30, 8) + sign(n, 126 + i % 3 * 38, 39 + (i / 3 | 0) * 36, 16)).join('');
+}
+
+/** One picture. What it shows is said by the words beside it, so a screen reader skips it. */
+export function draw(shot) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 240 150');
+  svg.setAttribute('class', 'shot');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = shot[1]();
+  return svg;
+}
+
+export const topic = id => HELP.flatMap(g => g[2]).find(t => t.id === id);
+
+/** What needs no page in Trợ giúp: [title, words, a topic that says more]. */
+export const TIPS = {
+  recent: [tr('Vừa xảy ra'), tr('Những lần camera thấy người, xe hoặc chuyển động gần đây. Bấm vào để xem ảnh.'), 'no-events'],
+  seen: [tr('Sự kiện'), tr('Những lần camera thấy người, xe hoặc chuyển động gần đây. Bấm vào để xem ảnh.'), 'no-events'],
+  cameras: [tr('Camera'), tr('Bấm một camera để xem trực tiếp. Đổi thứ tự ở Cài đặt, Sắp xếp.'), 'camera-lost'],
+  pad: [tr('Quay quét'), tr('Giữ nút để quay hoặc phóng, thả ra là dừng.'), 'advanced'],
+  stream: [tr('Luồng video'), tr('Luồng 1 thường là hình rõ nhất. Luồng 2 nhẹ hơn, để xem từ xa.'), 'advanced'],
+  chip: [tr('AI trên camera'), tr('Camera tự nhận ra người, xe hoặc việc vượt hàng rào ảo, không cần dịch vụ AI.'), 'advanced'],
+  info: [tr('Thông tin'), tr('Mẫu và số máy cần khi tìm firmware hoặc hỏi hãng.'), 'firmware'],
+  tabs: [tr('Thanh điều hướng'), tr('Mục đầu tiên mở ra khi bạn vào ứng dụng.'), 'personal'],
+  sort: [tr('Thứ tự camera'), tr('Dùng cho trang Nhà, trang Camera và mọi danh sách camera.'), 'personal'],
+  account: [tr('Tài khoản'), tr('Vai trò quyết định bạn làm được gì. Quản trị viên đổi vai trò ở mục Người dùng.'), 'roles'],
+  key: [tr('Model AI và API key'), tr('API key là mã của dịch vụ AI, dùng để tính phí. Có key thì Trợ lý nhà mới chạy.'), 'assistant'],
+  domain: [tr('Tên miền và IP public'), tr('Nhà mạng hay đổi IP. Bật mục này để tên miền luôn trỏ về nhà.')],
+  diagnosis: [tr('Chẩn đoán bằng Claude'), tr('Cho Claude đọc số liệu của app để tìm lỗi. Claude chỉ đọc, không đổi được gì.')],
+  past: [tr('Lịch sử hoạt động'), tr('Ai đã đăng nhập, xem camera hoặc đổi cài đặt trong 90 ngày.'), 'watching'],
+  made: [tr('Phòng nhập tay'), tr('Nhập chiều rộng và chiều dài, app dựng phòng hộp đơn giản.')],
+  pins: [tr('Camera trên bản đồ'), tr('Chọn camera, rồi đặt vào mô hình và xoay theo hướng nhìn thật.')],
+};
+
+/** Words that camera makers use and few people know, by the end of an option's id. */
+const OPTIONS = [
+  [/WideDynamicRange\.Mode$/, tr('Thấy rõ cả chỗ tối lẫn chỗ nắng. Hợp với cửa ra vào.')],
+  [/BacklightCompensation\.Mode$/, tr('Làm sáng người hoặc vật đứng trước nguồn sáng mạnh.')],
+  [/Exposure\.Mode$/, tr('Lượng ánh sáng vào hình. Nên để tự động.')],
+  [/WhiteBalance\.Mode$/, tr('Giữ màu trắng không bị ngả vàng hoặc xanh. Nên để tự động.')],
+  [/IrCutFilter$/, tr('Ban ngày có màu. Ban đêm dùng hồng ngoại, hình đen trắng. Nên để tự động.')],
+  [/ColorSaturation$/, tr('Màu đậm hay nhạt. Về 0 là hình đen trắng.')],
+  [/\/Resolution$/, tr('Càng lớn càng rõ, nhưng tốn mạng và thẻ nhớ hơn.')],
+  [/FrameRateLimit$/, tr('Càng cao càng mượt và càng tốn mạng. Nhà ở chỉ cần 15.')],
+  [/BitrateLimit$/, tr('Lượng dữ liệu mỗi giây. Cao thì nét hơn, thấp thì nhẹ mạng.')],
+  [/GovLength$/, tr('Số nhỏ thì mở hình nhanh hơn nhưng tốn mạng hơn.')],
+  [/\/Quality$/, tr('Càng cao càng nét, và thẻ nhớ càng mau đầy.')],
+  [/^relay\//, tr('Chỗ nối còi, đèn hoặc cổng điện vào camera. Bật là có tác dụng ngay.')],
+  [/^system\/ntp$/, tr('Camera tự lấy giờ đúng, để bản ghi và sự kiện không lệch giờ.')],
+  [/^ptz\/set-home$/, tr('Lưu hướng đang nhìn, để sau này camera quay về đó.')],
+  [/LineDetection/, tr('Báo khi có ai đi qua một đường bạn vẽ trong trang của camera.')],
+  [/FieldDetection/, tr('Báo khi có ai vào và ở lại trong vùng bạn vẽ trong trang của camera.')],
+  [/SceneChangeDetection/, tr('Báo khi ai đó che hoặc xoay camera.')],
+  [/powerLineFrequencyMode$/, tr('Chọn 50 Hz ở Việt Nam để hình không nhấp nháy dưới đèn.')],
+  [/(NoiseReduce\/mode|noiseReduce.*mode)$/i, tr('Bớt hạt trên hình lúc tối. Mức cao có thể làm hình hơi mờ.')],
+  [/supplementLightMode$/, tr('Đèn trắng cho hình có màu ban đêm. Hồng ngoại thì kín đáo hơn.')],
+  [/LeLensMask/, tr('Che ống kính để không ai xem được, kể cả bạn.')],
+];
+export const optionTip = id => OPTIONS.find(([end]) => end.test(id))?.[1];
