@@ -1,0 +1,9 @@
+{
+  "version": "1.20.2",
+  "date": "2026-12-27T21:39:00+07:00",
+  "title": {"vi": "Nhật ký lỗi bớt báo nhầm", "en": "Fewer false alarms in the error log"},
+  "fixed": [
+    {"vi": "Xem lại xong một đoạn không còn bị ghi thành lỗi.", "en": "The end of a recording is no longer listed as a problem."},
+    {"vi": "Camera Imou không mở đường sự kiện riêng của hãng không còn bị ghi thành lỗi.", "en": "Imou cameras that keep the maker's own event stream closed are no longer listed as a problem."}
+  ]
+}
