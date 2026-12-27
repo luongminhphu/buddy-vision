@@ -3,8 +3,14 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go en.json ./
+COPY makers.txt ./
 COPY web ./web
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /buddy-vision .
+COPY spoke ./spoke
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /buddy-vision . \
+ && for t in linux-amd64 linux-arm64 linux-arm windows-amd64; do \
+      flags="-s -w"; case $t in windows-*) flags="$flags -H=windowsgui";; esac; \
+      CGO_ENABLED=0 GOOS=${t%-*} GOARCH=${t#*-} go build -trimpath -ldflags="$flags" -o /spokes/$t ./spoke/app || exit 1; \
+    done
 
 FROM rust:1-alpine AS camera
 WORKDIR /src
@@ -17,6 +23,7 @@ FROM alpine:3.23
 RUN apk add --no-cache ffmpeg ca-certificates tini tzdata \
  && adduser -D -u 10001 app
 COPY --from=build /buddy-vision /usr/local/bin/buddy-vision
+COPY --from=build /spokes /usr/local/share/buddy-spoke
 COPY --from=camera /src/target/release/bv-camera /usr/local/bin/bv-camera
 USER 10001
 EXPOSE 8080

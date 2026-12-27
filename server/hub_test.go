@@ -1,0 +1,247 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
+)
+
+// otherHome connects a real spoke to a real server over TLS. The "home" is this machine's loopback network.
+func otherHome(t *testing.T) (a *app, p *phone, token string, home spokeInfo, key spoke.Config) {
+	t.Helper()
+	a = testApp(t)
+	a.store.putUser("google", "boss@gmail.com", admin)
+	u, err := a.store.signIn("google", "boss@gmail.com", "s", "Boss")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _ = a.store.createSession(u.ID)
+	p = newPhone(t, a)
+	a.public = p.srv.URL
+	oldNetworks, oldRoots := spoke.Networks, spoke.Roots
+	spoke.Networks = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("127.0.0.9/28")} }
+	spoke.Roots = x509.NewCertPool()
+	spoke.Roots.AddCert(p.srv.Certificate())
+	t.Cleanup(func() { spoke.Networks, spoke.Roots = oldNetworks, oldRoots })
+
+	status, body := p.api("POST", "/api/spokes", token, map[string]string{"name": "Nhà ba mẹ"})
+	if json.Unmarshal([]byte(body), &home); status != 201 || home.Link == "" || len(home.QR) == 0 || !home.Waiting || home.PlaceID == 0 {
+		t.Fatalf("adding a home: %d %s", status, body)
+	}
+	address, code, _ := strings.Cut(home.Link, "/spoke/")
+	if key, err = spoke.Join(t.Context(), address, code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := spoke.Join(t.Context(), address, code); !errors.Is(err, spoke.ErrCode) {
+		t.Errorf("the code worked twice: %v", err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+	go func() { ended <- key.Run(ctx) }()
+	t.Cleanup(func() { stop(); <-ended; hub.drop(home.ID) })
+	for start := time.Now(); hub.get(home.ID) == nil; time.Sleep(10 * time.Millisecond) {
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("the spoke does not connect")
+		}
+	}
+	return a, p, token, home, key
+}
+
+func TestCameraInAnotherHome(t *testing.T) {
+	a, p, token, home, _ := otherHome(t)
+	f := cameraAt(t, "127.0.0.2", "8899")
+	status, body := p.api("POST", "/api/discover", token, map[string]string{"network": "10.255.255.252/30"})
+	var found []discovered
+	json.Unmarshal([]byte(body), &found)
+	var d discovered
+	for _, x := range found {
+		if x.Spoke == home.ID {
+			d = x
+		}
+	}
+	if status != 200 || d.URL != "http://"+spokeHost("127.0.0.2", home.ID)+":8899/onvif/device_service" {
+		t.Fatalf("not found: %d %s", status, body)
+	}
+	status, body = p.api("POST", "/api/cameras", token, map[string]string{"name": "Sân ba mẹ", "url": d.URL, "username": "admin", "password": "s3cret&"})
+	var cam camera
+	json.Unmarshal([]byte(body), &cam)
+	if status != 201 {
+		t.Fatalf("not added: %d %s", status, body)
+	}
+	if cam, _ = a.store.camera(cam.ID); cam.PlaceID != home.PlaceID {
+		t.Errorf("the camera is in place %d, want %d", cam.PlaceID, home.PlaceID)
+	}
+	if status, body := p.api("GET", "/api/cameras/"+cam.ID+"/snapshot", token, nil); status != 200 || body != string(f.snapshot) {
+		t.Errorf("picture: %d %q", status, body)
+	}
+	if err := cam.reach(t.Context()); err != nil {
+		t.Error(err)
+	}
+	if _, body := p.api("GET", "/api/spokes", token, nil); !strings.Contains(body, `"online":true`) || !strings.Contains(body, `"cameras":1`) {
+		t.Error(body)
+	}
+	// Removing the home takes its cameras and its key with it.
+	if status, body := p.api("DELETE", "/api/spokes/"+url.PathEscape(strings.TrimSpace(jsonOf(home.ID))), token, nil); status != 204 {
+		t.Fatalf("not removed: %d %s", status, body)
+	}
+	if list, _ := a.store.cameras(); len(list) != 0 {
+		t.Errorf("cameras left: %v", list)
+	}
+	if err := cam.reach(t.Context()); err == nil {
+		t.Error("still connected")
+	}
+}
+
+func jsonOf(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+func TestVideoFromAnotherHome(t *testing.T) {
+	_, _, _, home, _ := otherHome(t)
+	addr := (&fakeRecorder{burst: true}).start(t, 2)
+	u, _ := url.Parse(addr)
+	u.Host = spokeHost("127.0.0.1", home.ID) + ":" + u.Port()
+	u.User = url.UserPassword("admin", "secret")
+	if w, h, err := pictureSize(t.Context(), u.String()); err != nil || w == 0 || h == 0 {
+		t.Errorf("%d x %d: %v", w, h, err)
+	}
+	if picture, err := frame(t.Context(), u.String()); err != nil || !bytes.HasPrefix(picture, []byte("\xff\xd8")) {
+		t.Errorf("no picture: %v", err)
+	}
+	hub.drop(home.ID)
+	u.Host = spokeHost("127.0.0.1", home.ID+1)
+	if _, err := frame(t.Context(), u.String()); !errors.Is(err, errSpokeAway) {
+		t.Errorf("a home that is away: %v", err)
+	}
+}
+
+func TestSpokeStaysOnItsNetwork(t *testing.T) {
+	_, _, _, home, _ := otherHome(t)
+	for _, addr := range []string{"127.0.0.9:1", "127.0.1.1:80", "8.8.8.8:53", "10.0.0.1:80", "169.254.169.254:80"} {
+		_, err := hub.get(home.ID).ask(t.Context(), spoke.Call{Do: "dial", Address: addr})
+		if err == nil || err.Error() != "not on this network" {
+			t.Errorf("%s: %v", addr, err)
+		}
+	}
+	if answers := spoke.Ask(t.Context(), spoke.Question{To: "8.8.8.8:3702"}); answers != nil {
+		t.Error("asked somebody outside")
+	}
+}
+
+func TestSpokeNeedsTLSAndItsKey(t *testing.T) {
+	_, p, _, _, key := otherHome(t)
+	if _, err := spoke.Join(t.Context(), "http://127.0.0.1:1", "x"); err == nil || !strings.Contains(err.Error(), "https") {
+		t.Errorf("joined without TLS: %v", err)
+	}
+	if err := (spoke.Config{Hub: key.Hub, Token: "wrong"}).Run(t.Context()); !errors.Is(err, spoke.ErrRemoved) {
+		t.Errorf("wrong key: %v", err)
+	}
+	spoke.Roots = x509.NewCertPool() // now nobody vouches for the hub
+	if err := key.Reach(t.Context()); err == nil || !strings.Contains(err.Error(), "certificate") {
+		t.Errorf("a hub with an unknown certificate: %v", err)
+	}
+	for _, path := range []string{"/spoke/AAAAAAAAAAAAAAAAAAAAAAAAAA", "/spoke/AAAAAAAAAAAAAAAAAAAAAAAAAA/linux-amd64", "/spoke/AAAAAAAAAAAAAAAAAAAAAAAAAA/install.sh", "/spoke-program/linux-amd64"} {
+		if resp, err := p.srv.Client().Get(p.srv.URL + path); err != nil || resp.StatusCode != 404 {
+			t.Errorf("%s: %v %v", path, resp.StatusCode, err)
+		}
+	}
+}
+
+func TestSpokeDownloadNamesItsHub(t *testing.T) {
+	_, p, token, home, _ := otherHome(t)
+	old := spokeDir
+	spokeDir = t.TempDir()
+	t.Cleanup(func() { spokeDir = old; spokeSums.Clear() })
+	os.WriteFile(filepath.Join(spokeDir, "windows-amd64"), []byte("MZ"), 0o600)
+	_, body := p.api("POST", "/api/spokes/"+jsonOf(home.ID)+"/link", token, nil)
+	json.Unmarshal([]byte(body), &home)
+	resp, err := p.srv.Client().Get(home.Link + "/windows-amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address, code, _ := strings.Cut(strings.TrimPrefix(home.Link, "https://"), "/spoke/")
+	if name := resp.Header.Get("Content-Disposition"); !strings.Contains(name, "~"+strings.ReplaceAll(address, ":", "_")+"~"+code+".exe") {
+		t.Error(name)
+	}
+	resp, _ = p.srv.Client().Get(home.Link)
+	page := new(bytes.Buffer)
+	page.ReadFrom(resp.Body)
+	if resp.StatusCode != 200 || !strings.Contains(page.String(), "Nhà ba mẹ") || !strings.Contains(page.String(), home.Link+"/windows-amd64") {
+		t.Errorf("%d %s", resp.StatusCode, page)
+	}
+}
+
+func TestMakersSayWhatTheyAre(t *testing.T) {
+	tapo := append(make([]byte, 16), `{"result":{"device_type":"SMART.IPCAMERA","device_model":"C200","mac":"AA-BB-CC-DD-EE-FF"},"error_code":0}`...)
+	plug := append(make([]byte, 16), `{"result":{"device_type":"SMART.TAPOPLUG","device_model":"P100"}}`...)
+	dahua := append(make([]byte, 32), `{"mac":"14:a7:8b:00:00:01","method":"client.notifyDevInfo","params":{"deviceInfo":{"DeviceClass":"NVR","DeviceType":"DHI-NVR2108HS","HttpPort":80,"Vendor":"Private"}}}`+"\n\x00"...)
+	hik := `<?xml version="1.0" encoding="UTF-8"?><ProbeMatch><Types>inquiry</Types><DeviceDescription>DS-2CD2143G2-I</DeviceDescription><MAC>44-19-b6-00-00-01</MAC><HttpPort>80</HttpPort></ProbeMatch>`
+	for name, c := range map[string]struct {
+		read  func([]byte) (discovered, bool)
+		data  []byte
+		brand string
+		kind  string
+	}{
+		"Tapo": {readTPLink, tapo, "tapo", "camera"}, "plug": {readTPLink, plug, "", ""}, "Dahua": {readDahua, dahua, "dahua", "recorder"},
+		"Hikvision": {readHikvision, []byte(hik), "hikvision", "camera"}, "noise": {readHikvision, []byte("<Probe/>"), "", ""},
+		"short": {readTPLink, []byte("x"), "", ""}, "no JSON": {readDahua, []byte("x"), "", ""},
+	} {
+		d, ok := c.read(c.data)
+		if ok != (c.brand != "") {
+			t.Errorf("%s: %v %+v", name, ok, d)
+		}
+		if !ok {
+			continue
+		}
+		list := describe(t.Context(), nil, map[string]discovered{"192.168.1.7": d}, nil, onvifURL)
+		if len(list) != 1 || list[0].Brand != c.brand || list[0].Kind != c.kind || !list[0].Closed || list[0].Model == "" || list[0].MAC == "" {
+			t.Errorf("%s: %+v", name, list)
+		}
+	}
+	// A camera whose doors are all shut still has its maker's network card. A lamp by TP-Link is no camera.
+	list := describe(t.Context(), nil, nil, map[string]string{"192.168.1.8": "ec:71:db:00:00:01", "192.168.1.9": "00:31:92:00:00:01"}, onvifURL)
+	if len(list) != 1 || list[0].Maker != "Reolink" {
+		t.Errorf("%+v", list)
+	}
+	for model, kind := range map[string]string{"DS-7608NI-K2": "recorder", "DS-2DE4425IW-DE": "ptz", "DS-KV6113-WPE1": "doorbell", "IPC-HDW2431T": "camera", "NVR4108": "recorder", "Tapo D230": "doorbell", "": "camera"} {
+		if got := kindOf(model); got != kind {
+			t.Errorf("%s: %s, want %s", model, got, kind)
+		}
+	}
+}
+
+func TestMessagesBetweenHubAndSpoke(t *testing.T) {
+	got := make(chan string, 2)
+	oldPolicy, oldConnected := spoke.Policy, spoke.Connected
+	t.Cleanup(func() { spoke.Policy, spoke.Connected = oldPolicy, oldConnected; delete(spokeCalls, "hello") })
+	spoke.Policy = func(data json.RawMessage) error { got <- string(data); return nil }
+	spoke.Connected = func(ctx context.Context, tell func(context.Context, string, any) (json.RawMessage, error)) {
+		answer, err := tell(ctx, "hello", 7)
+		if _, unknown := tell(ctx, "nonsense", nil); err != nil || unknown == nil {
+			t.Error(err, unknown)
+		}
+		got <- string(answer)
+	}
+	spokeCalls["hello"] = func(_ *app, _ context.Context, id int64, data json.RawMessage) (any, error) {
+		return map[string]any{"from": id, "data": data}, nil
+	}
+	_, _, _, home, _ := otherHome(t)
+	if answer, want := <-got, `{"data":7,"from":`+jsonOf(home.ID)+`}`; answer != want {
+		t.Errorf("%s, want %s", answer, want)
+	}
+	if err := hub.sendPolicy(t.Context(), home.ID, []int{1}); err != nil || <-got != "[1]" {
+		t.Error(err)
+	}
+	if err := hub.sendPolicy(t.Context(), home.ID+1, nil); !errors.Is(err, errSpokeAway) {
+		t.Error(err)
+	}
+}

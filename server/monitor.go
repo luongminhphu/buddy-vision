@@ -173,7 +173,7 @@ func (a *app) monitored(ctx context.Context, w http.ResponseWriter, now time.Tim
 	}
 	out := []monitored{}
 	for _, c := range list {
-		m := monitored{ID: c.ID, Name: c.Name, Host: hostOf(c.URL), Points: points[c.ID], Reasons: []string{}}
+		m := monitored{ID: c.ID, Name: c.Name, Host: plainHost(hostOf(c.URL)), Points: points[c.ID], Reasons: []string{}}
 		if m.Points == nil {
 			m.Points = []point{}
 		}

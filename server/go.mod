@@ -6,15 +6,18 @@ require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.27.0
 	github.com/bluenviron/gohlslib/v2 v2.4.10
 	github.com/bluenviron/mediacommon/v2 v2.11.0
+	github.com/coder/websocket v1.8.17
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/gosnmp/gosnmp v1.47.0
+	github.com/hashicorp/yamux v0.1.2
 	github.com/jackc/pgx/v5 v5.14.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/netsampler/goflow2/v2 v2.2.7
 	github.com/phuslu/iploc v1.0.20261215
 	golang.org/x/oauth2 v0.38.0
+	golang.org/x/sys v0.51.0
 	rsc.io/qr v0.2.0
 )
 
@@ -56,7 +59,6 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 )

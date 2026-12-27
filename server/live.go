@@ -376,6 +376,12 @@ func (w *silence) Write(p []byte) (int, error) {
 }
 
 func (s *stream) readOnce(ctx context.Context, encode, sound bool, addr string) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	addr, err := forPlayer(ctx, addr)
+	if err != nil {
+		return err
+	}
 	video := []string{"-c:v", "copy", "-copyinkf"} // or it hides that the first frames are not whole pictures
 	if encode {
 		video = []string{"-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-g", "30"}
@@ -395,8 +401,6 @@ func (s *stream) readOnce(ctx context.Context, encode, sound bool, addr string) 
 	args = append(args, video...)
 	args = append(args, "-c:a", "aac", "-ac", "1", "-ar", "44100",
 		"-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "-flush_packets", "1", "pipe:1")
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
 	stderr := silence{stop: stop}
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	cmd.Stderr = &stderr

@@ -33,6 +33,10 @@ const maxFrame = 16 << 20
 func (s *stream) readCamera(ctx context.Context, addr string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	addr, err := forPlayer(ctx, addr)
+	if err != nil {
+		return err
+	}
 	cmd := exec.CommandContext(ctx, cameraReader)
 	cmd.Stdin = strings.NewReader(addr + "\n") // not an argument: those are for everyone on the machine to see
 	var stderr strings.Builder
