@@ -250,7 +250,7 @@ func TestChildNotSeen(t *testing.T) {
 
 func TestSeekChildren(t *testing.T) {
 	h, _ := newChildHome(t)
-	h.says(nobody) // while a child is in view it would look on
+	h.says(nobody)                               // while a child is in view it would look on
 	h.seekChildren(t.Context(), "cam", "motion") // nobody to look for
 	if len(h.ai.asked) != 0 {
 		t.Fatal("asked about a camera without children")
