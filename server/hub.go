@@ -73,6 +73,7 @@ type spokeLink struct {
 	networks []string
 	macs     map[string]string
 	follows  bool // its rules, see homes.go
+	ruling   sync.Mutex
 }
 
 var hub = &spokeLinks{links: map[int64]*spokeLink{}, fresh: map[int64]bool{}}
