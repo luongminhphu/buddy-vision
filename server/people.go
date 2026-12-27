@@ -66,6 +66,7 @@ type cameraLook struct {
 	done   chan struct{}
 	last   int64 // when its latest picture was taken
 	onlyMe bool
+	told   bool // somebody was recognised, or the flows about strangers heard of it
 }
 
 // What to look for besides people who are clearly there.
@@ -78,13 +79,14 @@ type sceneReader = func(jpeg []byte, want byte) (sceneSeen, error)
 
 // peopleWatch is what the server remembers between two pictures.
 type peopleWatch struct {
-	open    func(context.Context) (sceneReader, func(), error) // nil where bv-face is missing
-	mu      sync.Mutex                                         // one picture at a time: the machine has other work too
-	look    sceneReader
-	stop    func()
-	ends    *time.Timer
-	cameras sync.Map      // those that are being looked at
-	waiting chan struct{} // as many as may wait
+	open      func(context.Context) (sceneReader, func(), error) // nil where bv-face is missing
+	mu        sync.Mutex                                         // one picture at a time: the machine has other work too
+	look      sceneReader
+	stop      func()
+	ends      *time.Timer
+	cameras   sync.Map      // those that are being looked at
+	lingering sync.Map      // those looked at again and again, see keepLooking
+	waiting   chan struct{} // as many as may wait
 
 	count         sync.Mutex
 	took          time.Duration // for one picture, lately
@@ -454,6 +456,12 @@ func (a *app) watchPeople(ctx context.Context) {
 // onlyMe says that nobody was there but admins who marked themselves, and that this is certain.
 func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onlyMe bool) {
 	reported, mes := e.Kind, a.mes()
+	somebody, settled := slices.Contains([]string{"person", "face"}, reported), false
+	defer func() {
+		if somebody && !settled { // there, but too far away, too dark, or the server had no time: that is no reason to be silent
+			go a.unknownPerson(ctx, e, false)
+		}
+	}()
 	defer func() {
 		if onlyMe {
 			if _, err := a.store.db.Exec(`UPDATE events SET only_me = TRUE WHERE id = $1`, e.ID); err != nil {
@@ -476,18 +484,27 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 		if !busy {
 			break
 		}
+		other := was.(*cameraLook)
 		if len(mes) == 0 { // the same people, most likely
+			if somebody {
+				go func() {
+					if <-other.done; !other.told {
+						a.unknownPerson(ctx, e, false)
+					}
+				}()
+			}
+			settled = true
 			return false, false
 		}
-		other := was.(*cameraLook)
 		<-other.done
 		if other.last >= e.At {
+			settled = other.told
 			return false, other.onlyMe
 		}
 	}
 	mine.last = e.At
 	defer func() {
-		mine.onlyMe = onlyMe
+		mine.onlyMe, mine.told = onlyMe, settled || somebody
 		a.people.cameras.Delete(e.CameraID)
 		close(mine.done)
 	}()
@@ -547,6 +564,7 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 			broken = true
 			break
 		}
+		somebody = somebody || len(got.People) > 0
 		list := tellApart(got, known, looks, old)
 		doubt = doubt || len(list) < len(got.People) // somebody too far away to tell
 		if len(list) == 0 {
@@ -601,12 +619,13 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 			break
 		}
 	}
-	if len(unnamed) > 0 && len(known) > 0 {
+	settled = len(told)+len(unnamed) > 0
+	if len(unnamed) > 0 {
 		clear := false
 		for _, x := range unnamed {
 			clear = clear || x.clear
 		}
-		go a.automate(occurrence{kind: "stranger", cameraID: e.CameraID, sees: "person", eventID: e.ID, clear: clear, at: time.Unix(e.At, 0)})
+		go a.unknownPerson(ctx, e, clear)
 	}
 	onlyMe = len(certain) > 0 && len(unnamed) == 0 && !doubt && !broken && !slices.Contains(slices.Collect(maps.Values(certain)), false)
 	return len(told) > 0, onlyMe
