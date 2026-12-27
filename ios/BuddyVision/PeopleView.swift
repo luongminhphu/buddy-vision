@@ -30,7 +30,7 @@ nonisolated struct People: Codable {
 /// Người và vật quen: who was seen on top, then the rest of the page.
 struct PeopleList<Rest: View>: View {
     let api: API
-    var names: [String]? // a change of these asks again
+    var known: [Subject]? // a change of these asks again
     var changed: () async -> Void
     @ViewBuilder var rest: Rest
     @Environment(Session.self) private var session
@@ -63,7 +63,7 @@ struct PeopleList<Rest: View>: View {
             .disabled(busy)
             rest
         }
-        .task(id: names) { await load() }
+        .task(id: known) { await load() }
         .sheet(item: $naming, onDismiss: { (facing, named) = (named, nil) }) { one in
             WhoPicker(api: api, group: one) { subject in
                 try await api.perform("PUT", "/api/people/\(one.id)", ["subjectId": subject.id])
@@ -99,12 +99,12 @@ struct PeopleList<Rest: View>: View {
     }
 
     private func row(_ one: People.Group) -> some View {
-        let guess = one.subjectId > 0 && !one.sure
+        let guess = one.subjectId > 0 && !one.sure, who = known?.first { $0.id == one.subjectId }
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 PersonPicture(api: api, id: one.pictures.first).frame(width: 56, height: 72).clipShape(.rect(cornerRadius: 10))
                 VStack(alignment: .leading) {
-                    Text(one.title).font(.headline)
+                    HStack { Text(one.title).font(.headline); Mark(text: who?.mark(session.user)) }
                     Group {
                         if guess { Text(one.face ? "nhận ra khuôn mặt" : "giống quần áo hôm nay") }
                         Text(one.count > 1 ? tr("\(String(one.count)) lần, gần nhất \(when(one.at))") : when(one.at))
@@ -124,7 +124,7 @@ struct PeopleList<Rest: View>: View {
             if session.role != .viewer {
                 if guess {
                     HStack {
-                        Button { answer(one, one.subjectId) } label: { Text("Đúng").frame(maxWidth: .infinity, minHeight: 30) }.prominent().accessibilityLabel("Đúng là \(one.name)")
+                        if session.role == .admin || (who?.adminId ?? 0) == 0 { Button { answer(one, one.subjectId) } label: { Text("Đúng").frame(maxWidth: .infinity, minHeight: 30) }.prominent().accessibilityLabel("Đúng là \(one.name)") }
                         Button { answer(one, 0) } label: { Text("Không phải").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered).tint(.primary).accessibilityLabel("Không phải \(one.name)")
                     }
                 } else if one.subjectId == 0 {
@@ -216,6 +216,7 @@ private struct WhoPicker: View {
     var group: People.Group
     var pick: (Subject) async throws -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(Session.self) private var session
     @State private var known: [Subject]?
     @State private var adding: Subject?
     @State private var busy = false
@@ -242,7 +243,7 @@ private struct WhoPicker: View {
                 try await pick(saved)
                 dismiss()
             } }
-            .task { do { known = (try await api.get("/api/subjects") as [Subject]).filter { $0.kind == "person" } } catch where !error.isCancellation { self.error = error } catch {} }
+            .task { do { known = (try await api.get("/api/subjects") as [Subject]).filter { $0.kind == "person" && (session.role == .admin || ($0.adminId ?? 0) == 0) } } catch where !error.isCancellation { self.error = error } catch {} }
             .errorAlert($error)
         }
     }

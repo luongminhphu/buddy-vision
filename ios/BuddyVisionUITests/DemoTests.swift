@@ -655,6 +655,7 @@ final class DemoTests: XCTestCase {
         app.tabBars.buttons["Camera"].tap()
         let eye = app.buttons["Che riêng tư Cổng"].firstMatch
         XCTAssertTrue(eye.waitForExistence(timeout: 10))
+        app.swipeUp() // from under the tab bar
         eye.tap()
         XCTAssertTrue(app.staticTexts["Riêng tư"].firstMatch.waitForExistence(timeout: 5)) // the badge
         XCTAssertFalse(app.descendants(matching: .any)["Ảnh mới nhất từ Cổng"].exists)
@@ -702,9 +703,12 @@ final class DemoTests: XCTestCase {
         }
         XCTAssertTrue(matched.exists)
         shot("145-imou")
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.buttons["Gỡ kết nối"].waitForNonExistence(timeout: 5)) // a tap during the slide back hits this page
-        for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] where owner.buttons["Not Now"].waitForExistence(timeout: 3) { owner.buttons["Not Now"].tap() }
+        for _ in 0 ..< 4 where app.buttons["Gỡ kết nối"].exists { // the offer may come only now
+            for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] where owner.buttons["Not Now"].waitForExistence(timeout: 2) { owner.buttons["Not Now"].tap() }
+            app.navigationBars.buttons.firstMatch.tap()
+            _ = app.buttons["Gỡ kết nối"].waitForNonExistence(timeout: 5)
+        }
+        XCTAssertFalse(app.buttons["Gỡ kết nối"].exists)
 
         setting("Kênh cảnh báo", app)
         row("Hộp thư gửi", app).tap()
@@ -769,6 +773,23 @@ final class DemoTests: XCTestCase {
         app.buttons["Đóng"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Đã nhớ khuôn mặt"].waitForExistence(timeout: 5))
         shot("153-known")
+
+        // An admin's own name: no alerts about them, unless a flow wants to run.
+        app.buttons["Tuỳ chọn cho Ba"].firstMatch.tap()
+        app.buttons["Đây là tôi"].tap()
+        XCTAssertTrue(app.buttons["Đánh dấu là Tôi"].waitForExistence(timeout: 5))
+        shot("156-me")
+        app.buttons["Đánh dấu là Tôi"].tap()
+        XCTAssertTrue(app.staticTexts["Tôi"].firstMatch.waitForExistence(timeout: 5))
+        shot("157-marked")
+        app.tabBars.buttons["Cài đặt"].tap()
+        setting("Tự động hoá", app)
+        app.buttons["Tạo luồng"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Chọn khối Khi"].waitForExistence(timeout: 5))
+        app.buttons["Chọn khối Khi"].tap()
+        app.buttons["Camera thấy"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Khi chỉ có Tôi")).firstMatch.waitForExistence(timeout: 5))
+        shot("158-flow-me")
     }
 
     @MainActor

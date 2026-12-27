@@ -180,6 +180,12 @@ enum Guide {
                 "App đoán đúng thì bấm Đúng. Sai thì bấm Không phải.",
                 "Dùng tên trong Tự động hoá: khi nhận ra ai, khi có người chưa quen, hoặc khi không thấy ai ở nhà.",
             ]),
+            Topic(id: "me", name: "Tôi", question: "App không cảnh báo khi chỉ có tôi", tip: "Đánh dấu tên của bạn là Tôi. App nhận ra chắc chắn chỉ có bạn thì không báo.", note: "App chưa chắc, hoặc có người khác đi cùng, thì vẫn cảnh báo. An toàn cho bé không thay đổi. Cảnh báo có người tới chậm hơn vài giây. Lời nhắc có bật đèn thì đèn vẫn sáng khi bạn về.", also: "toi admin quan tri vien loai tru bo qua canh bao nham myself exclude", cover: 2, page: .known, shots: [
+                "Ở Nhận diện, bấm dấu ba chấm cạnh tên của bạn, rồi bấm Đây là tôi.",
+                "Chụp 3 ảnh khuôn mặt để app nhận ra bạn chắc chắn.",
+                "Chỉ có bạn thì app không báo. Có thêm người khác thì vẫn báo.",
+                "Trong Tự động hoá, mỗi luồng tự chọn bỏ qua Tôi hay vẫn chạy.",
+            ]),
         ]),
         Chapter(title: "Giám sát", symbol: "waveform.path.ecg", topics: [
             Topic(id: "monitor", name: "Giám sát", question: "Camera có chạy ổn định không", tip: "Camera nào hay mất kết nối, trả lời chậm hay gửi nhiều dữ liệu.", note: "Số liệu giữ 7 ngày. Nhiều camera gia đình không có SNMP.", also: "bang thong luu luong snmp netflow", page: .monitor, shots: [

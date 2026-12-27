@@ -29,6 +29,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         var from = ""
         var to = ""
         var days: [Int] = [] // 0 is Sunday, empty for every day
+        var me: String? // seen, recognised: skip or run when only an admin who marked themselves is there
     }
     nonisolated struct Condition: Codable, Equatable, Identifiable {
         var kind: String // hours, gap or ask; each once
@@ -174,10 +175,12 @@ struct Household {
     var children: [Child] = []
     var gadgets: [Gadget] = []
     var able: [Able] = []
+    var user: Int? // who looks at it
 
-    static func load(_ api: API, _ layout: Layout) async throws -> Household {
+    static func load(_ api: API, _ session: Session) async throws -> Household {
         var home = Household()
-        home.cameras = layout.sorted(try await api.get("/api/cameras"))
+        home.user = session.user?.id
+        home.cameras = session.layout.sorted(try await api.get("/api/cameras"))
         home.places = try await api.get("/api/places")
         home.subjects = try await api.get("/api/subjects")
         let kids: Children = try await api.get("/api/children")
@@ -187,23 +190,25 @@ struct Household {
         return home
     }
 
+    func called(_ one: Subject) -> String { one.adminId != nil && one.adminId == user ? tr("\(one.name) (Tôi)") : one.name }
+    private func called(_ id: Int) -> String { subjects.first { $0.id == id }.map(called) ?? tr("tên đã xoá") }
     private func names(_ list: [String]) -> String { list.count > 2 ? tr("\(list.prefix(2).joined(separator: ", ")) và \(String(list.count - 2)) nơi khác") : list.joined(separator: ", ") }
     func place(_ when: Flow.Trigger) -> String {
         names(when.places.map { id in places.first { $0.id == id }?.name ?? tr("khu vực đã xoá") } + when.cameras.map { id in cameras.first { $0.id == id }?.name ?? id })
     }
 
     private func who(_ one: Flow.Condition) -> String {
-        let list = one.subjects ?? [], names = list.isEmpty ? tr("ai trong nhà") : list.map { id in subjects.first { $0.id == id }?.name ?? tr("tên đã xoá") }.joined(separator: ", ")
+        let list = one.subjects ?? [], names = list.isEmpty ? tr("ai trong nhà") : list.map { called($0) }.joined(separator: ", ")
         return one.not == true ? tr("\(length(one.minutes * 60)) qua không thấy \(names)") : tr("\(length(one.minutes * 60)) qua có thấy \(names)")
     }
 
     private func words(_ when: Flow.Trigger) -> String {
         let place = place(when)
         switch when.kind {
-        case "seen": return tr("Camera thấy \(when.sees.map { Flow.label($0).lowercased() }.joined(separator: ", ")) ở \(place.isEmpty ? "..." : place)")
+        case "seen": return tr("Camera thấy \(when.sees.map { Flow.label($0).lowercased() }.joined(separator: ", ")) ở \(place.isEmpty ? "..." : place)\(when.me == "run" ? tr(", kể cả khi chỉ có Tôi") : "")")
         case "recognised":
-            let who = when.subjects.isEmpty ? tr("bất kỳ ai đã đặt tên") : when.subjects.map { id in subjects.first { $0.id == id }?.name ?? tr("tên đã xoá") }.joined(separator: ", ")
-            return tr("Nhận ra \(who)\(place.isEmpty ? "" : tr(" ở \(place)"))")
+            let who = when.subjects.isEmpty ? tr("bất kỳ ai đã đặt tên") : when.subjects.map { called($0) }.joined(separator: ", ")
+            return tr("Nhận ra \(who)\(when.me == "skip" ? tr(" trừ Tôi") : "")\(place.isEmpty ? "" : tr(" ở \(place)"))")
         case "stranger": return tr("Thấy người app không nhận ra\(place.isEmpty ? "" : tr(" ở \(place)"))")
         case "child": return tr("An toàn cho bé báo: \((when.alerts.isEmpty ? Flow.childAlerts : when.alerts).map { Flow.label($0).lowercased() }.joined(separator: ", "))")
         case "arrival": return tr("Chờ \(children.first { $0.id == when.child }?.name ?? tr("bé")) về từ \(when.from) đến \(when.to)\(Flow.on(when.days))")
@@ -481,7 +486,7 @@ struct AutomationsView: View {
     private func load() async {
         guard session.role == .admin else { return }
         do {
-            home = try await .load(api, session.layout)
+            home = try await .load(api, session)
             shelf = try await api.get("/api/automations")
         } catch where !error.isCancellation { self.error = error } catch {}
     }
@@ -665,7 +670,7 @@ private struct FlowForm: View {
                 Text("Vừa thấy người trong số này").tag(false)
                 Text("Không thấy ai trong số này").tag(true)
             }
-            Several(title: "Ai", none: tr("Bất kỳ ai đã đặt tên"), items: home.subjects.filter { $0.kind == "person" }.map { ($0.id, $0.name, 0) }, chosen: Binding(get: { one.wrappedValue.subjects ?? [] }, set: { one.wrappedValue.subjects = $0 }))
+            Several(title: "Ai", none: tr("Bất kỳ ai đã đặt tên"), items: home.subjects.filter { $0.kind == "person" }.map { ($0.id, home.called($0), 0) }, chosen: Binding(get: { one.wrappedValue.subjects ?? [] }, set: { one.wrappedValue.subjects = $0 }))
             Lengths(title: "Trong khoảng", value: one.minutes, choices: [5, 10, 30, 60, 240, 480], unit: 60)
             Text("Không thấy chưa chắc là vắng nhà: có thể họ ở chỗ không có camera. Có camera đang che riêng tư thì app coi là không biết và không chạy luồng.").font(.subheadline).foregroundStyle(Color.muted)
         default:
@@ -810,15 +815,17 @@ private struct TriggerRows: View {
         case "seen":
             Several(title: "Thấy gì", none: tr("Chưa chọn"), items: Flow.sees.map { ($0, Flow.label($0), 0) }, chosen: $when.sees)
             places(tr("Chưa chọn"))
+            if !Set(when.sees).isDisjoint(with: ["person", "motion"]) { forMe("skip") }
         case "recognised":
             if home.subjects.isEmpty { 
                 Text("Chưa có ai được đặt tên.")
                 NavigationLink("Đặt tên cho người camera thấy") { KnownView(api: api) }
             } else {
-                Several(title: "Ai, cái gì", none: tr("Mọi tên"), items: home.subjects.map { ($0.id, $0.name, 0) }, chosen: $when.subjects)
+                Several(title: "Ai, cái gì", none: tr("Mọi tên"), items: home.subjects.map { ($0.id, home.called($0), 0) }, chosen: $when.subjects)
             }
             places(tr("Mọi camera"))
             Toggle("Tính cả tên app đoán", isOn: Binding(get: { !when.sure }, set: { when.sure = !$0 }))
+            if when.subjects.isEmpty { forMe("run") }
         case "stranger":
             places(tr("Mọi camera"))
             Picker("Khi không thấy rõ mặt", selection: $when.sure) {
@@ -859,6 +866,19 @@ private struct TriggerRows: View {
         if !home.places.isEmpty { Several(title: "Ở khu vực", none: none, items: home.places.tree.map { ($0.0.id, $0.0.name, $0.1) }, chosen: $when.places) { home.mark($0, sees) } }
         Several(title: "Ở camera", none: when.places.isEmpty ? none : tr("Chưa chọn"), items: home.cameras.map { ($0.id, $0.name, 0) }, chosen: $when.cameras) { home.mark($0, sees) }
         NavigationLink("Camera làm được gì") { AbilitiesView(api: api, home: home) }
+    }
+
+    /// What to do about the admins who marked themselves; shown once there is one. usual is what nothing chosen means.
+    @ViewBuilder
+    private func forMe(_ usual: String) -> some View {
+        let mes = home.subjects.filter { ($0.adminId ?? 0) != 0 }
+        if !mes.isEmpty || when.me?.isEmpty == false {
+            Picker("Khi chỉ có Tôi", selection: Binding(get: { when.me.flatMap { $0.isEmpty ? nil : $0 } ?? usual }, set: { when.me = $0 })) {
+                Text("Bỏ qua, không chạy").tag("skip")
+                Text("Vẫn chạy").tag("run")
+            }
+            if !mes.isEmpty { note("Tôi là \(mes.map(\.name).joined(separator: ", ")). App chưa chắc hoặc có người khác thì luồng vẫn chạy.") }
+        }
     }
 
     private var sees: [String] { when.kind == "seen" ? when.sees : ["person"] }

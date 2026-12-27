@@ -101,6 +101,7 @@ struct EventDetail: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(event.label) ở \(event.cameraName)").font(.title2.bold())
                         Text(verbatim: "\(event.date.formatted(date: .omitted, time: .shortened)), \(event.date.formatted(.dateTime.weekday(.wide).day().month()))").foregroundStyle(Color.muted)
+                        if event.onlyMe == true { Text("Chỉ có người đánh dấu Tôi, nên app không gửi cảnh báo có người.").foregroundStyle(Color.muted) }
                         if event.late == true { Text("Gửi bù sau khi mất mạng").foregroundStyle(Color.muted) }
                         if event.picture != true { Text("Camera chưa gửi ảnh cho sự kiện này.").foregroundStyle(Color.muted) }
                     }

@@ -163,6 +163,7 @@ nonisolated struct CameraEvent: Codable, Identifiable {
     var picture: Bool?
     var labels: [EventLabel]?
     var late: Bool? // kept by another home while it was cut off
+    var onlyMe: Bool? // nobody but an admin who marked themselves, so no alert was sent
 
     static let kinds = ["person", "vehicle", "pet", "face", "line", "intrusion", "tamper", "motion"]
     var date: Date { Date(timeIntervalSince1970: TimeInterval(at)) }
@@ -432,6 +433,11 @@ nonisolated struct Subject: Codable, Identifiable, Equatable {
     var samples = 0
     var seen = 0 // 0 for never
     var faces: Int? // pictures of the face that are remembered
+    var adminId: Int? // the admin who said this is them, 0 for nobody
+    var meByClothes: Bool? // their clothes are enough all day
+
+    /// Tells that a name is an admin: the one who looks at it, or another.
+    func mark(_ user: User?) -> String? { (adminId ?? 0) == 0 ? nil : adminId == user?.id ? tr("Tôi") : tr("Quản trị viên") }
 
     static let kinds = ["person", "vehicle", "pet", "object"]
     static func label(_ kind: String) -> String {

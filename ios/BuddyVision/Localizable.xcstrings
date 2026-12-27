@@ -31,12 +31,32 @@
     }
    }
   },
+  " trừ Tôi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": " except Me"
+     }
+    }
+   }
+  },
   " ở %@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": " at %@"
+     }
+    }
+   }
+  },
+  "%@ (Tôi)": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ (Me)"
      }
     }
    }
@@ -87,6 +107,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "%@ is a child. I am a parent or guardian and agree that the app remembers the child's face."
+     }
+    }
+   }
+  },
+  "%@ là tôi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ is me"
      }
     }
    }
@@ -719,6 +749,16 @@
     }
    }
   },
+  ", kể cả khi chỉ có Tôi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": ", also when it is only Me"
+     }
+    }
+   }
+  },
   "1 giờ": {
    "localizations": {
     "en": {
@@ -1099,6 +1139,16 @@
     }
    }
   },
+  "App chưa chắc, hoặc có người khác đi cùng, thì vẫn cảnh báo. An toàn cho bé không thay đổi. Cảnh báo có người tới chậm hơn vài giây. Lời nhắc có bật đèn thì đèn vẫn sáng khi bạn về.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When the app isn't certain, or somebody else is with you, it still alerts. Child safety stays the same. Alerts about people come a few seconds later. A reminder that switches on a light still does so when you come home."
+     }
+    }
+   }
+  },
   "App chỉ chặn phần xem trong app, nên camera hoặc đầu ghi có thể vẫn ghi hình. Camera Dahua, Imou nào tự che được ống kính thì app bảo nó che luôn. Trong lúc che, An toàn cho bé, Hoạt động thường nhật và Tự động hoá không biết gì từ camera đó. Người xem không bấm được con mắt.": {
    "localizations": {
     "en": {
@@ -1185,6 +1235,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The app isn't sure. Watch this part to check."
+     }
+    }
+   }
+  },
+  "App không cảnh báo khi chỉ có tôi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No alerts when it is only me"
      }
     }
    }
@@ -2609,6 +2669,16 @@
     }
    }
   },
+  "Bỏ qua, không chạy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Skip, don't run"
+     }
+    }
+   }
+  },
   "Bỏ thay đổi": {
    "localizations": {
     "en": {
@@ -2635,6 +2705,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Remove the name %@"
+     }
+    }
+   }
+  },
+  "Bỏ đánh dấu Tôi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove the mark"
      }
     }
    }
@@ -3049,12 +3129,12 @@
     }
    }
   },
-  "Camera thấy %@ ở %@": {
+  "Camera thấy %@ ở %@%@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "A camera sees %1$@ at %2$@"
+      "value": "A camera sees %1$@ at %2$@%3$@"
      }
     }
    }
@@ -4659,6 +4739,26 @@
     }
    }
   },
+  "Chỉ có bạn thì app không báo. Có thêm người khác thì vẫn báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Only you: no alert. Somebody else too: you still get it."
+     }
+    }
+   }
+  },
+  "Chỉ có người đánh dấu Tôi, nên app không gửi cảnh báo có người.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Only somebody marked as Me was there, so the app sent no alert about a person."
+     }
+    }
+   }
+  },
   "Chỉ cần địa chỉ IP. Máy chủ tự tìm phần còn lại.": {
    "localizations": {
     "en": {
@@ -5149,6 +5249,16 @@
     }
    }
   },
+  "Chụp 3 ảnh khuôn mặt để app nhận ra bạn chắc chắn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Take 3 pictures of your face so the app can be certain that it is you."
+     }
+    }
+   }
+  },
   "Chụp 3 ảnh: nhìn thẳng, hơi nghiêng trái, hơi nghiêng phải. Chụp xong app bỏ ảnh đi.": {
    "localizations": {
     "en": {
@@ -5615,6 +5725,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Someone unrecognised is next to %1$@ at %2$@"
+     }
+    }
+   }
+  },
+  "Có người khác đi cùng, hoặc app chưa chắc, thì vẫn cảnh báo. An toàn cho bé không thay đổi. Cảnh báo có người tới chậm hơn vài giây, lâu nhất khoảng 20 giây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "With somebody else there, or when the app isn't certain, you still get the alert. Child safety stays the same. Alerts about people come a few seconds later, about 20 seconds at most."
      }
     }
    }
@@ -8227,6 +8347,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "When a camera sees something, if the time is right, the app does what you chose."
+     }
+    }
+   }
+  },
+  "Khi chắc chắn chỉ có bạn trước camera, app không gửi cảnh báo có người. Sự kiện vẫn được lưu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When it is certain that only you are in front of a camera, the app sends no alert about a person. The event is still kept."
+     }
+    }
+   }
+  },
+  "Khi chỉ có Tôi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When it is only Me"
      }
     }
    }
@@ -12083,12 +12223,12 @@
     }
    }
   },
-  "Nhận ra %@%@": {
+  "Nhận ra %@%@%@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Recognises %1$@%2$@"
+      "value": "Recognises %1$@%2$@%3$@"
      }
     }
    }
@@ -12119,6 +12259,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Recognising people"
+     }
+    }
+   }
+  },
+  "Nhận theo quần áo cả ngày": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Go by clothes all day"
      }
     }
    }
@@ -14987,6 +15137,16 @@
     }
    }
   },
+  "Trong Tự động hoá, mỗi luồng tự chọn bỏ qua Tôi hay vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Automations each flow can skip Me or still run."
+     }
+    }
+   }
+  },
   "Trong UniFi, mở Admins & Users và thêm một admin mới.": {
    "localizations": {
     "en": {
@@ -15637,12 +15797,32 @@
     }
    }
   },
+  "Tôi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Me"
+     }
+    }
+   }
+  },
   "Tôi không lo nữa": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "I can't after all"
+     }
+    }
+   }
+  },
+  "Tôi là %@. App chưa chắc hoặc có người khác thì luồng vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Me is %@. If the app isn't certain or somebody else is there, the flow still runs."
      }
     }
    }
@@ -16043,6 +16223,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Sound off"
+     }
+    }
+   }
+  },
+  "Tắt: sau khi thấy rõ mặt, quần áo chỉ có giá trị trong 30 phút. Bật khi camera ở xa, nhưng người mặc giống bạn cũng bị bỏ qua.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Off: once your face was seen clearly, your clothes count for 30 minutes. Turn on when cameras are far away, but somebody dressed like you is left out too."
      }
     }
    }
@@ -16617,6 +16807,16 @@
     }
    }
   },
+  "Vẫn chạy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Run anyway"
+     }
+    }
+   }
+  },
   "Vẫn xem được hình nhưng không báo khi có người, thường do tài khoản camera.": {
    "localizations": {
     "en": {
@@ -16803,6 +17003,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Is the car back?"
+     }
+    }
+   }
+  },
+  "Xem": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Watch"
      }
     }
    }
@@ -18847,12 +19057,32 @@
     }
    }
   },
+  "Đánh dấu là Tôi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Mark as me"
+     }
+    }
+   }
+  },
   "Đánh dấu một hay nhiều camera rồi chọn khu vực.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Tick one or more cameras, then choose the area."
+     }
+    }
+   }
+  },
+  "Đánh dấu tên của bạn là Tôi. App nhận ra chắc chắn chỉ có bạn thì không báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Mark your name as Me. When the app is certain that it is only you, it stays quiet."
      }
     }
    }
@@ -18923,6 +19153,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "This is a sample answer. For your own home, answers come from real camera pictures."
+     }
+    }
+   }
+  },
+  "Đây là tôi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This is me"
      }
     }
    }
@@ -20465,6 +20705,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "In Remote homes, press Add a home, name it, then download the card image."
+     }
+    }
+   }
+  },
+  "Ở Nhận diện, bấm dấu ba chấm cạnh tên của bạn, rồi bấm Đây là tôi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Under Recognition, press the three dots next to your name, then This is me."
      }
     }
    }

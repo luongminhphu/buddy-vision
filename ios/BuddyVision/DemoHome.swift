@@ -15,7 +15,7 @@ final class DemoHome {
         Place(id: 3, parentId: 2, kind: "room", name: tr("Phòng sinh hoạt")), Place(id: 4, parentId: 1, kind: "floor", name: tr("Tầng 2")), Place(id: 5, kind: "open", name: tr("Ngoài trời")),
     ]
     private var subjects = [
-        Subject(id: 1, kind: "person", name: tr("Ba"), note: tr("Hay mặc áo sơ mi"), auto: true, samples: 6, seen: DemoHome.ago(35), faces: 0),
+        Subject(id: 1, kind: "person", name: tr("Ba"), note: tr("Hay mặc áo sơ mi"), auto: true, samples: 6, seen: DemoHome.ago(35), faces: 0, adminId: 0),
         Subject(id: 2, kind: "vehicle", name: tr("Xe nhà"), note: tr("Xe trắng, 7 chỗ"), auto: true, samples: 12, seen: DemoHome.ago(20)),
         Subject(id: 3, kind: "pet", name: tr("Mực"), samples: 3, seen: DemoHome.ago(1500)),
     ]
@@ -305,6 +305,10 @@ final class DemoHome {
             guard let i = subjects.firstIndex(where: { String($0.id) == id }) else { break }
             subjects[i].faces = method == "DELETE" ? 0 : min((subjects[i].faces ?? 0) + 1, 5)
             return try json(["faces": subjects[i].faces ?? 0])
+        case (_, "subjects", "me"):
+            guard let i = subjects.firstIndex(where: { String($0.id) == id }) else { break }
+            subjects[i].adminId = method == "DELETE" ? 0 : user.id
+            subjects[i].meByClothes = body.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) }?["meByClothes"]
         case ("GET", "sightings", "picture"):
             let one = kids.lazy.flatMap { $0.path ?? [] }.first { String($0.id) == id }
             return picture(one?.cameraName ?? "", of: one?.cameraId ?? "")
