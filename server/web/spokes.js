@@ -26,7 +26,7 @@ export function spokes(kit) {
     const act = work => async e => { if (await run(e.currentTarget, async () => { await work(); return true; })) changed(); };
     const facts = [
       [tr('Camera'), s.cameras ? `${s.cameras}` : tr('Chưa thêm')],
-      s.host && [tr('Thiết bị'), s.host],
+      s.host && [tr('Thiết bị', 1), s.host],
       s.networks.length > 0 && [tr('Mạng ở đó'), s.networks.join(', ')],
       s.joinedAt > 0 && !s.online && [tr('Lần cuối thấy'), when(s.lastSeen)],
     ].filter(Boolean);

@@ -30,6 +30,52 @@ Chỉ cài máy chủ lần đầu, và cứu hộ khi app không mở được,
 
 **Khi làm việc với người dùng**, Claude tự chạy, tự kiểm tra và tự sửa mọi thứ làm được từ phía mình. Chỉ nhờ họ khi không còn cách nào khác, gộp lại thành một lần nhờ, kèm đúng một việc phải bấm hoặc một lệnh để dán.
 
+## Thiết kế theo Apple Human Interface Guidelines
+
+Nền chung cho web và iPhone là [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines) (HIG). Trên web, lấy nguyên tắc và số đo của HIG rồi làm theo cách quen thuộc của trình duyệt. Chỗ HIG không nói thì theo [WCAG 2.2](https://www.w3.org/TR/WCAG22/) mức AA, [ISO 9241-110](https://www.iso.org/standard/75258.html) và [hướng dẫn trang cài đặt của Android](https://source.android.com/docs/core/settings/settings-guidelines). Lời người dùng nói trong dự án thắng mọi tài liệu này. Khi cần số hoặc quy tắc chưa có ở đây, mở trang HIG hiện hành, không viết theo trí nhớ.
+
+**Gom theo chức năng**
+
+- Tính năng gần giống nhau nằm chung một mục. Trước khi thêm mục mới, tìm mục đã có câu trả lời cho cùng một câu hỏi của người dùng: ai được vào (*Tài khoản*), báo tới đâu (*Thông báo*), khi nào app tự làm (*Tự động hoá*), ở nhà nào (*Địa điểm*), máy nào (*Thiết bị*), máy chủ chạy ra sao (*Máy chủ*). Ví dụ *Lời nhắc* nằm trong *Thông báo*, *Hoạt động thường nhật* trong *Địa điểm*, *Chẩn đoán* trong *Máy chủ*.
+- Nhiều nhất hai cấp: mục, rồi các phần trong mục. *Cài đặt* giữ không quá 8 mục, mỗi mục không quá 5 phần. Nhiều hơn thì gom lại, không thêm cấp.
+- *Cài đặt* chỉ chứa thứ ít khi đổi. Tuỳ chọn của một việc nằm ngay ở màn hình làm việc đó.
+- Gom hoặc dời một phần thì giữ nguyên địa chỉ của nó (`#/settings/<id>`) và quyền xem. *Trợ giúp* dùng cùng cách chia nhóm.
+
+**Đặt tên**
+
+- Một khái niệm, một hoặc hai từ phổ thông, dịch thẳng được sang tiếng Anh: *Thông báo* là Notifications, *Sao lưu* là Backup. Tên mục, trang và phần không có "và", "and", "&" hay dấu phẩy. Cần tới chúng nghĩa là đang gom sai hoặc tên còn dài.
+- Một thứ chỉ có một tên ở mọi nơi: menu, đầu trang, *Trợ giúp*, thông báo, web và iPhone.
+- Tránh tên chung chung như "Khác", "Chung", "Quản lý", và thuật ngữ khi có từ thường. Tên riêng như Router, Firmware, Passkey giữ nguyên.
+- Nút bắt đầu bằng động từ và nói đúng việc sẽ xảy ra. Nút làm hai việc thì được nói cả hai, như "Lưu và bật".
+- Chỉ viết hoa chữ đầu.
+
+**Cỡ chữ**
+
+Toàn app chỉ có sáu cỡ. Web dùng biến trong `server/web/app.css`, không viết số riêng. iPhone dùng kiểu chữ hệ thống, không đặt số cố định, để chữ lớn theo cài đặt của máy.
+
+| Dùng cho | Web | iPhone |
+|---|---|---|
+| Mã cần chép | `--big` 34px | `.largeTitle` |
+| Tên trang | `--title` 24px | tiêu đề của thanh điều hướng, `.title2` trong trang |
+| Tên app, tên thẻ, tên hộp thoại | `--head` 18px | `.headline` |
+| Nội dung, menu, nút | `--body` 16px | `.body` |
+| Lời giải thích | `--small` 14px | `.subheadline` |
+| Chữ trên hình, dưới biểu tượng menu | `--mini` 12px | `.caption` |
+
+- Muốn nổi bật thì đổi độ đậm hoặc màu trước, đổi cỡ sau. Chỉ có các độ đậm 400, 500, 600 và 700. Không dùng nét mảnh. Không có chữ nào dưới 12px.
+- Mỗi trang có một tên trang. Tên thẻ luôn nhỏ hơn tên trang và lớn hơn nội dung.
+
+**Bố cục và thao tác**
+
+- Việc quan trọng nhất ở trên và bên trái. Mỗi màn hình có một nút chính, nhiều nhất hai. Nút xoá không bao giờ là nút chính.
+- Vùng bấm 44 x 44, cách nhau ít nhất 12. Khoảng cách theo quy tắc ở đầu `app.css`.
+- Hiện phần cơ bản trước, phần ít dùng mở ra khi cần. Việc hằng ngày làm được trong hai lần bấm từ trang đầu.
+- Dùng nút, công tắc, hộp thoại quen thuộc của nền tảng. Cùng một việc thì cùng một kiểu nút ở mọi trang.
+- Mỗi thao tác có phản hồi ngay tại chỗ. Hoàn tác được thì cho hoàn tác, không hoàn tác được thì hỏi trước. Lỗi nói rõ chuyện gì và làm gì tiếp.
+- Độ tương phản ít nhất 4,5:1, chữ từ 24px hoặc chữ đậm từ 19px ít nhất 3:1, ở cả nền sáng và nền tối. Không báo trạng thái chỉ bằng màu. Mọi nút có tên cho trình đọc màn hình và dùng được bằng bàn phím.
+
+**Trước khi coi là xong**, mở màn hình đã sửa ở cỡ máy tính và điện thoại, nền sáng và nền tối, tiếng Việt và tiếng Anh. Thêm hoặc đổi nhiều màn hình thì chấm lại bằng [`/impeccable critique`](https://github.com/pbakaus/impeccable), mốc là 32/40.
+
 ## Mỗi tính năng mới phải có trợ giúp bằng hình
 
 Người dùng ít đọc chữ. Thêm một tính năng, hoặc đổi cách dùng một tính năng, thì viết luôn trợ giúp trong cùng lần đưa vào `main`, không để lại làm sau:

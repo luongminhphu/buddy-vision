@@ -315,7 +315,7 @@ func (a *app) putAddress(w http.ResponseWriter, r *request) error {
 		}
 		fresh := strings.TrimSpace(in.Token)
 		if token = firstNonEmpty(fresh, token); token == "" {
-			return addressRefusal("Chưa có token Cloudflare. Hãy nhập trong Cài đặt, mục Tên miền và IP public.")
+			return addressRefusal("Chưa có token Cloudflare. Hãy nhập trong Cài đặt, mục Tên miền.")
 		}
 		if _, err := a.followAddress(r.Context(), token); err != nil {
 			return err

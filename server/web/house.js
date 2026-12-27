@@ -278,10 +278,10 @@ export class House {
       this.queued = 0;
       this.renderer.render(this.scene, this.camera);
       const { clientWidth: w, clientHeight: h } = this.box;
-      for (const pin of this.map?.pins ?? []) {
-        const p = new T.Vector3(pin.x, pin.y + 0.35, pin.z).project(this.camera), el = this.labels.get(pin.cameraId);
-        if (el) el.style.transform = `translate(-50%, -100%) translate(${(p.x + 1) / 2 * w}px, ${(1 - p.y) / 2 * h}px)`;
-      }
+      const names = (this.map?.pins ?? []).map(pin => [new T.Vector3(pin.x, pin.y + 0.35, pin.z).project(this.camera), this.labels.get(pin.cameraId)]).filter(([, el]) => el)
+        .map(([p, el]) => ({ el, x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h, wide: el.offsetWidth + 4, tall: el.offsetHeight + 4 }));
+      spread(names);
+      for (const { el, x, y } of names) el.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`;
     });
   }
 
@@ -314,6 +314,17 @@ export class House {
     });
     this.controls.addEventListener('start', () => { this.turning = true; });
     this.controls.addEventListener('end', () => { this.turning = false; });
+  }
+}
+
+/** Names that would cover each other each give way a little, the shorter way. */
+export function spread(names) {
+  for (let pass = 0; pass < 8; pass++) for (const [i, a] of names.entries()) for (const b of names.slice(i + 1)) {
+    const x = (a.wide + b.wide) / 2 - Math.abs(a.x - b.x), y = (a.tall + b.tall) / 2 - Math.abs(a.y - b.y);
+    if (x <= 0 || y <= 0) continue;
+    const way = x < y ? 'x' : 'y', by = Math.min(x, y) / 2 * (a[way] < b[way] ? -1 : 1);
+    a[way] += by;
+    b[way] -= by;
   }
 }
 

@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { tr } from './i18n.js';
 
 const SEES = { person: tr('Người'), vehicle: tr('Xe'), pet: tr('Vật nuôi'), motion: tr('Chuyển động') };
-const GROUPS = { child: [tr('An toàn cho bé'), 'baby'], cafe: [tr('Quán cà phê'), 'coffee'], shop: [tr('Cửa hàng'), 'store'], warehouse: [tr('Kho'), 'warehouse'], school: [tr('Trường học'), 'graduation-cap'], family: [tr('Gia đình'), 'house'] };
+const GROUPS = { child: [tr('An toàn cho bé'), 'baby'], family: [tr('Gia đình'), 'house'], cafe: [tr('Quán cà phê'), 'coffee'], shop: [tr('Cửa hàng'), 'store'], warehouse: [tr('Kho'), 'warehouse'], school: [tr('Trường học'), 'graduation-cap'] };
 const ALERTS = { child_avoid: tr('Tới khu vực cần tránh'), child_stranger: tr('Đi cùng người lạ'), child_unseen: tr('Lâu không thấy'), child_bedtime: tr('Rời phòng trong giờ ngủ') };
 const ARRIVALS = { home_seen: tr('Thấy bé về, kèm ai đi cùng'), home_late: tr('Hết giờ mà chưa thấy bé, hoặc không biết') };
 const ABOUT_CHILD = ['child', 'arrival'], NO_AI = ['child', 'arrival', 'checkin'];
@@ -190,7 +190,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
           if (!g) return [h('p', { className: 'info' }, tr('Chưa có đèn hoặc còi nào nối với app.'), h('a', { href: '#/settings/gadgets' }, tr('Tìm thiết bị')))];
           x.gadget = g.id;
           if (g.kind === 'siren' && x.seconds > 300) x.seconds = 60;
-          return [h('div', { className: 'pair' }, field(tr('Thiết bị'), select(usable.map(y => [String(y.id), y.name]), String(g.id), v => { x.gadget = +v; changed(); draw(); })), field(tr('Rồi tắt sau'), pick(x, 'seconds', [30, 60, 300, 900, 3600].filter(s => g.kind !== 'siren' || s <= 300), length)))];
+          return [h('div', { className: 'pair' }, field(tr('Thiết bị', 1), select(usable.map(y => [String(y.id), y.name]), String(g.id), v => { x.gadget = +v; changed(); draw(); })), field(tr('Rồi tắt sau'), pick(x, 'seconds', [30, 60, 300, 900, 3600].filter(s => g.kind !== 'siren' || s <= 300), length)))];
         },
         webhook: () => { const url = h('input', { type: 'url', value: x.url ?? '', required: !x.host, maxLength: 500, autocomplete: 'off', spellcheck: false, placeholder: x.host ? tr`Đang dùng ${x.host}. Dán vào đây để đổi` : 'https://', oninput: () => { x.url = url.value; changed(); } }); return [field(tr('Địa chỉ webhook'), url, tr('Dán địa chỉ https của phần mềm nhận, như máy bán hàng, Zapier hay Make. Địa chỉ được mã hoá và không hiện lại.'))]; },
       })[x.kind](),
@@ -272,8 +272,8 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
     let asked = 0;
     const tick = () => { if (Date.now() - asked > 9000) { asked = Date.now(); reload().catch(() => {}); } };
     tick();
-    main().replaceChildren(heading(tr('Luồng tự động')), box);
-    return { tick, title: tr('Luồng tự động') };
+    main().replaceChildren(heading(tr('Tự động hoá')), box);
+    return { tick, title: tr('Tự động hoá') };
   }
 
   /** On the page of the child: how today went, and the button to leave it out. */
@@ -324,17 +324,17 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       const showShelf = () => {
         chips.replaceChildren(...Object.entries(GROUPS).filter(([k]) => templates.some(t => t.group === k)).map(([k, [text, sign]]) => button(sign, text, () => { group = k; showShelf(); chips.querySelector('[aria-pressed=true]').focus(); }, { 'aria-pressed': String(k === group) })));
         shelf.replaceChildren(...templates.filter(t => t.group === group).map(t => h('article', { className: 'card template' }, h('h3', {}, t.name), h('p', { className: 'muted' }, t.about), !t.missing && reach(t.automation), (t.missing || t.note) && h('p', { className: 'needs' }, icon('triangle-alert'), h('span', {}, t.missing || t.note)),
-          t.href ? h('a', { className: `button${t.missing ? '' : ' primary'}`, href: t.href }, t.missing ? tr('Thiết lập trước') : tr('Mở')) : button('plus', tr('Dùng mẫu này'), () => edit(structuredClone(t.automation), changed), { className: 'primary' }))));
+          t.href ? h('a', { className: 'button', href: t.href }, t.missing ? tr('Thiết lập trước') : tr('Mở trang của bé')) : button('plus', tr('Dùng mẫu này'), () => edit(structuredClone(t.automation), changed)))));
       };
       showShelf();
       out.replaceChildren(
         h('section', { className: 'card' }, h('h2', {}, icon('workflow'), tr('Tự động hoá'), helpLink('automations')), h('p', { className: 'muted' }, tr('Khi camera thấy một điều, nếu đúng lúc, thì app tự làm việc bạn chọn.')),
           automations.length ? h('ul', { className: 'people flows' }, automations.map(a => row(a, changed))) : h('p', { className: 'muted' }, tr('Chưa có luồng nào. Chọn một mẫu ở dưới, viết bằng lời, hoặc tự ghép từ khối trống.')),
-          h('div', { className: 'row end wrap' }, h('a', { className: 'button', href: '#/counter' }, icon('monitor'), h('span', {}, tr('Màn hình quầy'))), button('cctv', tr('Camera làm được gì'), abilities), button('plus', tr('Luồng trống'), () => edit(blank, changed), { className: 'primary' }))),
+          h('div', { className: 'row end wrap' }, h('a', { className: 'button', href: '#/counter' }, icon('monitor'), h('span', {}, tr('Màn hình quầy'))), button('cctv', tr('Camera làm được gì'), abilities), button('plus', tr('Tạo luồng'), () => edit(blank, changed), { className: 'primary' }))),
         h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Viết bằng lời')), ai ? h('form', { className: 'row words', onsubmit: e => { e.preventDefault(); run(send, async () => { const { automation, notes } = await api('POST', '/api/automations/draft', { text: words.value }); edit(automation, changed, notes); }); } }, words, send)
           : h('p', { className: 'muted' }, tr('Cần bật dịch vụ AI để viết luồng bằng lời.'), ' ', h('a', { href: '#/settings/ai' }, tr('Mở Dịch vụ AI')))),
         h('section', { className: 'stack' }, h('h2', {}, icon('layers'), tr('Mẫu làm sẵn')), chips, shelf),
-        h('p', { className: 'muted' }, tr('Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở'), ' ', h('a', { href: '#/settings/reminders' }, tr('Lời nhắc trong nhà')), '.'));
+        h('p', { className: 'muted' }, tr('Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở'), ' ', h('a', { href: '#/settings/reminders' }, tr('Lời nhắc')), '.'));
       fit(shelf, 270, false);
       const one = automations.find(a => a.id === skip); // from the button on a notification
       skip = 0;

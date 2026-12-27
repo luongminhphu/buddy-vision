@@ -34,7 +34,7 @@ jobs:
           cache-dependency-path: server/go.sum
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - working-directory: server
-        run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./... && node --test room.test.mjs i18n.test.mjs globals.test.mjs across.test.mjs
+        run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./... && node --test room.test.mjs i18n.test.mjs globals.test.mjs across.test.mjs house.test.mjs
       - working-directory: server/camera
         run: cargo test --locked
       - working-directory: server/face

@@ -1,4 +1,4 @@
-// Taking the pictures a face is remembered by. The counter does it for customers, Người và vật quen for the household.
+// Taking the pictures a face is remembered by. The counter does it for customers, Nhận diện for the household.
 import { tr } from './i18n.js';
 
 export default function facesOf({ h, button, api, run, confirm, dialog }) {
