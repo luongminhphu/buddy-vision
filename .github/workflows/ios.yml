@@ -17,18 +17,48 @@ jobs:
         working-directory: ios
     steps:
       - uses: actions/checkout@v6
-      - name: Test on iPhone 17 Pro Max
+        with: {fetch-depth: 0, filter: "blob:none"}
+      # All tests take most of an hour. On a branch, a line "Tests: testRewind testHomes" in the newest commit's message runs
+      # only those, and new words or pictures alone run the walk through every screen in both languages. main runs them all.
+      - name: Choose the tests
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          tests=
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            tests=$(printf '%s\n' "$MESSAGE" | sed -n 's/^Tests: *//p' | tail -1 | tr -d '\r')
+            changed=$(git diff --name-only origin/main...HEAD -- . ../.github/workflows/ios.yml)
+            if [ -z "$tests" ] && [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -qvE '\.xcassets/|\.xcstrings$|/Guide\.swift$|/pictures\.mjs$'; then
+              tests="testEveryScreen testEnglish"
+            fi
+          fi
+          only=
+          for test in $tests; do
+            [[ $test =~ ^test[A-Za-z0-9]+$ ]] && grep -q "func $test()" BuddyVisionUITests/DemoTests.swift || { echo "::error::There is no test called $test"; exit 1; }
+            only="$only -only-testing:BuddyVisionUITests/DemoTests/$test"
+          done
+          echo "ONLY=$only" >> "$GITHUB_ENV"
+          echo "::notice::Runs ${tests:-every test}"
+      # The Mac has three cores. A new iPhone keeps them all busy, so the app is built before there is one.
+      - name: Build
+        run: xcodebuild build-for-testing -scheme BuddyVision -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 -quiet
+      - name: Start an iPhone 17 Pro Max
         run: |
           # The runner only comes with the newest iPhones.
           DEVICE=$(xcrun simctl create reference com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max)
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           # The first start of a new iPhone goes on working for a while, and notifications then stay away.
           xcrun simctl bootstatus "$DEVICE" -b >/dev/null
           xcrun simctl shutdown "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b >/dev/null
+      - name: Test
+        run: |
           set -o pipefail
-          # A slow Mac sometimes does not get the app started, so what failed gets one more try.
-          xcodebuild test -retry-tests-on-failure -test-iterations 2 -only-testing:BuddyVisionUITests/DemoTests/testPeople -only-testing:BuddyVisionUITests/DemoTests/testNotificationOpensItsCamera -only-testing:BuddyVisionUITests/DemoTests/testServerPages -only-testing:BuddyVisionUITests/DemoTests/testChildFlow -only-testing:BuddyVisionUITests/DemoTests/testAutomations -only-testing:BuddyVisionUITests/DemoTests/testChildSafety -scheme BuddyVision -destination "id=$DEVICE" -resultBundlePath result.xcresult \
-            | grep -E 'error:|warning:|AUDIT|TREE|Test Case|\*\*|failed'
+          # A slow Mac sometimes does not get the app started, so what failed gets one more try. Apple's own report about a
+          # failure takes minutes and nobody reads it.
+          xcodebuild test-without-building -retry-tests-on-failure -test-iterations 2 -collect-test-diagnostics never $ONLY \
+            -scheme BuddyVision -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath result.xcresult \
+            | grep --line-buffered -E 'error:|AUDIT|Test Case|\*\*|failed'
       - if: always()
         run: xcrun xcresulttool export attachments --path result.xcresult --output-path screens || true
       - uses: actions/upload-artifact@v5
@@ -36,24 +66,6 @@ jobs:
         with:
           name: screens
           path: ios/screens
-      - if: always()
-        name: Notifications in the log
-        run: |
-          DEVICE=$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)
-          xcrun simctl spawn "$DEVICE" log show --last 40m --style compact --info --predicate '(process == "SpringBoard" OR process == "usernotificationsd") AND eventMessage CONTAINS[c] "buddyvision"' | grep -iE "notif|banner|present|suppress|authoriz|destination|deliver" | cut -c1-420 | sed 's/^/NOTE /' | tail -300 || true
-      - if: always()
-        name: Pictures in the log
-        run: |
-          cd screens || exit 0
-          python3 -c "
-          import json
-          for t in json.load(open('manifest.json')):
-              for a in t['attachments']: print(a['exportedFileName'], a['suggestedHumanReadableName'].split('_')[0])
-          " > names.txt
-          while read f n; do
-            sips -Z 1100 -s format jpeg -s formatOptions 55 "$f" --out s.jpg >/dev/null 2>&1 || continue
-            echo "PIC $n $(base64 -i s.jpg | tr -d '\n')"
-          done < names.txt
 
   # The room scan only compiles for a real iPhone, not for the simulator.
   ios-device:
