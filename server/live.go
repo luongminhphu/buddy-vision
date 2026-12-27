@@ -318,26 +318,63 @@ func (m *liveManager) pull(ctx context.Context, key string, s *stream, from sour
 			return err // its viewers start over
 		}
 	}
-	err = s.read(ctx, by == byEncode, addr)
+	err = s.read(ctx, by == byEncode, from.recorded, addr)
 	if errors.Is(err, errOldFormat) && by != byEncode {
 		next(byEncode, errOldFormat)
-		err = s.read(ctx, true, addr)
+		err = s.read(ctx, true, from.recorded, addr)
 	}
 	return err
 }
 
-func (s *stream) read(ctx context.Context, encode bool, addr string) error {
+// read asks ffmpeg for the video, and again without sound when the device announces sound but sends none:
+// ffmpeg holds back every picture until it has heard some.
+func (s *stream) read(ctx context.Context, encode, recorded bool, addr string) error {
+	err := s.readOnce(ctx, encode, recorded, true, addr)
+	if ctx.Err() == nil && errors.Is(err, errNoSound) {
+		slog.Info("no sound came, playing without it")
+		err = s.readOnce(ctx, encode, recorded, false, addr)
+	}
+	return err
+}
+
+var errNoSound = errors.New("the device announces sound but sends none")
+
+// silence keeps what ffmpeg says, and stops it when it says that it waits for sound in vain: it would wait forever.
+type silence struct {
+	said  bytes.Buffer
+	stop  func()
+	heard bool
+}
+
+func (w *silence) Write(p []byte) (int, error) {
+	if w.said.Write(p); !w.heard && bytes.Contains(w.said.Bytes(), []byte("Too many packets buffered")) {
+		w.heard = true
+		w.stop()
+	}
+	return len(p), nil
+}
+
+func (s *stream) readOnce(ctx context.Context, encode, recorded, sound bool, addr string) error {
 	video := []string{"-c:v", "copy", "-copyinkf"} // or it hides that the first frames are not whole pictures
 	if encode {
 		video = []string{"-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-g", "30"}
 	}
 	args := append([]string{"-v", "error", "-nostdin", "-fflags", "nobuffer", "-analyzeduration", "500000"}, rtspInput...)
-	args = append(args, "-i", addr, "-map", "0:v:0", "-map", "0:a:0?")
+	if recorded {
+		args = append(args, "-re") // some recorders send faster than it happened, and the moment asked for would be gone
+	}
+	args = append(args, "-i", addr, "-map", "0:v:0")
+	if sound {
+		// Give up after this many pictures without sound, about 2 seconds, instead of ffmpeg's 50 MB.
+		args = append(args, "-map", "0:a:0?", "-max_muxing_queue_size", "50", "-muxing_queue_data_threshold", "0")
+	}
 	args = append(args, video...)
 	args = append(args, "-c:a", "aac", "-ac", "1", "-ar", "44100",
 		"-f", "mpegts", "-muxdelay", "0", "-muxpreload", "0", "-flush_packets", "1", "pipe:1")
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	stderr := silence{stop: stop}
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -349,7 +386,10 @@ func (s *stream) read(ctx context.Context, encode bool, addr string) error {
 	err = s.serve(io.TeeReader(out, s.tally))
 	cmd.Process.Kill()
 	cmd.Wait()
-	return fmt.Errorf("%w: %s", err, lastWords(stderr.String(), 500))
+	if stderr.heard {
+		return errNoSound
+	}
+	return fmt.Errorf("%w: %s", err, lastWords(stderr.said.String(), 500))
 }
 
 // serve cuts the video that ffmpeg writes into the parts that players ask for. It returns when the video ends.
