@@ -3713,7 +3713,7 @@ const children = childrenOf({ h, button, iconButton, field, select, empty, api, 
 const homes = homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone });
 const takeFaces = facesOf({ h, button, api, run, confirm, dialog });
 const people = peopleOf({ h, button, iconButton, api, run, confirm, dialog, when, state, can, helpLink, cameraName, sortedCameras, subjectForm, takeFaces });
-const flows = automationsOf({ h, main: () => main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, drawNav, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash, takeFaces });
+const flows = automationsOf({ h, main: () => main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, drawNav, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash, takeFaces, addChild: () => children.adding() });
 const floating = floatingOf({ h, button, iconButton, toast, poll, state, livePlayer, sortedCameras, cameraHref });
 
 start();

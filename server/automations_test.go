@@ -497,3 +497,37 @@ func TestFlowNeverOpensALock(t *testing.T) {
 		t.Errorf("on: %v, %q", g.IsOn, failed)
 	}
 }
+
+// A template tells what the parents haven't set yet, instead of making a flow that never runs.
+func TestChildTemplates(t *testing.T) {
+	notes := func(kids ...child) map[string]string {
+		got := map[string]string{}
+		for _, x := range (flowHome{children: kids, cameras: []camera{{ID: "room", Name: "Phòng khách"}, {ID: "gate", Name: "Cổng"}}}).templates(nil, true) {
+			if x.Group == "child" {
+				got[x.ID] = x.Missing + x.Note
+			}
+		}
+		return got
+	}
+	for id, said := range notes() {
+		if !strings.HasPrefix(said, "Cần bật An toàn cho bé") {
+			t.Error(id, said)
+		}
+	}
+	bare := child{ID: 1, Enabled: true, Cameras: map[string]string{"room": roleInside}}
+	for id, said := range notes(bare) {
+		if waits := id == "child-avoid" || id == "child-unseen" || id == "child-bedtime" || id == "child-home"; waits != (said != "") {
+			t.Error(id, said)
+		}
+	}
+	bare.Cameras["gate"], bare.UnseenMinutes, bare.SleepFrom = roleAvoid, 60, "21:00"
+	for id, said := range notes(bare) {
+		if said != "" {
+			t.Error(id, said)
+		}
+	}
+	h := flowHome{children: []child{{ID: 1, Enabled: true}, {ID: 2, Enabled: true, SleepFrom: "21:00"}}}
+	if h.waits(trigger{Kind: "child", Alerts: []string{childBedtime}}) != "" || h.waits(trigger{Kind: "child", Child: 1, Alerts: []string{childBedtime}}) == "" || h.waits(trigger{Kind: "child", Alerts: []string{childBedtime, childStranger}}) != "" {
+		t.Error("the wrong child counts")
+	}
+}

@@ -11,7 +11,7 @@ const ABOUT_CHILD = ['child', 'arrival'], NO_AI = ['child', 'arrival', 'checkin'
 const DAYS = [[1, tr('T2')], [2, tr('T3')], [3, tr('T4')], [4, tr('T5')], [5, tr('T6')], [6, tr('T7')], [0, tr('CN')]];
 /** The blocks of each lane: what it is called, its sign, and how it starts. */
 const BLOCKS = {
-  when: { seen: [tr('Camera thấy'), 'cctv', { sees: ['person'], cameras: [], places: [] }], recognised: [tr('Nhận ra ai, cái gì'), 'user-check', { subjects: [], cameras: [], places: [], sure: false }], stranger: [tr('Thấy người chưa quen'), 'user-x', { cameras: [], places: [], sure: true }], child: [tr('An toàn cho bé báo'), 'baby', { child: 0, alerts: [] }], arrival: [tr('Bé về nhà'), 'house', { child: 0, cameras: [], subjects: [], alerts: [], from: '15:30', to: '17:30', days: [1, 2, 3, 4, 5] }],
+  when: { seen: [tr('Camera thấy'), 'cctv', { sees: ['person'], cameras: [], places: [] }], recognised: [tr('Nhận ra ai, cái gì'), 'user-check', { subjects: [], cameras: [], places: [], sure: false }], stranger: [tr('Thấy người chưa quen'), 'user-x', { cameras: [], places: [], sure: true }], child: [tr('An toàn cho bé báo'), 'baby', { child: 0, alerts: [] }], arrival: [tr('Bé đi học về'), 'house', { child: 0, cameras: [], subjects: [], alerts: [], from: '15:30', to: '17:30', days: [1, 2, 3, 4, 5] }],
     checkin: [tr('Khách quen tới quầy'), 'coffee', { cameras: [] }], time: [tr('Tới giờ'), 'calendar-clock', { at: '08:00', days: [] }] },
   ifs: { hours: [tr('Trong khung giờ'), 'clock', { from: '22:00', to: '06:00', days: [] }], gap: [tr('Không lặp lại'), 'timer', { minutes: 10 }], who: [tr('Ai vừa được thấy'), 'users', { subjects: [], minutes: 30, not: false }], ask: [tr('AI nhìn và trả lời có'), 'sparkles', { text: '' }] },
   thens: { notify: [tr('Gửi cảnh báo'), 'bell', { text: '' }], screen: [tr('Hiện lên màn hình quầy'), 'monitor', { text: '', minutes: 10 }], switch: [tr('Bật đèn hoặc còi'), 'lightbulb', { gadget: 0, seconds: 300 }], webhook: [tr('Gửi sang phần mềm khác'), 'webhook', { url: '' }] },
@@ -21,7 +21,7 @@ const LANES = { when: [tr('Khi'), tr('Chọn một việc làm luồng bắt đ�
 const FILLS = [['{name}', tr('{tên}'), tr('Tên')], ['{note}', tr('{ghi chú}'), tr('Ghi chú')], ['{camera}', tr('{camera}'), tr('Camera')], ['{time}', tr('{giờ}'), tr('Giờ')]];
 const shownText = text => FILLS.reduce((t, [k, word]) => t.replaceAll(k, word), text), sentText = text => FILLS.reduce((t, [k, word]) => t.replaceAll(word, k), text);
 
-export default function automationsOf({ h, main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, drawNav, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash, takeFaces }) {
+export default function automationsOf({ h, main, button, iconButton, field, select, empty, again, api, run, confirm, dialog, when, clock, fit, state, can, heading, drawNav, helpLink, cameraName, sortedCameras, tree, place, rare, phone, eventPicture, plain, slash, takeFaces, addChild }) {
   const length = s => (s < 60 ? tr`${s} giây` : s < 3600 ? tr`${s / 60} phút` : s === 3600 ? tr('1 giờ') : tr`${s / 3600} giờ`);
   const list = items => items.length > 2 ? tr`${items.slice(0, 2).join(', ')} và ${items.length - 2} nơi khác` : items.join(', ');
   const where = w => list([...(w.places ?? []).map(id => place(id)?.name ?? tr('khu vực đã xoá')), ...(w.cameras ?? []).map(cameraName)]);
@@ -173,7 +173,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
               .map(c => [c.id, c.name, 'cctv', x.cameras, 0, able.length > 0 && markCamera(c.id, ['person'])])),
             known.length > 0 && checks(tr('Ai thường đưa bé về'), known.map(s => [s.id, s.name, 'user', x.subjects])),
             checks(tr('Báo khi nào. Để trống là cả hai'), Object.entries(ARRIVALS).map(([k, text]) => [k, text, 'bell', x.alerts])),
-            h('p', { className: 'info' }, tr('App nhận người theo quần áo trong ngày, nên người đưa bé thường hiện là chưa nhận ra cho tới khi bạn bấm tên họ. Hôm nào nghỉ, bấm Bỏ qua ở luồng này.'))];
+            h('p', { className: 'info' }, tr('App nhận người theo quần áo trong ngày, nên người đưa bé thường hiện là chưa nhận ra cho tới khi bạn bấm tên họ. Hôm nào bạn tự đón, bấm Bỏ qua ở luồng này.'))];
         },
         checkin: () => [h('p', { className: 'muted' }, tr('Chạy khi nhân viên nhập mã của khách hoặc bấm tên khách ở màn hình quầy. Khách phải đăng ký và đồng ý trước.')),
           checks(tr('Camera nhận ra khuôn mặt khách. Để trống thì chỉ dùng mã'), sortedCameras().map(c => [c.id, c.name, 'cctv', x.cameras ??= []])),
@@ -207,7 +207,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
     function draw() {
       marks.length = 0;
       const lane = id => {
-        const blocks = id === 'when' ? next.when ? [next.when] : [] : next[id], [title, usual] = LANES[id], hint = id === 'ifs' && next.when?.kind === 'arrival' ? tr('Không cần. Bé về nhà đã có khung giờ và ngày riêng.') : usual;
+        const blocks = id === 'when' ? next.when ? [next.when] : [] : next[id], [title, usual] = LANES[id], hint = id === 'ifs' && next.when?.kind === 'arrival' ? tr('Không cần. Bé đi học về đã có khung giờ và ngày riêng.') : usual;
         return h('section', { className: 'lane', 'data-lane': id, ondragover: e => { if (e.dataTransfer.types.includes(`text/${id}`)) e.preventDefault(); }, ondrop: e => { const k = e.dataTransfer.getData(`text/${id}`); if (k && !(id === 'ifs' && next.ifs.some(x => x.kind === k))) { e.preventDefault(); put(id, k); } } },
           h('h3', {}, title), h('div', { className: 'blocks' }, blocks.map((x, i) => block(id, x, i)), !blocks.length && h('p', { className: 'slot' }, hint),
             phone.matches && (id !== 'when' || !next.when) && h('div', { className: 'pieces' }, pieces(id))));
@@ -330,7 +330,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       const showShelf = () => {
         chips.replaceChildren(...Object.entries(GROUPS).filter(([k]) => templates.some(t => t.group === k)).map(([k, [text, sign]]) => button(sign, text, () => { group = k; showShelf(); chips.querySelector('[aria-pressed=true]').focus(); }, { 'aria-pressed': String(k === group) })));
         shelf.replaceChildren(...templates.filter(t => t.group === group).map(t => h('article', { className: 'card template' }, h('h3', {}, t.name), h('p', { className: 'muted' }, t.about), !t.missing && reach(t.automation), (t.missing || t.note) && h('p', { className: 'needs' }, icon('triangle-alert'), h('span', {}, t.missing || t.note)),
-          t.href ? h('a', { className: 'button', href: t.href }, t.missing ? tr('Thiết lập trước') : tr('Mở trang của bé')) : button('plus', tr('Dùng mẫu này'), () => edit(structuredClone(t.automation), changed)))));
+          t.missing && t.href === '#/settings/children' && addChild() ? button('plus', tr('Thêm bé'), addChild()) : t.href ? h('a', { className: 'button', href: t.href }, t.missing ? tr('Thiết lập trước') : tr('Mở trang của bé')) : button('plus', tr('Dùng mẫu này'), () => edit(structuredClone(t.automation), changed)))));
       };
       showShelf();
       out.replaceChildren(
@@ -348,6 +348,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
     };
     out.replaceChildren(h('p', { className: 'loading' }, tr('Đang tải')));
     redraw();
+    flows.fresh = redraw;
     return out;
   }
 
@@ -410,7 +411,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
     drawNav();
     if (can('operator') && !can('admin')) ({ used: flows.used } = await api('GET', '/api/counter'));
   };
-  const flows = { counter, menu, part, load, waysHome, skipFlow, pinned: [], used: false };
+  const flows = { counter, menu, part, load, waysHome, skipFlow, pinned: [], used: false, fresh: () => {} };
 
   return flows;
 }

@@ -1,0 +1,13 @@
+{
+  "version": "1.22.1",
+  "date": "2026-12-27T22:15:36+07:00",
+  "title": {"vi": "Dùng được mẫu An toàn cho bé ngay sau khi thêm bé", "en": "Child safety templates work right after you add a child"},
+  "better": [
+    {"vi": "Mẫu Bé về nhà đổi tên thành Bé đi học về, và nói rõ: cô giáo hoặc người nhà đưa bé từ trường về thì app báo, bạn tự đón thì bấm Bỏ qua.", "en": "The Home from school template now says plainly what it does: it tells you when a teacher or a relative brings your child home, and you press Skip on days you pick up yourself."},
+    {"vi": "Mẫu nào chưa chạy được vì thiếu khu vực cần tránh, giờ ngủ hoặc thời gian không thấy bé thì nói rõ còn thiếu gì.", "en": "A template that can't run yet because an off-limits area, the bedtime or the not-seen time is missing says what to set."},
+    {"vi": "Phần An toàn cho bé báo ngay khi AI không nhìn được hoặc camera không theo dõi được, thay vì ghi Đang theo dõi.", "en": "Child safety in Settings says when the AI or a camera can't look, instead of showing Watching."}
+  ],
+  "fixed": [
+    {"vi": "Thêm bé xong mà các mẫu vẫn đòi bật An toàn cho bé, nên không tạo tiếp được luồng.", "en": "After you added a child, the templates still asked you to turn on Child safety, so you couldn't make a flow."}
+  ]
+}
