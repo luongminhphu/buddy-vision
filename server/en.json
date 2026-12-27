@@ -860,21 +860,5 @@
 "Bỏ đánh dấu Tôi": "Removed the Me mark",
 "Tên này là của quản trị viên, nên chỉ quản trị viên xác nhận hoặc đổi khuôn mặt được.": "This name belongs to an admin, so only an admin can confirm it or change its face.",
 "Hãy chọn tên của chính bạn.": "Choose your own name.",
-"Tên này là của một quản trị viên khác.": "This name belongs to another admin.",
-"Người lạ trong nhà ban đêm": "Stranger indoors at night",
-"Từ 0 giờ tới 6 giờ, camera trong nhà thấy ai không nhận ra là người nhà thì báo ngay. Camera thêm sau cũng được canh.": "From midnight to 6 am, tells you at once when an indoor camera sees anyone the app doesn't recognise as family. Cameras you add later are included.",
-"Có người lạ hoặc chưa nhận ra ở {camera} lúc {time}": "A stranger or someone not recognised at {camera} at {time}",
-"Người lảng vảng ngoài nhà ban đêm": "Loitering outdoors at night",
-"Từ 0 giờ tới 6 giờ, người app không nhận ra ở quanh một camera ngoài trời từ 20 phút thì báo, kể cả khi họ đi ra rồi quay lại.": "From midnight to 6 am, tells you when someone the app doesn't recognise stays around an outdoor camera for 20 minutes, even if they step out and come back.",
-"Có người lảng vảng ở {camera} lúc {time}": "Someone is loitering at {camera} at {time}",
-"Ở quanh đó khoảng {0} phút, app không nhận ra là ai. Mở xem ngay.": "Around there for about {0} minutes. The app doesn't recognise them. Look now.",
-"Thấy rõ mặt, không giống ai đã nhớ khuôn mặt. Mở xem ngay.": "The face was seen clearly and matches nobody the app remembers. Look now.",
-"Chưa nhìn ra là ai, có thể là người nhà. Mở xem ngay.": "The app couldn't make out who it is. It may be family. Look now.",
-"Thời gian ở quanh camera cần từ 0 đến 120 phút.": "The time around a camera must be from 0 to 120 minutes.",
-"Chưa có camera nào được xếp là trong nhà. Hãy xếp ở trang Camera.": "No camera is set as indoors yet. Set it on the Cameras page.",
-"Chưa có camera nào được xếp là ngoài trời. Hãy xếp ở trang Camera.": "No camera is set as outdoors yet. Set it on the Cameras page.",
-"Camera của luồng này đang tắt tìm người. Hãy chọn lại camera ở trang Nhận diện.": "Looking for people is off for this flow's cameras. Choose the cameras again under Recognition.",
-"Cần xếp camera nào là trong nhà trước.": "First set which cameras are indoors.",
-"Cần xếp camera nào là ngoài trời trước.": "First set which cameras are outdoors.",
-"Số lần thật có thể nhiều hơn. Khi luồng bật, app tự nhìn lại camera mỗi 2 phút để biết người đó còn ở đó không.": "The real number may be higher. While the flow is on, the app looks at the camera again every 2 minutes to see whether the person is still there."
+"Tên này là của một quản trị viên khác.": "This name belongs to another admin."
 }

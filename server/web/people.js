@@ -32,26 +32,6 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
       h('div', { className: 'row end wrap' }, gone, keep)));
   }
 
-  const rate = s => Math.round(s.right / s.all * 100);
-  const ENOUGH = 10; // answers; fewer say nothing
-
-  /** How often the guesses about one person were right, and whether that is getting better. */
-  function progress({ recent, before }) {
-    if (!recent?.all) return '';
-    if (recent.all < ENOUGH) return tr`Mới có ${recent.all} lần trả lời trong 30 ngày qua, cần ${ENOUGH} lần để tính %`;
-    const change = before.all >= ENOUGH ? rate(recent) - rate(before) : null;
-    return `${tr`Đoán đúng ${rate(recent)}% trong 30 ngày qua`}${change === null ? '' : change >= 5 ? tr`, tốt lên từ ${rate(before)}%` : change <= -5 ? tr`, kém đi từ ${rate(before)}%` : tr`, như 30 ngày trước đó`}`;
-  }
-
-  /** The share of right guesses, week by week. */
-  function score() {
-    const weeks = got.weeks, week = weeks.at(-1), before = weeks.at(-2), some = weeks.filter(w => w.all).length;
-    const day = w => new Date(w.at * 1000).toLocaleDateString(locale, { day: 'numeric', month: 'numeric' });
-    const bar = w => { const words = w.all ? tr`7 ngày từ ${day(w)}: đúng ${rate(w)}%, ${w.right} trong ${w.all} lần` : tr`7 ngày từ ${day(w)}: chưa có câu trả lời`; const el = h('li', { title: words, tabIndex: 0, 'aria-label': words, className: w === week ? 'now' : '' }, h('small', {}, w.all ? `${rate(w)}%` : '–'), h('span', { className: 'share' }), h('small', {}, day(w))); el.style.setProperty('--part', w.all ? w.right / w.all : 0); return el; };
-    return h('div', { className: 'score' }, h('div', { className: 'row' }, h('p', {}, h('strong', {}, week.all ? tr`Đoán đúng ${rate(week)}% trong 7 ngày qua` : tr('Tỉ lệ đoán đúng')), h('small', {}, week.all ? [tr`${week.right} trong ${week.all} lần bạn trả lời.`, ' ', before.all > 0 && tr`7 ngày trước đó ${rate(before)}%.`] : tr('Bấm Đúng hoặc Không phải khi app đoán tên, tỉ lệ sẽ hiện ở đây.')), week.all > 0 && got.needed > 0 && h('small', {}, tr`Cần thêm ${got.needed} lần trả lời để hiện % cạnh mỗi tên.`)), helpLink('learning')),
-      some > 1 && h('ul', { className: 'weeks', 'aria-label': tr('Tỉ lệ đoán đúng từng tuần') }, weeks.slice(weeks.findIndex(w => w.all)).map(bar)));
-  }
-
   /** What the known page shows on top. changed tells it that the names are new. */
   function section(changed) {
     const box = h('div', { className: 'spotted' }), more = h('div', {}), told = h('div', { className: 'stack' }), el = h('section', { className: 'card' }, h('h2', {}, icon('scan-face'), tr('Camera vừa thấy ai'), helpLink('people')), told, box, more);
@@ -73,9 +53,9 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
 
     const card = g => {
       const who = g.subjectId || g.maybeId, called = g.name || g.maybe, known = who > 0, text = known ? g.sure ? called : tr`Có thể là ${called}` : tr('Chưa rõ là ai');
-      const why = known && !g.sure && (g.maybeId ? tr('giống những lần trước, chờ bạn xác nhận') : g.face ? tr('nhận ra khuôn mặt') : tr('giống quần áo hôm nay'));
+      const why = known && !g.sure && (g.maybeId ? tr('app chưa chắc, chờ bạn xác nhận') : g.face ? tr('nhận ra khuôn mặt') : tr('giống quần áo hôm nay'));
       return h('article', { className: known ? '' : 'unknown' }, h('div', { className: 'who' }, g.pictures.length ? picture(g.pictures[0], { alt: text }) : icon('user')),
-        h('div', {}, h('strong', {}, text, ' ', mark(who)), why && h('small', {}, why, g.percent > 0 && [', ', h('b', {}, tr`đúng khoảng ${g.percent}%`)]), h('small', {}, g.count > 1 ? tr`${g.count} lần, gần nhất ${when(g.at)}` : when(g.at)), h('small', {}, g.cameras.map(cameraName).join(', '))),
+        h('div', {}, h('strong', {}, text, ' ', mark(who)), why && h('small', {}, why), h('small', {}, g.count > 1 ? tr`${g.count} lần, gần nhất ${when(g.at)}` : when(g.at)), h('small', {}, g.cameras.map(cameraName).join(', '))),
         can('operator') && h('div', { className: 'row wrap' }, ...(known && !g.sure ? [(can('admin') || !state.subjects.find(s => s.id === who)?.adminId) && button('check', tr('Đúng'), e => run(e.currentTarget, async () => { await put(g, who); await fresh(); }, tr`Đã ghi là ${called}`), { 'aria-label': tr`Đúng là ${called}` }), button('x', tr('Không phải'), e => run(e.currentTarget, async () => { await put(g, 0); await fresh(); }, tr('Đã bỏ tên')), { 'aria-label': tr`Không phải ${called}` })]
           : [button(known ? 'pencil' : 'tag', known ? tr('Đổi tên') : tr('Đặt tên'), () => name(g))]),
         iconButton('trash-2', tr('Xoá ảnh này'), async e => { const b = e.currentTarget; if (await confirm(tr('Xoá ảnh của người này?'), tr('Xoá'), tr('App quên các ảnh đã gom của lần này. Sự kiện vẫn còn.'), true)) await run(b, async () => { await api('DELETE', `/api/people/${g.id}`); await fresh(); }, tr('Đã xoá')); })));
@@ -90,10 +70,11 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
     function draw() {
       const on = h('input', { type: 'checkbox', className: 'switch', checked: got.on, 'aria-label': tr('Tự tìm và nhận ra người'), onchange: () => run(on, async () => { try { await save(on.checked, got.off); } catch (error) { on.checked = !on.checked; throw error; } await fresh(); }) });
       const problem = !got.ready ? can('admin') ? tr('Bản máy chủ này chưa có phần tìm người. Hãy bấm Cập nhật trong Cài đặt.') : tr('Máy chủ chưa có phần tìm người. Hãy nhờ quản trị viên cập nhật.') : got.failed ? tr('Lần tìm người gần nhất bị lỗi. Máy chủ tự thử lại khi camera thấy chuyển động.') : got.leftOut ? tr`Hôm nay máy chủ bận nên bỏ qua ${got.leftOut} lượt. Hãy bớt camera cần tìm người.` : '';
+      const [week, before] = got.scores, rate = s => Math.round(s.right / s.all * 100);
       told.replaceChildren(...[can('admin') && got.ready && h('label', { className: 'line' }, h('span', {}, tr('Tự tìm và nhận ra người'), got.tookMs > 0 && got.on && h('small', {}, tr`Máy chủ mất ${(got.tookMs / 1000).toLocaleString(locale, { maximumFractionDigits: 1 })} giây cho mỗi ảnh.`)), on),
         can('admin') && got.ready && got.on && h('div', {}, button('cctv', tr`Chọn camera, đang dùng ${state.cameras.length - got.off.length}/${state.cameras.length}`, cameras, { className: 'plain' })),
         problem && h('p', { className: 'told' }, icon('triangle-alert'), h('span', {}, problem, !got.ready && can('admin') && [' ', h('a', { href: '#/settings/update' }, tr('Mở Cập nhật'))])),
-        got.on && got.ready && score(),
+        week.all > 0 && h('div', { className: 'row score' }, h('p', {}, h('strong', {}, tr`Đoán đúng ${rate(week)}% trong 7 ngày qua`), h('small', {}, tr`${week.right} trong ${week.all} lần bạn trả lời.`, ' ', before.all > 0 && tr`7 ngày trước đó ${rate(before)}%.`)), helpLink('learning')),
         !got.on && !can('admin') && h('p', { className: 'muted' }, tr('Quản trị viên đang tắt phần này.')),
         got.on && got.ready && !got.groups.length && h('p', { className: 'muted' }, tr('Chưa thấy ai trong 3 ngày qua. Khi camera thấy chuyển động, app tự tìm người và gom ảnh vào đây.'))].filter(Boolean));
       const some = all ? got.groups : got.groups.slice(0, 6), rest = got.groups.length - some.length;
@@ -105,5 +86,5 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
     return { el, start };
   }
 
-  return { section, face, me, mark, progress };
+  return { section, face, me, mark };
 }
