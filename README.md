@@ -77,6 +77,16 @@ Trên Kubernetes, đổi tag ảnh trong `kustomization.yaml` như thường l�
 
 Camera Xiaomi không có ONVIF và RTSP. Bấm *Thêm camera*, *Thêm camera Xiaomi, IMILAB*, đăng nhập tài khoản Xiaomi Home rồi chọn camera. Máy chủ đọc hình bằng [go2rtc](https://github.com/AlexxIT/go2rtc), có sẵn trong ảnh Docker, với [các mẫu này](https://github.com/AlexxIT/go2rtc/blob/master/internal/xiaomi/DEVICES.md). Mỗi lần kết nối cần Internet để lấy khoá từ Xiaomi, còn hình vẫn chạy trong mạng nhà. Camera đã thêm theo cách cũ, qua `--profile xiaomi`, vẫn chạy.
 
+### Camera ở nhà khác (Hub và Spoke)
+
+Máy chủ là Hub. Mỗi nhà khác cần một Spoke: thiết bị nhỏ luôn cắm điện, tự tìm camera ở đó và tự nối về máy chủ. Router ở nhà đó không phải chỉnh gì.
+
+1. Vào *Cài đặt*, *Nhà từ xa*, bấm *Thêm nhà*, rồi tải ảnh thẻ nhớ.
+2. Ghi file đó vào thẻ nhớ từ 8 GB bằng Raspberry Pi Imager, mục *Use custom*.
+3. Ở nhà kia, lắp thẻ vào Raspberry Pi 4, cắm dây mạng và nguồn. Sau khoảng 2 phút, bấm *Thêm camera ở đây*.
+
+Không có Raspberry Pi thì mở liên kết của nhà đó trên một máy Windows hoặc Linux luôn bật. Kết nối dùng TLS 1.3 và luôn kiểm tra chứng chỉ, nên máy chủ cần tên miền có HTTPS. Mỗi nhà có khoá riêng, gỡ nhà là khoá hết hiệu lực. Chương trình trên Spoke tự cập nhật theo máy chủ, còn hệ điều hành trên thẻ nhớ thì chưa.
+
 ### Nhiều người xem cùng lúc
 
 Máy chủ chỉ đọc mỗi camera một lần rồi chia cho mọi người xem. Bản web nhận từng khung hình ngay khi có, trên cùng địa chỉ và cổng với phần còn lại, nên hình chỉ trễ vài phần mười giây (`server/now.go`). Trình duyệt hoặc mạng không theo kịp thì chuyển sang Low-Latency HLS, trễ khoảng 1,5 giây. Camera đang hiện trong danh sách được mở sẵn, tối đa 8 camera, để bấm vào là có hình. Hình được chuyển nguyên bản, không nén lại, nên tốn rất ít CPU. Hình từ camera do chương trình Rust `bv-camera` (`server/camera/`) nhận; camera nào nó không đọc được thì ffmpeg nhận thay, và ffmpeg cũng đổi tiếng G.711 sang AAC. Giới hạn nằm ở đường mạng: 10 người xem hình 4 Mbps từ ngoài nhà cần 40 Mbps tải lên. Khi mạng yếu, ứng dụng tự chuyển sang hình nhẹ của camera. Proxy phía trước cần HTTP/2, Caddy đã có sẵn.
