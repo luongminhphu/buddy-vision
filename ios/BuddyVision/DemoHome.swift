@@ -386,10 +386,10 @@ final class DemoHome {
         case ("GET", "cameras", "recordings"):
             let query = items(of: path), from = Int(query["from"] ?? "") ?? 0, until = Int(query["until"] ?? "") ?? 0
             // Kept all day but for an hour at noon, with something happening now and then.
-            let parts = [(0, 7), (7, 8), (8, 12), (13, 17), (17, 18), (18, 24)].map { first, last in
+            let parts = [(0, 2), (3, 7), (7, 8), (8, 12), (13, 17), (17, 18), (18, 24)].map { first, last in
                 Recording(start: from + first * 3600, end: min(until, from + last * 3600), event: last - first == 1)
             }
-            return try json(Recordings(recordings: parts.filter { $0.end > $0.start }, private: [.init(start: from + 12 * 3600, end: min(until, from + 12 * 3600 + 1800))].filter { $0.end > $0.start }))
+            return try json(Recordings(recordings: parts.filter { $0.end > $0.start }, private: [.init(start: from + 2 * 3600, end: min(until, from + 3 * 3600))].filter { $0.end > $0.start }))
         case ("POST", "cameras", "lookback"):
             let now = Int(Date().timeIntervalSince1970)
             search = Lookback(id: UUID().uuidString, state: "running", start: now - 86400, from: now - 86400, until: now)

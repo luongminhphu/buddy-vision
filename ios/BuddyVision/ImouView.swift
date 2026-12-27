@@ -69,7 +69,7 @@ struct ImouView: View {
     @ViewBuilder
     private func row(_ device: Imou.Device, free: [Camera]) -> some View {
         if let camera = cameras.first(where: { $0.id == device.cameraId }) {
-            NavigationLink { CameraView(api: api, camera: camera, advanced: true) } label: { Text(device.name); Text("Là camera \(camera.name)") }
+            NavigationLink { CameraView(api: api, camera: camera, advanced: true) } label: { VStack(alignment: .leading) { Text(device.name); Text("Là camera \(camera.name)").font(.subheadline).foregroundStyle(Color.muted) } }
                 .accessibilityHint("Mở Nâng cao")
         } else if device.cameraId.isEmpty, !free.isEmpty {
             Picker(selection: Binding(get: { "" }, set: { id in if !id.isEmpty { run { try await api.perform("PUT", "/api/imou/cameras", ["deviceId": device.deviceId, "cameraId": id]) } } })) {
