@@ -186,6 +186,21 @@ func TestFlows(t *testing.T) {
 		t.Errorf("the router was not remembered: %+v", set)
 	}
 
+	// What comes next waits for the next write, and is not lost when the reports are turned off.
+	sent := func() (n int64) {
+		a.store.db.QueryRow(`SELECT sum(sent) FROM flows`).Scan(&n)
+		return n
+	}
+	before := sent()
+	if conn, err := net.Dial("udp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port))); err == nil {
+		conn.Write(report)
+		conn.Close()
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := sent(); n != before {
+		t.Errorf("written right away: %d, then %d", before, n)
+	}
+
 	// Another device with the router's address is not believed.
 	set, _ := a.store.flowSource()
 	set.MAC = "02:00:00:00:00:bb"
@@ -193,7 +208,6 @@ func TestFlows(t *testing.T) {
 		t.Error("believed another network card")
 	}
 	// Reports from an address that was not entered are left out, and the admin is told.
-	a.store.db.Exec(`DELETE FROM flows`)
 	if status, _ := p.api("DELETE", "/api/flows", token, nil); status != 204 {
 		t.Error("not removed")
 	}
@@ -202,6 +216,9 @@ func TestFlows(t *testing.T) {
 		t.Error("the port stayed open: ", err)
 	} else {
 		conn.Close()
+	}
+	if n := sent(); n < before+1500 {
+		t.Errorf("waiting reports were lost: %d, then %d", before, n)
 	}
 	a.monitor.mu.Lock()
 	a.monitor.flows = flowState{set: &flowSettings{Address: "192.168.0.1", Country: "VN"}, other: "192.168.1.1"}
