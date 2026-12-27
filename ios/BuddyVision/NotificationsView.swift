@@ -43,9 +43,8 @@ struct NotificationsView: View {
                     Text("Thông báo thử hiện sau 5 giây. Nó chỉ nằm trong iPhone, không đi qua máy chủ.")
                 }
             }
-            Section { HelpLink(.alerts) }
         }
-        .navigationTitle("Thông báo").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Thông báo").navigationBarTitleDisplayMode(.inline).tip("no-notifications")
         .task(id: phase) { if phase == .active { await look() } } // back from the iPhone's Settings
         .errorAlert($error)
     }

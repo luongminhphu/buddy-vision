@@ -47,8 +47,7 @@ struct RouterView: View {
                         if !on.error.isEmpty { Label(on.error, systemImage: "exclamationmark.triangle") }
                         Button { askAgain() } label: { if asking { ProgressView() } else { Text("Kiểm tra lại") } }.disabled(asking)
                     }
-                    HelpLink(.unifi)
-                } footer: { Text("Dành cho nhà dùng UniFi. UniFi đếm lưu lượng của từng thiết bị trong nhà, nên trang Giám sát biết mỗi camera gửi và nhận bao nhiêu. Máy chủ chỉ đọc, không đổi gì trong UniFi.") }
+                } header: { TipHeader("UniFi", "unifi") }
                 Section {
                     Button { form = .flows } label: {
                         Label { Text("Camera gửi tới nước nào"); Text(flows.flows.map { !$0.error.isEmpty ? tr("Không nhận được") : $0.last > 0 ? tr("Đang nhận dữ liệu") : tr("Đang chờ router gửi") } ?? tr("Chưa thiết lập")) } icon: { Image(systemName: "globe") }
@@ -59,8 +58,7 @@ struct RouterView: View {
                         if !on.error.isEmpty { Label(on.error, systemImage: "exclamationmark.triangle") }
                         if on.last == 0 { Text("Sau vài phút mà chưa nhận được gì, hãy xem lại địa chỉ nhận và cổng trong router, và xem tường lửa của máy chủ có cho cổng UDP này vào không.").font(.subheadline).foregroundStyle(Color.muted) }
                     }
-                    HelpLink(.abroad)
-                } footer: { Text("Router báo cho máy chủ mỗi camera kết nối tới địa chỉ IP nào trên Internet, bằng dữ liệu kết nối (NetFlow 9, IPFIX hoặc sFlow). Nước được tra ngay trong máy chủ này, không gửi địa chỉ nào ra ngoài.") }
+                } header: { TipHeader("Kết nối ra Internet", "abroad") }
             }
         }
         .overlay {
@@ -165,7 +163,7 @@ private struct UniFiForm: View {
             }
             if old != nil { Button("Gỡ kết nối", role: .destructive) { removing = true }.disabled(busy).removes() }
         }
-        .navigationTitle("Kết nối UniFi").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Kết nối UniFi").navigationBarTitleDisplayMode(.inline).tip("unifi")
         .cancels(address != old?.address ?? "" || username != old?.username ?? "" || !(password + key).isEmpty, busy: busy)
         .confirmationDialog("Gỡ kết nối UniFi? Số liệu đã đo vẫn giữ đủ 7 ngày.", isPresented: $removing, titleVisibility: .visible) {
             Button("Gỡ kết nối", role: .destructive) { run { try await api.perform("DELETE", "/api/router") } }
@@ -228,7 +226,7 @@ private struct FlowsForm: View {
             if old != nil { Button("Tắt nhận dữ liệu", role: .destructive) { removing = true }.disabled(busy).removes() }
             Section {} footer: { Text(verbatim: tr("Dữ liệu tra nước:") + " This site or product includes IP2Location LITE data available from https://lite.ip2location.com.") }
         }
-        .navigationTitle("Camera gửi tới nước nào").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Camera gửi tới nước nào").navigationBarTitleDisplayMode(.inline).tip("abroad")
         .cancels(old.map { ($0.address, $0.port, $0.country) != (now.address, now.port, now.country) } ?? !now.address.isEmpty, busy: busy)
         .confirmationDialog("Tắt nhận dữ liệu từ router? Số liệu đã có vẫn giữ đủ 7 ngày.", isPresented: $removing, titleVisibility: .visible) {
             Button("Tắt nhận dữ liệu", role: .destructive) { run { try await api.perform("DELETE", "/api/flows") } }

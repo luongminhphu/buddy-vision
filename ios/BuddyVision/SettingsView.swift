@@ -102,9 +102,7 @@ struct AccountView: View {
                     }
                     Link("Thêm passkey trên trang web", destination: api.base)
                 } header: {
-                    Text(verbatim: "Passkey")
-                } footer: {
-                    Text("Đăng nhập bằng khuôn mặt, vân tay hoặc mã PIN của máy. Passkey thay cho cả tài khoản lẫn mã xác thực, nên chỉ thêm trên máy của riêng bạn.")
+                    TipHeader("Passkey", "passkey")
                 }
             }
             Section {
@@ -112,7 +110,7 @@ struct AccountView: View {
                 if !session.isDemo { Button("Xoá tài khoản của tôi", role: .destructive) { leaving = true }.removes() }
             }
         }
-        .navigationTitle("Tài khoản").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Tài khoản").navigationBarTitleDisplayMode(.inline).tip("account")
         .task { keys = try? await api.get("/api/me/passkeys") } // an older server has none
         .confirmationDialog("Gỡ passkey \(removing?.name ?? "")? Máy đó không đăng nhập bằng passkey này được nữa.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { key in
@@ -183,6 +181,7 @@ struct UsersView: View {
         }
         }
         .navigationTitle("Người dùng")
+        .tip("roles")
         .toolbar { Button("Thêm người", systemImage: "plus") { adding = true } }
         .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) { AddUserView(api: api) }
         .sheet(item: $limiting, onDismiss: { Task { await load() } }) { AccessView(api: api, user: $0) }

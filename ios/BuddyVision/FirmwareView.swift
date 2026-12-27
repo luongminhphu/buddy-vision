@@ -56,11 +56,8 @@ struct FirmwareView: View {
 
     var body: some View {
         SoftList {
-            Section {
-                if rows != nil, let failed { Label(failed, systemImage: "wifi.slash") } else if rows != nil, away { Label("Mất liên lạc với máy chủ. Đang thử lại.", systemImage: "wifi.slash") }
-            } footer: { Text("App không tự nâng cấp. Quản trị viên xác nhận từng camera, mỗi lần một camera.") }
+            if rows != nil, let failed { Label(failed, systemImage: "wifi.slash") } else if rows != nil, away { Label("Mất liên lạc với máy chủ. Đang thử lại.", systemImage: "wifi.slash") }
             ForEach(rows ?? []) { row in Section { camera(row) } }
-            if rows != nil { Section { HelpLink(.firmware) } }
         }
         .overlay {
             if rows == nil {
@@ -71,7 +68,7 @@ struct FirmwareView: View {
                 } else { ProgressView("Đang hỏi từng camera. Có thể mất nửa phút.") }
             } else if rows?.isEmpty == true { ContentUnavailableView("Chưa có camera", systemImage: "web.camera") }
         }
-        .navigationTitle("Firmware camera").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Firmware camera").navigationBarTitleDisplayMode(.inline).tip("firmware")
         .refreshable { await look() }
         .sheet(item: $chosen) { chosen in UpgradeForm(api: api, chosen: chosen) { await poll() } }
         .task { await look() }

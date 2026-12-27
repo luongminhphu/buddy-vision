@@ -1,10 +1,13 @@
 // Fetches the clip the way the app does, takes it apart and decodes it. On a Mac, in ios/:
-// swiftc -swift-version 6 -default-isolation MainActor -parse-as-library BuddyVision/NowFeed.swift BuddyVision/NowSamples.swift BuddyVisionUITests/clip.swift Tests/now.swift -o now && ./now
+// swiftc -swift-version 6 -default-isolation MainActor -parse-as-library BuddyVision/NowFeed.swift BuddyVision/NowSamples.swift BuddyVision/Recordings.swift BuddyVisionUITests/clip.swift Tests/now.swift -o now && ./now
 import AVFoundation
 import VideoToolbox
 
 @main struct Check {
     static func main() async throws {
+        let kept = [Recording(start: 100, end: 200, event: false), Recording(start: 300, end: 400, event: false)]
+        precondition([150, 196, 250, 396].map(kept.after) == [151, 300, 300, nil], "goes on at the wrong moment")
+
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data(base64Encoded: clipMP4.replacingOccurrences(of: "\n", with: ""))!.write(to: folder.appending(path: "now.mp4"))

@@ -19,7 +19,7 @@ struct ActivityView: View {
     var body: some View {
         SoftList {
             if !present.isEmpty {
-                Section("Đang đăng nhập") {
+                Section {
                     if away { Label("Mất liên lạc với máy chủ. Đang thử lại.", systemImage: "wifi.slash") }
                     ForEach(present) { person in
                         Label {
@@ -27,7 +27,7 @@ struct ActivityView: View {
                             Text([doing(person), person.devices > 1 ? tr("\(person.devices) thiết bị") : nil].compactMap(\.self).joined(separator: ", "))
                         } icon: { Image(systemName: person.watching.isEmpty ? person.active ? "iphone" : "moon" : "eye") }
                     }
-                }
+                } header: { TipHeader("Đang đăng nhập", "watching") }
             }
             Section {
                 Picker("Lọc theo người", selection: $who) {
@@ -55,7 +55,7 @@ struct ActivityView: View {
                     } else { ProgressView().frame(maxWidth: .infinity) }
                 }
                 if history?.isEmpty == true { Text("Chưa có hoạt động nào.").foregroundStyle(Color.muted) }
-            } header: { Text("Lịch sử hoạt động") }
+            } header: { TipHeader("Lịch sử hoạt động", "past") }
             ForEach(days, id: \.0) { day, list in
                 Section(dayName(day)) {
                     ForEach(list) { row($0) }

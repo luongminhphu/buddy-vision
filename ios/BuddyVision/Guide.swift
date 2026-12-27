@@ -1,0 +1,229 @@
+import Foundation
+
+/// Everything the app explains, in the words of the web version (server/web/guide.js): the pictures of Trợ giúp and the short tips behind each "?".
+enum Guide {
+    struct Chapter {
+        var title: LocalizedStringResource
+        var symbol: String
+        var topics: [Topic]
+    }
+
+    struct Topic: Identifiable {
+        var id: String
+        var name: LocalizedStringResource? // the tip's title, where the question would sound like a fault
+        var question: LocalizedStringResource
+        var tip: LocalizedStringResource
+        var note: LocalizedStringResource?
+        var also = "" // words people search with
+        var cover = 0
+        var steps = true // else the pictures stand side by side, without numbers
+        var page: Page?
+        var shots: [LocalizedStringResource] // the pictures are guide-<id>-<number>, drawn by ios/pictures.mjs
+    }
+
+    /// Where a topic is done.
+    enum Page {
+        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router
+
+        var name: LocalizedStringResource {
+            switch self {
+            case .firmware: "Firmware camera"
+            case .monitor: "Giám sát camera"
+            case .known: "Người và vật quen"
+            case .notifications: "Thông báo"
+            case .ai: "Dịch vụ AI"
+            case .reminders: "Lời nhắc trong nhà"
+            case .channels: "Kênh cảnh báo"
+            case .users: "Người dùng"
+            case .activity: "Hoạt động"
+            case .account: "Tài khoản"
+            case .order: "Sắp xếp"
+            case .router: "Router"
+            }
+        }
+
+        var forAdmins: Bool { ![.known, .notifications, .reminders, .account, .order].contains(self) }
+    }
+
+    static func topic(_ id: String) -> Topic? { chapters.lazy.flatMap(\.topics).first { $0.id == id } }
+
+    /// Words that camera makers use and few people know, by the end of an option's id.
+    static func option(_ id: String) -> LocalizedStringResource? { options.first { id.range(of: $0.0, options: .regularExpression) != nil }?.1 }
+
+    static let chapters: [Chapter] = [
+        Chapter(title: "Bắt đầu với camera", symbol: "web.camera", topics: [
+            Topic(id: "add", question: "Thêm camera", tip: "Buddy Vision tự tìm camera trong mạng nhà. Bạn chỉ cần tài khoản của camera.", also: "hang brand", cover: 1, shots: [
+                "Ở trang Camera, bấm dấu cộng.",
+                "Chọn camera vừa tìm thấy.",
+                "Nhập tài khoản của camera. Chưa rõ thì mở Hướng dẫn theo hãng.",
+            ]),
+            Topic(id: "onvif", question: "ONVIF là gì", tip: "ONVIF là tiếng nói chung giúp một app dùng được camera nhiều hãng.", steps: false, shots: [
+                "Một app xem được camera của nhiều hãng.",
+                "Không tìm thấy camera? Bật ONVIF trong trang của camera.",
+            ]),
+            Topic(id: "areas", question: "Chia camera theo khu vực", tip: "Gom camera theo nhà, tầng, phòng hoặc sân, để dễ tìm và dễ chia quyền xem.", also: "tang phong san vuon", cover: 1, shots: [
+                "Ở trang Camera, bấm Chia khu vực rồi thêm nhà, tầng, phòng, sân.",
+                "Chọn nơi đặt từng camera.",
+            ]),
+            Topic(id: "camera-lost", question: "Camera mất kết nối", tip: "Thường do mất điện, khác mạng với máy chủ hoặc sai mật khẩu.", note: "Router đổi địa chỉ của camera? Máy chủ thường tự tìm lại trong vài phút.", also: "mat khau password wifi mat mang offline", shots: [
+                "Xem camera có điện không.",
+                "Camera và máy chủ phải cùng một mạng.",
+                "Mở camera, bấm nút ba chấm, chọn Sửa kết nối rồi nhập lại mật khẩu.",
+            ]),
+            Topic(id: "no-events", question: "Camera không báo sự kiện", tip: "Vẫn xem được hình nhưng không báo khi có người, thường do tài khoản camera.", note: "Vài camera không báo sự kiện được. Bạn vẫn xem trực tiếp như thường.", also: "chuyen dong", shots: [
+                "Có người mà không báo: sai mật khẩu, hoặc tài khoản chưa có quyền dùng ONVIF.",
+                "Mở camera, bấm nút ba chấm, chọn Sửa kết nối rồi nhập lại.",
+            ]),
+            Topic(id: "advanced", question: "Các tuỳ chọn Nâng cao", tip: "Chỉ hiện những gì camera này hỗ trợ. Đổi nhầm thì chọn lại giá trị cũ.", also: "wdr nguoc sang fps bitrate chat luong hinh", steps: false, shots: [
+                "Chống ngược sáng (WDR): thấy rõ cả chỗ tối và chỗ nắng.",
+                "Khung hình mỗi giây: càng cao càng mượt. Nhà ở chỉ cần 15.",
+                "Chất lượng: càng nét thì thẻ nhớ càng mau đầy.",
+                "Ngõ ra: chỗ nối còi hoặc cổng điện vào camera.",
+                "Vị trí gốc: hướng camera quay về sau khi bạn điều khiển.",
+            ]),
+            Topic(id: "firmware", question: "Nâng cấp firmware camera", tip: "Bản mới sửa lỗi và vá bảo mật. Quản trị viên xác nhận từng camera.", also: "cap nhat phien ban", page: .firmware, shots: [
+                "Có bản mới thì app báo ngay ở Firmware camera.",
+                "Không hỏi được hãng? Tải file từ trang của hãng: đúng model, đúng phiên bản phần cứng, đúng vùng bán.",
+                "Bấm Tải file lên, rồi xác nhận từng camera.",
+            ]),
+        ]),
+        Chapter(title: "Xem và tìm lại", symbol: "clock.arrow.circlepath", topics: [
+            Topic(id: "replay", question: "Xem lại hình đã ghi", tip: "Phát hình đã ghi trên thẻ nhớ của camera hoặc đầu ghi.", note: "Hình nằm trên thẻ nhớ hoặc đầu ghi. Máy chủ không giữ bản sao.", also: "playback the nho ban ghi", cover: 1, shots: [
+                "Mở camera, bấm Xem lại.",
+                "Chọn ngày, rồi bấm vào thanh thời gian. Vạch vàng là lúc có sự kiện.",
+            ]),
+            Topic(id: "rewind", question: "Rewind khác Xem lại thế nào", tip: "Rewind tìm lúc một chỗ trên hình thay đổi, khi bạn chưa biết chuyện xảy ra lúc nào.", also: "checkpoint tim", cover: 1, steps: false, shots: [
+                "Xem lại: bạn đã biết lúc cần xem.",
+                "Rewind: khoanh chỗ cần tìm, như chậu cây.",
+                "Rewind tìm ra lúc chỗ đó đổi.",
+            ]),
+            Topic(id: "no-recordings", question: "Không có bản ghi", tip: "Camera cần thẻ nhớ hoặc đầu ghi, và đang bật ghi hình.", note: "Một số camera không cho app khác đọc bản ghi.", also: "the nho sd dau ghi", shots: [
+                "Gắn thẻ nhớ hoặc nối đầu ghi, rồi bật ghi hình trên camera.",
+                "Vào app hoặc trang của hãng, xem thẻ còn tốt không.",
+            ]),
+            Topic(id: "map", name: "Bản đồ nhà", question: "Đọc bản đồ nhà", tip: "Vùng vàng là nơi camera vừa phát hiện. Bấm mũi tên ở góc để mở lớn và xoay.", note: "Bản đồ cho biết khu vực, không phải vị trí chính xác.", also: "3d mo hinh", steps: false, shots: [
+                "Vùng vàng: camera vừa phát hiện ở đó.",
+                "Chấm vàng: có người đi từ camera này sang camera khác.",
+                "Bấm mũi tên ở góc, rồi kéo để xoay, chụm để phóng.",
+            ]),
+            Topic(id: "names", question: "Đặt tên cho người, xe, vật nuôi", tip: "Đặt tên để sự kiện ghi rõ là ai, thay vì chỉ có người.", note: "Người chỉ được so theo quần áo và dáng người, không nhận diện khuôn mặt.", also: "doi ten nguoi quen", page: .known, shots: [
+                "Mở một sự kiện có ảnh, bấm Đặt tên.",
+                "Bật AI gợi ý, lần sau app đoán tên và chờ bạn xác nhận.",
+            ]),
+            Topic(id: "monitor", question: "Giám sát camera", tip: "Camera nào hay mất kết nối, trả lời chậm hay gửi nhiều dữ liệu.", note: "Số liệu giữ 7 ngày. Nhiều camera gia đình không có SNMP.", also: "bang thong luu luong snmp netflow", page: .monitor, shots: [
+                "Khoảng 30 giây một lần, máy chủ đo từng camera.",
+                "Muốn thấy tổng lưu lượng: bật SNMP trên camera, rồi bấm Thiết lập SNMP.",
+                "Nhà dùng UniFi: kết nối ở Cài đặt, Router để thấy lưu lượng mọi camera.",
+            ]),
+        ]),
+        Chapter(title: "Trợ lý và nhắc việc", symbol: "sparkles", topics: [
+            Topic(id: "no-notifications", name: "Thông báo", question: "Không nhận được thông báo", tip: "Mỗi điện thoại cần bật riêng.", also: "canh bao chuong im lang", page: .notifications, shots: [
+                "Mở Cài đặt, Thông báo rồi bật trên từng thiết bị.",
+                "Xem máy có chặn thông báo hoặc đang ở chế độ không làm phiền không.",
+            ]),
+            Topic(id: "assistant", name: "Trợ lý nhà", question: "Trợ lý nhà nhìn thấy gì", tip: "Hỏi về nhà bằng lời thường. AI trả lời từ một ảnh camera vừa chụp.", note: "AI có thể nhầm. Đừng dùng thay cho báo động.", also: "ai claude hoi nha api key", page: .ai, shots: [
+                "Hỏi như nói chuyện.",
+                "Máy chủ chụp một ảnh và gửi tới dịch vụ AI mà quản trị viên đã chọn.",
+                "Bạn nhận câu trả lời.",
+            ]),
+            Topic(id: "reminders", question: "Nhắc cửa, đèn và giao hàng", tip: "Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng hoặc có người giao hàng.", also: "cong cua cuon", cover: 1, page: .reminders, shots: [
+                "Quản trị viên chọn camera nhìn rõ cửa hoặc đèn, rồi đặt thời gian.",
+                "Có việc thì điện thoại cả nhà cùng báo.",
+                "Ai bấm Để tôi lo thì cả nhà biết đã có người lo.",
+            ]),
+            Topic(id: "channels", question: "Gửi cảnh báo vào email, Teams, Discord", tip: "Gửi thêm cảnh báo của nhà tới email, Teams hoặc Discord.", note: "Ai đọc được kênh sẽ thấy cảnh báo của mọi camera. Hãy chọn kênh riêng của nhà.", also: "webhook", page: .channels, shots: [
+                "Quản trị viên nhập nơi nhận.",
+                "Bấm Gửi thử, rồi mở kênh xem tin đã tới chưa.",
+            ]),
+            Topic(id: "mailbox", question: "Thiết lập hộp thư gửi", tip: "Địa chỉ máy chủ dùng để gửi cảnh báo và mã đăng nhập, khác với nơi nhận.", note: "Gmail, iCloud và Yahoo không nhận mật khẩu thường ngày. Chưa thấy thư thì xem mục thư rác.", also: "smtp gmail icloud yahoo mat khau ung dung", page: .channels, shots: [
+                "Chọn dịch vụ thư, nhập địa chỉ email đầy đủ và mật khẩu ứng dụng.",
+                "Máy chủ gửi một thư thử, và chỉ lưu khi thư đi được.",
+            ]),
+            Topic(id: "weather", question: "Thời tiết hôm nay", tip: "Nhắc cất đồ khi mưa, và cho biết chỗ nào thường có nắng lúc nào.", note: "Đây không phải dự báo. Khi nhiều mây, app nói chưa chắc thay vì đoán.", also: "mua nang phoi do", steps: false, shots: [
+                "Mưa: nhắc khi có vẻ đang mưa mà đồ còn phơi. Cần dịch vụ AI.",
+                "Nắng: quản trị viên khoanh tối đa 3 vùng trên camera đứng yên.",
+                "Sau ít nhất 3 ngày nắng, app biết chỗ đó thường có nắng lúc nào.",
+            ]),
+        ]),
+        Chapter(title: "Người dùng và quản trị", symbol: "person.2", topics: [
+            Topic(id: "roles", name: "Vai trò", question: "Ba vai trò khác nhau ra sao", tip: "Người xem chỉ xem. Người vận hành điều khiển camera. Quản trị viên làm được mọi việc.", also: "phan quyen admin", steps: false, shots: [
+                "Người xem: xem camera, sự kiện và nhận việc khi có cảnh báo.",
+                "Người vận hành: thêm quay camera, chỉnh hình, đặt tên và hỏi Trợ lý nhà.",
+                "Quản trị viên: thêm camera, bản đồ, lời nhắc và người dùng.",
+            ]),
+            Topic(id: "access", question: "Chỉ cho một người xem vài camera", tip: "Chọn khu vực hoặc từng camera mà mỗi người được xem.", also: "phan quyen gioi han", cover: 2, page: .users, shots: [
+                "Dưới tên người đó, bấm Được xem.",
+                "Chọn cả khu vực hoặc từng camera.",
+                "Máy chủ chặn hẳn phần còn lại, không chỉ ẩn đi.",
+            ]),
+            Topic(id: "watching", name: "Đang đăng nhập", question: "Ai đang xem camera nào", tip: "Quản trị viên thấy ai đang đăng nhập, đang xem gì và lịch sử 90 ngày.", note: "Không ghi mật khẩu, mã, khoá hay câu hỏi gửi Trợ lý nhà. Xoá một người thì lịch sử của họ cũng bị xoá.", also: "lich su hoat dong nhat ky", steps: false, page: .activity, shots: [
+                "Ai đang đăng nhập và đang xem camera nào.",
+                "Lịch sử đăng nhập, xem camera và thay đổi trong 90 ngày.",
+            ]),
+            Topic(id: "passkey", name: "Passkey", question: "Đăng nhập bằng khuôn mặt hoặc vân tay", tip: "Passkey thay cả hai bước đăng nhập bằng khuôn mặt, vân tay hoặc mã PIN của máy.", note: "Muốn mở nhanh app này, bật Mở khoá bằng Face ID ở Cài đặt, Tài khoản. Khuôn mặt và vân tay không rời khỏi máy.", also: "mat khau face id windows hello", cover: 1, page: .account, shots: [
+                "Trên trang web, mở Cài đặt, Tài khoản rồi bấm Thêm passkey.",
+                "Lần sau, nhìn vào máy hoặc chạm vân tay là vào.",
+            ]),
+            Topic(id: "lost-phone", question: "Mất điện thoại tạo mã đăng nhập", tip: "Quản trị viên đặt lại mã, rồi bạn quét mã QR mới.", also: "quen mat khau password otp ung dung xac thuc", page: .users, shots: [
+                "Nhờ quản trị viên mở Cài đặt, Người dùng.",
+                "Ở dòng của bạn, bấm nút ba chấm, chọn Đặt lại mã đăng nhập.",
+                "Đăng nhập lại và quét mã QR mới. Passkey cũ cũng bị xoá, hãy thêm lại.",
+            ]),
+            Topic(id: "personal", question: "Đổi giao diện và sắp xếp màn hình", tip: "Chọn sáng tối, màu và logo, rồi xếp các mục theo ý bạn.", note: "Mỗi người một kiểu, giống nhau trên mọi thiết bị của người đó.", also: "mau logo ngon ngu nen toi an hien", steps: false, page: .order, shots: [
+                "Mục Giao diện: ngôn ngữ, sáng tối, logo, cỡ ô camera và màu.",
+                "Mục Sắp xếp: kéo để đổi thứ tự, gạt công tắc để ẩn.",
+            ]),
+            Topic(id: "unifi", name: "Kết nối UniFi", question: "UniFi không kết nối được", tip: "Nối UniFi bằng tài khoản chỉ xem, để biết lưu lượng của từng camera.", note: "Thiếu camera trong danh sách? Có thể nó cắm vào switch không phải của UniFi.", also: "router ubiquiti", page: .router, shots: [
+                "Nhập địa chỉ trang UniFi trong mạng nhà, ví dụ 192.168.0.1.",
+                "Tạo trong UniFi một admin riêng chỉ xem, bật Restrict to Local Access Only, không bật xác thực hai lớp.",
+                "Nhập sai nhiều lần thì UniFi khoá tạm. Chờ 15 phút, rồi bấm Kiểm tra lại.",
+            ]),
+            Topic(id: "abroad", question: "Camera gửi dữ liệu tới nước nào", tip: "Router báo cho máy chủ biết mỗi camera nói chuyện với nước nào.", note: "Gửi ra nước ngoài chưa chắc có hại: nhiều hãng đặt máy chủ xem từ xa ở nước khác.", also: "netflow ipfix sflow nuoc ngoai trung quoc ip", cover: 1, page: .router, shots: [
+                "Ở Cài đặt, Router, bật nhận dữ liệu rồi làm theo các bước cho hãng router của bạn.",
+                "Vài phút sau, mỗi camera hiện các nước nó gửi tới.",
+                "Chưa thấy gì? Xem lại địa chỉ nhận và cổng trong router, rồi tường lửa của máy chủ.",
+            ]),
+        ]),
+    ]
+
+    /// What needs no page in Trợ giúp: a title, words, and a topic that says more.
+    static let tips: [String: (LocalizedStringResource, LocalizedStringResource, String?)] = [
+        "recent": ("Vừa xảy ra", "Những lần camera thấy người, xe hoặc chuyển động gần đây. Bấm vào để xem ảnh.", "no-events"),
+        "seen": ("Sự kiện", "Những lần camera thấy người, xe hoặc chuyển động gần đây. Bấm vào để xem ảnh.", "no-events"),
+        "cameras": ("Camera", "Bấm một camera để xem trực tiếp. Đổi thứ tự ở Cài đặt, Sắp xếp.", "camera-lost"),
+        "pad": ("Quay quét", "Giữ nút để quay hoặc phóng, thả ra là dừng.", "advanced"),
+        "info": ("Thông tin", "Mẫu và số máy cần khi tìm firmware hoặc hỏi hãng.", "firmware"),
+        "tabs": ("Thanh điều hướng", "Mục đầu tiên mở ra khi bạn vào ứng dụng.", "personal"),
+        "sort": ("Thứ tự camera", "Dùng cho trang Nhà, trang Camera và mọi danh sách camera.", "personal"),
+        "account": ("Tài khoản", "Vai trò quyết định bạn làm được gì. Quản trị viên đổi vai trò ở mục Người dùng.", "roles"),
+        "key": ("Model AI và API key", "API key là mã của dịch vụ AI, dùng để tính phí. Có key thì Trợ lý nhà mới chạy.", "assistant"),
+        "domain": ("Tên miền và IP public", "Nhà mạng hay đổi IP. Bật mục này để tên miền luôn trỏ về nhà.", nil),
+        "diagnosis": ("Chẩn đoán bằng Claude", "Cho Claude đọc số liệu của app để tìm lỗi. Claude chỉ đọc, không đổi được gì.", nil),
+        "past": ("Lịch sử hoạt động", "Ai đã đăng nhập, xem camera hoặc đổi cài đặt trong 90 ngày.", "watching"),
+        "pins": ("Camera trên bản đồ", "Chọn camera, rồi đặt vào mô hình và xoay theo hướng nhìn thật.", nil),
+    ]
+
+    private static let options: [(String, LocalizedStringResource)] = [
+        (#"WideDynamicRange\.Mode$"#, "Thấy rõ cả chỗ tối lẫn chỗ nắng. Hợp với cửa ra vào."),
+        (#"BacklightCompensation\.Mode$"#, "Làm sáng người hoặc vật đứng trước nguồn sáng mạnh."),
+        (#"Exposure\.Mode$"#, "Lượng ánh sáng vào hình. Nên để tự động."),
+        (#"WhiteBalance\.Mode$"#, "Giữ màu trắng không bị ngả vàng hoặc xanh. Nên để tự động."),
+        (#"IrCutFilter$"#, "Ban ngày có màu. Ban đêm dùng hồng ngoại, hình đen trắng. Nên để tự động."),
+        (#"ColorSaturation$"#, "Màu đậm hay nhạt. Về 0 là hình đen trắng."),
+        (#"/Resolution$"#, "Càng lớn càng rõ, nhưng tốn mạng và thẻ nhớ hơn."),
+        (#"FrameRateLimit$"#, "Càng cao càng mượt và càng tốn mạng. Nhà ở chỉ cần 15."),
+        (#"BitrateLimit$"#, "Lượng dữ liệu mỗi giây. Cao thì nét hơn, thấp thì nhẹ mạng."),
+        (#"GovLength$"#, "Số nhỏ thì mở hình nhanh hơn nhưng tốn mạng hơn."),
+        (#"/Quality$"#, "Càng cao càng nét, và thẻ nhớ càng mau đầy."),
+        (#"^relay/"#, "Chỗ nối còi, đèn hoặc cổng điện vào camera. Bật là có tác dụng ngay."),
+        (#"^system/ntp$"#, "Camera tự lấy giờ đúng, để bản ghi và sự kiện không lệch giờ."),
+        (#"^ptz/set-home$"#, "Lưu hướng đang nhìn, để sau này camera quay về đó."),
+        (#"LineDetection"#, "Báo khi có ai đi qua một đường bạn vẽ trong trang của camera."),
+        (#"FieldDetection"#, "Báo khi có ai vào và ở lại trong vùng bạn vẽ trong trang của camera."),
+        (#"SceneChangeDetection"#, "Báo khi ai đó che hoặc xoay camera."),
+        (#"powerLineFrequencyMode$"#, "Chọn 50 Hz ở Việt Nam để hình không nhấp nháy dưới đèn."),
+        (#"(NoiseReduce/mode|noiseReduce.*mode)$"#, "Bớt hạt trên hình lúc tối. Mức cao có thể làm hình hơi mờ."),
+        (#"supplementLightMode$"#, "Đèn trắng cho hình có màu ban đêm. Hồng ngoại thì kín đáo hơn."),
+        (#"LeLensMask"#, "Che ống kính để không ai xem được, kể cả bạn."),
+    ]
+}

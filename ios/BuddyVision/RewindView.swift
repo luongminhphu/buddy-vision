@@ -77,12 +77,11 @@ struct RewindView: View {
                     }
                     Text("Hình đã ghi quanh chỗ này được gửi tới dịch vụ AI để so sánh, nhiều nhất 60 lần. Rewind không nhận diện người, và có thể nhầm.")
                         .font(.footnote).foregroundStyle(Color.muted)
-                    HelpLink(.rewind)
                 }
                 .padding()
             }
             .background(Color.page)
-            .navigationTitle("Rewind")
+            .navigationTitle("Rewind").tip("rewind")
             .navigationSubtitle("Tìm checkpoint")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } } }

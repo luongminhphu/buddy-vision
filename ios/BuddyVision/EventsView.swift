@@ -57,7 +57,7 @@ struct EventsView: View {
             }
             .overlay { if events?.isEmpty != false { emptyState } }
             .safeAreaInset(edge: .top) { filters }
-            .navigationTitle("Sự kiện")
+            .navigationTitle("Sự kiện").tip("seen")
             .navigationBarTitleDisplayMode(.inline)
             .replays($replay, api: api) { live = $0 }
             .errorAlert($error)
@@ -132,7 +132,7 @@ struct EventsView: View {
         } else {
             ContentUnavailableView {
                 Label("Chưa có sự kiện", systemImage: "clock")
-            } description: { Text("Khi camera phát hiện người, xe hay chuyển động, bạn sẽ thấy ở đây.") } actions: { HelpLink(.events) }
+            } description: { Text("Khi camera phát hiện người, xe hay chuyển động, bạn sẽ thấy ở đây.") } actions: { HelpLink("no-events") }
         }
     }
 

@@ -13,7 +13,7 @@ struct WeatherSection: View {
     @State private var drawing = false
 
     var body: some View {
-        Section("Thời tiết hôm nay") {
+        Section {
             if sun.areas.isEmpty, session.role == .admin {
                 Text("Vẽ chỗ phơi đồ, chỗ để xe hoặc chậu cây trên hình. Sau vài ngày nắng, Buddy Vision cho biết chỗ đó có nắng lúc nào.").foregroundStyle(Color.muted)
             }
@@ -48,7 +48,7 @@ struct WeatherSection: View {
                     edit(Watch(kind: "laundry", cameraId: camera.id, fromCameraId: "", from: "08:00", to: "18:00"))
                 }
             }
-        }
+        } header: { TipHeader("Thời tiết hôm nay", "weather") }
     }
 }
 

@@ -26,12 +26,10 @@ struct AddressView: View {
                         LabeledContent("Đổi IP gần nhất", value: when(address.changedAt) ?? tr("Chưa đổi lần nào"))
                         if !address.error.isEmpty { Label(address.error, systemImage: "exclamationmark.triangle") }
                     }
-                } footer: {
-                    Text("Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.")
                 }
             }
         }
-        .navigationTitle("Tên miền và IP public").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Tên miền và IP public").navigationBarTitleDisplayMode(.inline).tip("domain")
         .refreshable { await load() }
         .errorAlert($error)
     }

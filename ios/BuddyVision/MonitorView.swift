@@ -140,7 +140,6 @@ struct MonitorView: View {
                         }
                         .font(.subheadline).foregroundStyle(Color.muted)
                     }
-                    HelpLink(.monitor)
                 }
             }
         }
@@ -153,7 +152,7 @@ struct MonitorView: View {
                 } else { ProgressView() }
             }
         }
-        .navigationTitle("Giám sát camera").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Giám sát camera").navigationBarTitleDisplayMode(.inline).tip("monitor")
         .refreshable { await load() }
         .task(id: days) {
             while !Task.isCancelled {

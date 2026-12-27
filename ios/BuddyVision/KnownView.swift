@@ -22,12 +22,12 @@ struct KnownView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     if session.role == .admin, !session.ai.isEmpty, session.user?.aiAllowed != true { Text("Bạn chưa cho phép gửi hình, nên AI chỉ gợi ý tên khi một quản trị viên khác đã cho phép.") }
-                    Text(tr("Mở một sự kiện để đặt tên cho người, xe hay thú cưng trong ảnh. ") + privacy)
+                    Text(privacy)
                 }
             }
         }
         .overlay { if known == nil { LoadingOrRetry { await load() } } }
-        .navigationTitle("Người và vật quen")
+        .navigationTitle("Người và vật quen").tip("names")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { SubjectForm(api: api, kinds: Subject.kinds, subject: $0) { _ in } }
         .confirmationDialog("Xoá \(removing?.name ?? "")? Tên này và ảnh mẫu cũng bị xoá khỏi mọi sự kiện.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),

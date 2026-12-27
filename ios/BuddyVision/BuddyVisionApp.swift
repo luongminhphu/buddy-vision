@@ -50,7 +50,7 @@ struct MainView: View {
                 default: Tab("Sự kiện", systemImage: "clock.fill", value: name) { EventsView(api: api) }
                 }
             }
-            Tab("Trợ giúp", systemImage: "questionmark.circle.fill", value: "help") { HelpView() }
+            Tab("Trợ giúp", systemImage: "questionmark.circle.fill", value: "help") { HelpView(api: api) }
             Tab("Cài đặt", systemImage: "gearshape.fill", value: "settings") { SettingsView(api: api) }
         }
         .modifier(OpensWanted(api: api))

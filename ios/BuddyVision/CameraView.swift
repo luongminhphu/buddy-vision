@@ -146,24 +146,24 @@ struct CameraView: View {
     private var basic: some View {
         SoftList {
             if let detail, detail.panTilt || detail.zoom, session.role != .viewer {
-                Section(detail.panTilt ? "Quay quét" : "Phóng to, thu nhỏ") { MovePad(api: api, camera: camera, panTilt: detail.panTilt, zoom: detail.zoom).id(camera.id) }
+                Section { MovePad(api: api, camera: camera, panTilt: detail.panTilt, zoom: detail.zoom).id(camera.id) } header: { TipHeader(detail.panTilt ? "Quay quét" : "Phóng to, thu nhỏ", "pad") }
             }
             if camera.offline != true, camera.events == "failed" {
                 Section {
                     Label(tr("Camera không gửi được sự kiện, nên Buddy Vision không biết khi có người. ") + (session.role == .admin ? tr("Hãy kiểm tra mật khẩu và quyền ONVIF của tài khoản camera.") : tr("Hãy nhờ quản trị viên kiểm tra kết nối của camera này.")), systemImage: "bell.slash")
                     if session.role == .admin { Button("Sửa kết nối") { editing = true } }
-                    HelpLink(.events)
+                    HelpLink("no-events")
                 }
             } else if camera.offline == true {
-                Section { HelpLink(.offline) }
+                Section { HelpLink("camera-lost") }
             } else if camera.events == "none" {
                 Section { Label("Camera này không hỗ trợ báo sự kiện. Bạn vẫn xem trực tiếp được.", systemImage: "bell.slash").foregroundStyle(Color.muted) }
             }
             if eventsFailed { Section("Vừa xảy ra") { RetryRow(text: "Chưa tải được sự kiện") { await loadEvents() } } }
             if !events.isEmpty {
-                Section("Vừa xảy ra") {
+                Section {
                     ForEach(events.grouped.prefix(4), id: \.[0].id) { group in EventRow(api: api, group: group, showsCamera: false) { moment = $0 } }
-                }
+                } header: { TipHeader("Vừa xảy ra", "recent") }
             }
             if weatherFailed { Section("Thời tiết hôm nay") { RetryRow(text: "Chưa tải được thời tiết") { await loadWeather() } } }
             if let sun, !sun.areas.isEmpty || rain?.isEmpty == false || session.role == .admin {
@@ -172,7 +172,7 @@ struct CameraView: View {
             }
             if alone { Section { RetryRow(text: "Chưa tải được các camera khác") { await loadOthers() } } }
             if let info = detail?.info {
-                Section("Thông tin") {
+                Section {
                     if session.role == .admin, !places.isEmpty {
                         PlacePicker(title: tr("Khu vực"), none: tr("Chưa xếp"), places: places, selection: Binding(get: { camera.placeId ?? 0 }, set: { setPlace($0) }))
                     } else if let id = camera.placeId, id != 0 {
@@ -182,7 +182,7 @@ struct CameraView: View {
                     LabeledContent("Mẫu", value: info.model)
                     LabeledContent("Phiên bản", value: info.firmware)
                     LabeledContent("Số máy", value: info.serial)
-                }
+                } header: { TipHeader("Thông tin", "info") }
             }
         }
     }
@@ -733,7 +733,7 @@ struct AdvancedView: View {
                     }
                 }
             }
-            if options?.isEmpty == false { HelpLink(.advanced) }
+            if options?.isEmpty == false { HelpLink("advanced") }
             if session.role == .admin, options != nil {
                 Section("Firmware") { NavigationLink("Xem phiên bản và nâng cấp") { FirmwareView(api: api) } }
             }
@@ -764,14 +764,19 @@ struct AdvancedView: View {
         case "range":
             RangeRow(option: option) { set(option, $0) }
         case "choice":
-            Picker(option.label, selection: Binding(get: { option.value }, set: { set(option, $0) })) {
-                ForEach(option.choices ?? []) { Text($0.label).tag($0.value) }
+            explained(option) {
+                Picker(option.label, selection: Binding(get: { option.value }, set: { set(option, $0) })) {
+                    ForEach(option.choices ?? []) { Text($0.label).tag($0.value) }
+                }
             }
         case "toggle":
-            Toggle(option.label, isOn: Binding(get: { option.value == "true" }, set: { set(option, $0 ? "true" : "false") }))
+            explained(option) { Toggle(option.label, isOn: Binding(get: { option.value == "true" }, set: { set(option, $0 ? "true" : "false") })) }
         case "action":
             VStack(alignment: .leading) {
-                Text(option.label).font(.subheadline).foregroundStyle(Color.muted)
+                HStack(spacing: 0) {
+                    Text(option.label).font(.subheadline).foregroundStyle(Color.muted)
+                    if let words = Guide.option(option.id) { Tip(option: option.label, words).padding(.vertical, -10) }
+                }
                 ForEach(option.choices ?? []) { choice in
                     Button(role: option.confirm ? .destructive : nil) {
                         if option.confirm { confirming = (option, choice) } else { set(option, choice.value) }
@@ -787,6 +792,19 @@ struct AdvancedView: View {
         default:
             EmptyView() // a newer server may send a kind this version does not know
         }
+    }
+
+    /// The control with its name, and a "?" between them when the name is a maker's word.
+    @ViewBuilder
+    private func explained(_ option: CameraOption, @ViewBuilder control: () -> some View) -> some View {
+        if let words = Guide.option(option.id) {
+            HStack(spacing: 0) {
+                Text(option.label).accessibilityHidden(true) // the control says it
+                Tip(option: option.label, words).padding(.vertical, -10)
+                Spacer(minLength: 8)
+                control().labelsHidden()
+            }
+        } else { control() }
     }
 
     private func load() async {
@@ -821,7 +839,12 @@ private struct RangeRow: View {
 
     var body: some View {
         VStack(alignment: .leading) {
-            LabeledContent(option.label, value: text).monospacedDigit()
+            HStack(spacing: 0) {
+                Text(option.label)
+                if let words = Guide.option(option.id) { Tip(option: option.label, words).padding(.vertical, -10) }
+                Spacer(minLength: 8)
+                Text(text).foregroundStyle(Color.muted).monospacedDigit()
+            }
             Slider(value: $value, in: option.min ... option.max) { Text(option.label) } onEditingChanged: { editing in
                 guard !editing else { return }
                 if option.step > 0 { value = min(option.max, option.min + ((value - option.min) / option.step).rounded() * option.step) } // a "step" would draw a row of dots

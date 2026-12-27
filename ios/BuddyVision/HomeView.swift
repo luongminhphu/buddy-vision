@@ -123,7 +123,7 @@ struct HomeView: View {
         case "cameras":
             if !cameras.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
-                    heading(tr("Camera"), opens: "cameras")
+                    heading(tr("Camera"), tip: "cameras", opens: "cameras")
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 16) { // all of them at a glance
                         ForEach(session.layout.sorted(cameras)) { camera in
                             Button { opened = camera } label: {
@@ -142,7 +142,7 @@ struct HomeView: View {
             }
         default:
             VStack(alignment: .leading, spacing: 12) {
-                heading(tr("Vừa xảy ra"), opens: "events")
+                heading(tr("Vừa xảy ra"), tip: "recent", opens: "events")
                 VStack(spacing: 0) {
                     ForEach(events.grouped.prefix(4), id: \.[0].id) { group in
                         EventRow(api: api, group: group) { moment = $0 }.padding(.vertical, 8)
@@ -167,9 +167,10 @@ struct HomeView: View {
         }
     }
 
-    private func heading(_ title: String, opens tab: String) -> some View {
-        HStack {
+    private func heading(_ title: String, tip: String, opens tab: String) -> some View {
+        HStack(spacing: 0) {
             Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Tip(tip)
             Spacer()
             if session.layout.shownTabs.contains(tab) {
                 Button("Xem tất cả") { openTab(tab) }.frame(minHeight: 44).accessibilityLabel("Xem tất cả \(title.lowercased())")
@@ -269,10 +270,14 @@ struct HomeView: View {
             .overlay(alignment: .topLeading) { if !editing, let scans = map.scans, scans.count > 1 { FloorPicker(scans: scans, floor: $floor).padding(12) } }
             .overlay(alignment: .topTrailing) {
                 if !editing {
-                    Button { withAnimation { turning.toggle() } } label: {
-                        Image(systemName: turning ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 44, height: 44).background(Color.page, in: .circle)
+                    HStack(spacing: 8) {
+                        Tip("map").background(Color.page, in: .circle)
+                        Button { withAnimation { turning.toggle() } } label: {
+                            Image(systemName: turning ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 44, height: 44).background(Color.page, in: .circle)
+                        }
+                        .buttonStyle(.plain).accessibilityLabel(turning ? "Thu nhỏ bản đồ" : "Mở bản đồ lớn để xoay")
                     }
-                    .buttonStyle(.plain).padding(12).accessibilityLabel(turning ? "Thu nhỏ bản đồ" : "Mở bản đồ lớn để xoay")
+                    .padding(12)
                 }
             }
             .overlay(alignment: .bottom) {
@@ -484,7 +489,7 @@ struct AskView: View {
                     }
                 }
             }
-            .navigationTitle("Trợ lý nhà")
+            .navigationTitle("Trợ lý nhà").tip("assistant")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Xong") { dismiss() } }
             .confirmationDialog("Bỏ ghim \(unpinning?.text ?? "")? Cả nhà không còn thấy câu trả lời này.", isPresented: Binding(get: { unpinning != nil }, set: { if !$0 { unpinning = nil } }),

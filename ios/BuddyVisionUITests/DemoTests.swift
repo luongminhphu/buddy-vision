@@ -229,6 +229,28 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Nền sáng"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Trợ giúp"].tap()
         shot("52-help-dark")
+        app.buttons["Camera mất kết nối"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Xem camera có điện không."].waitForExistence(timeout: 5))
+        shot("82-help-topic")
+        app.navigationBars.buttons.firstMatch.tap()
+        let find = app.searchFields.firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 5))
+        find.tap()
+        find.typeText("nang cap")
+        XCTAssertTrue(app.buttons["Nâng cấp firmware camera"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Camera mất kết nối"].exists)
+        app.buttons["Nâng cấp firmware camera"].tap()
+        app.swipeUp()
+        app.buttons["Mở Firmware camera"].tap()
+        let tip = app.buttons["Giải thích: Nâng cấp firmware camera"]
+        XCTAssertTrue(tip.waitForExistence(timeout: 5))
+        tip.tap()
+        XCTAssertTrue(app.buttons["Xem hình hướng dẫn"].waitForExistence(timeout: 5))
+        shot("83-tip")
+        app.buttons["Xem hình hướng dẫn"].tap()
+        XCTAssertTrue(app.buttons["Xong"].waitForExistence(timeout: 5))
+        shot("84-tip-pictures")
+        app.buttons["Xong"].tap()
     }
 
     /// The sun hours of two places, and drawing a third.
@@ -448,6 +470,35 @@ final class DemoTests: XCTestCase {
         shot("74-fast-stream-full")
         app.buttons["Đóng"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Tắt tiếng"].waitForExistence(timeout: 5))
+    }
+
+    /// A recording frame by frame: its clock follows the video, stops with it, and goes on after the ten seconds of the clip.
+    @MainActor
+    func testFastRecording() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launchEnvironment = ["NOW": clipMP4.replacingOccurrences(of: "\n", with: "")]
+        app.launch()
+        app.tabBars.buttons["Camera"].tap()
+        app.staticTexts["Cổng"].firstMatch.tap()
+        app.buttons["Xem lại"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Bật tiếng"].waitForExistence(timeout: 10))
+        let shown = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Xem lại, '")).firstMatch
+        func clock() -> Int { shown.label.suffix(8).split(separator: ":").compactMap { Int($0) }.reduce(0) { $0 * 60 + $1 } }
+        sleep(3)
+        let first = clock(), asked = Date()
+        shot("85-fast-recording")
+        sleep(15)
+        let passed = clock() - first, real = Int(Date().timeIntervalSince(asked))
+        XCTAssertTrue((real - 6 ... real + 4).contains(passed), "\(passed) seconds on the clock in \(real)")
+        app.buttons["Tạm dừng"].tap()
+        sleep(1)
+        let still = clock()
+        sleep(4)
+        XCTAssertEqual(clock(), still)
+        app.buttons["Phát"].tap()
+        sleep(5)
+        XCTAssertGreaterThan(clock(), still)
     }
 
     @MainActor

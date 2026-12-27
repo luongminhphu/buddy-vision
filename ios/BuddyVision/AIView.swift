@@ -35,7 +35,7 @@ struct AIView: View {
             }
             if session.role == .admin { if let setup { editor(setup) } else { LoadingOrRetry { await load() } } }
         }
-        .navigationTitle("Dịch vụ AI").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Dịch vụ AI").navigationBarTitleDisplayMode(.inline).tip("assistant")
         .keepsTyped(setup.map { model != $0.model } == true || !key.isEmpty)
         .confirmationDialog("Xoá API key đã lưu? AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.", isPresented: $removing, titleVisibility: .visible) {
             Button("Xoá key đã lưu", role: .destructive) {
@@ -75,10 +75,10 @@ struct AIView: View {
             }
             if setup.source == "app" { Button("Xoá key đã lưu", role: .destructive) { removing = true }.disabled(busy).removes() }
         } header: {
-            Text("Model AI và API key")
+            TipHeader("Model AI và API key", "key")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                Text("API key là mã riêng để app dùng được Claude. Chi phí tính vào tài khoản Claude của bạn. Máy chủ lưu key ở dạng mã hoá và không hiện lại.")
+                Text("Chi phí tính vào tài khoản Claude của bạn. Máy chủ lưu key ở dạng mã hoá.")
                 Link("Lấy API key", destination: URL(string: "https://platform.claude.com/settings/keys")!)
             }
         }

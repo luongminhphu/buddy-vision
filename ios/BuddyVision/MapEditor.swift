@@ -133,9 +133,15 @@ struct MapEditor: View {
 
     @ViewBuilder
     private var cameraControls: some View {
-        Picker("Camera", selection: $selected) {
-            Text("Chọn camera").tag(String?.none)
-            ForEach(cameras) { Text($0.name).tag(Optional($0.id)) }
+        HStack(spacing: 0) {
+            Text("Camera").accessibilityHidden(true)
+            Tip("pins").padding(.vertical, -10)
+            Spacer(minLength: 8)
+            Picker("Camera", selection: $selected) {
+                Text("Chọn camera").tag(String?.none)
+                ForEach(cameras) { Text($0.name).tag(Optional($0.id)) }
+            }
+            .labelsHidden()
         }
         if let selected {
             if let i = map.pins.firstIndex(where: { $0.cameraId == selected }) {

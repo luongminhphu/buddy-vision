@@ -69,7 +69,7 @@ struct AddCamerasView: View {
                     ForEach(brands) { BrandGuide(brand: $0) }
                 }
             }
-            .navigationTitle("Thêm camera")
+            .navigationTitle("Thêm camera").tip("add")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 if !pending.isEmpty {

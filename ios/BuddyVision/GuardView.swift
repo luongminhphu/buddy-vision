@@ -67,11 +67,9 @@ struct GuardView: View {
                 } else {
                     LoadingOrRetry { await load() }
                 }
-            } footer: {
-                Text("Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người, có người đi từ camera này sang camera khác, có thể có người giao hàng hoặc trời mưa khi đồ còn phơi.")
             }
         }
-        .navigationTitle("Lời nhắc trong nhà")
+        .navigationTitle("Lời nhắc trong nhà").tip("reminders")
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { WatchForm(api: api, cameras: cameras, watch: $0) }
         .confirmationDialog("Xoá lời nhắc \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { watch in

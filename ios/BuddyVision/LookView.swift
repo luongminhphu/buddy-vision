@@ -55,7 +55,7 @@ struct LookView: View {
                 }
             }
         }
-        .navigationTitle("Giao diện")
+        .navigationTitle("Giao diện").tip("personal")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: photo) { _, picked in
             guard let picked else { return }

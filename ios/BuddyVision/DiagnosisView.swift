@@ -30,7 +30,7 @@ struct DiagnosisView: View {
                         LabeledContent("Hết hạn", value: Date(timeIntervalSince1970: TimeInterval(now.expiresAt)).formatted(date: .abbreviated, time: .shortened))
                         LabeledContent("Claude đọc lần cuối", value: now.usedAt > 0 ? ago(now.usedAt) : tr("Chưa đọc lần nào"))
                     }
-                } footer: { Text("Claude Code trên máy tính của bạn đọc số liệu của app đang chạy để tìm lỗi và chỗ chậm, rồi giúp bạn sửa code. Claude chỉ đọc, không đổi được gì.") }
+                }
                 if let command {
                     Section {
                         Steps(list: [tr("Gửi lệnh dưới đây sang máy tính đã cài Claude Code, rồi chạy trong cửa sổ dòng lệnh."), tr("Mở Claude Code trong thư mục code của Buddy Vision."), tr("Hỏi, ví dụ: Dùng buddy-vision để tìm lỗi và chỗ chậm nhất trong app.")]).font(.subheadline)
@@ -59,7 +59,7 @@ struct DiagnosisView: View {
                 } else { ProgressView() }
             }
         }
-        .navigationTitle("Chẩn đoán bằng Claude").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Chẩn đoán bằng Claude").navigationBarTitleDisplayMode(.inline).tip("diagnosis")
         .confirmationDialog(Text(asking == .stop ? "Tắt kết nối? Mã đang dùng ngừng hoạt động ngay." : "Tạo mã mới? Mã đang dùng ngừng hoạt động ngay."),
                             isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
             if asking == .stop { Button("Tắt kết nối", role: .destructive) { stop() } } else { Button("Tạo mã mới") { make() } }

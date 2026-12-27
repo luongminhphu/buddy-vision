@@ -27,7 +27,10 @@ extension View {
                 PlaybackView(api: api, camera: wanted.camera, from: wanted.from) { item.wrappedValue = nil; live(wanted.camera) }
                     .background(Color.page)
                     .navigationTitle(wanted.camera.name).navigationBarTitleDisplayMode(.inline)
-                    .toolbar { Button("Đóng") { item.wrappedValue = nil } }
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) { Tip("replay") }
+                        ToolbarItem(placement: .topBarTrailing) { Button("Đóng") { item.wrappedValue = nil } }
+                    }
             }
         }
     }
@@ -51,6 +54,9 @@ struct PlaybackView: View {
     @State private var position = 0.0 // unix seconds
     @State private var dragged: Double?
     @State private var player: AVPlayer?
+    @State private var fast: NowPlayer? // in place of `player`, starts within seconds
+    @State private var quick = true // until this iPhone turns out not to play it
+    @State private var away = false
     @State private var paused = false
     @Environment(\.scenePhase) private var phase
     @Environment(\.verticalSizeClass) private var height
@@ -87,7 +93,7 @@ struct PlaybackView: View {
                             Label("Chưa xem lại được", systemImage: "externaldrive.badge.questionmark")
                         } description: { Text(missing) } actions: {
                             Button("Thử lại") { Task { await load() } }.buttonStyle(.bordered)
-                            HelpLink(.recordings)
+                            HelpLink("no-recordings")
                         }
                     } else if let recordings {
                         if recordings.isEmpty {
@@ -95,7 +101,7 @@ struct PlaybackView: View {
                                 Label("Ngày này không có bản ghi", systemImage: "film")
                             } description: { Text(noneBefore ? "Không có bản ghi nào trong 30 ngày trước đó." : "Hãy chọn ngày khác. Thẻ nhớ và đầu ghi thường tự xoá bản ghi cũ khi đầy.") } actions: {
                                 if searching { ProgressView() } else if !noneBefore { Button("Tìm ngày gần nhất có bản ghi") { Task { await nearest() } }.buttonStyle(.bordered) }
-                                HelpLink(.recordings)
+                                HelpLink("no-recordings")
                             }
                         } else {
                             Timeline(from: day.timeIntervalSince1970, until: dayEnd.timeIntervalSince1970, recordings: recordings, moments: moments,
@@ -117,17 +123,25 @@ struct PlaybackView: View {
         }
         .task(id: day) { await load() }
         .task(id: start) { await play() }
-        .onDisappear { player?.pause(); player = nil }
-        .onChange(of: phase == .active && !lock.isLocked) { _, visible in if visible, !paused { player?.play() } }
+        .onDisappear { player?.pause(); (player, fast) = (nil, nil) }
+        .onChange(of: phase == .active && !lock.isLocked) { _, visible in // as in live video
+            guard visible else { return }
+            if !paused { player?.play() }
+            if away, fast != nil || problem != nil { (problem, start) = (nil, UUID()) }
+            away = false
+        }
+        .onChange(of: phase) { if phase == .background { away = true } }
     }
 
     private var picture: some View {
         ZStack {
             Color.black
-            if api.demo != nil, start != nil {
+            if api.demo != nil, fast == nil, start != nil {
                 Snapshot(api: api, camera: camera, refreshed: .distantPast, corners: 0).modifier(Lens())
             } else if let player {
                 PlainVideo(player: player).modifier(Lens())
+            } else if let fast {
+                NowVideo(player: fast).modifier(Lens())
             }
             if let problem {
                 VStack(spacing: 12) {
@@ -148,8 +162,8 @@ struct PlaybackView: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if player != nil {
-                Button { muted.toggle(); player?.isMuted = muted } label: {
+            if player != nil || fast != nil {
+                Button { muted.toggle(); player?.isMuted = muted; fast?.isMuted = muted } label: {
                     Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 44, height: 44).background(.regularMaterial, in: .circle)
                 }
                 .buttonStyle(.plain).padding(8).accessibilityLabel(muted ? "Bật tiếng" : "Tắt tiếng")
@@ -177,6 +191,7 @@ struct PlaybackView: View {
                 if finished { seek(recordings?.first?.start ?? now) } else {
                     paused.toggle()
                     if paused { player?.pause() } else { player?.play() }
+                    fast?.isPaused = paused
                 }
             } label: { Image(systemName: paused || finished ? "play.fill" : "pause.fill").font(.title2).frame(width: 44, height: 40) }
                 .prominent().accessibilityLabel(paused || finished ? "Phát" : "Tạm dừng")
@@ -255,7 +270,7 @@ struct PlaybackView: View {
     /// Plays from `start` until another moment is chosen, opening the recording again when it stops.
     private func play() async {
         player?.pause()
-        player = nil
+        (player, fast) = (nil, nil)
         guard start != nil else { opening = false; return }
         var tries = 0
         while !Task.isCancelled, !finished {
@@ -263,7 +278,7 @@ struct PlaybackView: View {
             do { try await watch() } catch where error.isCancellation { return } catch {
                 if !(error is URLError) { tries = 2 } // the server said why
                 if tries >= 2 {
-                    (player, opening) = (nil, false)
+                    (player, fast, opening) = (nil, nil, false)
                     problem = error is URLError ? tr("Bản ghi bị ngắt. Hãy thử lại.") : error.localizedDescription
                     return
                 }
@@ -277,7 +292,8 @@ struct PlaybackView: View {
     /// Returns after a long pause or at the end, and throws when the video stops by itself.
     private func watch() async throws {
         let end = Double(recordings?.last?.end ?? 0)
-        if api.demo != nil {
+        if let demo = api.demo {
+            if let clip = demo.clip { return try await watchNow(DemoHome.stream(clip), Pieces.Beginning(), Int(position)) }
             while position < end {
                 try await Task.sleep(for: .seconds(1))
                 if !paused { position += 1 }
@@ -287,6 +303,11 @@ struct PlaybackView: View {
         }
         opening = true
         let reply: Playback = try await api.send("POST", "/api/cameras/\(camera.id)/playback", ["at": Int(position)])
+        if quick, let now = reply.now, let url = URL(string: now + "?sound", relativeTo: api.base) {
+            let begins = Pieces.Beginning()
+            return try await watchNow(Pieces.of(url.absoluteURL, begins), begins, reply.at)
+        }
+        fast = nil
         guard let url = URL(string: reply.path, relativeTo: api.base) else { throw URLError(.badURL) }
         let item = AVPlayerItem(url: url.absoluteURL)
         let player = AVPlayer(playerItem: item)
@@ -300,13 +321,41 @@ struct PlaybackView: View {
             if paused { rested += 1; continue }
             if rested > 15 { return } // the server has let go of it meanwhile
             rested = 0
-            let now = Double(reply.at) + player.currentTime().seconds
+            let now = item.currentDate()?.timeIntervalSince1970 ?? Double(reply.at) // the player's own time counts made-up pieces in front too
             if now > position { (still, position) = (0, now) } else { still += 1 }
             if player.timeControlStatus == .playing, player.currentTime().seconds > 0 { (started, opening) = (true, false) }
             if position >= end - 2 { finished = true; return }
-            if still >= (started ? 8 : 25) { throw URLError(.timedOut) }
+            if still >= 8, started { return goOn() }
+            if still >= 25 { throw URLError(.timedOut) }
         }
         throw URLError(.cannotConnectToHost)
+    }
+
+    /// The same frame by frame, which needs no whole file piece before it starts.
+    private func watchNow(_ stream: AsyncThrowingStream<Data, Error>, _ begins: Pieces.Beginning, _ at: Int) async throws {
+        let fast = NowPlayer(isMuted: muted, withSound: true), mine = start
+        fast.isPaused = paused
+        (self.fast, player, position) = (fast, nil, Double(at))
+        let clock = Task {
+            while !Task.isCancelled, start == mine {
+                if let played = fast.played { (position, opening) = (Double(at) + played, false) }
+                try await Task.sleep(for: .milliseconds(500))
+            }
+        }
+        defer { clock.cancel() }
+        do { try await fast.play(stream, from: begins) } catch NowPlayer.Trouble.paused {
+            while paused { try await Task.sleep(for: .milliseconds(500)) }
+            return // opens again where it was
+        } catch where !error.isCancellation { quick = false; return } // a format this iPhone cannot show
+        try Task.checkCancellation()
+        guard let played = fast.played else { quick = false; return }
+        position = Double(at) + played
+        goOn()
+    }
+
+    /// The device stops at the end of each file.
+    private func goOn() {
+        if let next = recordings?.after(Int(position)) { position = Double(next) } else { finished = true }
     }
 }
 

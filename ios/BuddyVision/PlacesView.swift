@@ -33,8 +33,6 @@ struct PlacesView: View {
                 } else {
                     LoadingOrRetry { await load() }
                 }
-            } footer: {
-                Text("Thứ tự từ lớn đến nhỏ là địa điểm, toà nhà, tầng, rồi phòng hoặc khoảng trống. Bạn có thể bỏ qua cấp không cần.")
             }
             if let places, !places.isEmpty, !cameras.isEmpty {
                 Section {
@@ -50,7 +48,7 @@ struct PlacesView: View {
                 }
             }
         }
-        .navigationTitle("Khu vực")
+        .navigationTitle("Khu vực").tip("areas")
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { PlaceForm(api: api, places: places ?? [], place: $0) }
         .confirmationDialog("Xoá \(removing?.name ?? "")? Khu vực và camera bên trong được chuyển lên cấp trên. Người chỉ được xem khu vực này sẽ mất quyền xem camera của nó.",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { place in

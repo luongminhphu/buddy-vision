@@ -38,7 +38,7 @@ struct ChannelsView: View {
                         }
                     }
                 } footer: {
-                    Text("Mọi cảnh báo của nhà được gửi thêm tới các kênh đang bật. Ai đọc được kênh sẽ thấy cảnh báo của mọi camera, nên hãy chọn kênh riêng của nhà. Chỉ gửi chữ, không gửi hình.")
+                    Text("Ai đọc được kênh sẽ thấy cảnh báo của mọi camera. Hãy chọn kênh riêng của nhà.")
                 }
                 Section {
                     NavigationLink { MailboxView(api: api, mail: setup.mail, lone: lone(setup)) } label: {
@@ -48,13 +48,13 @@ struct ChannelsView: View {
                         } icon: { Image(systemName: "tray.and.arrow.up") }
                     }
                 } footer: {
-                    Text("Dùng để gửi cảnh báo qua email. Khi có hộp thư, người đã được thêm vào nhà cũng đăng nhập được bằng mã gửi qua email.")
+                    Text("Có hộp thư thì người trong nhà cũng đăng nhập được bằng mã gửi qua email.")
                 }
             } else {
                 LoadingOrRetry { await load() }
             }
         }
-        .navigationTitle("Kênh cảnh báo").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Kênh cảnh báo").navigationBarTitleDisplayMode(.inline).tip("channels")
         .onAppear { Task { await load() } } // also after coming back from a channel
         .refreshable { await load() }
         .errorAlert($error)
@@ -220,7 +220,7 @@ struct MailboxView: View {
                 }
             }
         }
-        .navigationTitle("Hộp thư gửi").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Hộp thư gửi").navigationBarTitleDisplayMode(.inline).tip("mailbox")
         .keepsTyped(original != nil && mail != original || !password.isEmpty)
         .onAppear { if original == nil { start() } }
         .confirmationDialog(Text(mail.spare == "server" ? "Gỡ hộp thư đã lưu ở đây? Cảnh báo qua email và mã đăng nhập sẽ dùng hộp thư trong cấu hình máy chủ." : "Gỡ hộp thư? Cảnh báo qua email ngừng gửi, và không ai đăng nhập được bằng mã gửi qua email."), isPresented: $removing, titleVisibility: .visible) {

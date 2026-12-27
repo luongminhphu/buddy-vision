@@ -19,7 +19,7 @@ struct ArrangeView: View {
                 ForEach(session.layout.home, id: \.self) { row("home:\($0)", Self.sections[$0]) }
                     .onMove { from, to in save { $0.home.move(fromOffsets: from, toOffset: to) } }
             } header: {
-                Text("Màn hình nhà")
+                TipHeader("Màn hình nhà", "personal")
             } footer: {
                 Text("Kéo tay nắm bên phải để đổi thứ tự. Tắt mục bạn không dùng.")
             }
@@ -27,20 +27,18 @@ struct ArrangeView: View {
                 ForEach(session.layout.tabs, id: \.self) { row("tab:\($0)", Self.tabs[$0], locked: session.layout.shownTabs == [$0]) }
                     .onMove { from, to in save { $0.tabs.move(fromOffsets: from, toOffset: to) } }
             } header: {
-                Text("Thanh điều hướng")
-            } footer: {
-                Text("Mục đầu tiên mở khi bạn vào ứng dụng.")
+                TipHeader("Thanh điều hướng", "tabs")
             }
             if unlisted { Section("Thứ tự camera") { RetryRow(text: "Chưa tải được các camera") { await load() } } }
             if cameras.count > 1 {
-                Section("Thứ tự camera") {
+                Section {
                     ForEach(session.layout.sorted(cameras)) { Text($0.name) }
                         .onMove { from, to in
                             var ids = session.layout.sorted(cameras).map(\.id)
                             ids.move(fromOffsets: from, toOffset: to)
                             save { $0.cameras = ids }
                         }
-                }
+                } header: { TipHeader("Thứ tự camera", "sort") }
             }
             Button("Về cách sắp xếp ban đầu") { resetting = true }.confirmationDialog("Đặt lại toàn bộ cách sắp xếp và giao diện? Logo của bạn được giữ nguyên.", isPresented: $resetting, titleVisibility: .visible) {
                 Button("Đặt lại", role: .destructive) { save { [logo = session.layout.logo] in $0 = Layout(logo: logo) } }.removes()

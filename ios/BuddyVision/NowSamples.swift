@@ -1,5 +1,6 @@
 import CoreMedia
 import Foundation
+import Synchronization
 
 /// The pieces of the stream as the iPhone's decoder wants them.
 enum NowSamples {
@@ -33,19 +34,24 @@ enum NowSamples {
 
 /// An answer that never ends, piece by piece, the moment each arrives.
 nonisolated final class Pieces: NSObject, URLSessionDataDelegate {
+    /// Where in the video a recording starts, in seconds. Known before the first piece.
+    nonisolated final class Beginning: Sendable { let at = Mutex(0.0) }
+
     private let to: AsyncThrowingStream<Data, Error>.Continuation
+    private let begins: Beginning?
 
-    private init(_ to: AsyncThrowingStream<Data, Error>.Continuation) { self.to = to }
+    private init(_ to: AsyncThrowingStream<Data, Error>.Continuation, _ begins: Beginning?) { (self.to, self.begins) = (to, begins) }
 
-    static func of(_ url: URL) -> AsyncThrowingStream<Data, Error> {
+    static func of(_ url: URL, _ begins: Beginning? = nil) -> AsyncThrowingStream<Data, Error> {
         AsyncThrowingStream { to in
-            let session = URLSession(configuration: .ephemeral, delegate: Pieces(to), delegateQueue: nil)
-            session.dataTask(with: URLRequest(url: url, timeoutInterval: 10)).resume() // so long without a byte is a lost camera
+            let session = URLSession(configuration: .ephemeral, delegate: Pieces(to, begins), delegateQueue: nil)
+            session.dataTask(with: URLRequest(url: url, timeoutInterval: begins == nil ? 10 : 30)).resume() // so long without a byte is a lost camera; a recorder searches first
             to.onTermination = { _ in session.invalidateAndCancel() }
         }
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        if let at = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Begins-At").flatMap(Double.init) { begins?.at.withLock { $0 = at } }
         completionHandler((response as? HTTPURLResponse)?.statusCode == 200 ? .allow : .cancel)
     }
 

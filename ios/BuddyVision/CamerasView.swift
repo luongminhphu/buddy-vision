@@ -98,6 +98,7 @@ struct CamerasView: View {
                 if bad > 0 || onlyTrouble {
                     ToolbarItem(placement: .topBarLeading) { Toggle("\(bad) đang gặp lỗi", isOn: $onlyTrouble) }
                 }
+                ToolbarItem(placement: .topBarTrailing) { Tip("cameras") }
                 if session.role == .admin {
                     ToolbarItem(placement: .topBarTrailing) { Button("Thêm camera", systemImage: "plus") { adding = true } }
                 }

@@ -469,6 +469,16 @@
     }
    }
   },
+  "AI có thể nhầm. Đừng dùng thay cho báo động.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "AI can be wrong. Don't use it in place of an alarm."
+     }
+    }
+   }
+  },
   "AI trên camera": {
    "localizations": {
     "en": {
@@ -489,12 +499,12 @@
     }
    }
   },
-  "API key là mã riêng để app dùng được Claude. Chi phí tính vào tài khoản Claude của bạn. Máy chủ lưu key ở dạng mã hoá và không hiện lại.": {
+  "API key là mã của dịch vụ AI, dùng để tính phí. Có key thì Trợ lý nhà mới chạy.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "An API key is a private code that lets the app use Claude. Costs go to your Claude account. The server stores the key encrypted and never shows it again."
+      "value": "The API key is the AI service's code, used for billing. The home assistant works only with a key."
      }
     }
    }
@@ -505,6 +515,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Admins can see people's sign-in and activity history"
+     }
+    }
+   }
+  },
+  "Ai bấm Để tôi lo thì cả nhà biết đã có người lo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Someone presses I'll handle it, and everyone knows it is taken care of."
      }
     }
    }
@@ -529,22 +549,42 @@
     }
    }
   },
+  "Ai đang đăng nhập và đang xem camera nào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Who is signed in and which camera they are watching."
+     }
+    }
+   }
+  },
+  "Ai đã đăng nhập, xem camera hoặc đổi cài đặt trong 90 ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Who signed in, watched a camera or changed a setting in the last 90 days."
+     }
+    }
+   }
+  },
+  "Ai đọc được kênh sẽ thấy cảnh báo của mọi camera. Hãy chọn kênh riêng của nhà.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Whoever can read the channel sees the alerts of every camera. Choose a channel only for your home."
+     }
+    }
+   }
+  },
   "App không chắc. Hãy xem đoạn này để kiểm tra.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "The app isn't sure. Watch this part to check."
-     }
-    }
-   }
-  },
-  "App không tự nâng cấp. Quản trị viên xác nhận từng camera, mỗi lần một camera.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "The app never updates by itself. An admin confirms each camera, one at a time."
      }
     }
    }
@@ -589,22 +629,22 @@
     }
    }
   },
+  "Ban ngày có màu. Ban đêm dùng hồng ngoại, hình đen trắng. Nên để tự động.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Day is in colour. Night uses infrared and is black and white. Automatic is best."
+     }
+    }
+   }
+  },
   "Ban đêm": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Night"
-     }
-    }
-   }
-  },
-  "Biết camera gửi dữ liệu tới nước nào": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "See which countries cameras send data to"
      }
     }
    }
@@ -629,6 +669,16 @@
     }
    }
   },
+  "Buddy Vision tự tìm camera trong mạng nhà. Bạn chỉ cần tài khoản của camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Buddy Vision finds the cameras on your home network by itself. You only need the camera's account."
+     }
+    }
+   }
+  },
   "Bà": {
    "localizations": {
     "en": {
@@ -639,12 +689,42 @@
     }
    }
   },
+  "Báo khi ai đó che hoặc xoay camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tells you when someone covers or turns the camera."
+     }
+    }
+   }
+  },
   "Báo khi camera thấy người, %@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Alert when the camera sees a person, %@"
+     }
+    }
+   }
+  },
+  "Báo khi có ai vào và ở lại trong vùng bạn vẽ trong trang của camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tells you when someone enters and stays in an area you drew on the camera's page."
+     }
+    }
+   }
+  },
+  "Báo khi có ai đi qua một đường bạn vẽ trong trang của camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tells you when someone crosses a line you drew on the camera's page."
      }
     }
    }
@@ -739,6 +819,16 @@
     }
    }
   },
+  "Bạn nhận câu trả lời.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You get the answer."
+     }
+    }
+   }
+  },
   "Bạn sẽ cần thêm mã từ ứng dụng xác thực.": {
    "localizations": {
     "en": {
@@ -789,12 +879,32 @@
     }
    }
   },
+  "Bản mới sửa lỗi và vá bảo mật. Quản trị viên xác nhận từng camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "New versions fix faults and security holes. An admin confirms each camera."
+     }
+    }
+   }
+  },
   "Bản quét": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Scan"
+     }
+    }
+   }
+  },
+  "Bản đồ cho biết khu vực, không phải vị trí chính xác.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The map shows the area, not the exact position."
      }
     }
    }
@@ -809,22 +919,62 @@
     }
    }
   },
-  "Bản đồ nhà hoạt động thế nào": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "How the home map works"
-     }
-    }
-   }
-  },
   "Bấm Copy Webhook URL rồi dán vào đây.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Press Copy Webhook URL and paste it here."
+     }
+    }
+   }
+  },
+  "Bấm Gửi thử, rồi mở kênh xem tin đã tới chưa.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Send a test, then check that it arrived."
+     }
+    }
+   }
+  },
+  "Bấm Tải file lên, rồi xác nhận từng camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Upload a file, then confirm each camera."
+     }
+    }
+   }
+  },
+  "Bấm mũi tên ở góc, rồi kéo để xoay, chụm để phóng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tap the arrows in the corner, then drag to turn and pinch to zoom."
+     }
+    }
+   }
+  },
+  "Bấm một camera để xem trực tiếp. Đổi thứ tự ở Cài đặt, Sắp xếp.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press a camera to watch it live. Change the order in Settings, Arrange."
+     }
+    }
+   }
+  },
+  "Bật AI gợi ý, lần sau app đoán tên và chờ bạn xác nhận.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on AI suggestions, and next time the app guesses the name and waits for you to confirm."
      }
     }
    }
@@ -1049,22 +1199,22 @@
     }
    }
   },
+  "Bớt hạt trên hình lúc tối. Mức cao có thể làm hình hơi mờ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Less grain in the dark. A high level can blur the picture a little."
+     }
+    }
+   }
+  },
   "Camera": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Cameras"
-     }
-    }
-   }
-  },
-  "Camera báo không kết nối được": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "A camera says it's offline"
      }
     }
    }
@@ -1099,16 +1249,6 @@
     }
    }
   },
-  "Camera cần có thẻ nhớ hoặc nối với đầu ghi, và đang bật ghi hình. Kiểm tra trong app hoặc trang cài đặt của hãng xem thẻ còn tốt không. Một số camera không cho app khác đọc bản ghi.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "The camera needs a memory card or a recorder, with recording turned on. Check in the brand's app or settings page that the card still works. Some cameras don't let other apps read their recordings."
-     }
-    }
-   }
-  },
   "Camera cần nhìn rõ chỗ phơi. Ảnh được gửi tới dịch vụ AI mỗi 15 phút để xem có đồ không, và mỗi 3 phút khi có đồ để xem có mưa không. App chỉ biết khi mưa đã rơi và có thể nhầm, nhất là khi trời tối.": {
    "localizations": {
     "en": {
@@ -1119,12 +1259,32 @@
     }
    }
   },
+  "Camera cần thẻ nhớ hoặc đầu ghi, và đang bật ghi hình.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The camera needs a memory card or a recorder, with recording turned on."
+     }
+    }
+   }
+  },
   "Camera cắm vào switch không phải của UniFi thì có thể chỉ đếm được phần đi qua router. Bản này dùng được với UniFi OS như UCG Ultra, Dream Machine và Cloud Key.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "For a camera plugged into a switch that isn't UniFi, only what passes the router may be counted. This version works with UniFi OS consoles such as UCG Ultra, Dream Machine and Cloud Key."
+     }
+    }
+   }
+  },
+  "Camera gửi dữ liệu tới nước nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Which countries cameras send data to"
      }
     }
    }
@@ -1199,12 +1359,32 @@
     }
    }
   },
+  "Camera mất kết nối": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Camera lost its connection"
+     }
+    }
+   }
+  },
   "Camera nhận về": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Camera receives"
+     }
+    }
+   }
+  },
+  "Camera nào hay mất kết nối, trả lời chậm hay gửi nhiều dữ liệu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Which cameras often drop out, answer slowly or send a lot of data."
      }
     }
    }
@@ -1249,12 +1429,42 @@
     }
    }
   },
+  "Camera trên bản đồ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cameras on the map"
+     }
+    }
+   }
+  },
   "Camera tìm thấy": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Cameras found"
+     }
+    }
+   }
+  },
+  "Camera tự lấy giờ đúng, để bản ghi và sự kiện không lệch giờ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The camera fetches the right time itself, so recordings and events are not off."
+     }
+    }
+   }
+  },
+  "Camera và máy chủ phải cùng một mạng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The camera and the server must be on the same network."
      }
     }
    }
@@ -1329,6 +1539,26 @@
     }
    }
   },
+  "Che ống kính để không ai xem được, kể cả bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Covers the lens so nobody can watch, including you."
+     }
+    }
+   }
+  },
+  "Chi phí tính vào tài khoản Claude của bạn. Máy chủ lưu key ở dạng mã hoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Costs go to your Claude account. The server stores the key encrypted."
+     }
+    }
+   }
+  },
   "Chia camera theo khu vực": {
    "localizations": {
     "en": {
@@ -1365,6 +1595,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Let Claude read the app's figures"
+     }
+    }
+   }
+  },
+  "Cho Claude đọc số liệu của app để tìm lỗi. Claude chỉ đọc, không đổi được gì.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Lets Claude read the app's figures to find faults. Claude only reads and can't change anything."
      }
     }
    }
@@ -1639,6 +1879,16 @@
     }
    }
   },
+  "Chưa thấy gì? Xem lại địa chỉ nhận và cổng trong router, rồi tường lửa của máy chủ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Nothing yet? Check the receiving address and port in the router, then the server's firewall."
+     }
+    }
+   }
+  },
   "Chưa thấy xe trong sân.": {
    "localizations": {
     "en": {
@@ -1909,6 +2159,16 @@
     }
    }
   },
+  "Chấm vàng: có người đi từ camera này sang camera khác.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Gold dots: someone went from one camera to another."
+     }
+    }
+   }
+  },
   "Chất lượng": {
    "localizations": {
     "en": {
@@ -1925,6 +2185,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Picture quality"
+     }
+    }
+   }
+  },
+  "Chất lượng: càng nét thì thẻ nhớ càng mau đầy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Quality: the sharper the picture, the sooner the memory card is full."
      }
     }
    }
@@ -2019,6 +2289,16 @@
     }
    }
   },
+  "Chỉ hiện những gì camera này hỗ trợ. Đổi nhầm thì chọn lại giá trị cũ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Only what this camera supports is shown. Changed the wrong thing? Choose the old value again."
+     }
+    }
+   }
+  },
   "Chỉ khi bấm": {
    "localizations": {
     "en": {
@@ -2035,6 +2315,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Only between certain hours"
+     }
+    }
+   }
+  },
+  "Chọn 50 Hz ở Việt Nam để hình không nhấp nháy dưới đèn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose 50 Hz in Vietnam so the picture doesn't flicker under lamps."
      }
     }
    }
@@ -2069,6 +2359,26 @@
     }
    }
   },
+  "Chọn camera vừa tìm thấy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose the camera it found."
+     }
+    }
+   }
+  },
+  "Chọn camera, rồi đặt vào mô hình và xoay theo hướng nhìn thật.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose a camera, then place it on the model and turn it the way it really looks."
+     }
+    }
+   }
+  },
   "Chọn chỗ khác": {
    "localizations": {
     "en": {
@@ -2079,12 +2389,42 @@
     }
    }
   },
+  "Chọn cả khu vực hoặc từng camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose whole areas or single cameras."
+     }
+    }
+   }
+  },
+  "Chọn dịch vụ thư, nhập địa chỉ email đầy đủ và mật khẩu ứng dụng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose the mail service, enter the full email address and an app password."
+     }
+    }
+   }
+  },
   "Chọn file firmware": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Choose the firmware file"
+     }
+    }
+   }
+  },
+  "Chọn khu vực hoặc từng camera mà mỗi người được xem.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose the areas or single cameras each person may see."
      }
     }
    }
@@ -2119,12 +2459,42 @@
     }
    }
   },
-  "Chống ngược sáng (WDR) giúp thấy rõ cả chỗ tối lẫn chỗ nắng, hợp với cửa ra vào. Khung hình mỗi giây càng cao thì hình càng mượt nhưng tốn mạng hơn, 15 là đủ cho nhà ở. Chất lượng càng cao thì hình càng nét và thẻ nhớ càng mau đầy. Ngõ ra là chỗ nối còi hoặc cổng điện trên camera. Vị trí gốc là hướng camera quay về. Đổi nhầm thì chọn lại giá trị cũ.": {
+  "Chọn ngày, rồi bấm vào thanh thời gian. Vạch vàng là lúc có sự kiện.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Wide dynamic range (WDR) shows both dark and sunny spots clearly, which suits an entrance. More frames a second look smoother but use more of the network; 15 is enough for a home. Higher quality is sharper and fills the memory card sooner. An output is where a siren or an electric gate connects to the camera. The home position is where the camera turns back to. After a wrong change, choose the old value again."
+      "value": "Choose a day, then press the time bar. Gold marks show events."
+     }
+    }
+   }
+  },
+  "Chọn nơi đặt từng camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose where each camera is."
+     }
+    }
+   }
+  },
+  "Chọn sáng tối, màu và logo, rồi xếp các mục theo ý bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose light or dark, colours and logo, then arrange things your way."
+     }
+    }
+   }
+  },
+  "Chống ngược sáng (WDR): thấy rõ cả chỗ tối và chỗ nắng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Wide dynamic range (WDR): dark and sunny parts are both clear."
      }
     }
    }
@@ -2139,22 +2509,22 @@
     }
    }
   },
+  "Chỗ nối còi, đèn hoặc cổng điện vào camera. Bật là có tác dụng ngay.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Where a siren, light or electric gate connects to the camera. It works the moment you turn it on."
+     }
+    }
+   }
+  },
   "Chỗ để xe": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Parking spot"
-     }
-    }
-   }
-  },
-  "Claude Code trên máy tính của bạn đọc số liệu của app đang chạy để tìm lỗi và chỗ chậm, rồi giúp bạn sửa code. Claude chỉ đọc, không đổi được gì.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Claude Code on your computer reads the figures of the running app to find errors and slow spots, then helps you fix the code. Claude only reads and can't change anything."
      }
     }
    }
@@ -2239,12 +2609,42 @@
     }
    }
   },
-  "Các tuỳ chọn Nâng cao nghĩa là gì": {
+  "Càng cao càng mượt và càng tốn mạng. Nhà ở chỉ cần 15.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "What the Advanced options mean"
+      "value": "Higher is smoother and uses more network. 15 is enough at home."
+     }
+    }
+   }
+  },
+  "Càng cao càng nét, và thẻ nhớ càng mau đầy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Higher is sharper, and fills the memory card sooner."
+     }
+    }
+   }
+  },
+  "Càng lớn càng rõ, nhưng tốn mạng và thẻ nhớ hơn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Larger is clearer, but uses more network and memory card."
+     }
+    }
+   }
+  },
+  "Các tuỳ chọn Nâng cao": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Advanced options"
      }
     }
    }
@@ -2319,12 +2719,32 @@
     }
    }
   },
+  "Có bản mới thì app báo ngay ở Firmware camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When there is a new version, Camera firmware tells you."
+     }
+    }
+   }
+  },
   "Có chuyển động": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Motion"
+     }
+    }
+   }
+  },
+  "Có hộp thư thì người trong nhà cũng đăng nhập được bằng mã gửi qua email.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "With a mailbox, people at home can also sign in with an emailed code."
      }
     }
    }
@@ -2365,6 +2785,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Person"
+     }
+    }
+   }
+  },
+  "Có người mà không báo: sai mật khẩu, hoặc tài khoản chưa có quyền dùng ONVIF.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Someone is there but no event comes: the password is wrong, or the account may not use ONVIF."
      }
     }
    }
@@ -2455,6 +2885,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Something needs a look"
+     }
+    }
+   }
+  },
+  "Có việc thì điện thoại cả nhà cùng báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When something happens, everyone's phone tells them."
      }
     }
    }
@@ -2699,16 +3139,6 @@
     }
    }
   },
-  "Dành cho nhà dùng UniFi. UniFi đếm lưu lượng của từng thiết bị trong nhà, nên trang Giám sát biết mỗi camera gửi và nhận bao nhiêu. Máy chủ chỉ đọc, không đổi gì trong UniFi.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "For homes with UniFi. UniFi counts the traffic of every device at home, so the Monitor page knows how much each camera sends and receives. The server only reads and changes nothing in UniFi."
-     }
-    }
-   }
-  },
   "Dây phơi": {
    "localizations": {
     "en": {
@@ -2759,6 +3189,16 @@
     }
    }
   },
+  "Dùng cho trang Nhà, trang Camera và mọi danh sách camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Used on the Home and Cameras pages and in every list of cameras."
+     }
+    }
+   }
+  },
   "Dùng gần nhất %@": {
    "localizations": {
     "en": {
@@ -2789,12 +3229,12 @@
     }
    }
   },
-  "Dùng để gửi cảnh báo qua email. Khi có hộp thư, người đã được thêm vào nhà cũng đăng nhập được bằng mã gửi qua email.": {
+  "Dưới tên người đó, bấm Được xem.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Used to send alerts by email. With a mailbox, people already added to the home can also sign in with a code sent by email."
+      "value": "Under the person's name, tap Can see."
      }
     }
    }
@@ -2969,12 +3409,22 @@
     }
    }
   },
-  "Giám sát tình trạng và băng thông camera": {
+  "Giải thích: %@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Monitor the health and bandwidth of cameras"
+      "value": "About: %@"
+     }
+    }
+   }
+  },
+  "Giữ màu trắng không bị ngả vàng hoặc xanh. Nên để tự động.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Keeps white from turning yellow or blue. Automatic is best."
      }
     }
    }
@@ -2989,6 +3439,16 @@
     }
    }
   },
+  "Giữ nút để quay hoặc phóng, thả ra là dừng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Hold a button to turn or zoom, let go to stop."
+     }
+    }
+   }
+  },
   "Giữ nút, hoặc giữ và kéo trên hình về phía muốn xem.": {
    "localizations": {
     "en": {
@@ -2999,12 +3459,32 @@
     }
    }
   },
+  "Gmail, iCloud và Yahoo không nhận mật khẩu thường ngày. Chưa thấy thư thì xem mục thư rác.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Gmail, iCloud and Yahoo don't accept your everyday password. No email yet? Check the spam folder."
+     }
+    }
+   }
+  },
   "Gmail: bật Xác minh 2 bước cho tài khoản, tạo mật khẩu ứng dụng rồi dán vào ô Mật khẩu.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Gmail: turn on 2-Step Verification for the account, create an app password and paste it into Password."
+     }
+    }
+   }
+  },
+  "Gom camera theo nhà, tầng, phòng hoặc sân, để dễ tìm và dễ chia quyền xem.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Group cameras by house, floor, room or yard, to find them and share them easily."
      }
     }
    }
@@ -3025,6 +3505,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "No sun at this spot lately"
+     }
+    }
+   }
+  },
+  "Gắn thẻ nhớ hoặc nối đầu ghi, rồi bật ghi hình trên camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Insert a memory card or connect a recorder, then turn on recording on the camera."
      }
     }
    }
@@ -3179,12 +3669,12 @@
     }
    }
   },
-  "Gửi cảnh báo vào email, Teams hoặc Discord": {
+  "Gửi cảnh báo vào email, Teams, Discord": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Sending alerts to email, Teams or Discord"
+      "value": "Send alerts to email, Teams, Discord"
      }
     }
    }
@@ -3225,6 +3715,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Send the command to a computer"
+     }
+    }
+   }
+  },
+  "Gửi ra nước ngoài chưa chắc có hại: nhiều hãng đặt máy chủ xem từ xa ở nước khác.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sending data abroad isn't always harmful: many makers keep their remote viewing servers in other countries."
+     }
+    }
+   }
+  },
+  "Gửi thêm cảnh báo của nhà tới email, Teams hoặc Discord.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Also sends your home's alerts to email, Teams or Discord."
      }
     }
    }
@@ -3469,6 +3979,16 @@
     }
    }
   },
+  "Hình nằm trên thẻ nhớ hoặc đầu ghi. Máy chủ không giữ bản sao.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Recordings stay on the memory card or recorder. The server keeps no copy."
+     }
+    }
+   }
+  },
   "Hình tới máy chủ": {
    "localizations": {
     "en": {
@@ -3619,6 +4139,26 @@
     }
    }
   },
+  "Hỏi như nói chuyện.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Ask the way you would ask a person."
+     }
+    }
+   }
+  },
+  "Hỏi về nhà bằng lời thường. AI trả lời từ một ảnh camera vừa chụp.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Ask about your home in plain words. AI answers from a camera picture just taken."
+     }
+    }
+   }
+  },
   "Hỏi điều đang diễn ra trong nhà": {
    "localizations": {
     "en": {
@@ -3659,16 +4199,6 @@
     }
    }
   },
-  "Hộp thư gửi là địa chỉ mà máy chủ dùng để gửi cảnh báo và mã đăng nhập, khác với địa chỉ nhận. Trong Cài đặt, mục Kênh cảnh báo, chọn dịch vụ thư, nhập địa chỉ email đầy đủ và mật khẩu ứng dụng. Gmail, iCloud và Yahoo không nhận mật khẩu thường ngày. Máy chủ gửi một thư thử, và chỉ lưu khi thư đi được. Chưa thấy thư thì xem cả mục thư rác.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "The sending mailbox is the address the server sends alerts and sign-in codes from; it isn't where they arrive. In Settings, Alert channels, choose the mail service, then enter the full email address and an app password. Gmail, iCloud and Yahoo refuse the everyday password. The server sends a test mail and saves only when it goes out. If you can't see it, check the spam folder too."
-     }
-    }
-   }
-  },
   "Hộp thư mới chỉ được lưu khi thư thử gửi đi được, nên mã đăng nhập không bị gián đoạn.": {
    "localizations": {
     "en": {
@@ -3705,16 +4235,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Current public IP"
-     }
-    }
-   }
-  },
-  "Khi bạn hỏi, máy chủ chụp một ảnh từ camera và gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "When you ask, the server takes a picture from the cameras and sends it to the AI service your admin chose. AI can be wrong, so don't use it as an alarm."
      }
     }
    }
@@ -3769,6 +4289,16 @@
     }
    }
   },
+  "Khoảng 30 giây một lần, máy chủ đo từng camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "About every 30 seconds, the server checks each camera."
+     }
+    }
+   }
+  },
   "Khoảng thời gian": {
    "localizations": {
     "en": {
@@ -3815,6 +4345,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Frame to search"
+     }
+    }
+   }
+  },
+  "Khung hình mỗi giây: càng cao càng mượt. Nhà ở chỉ cần 15.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Frames per second: higher is smoother. 15 is enough at home."
      }
     }
    }
@@ -3959,12 +4499,32 @@
     }
    }
   },
+  "Không ghi mật khẩu, mã, khoá hay câu hỏi gửi Trợ lý nhà. Xoá một người thì lịch sử của họ cũng bị xoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Passwords, codes, keys and questions to the home assistant are never recorded. Deleting a person deletes their history too."
+     }
+    }
+   }
+  },
   "Không gửi đi": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Never sent"
+     }
+    }
+   }
+  },
+  "Không hỏi được hãng? Tải file từ trang của hãng: đúng model, đúng phiên bản phần cứng, đúng vùng bán.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The maker can't be asked? Download the file from its site: the exact model, hardware version and sales region."
      }
     }
    }
@@ -4069,6 +4629,16 @@
     }
    }
   },
+  "Không tìm thấy camera? Bật ONVIF trong trang của camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Camera not found? Turn on ONVIF on the camera's own page."
+     }
+    }
+   }
+  },
   "Không tới nơi": {
    "localizations": {
     "en": {
@@ -4145,16 +4715,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Restart the camera? There will be no picture for 1 to 2 minutes."
-     }
-    }
-   }
-  },
-  "Kiểm tra camera có điện và cùng mạng với máy chủ. Mở camera đó, chọn Quản lý camera rồi Sửa kết nối để kiểm tra địa chỉ và mật khẩu. Muốn iPhone báo khi camera mất kết nối, vào Cài đặt, chọn Thông báo.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Check that the camera has power and is on the same network as the server. Open it, choose Manage camera, then Edit connection to check the address and password. To be told when a camera goes offline, go to Settings and choose Notifications."
      }
     }
    }
@@ -4309,12 +4869,12 @@
     }
    }
   },
-  "Là tiếng nói chung của camera nhiều hãng. Nhờ nó, Buddy Vision xem, quay và nhận sự kiện từ camera của bạn mà không cần app của từng hãng. Một số camera tắt sẵn ONVIF, cần bật trong phần cài đặt của camera.": {
+  "Làm sáng người hoặc vật đứng trước nguồn sáng mạnh.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "A common language spoken by cameras of many brands. With it, Buddy Vision can watch, turn and get events from your cameras without each brand's app. Some cameras have ONVIF off at first; turn it on in the camera's own settings."
+      "value": "Brightens people or things in front of a strong light."
      }
     }
    }
@@ -4389,6 +4949,16 @@
     }
    }
   },
+  "Lưu hướng đang nhìn, để sau này camera quay về đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Saves where the camera is looking now, so it can turn back there later."
+     }
+    }
+   }
+  },
   "Lưu lượng của camera": {
    "localizations": {
     "en": {
@@ -4415,6 +4985,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Traffic, and which countries cameras send to"
+     }
+    }
+   }
+  },
+  "Lượng dữ liệu mỗi giây. Cao thì nét hơn, thấp thì nhẹ mạng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Data per second. High is sharper, low is easier on the network."
+     }
+    }
+   }
+  },
+  "Lượng ánh sáng vào hình. Nên để tự động.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "How much light goes into the picture. Automatic is best."
      }
     }
    }
@@ -4459,6 +5049,16 @@
     }
    }
   },
+  "Lần sau, nhìn vào máy hoặc chạm vân tay là vào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Next time, look at the device or touch its fingerprint reader and you're in."
+     }
+    }
+   }
+  },
   "Lệnh có mã kết nối và chỉ hiện một lần. Ai có mã này đều đọc được số liệu bên dưới, nên chỉ gửi cho chính bạn.": {
    "localizations": {
     "en": {
@@ -4475,6 +5075,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Activity history"
+     }
+    }
+   }
+  },
+  "Lịch sử đăng nhập, xem camera và thay đổi trong 90 ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sign-ins, cameras watched and changes over 90 days."
      }
     }
    }
@@ -4549,6 +5159,26 @@
     }
    }
   },
+  "Muốn mở nhanh app này, bật Mở khoá bằng Face ID ở Cài đặt, Tài khoản. Khuôn mặt và vân tay không rời khỏi máy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "To open this app quickly, turn on Unlock with Face ID in Settings, Account. Your face and fingerprints never leave the device."
+     }
+    }
+   }
+  },
+  "Muốn thấy tổng lưu lượng: bật SNMP trên camera, rồi bấm Thiết lập SNMP.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "To see total traffic: turn on SNMP on the camera, then press Set up SNMP."
+     }
+    }
+   }
+  },
   "Màn hình nhà": {
    "localizations": {
     "en": {
@@ -4565,6 +5195,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Accent colour"
+     }
+    }
+   }
+  },
+  "Màu đậm hay nhạt. Về 0 là hình đen trắng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "How strong the colours are. 0 is black and white."
      }
     }
    }
@@ -4589,12 +5229,32 @@
     }
    }
   },
-  "Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.": {
+  "Máy chủ chặn hẳn phần còn lại, không chỉ ẩn đi.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The server checks every 5 minutes. When the router gets a new IP, the domain's A record at Cloudflare is changed to match. Other records are never touched."
+      "value": "The server blocks the rest completely, it doesn't just hide it."
+     }
+    }
+   }
+  },
+  "Máy chủ chụp một ảnh và gửi tới dịch vụ AI mà quản trị viên đã chọn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server takes one picture and sends it to the AI service the admin chose."
+     }
+    }
+   }
+  },
+  "Máy chủ gửi một thư thử, và chỉ lưu khi thư đi được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server sends a test email, and saves only when it goes through."
      }
     }
    }
@@ -4615,16 +5275,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "The server sent something unexpected. Update the app or the server."
-     }
-    }
-   }
-  },
-  "Máy chủ xem được hình nhưng không nhận được tin khi có người. Thường do sai mật khẩu, hoặc tài khoản camera chưa có quyền dùng ONVIF. Mở camera đó, chọn Sửa kết nối. Vài camera không có tính năng này, khi đó bạn vẫn xem trực tiếp được.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "The server gets the picture but no word when someone is there. Usually the password is wrong, or the camera account has no ONVIF rights. Open the camera and choose Edit connection. Some cameras don't have this feature, but you can still watch them live."
      }
     }
    }
@@ -4731,6 +5381,16 @@
     }
    }
   },
+  "Mưa: nhắc khi có vẻ đang mưa mà đồ còn phơi. Cần dịch vụ AI.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Rain: tells you when it seems to rain and laundry is still outside. Needs the AI service."
+     }
+    }
+   }
+  },
   "Mất kết nối": {
    "localizations": {
     "en": {
@@ -4761,12 +5421,12 @@
     }
    }
   },
-  "Mất điện thoại hoặc ứng dụng tạo mã đăng nhập": {
+  "Mất điện thoại tạo mã đăng nhập": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Lost your phone or authenticator app"
+      "value": "Lost the phone that makes sign-in codes"
      }
     }
    }
@@ -4787,6 +5447,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Generic model"
+     }
+    }
+   }
+  },
+  "Mẫu và số máy cần khi tìm firmware hoặc hỏi hãng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You need the model and serial number to find firmware or ask the maker."
      }
     }
    }
@@ -4857,16 +5527,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Every camera at home, on one map."
-     }
-    }
-   }
-  },
-  "Mọi cảnh báo của nhà được gửi thêm tới các kênh đang bật. Ai đọc được kênh sẽ thấy cảnh báo của mọi camera, nên hãy chọn kênh riêng của nhà. Chỉ gửi chữ, không gửi hình.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Every alert of the house also goes to the channels that are on. Whoever can read a channel sees the alerts of every camera, so choose one that is only for your home. Only words are sent, never pictures."
      }
     }
    }
@@ -4961,12 +5621,62 @@
     }
    }
   },
+  "Mỗi người một kiểu, giống nhau trên mọi thiết bị của người đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Everyone has their own, the same on all of that person's devices."
+     }
+    }
+   }
+  },
+  "Mỗi điện thoại cần bật riêng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Each phone has to be turned on by itself."
+     }
+    }
+   }
+  },
+  "Một app xem được camera của nhiều hãng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "One app shows cameras of many brands."
+     }
+    }
+   }
+  },
   "Một giờ quanh lúc này": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "One hour around this moment"
+     }
+    }
+   }
+  },
+  "Một số camera không cho app khác đọc bản ghi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Some cameras don't let other apps read their recordings."
+     }
+    }
+   }
+  },
+  "Mở %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open %@"
      }
     }
    }
@@ -5021,6 +5731,16 @@
     }
    }
   },
+  "Mở Cài đặt, Thông báo rồi bật trên từng thiết bị.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Settings, Notifications and turn them on for each device."
+     }
+    }
+   }
+  },
   "Mở Network-wide, General, Reporting và bật NetFlow traffic reporting.": {
    "localizations": {
     "en": {
@@ -5071,6 +5791,36 @@
     }
    }
   },
+  "Mở camera, bấm Xem lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open the camera, press Playback."
+     }
+    }
+   }
+  },
+  "Mở camera, bấm nút ba chấm, chọn Sửa kết nối rồi nhập lại mật khẩu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open the camera, tap the three dots, choose Edit connection and enter the password again."
+     }
+    }
+   }
+  },
+  "Mở camera, bấm nút ba chấm, chọn Sửa kết nối rồi nhập lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open the camera, tap the three dots, choose Edit connection and enter it again."
+     }
+    }
+   }
+  },
   "Mở cài đặt router": {
    "localizations": {
     "en": {
@@ -5091,37 +5841,37 @@
     }
    }
   },
-  "Mở một camera rồi bấm Xem lại. Bản ghi nằm trên thẻ nhớ của camera hoặc đầu ghi, nên camera cần có thẻ nhớ và đang bật ghi hình. Kéo trên dòng thời gian để tới lúc cần xem, vạch vàng là lúc có sự kiện.": {
+  "Mở một sự kiện có ảnh, bấm Đặt tên.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Open a camera and tap Playback. Recordings are on the camera's memory card or the recorder, so the camera needs a card and recording turned on. Drag the timeline to the moment you want. Yellow marks are events."
+      "value": "Open an event with a picture, press Name this."
      }
     }
    }
   },
-  "Mở một sự kiện có ảnh rồi bấm Đặt tên. Nếu bật AI gợi ý, lần sau Buddy Vision đoán tên và chờ bạn xác nhận. Người chỉ được so theo quần áo và dáng người, không nhận diện khuôn mặt.": {
+  "Mục Giao diện: ngôn ngữ, sáng tối, logo, cỡ ô camera và màu.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Open an event with a picture and tap the button to name it. With AI suggestions on, Buddy Vision guesses the name next time and waits for you to confirm. People are compared only by clothes and build, never by face."
+      "value": "Appearance: language, light or dark, logo, camera tile size and colour."
      }
     }
    }
   },
-  "Mở một sự kiện để đặt tên cho người, xe hay thú cưng trong ảnh. ": {
+  "Mục Sắp xếp: kéo để đổi thứ tự, gạt công tắc để ẩn.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Open an event to name the person, vehicle or pet in the picture. "
+      "value": "Layout: drag to change the order, use the switch to hide."
      }
     }
    }
   },
-  "Mục đầu tiên mở khi bạn vào ứng dụng.": {
+  "Mục đầu tiên mở ra khi bạn vào ứng dụng.": {
    "localizations": {
     "en": {
      "stringUnit": {
@@ -5231,6 +5981,16 @@
     }
    }
   },
+  "Ngõ ra: chỗ nối còi hoặc cổng điện vào camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Output: where a siren or an electric gate connects to the camera."
+     }
+    }
+   }
+  },
   "Người": {
    "localizations": {
     "en": {
@@ -5251,6 +6011,16 @@
     }
    }
   },
+  "Người chỉ được so theo quần áo và dáng người, không nhận diện khuôn mặt.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "People are compared by clothes and build only, never by face."
+     }
+    }
+   }
+  },
   "Người dùng": {
    "localizations": {
     "en": {
@@ -5261,12 +6031,12 @@
     }
    }
   },
-  "Người dùng và đăng nhập": {
+  "Người dùng và quản trị": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "People and signing in"
+      "value": "People and administration"
      }
     }
    }
@@ -5291,6 +6061,16 @@
     }
    }
   },
+  "Người vận hành: thêm quay camera, chỉnh hình, đặt tên và hỏi Trợ lý nhà.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Operator: also turns cameras, adjusts the picture, names things and asks the home assistant."
+     }
+    }
+   }
+  },
   "Người xem": {
    "localizations": {
     "en": {
@@ -5301,12 +6081,22 @@
     }
    }
   },
-  "Người xem xem camera, sự kiện và nhận việc khi có cảnh báo. Người vận hành còn quay camera, chỉnh hình ảnh, đặt tên trong sự kiện và hỏi Trợ lý nhà. Quản trị viên quản lý camera, bản đồ, lời nhắc và người dùng.": {
+  "Người xem chỉ xem. Người vận hành điều khiển camera. Quản trị viên làm được mọi việc.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Viewers watch cameras and events and take on alerts. Operators can also turn cameras, adjust the picture, name things in events and ask the home assistant. Admins manage cameras, the map, reminders and people."
+      "value": "Viewers only watch. Operators control cameras. Admins can do everything."
+     }
+    }
+   }
+  },
+  "Người xem: xem camera, sự kiện và nhận việc khi có cảnh báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Viewer: watches cameras and events, and takes on alerts."
      }
     }
    }
@@ -5357,6 +6147,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "With UniFi at home you can see the traffic of every camera, even one without SNMP."
+     }
+    }
+   }
+  },
+  "Nhà dùng UniFi: kết nối ở Cài đặt, Router để thấy lưu lượng mọi camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Using UniFi? Connect it in Settings, Router to see the traffic of every camera."
+     }
+    }
+   }
+  },
+  "Nhà mạng hay đổi IP. Bật mục này để tên miền luôn trỏ về nhà.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Internet providers often change your IP. Turn this on so the domain always points to your home."
      }
     }
    }
@@ -5471,6 +6281,26 @@
     }
    }
   },
+  "Nhập sai nhiều lần thì UniFi khoá tạm. Chờ 15 phút, rồi bấm Kiểm tra lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "After several wrong tries UniFi blocks sign-in for a while. Wait 15 minutes, then press Check again."
+     }
+    }
+   }
+  },
+  "Nhập tài khoản của camera. Chưa rõ thì mở Hướng dẫn theo hãng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Enter the camera's account. Not sure? Open Guide by brand."
+     }
+    }
+   }
+  },
   "Nhập tệp GLB": {
    "localizations": {
     "en": {
@@ -5491,12 +6321,12 @@
     }
    }
   },
-  "Nhập địa chỉ bạn dùng để mở trang UniFi trong mạng nhà, ví dụ 192.168.0.1. Dùng một admin riêng chỉ xem, tạo trong UniFi với Restrict to Local Access Only và không bật xác thực hai lớp. Đăng nhập sai nhiều lần thì UniFi chặn tạm, hãy chờ 15 phút. Sửa xong trong UniFi thì bấm Kiểm tra lại. Nếu số camera nhận ra ít hơn số camera của nhà, camera còn thiếu có thể cắm vào switch không phải của UniFi.": {
+  "Nhập địa chỉ trang UniFi trong mạng nhà, ví dụ 192.168.0.1.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Enter the address you use to open UniFi in the home network, for example 192.168.0.1. Use a separate view-only admin, made in UniFi with Restrict to Local Access Only and without two-step verification. After several wrong sign-ins UniFi blocks for a while: wait 15 minutes. Once it is fixed in UniFi, press Check again. If fewer cameras are recognised than you have, the missing ones may be plugged into a switch that isn't UniFi's."
+      "value": "Enter the address of the UniFi page on your home network, such as 192.168.0.1."
      }
     }
    }
@@ -5511,12 +6341,22 @@
     }
    }
   },
-  "Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng, có người, có người đi từ camera này sang camera khác, có thể có người giao hàng hoặc trời mưa khi đồ còn phơi.": {
+  "Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng hoặc có người giao hàng.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Tells everyone when a door stays open, a light is still on, someone is there, someone moves from one camera to another, a delivery may have come, or it rains on the laundry."
+      "value": "Reminds the household when a door is open too long, a light is still on or a delivery is here."
+     }
+    }
+   }
+  },
+  "Nhắc cất đồ khi mưa, và cho biết chỗ nào thường có nắng lúc nào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Reminds you to bring in the laundry when it rains, and shows when a spot usually gets sun."
      }
     }
    }
@@ -5581,12 +6421,22 @@
     }
    }
   },
-  "Nhờ quản trị viên vào Cài đặt, Người dùng, bấm dấu ba chấm cạnh tên bạn và chọn Đặt lại mã đăng nhập.": {
+  "Nhờ quản trị viên mở Cài đặt, Người dùng.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Ask an admin to go to Settings, People, tap the three dots next to your name and choose Reset sign-in code."
+      "value": "Ask an admin to open Settings, People."
+     }
+    }
+   }
+  },
+  "Những lần camera thấy người, xe hoặc chuyển động gần đây. Bấm vào để xem ảnh.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The latest times cameras saw people, vehicles or movement. Press one to see its picture."
      }
     }
    }
@@ -5661,6 +6511,16 @@
     }
    }
   },
+  "Nắng: quản trị viên khoanh tối đa 3 vùng trên camera đứng yên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sun: an admin marks up to 3 areas on a camera that doesn't move."
+     }
+    }
+   }
+  },
   "Nằm trong": {
    "localizations": {
     "en": {
@@ -5691,12 +6551,32 @@
     }
    }
   },
+  "Nối UniFi bằng tài khoản chỉ xem, để biết lưu lượng của từng camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Connect UniFi with a view-only account to see each camera's traffic."
+     }
+    }
+   }
+  },
   "ONVIF là gì": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "What ONVIF is"
+     }
+    }
+   }
+  },
+  "ONVIF là tiếng nói chung giúp một app dùng được camera nhiều hãng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "ONVIF is a common language that lets one app use cameras of many brands."
      }
     }
    }
@@ -5717,6 +6597,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "A passkey needs no extra code. The other ways need a code from your authenticator app."
+     }
+    }
+   }
+  },
+  "Passkey thay cả hai bước đăng nhập bằng khuôn mặt, vân tay hoặc mã PIN của máy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A passkey replaces both sign-in steps with your face, fingerprint or the device's PIN."
      }
     }
    }
@@ -5777,6 +6667,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Face detection"
+     }
+    }
+   }
+  },
+  "Phát hình đã ghi trên thẻ nhớ của camera hoặc đầu ghi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Plays what was recorded on the camera's memory card or a recorder."
      }
     }
    }
@@ -5951,32 +6851,42 @@
     }
    }
   },
-  "Quản trị viên quét nhà bằng iPhone có LiDAR, nhập tệp GLB từ ứng dụng quét 3D hoặc nhập kích thước phòng, rồi đặt camera vào mô hình. Vùng màu vàng là nơi camera vừa phát hiện chuyển động. Bấm mũi tên ở góc bản đồ để mở lớn và xoay. Bản đồ cho biết khu vực, không phải vị trí chính xác.": {
+  "Quản trị viên chọn camera nhìn rõ cửa hoặc đèn, rồi đặt thời gian.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "An admin scans the home with an iPhone that has LiDAR, imports a GLB file from a 3D scanning app or types the room sizes, then places the cameras in the model. A yellow area is where a camera just detected something. Tap the arrows in the corner of the map to enlarge and turn it. The map shows the area, not the exact spot."
+      "value": "An admin chooses a camera that sees the door or light well, then sets the time."
      }
     }
    }
   },
-  "Quản trị viên vào Camera, bấm Chia khu vực để tạo địa điểm, toà nhà, tầng, phòng hoặc sân vườn, rồi chọn nơi đặt từng camera.": {
+  "Quản trị viên nhập nơi nhận.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "An admin goes to Cameras and taps Set up areas to create sites, buildings, floors, rooms or gardens, then chooses where each camera is."
+      "value": "An admin enters where alerts should go."
      }
     }
    }
   },
-  "Quản trị viên xem được ở Cài đặt, mục Hoạt động: ai đang đăng nhập, đang xem camera nào, và lịch sử đăng nhập, xem camera, thay đổi của từng người trong 90 ngày. Lịch sử không ghi mật khẩu, mã, khoá hay câu hỏi gửi Trợ lý nhà. Xoá một người thì lịch sử của người đó cũng bị xoá.": {
+  "Quản trị viên thấy ai đang đăng nhập, đang xem gì và lịch sử 90 ngày.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Admins can see it in Settings, Activity: who is signed in, which camera they are watching, and each person's sign-ins, viewing and changes over 90 days. It never holds passwords, codes, keys or questions sent to the home assistant. Deleting a person deletes their history too."
+      "value": "Admins see who is signed in, what they are watching and 90 days of history."
+     }
+    }
+   }
+  },
+  "Quản trị viên đặt lại mã, rồi bạn quét mã QR mới.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "An admin resets your code, then you scan a new QR code."
      }
     }
    }
@@ -5991,6 +6901,56 @@
     }
    }
   },
+  "Quản trị viên: thêm camera, bản đồ, lời nhắc và người dùng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Admin: also manages cameras, the map, reminders and users."
+     }
+    }
+   }
+  },
+  "Rewind khác Xem lại thế nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "How Rewind differs from Playback"
+     }
+    }
+   }
+  },
+  "Rewind tìm lúc một chỗ trên hình thay đổi, khi bạn chưa biết chuyện xảy ra lúc nào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Rewind finds when a spot in the picture changed, when you don't know when it happened."
+     }
+    }
+   }
+  },
+  "Rewind tìm ra lúc chỗ đó đổi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Rewind finds when that spot changed."
+     }
+    }
+   }
+  },
+  "Rewind: khoanh chỗ cần tìm, như chậu cây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Rewind: mark the spot, such as a plant pot."
+     }
+    }
+   }
+  },
   "Router báo": {
    "localizations": {
     "en": {
@@ -6001,22 +6961,12 @@
     }
    }
   },
-  "Router báo cho máy chủ mỗi camera kết nối tới địa chỉ IP nào trên Internet, bằng dữ liệu kết nối (NetFlow 9, IPFIX hoặc sFlow). Nước được tra ngay trong máy chủ này, không gửi địa chỉ nào ra ngoài.": {
+  "Router báo cho máy chủ biết mỗi camera nói chuyện với nước nào.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The router tells the server which internet addresses each camera connects to, with connection reports (NetFlow 9, IPFIX or sFlow). Countries are looked up on this server; no address is sent out."
-     }
-    }
-   }
-  },
-  "Router báo cho máy chủ mỗi camera nói chuyện với địa chỉ nào, và máy chủ tra nước của địa chỉ đó ngay trong nhà. Trong Cài đặt, mục Router, bật nhận dữ liệu, rồi làm theo các bước cho hãng router của bạn. Chờ vài phút mà chưa thấy gì thì xem lại địa chỉ nhận và cổng trong router, rồi xem tường lửa của máy chủ. Camera gửi ra nước ngoài chưa chắc là có hại: nhiều hãng đặt máy chủ xem từ xa ở nước khác.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "The router tells the server which addresses each camera talks to, and the server looks up their country at home. In Settings, Router, turn receiving on, then follow the steps for your router's brand. If nothing shows after a few minutes, check the address and port in the router, then the server's firewall. Sending abroad isn't always harmful: many makers keep their remote viewing servers in other countries."
+      "value": "The router tells the server which countries each camera talks to."
      }
     }
    }
@@ -6057,6 +7007,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Routers such as ER605 and ER7206: no TP-Link document we found says they can send NetFlow or sFlow, so they can't be used for this."
+     }
+    }
+   }
+  },
+  "Router đổi địa chỉ của camera? Máy chủ thường tự tìm lại trong vài phút.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The router gave the camera a new address? The server usually finds it again within minutes."
      }
     }
    }
@@ -6171,6 +7131,16 @@
     }
    }
   },
+  "Sau ít nhất 3 ngày nắng, app biết chỗ đó thường có nắng lúc nào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "After at least 3 sunny days, the app knows when that spot usually gets sun."
+     }
+    }
+   }
+  },
   "Sau đó": {
    "localizations": {
     "en": {
@@ -6271,6 +7241,16 @@
     }
    }
   },
+  "Số liệu giữ 7 ngày. Nhiều camera gia đình không có SNMP.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Figures are kept for 7 days. Many home cameras have no SNMP."
+     }
+    }
+   }
+  },
   "Số liệu router có gì": {
    "localizations": {
     "en": {
@@ -6287,6 +7267,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Serial number"
+     }
+    }
+   }
+  },
+  "Số nhỏ thì mở hình nhanh hơn nhưng tốn mạng hơn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A small number opens the picture faster but uses more network."
      }
     }
    }
@@ -6491,6 +7481,16 @@
     }
    }
   },
+  "Thiếu camera trong danh sách? Có thể nó cắm vào switch không phải của UniFi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A camera missing from the list? It may be plugged into a switch that isn't UniFi's."
+     }
+    }
+   }
+  },
   "Thoát nhà mẫu": {
    "localizations": {
     "en": {
@@ -6589,16 +7589,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Add camera"
-     }
-    }
-   }
-  },
-  "Thêm camera của hãng khác nhau": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Adding cameras of different brands"
      }
     }
    }
@@ -6803,6 +7793,16 @@
     }
    }
   },
+  "Thường do mất điện, khác mạng với máy chủ hoặc sai mật khẩu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Usually no power, a different network from the server, or a wrong password."
+     }
+    }
+   }
+  },
   "Thấp hơn": {
    "localizations": {
     "en": {
@@ -6831,6 +7831,16 @@
         }
        }
       }
+     }
+    }
+   }
+  },
+  "Thấy rõ cả chỗ tối lẫn chỗ nắng. Hợp với cửa ra vào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Shows dark and sunny parts clearly. Good for a doorway."
      }
     }
    }
@@ -6865,32 +7875,12 @@
     }
    }
   },
-  "Thời tiết hôm nay biết những gì": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "What Weather today knows"
-     }
-    }
-   }
-  },
   "Thứ tự camera": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Camera order"
-     }
-    }
-   }
-  },
-  "Thứ tự từ lớn đến nhỏ là địa điểm, toà nhà, tầng, rồi phòng hoặc khoảng trống. Bạn có thể bỏ qua cấp không cần.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "From large to small: site, building, floor, then room or open space. Skip any level you don't need."
      }
     }
    }
@@ -6995,46 +7985,6 @@
     }
    }
   },
-  "Trong Cài đặt, Giám sát camera, chỉ quản trị viên mở được. Máy chủ hỏi từng camera khoảng 30 giây một lần, đo thời gian trả lời và lượng hình đang nhận, giữ số liệu 7 ngày. Muốn biết tổng lưu lượng camera gửi và nhận, hãy bật SNMP trên camera (thường ở mục Mạng, Nâng cao trong trang của camera), rồi bấm Thiết lập SNMP. Nhiều camera gia đình không có SNMP. Nhà dùng UniFi thì kết nối ở Cài đặt, mục Router, để biết lưu lượng của mọi camera. Muốn biết camera gửi tới IP và nước nào, cũng ở mục Router, bật nhận dữ liệu NetFlow, IPFIX hoặc sFlow từ router.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Settings, Camera monitor, is open to admins only. The server asks each camera about every 30 seconds, measures how fast it answers and how much video arrives, and keeps the figures for 7 days. To see all the traffic a camera sends and receives, turn on SNMP on the camera (usually under Network, Advanced in the camera's own page), then press Set up SNMP. Many home cameras have no SNMP. With UniFi at home, connect it in Settings, Router, to see the traffic of every camera. To see which IP addresses and countries cameras send to, also under Router, start receiving NetFlow, IPFIX or sFlow data from the router."
-     }
-    }
-   }
-  },
-  "Trong Cài đặt, Lời nhắc trong nhà, quản trị viên chọn camera nhìn rõ cửa hoặc đèn rồi đặt thời gian. Khi có cảnh báo, cả nhà đều thấy. Ai bấm Để tôi lo thì người khác biết để khỏi lo nữa.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "In Settings, Home reminders, an admin picks a camera with a clear view of the door or light and sets the time. Everyone at home sees the alert. When someone taps I'll handle it, the others know they needn't."
-     }
-    }
-   }
-  },
-  "Trong Cài đặt, Người dùng, bấm Được xem dưới tên người đó. Bạn chọn được cả khu vực hoặc từng camera. Máy chủ chặn thật sự, không chỉ ẩn đi.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "In Settings, People, tap Can see under the person's name. Choose whole areas or single cameras. The server really blocks the rest, it isn't just hidden."
-     }
-    }
-   }
-  },
-  "Trong Cài đặt, mục Kênh cảnh báo, quản trị viên nhập địa chỉ nhận rồi gửi thử. Ai đọc được kênh sẽ thấy cảnh báo của mọi camera, nên hãy chọn kênh riêng của nhà.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "In Settings, Alert channels, an admin enters where alerts go and sends a test. Whoever can read the channel sees the alerts of every camera, so choose one that is only for your home."
-     }
-    }
-   }
-  },
   "Trong Discord, mở Edit Channel (hình bánh răng cạnh tên kênh), chọn Integrations.": {
    "localizations": {
     "en": {
@@ -7105,12 +8055,12 @@
     }
    }
   },
-  "Trên iPhone, vào Cài đặt, Tài khoản và bật Mở khoá bằng Face ID để mở nhanh ứng dụng. Để đăng nhập không cần mật khẩu và mã, thêm passkey trên trang web: Cài đặt, Tài khoản, Thêm passkey. Khuôn mặt và vân tay không rời khỏi máy.": {
+  "Trên trang web, mở Cài đặt, Tài khoản rồi bấm Thêm passkey.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "On the iPhone, go to Settings, Account and turn on Unlock with Face ID to open the app quickly. To sign in without a password and code, add a passkey on the web page: Settings, Account, Add passkey. Your face and fingerprint never leave the device."
+      "value": "On the web page, open Settings, Account and press Add a passkey."
      }
     }
    }
@@ -7565,6 +8515,16 @@
     }
    }
   },
+  "Tạo trong UniFi một admin riêng chỉ xem, bật Restrict to Local Access Only, không bật xác thực hai lớp.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In UniFi, create a separate view-only admin, turn on Restrict to Local Access Only, and leave two-factor sign-in off."
+     }
+    }
+   }
+  },
   "Tạo tên và mật khẩu, rồi nhập đúng tài khoản đó vào Buddy Vision.": {
    "localizations": {
     "en": {
@@ -7855,6 +8815,16 @@
     }
    }
   },
+  "Vai trò quyết định bạn làm được gì. Quản trị viên đổi vai trò ở mục Người dùng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Your role decides what you can do. Admins change roles under People."
+     }
+    }
+   }
+  },
   "Vai trò và camera được xem": {
    "localizations": {
     "en": {
@@ -7905,32 +8875,32 @@
     }
    }
   },
-  "Vào Camera, bấm dấu cộng. Buddy Vision tự tìm camera trong mạng. Mở Hướng dẫn theo hãng để biết cần bật gì trên từng camera.": {
+  "Vài camera không báo sự kiện được. Bạn vẫn xem trực tiếp như thường.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Go to Cameras and tap the plus. Buddy Vision finds the cameras on your network. Open Guide by brand to see what to turn on for each camera."
+      "value": "Some cameras can't report events. Live view still works as usual."
      }
     }
    }
   },
-  "Vào Cài đặt, Thông báo để bật trên từng iPhone, rồi bấm Xem thử thông báo. Nếu không thấy tin thử, hãy kiểm tra iPhone có đang chặn thông báo của Buddy Vision hoặc đang ở chế độ Tập trung không.": {
+  "Vài phút sau, mỗi camera hiện các nước nó gửi tới.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Go to Settings, Notifications to turn them on for each iPhone, then tap Try a notification. If the sample doesn't show, check whether the iPhone blocks notifications from Buddy Vision or is in a Focus."
+      "value": "A few minutes later, each camera shows the countries it sends to."
      }
     }
    }
   },
-  "Vào Cài đặt, chọn Firmware camera. Camera nào hỏi được hãng thì hiện bản mới ngay. Với camera khác, mở trang của hãng, tải file đúng model, đúng phiên bản phần cứng và đúng vùng bán, rồi bấm Tải file lên. Chỉ quản trị viên nâng cấp được, và phải xác nhận từng camera.": {
+  "Vào app hoặc trang của hãng, xem thẻ còn tốt không.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Go to Settings, Camera firmware. Cameras that can ask their maker show a new version right away. For others, open the maker's page, download the file for the exact model, hardware version and region, then press Upload a file. Only admins can update, and each camera must be confirmed."
+      "value": "In the maker's app or page, check that the card is still healthy."
      }
     }
    }
@@ -7955,6 +8925,26 @@
     }
    }
   },
+  "Vùng vàng là nơi camera vừa phát hiện. Bấm mũi tên ở góc để mở lớn và xoay.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The yellow area is where a camera just noticed something. Tap the arrows in the corner to enlarge and turn it."
+     }
+    }
+   }
+  },
+  "Vùng vàng: camera vừa phát hiện ở đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Gold area: a camera just noticed something there."
+     }
+    }
+   }
+  },
   "Vượt hàng rào ảo": {
    "localizations": {
     "en": {
@@ -7971,6 +8961,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Line crossed (side gate)"
+     }
+    }
+   }
+  },
+  "Vẫn xem được hình nhưng không báo khi có người, thường do tài khoản camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The picture works but nothing is reported when someone is there, usually because of the camera's account."
      }
     }
    }
@@ -8031,6 +9031,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Back to live"
+     }
+    }
+   }
+  },
+  "Vị trí gốc: hướng camera quay về sau khi bạn điều khiển.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Home position: where the camera turns back to after you move it."
      }
     }
    }
@@ -8125,6 +9135,16 @@
     }
    }
   },
+  "Xem camera có điện không.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Check that the camera has power."
+     }
+    }
+   }
+  },
   "Xem camera, sự kiện và nhận việc khi có cảnh báo": {
    "localizations": {
     "en": {
@@ -8155,6 +9175,16 @@
     }
    }
   },
+  "Xem hình hướng dẫn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "See it in pictures"
+     }
+    }
+   }
+  },
   "Xem lại": {
    "localizations": {
     "en": {
@@ -8175,32 +9205,32 @@
     }
    }
   },
-  "Xem lại phát hình đã ghi từ lúc bạn chọn. Rewind dùng khi bạn chưa biết việc xảy ra lúc nào: khoanh một chỗ trên hình, ví dụ chỗ để chậu cây, và Rewind tìm lúc chỗ đó thay đổi.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Playback plays the recording from the moment you choose. Rewind is for when you don't know when it happened: mark a spot in the picture, such as where a plant pot stood, and Rewind finds when that spot changed."
-     }
-    }
-   }
-  },
-  "Xem lại và Rewind khác nhau thế nào": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "How Playback and Rewind differ"
-     }
-    }
-   }
-  },
   "Xem lại, %@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Playback, %@"
+     }
+    }
+   }
+  },
+  "Xem lại: bạn đã biết lúc cần xem.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Playback: you know the time you want to see."
+     }
+    }
+   }
+  },
+  "Xem máy có chặn thông báo hoặc đang ở chế độ không làm phiền không.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Check whether the device blocks notifications or is on Do Not Disturb."
      }
     }
    }
@@ -9175,12 +10205,12 @@
     }
    }
   },
-  "Đây không phải dự báo. Phần Mưa nhắc khi camera có vẻ thấy mưa mà đồ còn phơi, và cần dịch vụ AI. Phần Nắng không cần AI: quản trị viên vẽ tối đa 3 vùng trên hình của một camera đứng yên, và máy chủ cần ít nhất 3 ngày nắng để học. Khi nhiều mây, Buddy Vision nói chưa chắc thay vì đoán.": {
+  "Đây không phải dự báo. Khi nhiều mây, app nói chưa chắc thay vì đoán.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "This is not a forecast. Rain alerts you when a camera seems to see rain while laundry is out, and needs the AI service. Sun needs no AI: an admin draws up to 3 spots on the picture of a camera that doesn't move, and the server needs at least 3 sunny days to learn. When it's cloudy, Buddy Vision says it isn't sure instead of guessing."
+      "value": "This is not a forecast. When it is cloudy, the app says it isn't sure instead of guessing."
      }
     }
    }
@@ -9365,6 +10395,16 @@
     }
    }
   },
+  "Đèn trắng cho hình có màu ban đêm. Hồng ngoại thì kín đáo hơn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "White light gives colour pictures at night. Infrared is more discreet."
+     }
+    }
+   }
+  },
   "Đóng": {
    "localizations": {
     "en": {
@@ -9455,22 +10495,22 @@
     }
    }
   },
-  "Đăng nhập bằng khuôn mặt, vân tay hoặc mã PIN của máy. Passkey thay cho cả tài khoản lẫn mã xác thực, nên chỉ thêm trên máy của riêng bạn.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Sign in with your face, fingerprint or device PIN. A passkey replaces both the account and the authenticator code, so add it only on a device of your own."
-     }
-    }
-   }
-  },
   "Đăng nhập không thành công. Hãy thử lại.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Sign-in failed. Try again."
+     }
+    }
+   }
+  },
+  "Đăng nhập lại và quét mã QR mới. Passkey cũ cũng bị xoá, hãy thêm lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sign in again and scan the new QR code. Old passkeys are deleted too, so add them again."
      }
     }
    }
@@ -9625,6 +10665,16 @@
     }
    }
   },
+  "Đặt tên để sự kiện ghi rõ là ai, thay vì chỉ có người.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Name them so events say who it was, not just a person."
+     }
+    }
+   }
+  },
   "Đặt vào bản đồ": {
    "localizations": {
     "en": {
@@ -9775,6 +10825,16 @@
     }
    }
   },
+  "Địa chỉ máy chủ dùng để gửi cảnh báo và mã đăng nhập, khác với nơi nhận.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The address the server sends alerts and sign-in codes from, not where they go."
+     }
+    }
+   }
+  },
   "Địa chỉ nhận": {
    "localizations": {
     "en": {
@@ -9811,6 +10871,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Site"
+     }
+    }
+   }
+  },
+  "Đọc bản đồ nhà": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Reading the house map"
      }
     }
    }
@@ -9891,6 +10961,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Last IP change"
+     }
+    }
+   }
+  },
+  "Đổi giao diện và sắp xếp màn hình": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Change the look and arrange the screens"
      }
     }
    }
@@ -10045,6 +11125,16 @@
     }
    }
   },
+  "Ở Cài đặt, Router, bật nhận dữ liệu rồi làm theo các bước cho hãng router của bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Settings, Router, turn on receiving data, then follow the steps for your router's brand."
+     }
+    }
+   }
+  },
   "Ở cổng của mạng camera, chạy ip flow monitor cho cả input và output.": {
    "localizations": {
     "en": {
@@ -10055,12 +11145,42 @@
     }
    }
   },
+  "Ở dòng của bạn, bấm nút ba chấm, chọn Đặt lại mã đăng nhập.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On your row, press the three dots and choose Reset sign-in code."
+     }
+    }
+   }
+  },
   "Ở quyền của Network, chọn View Only.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "For the Network permission, choose View Only."
+     }
+    }
+   }
+  },
+  "Ở trang Camera, bấm Chia khu vực rồi thêm nhà, tầng, phòng, sân.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On the Cameras page, tap Set up areas, then add houses, floors, rooms and yards."
+     }
+    }
+   }
+  },
+  "Ở trang Camera, bấm dấu cộng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On the Cameras page, tap the plus."
      }
     }
    }

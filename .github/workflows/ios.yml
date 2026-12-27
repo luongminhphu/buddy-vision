@@ -46,7 +46,7 @@ jobs:
       - working-directory: ios
         run: swiftc -swift-version 6 -parse-as-library BuddyVision/GLB.swift Tests/scan.swift -o "$RUNNER_TEMP/scan" && "$RUNNER_TEMP/scan"
       - working-directory: ios
-        run: swiftc -swift-version 6 -default-isolation MainActor -parse-as-library BuddyVision/NowFeed.swift BuddyVision/NowSamples.swift BuddyVisionUITests/clip.swift Tests/now.swift -o "$RUNNER_TEMP/now" && "$RUNNER_TEMP/now"
+        run: swiftc -swift-version 6 -default-isolation MainActor -parse-as-library BuddyVision/NowFeed.swift BuddyVision/NowSamples.swift BuddyVision/Recordings.swift BuddyVisionUITests/clip.swift Tests/now.swift -o "$RUNNER_TEMP/now" && "$RUNNER_TEMP/now"
       - run: xcodebuild build -project ios/BuddyVision.xcodeproj -scheme BuddyVision -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO -quiet
       - name: Every text has English
         working-directory: ios
