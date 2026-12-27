@@ -344,6 +344,13 @@ func (a *app) saveWatch(w http.ResponseWriter, r *request) error {
 	} else if _, err := a.store.camera(in.FromCameraID); err != nil {
 		return err
 	}
+	if in.Kind == "laundry" && in.Enabled {
+		for _, id := range []string{in.CameraID, in.FromCameraID} {
+			if c, err := a.store.camera(id); err == nil && c.Environment == indoor {
+				return badRequest(c.Name + " là camera trong nhà nên không nhắc mưa được. Hãy chọn camera ngoài trời.")
+			}
+		}
+	}
 	if in.Enabled && in.asksAI() {
 		if err := a.consented(r); err != nil {
 			return err

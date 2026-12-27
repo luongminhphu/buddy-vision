@@ -357,6 +357,7 @@ CREATE INDEX IF NOT EXISTS rhythm_viewers_viewer ON rhythm_viewers(viewer_id);
 -- For a database from an earlier version, where the tables above are left as they were.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS mac TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE cameras ADD COLUMN IF NOT EXISTS environment TEXT NOT NULL DEFAULT '' CHECK (environment IN ('', 'indoor', 'outdoor')); -- '': nobody has said
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS spoke_id BIGINT -- the other home it is in, read from its address; see hub.go
   GENERATED ALWAYS AS (substring(url from '^[a-z]+://[0-9.]+\.s([0-9]+)\.spoke(?:[:/]|$)')::BIGINT) STORED;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS keys TEXT NOT NULL DEFAULT '';
@@ -383,16 +384,18 @@ type store struct {
 }
 
 type camera struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	URL      string `json:"url"`
-	Username string `json:"username"`
-	Password string `json:"-"`
-	PlaceID  int64  `json:"placeId"` // 0 when in no place
-	MAC      string `json:"-"`       // these two recognise the camera at a new address, "" while unknown
-	DeviceID string `json:"-"`
-	Offline  bool   `json:"offline"` // this and Events are filled in for the list only
-	Events   string `json:"events"`  // "" when events arrive, "failed" or "none" when this camera reports nothing
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	URL              string `json:"url"`
+	Username         string `json:"username"`
+	Password         string `json:"-"`
+	PlaceID          int64  `json:"placeId"` // 0 when in no place
+	MAC              string `json:"-"`       // these two recognise the camera at a new address, "" while unknown
+	DeviceID         string `json:"-"`
+	Environment      string `json:"environment"`      // indoor | outdoor | "" while nobody has said
+	EnvironmentGuess string `json:"environmentGuess"` // a suggestion while Environment is "", in the list only
+	Offline          bool   `json:"offline"`          // this and Events are filled in for the list only
+	Events           string `json:"events"`           // "" when events arrive, "failed" or "none" when this camera reports nothing
 }
 
 type role string
@@ -498,7 +501,7 @@ func (s *store) open(sealed []byte) ([]byte, error) {
 }
 
 func (s *store) cameras() ([]camera, error) {
-	rows, err := s.db.Query(`SELECT id, name, url, username, COALESCE(place_id, 0), mac, device_id FROM cameras ORDER BY name, id`)
+	rows, err := s.db.Query(`SELECT id, name, url, username, COALESCE(place_id, 0), mac, device_id, environment FROM cameras ORDER BY name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -506,7 +509,7 @@ func (s *store) cameras() ([]camera, error) {
 	list := []camera{}
 	for rows.Next() {
 		var c camera
-		if err := rows.Scan(&c.ID, &c.Name, &c.URL, &c.Username, &c.PlaceID, &c.MAC, &c.DeviceID); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.URL, &c.Username, &c.PlaceID, &c.MAC, &c.DeviceID, &c.Environment); err != nil {
 			return nil, err
 		}
 		list = append(list, c)
@@ -517,8 +520,8 @@ func (s *store) cameras() ([]camera, error) {
 func (s *store) camera(id string) (camera, error) {
 	c := camera{ID: id}
 	var enc []byte
-	err := s.db.QueryRow(`SELECT name, url, username, password_enc, COALESCE(place_id, 0), mac, device_id FROM cameras WHERE id = $1`, id).
-		Scan(&c.Name, &c.URL, &c.Username, &enc, &c.PlaceID, &c.MAC, &c.DeviceID)
+	err := s.db.QueryRow(`SELECT name, url, username, password_enc, COALESCE(place_id, 0), mac, device_id, environment FROM cameras WHERE id = $1`, id).
+		Scan(&c.Name, &c.URL, &c.Username, &enc, &c.PlaceID, &c.MAC, &c.DeviceID, &c.Environment)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, errNotFound
 	}
@@ -531,13 +534,13 @@ func (s *store) camera(id string) (camera, error) {
 }
 
 func (s *store) saveCamera(c camera) error {
-	_, err := s.db.Exec(`INSERT INTO cameras (id, name, url, username, password_enc, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
+	_, err := s.db.Exec(`INSERT INTO cameras (id, name, url, username, password_enc, created_at, environment)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) -- a new camera is sorted by its name, a known one stays as people sorted it
 		ON CONFLICT (id) DO UPDATE SET name = excluded.name, url = excluded.url,
 		  username = excluded.username, password_enc = excluded.password_enc,
 		  mac = CASE WHEN cameras.url = excluded.url THEN cameras.mac ELSE '' END,
 		  device_id = CASE WHEN cameras.url = excluded.url THEN cameras.device_id ELSE '' END`,
-		c.ID, c.Name, c.URL, c.Username, s.seal([]byte(c.Password)), time.Now().Unix())
+		c.ID, c.Name, c.URL, c.Username, s.seal([]byte(c.Password)), time.Now().Unix(), environmentOf(c.Name))
 	return err
 }
 
