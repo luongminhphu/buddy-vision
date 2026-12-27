@@ -776,6 +776,7 @@ final class DemoTests: XCTestCase {
         app.buttons["Đóng"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Đã nhớ khuôn mặt"].waitForExistence(timeout: 5))
         shot("153-known")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Đoán đúng")).firstMatch.exists)
 
         // An admin's own name: no alerts about them, unless a flow wants to run.
         let options = app.buttons.matching(identifier: "Tuỳ chọn cho Ba") // of the visit just named, then of the name

@@ -433,6 +433,8 @@ nonisolated struct Subject: Codable, Identifiable, Equatable {
     var samples = 0
     var seen = 0 // 0 for never
     var faces: Int? // pictures of the face that are remembered
+    var recent: People.Score? // the last 30 days, and the 30 before
+    var before: People.Score?
     var learned: Int? // how many of them the app added by itself
     var faceSeen: [Int]? // pictures of cameras to remember the face from, while none is
     var looks: Int? // how often they were seen on earlier days, to suggest the name
@@ -466,6 +468,11 @@ nonisolated struct EventLabel: Codable, Hashable {
     var name: String
     var kind: String
     var guess: Bool // the AI's suggestion, which nobody confirmed yet
+    var percent: Int? // how often guesses like it were right; 0 while nobody knows
+}
+
+nonisolated extension EventLabel {
+    var title: String { guess ? tr("Có thể là \(name)") + ((percent ?? 0) > 0 ? ", \(percent ?? 0)%" : "") : name }
 }
 
 nonisolated extension CameraEvent {
@@ -479,6 +486,6 @@ nonisolated extension CameraEvent {
     }
     var names: String? {
         guard let labels, !labels.isEmpty else { return nil }
-        return labels.map { $0.guess ? tr("Có thể là \($0.name)") : $0.name }.joined(separator: ", ")
+        return labels.map { $0.title }.joined(separator: ", ")
     }
 }

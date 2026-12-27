@@ -181,11 +181,11 @@ enum Guide {
                 "App đoán đúng thì bấm Đúng. Sai thì bấm Không phải.",
                 "Dùng tên trong Tự động hoá: khi nhận ra ai, khi có người chưa quen, hoặc khi không thấy ai ở nhà.",
             ]),
-            Topic(id: "learning", name: "Tự học", question: "App nhận ra người nhà chính xác dần", tip: "Mỗi lần bạn bấm Đúng hoặc Không phải, app học thêm. Không cần làm gì khác.", note: "App chỉ học khuôn mặt của người đã đồng ý. Ảnh và đặc điểm của người chưa đặt tên bị xoá sau 3 ngày. Tỉ lệ đoán đúng chỉ tính những lần bạn trả lời, nên có tuần tăng, có tuần giảm. Anh chị em giống nhau thì app có lúc chưa chắc và hỏi lại. Camera xa, tối hoặc không thấy mặt thì học thêm cũng khó đúng.", also: "tu hoc hoc dan do chinh xac ai learning accuracy engine thong minh", cover: 3, page: .known, shots: [
-                "App đoán tên. Bấm Đúng thì app nhớ thêm khuôn mặt ở góc đó, ánh sáng đó.",
+            Topic(id: "learning", name: "Tự học", question: "App nhận ra người nhà chính xác dần", tip: "Mỗi lần bạn bấm Đúng hoặc Không phải, app học thêm. Không cần làm gì khác.", note: "App chỉ học khuôn mặt của người đã đồng ý. Ảnh và đặc điểm của người chưa đặt tên bị xoá sau 3 ngày. Số % chỉ hiện khi có ít nhất 10 lần trả lời. Tỉ lệ đoán đúng chỉ tính những lần bạn trả lời, nên có tuần tăng, có tuần giảm. Anh chị em giống nhau thì app có lúc chưa chắc và hỏi lại. Camera xa, tối hoặc không thấy mặt thì học thêm cũng khó đúng.", also: "tu hoc hoc dan do chinh xac ai learning accuracy engine thong minh", cover: 3, page: .known, shots: [
+                "App đoán tên. Bấm Đúng thì app nhớ thêm khuôn mặt ở góc đó, ánh sáng đó. Đặt tên ở danh sách sự kiện cũng vậy.",
                 "Bấm Không phải thì app quên điều vừa học sai.",
                 "Khi nhận ra rất chắc, app tự nhớ thêm, nhiều nhất 2 ảnh mỗi ngày cho một người.",
-                "Nhận diện cho biết tuần này app đoán đúng bao nhiêu.",
+                "Số % cạnh tên là app hay đúng bao nhiêu với lần đoán như vậy. Cột bên dưới là tỉ lệ từng tuần.",
             ]),
             Topic(id: "strangers", name: "Người lạ ban đêm", question: "Báo khi có người lạ trong nhà hoặc quanh nhà lúc đêm", tip: "Vào Cài đặt, Tự động hoá, nhóm Gia đình, rồi bấm Dùng mẫu này. Đổi được giờ và số phút.", note: "Ban đêm hình tối, app có thể không nhìn ra người nhà và vẫn báo. Người nhà nên nhớ khuôn mặt, hoặc được đặt tên từ ảnh đêm đó. App chỉ canh camera đang bật tìm người và không che riêng tư. Ngoài trời, người ở quá xa hoặc quá tối thì app có thể không đếm được thời gian. Đây không phải hệ thống báo trộm.", also: "nguoi la dem trom dot nhap lang vang quanh quan rinh stranger night burglar loitering intruder", page: .automations, shots: [
                 "Trong nhà: thấy ai không phải người nhà từ 0 giờ đến 6 giờ là báo ngay.",

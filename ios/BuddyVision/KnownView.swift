@@ -57,6 +57,7 @@ struct KnownView: View {
                 if !subject.note.isEmpty { Text(subject.note).font(.subheadline).foregroundStyle(Color.muted) }
                 Text(detail(subject)).font(.subheadline).foregroundStyle(Color.muted)
                 if subject.kind == "person", let faces = subject.faces { Text(faces > 0 ? (subject.learned ?? 0) > 0 ? "Đã nhớ khuôn mặt, tự học thêm \(String(subject.learned ?? 0)) ảnh" : "Đã nhớ khuôn mặt" : (subject.looks ?? 0) > 0 ? "Chưa nhớ khuôn mặt. App nhớ dáng những ngày trước để gợi ý tên" : "Chưa nhớ khuôn mặt, nên chỉ nhận ra trong ngày").font(.subheadline).foregroundStyle(Color.muted) }
+                if subject.kind == "person", let progress = subject.progress { Text(progress).font(.subheadline).foregroundStyle(Color.muted) }
                 if session.role != .viewer, subject.faceSeen?.isEmpty == false, session.role == .admin || (subject.adminId ?? 0) == 0 {
                     Button("Nhớ khuôn mặt", systemImage: "faceid") { facing = subject }.buttonStyle(.bordered).padding(.top, 6).accessibilityLabel("Nhớ khuôn mặt của \(subject.name)")
                 }
@@ -222,7 +223,7 @@ struct EventNames: View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(labels, id: \.self) { label in
                 let who = known.first { $0.id == label.subjectId }, locked = session.role != .admin && (who?.adminId ?? 0) != 0
-                let name = HStack { Label(label.guess ? tr("Có thể là \(label.name)") : label.name, systemImage: Subject.symbol(label.kind)).font(.headline); AdminBadge(text: who?.mark(session.user)) }
+                let name = HStack { Label(label.title, systemImage: Subject.symbol(label.kind)).font(.headline); AdminBadge(text: who?.mark(session.user)) }
                 ViewThatFits(in: .horizontal) { // a long name takes its own line
                     HStack { name; Spacer(); if mayName { answers(label, locked) } }
                     VStack(alignment: .leading, spacing: 12) { name; if mayName { HStack { answers(label, locked, wide: true) } } }

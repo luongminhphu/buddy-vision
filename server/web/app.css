@@ -959,8 +959,15 @@ section:has(> .spotted) .line small, .stack > .line span > small { display: bloc
 .spotted article > .row { grid-column: 1 / -1 }
 .spotted article > .row > button:not(.square) { flex: 1 }
 .strip.faces img { height: 170px; flex: none; border-radius: 10px }
-.score { justify-content: space-between; margin: 0 }
+.score > .row { justify-content: space-between }
 .score p { margin: 0 }
+.weeks { display: flex; gap: 2px; margin: .75rem 0 0; padding: 0; list-style: none; max-width: 30rem }
+.weeks li { flex: 1; min-width: 0; display: grid; justify-items: center; gap: .25rem; font-variant-numeric: tabular-nums }
+.weeks small { font-size: var(--mini) }
+.weeks .now small { color: var(--ink); font-weight: 600 }
+.weeks .share { width: min(24px, 60%); height: 72px; border-bottom: 1px solid var(--control); display: grid; grid-template-rows: 100%; align-items: end }
+.weeks .share::after { content: ''; height: calc(var(--part) * 100%); border-radius: 4px 4px 0 0; background: var(--control) }
+.weeks .now .share::after { background: var(--accent) }
 .score small { display: block }
 .pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .75rem }
 .pick label { position: relative; display: block; cursor: pointer }

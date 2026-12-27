@@ -1,24 +1,12 @@
 {
   "version": "1.23.0",
-  "date": "2026-12-27T22:12:00+07:00",
-  "title": {
-    "vi": "Cảnh báo người lạ ban đêm",
-    "en": "Strangers at night"
-  },
+  "date": "2026-12-27T22:20:00+07:00",
+  "title": {"vi": "Biết app nhận diện chắc bao nhiêu phần trăm", "en": "See how certain recognition is"},
   "new": [
-    {
-      "vi": "Mẫu Người lạ trong nhà ban đêm: từ 0 giờ đến 6 giờ, camera trong nhà thấy ai không nhận ra là người nhà thì báo ngay. Camera thêm sau cũng tự được canh.",
-      "en": "Stranger indoors at night: from midnight to 6 am, you are told at once when an indoor camera sees anyone the app doesn't recognise as family. Cameras you add later are included."
-    },
-    {
-      "vi": "Mẫu Người lảng vảng ngoài nhà ban đêm: người lạ ở quanh một camera ngoài trời từ 20 phút thì báo, kể cả khi họ đi ra rồi quay lại. Giờ và số phút đổi được.",
-      "en": "Loitering outdoors at night: you are told when a stranger stays around an outdoor camera for 20 minutes, even if they step out and come back. You can change the hours and minutes."
-    }
+    {"vi": "Cạnh mỗi tên app đoán có số % cho biết những lần đoán tương tự đúng bao nhiêu. Số này tính từ các lần bạn bấm Đúng hoặc Không phải, và hiện khi đã có ít nhất 10 lần.", "en": "Beside each guessed name a percentage tells how often similar guesses were right. It comes from the times you pressed Yes or No, and shows after at least 10 of them."},
+    {"vi": "Nhận diện có tỉ lệ đoán đúng của 8 tuần gần nhất, và của từng người trong 30 ngày qua so với 30 ngày trước đó.", "en": "Recognition shows the share of right guesses for the last 8 weeks, and for each person in the last 30 days against the 30 days before."}
   ],
   "better": [
-    {
-      "vi": "Luồng Thấy người chưa quen đặt là Vẫn báo thì báo cả khi có người mà hình quá tối, quá xa hoặc máy chủ chưa kịp nhìn ra là ai. Lời báo nói rõ đã thấy rõ mặt hay chưa.",
-      "en": "Flows for someone new that are set to tell you anyway now do so when somebody is there but the picture is too dark, they are too far away, or the server had no time to see who it is. The message says whether the face was seen clearly."
-    }
+    {"vi": "Tên bạn đặt ở danh sách sự kiện cũng được dùng để học. Nếu lúc đó app chưa tìm ra người, app tìm lại trong ảnh của sự kiện.", "en": "Names you give in the event list teach the app too. If it had not found the person, it looks again in the picture of the event."}
   ]
 }

@@ -769,6 +769,16 @@
     }
    }
   },
+  ", kém đi từ %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": ", down from %@"
+     }
+    }
+   }
+  },
   ", kể cả khi chỉ có Tôi": {
    "localizations": {
     "en": {
@@ -779,12 +789,32 @@
     }
    }
   },
+  ", như 30 ngày trước đó": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": ", the same as in the 30 days before"
+     }
+    }
+   }
+  },
   ", quanh quẩn từ %@": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": ", staying around for %@"
+     }
+    }
+   }
+  },
+  ", tốt lên từ %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": ", up from %@"
      }
     }
    }
@@ -915,6 +945,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "%@ in the 7 days before."
+     }
+    }
+   }
+  },
+  "7 ngày từ %@: chưa có câu trả lời": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "7 days from %@: no answers"
+     }
+    }
+   }
+  },
+  "7 ngày từ %@: đúng %@, %@ trong %@ lần": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "7 days from %1$@: %2$@ right, %3$@ of %4$@"
      }
     }
    }
@@ -1209,12 +1259,12 @@
     }
    }
   },
-  "App chỉ học khuôn mặt của người đã đồng ý. Ảnh và đặc điểm của người chưa đặt tên bị xoá sau 3 ngày. Tỉ lệ đoán đúng chỉ tính những lần bạn trả lời, nên có tuần tăng, có tuần giảm. Anh chị em giống nhau thì app có lúc chưa chắc và hỏi lại. Camera xa, tối hoặc không thấy mặt thì học thêm cũng khó đúng.": {
+  "App chỉ học khuôn mặt của người đã đồng ý. Ảnh và đặc điểm của người chưa đặt tên bị xoá sau 3 ngày. Số % chỉ hiện khi có ít nhất 10 lần trả lời. Tỉ lệ đoán đúng chỉ tính những lần bạn trả lời, nên có tuần tăng, có tuần giảm. Anh chị em giống nhau thì app có lúc chưa chắc và hỏi lại. Camera xa, tối hoặc không thấy mặt thì học thêm cũng khó đúng.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The app learns only faces of people who agreed. Pictures and features of people without a name are deleted after 3 days. The rate counts only guesses you answered, so it goes up some weeks and down others. Siblings who look alike sometimes leave the app unsure, and it asks. With a camera that is far away, in the dark or never sees a face, learning can't help much."
+      "value": "The app learns only faces of people who agreed. Pictures and features of people without a name are deleted after 3 days. A percentage shows after at least 10 answers. The rate counts only guesses you answered, so it goes up some weeks and down others. Siblings who look alike sometimes leave the app unsure, and it asks. With a camera that is far away, in the dark or never sees a face, learning can't help much."
      }
     }
    }
@@ -1399,12 +1449,12 @@
     }
    }
   },
-  "App đoán tên. Bấm Đúng thì app nhớ thêm khuôn mặt ở góc đó, ánh sáng đó.": {
+  "App đoán tên. Bấm Đúng thì app nhớ thêm khuôn mặt ở góc đó, ánh sáng đó. Đặt tên ở danh sách sự kiện cũng vậy.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The app guesses a name. Press Yes and it remembers the face from that angle and in that light too."
+      "value": "The app guesses a name. Press Yes and it remembers the face from that angle and in that light too. Naming somebody in the event list does the same."
      }
     }
    }
@@ -2365,6 +2415,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Once you press a name, that stranger alert ends by itself. On a new day the app has to learn the new clothes."
+     }
+    }
+   }
+  },
+  "Bấm Đúng hoặc Không phải khi app đoán tên, tỉ lệ sẽ hiện ở đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Yes or No when the app guesses a name, and the share shows here."
      }
     }
    }
@@ -6319,6 +6379,16 @@
     }
    }
   },
+  "Cần thêm %@ lần trả lời để hiện tỉ lệ cạnh mỗi tên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ more answers are needed to show a percentage beside each name."
+     }
+    }
+   }
+  },
   "Cần xem": {
    "localizations": {
     "en": {
@@ -8567,6 +8637,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "When something needs a look, your iPhone tells you like this. Tap to open the camera."
+     }
+    }
+   }
+  },
+  "Khi cô giáo hoặc người nhà đưa bé từ trường về, app báo bé đã về tới nhà và về cùng ai. Quá giờ mà chưa thấy bé thì app báo ngay. Hôm nào bạn tự đón thì bấm Bỏ qua.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When a teacher or a relative brings your child back from school, tells you your child is home and who with. If time is up and your child wasn't seen, tells you at once. On a day you pick up yourself, press Skip."
      }
     }
    }
@@ -11393,6 +11473,16 @@
     }
    }
   },
+  "Mới có %@ lần trả lời trong 30 ngày qua, cần %@ lần để tính tỉ lệ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Only %1$@ answers in the last 30 days, %2$@ are needed for a percentage"
+     }
+    }
+   }
+  },
   "Mở": {
    "localizations": {
     "en": {
@@ -12479,16 +12569,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Recognition"
-     }
-    }
-   }
-  },
-  "Nhận diện cho biết tuần này app đoán đúng bao nhiêu.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Recognition shows how many guesses were right this week."
      }
     }
    }
@@ -14129,6 +14209,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Will see more: %@."
+     }
+    }
+   }
+  },
+  "Số % cạnh tên là app hay đúng bao nhiêu với lần đoán như vậy. Cột bên dưới là tỉ lệ từng tuần.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The percentage beside a name is how often guesses like that were right. The bars show the share for each week."
      }
     }
    }
@@ -16617,6 +16707,16 @@
     }
    }
   },
+  "Tỉ lệ đoán đúng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Share of right guesses"
+     }
+    }
+   }
+  },
   "Tối": {
    "localizations": {
     "en": {
@@ -18217,16 +18317,6 @@
     }
    }
   },
-  "app chưa chắc, chờ bạn xác nhận": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "the app isn't sure, waiting for you to confirm"
-     }
-    }
-   }
-  },
   "bé": {
    "localizations": {
     "en": {
@@ -18363,6 +18453,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "all day"
+     }
+    }
+   }
+  },
+  "giống những lần trước, chờ bạn xác nhận": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "like earlier times, waiting for you to confirm"
      }
     }
    }
@@ -19503,6 +19603,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Last measured"
+     }
+    }
+   }
+  },
+  "Đoán đúng %@ trong 30 ngày qua": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ of guesses right in the last 30 days"
      }
     }
    }
@@ -21095,6 +21205,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "face registered"
+     }
+    }
+   }
+  },
+  "đúng khoảng %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "about %@ likely"
      }
     }
    }

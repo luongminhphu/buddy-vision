@@ -17,14 +17,18 @@ nonisolated struct People: Codable {
         var sure: Bool // somebody confirmed the name
         var maybeId: Int? // looks like them on earlier days; only while subjectId is 0
         var maybe: String?
+        var percent: Int? // how often guesses like it were right; 0 while nobody knows
 
         var who: Int { subjectId > 0 ? subjectId : maybeId ?? 0 }
         var called: String { subjectId > 0 ? name : maybe ?? "" }
         var title: String { who == 0 ? tr("Chưa rõ là ai") : sure ? called : tr("Có thể là \(called)") }
     }
-    nonisolated struct Score: Codable {
+    nonisolated struct Score: Codable, Equatable {
+        var at: Int? // when the week began
         var right, all: Int // guesses somebody answered
-        var rate: String { (Double(right) / Double(max(all, 1))).formatted(.percent.precision(.fractionLength(0))) }
+        var share: Double { all == 0 ? 0 : Double(right) / Double(all) }
+        var points: Int { Int((share * 100).rounded()) }
+        var rate: String { share.formatted(.percent.precision(.fractionLength(0))) }
     }
     var ready: Bool // this server can look for people
     var on: Bool
@@ -33,7 +37,8 @@ nonisolated struct People: Codable {
     var tookMs: Int
     var leftOut: Int
     var groups: [Group]
-    var scores: [Score]? // of the last 7 days and the 7 before
+    var weeks: [Score]? // the last 7 days at the end
+    var needed: Int? // answers missing before there are percentages
 }
 
 /// Người và vật quen: who was seen on top, then the rest of the page.
@@ -93,16 +98,7 @@ struct PeopleList<Rest: View>: View {
                 NavigationLink { cameraList(now) } label: { LabeledContent("Tìm người ở camera nào", value: "\(cameras.filter { !now.off.contains($0.id) }.count)/\(cameras.count)") }
             }
         }
-        if let scores = now.scores, let week = scores.first, week.all > 0 {
-            HStack {
-                VStack(alignment: .leading) {
-                    Text("Đoán đúng \(week.rate) trong 7 ngày qua").font(.headline)
-                    Text(tr("\(String(week.right)) trong \(String(week.all)) lần bạn trả lời.") + (scores.count > 1 && scores[1].all > 0 ? " " + tr("7 ngày trước đó \(scores[1].rate).") : "")).font(.subheadline).foregroundStyle(Color.muted)
-                }
-                Spacer()
-                Tip("learning").padding(.vertical, -12).padding(.trailing, -10)
-            }
-        }
+        if now.on, now.ready, let weeks = now.weeks, let week = weeks.last { ScoreRow(weeks: weeks, week: week, needed: now.needed ?? 0) }
         if !now.ready { Label("Bản máy chủ này chưa có phần tìm người. Hãy bấm Cập nhật trong Cài đặt.", systemImage: "exclamationmark.triangle") }
         else if now.failed { Label("Lần tìm người gần nhất bị lỗi. Máy chủ tự thử lại khi camera thấy chuyển động.", systemImage: "exclamationmark.triangle") }
         else if now.leftOut > 0 { Label("Hôm nay máy chủ bận nên bỏ qua \(String(now.leftOut)) lượt. Hãy bớt camera cần tìm người.", systemImage: "exclamationmark.triangle") }
@@ -120,7 +116,7 @@ struct PeopleList<Rest: View>: View {
                 VStack(alignment: .leading) {
                     HStack { Text(one.title).font(.headline); AdminBadge(text: who?.mark(session.user)) }
                     Group {
-                        if guess { Text(one.subjectId == 0 ? "app chưa chắc, chờ bạn xác nhận" : one.face ? "nhận ra khuôn mặt" : "giống quần áo hôm nay") }
+                        if guess { Text(why(one)) }
                         Text(one.count > 1 ? tr("\(String(one.count)) lần, gần nhất \(when(one.at))") : when(one.at))
                         Text(one.cameras.map { id in cameras.first { $0.id == id }?.name ?? id }.joined(separator: ", "))
                     }
@@ -146,6 +142,10 @@ struct PeopleList<Rest: View>: View {
                 }
             }
         }
+    }
+
+    private func why(_ one: People.Group) -> String {
+        (one.subjectId == 0 ? tr("giống những lần trước, chờ bạn xác nhận") : one.face ? tr("nhận ra khuôn mặt") : tr("giống quần áo hôm nay")) + ((one.percent ?? 0) > 0 ? ", " + tr("đúng khoảng \("\(one.percent ?? 0)%")") : "")
     }
 
     private func cameraList(_ now: People) -> some View {
@@ -188,6 +188,60 @@ struct PeopleList<Rest: View>: View {
             now = try await api.get("/api/people")
             problem = nil
         } catch where !error.isCancellation { problem = error.localizedDescription } catch {}
+    }
+}
+
+extension Subject {
+    /// How often the guesses about them were right, and whether that is getting better.
+    var progress: String? {
+        let enough = 10 // answers; fewer say nothing
+        guard let recent, recent.all > 0 else { return nil }
+        if recent.all < enough { return tr("Mới có \(String(recent.all)) lần trả lời trong 30 ngày qua, cần \(String(enough)) lần để tính tỉ lệ") }
+        let now = tr("Đoán đúng \(recent.rate) trong 30 ngày qua")
+        guard let before, before.all >= enough else { return now }
+        let change = recent.points - before.points
+        return now + (change >= 5 ? tr(", tốt lên từ \(before.rate)") : change <= -5 ? tr(", kém đi từ \(before.rate)") : tr(", như 30 ngày trước đó"))
+    }
+}
+
+/// The share of right guesses, week by week.
+private struct ScoreRow: View {
+    var weeks: [People.Score]
+    var week: People.Score
+    var needed: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading) {
+                    Text(week.all > 0 ? tr("Đoán đúng \(week.rate) trong 7 ngày qua") : tr("Tỉ lệ đoán đúng")).font(.headline)
+                    Group {
+                        if week.all == 0 { Text("Bấm Đúng hoặc Không phải khi app đoán tên, tỉ lệ sẽ hiện ở đây.") } else {
+                            Text(tr("\(String(week.right)) trong \(String(week.all)) lần bạn trả lời.") + (weeks.dropLast().last.map { $0.all > 0 ? " " + tr("7 ngày trước đó \($0.rate).") : "" } ?? ""))
+                            if needed > 0 { Text("Cần thêm \(String(needed)) lần trả lời để hiện tỉ lệ cạnh mỗi tên.") }
+                        }
+                    }
+                    .font(.subheadline).foregroundStyle(Color.muted)
+                }
+                Spacer()
+                Tip("learning").padding(.vertical, -12).padding(.trailing, -10)
+            }
+            if weeks.filter({ $0.all > 0 }).count > 1 {
+                HStack(alignment: .bottom, spacing: 2) { ForEach(Array(weeks.drop { $0.all == 0 }.enumerated()), id: \.offset) { bar($0.element) } }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            }
+        }
+    }
+
+    private func bar(_ one: People.Score) -> some View {
+        let day = Date(timeIntervalSince1970: TimeInterval(one.at ?? 0)).formatted(.dateTime.day().month(.defaultDigits)), now = one == week
+        return VStack(spacing: 4) {
+            Text(one.all > 0 ? one.rate : "–").fontWeight(now ? .semibold : .regular)
+            UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4).fill(now ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.muted)).frame(width: 22, height: 72 * one.share)
+            Text(day).fontWeight(now ? .semibold : .regular)
+        }
+        .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(one.all > 0 ? tr("7 ngày từ \(day): đúng \(one.rate), \(String(one.right)) trong \(String(one.all)) lần") : tr("7 ngày từ \(day): chưa có câu trả lời"))
     }
 }
 

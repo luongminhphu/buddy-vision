@@ -15,7 +15,7 @@ final class DemoHome {
         Place(id: 3, parentId: 2, kind: "room", name: tr("Phòng sinh hoạt")), Place(id: 4, parentId: 1, kind: "floor", name: tr("Tầng 2")), Place(id: 5, kind: "open", name: tr("Ngoài trời")),
     ]
     private var subjects = [
-        Subject(id: 1, kind: "person", name: tr("Ba"), note: tr("Hay mặc áo sơ mi"), auto: true, samples: 6, seen: DemoHome.ago(35), faces: 0, faceSeen: [1, 2], looks: 3, adminId: 0),
+        Subject(id: 1, kind: "person", name: tr("Ba"), note: tr("Hay mặc áo sơ mi"), auto: true, samples: 6, seen: DemoHome.ago(35), faces: 0, recent: .init(right: 27, all: 30), before: .init(right: 32, all: 40), faceSeen: [1, 2], looks: 3, adminId: 0),
         Subject(id: 2, kind: "vehicle", name: tr("Xe nhà"), note: tr("Xe trắng, 7 chỗ"), auto: true, samples: 12, seen: DemoHome.ago(20)),
         Subject(id: 3, kind: "pet", name: tr("Mực"), samples: 3, seen: DemoHome.ago(1500)),
     ]
@@ -70,7 +70,7 @@ final class DemoHome {
             return .init(id: id, group: group, name: name, about: about, missing: "", note: note, href: "", automation: flow)
         }
         return [
-            ready("child-home", "child", tr("Bé đi học về"), tr("Trong khung giờ đưa bé về, báo khi camera thấy bé và ai đi cùng. Hết giờ mà chưa thấy bé thì báo ngay. Hôm nào nghỉ thì bấm Bỏ qua."),
+            ready("child-home", "child", tr("Bé đi học về"), tr("Khi cô giáo hoặc người nhà đưa bé từ trường về, app báo bé đã về tới nhà và về cùng ai. Quá giờ mà chưa thấy bé thì app báo ngay. Hôm nào bạn tự đón thì bấm Bỏ qua."),
                   Flow(when: .init(kind: "arrival", cameras: ["gate"], from: "15:30", to: "17:30", days: [1, 2, 3, 4, 5]), thens: [.init(kind: "notify", text: "{note}")])),
             .init(id: "child-where", group: "child", name: tr("Bé đang ở đâu"), about: tr("Mở trang của bé để xem camera nào vừa thấy bé, và app chắc tới đâu."), missing: "", note: "", href: "#/children"),
             ready("night-indoor", "family", tr("Người lạ trong nhà ban đêm"), tr("Từ 0 giờ tới 6 giờ, camera trong nhà thấy ai không nhận ra là người nhà thì báo ngay. Camera thêm sau cũng được canh."),
@@ -95,9 +95,9 @@ final class DemoHome {
     private var options: [String: [CameraOption]] = [:]
     private var people = People(ready: true, on: true, off: [], failed: false, tookMs: 640, leftOut: 0, groups: [
         .init(id: 1, subjectId: 0, name: "", face: false, clear: true, count: 4, at: DemoHome.ago(12), cameras: ["gate"], pictures: [1], sure: false),
-        .init(id: 2, subjectId: 1, name: tr("Ba"), face: true, clear: true, count: 2, at: DemoHome.ago(35), cameras: ["yard", "gate"], pictures: [2], sure: false),
+        .init(id: 2, subjectId: 1, name: tr("Ba"), face: true, clear: true, count: 2, at: DemoHome.ago(35), cameras: ["yard", "gate"], pictures: [2], sure: false, percent: 90),
         .init(id: 3, subjectId: 0, name: "", face: false, clear: false, count: 1, at: DemoHome.ago(80), cameras: ["yard"], pictures: [3], sure: false, maybeId: 1, maybe: tr("Ba")),
-    ], scores: [.init(right: 20, all: 22), .init(right: 16, all: 20)])
+    ], weeks: [(5, 9), (0, 0), (9, 13), (12, 16), (13, 17), (16, 20), (16, 20), (20, 22)].enumerated().map { .init(at: DemoHome.ago((8 - $0.offset) * 10_080), right: $0.element.0, all: $0.element.1) }, needed: 0)
     private static let notes: [ServerUpdate.Notes] = [
         .init(version: "1.17.0", date: ago(300), title: tr("Xem nhiều camera cùng lúc"), new: [tr("Cửa sổ nổi luôn nằm trên ứng dụng khác, tới 2 camera.")]),
         .init(version: "1.16.0", date: ago(3000), title: tr("Ghi chú phát hành"), new: [tr("Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.")]),
