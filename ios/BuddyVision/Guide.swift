@@ -136,6 +136,11 @@ enum Guide {
                 "Trong lúc che, app không gửi hình cho AI và không ghi sự kiện.",
                 "Đoạn đã che cũng không xem lại được trong app.",
             ]),
+            Topic(id: "several", name: "Xem nhiều camera", question: "Xem nhiều camera cùng lúc", tip: "Chọn camera ở Khung nhỏ để đặt tới 2 khung lên hình lớn. Bấm Cửa sổ nổi để xem 2 camera khi đang dùng ứng dụng khác.", note: "Mỗi lần một cửa sổ nổi, không có tiếng, và đóng theo khi bạn đóng hẳn Buddy Vision. Cửa sổ nổi vẫn hiện khi app đang khoá, nên hãy đóng nó trước khi đưa iPhone cho người khác.", also: "picture in picture pip hinh trong hinh cua so noi hai camera", cover: 2, steps: false, shots: [
+                "Mở một camera, chọn thêm camera ở Khung nhỏ.",
+                "Bấm khung nhỏ để đổi lên hình lớn, bấm dấu x để đóng.",
+                "Cửa sổ nổi luôn nằm trên ứng dụng khác, tới 2 camera.",
+            ]),
             Topic(id: "replay", question: "Xem lại hình đã ghi", tip: "Phát hình đã ghi trên thẻ nhớ của camera hoặc đầu ghi.", note: "Hình nằm trên thẻ nhớ hoặc đầu ghi. Máy chủ không giữ bản sao.", also: "playback the nho ban ghi", cover: 1, shots: [
                 "Mở camera, bấm Xem lại.",
                 "Chọn ngày, rồi bấm vào thanh thời gian. Vạch vàng là lúc có sự kiện.",

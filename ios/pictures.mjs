@@ -15,9 +15,14 @@ const CHANGES = [
   ["sign('eye-off', 194, 112, 13, muted)", 'flip(178, 104.5, false)'],
   ["tr('Hiện ở menu chính')", "(tr('Nhà') === 'Nhà' ? 'Hiện ở trang Nhà' : 'Show on Home')"],
   ["paths['mouse-pointer-2']}</g>`", "FINGER}</g>`"],
+  // Two small pictures at the left, and two cameras in the floating window.
+  ["seen(24, 20, 192, person(40, 82, 1.2)) + [26, 58, 90].map((y, i) => box(161, y - 1.5, 51, 30, paper, 5) + seen(162.5, y, 48,", "seen(24, 20, 192, person(120, 82, 1.2)) + [58, 90].map((y, i) => box(28, y - 1.5, 51, 30, paper, 5) + seen(29.5, y, 48,"],
+  ["tap(188, 76)", "tap(55, 108)"],
+  ["box(100, 60, 118, 70, '#000', 6) + [[102, 62], [160, 62], [102, 96], [160, 96]]", "box(138, 44, 80, 90, '#000', 6) + [[140, 46], [140, 90]]"],
+  ["seen(x, y, 56, i % 3 ? '' : person(80, 82, 1.5), { dark: i === 2 })", "seen(x, y, 76, i ? '' : person(80, 82, 1.5))"],
 ];
-/** Only for the browser: undoing an option, and adding the site to the Home Screen. */
-const SKIP = ['advanced-5', 'no-notifications-2'];
+/** Only for the browser: undoing an option, adding the site to the Home Screen, and pressing inside the floating window. */
+const SKIP = ['advanced-5', 'no-notifications-2', 'several-3'];
 /** A pointing hand from Lucide, like the rest of the icons. */
 const FINGER = 'const FINGER = `<path d="M18 11V9.500a2 2 0 0 0-4 0a2 2 0 0 0-4 0V4a2 2 0 0 0-4 0v10l-1.700-1.700a2 2 0 0 0-2.830 2.820l3.600 3.600C6.500 21.200 8.200 22 11 22h3a8 8 0 0 0 8-8v-3a2 2 0 0 0-4 0"/>`;\n';
 

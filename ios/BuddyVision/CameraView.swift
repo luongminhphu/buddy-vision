@@ -100,7 +100,7 @@ struct CameraView: View {
                 .background { FloatingSource() }
                 .overlay {
                     GeometryReader { picture in
-                        VStack(spacing: 6) { ForEach(others.indices, id: \.self) { small($0) } }
+                        VStack(spacing: 6) { ForEach(others) { small($0) } }
                             .frame(width: min(260, picture.size.width * (others.count > 1 ? 0.3 : 0.4))).padding(8)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     }
@@ -132,9 +132,11 @@ struct CameraView: View {
     }
 
     /// Another camera over this one: a tap makes it the large one.
-    private func small(_ i: Int) -> some View {
-        let other = others[i]
-        return Button { (camera, others[i], detail, events, sun, rain) = (other, camera, nil, [], nil, nil) } label: {
+    private func small(_ other: Camera) -> some View {
+        Button {
+            guard let i = others.firstIndex(where: { $0.id == other.id }) else { return }
+            (camera, others[i], detail, events, sun, rain) = (other, camera, nil, [], nil, nil)
+        } label: {
             LivePlayer(api: api, camera: other, profiles: [], small: true).id(other.id)
                 .overlay(alignment: .bottomLeading) { CameraName(name: other.name) }
                 .clipShape(.rect(cornerRadius: 12))
@@ -170,6 +172,7 @@ struct CameraView: View {
         if Floating.isSupported {
             Button { if floating.isOn { floating.stop() } else { floating.start(api, Array(([camera] + others).prefix(Floating.most)), lock) } } label: { tool(floating.isOn ? tr("Tắt cửa sổ nổi") : tr("Cửa sổ nổi"), floating.isOn ? "pip.exit" : "pip.enter") }.buttonStyle(.bordered)
         }
+        if cameras.count > 1 { Tip("several") }
     }
 
     private func tool(_ title: String, _ symbol: String) -> some View {
