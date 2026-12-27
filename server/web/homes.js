@@ -151,7 +151,7 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
   function homeCard(x, reload) {
     const cameras = state.cameras.filter(c => x.cameras.includes(c.id)), lost = cameras.filter(c => c.offline), last = state.events.find(e => x.cameras.includes(e.cameraId)), mine = state.gadgets.filter(g => x.cameras.includes(g.cameraId));
     return h('section', { className: 'card' }, h('h2', {}, icon('house'), nameOf(x)),
-      h('dl', {}, online(x), h('dt', {}, 'Camera'), h('dd', {}, !cameras.length ? tr('Chưa có') : x.online ? (lost.length ? lost.length ? tr`${cameras.length} camera, ${lost.length} mất kết nối` : tr`${cameras.length} camera, đều đang chạy`) : tr`${cameras.length} camera, chưa rõ còn chạy không`),
+      h('dl', {}, online(x), h('dt', {}, 'Camera'), h('dd', {}, !cameras.length ? tr('Chưa có') : x.online ? (lost.length ? tr`${cameras.length} camera, ${lost.length} mất kết nối` : tr`${cameras.length} camera, đều đang chạy`) : tr`${cameras.length} camera, chưa rõ còn chạy không`),
         last && [h('dt', {}, tr('Vừa xảy ra')), h('dd', {}, h('a', { href: cameraHref(last.cameraId) }, last.cameraName), `, ${when(last.at)}`)]),
       mine.length > 0 && h('ul', { className: 'people' }, mine.map(g => gadgetRow(g, reload))));
   }
