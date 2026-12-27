@@ -38,14 +38,18 @@ struct PeopleList<Rest: View>: View {
     @State private var cameras: [Camera] = []
     @State private var all = false
     @State private var naming: People.Group?
-    @State private var named: (subject: Subject, group: Int?)? // somebody new, asked for the face once the names are gone
-    @State private var facing: Subject?
-    @State private var group: Int?
+    @State private var named: Named? // somebody new, asked for the face once the names are gone
+    @State private var facing: Named?
     @State private var removing: People.Group?
     @State private var busy = false
     @State private var problem: String?
     @State private var error: Error?
 
+    private struct Named: Identifiable {
+        var subject: Subject
+        var group: Int?
+        var id: Int { subject.id }
+    }
     private nonisolated struct Change: Encodable { var on: Bool; var off: [String] }
 
     var body: some View {
@@ -60,14 +64,14 @@ struct PeopleList<Rest: View>: View {
             rest
         }
         .task(id: names) { await load() }
-        .sheet(item: $naming, onDismiss: { if let named { (facing, group) = (named.subject, named.group); self.named = nil } }) { one in
+        .sheet(item: $naming, onDismiss: { (facing, named) = (named, nil) }) { one in
             WhoPicker(api: api, group: one) { subject in
                 try await api.perform("PUT", "/api/people/\(one.id)", ["subjectId": subject.id])
-                if subject.faces == 0 { named = (subject, one.clear ? one.id : nil) }
+                if subject.faces == 0 { named = Named(subject: subject, group: one.clear ? one.id : nil) }
                 await fresh()
             }
         }
-        .sheet(item: $facing) { HouseholdFace(api: api, subject: $0, group: group) { await fresh() } }
+        .sheet(item: $facing) { HouseholdFace(api: api, subject: $0.subject, group: $0.group) { await fresh() } }
         .confirmationDialog("Xoá ảnh của người này?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { one in
             Button("Xoá", role: .destructive) { run { try await api.perform("DELETE", "/api/people/\(one.id)") } }
         } message: { _ in Text("App quên các ảnh đã gom của lần này. Sự kiện vẫn còn.") }

@@ -686,6 +686,7 @@ final class DemoTests: XCTestCase {
         app.buttons["Thử và kết nối"].tap()
         let unknown = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Chưa biết là camera nào")).firstMatch
         XCTAssertTrue(unknown.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Thử và kết nối"].waitForNonExistence(timeout: 5)) // the slide back
         unknown.tap()
         app.buttons["Cổng"].firstMatch.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Là camera Cổng")).firstMatch.waitForExistence(timeout: 5))

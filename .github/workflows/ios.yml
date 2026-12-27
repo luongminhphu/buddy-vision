@@ -27,7 +27,7 @@ jobs:
           xcrun simctl bootstatus "$DEVICE" -b >/dev/null
           set -o pipefail
           # A slow Mac sometimes does not get the app started, so what failed gets one more try.
-          xcodebuild test -retry-tests-on-failure -test-iterations 2 -only-testing:BuddyVisionUITests/DemoTests/testPrivacy -only-testing:BuddyVisionUITests/DemoTests/testPeople -only-testing:BuddyVisionUITests/DemoTests/testMakersAndMailbox -scheme BuddyVision -destination "id=$DEVICE" -resultBundlePath result.xcresult \
+          xcodebuild test -retry-tests-on-failure -test-iterations 2 -only-testing:BuddyVisionUITests/DemoTests/testAreasNamesAndRecordings -only-testing:BuddyVisionUITests/DemoTests/testPrivacy -only-testing:BuddyVisionUITests/DemoTests/testPeople -only-testing:BuddyVisionUITests/DemoTests/testMakersAndMailbox -scheme BuddyVision -destination "id=$DEVICE" -resultBundlePath result.xcresult \
             | grep -E 'error:|warning:|AUDIT|TREE|Test Case|\*\*|failed'
       - if: always()
         run: xcrun xcresulttool export attachments --path result.xcresult --output-path screens || true
