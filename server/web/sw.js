@@ -3,7 +3,7 @@ addEventListener('install', () => skipWaiting());
 addEventListener('activate', e => e.waitUntil(clients.claim()));
 addEventListener('push', e => {
   const { title, body, camera, from } = e.data?.json() ?? { title: 'Buddy Vision', body: 'Có việc mới trong nhà. Something new at home.' };
-  e.waitUntil(registration.showNotification(title, { body, icon: 'icon-192.png', data: camera && `/#/camera/${encodeURIComponent(camera)}${from ? `?with=${encodeURIComponent(from)}` : ''}` }));
+  e.waitUntil(registration.showNotification(title, { body, icon: 'app-icon-192.png', data: camera && `/#/camera/${encodeURIComponent(camera)}${from ? `?with=${encodeURIComponent(from)}` : ''}` }));
 });
 addEventListener('notificationclick', e => {
   e.notification.close();
