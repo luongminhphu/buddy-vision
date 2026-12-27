@@ -2089,6 +2089,7 @@ function recordings(path, player, from, changed) {
     } catch (error) {
       if (mine !== turn) return;
       text.className = '';
+      if (error.code === 'imou_needed') return text.replaceChildren(error.message, ' ', can('admin') ? h('a', { className: 'button', href: '#/settings/imou' }, tr('Kết nối Imou')) : '');
       text.replaceChildren(error.message, error.code === 'no_recordings' ? '' : h('br'), error.code === 'no_recordings' ? '' : button('refresh-cw', tr('Thử lại'), () => load(day, then)));
     }
   }
@@ -3356,7 +3357,7 @@ const imou = box => section(box, tr('Kết nối Imou'), () => api('GET', '/api/
   const id = h('input', { type: 'text', value: d.appId, required: true, autocomplete: 'off', spellcheck: false, 'data-asked': '' }), secret = h('input', { type: 'password', required: true, autocomplete: 'off', placeholder: d.connected ? '••••••••' : '' }), save = h('button', { className: 'primary' }, tr('Thử và kết nối'));
   const free = state.cameras.filter(c => !d.cameras.some(x => x.cameraId === c.id));
   box.replaceChildren(...[h('h2', {}, icon('cctv'), tr('Kết nối Imou'), helpLink('imou')),
-    h('p', { className: 'muted' }, tr('Để bật tắt nhận diện người trên camera Imou và biết khi camera thấy người. Lệnh và báo sự kiện đi qua máy chủ của Imou, hình thì không.')),
+    h('p', { className: 'muted' }, tr('Để bật tắt nhận diện người trên camera Imou, biết khi camera thấy người và xem lại bản ghi trên thẻ nhớ. Hình trực tiếp vẫn đi trong mạng nhà, còn lệnh và bản ghi xem lại đi qua máy chủ của Imou.')),
     h('dl', {}, condition(!d.connected ? 'off' : d.error ? 'bad' : 'on', !d.connected ? tr('Chưa kết nối') : d.error ? tr('Không đọc được') : tr('Đã kết nối')),
       d.connected && !d.error && [h('dt', {}, tr('Báo khi thấy người')), h('dd', {}, d.events ? tr('Chưa nhận được') : tr('Đang nhận'))]),
     (d.error || d.events) && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error || d.events)),

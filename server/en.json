@@ -186,7 +186,7 @@
 "Có vẻ đang mưa, đồ còn phơi ở {0}": "It seems to be raining and laundry is still out at {0}",
 "Hôm nay đã ngừng canh mưa cho {0}": "Stopped watching for rain at {0} today",
 "Đã hết số lần hỏi AI trong ngày. Ngày mai sẽ canh lại.": "Today's AI questions are used up. Watching starts again tomorrow.",
-"Camera không trả lời khi app hỏi bản ghi qua mạng nhà. Nhiều camera Imou đóng phần này, nên hãy xem bản ghi trong app của hãng.": "The camera doesn't answer when the app asks for its recordings over the home network. Many Imou cameras keep this closed, so watch the recordings in the maker's app.",
+"Camera không trả lời khi app hỏi bản ghi qua mạng nhà. Hãy xem bản ghi trong app của hãng.": "The camera doesn't answer when the app asks for its recordings over the home network. Watch the recordings in the maker's app.",
 "Camera hoặc đầu ghi tìm bản ghi quá lâu. Hãy đợi một phút rồi thử lại.": "The camera or recorder is taking too long to search its recordings. Wait a minute, then try again.",
   "Chưa đọc được video đã ghi. Hãy kiểm tra camera có thẻ nhớ, hoặc thêm kênh của đầu ghi vào ứng dụng.": "Couldn't read the recordings. Check that the camera has a memory card, or add the recorder's channel to the app.",
 "Tài khoản này không được xem video đã ghi. Hãy cấp quyền xem lại cho tài khoản trên camera, hoặc sửa camera và nhập tài khoản quản trị.": "This account may not watch recordings. Give it playback rights on the camera, or edit the camera and enter its admin account.",
@@ -815,5 +815,10 @@
 "Mọi thứ": "Everything",
 "Người": "People",
 "Xe": "Vehicles",
-"Người và xe": "People and vehicles"
+"Người và xe": "People and vehicles",
+"Camera Imou không cho xem bản ghi qua mạng nhà. Quản trị viên kết nối Imou một lần trong Cài đặt là xem lại được tại đây.": "Imou cameras don't show their recordings on the home network. Once an admin connects Imou in Settings, they play here.",
+"Camera đang mất kết nối với Imou. Hãy xem camera có Internet không.": "The camera has lost its connection to Imou. Check that it has internet.",
+"Imou báo camera chưa có thẻ nhớ.": "Imou says the camera has no memory card.",
+"Camera đang mã hoá video trong app Imou Life. Hãy tắt mục đó để xem lại tại đây.": "The camera encrypts its video in the Imou Life app. Turn that off to play recordings here.",
+"Đã hết lưu lượng xem lại Imou cho phép. Hãy xem mục My Resources ở trang của Imou.": "The playback traffic Imou allows is used up. See My Resources on Imou's page."
 }

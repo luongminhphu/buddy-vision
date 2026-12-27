@@ -40,7 +40,7 @@ var errNoRecordings = error(apiError{http.StatusBadRequest, "no_recordings",
 	"Chưa đọc được video đã ghi. Hãy kiểm tra camera có thẻ nhớ, hoặc thêm kênh của đầu ghi vào ứng dụng."})
 
 var errClosedRecordings = error(apiError{http.StatusBadRequest, "no_recordings",
-	"Camera không trả lời khi app hỏi bản ghi qua mạng nhà. Nhiều camera Imou đóng phần này, nên hãy xem bản ghi trong app của hãng."})
+	"Camera không trả lời khi app hỏi bản ghi qua mạng nhà. Hãy xem bản ghi trong app của hãng."})
 
 var errRecordingAuth = error(apiError{http.StatusBadGateway, "camera_auth",
 	"Tài khoản này không được xem video đã ghi. Hãy cấp quyền xem lại cho tài khoản trên camera, hoặc sửa camera và nhập tài khoản quản trị."})
@@ -94,6 +94,24 @@ func (c *onvifConn) recentRecordings(at time.Time) []span {
 
 func (c *onvifConn) recordings(ctx context.Context, from, until time.Time) ([]span, error) {
 	refused, empty, failure := false, false, errNoRecordings
+	imou := false
+	if !c.rtsp {
+		info, _ := c.info(ctx) // without it only the way for Imou is lost
+		imou = brandOf(info.Manufacturer) == "imou"
+	}
+	if imou && c.cloud != nil { // on the home network it would only keep us waiting
+		wall, err := c.wallAhead(ctx)
+		if err != nil {
+			return nil, err
+		}
+		list, err := c.cloud(ctx, wall, from, until)
+		if err == nil {
+			c.mu.Lock()
+			c.kept = keptRecordings{list, from, until}
+			c.mu.Unlock()
+		}
+		return list, err
+	}
 	for _, source := range []struct {
 		name string
 		key  any
@@ -136,6 +154,8 @@ func (c *onvifConn) recordings(ctx context.Context, from, until time.Time) ([]sp
 		return []span{}, nil
 	case refused:
 		return nil, errRecordingAuth
+	case imou:
+		return nil, errImouNeeded
 	}
 	return nil, failure
 }

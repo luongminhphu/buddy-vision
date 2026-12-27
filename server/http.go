@@ -543,6 +543,9 @@ func (a *app) open(ctx context.Context, id string) (*onvifConn, error) {
 	if conn.more, err = a.imouOptions(id); err != nil {
 		return nil, err
 	}
+	if conn.cloud, err = a.imouRecordings(id); err != nil {
+		return nil, err
+	}
 	if !conn.rtsp {
 		if conn.tapo, err = a.tapoLink(conn); err != nil {
 			return nil, err

@@ -432,9 +432,9 @@ func TestSearchThatNeverEnds(t *testing.T) {
 	}
 }
 
-// Imou cameras answer ONVIF, but leave every question to Dahua's API waiting. Trying again would not help.
+// Some cameras answer ONVIF, but leave every question to Dahua's API waiting. Trying again would not help.
 func TestRecordingsOfAClosedCamera(t *testing.T) {
-	f := newFakeCamera(t, "LC")
+	f := newFakeCamera(t, "Dahua")
 	f.extra = func(w http.ResponseWriter, r *http.Request, body string) bool {
 		if strings.HasPrefix(r.URL.Path, "/cgi-bin/") {
 			panic(http.ErrAbortHandler)
