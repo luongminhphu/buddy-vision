@@ -503,6 +503,7 @@ final class DemoTests: XCTestCase {
             XCUIDevice.shared.press(.home)
             _ = banner.waitForExistence(timeout: 20)
         }
+        if !banner.exists { print("TREE " + phone.debugDescription.replacingOccurrences(of: "\n", with: " ¶ ")) }
         XCTAssertTrue(banner.exists)
         shot("54-notification")
         banner.tap()

@@ -52,7 +52,8 @@ func (s *store) rules() (common homeRules, own map[int64]homeRules, err error) {
 		if err := rows.Scan(&id, &raw); err != nil {
 			return common, nil, err
 		}
-		r := firstRules // a rule added later starts with its first value
+		r := firstRules                 // a rule added later starts with its first value
+		r.Kinds = slices.Clone(r.Kinds) // reading into it would write over the first values, and those of other homes
 		if err := json.Unmarshal(raw, &r); err != nil {
 			return common, nil, err
 		}

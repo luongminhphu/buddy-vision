@@ -120,7 +120,8 @@ func TestReplayRelayAsksForTheTime(t *testing.T) {
 // Both makers answer in local time, here 7 hours ahead of UTC.
 func TestMakerRecordings(t *testing.T) {
 	zone := time.FixedZone("", 7*3600)
-	from := time.Now().Add(-10 * time.Hour).Truncate(time.Second)
+	// In the middle of a minute: the search may start a second early, and the checks below compare minutes.
+	from := time.Now().Add(-10 * time.Hour).Truncate(time.Minute).Add(30 * time.Second)
 	until := from.Add(5 * time.Hour)
 	near := func(got int64, after time.Duration) bool {
 		return max(got-from.Add(after).Unix(), from.Add(after).Unix()-got) <= 2

@@ -28,7 +28,7 @@ jobs:
           set -o pipefail
           # A slow Mac sometimes does not get the app started, so what failed gets one more try.
           xcodebuild test -retry-tests-on-failure -test-iterations 2 -only-testing:BuddyVisionUITests/DemoTests/testEveryScreen -scheme BuddyVision -destination "id=$DEVICE" -resultBundlePath result.xcresult \
-            | grep -E 'error:|warning:|AUDIT|Test Case|\*\*|failed'
+            | grep -E 'error:|warning:|AUDIT|TREE|Test Case|\*\*|failed'
       - if: always()
         run: xcrun xcresulttool export attachments --path result.xcresult --output-path screens || true
       - uses: actions/upload-artifact@v5
@@ -36,6 +36,24 @@ jobs:
         with:
           name: screens
           path: ios/screens
+      - if: always()
+        name: Notifications in the log
+        run: |
+          DEVICE=$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)
+          xcrun simctl spawn "$DEVICE" log show --last 40m --style compact --info --predicate '(process == "SpringBoard" OR process == "usernotificationsd") AND eventMessage CONTAINS[c] "buddyvision"' | grep -iE "notif|banner|present|suppress|authoriz|destination|deliver" | cut -c1-420 | sed 's/^/NOTE /' | tail -300 || true
+      - if: always()
+        name: Pictures in the log
+        run: |
+          cd screens || exit 0
+          python3 -c "
+          import json
+          for t in json.load(open('manifest.json')):
+              for a in t['attachments']: print(a['exportedFileName'], a['suggestedHumanReadableName'].split('_')[0])
+          " > names.txt
+          while read f n; do
+            sips -Z 1100 -s format jpeg -s formatOptions 55 "$f" --out s.jpg >/dev/null 2>&1 || continue
+            echo "PIC $n $(base64 -i s.jpg | tr -d '\n')"
+          done < names.txt
 
       - if: always()
         name: Pictures in the log

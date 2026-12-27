@@ -90,15 +90,13 @@ func TestOutboxStaysSmall(t *testing.T) {
 func TestHomeRules(t *testing.T) {
 	var got atomic.Value
 	var knows atomic.Bool
-	old := spoke.Policy
-	t.Cleanup(func() { spoke.Policy = old })
-	spoke.Policy = func(raw json.RawMessage) error {
+	setPolicy(t, func(raw json.RawMessage) error {
 		if !knows.Load() {
 			return errors.New("not yet")
 		}
 		got.Store(string(raw))
 		return nil
-	}
+	})
 	a, p, token, home, _ := otherHome(t)
 	a.store.saveCamera(camera{ID: "far", Name: "Sân ba mẹ", URL: "http://" + spokeHost("192.168.1.2", home.ID) + "/", Username: "u"})
 	list := func(token string) (out struct {
@@ -184,5 +182,34 @@ func TestHomeNews(t *testing.T) {
 	n.since = now
 	if _, tell := n.next(s, firstRules, now.Add(time.Minute)); tell {
 		t.Error("told right after the server started")
+	}
+}
+
+// The kinds of one home don't change those of another, nor the first ones.
+func TestRulesDontMix(t *testing.T) {
+	s := testApp(t).store
+	first := slices.Clone(firstRules.Kinds)
+	for i, kinds := range [][]string{{"pet"}, {"face", "line"}, {"tamper"}} {
+		var id int64
+		if err := s.db.QueryRow(`INSERT INTO spokes (name, code_until, created_at) VALUES ($1, 0, 0) RETURNING id`, kinds[0]).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		r := firstRules
+		if i == 2 {
+			id = 0
+		}
+		r.Kinds = kinds
+		if err := s.saveRules(id, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	common, own, err := s.rules()
+	got := [][]string{common.Kinds}
+	for _, r := range own {
+		got = append(got, r.Kinds)
+	}
+	slices.SortFunc(got, slices.Compare)
+	if want := [][]string{{"face", "line"}, {"pet"}, {"tamper"}}; err != nil || !slices.EqualFunc(got, want, slices.Equal) || !slices.Equal(firstRules.Kinds, first) {
+		t.Errorf("%v, first %v, %v", got, firstRules.Kinds, err)
 	}
 }
