@@ -10,6 +10,7 @@ struct HomeView: View {
     @State private var events: [CameraEvent] = []
     @State private var questions = Questions(enabled: true, questions: [])
     @State private var alerts: [HouseAlert] = []
+    @State private var news = HomesNews()
     @State private var now = Date()
     @State private var refreshed = Date()
     @State private var offline = false
@@ -39,6 +40,7 @@ struct HomeView: View {
                                 opened = cameras.first { $0.id == alert.cameraId }
                             }, take: { await take(alert, $0) }).padding(.horizontal)
                         }
+                        if news.worth(session.role) { HomesStrip(api: api, news: news) }
                     }
                     // The map grows and is edited where it stands: a second 3D view on another screen stays empty or stops.
                     ForEach(session.layout.shownHome.filter { !alone || $0 == "map" }, id: \.self) { section($0) }
@@ -70,6 +72,9 @@ struct HomeView: View {
                     try? await Task.sleep(for: .seconds(5))
                     await loadEvents()
                 }
+            }
+            .task {
+                repeat { news = await news.loaded(api) } while (try? await Task.sleep(for: .seconds(60))) != nil
             }
             .replays($replay, api: api) { opened = $0 }
             .errorAlert($error)

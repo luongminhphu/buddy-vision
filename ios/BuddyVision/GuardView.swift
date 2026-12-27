@@ -49,6 +49,7 @@ struct GuardView: View {
     let api: API
     @Environment(Session.self) private var session
     @State private var watches: [Watch]?
+    @State private var gadgets: [Gadget] = []
     @State private var cameras: [Camera] = []
     @State private var editing: Watch?
     @State private var removing: Watch?
@@ -70,7 +71,7 @@ struct GuardView: View {
             }
         }
         .navigationTitle("Lời nhắc trong nhà").tip("reminders")
-        .sheet(item: $editing, onDismiss: { Task { await load() } }) { WatchForm(api: api, cameras: cameras, watch: $0) }
+        .sheet(item: $editing, onDismiss: { Task { await load() } }) { WatchForm(api: api, cameras: cameras, gadgets: gadgets, watch: $0) }
         .confirmationDialog("Xoá lời nhắc \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { watch in
             Button("Xoá lời nhắc", role: .destructive) { run { try await api.perform("DELETE", "/api/watches/\(watch.id)") } }
@@ -84,7 +85,7 @@ struct GuardView: View {
             Image(systemName: Watch.symbol(watch.kind)).foregroundStyle(.tint).frame(width: 32).accessibilityHidden(true)
             VStack(alignment: .leading) {
                 Text(watch.name).font(.headline)
-                Text(watch.enabled ? watch.summary : tr("Đang tắt")).fixedSize(horizontal: false, vertical: true).font(.subheadline).foregroundStyle(Color.muted)
+                Text(watch.enabled ? watch.summary + switched(watch) : tr("Đang tắt")).fixedSize(horizontal: false, vertical: true).font(.subheadline).foregroundStyle(Color.muted)
             }
             Spacer()
             if session.role == .admin {
@@ -103,9 +104,14 @@ struct GuardView: View {
         }
     }
 
+    private func switched(_ watch: Watch) -> String {
+        (watch.switches ?? []).compactMap { one in gadgets.first { $0.id == one.gadget }.map { tr(", bật \($0.name)") } }.joined()
+    }
+
     private func load() async {
         do {
             cameras = try await api.get("/api/cameras")
+            gadgets = (try? await api.get("/api/gadgets")) ?? gadgets // an older server has none
             watches = try await api.get("/api/watches")
         } catch where !error.isCancellation { self.error = error } catch {}
     }
@@ -121,6 +127,7 @@ struct GuardView: View {
 struct WatchForm: View {
     let api: API
     let cameras: [Camera]
+    var gadgets: [Gadget] = []
     @State var watch: Watch
     @State private var original: Watch?
     @Environment(\.dismiss) private var dismiss
@@ -167,6 +174,7 @@ struct WatchForm: View {
                         DatePicker("Đến", selection: time($watch.to), displayedComponents: .hourAndMinute)
                     }
                 }
+                SwitchingRows(watch: $watch, gadgets: gadgets)
             }
             .navigationTitle(watch.id == 0 ? "Thêm lời nhắc" : "Sửa lời nhắc")
             .navigationBarTitleDisplayMode(.inline)

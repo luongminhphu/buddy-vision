@@ -2,22 +2,26 @@ import SwiftUI
 
 /// The home's own domain and the public address the server keeps it pointed at.
 nonisolated struct PublicAddress: Decodable {
-    var possible: Bool // the server was set up for it
+    var possible: Bool // the server has a token for Cloudflare
     var on: Bool
     var domain, ip, error: String
     var checkedAt, changedAt: Int // 0 for never
+    var token: String? // "app": entered here, "server": in the server's configuration, "": none
+    var spare: Bool? // the server's configuration has one too
 }
 
 struct AddressView: View {
     let api: API
     @Binding var address: PublicAddress?
+    @State private var token = ""
+    @State private var removing = false
     @State private var busy = false
     @State private var error: Error?
 
     var body: some View {
         SoftForm {
             if let address {
-                Section {
+                if address.possible { Section {
                     Toggle("Tự cập nhật \(address.domain) khi IP đổi", isOn: Binding(get: { address.on }, set: { turn($0) })).disabled(busy)
                     if busy { ProgressView("Đang kiểm tra") }
                     if address.on {
@@ -26,11 +30,18 @@ struct AddressView: View {
                         LabeledContent("Đổi IP gần nhất", value: when(address.changedAt) ?? tr("Chưa đổi lần nào"))
                         if !address.error.isEmpty { Label(address.error, systemImage: "exclamationmark.triangle") }
                     }
-                }
+                } }
+                Section {
+                    if address.possible { DisclosureGroup("Đổi token Cloudflare") { VStack(alignment: .leading, spacing: 14) { form } } } else { form }
+                    if address.token == "app" { Button("Gỡ token đã lưu", role: .destructive) { removing = true }.disabled(busy).removes() }
+                } footer: { Text("Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.") }
             }
         }
         .navigationTitle("Tên miền và IP public").navigationBarTitleDisplayMode(.inline).tip("domain")
         .refreshable { await load() }
+        .confirmationDialog(Text(address?.spare == true ? "Gỡ token đã lưu ở đây? Máy chủ dùng lại token trong cấu hình của nó." : "Gỡ token? Tên miền không còn tự đổi theo IP public."), isPresented: $removing, titleVisibility: .visible) {
+            Button("Gỡ token đã lưu", role: .destructive) { run { try await api.perform("DELETE", "/api/address") } }
+        }
         .errorAlert($error)
     }
 
@@ -42,11 +53,35 @@ struct AddressView: View {
         do { address = try await api.get("/api/address") } catch where !error.isCancellation { self.error = error } catch {}
     }
 
-    private func turn(_ on: Bool) {
+    @ViewBuilder
+    private var form: some View {
+        Text("App cần một token của Cloudflare, nơi quản lý tên miền.")
+        Link("Mở trang tạo token", destination: Self.page).buttonStyle(.borderless)
+        Steps(list: [tr("Trang đã điền sẵn hai quyền Zone:Read và DNS:Edit. Nên giới hạn ở đúng tên miền của bạn."), tr("Bấm Continue to summary, rồi Create Token, và sao chép token.")]).font(.subheadline)
+        SecureField("Token Cloudflare", text: $token).frame(minHeight: 34)
+        GoButton(title: "Thử và bật", busy: busy) {
+            run {
+                try await api.perform("PUT", "/api/address", Change(on: true, token: token.trimmingCharacters(in: .whitespacesAndNewlines)))
+                token = ""
+            }
+        }
+        .disabled(busy || token.isEmpty)
+    }
+
+    private struct Change: Encodable { var on: Bool; var token = "" }
+
+    /// Cloudflare's page for a new token, with the two rights filled in.
+    private static let page = URL(string: "https://dash.cloudflare.com/profile/api-tokens")!.appending(queryItems: [
+        .init(name: "permissionGroupKeys", value: #"[{"key":"zone","type":"read"},{"key":"dns","type":"edit"}]"#), .init(name: "accountId", value: "*"), .init(name: "zoneId", value: "all"), .init(name: "name", value: "Buddy Vision")])
+
+    private func turn(_ on: Bool) { run { try await api.perform("PUT", "/api/address", Change(on: on)) } }
+
+    private func run(_ work: @escaping () async throws -> Void) {
         busy = true
+        hideKeyboard()
         Task {
             defer { busy = false }
-            do { try await api.perform("PUT", "/api/address", ["on": on]) } catch { self.error = error }
+            do { try await work() } catch { self.error = error }
             await load()
         }
     }

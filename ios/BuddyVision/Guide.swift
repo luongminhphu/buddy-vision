@@ -23,7 +23,7 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router
+        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, homes, rhythm, gadgets, rules, look, domain, diagnosis
 
         var name: LocalizedStringResource {
             switch self {
@@ -39,10 +39,21 @@ enum Guide {
             case .account: "Tài khoản"
             case .order: "Sắp xếp"
             case .router: "Router"
+            case .update: "Cập nhật"
+            case .backup: "Sao lưu và khôi phục"
+            case .signin: "Đăng nhập Google, Microsoft"
+            case .problems: "Nhật ký lỗi"
+            case .homes: "Nhà từ xa"
+            case .rhythm: "Hoạt động thường nhật"
+            case .gadgets: "Đèn, còi, khoá"
+            case .rules: "Quy tắc cho các nhà"
+            case .look: "Giao diện"
+            case .domain: "Tên miền và IP public"
+            case .diagnosis: "Chẩn đoán bằng Claude"
             }
         }
 
-        var forAdmins: Bool { ![.known, .notifications, .reminders, .account, .order].contains(self) }
+        var forAdmins: Bool { ![.known, .notifications, .reminders, .account, .order, .rhythm, .look].contains(self) }
     }
 
     static func topic(_ id: String) -> Topic? { chapters.lazy.flatMap(\.topics).first { $0.id == id } }
@@ -52,10 +63,17 @@ enum Guide {
 
     static let chapters: [Chapter] = [
         Chapter(title: "Bắt đầu với camera", symbol: "web.camera", topics: [
-            Topic(id: "add", question: "Thêm camera", tip: "Buddy Vision tự tìm camera trong mạng nhà. Bạn chỉ cần tài khoản của camera.", also: "hang brand", cover: 1, shots: [
+            Topic(id: "add", question: "Thêm camera", tip: "Chọn để Buddy Vision tự tìm, hoặc tự nhập địa chỉ. Bạn chỉ cần tài khoản của camera.", also: "hang brand quet scan ip", cover: 2, shots: [
                 "Ở trang Camera, bấm dấu cộng.",
+                "Chọn Tự tìm trong mạng, hoặc Tự nhập địa chỉ nếu đã biết.",
                 "Chọn camera vừa tìm thấy.",
                 "Nhập tài khoản của camera. Chưa rõ thì mở Hướng dẫn theo hãng.",
+            ]),
+            Topic(id: "homes", name: "Nhà từ xa", question: "Xem camera ở nhà khác", tip: "Cắm một Raspberry Pi ở nhà đó. Nó tự nối về đây, không phải chỉnh router.", note: "Nhà đó mất mạng thì tạm không xem được. Có mạng lại, thiết bị tự nối.", also: "spoke hub nha ba me tu xa raspberry pi cau noi", page: .homes, shots: [
+                "Ở Nhà từ xa, bấm Thêm nhà, đặt tên rồi tải ảnh thẻ nhớ.",
+                "Ghi file vào thẻ nhớ bằng Raspberry Pi Imager.",
+                "Ở nhà đó: lắp thẻ, cắm dây mạng và nguồn. Khoảng 2 phút là nối xong.",
+                "Bấm Thêm camera ở đây. Camera nhà đó hiện chung với camera của bạn.",
             ]),
             Topic(id: "onvif", question: "ONVIF là gì", tip: "ONVIF là tiếng nói chung giúp một app dùng được camera nhiều hãng.", steps: false, shots: [
                 "Một app xem được camera của nhiều hãng.",
@@ -121,6 +139,21 @@ enum Guide {
                 "Mở Cài đặt, Thông báo rồi bật trên từng thiết bị.",
                 "Xem máy có chặn thông báo hoặc đang ở chế độ không làm phiền không.",
             ]),
+            Topic(id: "rhythm", name: "Hoạt động thường nhật", question: "Hoạt động thường nhật cho người thân biết gì", tip: "Người thân biết nhà đã bắt đầu ngày mới hay chưa, không thấy hình. Chỉ người sống ở đó bật được.", note: "Đây không phải báo động hay thiết bị y tế. Khi lo lắng, hãy gọi điện.", also: "ba me ong ba yen tam binh an", page: .rhythm, shots: [
+                "Người sống ở đó tự bật trên tài khoản của mình, chọn camera và người được xem.",
+                "App cần 7 ngày để biết giờ thường lệ của nhà.",
+                "Người thân thấy một dòng chữ. Camera không nhìn rõ thì app nói không biết.",
+            ]),
+            Topic(id: "gadgets", name: "Đèn, còi, khoá", question: "Tự bật đèn, còi khi có người", tip: "Camera thấy người thì đèn hoặc còi tự bật, ở cùng nhà hay nhà khác. Khoá cửa không bao giờ tự mở.", note: "Camera không báo lại đèn có sáng thật không. App ghi lệnh bật tắt gần nhất nó đã gửi.", also: "nha thong minh relay ngo ra tu dong", page: .gadgets, shots: [
+                "Bấm Tìm thiết bị, rồi chọn đây là đèn, còi hay khoá.",
+                "Mở một lời nhắc, chọn thiết bị ở ô Bật thêm.",
+                "Camera thấy người, đèn bật rồi tự tắt.",
+            ]),
+            Topic(id: "rules", name: "Quy tắc cho các nhà", question: "Đặt quy tắc cho nhiều nhà", tip: "Đặt một lần cho mọi nhà từ xa. Nhà nào cần khác thì đặt riêng.", also: "hub spoke nha tu xa chi nhanh cua hang", page: .rules, shots: [
+                "Quy tắc chung áp cho mọi nhà, kể cả nhà thêm sau.",
+                "Mở tên một nhà để đặt riêng cho nhà đó.",
+                "Cả nhà mất kết nối thì gia đình nhận một thông báo, không phải mỗi camera một cái.",
+            ]),
             Topic(id: "assistant", name: "Trợ lý nhà", question: "Trợ lý nhà nhìn thấy gì", tip: "Hỏi về nhà bằng lời thường. AI trả lời từ một ảnh camera vừa chụp.", note: "AI có thể nhầm. Đừng dùng thay cho báo động.", also: "ai claude hoi nha api key", page: .ai, shots: [
                 "Hỏi như nói chuyện.",
                 "Máy chủ chụp một ảnh và gửi tới dịch vụ AI mà quản trị viên đã chọn.",
@@ -182,6 +215,32 @@ enum Guide {
                 "Ở Cài đặt, Router, bật nhận dữ liệu rồi làm theo các bước cho hãng router của bạn.",
                 "Vài phút sau, mỗi camera hiện các nước nó gửi tới.",
                 "Chưa thấy gì? Xem lại địa chỉ nhận và cổng trong router, rồi tường lửa của máy chủ.",
+            ]),
+        ]),
+        Chapter(title: "Máy chủ", symbol: "server.rack", topics: [
+            Topic(id: "update", name: "Phiên bản", question: "Cập nhật Buddy Vision", tip: "Một nút tải và cài bản mới. Bản mới không chạy thì máy chủ tự quay lại bản cũ.", note: "Dữ liệu được sao lưu trước mỗi lần cập nhật.", also: "phien ban moi nang cap may chu", page: .update, shots: [
+                "Lần đầu, chép lệnh trong mục Cập nhật và dán vào máy chủ. Chỉ làm một lần.",
+                "Từ đó, có bản mới thì bấm Cập nhật.",
+                "Máy chủ sao lưu, cài, rồi tự kiểm tra. Có trục trặc thì quay lại bản cũ.",
+            ]),
+            Topic(id: "backup", name: "Sao lưu", question: "Sao lưu và khôi phục", tip: "Máy chủ tự sao lưu mỗi đêm. Hãy tải thêm một bản về máy khác.", note: "Bản sao lưu không có hình quay từ camera và ảnh của sự kiện.", also: "mat du lieu backup restore chuyen may chu o dia hong", page: .backup, shots: [
+                "Mỗi đêm có một bản mới, giữ 7 bản gần nhất.",
+                "Tải một bản về máy tính hoặc điện thoại, có mật khẩu của riêng bạn.",
+                "Bấm Khôi phục ở bản muốn quay về. Mọi người đăng nhập lại sau đó.",
+            ]),
+            Topic(id: "signin", question: "Bật đăng nhập Google hoặc Microsoft", tip: "Tạo một mã ở Google hoặc Microsoft, dán vào app, rồi đăng nhập thử.", note: "Đăng nhập thử không được thì cài đặt cũ vẫn giữ nguyên.", also: "entra id oauth client secret redirect uri azure", page: .signin, shots: [
+                "Sao chép địa chỉ trong app, rồi mở trang của Google hoặc Microsoft bằng nút có sẵn.",
+                "Dán địa chỉ vào đó, lấy Client ID và Client secret.",
+                "Dán vào app và bấm Đăng nhập thử và lưu.",
+            ]),
+            Topic(id: "xiaomi", question: "Thêm camera Xiaomi", tip: "Đăng nhập tài khoản Xiaomi Home, rồi chọn camera.", note: "Xem hình và hỏi Trợ lý nhà được. Không báo sự kiện, không quay quét. Một số mẫu chưa được hỗ trợ.", also: "imilab mijia go2rtc", shots: [
+                "Mở Thêm camera, chọn Thêm camera Xiaomi, IMILAB.",
+                "Đăng nhập như trong app Xiaomi Home. Xiaomi có thể gửi một mã xác nhận.",
+                "Bấm Thêm cạnh từng camera.",
+            ]),
+            Topic(id: "problems", name: "Nhật ký lỗi", question: "App bị lỗi, gửi gì để nhờ sửa", tip: "Mở Nhật ký lỗi, bấm Sao chép để gửi đi, rồi dán cho người sửa app.", note: "Bản sao chép đã che mật khẩu, địa chỉ, tên người và tên camera.", also: "log loi hong su co bao loi", page: .problems, shots: [
+                "Lỗi gần đây nằm ở Nhật ký lỗi, lỗi giống nhau được gộp lại.",
+                "Bấm Sao chép để gửi đi. Thông tin riêng đã được che.",
             ]),
         ]),
     ]

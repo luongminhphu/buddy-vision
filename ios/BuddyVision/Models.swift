@@ -130,9 +130,14 @@ nonisolated struct Found: Codable, Identifiable {
     var model: String
     var brand: String
     var added: Bool
+    var maker: String? // in its own words, also when it is none of our brands
+    var kind: String? // camera, ptz, doorbell or recorder
+    var closed: Bool? // there, but not open to other apps yet
 
     var id: String { url }
-    var host: String { URL(string: url)?.host() ?? url }
+    var spoke: Int { Spoke.number(url) }
+    var account: String { "\(brand)|\(spoke)" } // each brand has its own, and each home too
+    var host: String { Spoke.local(URL(string: url)?.host() ?? url) }
     var title: String { name.isEmpty ? (model.isEmpty ? "Camera \(host)" : model) : name }
 }
 
@@ -152,6 +157,7 @@ nonisolated struct CameraEvent: Codable, Identifiable {
     var at: Int
     var picture: Bool?
     var labels: [EventLabel]?
+    var late: Bool? // kept by another home while it was cut off
 
     static let kinds = ["person", "vehicle", "pet", "face", "line", "intrusion", "tamper", "motion"]
     var date: Date { Date(timeIntervalSince1970: TimeInterval(at)) }
@@ -223,6 +229,9 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
     var from = "" // "22:00"; empty means all day
     var to = ""
     var enabled = true
+    var switches: [Switching]? // lights and sirens to turn on as well; left out, the server keeps what it has
+
+    nonisolated struct Switching: Codable, Equatable { var gadget, seconds: Int }
 
     static let kinds = ["door", "shutter", "light", "delivery", "person", "route", "laundry"]
     static func label(_ kind: String) -> String {
