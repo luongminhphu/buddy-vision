@@ -97,6 +97,14 @@ type stream struct {
 	ended    time.Time // set before done is closed
 	lastUsed time.Time
 	tally    *tally
+
+	// What came of a recording, for the log. The reader writes them, and they are read once it has ended.
+	pictures, whole int
+	bytes           int64
+	opened          time.Time
+	firstAfter      time.Duration
+	h265            bool
+	asked           string // the device's own time, empty when asked by ONVIF
 }
 
 func newLiveManager() *liveManager {
@@ -213,7 +221,7 @@ func (m *liveManager) touch(t *ticket) *stream {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s = &stream{cancel: cancel, ready: make(chan struct{}), done: make(chan struct{}), lastUsed: now, tally: m.tally(t.key)}
+	s = &stream{cancel: cancel, ready: make(chan struct{}), done: make(chan struct{}), lastUsed: now, opened: now, tally: m.tally(t.key)}
 	m.streams[t.key] = s
 	if t.once {
 		t.played = s
@@ -228,7 +236,15 @@ func (m *liveManager) touch(t *ticket) *stream {
 			s.tally.failed = s.ended
 		}
 		m.mu.Unlock()
-		if err != nil && ctx.Err() == nil {
+		if t.once {
+			// Devices differ most in how they play recordings, and often say nothing about what went wrong.
+			level := slog.LevelInfo
+			if s.pictures == 0 && ctx.Err() == nil {
+				level = slog.LevelWarn
+			}
+			slog.Log(ctx, level, "recording ended", "stream", t.key, "err", err, "stopped", ctx.Err() != nil, "pictures", s.pictures, "whole", s.whole,
+				"first", s.firstAfter.Round(time.Millisecond), "lasted", time.Since(now).Round(time.Millisecond), "bytes", s.bytes, "h265", s.h265, "asked", s.asked)
+		} else if err != nil && ctx.Err() == nil {
 			slog.Warn("live stream ended", "stream", t.key, "err", err)
 		}
 	}()
@@ -301,6 +317,9 @@ func (m *liveManager) pull(ctx context.Context, key string, s *stream, from sour
 	if u, err := url.Parse(addr); err != nil || (u.Scheme != "rtsp" && u.Scheme != "rtsps") {
 		return errUnsupported
 	}
+	if u, err := url.Parse(addr); err == nil {
+		s.asked = u.Query().Get("starttime") // the rest may hold a password
+	}
 	next := func(to reader, err error) {
 		slog.Info("camera needs another reader", "stream", key, "why", err)
 		m.mu.Lock()
@@ -365,6 +384,7 @@ func (s *stream) readOnce(ctx context.Context, encode, sound bool, addr string) 
 	if s.began.IsZero() {
 		args = append(args, "-fflags", "nobuffer") // drops what ffmpeg read to know the format; a recording needs that first whole picture
 	} else {
+		args[1] = "warning"        // that a device sent nothing is no error to ffmpeg
 		args = append(args, "-re") // some recorders send faster than it happened, and the moment asked for would be gone
 	}
 	args = append(args, "-i", addr, "-map", "0:v:0")
@@ -492,9 +512,19 @@ func (o *outlet) clock(pts int64) time.Time {
 }
 
 func (o *outlet) picture(pts, dts int64, frame [][]byte) error {
+	whole := !o.h265 && h264.IsRandomAccess(frame) || o.h265 && h265.IsRandomAccess(frame)
+	if o.s.pictures == 0 {
+		o.s.firstAfter, o.s.h265 = time.Since(o.s.opened), o.h265
+	}
+	if o.s.pictures++; whole {
+		o.s.whole++
+	}
+	for _, nal := range frame {
+		o.s.bytes += int64(len(nal))
+	}
 	// Most cameras send a whole picture only every few seconds, and nothing can be shown before one.
 	if o.first {
-		if whole := !o.h265 && h264.IsRandomAccess(frame) || o.h265 && h265.IsRandomAccess(frame); !whole && o.s.keyframe != nil {
+		if !whole && o.s.keyframe != nil {
 			o.s.keyframe()
 		}
 		o.first, o.start = false, pts
