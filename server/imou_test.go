@@ -1,10 +1,15 @@
 package main
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +30,9 @@ type fakeImou struct {
 	expired bool
 	hook    string
 	hookOK  bool
+
+	asked     []string // about recordings
+	playFault string
 }
 
 func (f *fakeImou) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -62,6 +70,28 @@ func (f *fakeImou) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer("0", map[string]any{})
+	case method == "queryLocalRecords":
+		f.asked = append(f.asked, fmt.Sprint(in.Params["beginTime"], " ", in.Params["endTime"], " ", in.Params["queryRange"]))
+		if f.playFault != "" {
+			answer(f.playFault, nil)
+			return
+		}
+		records := []any{map[string]any{"beginTime": "2026-12-20 09:10:00", "endTime": "2026-12-20 09:20:00", "type": "Event"}, map[string]any{"beginTime": "2026-12-20 09:00:00", "endTime": "2026-12-20 09:10:00", "type": "Timing"}}
+		if in.Params["queryRange"] == "1-100" { // a full page, the rest of it long ago
+			for len(records) < 100 {
+				records = append(records, map[string]any{"beginTime": "2026-12-20 07:00:00", "endTime": "2026-12-20 07:01:00", "type": "Timing"})
+			}
+		} else {
+			records = []any{map[string]any{"beginTime": "2026-12-20 10:00:00", "endTime": "2026-12-20 10:05:00", "type": "Timing"}}
+		}
+		answer("0", map[string]any{"records": records})
+	case method == "createVideoDownloadStreamUrl":
+		f.asked = append(f.asked, fmt.Sprint(in.Params["businessType"], " ", in.Params["beginTime"], " ", in.Params["endTime"]))
+		key := sha256.Sum256([]byte("At_1ENCRYPTKEY"))
+		block, _ := aes.NewCipher(key[:])
+		box, _ := cipher.NewGCM(block)
+		nonce := []byte("twelve bytes")
+		answer("0", map[string]any{"url": box.Seal(nonce, nonce, []byte("rtsp://play.example/x?token=1"), nil)})
 	case method == "v2/device.property.get" && in.Params["properties"].([]any)[0] == imouPerson && f.person != nil && in.Params["channelId"] == "0":
 		answer("0", map[string]any{"properties": map[string]any{imouPerson: f.person}})
 	case method == "v2/device.property.set" && in.Params["deviceId"] == "SN":
@@ -201,5 +231,79 @@ func TestImou(t *testing.T) {
 	}
 	if _, body := call("GET", "/api/imou", nil); !strings.Contains(body, "chưa gọi được") {
 		t.Errorf("%s", body)
+	}
+}
+
+func TestImouRecordings(t *testing.T) {
+	f := &fakeImou{person: 0}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	client, host := cloudClient, imouHost
+	cloudClient, imouHost = srv.Client(), func(region string) string { return srv.URL + "/" + region }
+	defer func() { cloudClient, imouHost = client, host }()
+	c := newFirmwareCamera(t, "LC")
+	c.clock = 0
+	c.extra = func(w http.ResponseWriter, r *http.Request, body string) bool {
+		if strings.HasPrefix(r.URL.Path, "/cgi-bin/") {
+			panic(http.ErrAbortHandler)
+		}
+		if !strings.Contains(body, "GetSystemDateAndTime") {
+			return false
+		}
+		now := time.Now().UTC()
+		part := func(name string, t time.Time) string {
+			return fmt.Sprintf(`<tt:%s><tt:Time><tt:Hour>%d</tt:Hour><tt:Minute>%d</tt:Minute><tt:Second>%d</tt:Second></tt:Time><tt:Date><tt:Year>%d</tt:Year><tt:Month>%d</tt:Month><tt:Day>%d</tt:Day></tt:Date></tt:%s>`,
+				name, t.Hour(), t.Minute(), t.Second(), t.Year(), t.Month(), t.Day(), name)
+		}
+		return soapAnswer(w, "GetSystemDateAndTime", `<x:SystemDateAndTime>`+part("UTCDateTime", now)+part("LocalDateTime", now.Add(7*time.Hour))+`</x:SystemDateAndTime>`)
+	}
+	b := newFirmwareBench(t, c)
+	from := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC) // 7 in the morning there
+	list := func() (int, string) {
+		return b.p.api("GET", fmt.Sprintf("/api/cameras/cam/recordings?from=%d&until=%d", from.Unix(), from.Add(6*time.Hour).Unix()), b.tokens[admin], nil)
+	}
+	if status, body := list(); status != 422 || !strings.Contains(body, "imou_needed") {
+		t.Errorf("not connected: %d %s", status, body)
+	}
+	if status, body := b.p.api("PUT", "/api/imou", b.tokens[admin], map[string]string{"appId": "lc1", "secret": "s3cret"}); status != 204 {
+		t.Fatalf("%d %s", status, body)
+	}
+	status, body := list()
+	at := func(h, m int) int64 {
+		return from.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute).Unix()
+	}
+	for _, want := range []string{fmt.Sprintf(`{"start":%d,"end":%d,"event":false}`, at(2, 0), at(2, 10)), fmt.Sprintf(`{"start":%d,"end":%d,"event":true}`, at(2, 10), at(2, 20)), fmt.Sprintf(`"start":%d`, at(3, 0))} {
+		if status != 200 || !strings.Contains(body, want) {
+			t.Errorf("no %s: %d %s", want, status, body)
+		}
+	}
+	conn, err := b.a.conn(t.Context(), "cam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spans := conn.recentRecordings(time.Unix(at(2, 5), 0))
+	if len(spans) == 0 {
+		t.Fatal("the list is not kept")
+	}
+	if addr, err := spans[0].play(t.Context(), time.Unix(at(2, 5), 0)); err != nil || addr != "rtsp://play.example/x?token=1" {
+		t.Errorf("%s %v", addr, err)
+	}
+	f.mu.Lock()
+	if want := []string{"2026-12-20 07:00:00 2026-12-20 13:00:00 1-100", "2026-12-20 07:00:00 2026-12-20 13:00:00 101-200", "localRecord 2026-12-20 09:05:00 2026-12-20 09:20:00"}; !slices.Equal(f.asked, want) {
+		t.Errorf("%q", f.asked)
+	}
+	f.playFault = "OP1019"
+	f.mu.Unlock()
+	if status, body := list(); status != 200 || !strings.Contains(body, `"recordings":[]`) {
+		t.Errorf("%d %s", status, body)
+	}
+	f.mu.Lock()
+	f.playFault = "DV1049"
+	f.mu.Unlock()
+	if status, body := list(); status != 422 || !strings.Contains(body, "chưa có thẻ nhớ") {
+		t.Errorf("%d %s", status, body)
+	}
+	if _, err := imouAddress("AAAA", "At_1"); err == nil {
+		t.Error("nonsense was taken for an address")
 	}
 }

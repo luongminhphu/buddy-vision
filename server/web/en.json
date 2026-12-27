@@ -2146,7 +2146,6 @@
 ", đang che riêng tư": ", covered for privacy",
 "đang che riêng tư": "covered for privacy",
 "Kết nối Imou": "Connect Imou",
-"Để bật tắt nhận diện người trên camera Imou và biết khi camera thấy người. Lệnh và báo sự kiện đi qua máy chủ của Imou, hình thì không.": "Switches person detection on Imou cameras and tells the app when they see a person. Commands and events go through Imou's servers, video does not.",
 "Báo khi thấy người": "People seen",
 "Chưa nhận được": "Not arriving",
 "Đang nhận": "Arriving",
@@ -2165,9 +2164,6 @@
 "Vào Control board, mở App Information. Chưa có ứng dụng nào thì tạo một cái.": "Go to Control board, then App Information. If there is no app yet, create one.",
 "Chép App ID và App Secret vào đây.": "Copy the App ID and App Secret here.",
 "Mở trang của Imou": "Open Imou's page",
-"Nhận diện người trên camera Imou": "Person detection on Imou cameras",
-"Kết nối Imou một lần để bật tắt nhận diện người ngay trong app.": "Connect Imou once to switch person detection inside this app.",
-"Cần Internet, vì lệnh đi qua máy chủ của Imou. Mẫu nào Imou không cho phép thì app nói rõ, bạn chỉnh trong Imou Life.": "Needs the internet, because commands go through Imou's servers. If Imou doesn't allow it for a model, the app says so and you change it in Imou Life.",
 "Ở trang của Imou, chép App ID và App Secret.": "On Imou's page, copy the App ID and App Secret.",
 "Dán vào Cài đặt, bấm Thử và kết nối.": "Paste them in Settings and press Test and connect.",
 "Mở Nâng cao của camera để bật tắt nhận diện người.": "Open the camera's Advanced page to switch person detection.",
@@ -2192,5 +2188,10 @@
 "Phát hiện chuyển động": "Motion detection",
 "Ở Chỉ báo chuyển động của, chọn Người.": "Under Report movement of, choose People.",
 "Chỉ báo chuyển động của": "Report movement of",
-"Bỏ qua cây lay, mưa và ánh đèn. Chỉ báo khi camera nhận ra đúng loại đã chọn.": "Ignores moving trees, rain and lights. Reports only what the camera recognises as the chosen kind."
+"Bỏ qua cây lay, mưa và ánh đèn. Chỉ báo khi camera nhận ra đúng loại đã chọn.": "Ignores moving trees, rain and lights. Reports only what the camera recognises as the chosen kind.",
+"Để bật tắt nhận diện người trên camera Imou, biết khi camera thấy người và xem lại bản ghi trên thẻ nhớ. Hình trực tiếp vẫn đi trong mạng nhà, còn lệnh và bản ghi xem lại đi qua máy chủ của Imou.": "Switches person detection on Imou cameras, tells the app when they see a person, and plays what is on their memory card. Live video stays on the home network, while commands and played recordings go through Imou's servers.",
+"Kết nối camera Imou": "Connect Imou cameras",
+"Kết nối Imou một lần để bật tắt nhận diện người và xem lại bản ghi ngay trong app.": "Connect Imou once to switch person detection and play recordings inside this app.",
+"Cần Internet, vì lệnh và bản ghi xem lại đi qua máy chủ của Imou. Imou giới hạn số lượt gọi và lưu lượng miễn phí. Mẫu nào Imou không cho phép thì app nói rõ.": "Needs the internet, because commands and played recordings go through Imou's servers. Imou limits free calls and traffic. If Imou doesn't allow something for a model, the app says so.",
+"Bấm Xem lại để xem bản ghi trên thẻ nhớ của camera.": "Press Playback to watch what is on the camera's memory card."
 }
