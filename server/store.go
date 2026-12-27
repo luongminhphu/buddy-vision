@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -726,7 +727,13 @@ func (s *store) layout(userID int64) (layout, error) {
 		return layout{}, err
 	}
 	var l layout
-	return l, json.Unmarshal(raw, &l)
+	if err := json.Unmarshal(raw, &l); err != nil {
+		return layout{}, err
+	}
+	if l.Since == 0 && slices.Equal(l.Home, firstHome) {
+		l.Home = defaultLayout.Home
+	}
+	return l, nil
 }
 
 func (s *store) saveLayout(userID int64, raw []byte) error {

@@ -149,32 +149,25 @@ nav .brand { font-weight: 700; margin-bottom: 1rem; padding: 0 .6rem }
 main { padding: 1.5rem 2rem 2.5rem; min-width: 0; width: 100% }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; min-height: 56px }
 .card { background: var(--surface); border-radius: var(--r); padding: 1.1rem 1.25rem; display: grid; gap: .75rem; align-content: start }
-.columns { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 25vw, 640px); gap: var(--gap); align-items: start }
-@media (min-width: 1181px) { /* both columns end on one line: the map grows, or the last card on the right */
-  .columns { align-items: stretch }
-  .columns > div { display: flex; flex-direction: column }
-  .columns > div > :last-child, .columns .map .house { flex: 1 0 auto }
-  .columns .map { display: flex; flex-direction: column }
-}
-.columns .bare .house { height: auto; min-height: 0 }
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap) }
+.columns > .whole { grid-column: 1 / -1 }
+.bare .house { height: auto; min-height: 0 }
 .bare .empty { grid-template-columns: auto minmax(0, 1fr) auto; gap: .1rem 1rem; padding: 1.25rem; align-items: center; text-align: left; justify-items: start }
 .bare .empty > :is(.icon, .row) { grid-row: 1 / span 2; margin: 0 }
 .bare .empty > .row { grid-column: 3 }
 .bare .empty > p { grid-column: 2; max-width: 75ch }
-.columns.equal { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-.columns.single { grid-template-columns: minmax(0, 1fr) }
 .answers:empty { display: none }
-.columns > div { display: grid; gap: var(--gap); min-width: 0 }
-.columns > section { grid-column: 1 / -1 }
 .tiles.fit { max-width: calc(var(--across, 1) * 860px) } /* one camera alone doesn't fill the window */
 .columns section:not(.card) { display: grid; gap: var(--near) }
 
 /* home */
 .map { position: relative; padding: 0; gap: 0; overflow: hidden }
-.house { height: min(62vh, 1000px); min-height: 380px; position: relative; overflow: hidden; isolation: isolate; background: var(--surface) }
+.house { height: clamp(340px, min(50vh, 45vw), 720px); position: relative; overflow: hidden; isolation: isolate; background: var(--surface) }
 .house canvas { display: block; position: absolute; inset: 0 }
 .scan-status { position: absolute; left: 1rem; bottom: 1rem; padding: .35rem .75rem; border-radius: 10px; background: var(--sunken); font-size: .9rem }
-.floors { position: absolute; top: 1rem; left: 1rem; max-width: 60% }
+.map > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; padding: .6rem 1.25rem }
+.map > header .square { margin: 0 }
+.map > header select { min-width: 0; max-width: 14rem }
 .labels { position: absolute; inset: 0; pointer-events: none }
 .tag::after { content: ""; position: absolute; inset: -7px -4px } /* easier to hit than it looks */
 .tag { position: absolute; top: 0; left: 0; pointer-events: auto; min-height: 32px; padding: 0 .75rem; font-size: .875rem; border: 1px solid var(--line); transition: background .15s }
@@ -527,7 +520,7 @@ dialog h2 { font-size: 1.25rem }
 }
 @media (max-width: 640px) {
   #app { display: block; padding-bottom: calc(72px + env(safe-area-inset-bottom)) }
-  .house { height: 240px; min-height: 0 }
+  .house { height: 240px }
   nav, body:has(#offline:not([hidden])) nav { position: fixed; inset: auto 0 0; height: auto; z-index: 3; flex-direction: row; background: var(--surface); padding: .25rem .5rem calc(.25rem + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line) }
   nav a { flex: 1 }
   nav .brand, .gap, nav .look { display: none }
@@ -566,7 +559,6 @@ dialog h2 { font-size: 1.25rem }
   .home > .top > .logo + div { min-height: 44px; align-content: center }
   h1 { font-size: 1.6rem }
   .home h1 { font-size: min(1.2rem, 4.8vw); line-height: 1.3; letter-spacing: -.01em }
-  .home .map:has(.empty) .house { height: auto }
   .bare .empty { padding: 1.1rem 1.25rem }
   .bare .empty > .row { grid-column: 1 / -1; grid-row: auto; margin-top: .6rem }
   .home > .top > .logo { display: block }
@@ -574,10 +566,8 @@ dialog h2 { font-size: 1.25rem }
   .icon-only { position: relative; width: 44px; padding: 0 }
   .icon-only span { position: absolute; left: 0; width: 1px; overflow: hidden; clip-path: inset(50%) } /* still read aloud */
   .legend { gap: 0 1rem; font-size: .8125rem }
-  main:not(.home) .tiles.compact { grid-template-columns: 1fr 1fr; gap: var(--near) }
+  .tiles.compact { grid-template-columns: 1fr 1fr; gap: var(--near) }
   .tiles.compact .caption { flex-wrap: wrap }
-  .home .tiles.compact { grid: auto / auto-flow 72%; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -1rem; padding: 0 1rem .25rem; scroll-padding: 1rem }
-  .home .tiles.compact .tile { scroll-snap-align: start }
   #toast { bottom: calc(5.5rem + env(safe-area-inset-bottom)) }
   .pair { grid-template-columns: 1fr }
   .replay .stack .row .row { width: 100%; justify-content: space-between }

@@ -57,10 +57,20 @@ func TestBrowserSession(t *testing.T) {
 		t.Fatalf("save layout: %d %s", resp.StatusCode, body)
 	}
 	got, _ := a.store.layout(1)
-	want := layout{Home: []string{"events", "map", "assistant", "cameras"}, Tabs: defaultLayout.Tabs, Hidden: []string{"home:map", "tab:events"},
+	want := layout{Home: []string{"events", "map", "cameras", "assistant"}, Since: 2, Tabs: defaultLayout.Tabs, Hidden: []string{"home:map", "tab:events"},
 		Cameras: []string{}, Tile: "large", Theme: "dark", Accent: "blue"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("layout\n got %+v\nwant %+v", got, want)
+	}
+
+	old := `"home":["map","assistant","cameras","events"],"theme":"dark"`
+	for saved, first := range map[string]string{`{` + old + `}`: "cameras", `{` + old + `,"since":2}`: "assistant"} {
+		if err := a.store.saveLayout(1, []byte(saved)); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := a.store.layout(1); got.Home[1] != first || got.Theme != "dark" {
+			t.Errorf("%s: %+v", saved, got)
+		}
 	}
 
 	for _, c := range []struct{ size, status int }{{256, 200}, {513, 400}} {
