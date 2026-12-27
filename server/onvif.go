@@ -157,9 +157,10 @@ type onvifConn struct {
 	stopMove *time.Timer
 	kept     keptRecordings
 
-	hidden func() error           // refuses pictures while the camera is private; nil while it is being added
-	traits atomic.Pointer[traits] // does not change while the camera stays open
-	noTile atomic.Bool            // its light profile gave no good picture
+	hidden func() error                   // refuses pictures while the camera is private; nil while it is being added
+	more   func(context.Context) []option // what its maker's cloud adds, nil for most
+	traits atomic.Pointer[traits]         // does not change while the camera stays open
+	noTile atomic.Bool                    // its light profile gave no good picture
 
 	pictures sync.Map // profile token -> address of its snapshot: asking for it takes as long as a move
 }

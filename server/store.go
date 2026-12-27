@@ -297,6 +297,19 @@ CREATE TABLE IF NOT EXISTS sign_in ( -- set in the app instead of the environmen
   secret_enc BYTEA NOT NULL,
   tenant     TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS imou ( -- the owner's app at Imou's Open Platform
+  one        BOOLEAN PRIMARY KEY CHECK (one),
+  app_id     TEXT NOT NULL,
+  secret_enc BYTEA NOT NULL,
+  region     TEXT NOT NULL,
+  events     TEXT NOT NULL DEFAULT '', -- why Imou doesn't call this server, '' when it does
+  public     TEXT NOT NULL DEFAULT '', -- the address it was given
+  hook       TEXT NOT NULL DEFAULT ''  -- hash of the key in that address
+);
+CREATE TABLE IF NOT EXISTS imou_cameras (
+  camera_id TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
+  device_id TEXT NOT NULL UNIQUE
+);
 CREATE TABLE IF NOT EXISTS xiaomi_accounts (
   id        TEXT PRIMARY KEY,
   token_enc BYTEA NOT NULL

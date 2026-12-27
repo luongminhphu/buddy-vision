@@ -2337,7 +2337,7 @@ function advanced(path) {
       const control = e.currentTarget;
       if (!o.confirm || await confirm({ 'system/reboot': tr('Khởi động lại camera?'), 'ptz/set-home': tr('Đặt hướng đang nhìn làm vị trí gốc?') }[o.id] ?? `${c.label}?`, c.label, { 'system/reboot': tr('Hình sẽ mất khoảng 1 đến 2 phút.'), 'ptz/set-home': tr('Vị trí gốc cũ bị thay.') }[o.id] ?? (o.id.startsWith('relay/') && tr`${o.label}. Nếu ngõ ra này nối với khoá cửa hoặc còi, nó có tác dụng ngay.`))) set(control, o, c.value);
     }))));
-    if (o.kind === 'note') return h('div', { className: 'info' }, h('strong', {}, o.label), h('p', {}, o.value));
+    if (o.kind === 'note') return h('div', { className: 'info' }, h('strong', {}, o.label), h('p', {}, o.value), o.id === 'vendor/imou' && can('admin') && h('a', { className: 'button', href: '#/settings/imou' }, tr('Kết nối Imou')));
   };
   load();
   return el;
@@ -2578,6 +2578,7 @@ const SETTINGS = [
   [tr('Thiết bị và mạng'), 'cctv', [
     ['gadgets', tr('Đèn, còi, khoá'), () => can('admin')],
     ['router', 'Router', () => can('admin'), true],
+    ['imou', 'Imou', () => can('admin')],
     ['firmware', tr('Firmware camera'), () => can('admin'), true], // last: asking every camera takes long
   ]],
   [tr('Cảnh báo và tự động'), 'bell', [
@@ -2642,6 +2643,7 @@ function settings(id) {
     domain: () => [filled(address)],
     diagnosis: () => [filled(diagnosis)],
     homes: () => { const box = h('div', { className: 'pages' }); links.page(box); return [box]; },
+    imou: () => [filled(imou)],
     firmware: () => [firmwares()],
     update: () => [updates()],
     backup: () => [filled(backups), filled(clouds), filled(takeBackup)],
@@ -2766,6 +2768,7 @@ function appPassword(server) {
   if (server.startsWith('smtp.gmail')) return [tr('Gmail: bật Xác minh 2 bước cho tài khoản, tạo mật khẩu ứng dụng rồi dán vào ô Mật khẩu.'), ...link('https://myaccount.google.com/apppasswords')];
   if (server.startsWith('smtp.mail.me')) return [tr('iCloud: mở Đăng nhập và bảo mật, tạo mật khẩu dành riêng cho ứng dụng rồi dán vào ô Mật khẩu.'), ...link('https://account.apple.com')];
   if (server.startsWith('smtp.mail.yahoo')) return [tr('Yahoo: mở phần bảo mật của tài khoản, tạo mật khẩu ứng dụng rồi dán vào ô Mật khẩu.'), ...link('https://login.yahoo.com/account/security')];
+  if (server.includes('.zoho.')) return [tr('Zoho: nếu tài khoản bật xác minh 2 bước, tạo mật khẩu ứng dụng rồi dán vào ô Mật khẩu. Địa chỉ gửi phải thuộc tài khoản này.'), ...link('https://accounts.zoho.com/home#security/app_password'), ' ', tr('Nếu Zoho ghi máy chủ khác cho tài khoản của bạn, chọn Dịch vụ khác rồi nhập máy chủ đó.'), ' ', h('a', { href: 'https://mail.zoho.com/zm/#settings/all/mailaccounts', target: '_blank', rel: 'noopener' }, tr('Xem máy chủ trong Zoho'))];
   return [tr('Tìm máy chủ gửi thư (SMTP) trong phần trợ giúp của dịch vụ thư. Cổng thường là 587. Nếu dịch vụ có mật khẩu ứng dụng thì dùng mật khẩu đó.')];
 }
 
@@ -2773,11 +2776,11 @@ function appPassword(server) {
 function mailbox(mail, reload, lone) {
   const too = h('input', { type: 'checkbox', checked: true });
   const text = (value, props) => h('input', { type: 'text', value: value ?? '', spellcheck: false, autocomplete: 'off', ...props });
-  const known = [['smtp.gmail.com:587', 'Gmail'], ['smtp.mail.me.com:587', 'iCloud'], ['smtp.mail.yahoo.com:587', 'Yahoo'], ['', tr('Dịch vụ khác')]];
+  const known = [['smtp.gmail.com:587', 'Gmail', 'gmail.com'], ['smtp.mail.me.com:587', 'iCloud', 'icloud.com'], ['smtp.mail.yahoo.com:587', 'Yahoo', 'yahoo.com'], ['smtp.zoho.com:465', tr('Zoho Mail, cá nhân hoặc gói miễn phí'), 'zohomail.com'], ['smtppro.zoho.com:465', tr('Zoho Mail, tên miền riêng gói trả phí'), 'example.com'], ['', tr('Dịch vụ khác'), 'example.com']];
   let listed = true; // a service from the list, where the sender is the user name
   const sender = () => { from.required = !listed && !user.value.includes('@'); };
-  const pick = v => { listed = !!v; settle(own); own.hidden = !!v; if (v || known.some(([x]) => x === server.value)) server.value = v; for (const [el, on] of [[server, !v], [user, v]]) if (on) el.dataset.asked = ''; else delete el.dataset.asked; hint.replaceChildren(...appPassword(v)); user.type = v ? 'email' : 'text'; user.required = !!v; sender(); password.required = !!v && !(mail.user && mail.server === v); };
-  const server = text(mail.server, { required: true, placeholder: 'mail.example.com:587' }), user = text(mail.user, { placeholder: 'name@gmail.com' }), password = h('input', { type: 'password', autocomplete: 'new-password', placeholder: mail.source && mail.user ? '••••••••' : '' });
+  const pick = v => { listed = !!v; settle(own); own.hidden = !!v; if (v || known.some(([x]) => x === server.value)) server.value = v; for (const [el, on] of [[server, !v], [user, v]]) if (on) el.dataset.asked = ''; else delete el.dataset.asked; hint.replaceChildren(...appPassword(v)); user.type = v ? 'email' : 'text'; user.placeholder = `name@${known.find(([x]) => x === v)[2]}`; user.required = !!v; sender(); password.required = !!v && !(mail.user && mail.server === v); };
+  const server = text(mail.server, { required: true, placeholder: 'mail.example.com:587' }), user = text(mail.user), password = h('input', { type: 'password', autocomplete: 'new-password', placeholder: mail.source && mail.user ? '••••••••' : '' });
   const from = text(mail.from === mail.user ? '' : mail.from), to = h('input', { type: 'email', required: true, autocomplete: 'email', value: mine() }), save = h('button', { className: 'primary' }, tr('Gửi thử và lưu'));
   const own = field(tr('Máy chủ thư và cổng'), server), first = mail.server ? known.find(([x]) => x === mail.server)?.[0] ?? '' : known[0][0];
   const hint = h('p', { className: 'muted' });
@@ -3326,6 +3329,30 @@ function signIns() {
 const CLOUDFLARE = `https://dash.cloudflare.com/profile/api-tokens?${new URLSearchParams({ permissionGroupKeys: JSON.stringify([{ key: 'zone', type: 'read' }, { key: 'dns', type: 'edit' }]), accountId: '*', zoneId: 'all', name: 'Buddy Vision' })}`;
 
 /** Signing in to Xiaomi takes up to three steps, and which ones is up to Xiaomi. */
+/** Imou keeps person detection closed on the home network, so its own service switches it. */
+const imou = box => section(box, tr('Kết nối Imou'), () => api('GET', '/api/imou'), d => {
+  const id = h('input', { type: 'text', value: d.appId, required: true, autocomplete: 'off', spellcheck: false, 'data-asked': '' }), secret = h('input', { type: 'password', required: true, autocomplete: 'off', placeholder: d.connected ? '••••••••' : '' }), save = h('button', { className: 'primary' }, tr('Thử và kết nối'));
+  const free = state.cameras.filter(c => !d.cameras.some(x => x.cameraId === c.id));
+  box.replaceChildren(...[h('h2', {}, icon('cctv'), tr('Kết nối Imou'), helpLink('imou')),
+    h('p', { className: 'muted' }, tr('Để bật tắt nhận diện người trên camera Imou và biết khi camera thấy người. Lệnh và báo sự kiện đi qua máy chủ của Imou, hình thì không.')),
+    h('dl', {}, condition(!d.connected ? 'off' : d.error ? 'bad' : 'on', !d.connected ? tr('Chưa kết nối') : d.error ? tr('Không đọc được') : tr('Đã kết nối')),
+      d.connected && !d.error && [h('dt', {}, tr('Báo khi thấy người')), h('dd', {}, d.events ? tr('Chưa nhận được') : tr('Đang nhận'))]),
+    (d.error || d.events) && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error || d.events)),
+    d.connected && !d.error && !d.cameras.length && h('p', { className: 'info' }, tr('Tài khoản Imou này không có camera nào. Hãy dùng đúng tài khoản của app Imou Life.')),
+    d.cameras.length > 0 && h('ul', { className: 'people roomy' }, d.cameras.map(x => h('li', {}, icon('cctv'), h('div', {}, h('strong', {}, x.deviceName || x.deviceId), h('small', {}, x.cameraId ? tr`Là camera ${names()[x.cameraId] ?? ''}` : tr('Chưa biết là camera nào ở đây'))),
+      x.cameraId ? h('a', { className: 'button', href: cameraHref(x.cameraId, { tab: 'advanced' }) }, tr('Mở Nâng cao'))
+        : free.length > 0 && select([['', tr('Chọn camera')], ...free.map(c => [c.id, c.name])], '', v => v && run(null, async () => { await api('PUT', '/api/imou/cameras', { deviceId: x.deviceId, cameraId: v }); await imou(box); }), { 'aria-label': tr`Camera của ${x.deviceName || x.deviceId}` })))),
+    d.connected && h('div', { className: 'row pairs' }, button('refresh-cw', tr('Kiểm tra lại'), e => run(e.currentTarget, async () => { await api('POST', '/api/imou/check'); await imou(box); }, tr('Đã hỏi lại Imou'))), button('trash-2', tr('Gỡ kết nối'), async e => {
+      const c = e.currentTarget;
+      if (await confirm(tr('Gỡ kết nối Imou? Camera vẫn xem được, nhưng app không bật tắt được nhận diện người nữa.'), tr('Gỡ kết nối'))) await run(c, async () => { await api('DELETE', '/api/imou'); await imou(box); }, tr('Đã gỡ kết nối Imou'));
+    }, { className: 'plain risky' })),
+    h('details', { open: !d.connected }, h('summary', {}, d.connected ? tr('Đổi kết nối') : tr('Kết nối một lần')), h('form', { className: 'stack', onsubmit: e => {
+      e.preventDefault();
+      run(save, async () => { await api('PUT', '/api/imou', { appId: id.value, secret: secret.value }); await imou(box); }, tr('Đã kết nối Imou'));
+    } }, h('ol', { className: 'steps' }, [tr('Mở trang của Imou, đăng nhập bằng đúng tài khoản của app Imou Life.'), tr('Vào Control board, mở App Information. Chưa có ứng dụng nào thì tạo một cái.'), tr('Chép App ID và App Secret vào đây.')].map(x => h('li', {}, x))),
+      h('div', { className: 'row' }, outside('globe', 'https://open.imoulife.com', tr('Mở trang của Imou'))), h('div', { className: 'pair' }, field('App ID', id), field('App Secret', secret)), h('div', { className: 'row end' }, save)))].filter(Boolean));
+});
+
 function xiaomi() {
   const box = h('div', { className: 'stack' });
   const ask = (parts, read, text) => {

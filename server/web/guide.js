@@ -105,6 +105,11 @@ export const HELP = [
       [tr('Vị trí gốc: hướng camera quay về sau khi bạn điều khiển.'), () => `<path d="M88 66L206 16V116z" fill="${gold}" fill-opacity=".35"/>` + device(70, 74, 1.4) + disc('house', 176, 66, 16)],
       [tr('Đổi nhầm? Bấm Hoàn tác trong thông báo vừa hiện.'), () => page(tr('Hình ảnh'), words(32, 48, 90) + words(32, 64, 60) + flip(178, 46)) + box(28, 90, 184, 32, ink, 10) + text(40, 110, tr('Đã gửi tới camera'), { fill: paper }) + text(200, 110, tr('Hoàn tác'), { bold: true, fill: gold, at: 'end' }) + tap(200, 118)],
     ] },
+    { id: 'imou', q: tr('Nhận diện người trên camera Imou'), tip: tr('Kết nối Imou một lần để bật tắt nhận diện người ngay trong app.'), also: 'imou life lechange nguoi human person app id secret', ...settings('imou', 'Imou', 'admin'), note: tr('Cần Internet, vì lệnh đi qua máy chủ của Imou. Mẫu nào Imou không cho phép thì app nói rõ, bạn chỉnh trong Imou Life.'), shots: [
+      [tr('Ở trang của Imou, chép App ID và App Secret.'), () => page('App Information', text(32, 58, 'App ID', { size: 9.5 }) + typed(32, 63, 140, 'lc1a2b3c4d') + text(32, 100, 'App Secret', { size: 9.5 }) + typed(32, 105, 140, '••••••••••') + sign('copy', 190, 73, 14) + sign('copy', 190, 115, 14))],
+      [tr('Dán vào Cài đặt, bấm Thử và kết nối.'), () => page('Imou', typed(32, 46, 176, 'lc1a2b3c4d') + typed(32, 74, 176, '••••••••••') + press(120, 116, tr('Thử và kết nối'), { main: true, tapped: true }))],
+      [tr('Mở Nâng cao của camera để bật tắt nhận diện người.'), () => page(tr('AI trên camera'), row(32, 50, 176, 'user', tr('Nhận diện người'), flip(174, 54.5) + tap(192, 66)))],
+    ] },
     { id: 'firmware', q: tr('Nâng cấp firmware camera'), tip: tr('Bản mới sửa lỗi và vá bảo mật. Quản trị viên xác nhận từng camera.'), also: 'cap nhat phien ban', ...settings('firmware', tr('Firmware camera'), 'admin'), shots: [
       [tr('Có bản mới thì app báo ngay ở Firmware camera.'), () => page(tr('Firmware camera'), row(32, 46, 176, 'cctv', tr('Cổng'), pill(204 - tr('Bản mới').length * 2.45 - 7, 58, tr('Bản mới'))) + row(32, 78, 176, 'cctv', tr('Sân'), yes(196, 90, 7)))],
       [tr('Không hỏi được hãng? Tải file từ trang của hãng: đúng model, đúng phiên bản phần cứng, đúng vùng bán.'), () => card(24, 28, 84, 94) + disc('file-down', 66, 62, 20) + mid(66, 102, 'DS-2CD2143', { size: 9.5, bold: true }) + device(170, 74, 1.4) + mid(172, 116, 'DS-2CD2143', { size: 9.5, bold: true }) + yes(122, 70, 11)],
@@ -220,7 +225,7 @@ export const HELP = [
       [tr('Quản trị viên nhập nơi nhận.'), () => home(46, 75, 22) + [['mail', 'Email', 28], ['users', 'Teams', 75], ['message-circle', 'Discord', 122]].map(([n, s, y]) => arrow(76, 75 + (y - 75) / 4, 122, y) + card(130, y - 17, 94, 34, 9) + sign(n, 148, y, 15) + text(164, y + 3.5, s, { bold: true })).join('')],
       [tr('Bấm Gửi thử, rồi mở kênh xem tin đã tới chưa.'), () => page('Discord', box(32, 46, 176, 32, soft, 8) + disc('bell', 48, 62, 9) + words(64, 55, 100, ink) + words(64, 66, 70, muted) + press(120, 108, tr('Gửi thử'), { main: true, name: 'send', tapped: true }))],
     ] },
-    { id: 'mailbox', q: tr('Thiết lập hộp thư gửi'), tip: tr('Địa chỉ máy chủ dùng để gửi cảnh báo và mã đăng nhập, khác với nơi nhận.'), also: 'smtp gmail icloud yahoo mat khau ung dung', ...settings('channels', tr('Kênh cảnh báo'), 'admin'), note: tr('Gmail, iCloud và Yahoo không nhận mật khẩu thường ngày. Chưa thấy thư thì xem mục thư rác.'), shots: [
+    { id: 'mailbox', q: tr('Thiết lập hộp thư gửi'), tip: tr('Địa chỉ máy chủ dùng để gửi cảnh báo và mã đăng nhập, khác với nơi nhận.'), also: 'smtp gmail icloud yahoo zoho mat khau ung dung', ...settings('channels', tr('Kênh cảnh báo'), 'admin'), note: tr('Gmail, iCloud và Yahoo không nhận mật khẩu thường ngày, Zoho cũng vậy khi bật xác minh 2 bước. Chưa thấy thư thì xem mục thư rác.'), shots: [
       [tr('Chọn dịch vụ thư, nhập địa chỉ email đầy đủ và mật khẩu ứng dụng.'), () => page(tr('Hộp thư gửi'), typed(32, 44, 176, 'nha@example.com') + typed(32, 70, 176, '•••• •••• •••• ••••') + sign('key-round', 196, 80, 12, 'var(--gold)') + text(32, 106, tr('Mật khẩu ứng dụng'), { size: 9.5, fill: muted }))],
       [tr('Máy chủ gửi một thư thử, và chỉ lưu khi thư đi được.'), () => home(50, 75, 22) + arrow(80, 75, 138, 75) + card(148, 48, 72, 54, 8) + `<path d="M150 52l34 26 34-26" fill="none" stroke="${blue}" stroke-width="2.5"/>` + yes(220, 48, 11)],
     ] },
@@ -364,7 +369,7 @@ const OPTIONS = [
   [/powerLineFrequencyMode$/, tr('Chọn 50 Hz ở Việt Nam để hình không nhấp nháy dưới đèn.')],
   [/(NoiseReduce\/mode|noiseReduce.*mode)$/i, tr('Bớt hạt trên hình lúc tối. Mức cao có thể làm hình hơi mờ.')],
   [/supplementLightMode$/, tr('Đèn trắng cho hình có màu ban đêm. Hồng ngoại thì kín đáo hơn.')],
-  [/^dahua\/.*(Human|People|Person)/i, tr('Báo riêng khi thấy người, bớt báo nhầm vì cây lay hay ánh đèn. Trên một số camera phải bật cả Phát hiện chuyển động.')],
+  [/^(dahua|imou)\/.*(Human|People|Person)/i, tr('Báo riêng khi thấy người, bớt báo nhầm vì cây lay hay ánh đèn. Trên một số camera phải bật cả Phát hiện chuyển động.')],
   [/SmartMotionDetect\[0\]\.Enable$/, tr('Công tắc chung cho nhận diện người và xe.')],
   [/LeLensMask/, tr('Che ống kính để không ai xem được, kể cả bạn.')],
 ];
