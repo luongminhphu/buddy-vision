@@ -258,7 +258,7 @@ button.eye[aria-pressed=true] { background: var(--accent); color: var(--on-accen
   .stage > .tools { flex-wrap: nowrap }
   .stage > .tools > * { flex: 1 1 auto }
   .stage { min-width: 0 }
-  .stage > .tools > select { min-width: 8rem }
+  .stage > .tools > .asked { min-width: 11rem }
   .stage > .tools > button { min-width: 0; padding-inline: .5rem }
   .stage > .tools :is(select, .button, button) { width: 100% }
 }
@@ -354,10 +354,12 @@ label.item > span { display: grid; line-height: 1.35 }
 .names:empty { display: none }
 .lead { max-width: 75ch; margin: -.5rem 0 1.25rem }
 
-/* two cameras, looking back */
+/* several cameras, looking back */
 .stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap) }
 .stage > div:first-child { position: relative }
-.mini { position: absolute; top: .75rem; right: .75rem; width: min(34%, 340px); border-radius: 14px; box-shadow: 0 0 0 2px var(--surface), 0 8px 28px rgb(0 0 0 / .4) }
+.minis { position: absolute; inset: .75rem .75rem calc(1.2rem + 44px) auto; display: flex; flex-direction: column; align-items: flex-end; gap: .6rem; pointer-events: none } /* as high as the picture, down to its buttons */
+.minis > .mini { width: auto; height: min(42%, 191px, (100% - (var(--count) - 1) * .6rem) / var(--count)); pointer-events: auto }
+.mini { border-radius: 14px; box-shadow: 0 0 0 2px var(--surface), 0 8px 28px rgb(0 0 0 / .4) }
 .mini video { object-fit: cover }
 .mini .live { top: .4rem; left: .4rem; font-size: .75rem }
 .mini .note { padding: .5rem; padding-bottom: 2.2rem; gap: .3rem; font-size: .85rem; line-height: 1.3 }
@@ -366,6 +368,22 @@ label.item > span { display: grid; line-height: 1.35 }
 .mini .note button { position: relative; z-index: 1; min-height: 36px }
 .mini > .square { position: absolute; top: 0; right: 0; color: #fff; background: none }
 .mini > .square .icon { padding: 3px; width: 26px; height: 26px; border-radius: 8px; background: rgb(0 0 0 / .68) }
+.asked { display: inline-flex; align-items: center }
+.asked > select { flex: 1 1 auto }
+.asked > .ask-tip, .stage > .tools .asked > .ask-tip { flex: none; width: 44px; margin-right: -.25rem }
+[aria-pressed=true]:has(> .icon):is(.asked > *) { background: var(--accent); border-color: var(--accent); color: var(--on-accent) }
+
+/* the floating window: one camera, two side by side or under each other, or two by two */
+.floating { padding: 0; background: #000; overflow: hidden }
+.four { height: 100vh; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); grid-auto-rows: auto; gap: 2px }
+.four[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.four:is([data-count="3"], [data-count="4"]) { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)) }
+@media (max-aspect-ratio: 16/9) { .four[data-count="2"] { grid-template: repeat(2, minmax(0, 1fr)) / minmax(0, 1fr) } }
+.four .mini { border-radius: 0; box-shadow: none; aspect-ratio: auto; max-height: none; min-height: 0 }
+.four .mini video { object-fit: contain }
+.four > select { grid-column: 1 / -1; min-height: 36px; margin: 4px; border: 0; background-color: #2b323f; color: #fff }
+.four[data-count="3"] > select { grid-column: auto; place-self: center; min-height: 44px }
+
 .between { justify-content: space-between }
 .replay .loading { margin: 0 }
 .timeline { position: relative; height: 52px; border-radius: 12px; background: var(--sunken); cursor: pointer; touch-action: pan-y; user-select: none }
