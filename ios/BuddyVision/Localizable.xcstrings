@@ -11905,6 +11905,16 @@
     }
    }
   },
+  "Xe": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Vehicle"
+     }
+    }
+   }
+  },
   "Xe nhà": {
    "localizations": {
     "en": {

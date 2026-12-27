@@ -135,6 +135,7 @@ struct TopicView: View {
 struct HelpView: View {
     let api: API
     @State private var search = ""
+    @Environment(\.dynamicTypeSize) private var size
 
     /// Letters without their marks, as many people type.
     private static func plain(_ text: String) -> String { text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).replacing("đ", with: "d") }
@@ -167,7 +168,8 @@ struct HelpView: View {
                                         NavigationLink { TopicView(topic: topic, api: api) } label: {
                                             VStack(alignment: .leading, spacing: 0) {
                                                 Shot(topic: topic, number: topic.cover)
-                                                Text(topic.question).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).padding(12)
+                                                Text(topic.question).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
+                                                    .lineLimit(size.isAccessibilitySize ? 20 : 3, reservesSpace: !size.isAccessibilitySize).padding(12) // tiles of one size
                                                 Spacer(minLength: 0)
                                             }
                                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
