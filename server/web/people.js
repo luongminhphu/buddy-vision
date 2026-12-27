@@ -54,10 +54,10 @@ export default function peopleOf({ h, button, iconButton, api, run, confirm, dia
     }
     function draw() {
       const on = h('input', { type: 'checkbox', className: 'switch', checked: got.on, 'aria-label': tr('Tự tìm và nhận ra người'), onchange: () => run(on, async () => { try { await save(on.checked, got.off); } catch (error) { on.checked = !on.checked; throw error; } await fresh(); }) });
-      const problem = !got.ready ? tr('Bản máy chủ này chưa có phần tìm người. Hãy bấm Cập nhật trong Cài đặt.') : got.failed ? tr('Lần tìm người gần nhất bị lỗi. Máy chủ tự thử lại khi camera thấy chuyển động.') : got.leftOut ? tr`Hôm nay máy chủ bận nên bỏ qua ${got.leftOut} lượt. Hãy bớt camera cần tìm người.` : '';
+      const problem = !got.ready ? can('admin') ? tr('Bản máy chủ này chưa có phần tìm người. Hãy bấm Cập nhật trong Cài đặt.') : tr('Máy chủ chưa có phần tìm người. Hãy nhờ quản trị viên cập nhật.') : got.failed ? tr('Lần tìm người gần nhất bị lỗi. Máy chủ tự thử lại khi camera thấy chuyển động.') : got.leftOut ? tr`Hôm nay máy chủ bận nên bỏ qua ${got.leftOut} lượt. Hãy bớt camera cần tìm người.` : '';
       told.replaceChildren(...[can('admin') && got.ready && h('label', { className: 'line' }, h('span', {}, tr('Tự tìm và nhận ra người'), got.tookMs > 0 && got.on && h('small', {}, tr`Máy chủ mất ${(got.tookMs / 1000).toLocaleString(locale, { maximumFractionDigits: 1 })} giây cho mỗi ảnh.`)), on),
         can('admin') && got.ready && got.on && h('div', {}, button('cctv', tr`Chọn camera, đang dùng ${state.cameras.length - got.off.length}/${state.cameras.length}`, cameras, { className: 'plain' })),
-        problem && h('p', { className: 'told' }, icon('triangle-alert'), h('span', {}, problem)),
+        problem && h('p', { className: 'told' }, icon('triangle-alert'), h('span', {}, problem, !got.ready && can('admin') && [' ', h('a', { href: '#/settings/update' }, tr('Mở Cập nhật'))])),
         !got.on && !can('admin') && h('p', { className: 'muted' }, tr('Quản trị viên đang tắt phần này.')),
         got.on && got.ready && !got.groups.length && h('p', { className: 'muted' }, tr('Chưa thấy ai trong 3 ngày qua. Khi camera thấy chuyển động, app tự tìm người và gom ảnh vào đây.'))].filter(Boolean));
       const some = all ? got.groups : got.groups.slice(0, 6), rest = got.groups.length - some.length;

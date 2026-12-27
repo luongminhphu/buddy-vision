@@ -7,7 +7,7 @@ Giao diện web cho máy tính và điện thoại, cùng ứng dụng iPhone, �
 - **Giữ nhà**: nhắc cả nhà khi cửa, cửa cuốn mở quá lâu, đèn còn sáng, có người hoặc có thể có người giao hàng. Ai bấm "Để tôi lo" thì người khác biết để khỏi lo nữa.
 - **Thời tiết hôm nay**: ở trang từng camera, gồm Nắng và Mưa. Phần Mưa nhắc cả nhà khi có vẻ đang mưa mà đồ còn phơi, và cần AI. Ở phần Nắng, quản trị viên vẽ tối đa 3 vùng, như dây phơi hay chỗ để xe, trên camera đứng yên. Sau ít nhất 3 ngày nắng, ứng dụng cho biết vùng đó thường có nắng lúc nào, không cần AI. Khi nhiều mây, ứng dụng nói chưa chắc. Giờ theo `TZ` của máy chủ.
 - **Cá nhân hoá**: mỗi người tự sắp xếp, ẩn hiện từng mục, chọn màu và kiểu sáng tối. Cách sắp xếp theo tài khoản, giống nhau trên iPhone và web.
-- **Tiếng Việt và tiếng Anh**: chọn ở màn hình đăng nhập hoặc trong *Cài đặt*, *Giao diện*. Trang web, trang đăng nhập, email chứa mã, lỗi và thông báo đều theo ngôn ngữ mỗi người chọn. Ứng dụng iPhone theo ngôn ngữ chọn cho ứng dụng trong phần Cài đặt của iPhone. Khi sửa câu chữ, sửa cả bản tiếng Anh trong `server/web/en.json` (trang web), `server/en.json` (máy chủ) hoặc `ios/BuddyVision/Localizable.xcstrings` (iPhone), nếu thiếu thì bài kiểm tra sẽ báo.
+- **Tiếng Việt và tiếng Anh**: chọn ở màn hình đăng nhập hoặc trong *Cài đặt*, *Cá nhân hoá*, *Giao diện*. Trang web, trang đăng nhập, email chứa mã, lỗi và thông báo đều theo ngôn ngữ mỗi người chọn. Ứng dụng iPhone theo ngôn ngữ chọn cho ứng dụng trong phần Cài đặt của iPhone. Khi sửa câu chữ, sửa cả bản tiếng Anh trong `server/web/en.json` (trang web), `server/en.json` (máy chủ) hoặc `ios/BuddyVision/Localizable.xcstrings` (iPhone), nếu thiếu thì bài kiểm tra sẽ báo.
 - **Cơ bản**: xem trực tiếp, chụp ảnh, xoay, phóng to, vị trí lưu sẵn. Màn hình này giống nhau cho mọi camera. Trên web, đặt được tới 3 khung nhỏ lên hình lớn, và cửa sổ nổi ghép 4 camera trên Chrome, Edge.
 - **Riêng tư**: bấm con mắt trên một camera để che camera đó với cả nhà, bấm lần nữa để mở lại, hoặc hẹn giờ tự mở. Trong lúc che, máy chủ không đưa ra hình trực tiếp, ảnh chụp, sự kiện hay đoạn xem lại của lúc đó, và không gửi hình cho AI. Camera hoặc đầu ghi có thể vẫn ghi hình; camera Dahua, Imou có tính năng tự che ống kính thì được bảo che luôn. Chưa thử trên camera thật.
 - **Rewind (Tìm checkpoint)**: khoanh một chỗ trên hình, app tìm ngược trong 24 giờ xem chỗ đó đổi từ lúc nào và mở đúng đoạn video. Cần bản ghi trên camera hoặc đầu ghi, và cần AI.
@@ -84,7 +84,7 @@ Camera Xiaomi không có ONVIF và RTSP. Bấm *Thêm camera*, *Thêm camera Xia
 
 Máy chủ là Hub. Mỗi nhà khác cần một Spoke: thiết bị nhỏ luôn cắm điện, tự tìm camera ở đó và tự nối về máy chủ. Router ở nhà đó không phải chỉnh gì.
 
-1. Vào *Cài đặt*, *Nhà từ xa*, bấm *Thêm nhà*, rồi tải ảnh thẻ nhớ.
+1. Vào *Cài đặt*, *Địa điểm*, *Nhà từ xa*, bấm *Thêm nhà*, rồi tải ảnh thẻ nhớ.
 2. Ghi file đó vào thẻ nhớ từ 8 GB bằng Raspberry Pi Imager, mục *Use custom*.
 3. Ở nhà kia, lắp thẻ vào Raspberry Pi 4, cắm dây mạng và nguồn. Sau khoảng 2 phút, bấm *Thêm camera ở đây*.
 
@@ -117,7 +117,7 @@ kubectl -n buddy-vision get secret buddy-vision -o jsonpath='{.data.BV_SECRET_KE
 
 Dữ liệu nằm trong PostgreSQL 19, chạy cạnh máy chủ trong một container riêng. Muốn dùng PostgreSQL có sẵn, hãy đặt `BV_DATABASE_URL`.
 
-Máy chủ tự sao lưu lúc 3 giờ sáng và giữ 7 bản. Trong *Cài đặt*, *Sao lưu*, quản trị viên đổi lịch và số bản giữ lại, khôi phục một bản, hoặc tải một file có mật khẩu về máy khác. File này mở được cả trên máy chủ mới có `BV_SECRET_KEY` khác. Các bản trên máy chủ nằm cùng ổ đĩa với dữ liệu, nên hãy gửi thêm lên cloud hoặc giữ một file tải về. Bản sao lưu không có ảnh sự kiện, ảnh người camera vừa thấy và số liệu giám sát.
+Máy chủ tự sao lưu lúc 3 giờ sáng và giữ 7 bản. Trong *Cài đặt*, *Máy chủ*, *Sao lưu*, quản trị viên đổi lịch và số bản giữ lại, khôi phục một bản, hoặc tải một file có mật khẩu về máy khác. File này mở được cả trên máy chủ mới có `BV_SECRET_KEY` khác. Các bản trên máy chủ nằm cùng ổ đĩa với dữ liệu, nên hãy gửi thêm lên cloud hoặc giữ một file tải về. Bản sao lưu không có ảnh sự kiện, ảnh người camera vừa thấy và số liệu giám sát.
 
 **Sao lưu trên cloud** (`server/cloud.go`): quản trị viên kết nối Google Drive, OneDrive hoặc một kho S3 (Cloudflare R2, Backblaze B2, Amazon S3...) ngay trong app, rồi đặt một mật khẩu. Theo lịch sao lưu, máy chủ gửi thêm một bản mã hoá bằng mật khẩu đó, kiểm tra file đã lên đủ, rồi mới xoá bản cũ vượt quá số bản giữ lại. Không gửi được thì máy chủ thử lại mỗi giờ và báo cho quản trị viên. Google Drive dùng chung client với Đăng nhập Google; cần bật Google Drive API và bấm Publish app một lần ở trang của Google, app có nút mở đúng trang. Khi máy chủ hỏng, cài máy mới, kết nối cùng tài khoản, bấm *Khôi phục* và nhập mật khẩu: không cần `BV_SECRET_KEY` cũ.
 
@@ -138,7 +138,7 @@ Quản trị viên nhập API key và chọn model trong Cài đặt. Cách khá
 
 Giữ nhà dùng cùng dịch vụ này. Trong khoảng giờ bạn đặt, mỗi cửa hoặc đèn tốn 12 lần hỏi mỗi giờ, nên hãy đặt khoảng giờ ngắn hoặc chọn mô hình rẻ. Lời nhắc giao hàng chỉ hỏi khi camera thấy chuyển động, nhiều nhất 3 phút một lần. Lời nhắc "Có người" dùng tính năng của camera và không cần AI. Khoảng giờ theo `TZ` của máy chủ.
 
-**Thông báo qua trình duyệt** không cần cấu hình hay tài khoản nào. Mỗi người vào *Cài đặt*, *Trên thiết bị này* và bật *Báo khi trong nhà có việc*. Trên iPhone và iPad, trước đó hãy bấm *Chia sẻ*, *Thêm vào MH chính* rồi mở Buddy Vision từ biểu tượng mới. Máy chủ cần gửi được HTTPS ra Internet tới dịch vụ thông báo của Google, Apple, Mozilla hoặc Microsoft. Nội dung được mã hoá, các dịch vụ đó không đọc được. Nếu đổi `BV_SECRET_KEY`, mọi người cần tắt rồi bật lại.
+**Thông báo qua trình duyệt** không cần cấu hình hay tài khoản nào. Mỗi người vào *Cài đặt*, *Thông báo*, *Trên thiết bị này* và bật *Báo khi trong nhà có việc*. Trên iPhone và iPad, trước đó hãy bấm *Chia sẻ*, *Thêm vào MH chính* rồi mở Buddy Vision từ biểu tượng mới. Máy chủ cần gửi được HTTPS ra Internet tới dịch vụ thông báo của Google, Apple, Mozilla hoặc Microsoft. Nội dung được mã hoá, các dịch vụ đó không đọc được. Nếu đổi `BV_SECRET_KEY`, mọi người cần tắt rồi bật lại.
 
 **Thông báo trong ứng dụng iPhone** cần tài khoản Apple Developer. Tạo một khoá Apple Push Notifications service (tệp `.p8`) rồi đặt `BV_APNS_KEY`, `BV_APNS_KEY_ID` và `BV_APNS_TEAM_ID`. Nếu đổi bundle ID, đặt thêm `BV_APNS_TOPIC`. Mỗi người bật trong *Cài đặt*, *Thông báo* của ứng dụng; chạm vào thông báo sẽ mở đúng camera. Khi chưa có khoá, cảnh báo vẫn hiện trong ứng dụng và trên web.
 
@@ -154,7 +154,7 @@ Giữ nhà dùng cùng dịch vụ này. Trong khoảng giờ bạn đặt, mỗ
 
 **Đi từ camera này sang camera khác**: lời nhắc này báo khi có người ở camera A rồi có người ở camera B trong số phút bạn đặt. Khi có AI, máy chủ so thêm quần áo. Khi không có AI, máy chủ chỉ dựa vào thời gian nên có thể báo nhầm hai người khác nhau.
 
-**Chẩn đoán**: quản trị viên bật trong *Cài đặt*, *Chẩn đoán*, rồi làm theo ba bước ngay ở đó trên máy tính sẽ dùng Claude, không phải trên máy chủ. Lệnh tự cài Claude Code nếu thiếu, và trang tự báo khi đã kết nối. Claude đọc lỗi, tốc độ xử lý, cơ sở dữ liệu và tình trạng camera qua MCP tại `/mcp` (`server/diagnose.go`), không đổi được gì. Hình, tên, địa chỉ, mật khẩu, câu hỏi và lịch sử xem không được gửi đi. Phần này tắt sẵn, mã kết nối dùng được 30 ngày và gỡ được bất cứ lúc nào. Lỗi và tốc độ được đếm từ lần khởi động gần nhất của máy chủ.
+**Chẩn đoán**: quản trị viên bật trong *Cài đặt*, *Máy chủ*, *Chẩn đoán*, rồi làm theo ba bước ngay ở đó trên máy tính sẽ dùng Claude, không phải trên máy chủ. Lệnh tự cài Claude Code nếu thiếu, và trang tự báo khi đã kết nối. Claude đọc lỗi, tốc độ xử lý, cơ sở dữ liệu và tình trạng camera qua MCP tại `/mcp` (`server/diagnose.go`), không đổi được gì. Hình, tên, địa chỉ, mật khẩu, câu hỏi và lịch sử xem không được gửi đi. Phần này tắt sẵn, mã kết nối dùng được 30 ngày và gỡ được bất cứ lúc nào. Lỗi và tốc độ được đếm từ lần khởi động gần nhất của máy chủ.
 
 ## 4. Ứng dụng iOS
 

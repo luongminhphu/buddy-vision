@@ -36,7 +36,7 @@ Nền chung cho web và iPhone là [Apple Human Interface Guidelines](https://de
 
 **Gom theo chức năng**
 
-- Tính năng gần giống nhau nằm chung một mục. Trước khi thêm mục mới, tìm mục đã có câu trả lời cho cùng một câu hỏi của người dùng: ai được vào (*Tài khoản*), báo tới đâu (*Thông báo*), khi nào app tự làm (*Tự động hoá*), ở nhà nào (*Địa điểm*), máy nào (*Thiết bị*).
+- Tính năng gần giống nhau nằm chung một mục. Trước khi thêm mục mới, tìm mục đã có câu trả lời cho cùng một câu hỏi của người dùng: ai được vào (*Tài khoản*), báo tới đâu (*Thông báo*), khi nào app tự làm (*Tự động hoá*), ở nhà nào (*Địa điểm*), máy nào (*Thiết bị*), máy chủ chạy ra sao (*Máy chủ*). Ví dụ *Lời nhắc* nằm trong *Thông báo*, *Hoạt động thường nhật* trong *Địa điểm*, *Chẩn đoán* trong *Máy chủ*.
 - Nhiều nhất hai cấp: mục, rồi các phần trong mục. *Cài đặt* giữ không quá 8 mục, mỗi mục không quá 5 phần. Nhiều hơn thì gom lại, không thêm cấp.
 - *Cài đặt* chỉ chứa thứ ít khi đổi. Tuỳ chọn của một việc nằm ngay ở màn hình làm việc đó.
 - Gom hoặc dời một phần thì giữ nguyên địa chỉ của nó (`#/settings/<id>`) và quyền xem. *Trợ giúp* dùng cùng cách chia nhóm.
@@ -62,7 +62,7 @@ Toàn app chỉ có sáu cỡ. Web dùng biến trong `server/web/app.css`, khô
 | Lời giải thích | `--small` 14px | `.subheadline` |
 | Chữ trên hình, dưới biểu tượng menu | `--mini` 12px | `.caption` |
 
-- Muốn nổi bật thì đổi độ đậm hoặc màu trước, đổi cỡ sau. Không dùng nét mảnh. Không có chữ nào dưới 12px.
+- Muốn nổi bật thì đổi độ đậm hoặc màu trước, đổi cỡ sau. Chỉ có các độ đậm 400, 500, 600 và 700. Không dùng nét mảnh. Không có chữ nào dưới 12px.
 - Mỗi trang có một tên trang. Tên thẻ luôn nhỏ hơn tên trang và lớn hơn nội dung.
 
 **Bố cục và thao tác**

@@ -22,8 +22,9 @@ export default function childrenOf({ h, button, iconButton, field, select, empty
   const span = s => (s.until - s.at < 60 ? clock(s.until) : `${clock(s.at)} – ${clock(s.until)}`);
   const photo = (s, props) => s.picture ? h('img', { src: `/api/sightings/${s.id}/picture?${s.until}`, onerror: e => e.target.replaceWith(icon('baby')), ...props }) : icon('baby');
 
+  const SHORT = { no_ai: name => tr`${name}: chưa theo dõi được, dịch vụ AI đang tắt`, consent: name => tr`${name}: chưa theo dõi được, chưa ai cho phép gửi hình tới AI`, spent: name => tr`${name}: đã hết số lần nhìn hôm nay, theo dõi lại từ 0 giờ` };
   /** One line for the first screen. */
-  const line = c => (!c.enabled ? tr`${c.name}: đang tắt theo dõi` : state.children.problem ? tr`${c.name}: app không theo dõi được lúc này` : isHere(c) ? tr`${c.name} đang ở ${c.last.cameraName}`
+  const line = c => (!c.enabled ? tr`${c.name}: đang tắt theo dõi` : state.children.problem ? SHORT[state.children.problem]?.(c.name) ?? tr`${c.name}: app không theo dõi được lúc này` : isHere(c) ? tr`${c.name} đang ở ${c.last.cameraName}`
     : c.last ? tr`${c.name}: không rõ đang ở đâu, lần cuối ở ${c.last.cameraName} ${when(c.last.until)}` : tr`${c.name}: chưa thấy lần nào`);
 
   /** Who is this? The answer also shows the AI what that person wears today. */

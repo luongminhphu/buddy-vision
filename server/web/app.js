@@ -295,13 +295,16 @@ function look() {
   } }, icon(dark ? 'sun' : 'moon'), h('span', {}, text));
 }
 
+/** The bar on a phone has room for five. Without a place there, the flows are one press away on the first screen. */
+const flowsInNav = () => flows.pinned.length > 0 && (!phone.matches || tabs().length < 3);
+
 function drawNav() {
   if (!nav) return;
-  const here = { camera: 'cameras', known: 'events', ...can('admin') && { counter: 'settings' }, ...phone.matches && { monitor: 'cameras', homes: 'home', children: 'home', counter: 'settings' } }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
+  const here = { camera: 'cameras', known: 'events', ...can('admin') && { counter: 'settings' }, ...phone.matches && { monitor: 'cameras', homes: 'home', children: 'home', counter: 'settings', ...!flowsInNav() && { flows: 'home' } } }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
   const waiting = standing().filter(a => !a.takenBy).length;
   const link = (id, [text, name]) => h('a', { href: `#/${id}`, 'aria-current': here === id ? 'page' : undefined }, icon(name), h('span', {}, text), id === tabs()[0] && h('b', { className: 'count', hidden: !waiting, 'aria-label': tr`${waiting} việc cần xem` }, waiting));
   nav.replaceChildren(h('a', { href: '#/', className: 'brand' }, logo(36), h('span', {}, 'Buddy Vision')),
-    ...tabs().map(t => link(t, SCREENS[t])), children.worth() && !phone.matches ? link('children', [tr('An toàn cho bé'), 'baby']) : '', homes.worth() && !phone.matches ? link('homes', [tr('Địa điểm'), 'map-pin']) : '', can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', flows.pinned.length ? link('flows', [flows.pinned.length === 1 && !phone.matches ? flows.pinned[0].name : tr('Luồng'), 'workflow']) : '', !can('admin') && flows.used && !phone.matches ? link('counter', [tr('Màn hình quầy'), 'monitor']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
+    ...tabs().map(t => link(t, SCREENS[t])), children.worth() && !phone.matches ? link('children', [tr('An toàn cho bé'), 'baby']) : '', homes.worth() && !phone.matches ? link('homes', [tr('Địa điểm'), 'map-pin']) : '', can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', flowsInNav() ? link('flows', [tr('Tự động hoá'), 'workflow']) : '', !can('admin') && flows.used && !phone.matches ? link('counter', [tr('Màn hình quầy'), 'monitor']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
   document.getElementById('look').replaceChildren(look()); // on a phone it is at the top, the bar below is full
 }
 
@@ -384,11 +387,12 @@ function route() {
   const [where, query] = location.hash.split('?'), [, name, id] = where.split('/');
   drawNav();
   const screens = { home, cameras, events, settings, help, camera, known, homes: () => homes.page(main), children: (id, q) => children.page(main, +q.get('skip')), skip: id => location.replace(`#/${can('admin') ? 'settings/automations' : 'children'}?skip=${id}`), flows: flows.menu, ...can('operator') && { counter: flows.counter }, ...can('admin') && { monitor } };
-  keepFocus(main, () => { view = (name ? Object.hasOwn(screens, name) ? screens[name] : missing : screens[tabs()[0]])(id && decodeURIComponent(id), new URLSearchParams(query)) ?? {}; });
+  keepFocus(main, () => { view = (name ? Object.hasOwn(screens, name) ? screens[name] : name === 'monitor' ? forAdmins : missing : screens[tabs()[0]])(id && decodeURIComponent(id), new URLSearchParams(query)) ?? {}; });
   main.dataset.title = view.title ?? (name && name !== 'home' ? main.querySelector('h1')?.textContent ?? '' : '');
   drawTitle();
 }
 
+const forAdmins = () => void main.replaceChildren(empty('lock', tr('Trang này dành cho quản trị viên'), tr('Hãy nhờ quản trị viên của nhà nếu bạn cần dùng.'), h('a', { className: 'button primary', href: '#/' }, tr('Về trang đầu'))));
 const missing = () => void main.replaceChildren(empty('circle-help', tr('Không có trang này'), tr('Địa chỉ có thể đã gõ sai hoặc đã đổi.'), h('a', { className: 'button primary', href: '#/' }, tr('Về trang đầu'))));
 
 /** What was typed into a settings form and not saved: going away asks first. A form that was saved or redrawn is gone from the page. */
@@ -457,7 +461,9 @@ setInterval(async () => {
 }, 5000);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyLook(); drawNav(); view.tick?.(); });
 
-const heading = (title, ...actions) => h('header', { className: 'top' }, h('h1', {}, title), h('div', { className: 'row' }, actions));
+const heading = (title, ...actions) => h('header', { className: 'top' }, fromHome() ? h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/', 'aria-label': tr('Về trang đầu'), title: tr('Về trang đầu') }, icon('arrow-left')), h('h1', {}, title)) : h('h1', {}, title), h('div', { className: 'row' }, actions));
+/** On a phone these pages have no tab of their own, only a line on the first screen. */
+const fromHome = () => phone.matches && (/^#\/(homes|children)\b/.test(location.hash) || (/^#\/flows\b/.test(location.hash) && !flowsInNav()));
 
 /** The names stay in their own language, so nobody has to read the other one to find them. */
 const languagePick = () => {
@@ -501,6 +507,7 @@ async function setCover(cam, minutes) {
   const mine = state.cameras.find(c => c.id === cam.id);
   if (mine) mine.private = got.private;
   view.tick?.();
+  if (got.private) toast(tr`Đã che ${cam.name}. Cả nhà không xem được và camera này không báo sự kiện.`, false, [tr('Mở lại'), () => setCover(cam, null).catch(error => toast(error.message, true))]);
 }
 
 function eye(cam) {
@@ -673,7 +680,7 @@ function nameEvent(e, done) {
   const pick = s => { el.close(); done(s); };
   const el = dialog(kinds.length === 1 ? SUBJECTS[kinds[0]][2] : tr('Đây là ai, là gì?'), h('div', { className: 'stack' },
     known.length > 0 && h('div', { className: 'row wrap' }, known.filter(s => !taken.has(s.id)).map(s => button(SUBJECTS[s.kind][1], s.name, () => pick(s)))),
-    subjectForm({ kind: kinds[0], name: '', note: '', auto: false }, kinds, pick, known.length ? tr('Hoặc thêm tên mới') : '')));
+    subjectForm({ kind: kinds[0], name: '', note: '', auto: false }, kinds, pick, known.length ? tr('Hoặc thêm tên mới') : '')), undefined, { guarded: true });
 }
 
 function subjectForm(s, kinds, done, title) {
@@ -714,7 +721,7 @@ function known() {
   const row = s => {
     const auto = h('input', { type: 'checkbox', className: 'switch', checked: s.auto, disabled: !can('operator'), 'aria-label': tr`AI gợi ý tên ${s.name}`, onchange: () => run(auto, async () => { try { await api('PUT', `/api/subjects/${s.id}`, { kind: s.kind, name: s.name, note: s.note, auto: auto.checked }); } catch (error) { auto.checked = !auto.checked; if (error instanceof Refused) error.message = `${tr('Chưa đổi được.')} ${error.message}`; throw error; } await fresh(); }) });
     return h('li', {}, icon(SUBJECTS[s.kind][1]), h('div', {}, h('strong', {}, s.name), s.note && h('span', {}, s.note),
-      h('small', {}, s.samples ? tr`${s.samples} ảnh đã đặt tên${s.seen ? tr`, gần nhất ${when(s.seen)}` : ''}` : tr('Chưa có ảnh. Mở một sự kiện và bấm Đặt tên.')), s.kind === 'person' && h('small', {}, s.faces ? tr('Đã nhớ khuôn mặt') : tr('Chưa nhớ khuôn mặt, nên chỉ nhận ra trong ngày'))),
+      h('small', {}, s.samples ? tr`${s.samples} ảnh đã đặt tên${s.seen ? tr`, gần nhất ${when(s.seen)}` : ''}` : can('operator') ? tr('Chưa có ảnh. Mở một sự kiện và bấm Đặt tên.') : tr('Chưa có ảnh')), s.kind === 'person' && h('small', {}, s.faces ? tr('Đã nhớ khuôn mặt') : tr('Chưa nhớ khuôn mặt, nên chỉ nhận ra trong ngày'))),
     h('div', { className: 'row' }, h('a', { className: 'button', href: `#/events/${s.id}`, 'aria-label': tr`Xem sự kiện của ${s.name}` }, tr('Sự kiện')),
       can('operator') && rare(s, button('pencil', tr('Sửa'), () => edit(s), { 'aria-label': tr`Sửa ${s.name}` }), s.kind === 'person' && button('scan-face', tr('Khuôn mặt'), () => people.face(s, fresh), { 'aria-label': tr`Khuôn mặt của ${s.name}` }),
         can('admin') && button('trash-2', tr('Xoá'), async e => { const c = e.currentTarget; if (await confirm(tr`Xoá ${s.name}?`, tr('Xoá'), tr('Ảnh đã đặt tên và tên trên các sự kiện cũng bị xoá.'), true)) run(c, async () => { await api('DELETE', `/api/subjects/${s.id}`); await fresh(); }, tr('Đã xoá')); }, { 'aria-label': tr`Xoá ${s.name}`, className: 'risky' }))),
@@ -725,7 +732,7 @@ function known() {
     const asked = plain(find.value.trim()), groups = Object.groupBy(state.subjects.filter(s => plain(`${s.name} ${s.note}`).includes(asked)), s => s.kind);
     find.hidden = state.subjects.length < 9;
     out.replaceChildren(...(state.subjects.length ? Object.keys(SUBJECTS).filter(k => groups[k]).map(k => h('section', { className: 'card' }, h('h2', {}, { person: tr('Người quen'), vehicle: tr('Xe quen'), pet: tr('Vật nuôi trong nhà'), object: tr('Đồ vật quen') }[k]), h('ul', { className: 'people roomy' }, groups[k].map(row)))).concat(Object.keys(groups).length ? [] : empty('tags', tr('Không có tên nào khớp'), '', button('x', tr('Xoá tìm kiếm'), () => { find.value = ''; draw(); find.focus(); })))
-      : [empty('tags', tr('Chưa có tên nào'), tr('Mở một sự kiện có ảnh rồi bấm Đặt tên. Lần sau bạn lọc được sự kiện theo người, xe hay vật nuôi đó.'), h('a', { className: 'button', href: '#/events' }, tr('Xem sự kiện')), can('operator') && button('plus', tr('Thêm tên'), create, { className: 'primary' }))]));
+      : [empty('tags', tr('Chưa có tên nào'), can('operator') ? tr('Mở một sự kiện có ảnh rồi bấm Đặt tên. Lần sau bạn lọc được sự kiện theo người, xe hay vật nuôi đó.') : tr('Người vận hành đặt tên từ một sự kiện có ảnh.'), h('a', { className: 'button', href: '#/events' }, tr('Xem sự kiện')), can('operator') && button('plus', tr('Thêm tên'), create, { className: 'primary' }))]));
     add.hidden = !can('operator') || !state.subjects.length;
     help.hidden = !state.subjects.length;
   }
@@ -839,7 +846,7 @@ function home() {
       return el;
     },
     assistant() {
-      if (!state.questions.enabled) return can('admin') && h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Trợ lý nhà'), helpLink('assistant')), h('p', { className: 'muted' }, tr('Đang tắt. Hãy nhập API key để bật.')), h('a', { className: 'button', href: '#/settings/ai' }, tr('Mở Cài đặt')));
+      if (!state.questions.enabled) return can('admin') && h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Trợ lý nhà'), helpLink('assistant')), h('p', { className: 'muted' }, tr('Đang tắt. Bật được trong Cài đặt.')), h('a', { className: 'button', href: '#/settings/ai' }, tr('Mở Cài đặt')));
       const answers = h('ul', { className: 'answers' });
       parts.push(() => refresh(answers, state.questions.questions, () => state.questions.questions.map(answerRow)));
       return h('section', { className: 'card' }, h('h2', {}, icon('sparkles'), tr('Trợ lý nhà'), helpLink('assistant')), can('operator') && askForm(), answers);
@@ -877,7 +884,7 @@ function home() {
     note.textContent = seen ? tr`Lần cuối có người: ${when(seen.at)}, ${seen.cameraName}` : tr`Cập nhật lúc ${clock(state.updated)}${unseen ? tr`. Không có hình từ ${unseen}` : ''}${unheard ? tr`. Không nhận được sự kiện từ ${unheard}` : ''}${shut ? tr`. Đang che riêng tư: ${shut}` : ''}`;
     note.className = dead.length || broken.length ? 'failed' : 'muted';
     refresh(alerts, standing(), () => standing().map(alertCard));
-    refresh(others, [state.homes, state.rhythm, children.strip().map(x => x.textContent)], () => [children.strip(), homes.strip()]);
+    refresh(others, [state.homes, state.rhythm, children.strip().map(x => x.textContent), flows.pinned.map(a => a.name), flowsInNav()], () => [children.strip(), homes.strip(), flows.pinned.length > 0 && !flowsInNav() ? h('a', { className: 'card homes', href: '#/flows' }, icon('workflow'), h('span', {}, h('span', {}, flows.pinned.map(a => a.name).join(', '))), icon('chevron-right')) : []].flat());
     if (children.worth() && Date.now() - state.childrenAt > 15000) { state.childrenAt = Date.now(); children.load().catch(() => {}); }
     if (Date.now() - state.homesAt > 60000) { state.homesAt = Date.now(); homes.load().catch(() => {}); }
     parts.forEach(p => p());
@@ -1315,12 +1322,13 @@ function cameras(at = '') {
   const afloat = canFloat && list.length > 0 && button('picture-in-picture-2', tr('Cửa sổ nổi'), () => (floating.on() ? floating.close() : floating.start())), pressed = () => { if (afloat) afloat.ariaPressed = floating.on(); };
   pressed();
   addEventListener('floated', pressed);
-  const size = select([['large', tr('Ô lớn')], ['compact', tr('Ô nhỏ')]], state.layout.tile, async v => { await arrange(l => { l.tile = v; }); route(); }, { 'aria-label': tr('Cỡ ô camera') });
-  main.replaceChildren(...[heading([tr('Camera'), helpLink('add')], dead, list.length > 6 && find, nodes.length > 0 && area, size,
+  const small = state.layout.tile === 'compact', size = button('layout-dashboard', small ? tr('Ô lớn') : tr('Ô nhỏ'), async () => { menu.hidePopover(); await arrange(l => { l.tile = small ? 'large' : 'compact'; }); route(); });
+  const menu = h('div', { className: 'menu', popover: 'auto' }, size, phone.matches && afloat, can('admin') && button('map-pin', tr('Khu vực'), () => { menu.hidePopover(); managePlaces(); }),
+    phone.matches && can('admin') && button('activity', tr('Giám sát'), () => { location.hash = '#/monitor'; }));
+  main.replaceChildren(...[heading([tr('Camera'), helpLink('add')], dead, list.length > 6 && find, nodes.length > 0 && area,
     list.length > 0 && h('span', { className: 'asked' }, playAll, helpLink('play-all')),
-    afloat && h('span', { className: 'asked' }, afloat, helpLink('several')),
-    can('admin') && list.length > 0 && button('map-pin', tr('Khu vực'), managePlaces),
-    phone.matches && can('admin') && list.length > 0 && h('a', { className: 'button', href: '#/monitor' }, icon('activity'), tr('Giám sát')),
+    afloat && !phone.matches && h('span', { className: 'asked' }, afloat, helpLink('several')),
+    list.length > 0 && button('ellipsis', tr('Khác'), null, { popoverTargetElement: menu }), list.length > 0 && menu,
     can('admin') && button('plus', tr('Thêm camera'), addCameras, { className: 'primary' })),
   list.length ? wall : noCameras(), none].flat().filter(Boolean));
   filter();
@@ -1850,7 +1858,7 @@ function camera(id, params) {
   function offer() {
     if (!beside) return;
     const rest = others.filter(c => !minis.has(c.id)), full = minis.size >= most();
-    beside.replaceChildren(h('option', { value: '' }, full ? tr`Đủ ${most()} khung` : tr('Khung nhỏ')), ...rest.map(c => h('option', { value: c.id }, c.name)));
+    beside.replaceChildren(h('option', { value: '' }, full ? tr`Đủ ${most()} khung` : tr('Thêm khung nhỏ')), ...rest.map(c => h('option', { value: c.id }, c.name)));
     beside.disabled = full || !rest.length;
     shelf.style.setProperty('--count', minis.size);
   }
@@ -2711,24 +2719,24 @@ const SETTINGS = [
     ['order', tr('Sắp xếp')],
   ]],
   [tr('Tài khoản'), 'users', [
-    ['account', tr('Tài khoản')],
+    ['account', tr('Hồ sơ')],
     ['users', tr('Người dùng'), () => can('admin')],
     ['signin', tr('Đăng nhập'), () => can('admin'), true],
     ['activity', tr('Nhật ký hoạt động'), () => can('admin')],
   ]],
   [tr('Thông báo'), 'bell', [
     ['notifications', tr('Trên thiết bị này')],
+    ['reminders', tr('Lời nhắc')],
     ['channels', tr('Kênh cảnh báo'), () => can('admin'), true],
   ]],
   [tr('Tự động hoá'), 'workflow', [
     ['automations', tr('Tự động hoá'), () => can('operator')],
-    ['reminders', tr('Lời nhắc')],
     ['children', tr('An toàn cho bé'), () => can('admin')],
-    ['rhythm', tr('Hoạt động thường nhật')],
   ]],
   [tr('Địa điểm'), 'map-pin', [
     ['homes', tr('Nhà từ xa'), () => can('admin')],
     ['rules', tr('Quy tắc'), () => can('admin')],
+    ['rhythm', tr('Hoạt động thường nhật')],
   ]],
   [tr('Thiết bị'), 'cctv', [
     ['gadgets', tr('Thiết bị thông minh'), () => can('admin')],
@@ -2738,13 +2746,13 @@ const SETTINGS = [
   ]],
   ['AI', 'sparkles', [
     ['ai', tr('Dịch vụ AI'), () => state.ai || can('admin')],
-    ['diagnosis', tr('Chẩn đoán'), () => can('admin')],
   ]],
   [tr('Máy chủ'), 'server', [
     ['update', tr('Cập nhật'), () => can('admin')],
     ['backup', tr('Sao lưu'), () => can('admin')],
     ['domain', tr('Tên miền'), () => can('admin') && state.domain],
     ['problems', tr('Nhật ký lỗi'), () => can('admin')],
+    ['diagnosis', tr('Chẩn đoán'), () => can('admin')],
   ]],
 ];
 
@@ -2753,6 +2761,7 @@ const links = spokes({ h, api, run, button, iconButton, dialog, confirm, field, 
 function settings(id) {
   const pages = SETTINGS.map(([title, name, parts]) => ({ title, name, parts: parts.filter(([, , may]) => !may || may()) })).filter(p => p.parts.length);
   const here = pages.find(p => p.parts.some(([x]) => x === id)) ?? (phone.matches ? undefined : pages[0]);
+  if (!can('admin') && id && !pages.some(p => p.parts.some(([x]) => x === id)) && SETTINGS.some(([, , parts]) => parts.some(([x]) => x === id))) return forAdmins();
   const redraw = () => { if (location.hash.startsWith('#/settings') && !scrollY && !unsaved()) { route(); view.land?.(id); } }; // not once somebody has moved on in the page
   if (can('admin') && state.domain === undefined) {
     state.domain = false;
@@ -2765,7 +2774,8 @@ function settings(id) {
   const inside = p => (p.parts.some(([x]) => x === 'update') && newVersion(state.update) ? tr('Có bản mới') : p.parts.map(([, text]) => text).join(', '));
   const menu = h('div', { className: 'menu-list', role: 'navigation', 'aria-label': tr('Các mục cài đặt') }, h('ul', {}, pages.map(p => h('li', {}, h('a', { href: `#/settings/${p.parts[0][0]}`, 'aria-current': here === p ? 'page' : undefined }, icon(p.name), h('span', {}, h('strong', {}, p.title), h('small', {}, inside(p))), icon('chevron-right'))))));
   main.className = 'settings';
-  const leave = () => { main.className = ''; };
+  const leave = () => { main.className = ''; removeEventListener('scroll', reading); };
+  let reading;
   if (!here) return main.replaceChildren(heading(tr('Cài đặt')), menu), { leave };
   const card = (...parts) => h('section', { className: 'card' }, parts), filled = (fill, ...more) => { const box = card(); fill(box, ...more); return box; }, body = h('div', { className: 'pages' });
   const alone = here.parts[0][0] === 'look' ? arranger() : undefined;
@@ -2797,6 +2807,13 @@ function settings(id) {
   };
   const parts = here.parts.map(([x, text, , named]) => h('section', { className: 'pages part', 'data-part': x }, named && h('h2', { className: 'group' }, text), make[x]().filter(Boolean)));
   body.append(...[here.parts.length > 2 && h('div', { className: 'jumps', role: 'navigation', 'aria-label': tr('Trong trang này') }, here.parts.map(([x, text]) => h('a', { href: `#/settings/${x}`, onclick: e => { if (location.hash === e.currentTarget.hash) land(x); } }, text))), ...parts].filter(Boolean));
+  // The row of names stays in sight, and shows which part is being read.
+  const names = [...body.querySelectorAll('.jumps a')];
+  reading = () => {
+    const at = innerHeight + scrollY >= document.documentElement.scrollHeight - 2 && scrollY > 0 ? parts.length - 1 : scrollY > 0 ? Math.max(0, parts.findLastIndex(p => p.getBoundingClientRect().top < innerHeight / 3)) : 0;
+    names.forEach((a, i) => { if ((i === at) === a.hasAttribute('aria-current')) return; if (i === at) { a.setAttribute('aria-current', 'location'); a.parentElement.scrollTo({ left: a.offsetLeft - 40, behavior: 'smooth' }); } else a.removeAttribute('aria-current'); });
+  };
+  if (names.length) { addEventListener('scroll', reading, { passive: true }); }
   /** To one part of this page, also while the parts are still growing. False when it isn't on this page. */
   const land = x => {
     const at = parts.findIndex(p => p.dataset.part === x);
@@ -2815,10 +2832,11 @@ function settings(id) {
     ? [h('header', { className: 'top' }, h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/settings', 'aria-label': tr('Về Cài đặt'), title: tr('Về Cài đặt') }, icon('arrow-left')), h('h1', {}, here.title))), body]
     : [heading(tr('Cài đặt')), h('div', { className: 'split' }, menu, body)]);
   frame();
+  reading();
   return { title: here.title, land, looked: alone?.draw, leave, resized: alone ? undefined : () => keepFocus(main, frame) }; // a turned phone keeps what is typed
 }
 
-const account = () => h('section', { className: 'card' }, h('h2', {}, tr('Tài khoản'), helpLink('account')), h('dl', {}, h('dt', {}, tr('Tên')), h('dd', {}, state.user.name), h('dt', {}, tr('Vai trò')), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
+const account = () => h('section', { className: 'card' }, h('h2', {}, tr('Hồ sơ'), helpLink('account')), h('dl', {}, h('dt', {}, tr('Tên')), h('dd', {}, state.user.name), h('dt', {}, tr('Vai trò')), h('dd', {}, `${ROLES[state.user.role][0]}. ${ROLES[state.user.role][1]}.`)),
   h('p', { className: 'muted' }, tr('Admin có thể xem được lịch sử đăng nhập và hoạt động của người dùng')),
   h('div', { className: 'line' }, h('span', {}, tr('Thiết bị này')), button('log-out', tr('Đăng xuất'), e => run(e.currentTarget, async () => { await (await subscription())?.unsubscribe(); await api('DELETE', '/api/session'); location.hash = ''; start(); }))),
   h('div', { className: 'line apart' }, h('span', {}, tr('Xoá tài khoản')),

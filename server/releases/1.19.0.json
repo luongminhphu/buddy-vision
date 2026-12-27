@@ -1,0 +1,21 @@
+{
+  "version": "1.19.0",
+  "date": "2026-12-27T19:44:00+07:00",
+  "title": {"vi": "Cài đặt gọn hơn, chữ cân đối hơn", "en": "Simpler settings, balanced text"},
+  "new": [
+    {"vi": "Khi che một camera, thông báo có nút Mở lại để hoàn tác ngay.", "en": "When you cover a camera, the message has an Open button to undo it right away."},
+    {"vi": "Trang cài đặt dài có hàng tên các phần luôn trong tầm mắt, bấm để tới thẳng phần cần xem.", "en": "Long settings pages keep a row of section names in sight; press one to go straight to it."}
+  ],
+  "better": [
+    {"vi": "Cài đặt gom theo chức năng còn 8 mục, tên ngắn. Hồ sơ, người dùng, đăng nhập và nhật ký hoạt động nằm chung trong Tài khoản; lời nhắc và kênh cảnh báo nằm chung trong Thông báo.", "en": "Settings are grouped by purpose into 8 sections with short names. Profile, users, sign-in and activity log are together in Account; reminders and alert channels are together in Notifications."},
+    {"vi": "Cỡ chữ và độ đậm thống nhất ở mọi trang: tên app lớn hơn, tên trang nhỏ lại.", "en": "Text sizes and weights are the same on every page: the app name is larger, page titles are smaller."},
+    {"vi": "Thanh công cụ của trang Camera gọn hơn, việc ít dùng nằm trong nút Khác.", "en": "The Camera page toolbar is simpler, with less common actions under More."},
+    {"vi": "Trang Luồng nay cùng tên với mục Tự động hoá. Trên điện thoại, các trang mở từ trang đầu có nút quay lại.", "en": "The Flows page now shares its name with Automations. On phones, pages opened from the first screen have a back button."},
+    {"vi": "Trợ giúp chia nhóm giống Cài đặt.", "en": "Help uses the same groups as Settings."}
+  ],
+  "fixed": [
+    {"vi": "Người xem mở trang của quản trị viên thì được nói rõ lý do, không còn báo sai địa chỉ.", "en": "A viewer who opens an admin page is told why, instead of being told the address is wrong."},
+    {"vi": "Tên camera trên bản đồ nhà không còn che nhau.", "en": "Camera names on the house map no longer cover each other."},
+    {"vi": "Công tắc và liên kết nhỏ dễ bấm hơn trên điện thoại.", "en": "Switches and small links are easier to press on phones."}
+  ]
+}
