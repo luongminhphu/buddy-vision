@@ -13,6 +13,10 @@ services:
       BV_DATABASE_URL: ${BV_DATABASE_URL:-postgres://buddy@/buddy?host=/var/run/postgresql}
     volumes:
       - socket:/var/run/postgresql
+      - backups:/backups
+      # How it asks updater.sh for a new version, and hears how that goes.
+      - ./update/ask:/update/ask
+      - ./update/state:/update/state:ro
     depends_on: [db]
     read_only: true
     tmpfs: [/tmp]
@@ -33,7 +37,7 @@ services:
       - socket:/var/run/postgresql
     stop_grace_period: 1m
 
-  # Bridge for Xiaomi cameras, which have neither ONVIF nor RTSP. Start it with: docker compose --profile xiaomi up -d
+  # Only for Xiaomi cameras added before the app could sign in to Xiaomi itself: docker compose --profile xiaomi up -d
   go2rtc:
     image: alexxit/go2rtc
     profiles: [xiaomi]
@@ -61,6 +65,7 @@ services:
 
 volumes:
   db:
+  backups:
   socket:
   go2rtc:
   caddy:

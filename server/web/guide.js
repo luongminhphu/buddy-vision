@@ -198,6 +198,32 @@ export const HELP = [
       [tr('Chưa thấy gì? Xem lại địa chỉ nhận và cổng trong router, rồi tường lửa của máy chủ.'), () => disc('router', 40, 75, 20) + arrow(68, 75, 100, 75, bad) + [0, 1, 2, 3].map(r => [0, 1].map(c => box(108 + c * 17 - (r % 2) * 5, 38 + r * 19, 15, 17, '#b5653f', 2)).join('')).join('') + no(124, 75, 11) + home(196, 75, 20)],
     ] },
   ]],
+  [tr('Máy chủ'), 'server', [
+    { id: 'update', name: tr('Phiên bản'), q: tr('Cập nhật Buddy Vision'), tip: tr('Một nút tải và cài bản mới. Bản mới không chạy thì máy chủ tự quay lại bản cũ.'), also: 'phien ban moi nang cap may chu', ...settings('update', tr('Cập nhật'), 'admin'), note: tr('Dữ liệu được sao lưu trước mỗi lần cập nhật.'), shots: [
+      [tr('Lần đầu, chép lệnh trong mục Cập nhật và dán vào máy chủ. Chỉ làm một lần.'), () => box(24, 30, 192, 92, ink, 10) + text(38, 58, '$ sh updater.sh install', { fill: paper, bold: true }) + words(38, 72, 120, muted) + words(38, 86, 90, muted) + yes(196, 104, 9)],
+      [tr('Từ đó, có bản mới thì bấm Cập nhật.'), () => page(tr('Phiên bản'), text(32, 62, tr('Có bản mới'), { bold: true }) + words(32, 72, 120) + words(32, 82, 90) + press(120, 112, tr('Cập nhật'), { main: true, tapped: true }))],
+      [tr('Máy chủ sao lưu, cài, rồi tự kiểm tra. Có trục trặc thì quay lại bản cũ.'), () => disc('hard-drive', 50, 62) + arrow(72, 62, 98, 62) + disc('server', 120, 62) + arrow(142, 62, 168, 62) + yes(190, 62, 16) + step('M190 88C176 118 70 118 54 90', gold) + sign('undo-2', 120, 124, 16, gold)],
+    ] },
+    { id: 'backup', name: tr('Sao lưu'), q: tr('Sao lưu và khôi phục'), tip: tr('Máy chủ tự sao lưu mỗi đêm. Hãy tải thêm một bản về máy khác.'), also: 'mat du lieu backup restore chuyen may chu o dia hong', ...settings('backup', tr('Sao lưu và khôi phục'), 'admin'), note: tr('Bản sao lưu không có hình quay từ camera và ảnh của sự kiện.'), shots: [
+      [tr('Mỗi đêm có một bản mới, giữ 7 bản gần nhất.'), () => box(24, 28, 192, 94, '#1f2a40', 10) + sign('moon', 50, 54, 22, '#ecc077') + [0, 1, 2, 3, 4, 5, 6].map(i => box(38 + i * 24, 84, 18, 22, i === 6 ? '#ecc077' : '#6f93d6', 5)).join('')],
+      [tr('Tải một bản về máy tính hoặc điện thoại, có mật khẩu của riêng bạn.'), () => disc('server', 56, 70, 20) + arrow(84, 70, 132, 70) + phone(150, 24, 56, 100, sign('file-down', 178, 66, 24) + sign('lock', 178, 96, 16, gold))],
+      [tr('Bấm Khôi phục ở bản muốn quay về. Mọi người đăng nhập lại sau đó.'), () => page(tr('Sao lưu'), row(32, 46, 176, 'hard-drive', '27/12, 03:00') + row(32, 76, 176, 'hard-drive', '26/12, 03:00') + press(160, 88, tr('Khôi phục'), { tapped: true }))],
+    ] },
+    { id: 'signin', q: tr('Bật đăng nhập Google hoặc Microsoft'), tip: tr('Tạo một mã ở Google hoặc Microsoft, dán vào app, rồi đăng nhập thử.'), also: 'entra id oauth client secret redirect uri azure', ...settings('signin', tr('Đăng nhập Google, Microsoft'), 'admin'), note: tr('Đăng nhập thử không được thì cài đặt cũ vẫn giữ nguyên.'), shots: [
+      [tr('Sao chép địa chỉ trong app, rồi mở trang của Google hoặc Microsoft bằng nút có sẵn.'), () => page(tr('Thiết lập'), typed(32, 50, 146, 'https://.../callback') + sign('copy', 194, 60, 14) + press(120, 100, tr('Mở trang của Google'), { tapped: true }))],
+      [tr('Dán địa chỉ vào đó, lấy Client ID và Client secret.'), () => page('Web application', text(32, 56, 'Redirect URI', { size: 9, fill: muted }) + typed(32, 62, 176, 'https://.../callback') + text(32, 98, 'Client ID', { size: 9, fill: muted }) + sign('key-round', 44, 114, 14, gold) + words(58, 111, 130))],
+      [tr('Dán vào app và bấm Đăng nhập thử và lưu.'), () => page('Google', typed(32, 44, 176, 'Client ID') + typed(32, 70, 176, '••••••••') + press(120, 112, tr('Đăng nhập thử và lưu'), { main: true, tapped: true }))],
+    ] },
+    { id: 'xiaomi', q: tr('Thêm camera Xiaomi'), tip: tr('Đăng nhập tài khoản Xiaomi Home, rồi chọn camera.'), also: 'imilab mijia go2rtc', to: '#/cameras', open: tr('Mở Camera'), note: tr('Xem hình và hỏi Trợ lý nhà được. Không báo sự kiện, không quay quét. Một số mẫu chưa được hỗ trợ.'), shots: [
+      [tr('Mở Thêm camera, chọn Thêm camera Xiaomi, IMILAB.'), () => page(tr('Thêm camera'), row(32, 46, 176, 'cctv', tr('Cổng'), yes(196, 58, 7)) + row(32, 80, 176, 'plus', 'Xiaomi, IMILAB', tap(190, 94)))],
+      [tr('Đăng nhập như trong app Xiaomi Home. Xiaomi có thể gửi một mã xác nhận.'), () => page('Xiaomi', typed(32, 44, 176, 'name@example.com') + typed(32, 70, 176, '••••••••') + pill(120, 112, '123456'))],
+      [tr('Bấm Thêm cạnh từng camera.'), () => page('Xiaomi', row(32, 46, 176, 'cctv', tr('Sân')) + press(178, 58, tr('Thêm'), { main: true, tapped: true }) + row(32, 84, 176, 'cctv', tr('Cổng'), yes(196, 96, 7)))],
+    ] },
+    { id: 'problems', name: tr('Nhật ký lỗi'), q: tr('App bị lỗi, gửi gì để nhờ sửa'), tip: tr('Mở Nhật ký lỗi, bấm Sao chép để gửi đi, rồi dán cho người sửa app.'), also: 'log loi hong su co bao loi', ...settings('problems', tr('Nhật ký lỗi'), 'admin'), note: tr('Bản sao chép đã che mật khẩu, địa chỉ, tên người và tên camera.'), shots: [
+      [tr('Lỗi gần đây nằm ở Nhật ký lỗi, lỗi giống nhau được gộp lại.'), () => page(tr('Nhật ký lỗi'), row(32, 46, 176, 'triangle-alert', 'camera unreachable', pill(188, 58, 'x12')) + row(32, 80, 176, 'triangle-alert', 'alert not sent', pill(190, 92, 'x2')))],
+      [tr('Bấm Sao chép để gửi đi. Thông tin riêng đã được che.'), () => press(120, 40, tr('Sao chép để gửi đi'), { main: true, name: 'copy', tapped: true }) + card(40, 70, 160, 60) + words(54, 84, 110) + box(54, 98, 50, 8, ink, 3) + words(110, 99, 60) + words(54, 114, 90)],
+    ] },
+  ]],
 ];
 
 function plan(more) { // a floor with low walls, seen from a corner

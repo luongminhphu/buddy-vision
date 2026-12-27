@@ -516,3 +516,12 @@ func TestNothingAnswersStrangers(t *testing.T) {
 		}
 	}
 }
+
+func newRequest(method, path, body, token, kind string) (*http.Request, *httptest.ResponseRecorder) {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Header.Set("Authorization", "Bearer "+token)
+	if kind != "" {
+		r.Header.Set("Content-Type", kind)
+	}
+	return r, httptest.NewRecorder()
+}

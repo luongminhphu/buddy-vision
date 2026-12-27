@@ -4,5 +4,6 @@ DerivedData/
 .env
 *.dump
 deploy/docker/certs/
+deploy/docker/update/
 /server/server
 /server/camera/target/

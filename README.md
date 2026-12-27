@@ -36,7 +36,7 @@ Bạn cần một tên miền thật có HTTPS, ví dụ `camera.example.com`. G
 
 **Mã qua email**: đặt `BV_SMTP_HOST`, `BV_SMTP_USER` và `BV_SMTP_PASSWORD` để máy chủ gửi được thư. Với Gmail, dùng `smtp.gmail.com:587` và một mật khẩu ứng dụng. Người dùng nhập email, nhận mã 8 số dùng được trong 10 phút, rồi nhập thêm mã từ ứng dụng xác thực. Chỉ email đã được quản trị viên thêm mới nhận được mã.
 
-Bạn chỉ cần cài một trong ba cách trên.
+Bạn chỉ cần cài một trong ba cách trên để đăng nhập lần đầu. Sau đó, quản trị viên thêm hoặc đổi hai cách kia trong *Cài đặt*, giá trị đặt trong app được ưu tiên hơn `.env`.
 
 **MFA**: Google không cho ứng dụng biết người dùng đã qua MFA hay chưa. Vì vậy máy chủ luôn hỏi thêm mã 6 số từ ứng dụng xác thực. Tài khoản Entra chỉ được bỏ qua bước này khi token xác nhận đã qua MFA.
 
@@ -61,17 +61,21 @@ Nếu trang chưa mở được, chạy `docker compose ps` và `docker compose 
 
 Mở `https://<tên miền>` trên máy tính hoặc điện thoại để dùng giao diện web, hoặc nhập địa chỉ đó vào ứng dụng iPhone.
 
+### Cập nhật
+
+Chạy một lần trên máy chủ, trong `deploy/docker`:
+
+```sh
+sh updater.sh install
+```
+
+Từ đó, quản trị viên bấm *Cập nhật* trong *Cài đặt*. Lệnh trên cài một chương trình nhỏ của systemd (`updater.sh`) chạy ngoài container. App chỉ gửi được hai yêu cầu, kiểm tra và cập nhật, không gửi được lệnh. Trước khi cập nhật, máy chủ tự sao lưu. Bản mới không chạy được thì máy quay lại bản cũ. `.env` được giữ nguyên.
+
+Trên Kubernetes, đổi tag ảnh trong `kustomization.yaml` như thường lệ.
+
 ### Camera Xiaomi
 
-Camera Xiaomi không có ONVIF và RTSP. [go2rtc](https://github.com/AlexxIT/go2rtc) đọc được [nhiều mẫu](https://github.com/AlexxIT/go2rtc/blob/master/internal/xiaomi/DEVICES.md) và phát lại thành RTSP cho Buddy Vision.
-
-1. Trong `.env`, đặt `GO2RTC_PASSWORD` và bỏ dấu `#` trước `GO2RTC_LISTEN`.
-2. Chạy `docker compose --profile xiaomi up -d`.
-3. Mở `http://<địa chỉ máy chủ>:1984`, đăng nhập bằng `admin` và mật khẩu vừa đặt, chọn *Add*, *Xiaomi*, rồi thêm camera.
-4. Trong Buddy Vision, thêm camera với địa chỉ `rtsp://127.0.0.1:8554/<tên camera>`.
-5. Xong thì thêm lại dấu `#` trước `GO2RTC_LISTEN` và chạy lại lệnh ở bước 2 để đóng trang đó.
-
-Mỗi lần kết nối, go2rtc cần Internet để lấy khoá từ Xiaomi. Hình vẫn chạy trong mạng nhà.
+Camera Xiaomi không có ONVIF và RTSP. Bấm *Thêm camera*, *Thêm camera Xiaomi, IMILAB*, đăng nhập tài khoản Xiaomi Home rồi chọn camera. Máy chủ đọc hình bằng [go2rtc](https://github.com/AlexxIT/go2rtc), có sẵn trong ảnh Docker, với [các mẫu này](https://github.com/AlexxIT/go2rtc/blob/master/internal/xiaomi/DEVICES.md). Mỗi lần kết nối cần Internet để lấy khoá từ Xiaomi, còn hình vẫn chạy trong mạng nhà. Camera đã thêm theo cách cũ, qua `--profile xiaomi`, vẫn chạy.
 
 ### Nhiều người xem cùng lúc
 
@@ -100,23 +104,9 @@ kubectl -n buddy-vision get secret buddy-vision -o jsonpath='{.data.BV_SECRET_KE
 
 Dữ liệu nằm trong PostgreSQL 19, chạy cạnh máy chủ trong một container riêng. Muốn dùng PostgreSQL có sẵn, hãy đặt `BV_DATABASE_URL`.
 
-```sh
-docker compose exec -T db pg_dump -U buddy -Fc buddy > buddy.dump            # sao lưu
-docker compose stop server
-docker compose exec -T db pg_restore -U buddy -d buddy --clean --if-exists < buddy.dump  # khôi phục
-docker compose start server
-```
+Máy chủ tự sao lưu lúc 3 giờ sáng và giữ 7 bản. Trong *Cài đặt*, *Sao lưu và khôi phục*, quản trị viên khôi phục một bản, hoặc tải một file có mật khẩu về máy khác. File này mở được cả trên máy chủ mới có `BV_SECRET_KEY` khác. Các bản trên máy chủ nằm cùng ổ đĩa với dữ liệu, nên hãy giữ thêm một file tải về. Bản sao lưu không có ảnh sự kiện và số liệu giám sát.
 
-Trên Kubernetes:
-
-```sh
-kubectl -n buddy-vision exec buddy-vision-db-0 -- pg_dump -U buddy -Fc buddy > buddy.dump   # sao lưu
-kubectl -n buddy-vision scale deployment buddy-vision --replicas=0
-kubectl -n buddy-vision exec -i buddy-vision-db-0 -- pg_restore -U buddy -d buddy --clean --if-exists < buddy.dump  # khôi phục
-kubectl -n buddy-vision scale deployment buddy-vision --replicas=1
-```
-
-Giữ một bản sao `BV_SECRET_KEY` ở nơi an toàn. Mất khoá này là mất mật khẩu camera đã lưu.
+Giữ một bản sao `BV_SECRET_KEY` ở nơi an toàn. Mất khoá này là mất mật khẩu camera đã lưu và các bản sao lưu trên máy chủ, chỉ còn file đã tải về dùng được.
 
 ### Mất ứng dụng xác thực
 
