@@ -115,7 +115,7 @@ func (a *app) diagnosisServer() *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "buddy-vision", Title: "Buddy Vision", Version: "1.0.0"}, &mcp.ServerOptions{Instructions: diagnosisHelp})
 	addReader(s, "overview", "State of the server: when it was built and started, memory, load, database connections, live streams, how much it handles, and which features are on. Start here.", a.readOverview)
 	addReader(s, "problems", "Warnings and errors in the server's log since it started, the same ones counted together, newest first.", a.readProblems)
-	addReader(s, "requests", "How often each HTTP route was called since the server started, how long it took and how often it failed; the most total time first. Live video has no times.", a.readRequests)
+	addReader(s, "requests", "How often each HTTP route was called since the server started, how long it took and how often it failed; the most total time first. Live video has no times. The two parts of a snapshot are listed too.", a.readRequests)
 	addReader(s, "database", "Size, rows and use of each table and index, and the SQL statements that took the most time since the server started.", a.readDatabase)
 	addReader(s, "cameras", "Health of each camera over 1 or 7 days: answers, bandwidth, what is wrong and when, brand and firmware, and its running streams.", a.readCameras)
 	return s
