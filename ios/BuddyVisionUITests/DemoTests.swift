@@ -776,13 +776,13 @@ final class DemoTests: XCTestCase {
         app.buttons["Đúng, là người khác"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Đã có 1 ảnh")).firstMatch.waitForExistence(timeout: 5))
         app.buttons["Đóng"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Đã nhớ khuôn mặt"].waitForExistence(timeout: 5))
+        XCTAssertTrue(said("Đoán đúng", app).waitForExistence(timeout: 5))
         shot("153-known")
-        XCTAssertTrue(said("Đoán đúng", app).exists)
 
         // An admin's own name: no alerts about them, unless a flow wants to run.
         let options = app.buttons.matching(identifier: "Tuỳ chọn cho Ba") // of the visit just named, then of the name
         for _ in 0 ..< 6 where !app.staticTexts["Đã nhớ khuôn mặt"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts["Đã nhớ khuôn mặt"].waitForExistence(timeout: 5))
         options.element(boundBy: options.count - 1).tap()
         app.buttons["Đây là tôi"].tap()
         XCTAssertTrue(app.buttons["Đánh dấu là Tôi"].waitForExistence(timeout: 5))
@@ -978,8 +978,11 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(said("1.17.0", app).exists)
         shot("90-update")
         app.buttons["Cập nhật"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Cập nhật lên phiên bản 1.17.0?"].waitForExistence(timeout: 5))
-        app.buttons.matching(NSPredicate(format: "label == 'Cập nhật'")).allElementsBoundByIndex.last?.tap()
+        XCTAssertTrue(said("Cập nhật lên phiên bản 1.17.0?", app).waitForExistence(timeout: 5))
+        // The question's own button: narrower than the one on the page, wider than the page's name above it.
+        let agree = app.buttons.matching(NSPredicate(format: "label == 'Cập nhật'")).allElementsBoundByIndex.first { (120 ..< 320).contains($0.frame.width) }
+        XCTAssertNotNil(agree)
+        agree?.tap()
         XCTAssertTrue(said("Đang tải bản mới", app).waitForExistence(timeout: 15))
         shot("90-updating")
         XCTAssertTrue(said("Đã cập nhật lên phiên bản 1.17.0", app).waitForExistence(timeout: 30))
