@@ -162,7 +162,7 @@ struct HelpView: View {
                         let topics = chapter.topics.filter { found.contains($0.id) }
                         if !topics.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
-                                Label { Text(chapter.title) } icon: { Image(systemName: chapter.symbol).foregroundStyle(.tint) }.font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                                Label { Text(chapter.title) } icon: { Image(systemName: chapter.symbol).foregroundStyle(.tint) }.font(.headline).accessibilityAddTraits(.isHeader)
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                                     ForEach(topics) { topic in
                                         NavigationLink { TopicView(topic: topic, api: api) } label: {

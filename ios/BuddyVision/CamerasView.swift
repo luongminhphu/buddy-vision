@@ -125,7 +125,7 @@ struct CamerasView: View {
                     }
                 } header: {
                     if !places.isEmpty {
-                        Text(id == 0 ? tr("Chưa xếp khu vực") : places.path(id)).font(.title3.bold())
+                        Text(id == 0 ? tr("Chưa xếp khu vực") : places.path(id)).font(.headline)
                             .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
                     }
                 }
@@ -207,7 +207,7 @@ struct CameraCaption: View {
     }
 
     private func badge(_ text: String, _ symbol: String, fill: Color, ink: Color) -> some View {
-        Label(text, systemImage: symbol).font(.footnote.weight(.semibold)).lineLimit(1)
+        Label(text, systemImage: symbol).font(.caption.weight(.semibold)).lineLimit(1)
             .padding(.horizontal, 10).padding(.vertical, 4).foregroundStyle(ink).background(fill, in: .capsule)
     }
 }
@@ -232,14 +232,14 @@ struct Snapshot: View {
                 if let cover = camera.private { CoveredPicture(cover: cover) } else if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else if let problem {
-                    Label(problem, systemImage: "wifi.slash").font(.footnote).foregroundStyle(Color.muted).padding()
+                    Label(problem, systemImage: "wifi.slash").font(.caption).foregroundStyle(Color.muted).padding()
                 } else {
                     ProgressView()
                 }
             }
             .overlay(alignment: .bottomLeading) {
                 if timed, image != nil, camera.private == nil { // an old picture says how old it is
-                    Text(taken, format: .dateTime.hour().minute()).font(.footnote).monospacedDigit().foregroundStyle(.white)
+                    Text(taken, format: .dateTime.hour().minute()).font(.caption).monospacedDigit().foregroundStyle(.white)
                         .padding(.horizontal, 8).padding(.vertical, 2).background(.black.opacity(0.68), in: .rect(cornerRadius: 8)).padding(8)
                 }
             }

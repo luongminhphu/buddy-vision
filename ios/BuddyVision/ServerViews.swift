@@ -112,7 +112,7 @@ struct UpdateView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(step(now.phase))
                     ProgressView().progressViewStyle(.linear).accessibilityHidden(true)
-                    Text("Có thể đóng trang này. Máy chủ vẫn làm tiếp.").font(.footnote).foregroundStyle(Color.muted)
+                    Text("Có thể đóng trang này. Máy chủ vẫn làm tiếp.").font(.subheadline).foregroundStyle(Color.muted)
                 }
             } else {
                 if now.phase == "failed" { Label { Text(verbatim: "\(tr("Lần cập nhật \(when(now.at)) không xong.")) \(now.reason)") } icon: { Image(systemName: "exclamationmark.triangle") } }
@@ -152,7 +152,7 @@ struct UpdateView: View {
         Section {
             Text(why)
             Steps(list: [tr("Đăng nhập vào máy chủ như lúc cài đặt."), tr("Dán lệnh dưới đây. Máy hỏi mật khẩu của tài khoản máy chủ một lần.")]).font(.subheadline)
-            Text(verbatim: Self.command).font(.footnote.monospaced()).textSelection(.enabled)
+            Text(verbatim: Self.command).font(.subheadline.monospaced()).textSelection(.enabled)
             ShareLink(item: Self.command) { Text("Gửi lệnh sang máy tính").frame(maxWidth: .infinity, minHeight: 30) }.prominent()
         } footer: { Text("Nếu code nằm ở thư mục khác, hãy đổi phần đầu của lệnh.") }
     }
@@ -206,7 +206,7 @@ private struct Release: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                HStack { Text(verbatim: notes.version).font(.headline); Spacer(); Text(Date(timeIntervalSince1970: TimeInterval(notes.date)).formatted(date: .numeric, time: .omitted)).font(.footnote).foregroundStyle(Color.muted) }
+                HStack { Text(verbatim: notes.version).font(.headline); Spacer(); Text(Date(timeIntervalSince1970: TimeInterval(notes.date)).formatted(date: .numeric, time: .omitted)).font(.subheadline).foregroundStyle(Color.muted) }
                 Text(verbatim: notes.title).font(.subheadline)
             }
             .accessibilityElement(children: .combine)
@@ -345,12 +345,12 @@ struct BackupView: View {
                 Section {
                     NavigationLink("Tải bản sao lưu về máy") { DownloadBackup(api: api, askCode: now.askCode) }
                     Button("Khôi phục từ file") { restoring = Restoring() }
-                } header: { Text("Tải về và khôi phục từ file") } footer: {
+                } header: { Text("File sao lưu") } footer: {
                     Text("Bản trên máy chủ mất theo khi ổ đĩa hỏng. Nếu không dùng cloud, hãy tải một bản về máy khác sau mỗi lần thay đổi lớn. File dùng được cả khi chuyển sang máy chủ mới.")
                 }
             } else { LoadingOrRetry { await load() } }
         }
-        .navigationTitle("Sao lưu và khôi phục").navigationBarTitleDisplayMode(.inline).tip("backup")
+        .navigationTitle("Sao lưu").navigationBarTitleDisplayMode(.inline).tip("backup")
         .refreshable { await load() }
         .sheet(item: $restoring) { RestoreForm(api: api, saved: $0.saved, askCode: now?.askCode == true) }
         .errorAlert($error)
@@ -535,7 +535,7 @@ struct SignInsView: View {
                 } footer: { Text("Các nút ở màn hình đăng nhập. Chỉ người bạn đã thêm vào nhà mới vào được, dù bật cách nào.") }
             } else { LoadingOrRetry { await load() } }
         }
-        .navigationTitle("Đăng nhập Google, Microsoft").navigationBarTitleDisplayMode(.inline).tip("signin")
+        .navigationTitle(.signIns).navigationBarTitleDisplayMode(.inline).tip("signin")
         .errorAlert($error)
         .onAppear { Task { await load() } } // also on the way back
     }
@@ -568,7 +568,7 @@ private struct SignInForm: View {
             }
             Section {
                 Text("Địa chỉ cần dán vào trang đó (redirect URI):")
-                Text(verbatim: way.redirect).font(.footnote.monospaced()).textSelection(.enabled)
+                Text(verbatim: way.redirect).font(.subheadline.monospaced()).textSelection(.enabled)
                 CopyButton(title: "Sao chép địa chỉ", text: way.redirect)
                 Link(google ? "Mở trang của Google" : "Mở trang của Microsoft", destination: URL(string: google ? "https://console.cloud.google.com/auth/clients" : "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade")!)
                 Steps(list: google ? [tr("Bấm Create client, chọn loại Web application. Lần đầu, Google hỏi thêm tên app và email của bạn."), tr("Dán địa chỉ ở trên vào Authorized redirect URIs, rồi bấm Create."), tr("Sao chép Client ID và Client secret vào đây.")]
@@ -578,7 +578,7 @@ private struct SignInForm: View {
                 field(google ? "Client ID" : "Application (client) ID", $id)
                 if !google { field("Directory (tenant) ID", $tenant) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: "Client secret").font(.footnote).foregroundStyle(Color.muted).accessibilityHidden(true)
+                    Text(verbatim: "Client secret").font(.subheadline).foregroundStyle(Color.muted).accessibilityHidden(true)
                     SecureField(text: $secret, prompt: way.source.isEmpty ? nil : Text("Để trống nếu không đổi.")) { Text(verbatim: "Client secret") }.frame(minHeight: 30)
                 }
                 GoButton(title: "Đăng nhập thử và lưu", busy: busy, action: attempt).disabled(busy || id.isEmpty || !google && tenant.isEmpty || way.source.isEmpty && secret.isEmpty)
@@ -595,7 +595,7 @@ private struct SignInForm: View {
 
     private func field(_ title: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: title).font(.footnote).foregroundStyle(Color.muted).accessibilityHidden(true)
+            Text(verbatim: title).font(.subheadline).foregroundStyle(Color.muted).accessibilityHidden(true)
             TextField(text: text) { Text(verbatim: title) }.textInputAutocapitalization(.never).autocorrectionDisabled().frame(minHeight: 30)
         }
     }

@@ -167,7 +167,7 @@ struct CameraView: View {
                     let on = others.contains { $0.id == other.id }
                     Toggle(other.name, isOn: Binding(get: { on }, set: { if $0 { others.append(other) } else { others.removeAll { $0.id == other.id } } })).disabled(!on && others.count > 1)
                 }
-            } label: { tool(tr("Khung nhỏ"), "rectangle.inset.bottomleft.filled") }.buttonStyle(.bordered)
+            } label: { tool(tr("Thêm khung nhỏ"), "rectangle.inset.bottomleft.filled") }.buttonStyle(.bordered)
         }
         if Floating.isSupported {
             Button { if floating.isOn { floating.stop() } else { floating.start(api, Array(([camera] + others).prefix(Floating.most)), lock) } } label: { tool(floating.isOn ? tr("Tắt cửa sổ nổi") : tr("Cửa sổ nổi"), floating.isOn ? "pip.exit" : "pip.enter") }.buttonStyle(.bordered)
@@ -303,7 +303,7 @@ struct LivePlayer: View {
             } else if still {
                 Snapshot(api: api, camera: camera, refreshed: .distantPast, corners: 0, timed: !small).modifier(lens)
             } else if problem != nil, small {
-                Label("Không có hình", systemImage: "video.slash").font(.footnote).foregroundStyle(.white)
+                Label("Không có hình", systemImage: "video.slash").font(.caption).foregroundStyle(.white)
             } else if let problem {
                 VStack(spacing: 12) {
                     Text(problem).multilineTextAlignment(.center)
@@ -327,7 +327,7 @@ struct LivePlayer: View {
         .overlay(alignment: .topLeading) {
             if isLive, problem == nil, !small, camera.private == nil {
                 HStack(spacing: 6) { Diamond().fill(.red).frame(width: 11, height: 11); Text(saving ? "Trực tiếp, hình nhẹ" : "Trực tiếp") }
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                    .font(.caption.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule).padding(8)
             }
         }
@@ -546,7 +546,7 @@ struct Lens: ViewModifier {
     private var chip: some View {
         if scale > 1 {
             Button { withAnimation(reduceMotion ? nil : .snappy) { enlarge(to: 1) } } label: {
-                Label(text, systemImage: "plus.magnifyingglass").monospacedDigit().font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                Label(text, systemImage: "plus.magnifyingglass").monospacedDigit().font(.caption.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule)
                     .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
             }
@@ -684,7 +684,7 @@ struct MovePad: View {
                 }
             }
             Text(panTilt ? "Giữ nút, hoặc giữ và kéo trên hình về phía muốn xem." : "Giữ nút để phóng bằng ống kính.")
-                .font(.footnote).foregroundStyle(Color.muted)
+                .font(.subheadline).foregroundStyle(Color.muted)
             if presetsFailed { RetryRow(text: "Chưa tải được các vị trí đã lưu") { await load() } }
             if !presets.isEmpty {
                 ScrollView(.horizontal) {
@@ -727,7 +727,7 @@ private struct HoldButton: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.title3.weight(.semibold))
+            .font(.headline)
             .frame(width: 56, height: 56)
             .background(mover.running == nil ? AnyShapeStyle(Color(.tertiarySystemFill)) : AnyShapeStyle(.tint.opacity(0.35)), in: .rect(cornerRadius: 16))
             .contentShape(.rect)
@@ -775,7 +775,7 @@ struct AdvancedView: View {
             if options?.isEmpty == false {
                 Section {
                     Text("Đọc từ camera \(when(asked)). Quét lại khi thay camera khác hoặc vừa đổi cài đặt trong app của hãng.")
-                        .font(.footnote).foregroundStyle(Color.muted)
+                        .font(.subheadline).foregroundStyle(Color.muted)
                     rescan
                 }
             }

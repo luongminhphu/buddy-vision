@@ -59,7 +59,7 @@ struct CoveredPicture: View {
         VStack(spacing: 4) {
             Image(systemName: "eye.slash").font(large ? .title : .title3)
             if large { Text("Đang che riêng tư").font(.headline) }
-            ForEach(cover.words, id: \.self) { Text($0).font(.footnote) }
+            ForEach(cover.words, id: \.self) { Text($0).font(.caption) }
         }
         .foregroundStyle(large ? Color.white : Color.muted).multilineTextAlignment(.center).minimumScaleFactor(0.7).padding(8)
     }

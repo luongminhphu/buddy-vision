@@ -44,7 +44,7 @@ struct NotificationsView: View {
                 }
             }
         }
-        .navigationTitle("Thông báo").navigationBarTitleDisplayMode(.inline).tip("no-notifications")
+        .navigationTitle("Trên thiết bị này").navigationBarTitleDisplayMode(.inline).tip("no-notifications")
         .task(id: phase) { if phase == .active { await look() } } // back from the iPhone's Settings
         .errorAlert($error)
     }

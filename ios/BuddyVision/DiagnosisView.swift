@@ -44,7 +44,7 @@ struct DiagnosisView: View {
                 } else { ProgressView() }
             }
         }
-        .navigationTitle("Chẩn đoán bằng Claude").navigationBarTitleDisplayMode(.inline).tip("diagnosis")
+        .navigationTitle("Chẩn đoán").navigationBarTitleDisplayMode(.inline).tip("diagnosis")
         .confirmationDialog("Tắt kết nối? Mã đang dùng ngừng hoạt động ngay.", isPresented: $stopping, titleVisibility: .visible) { Button("Tắt kết nối", role: .destructive, action: stop) }
         .errorAlert($error)
         .task {

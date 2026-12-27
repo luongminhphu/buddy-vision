@@ -27,30 +27,30 @@ enum Guide {
 
         var name: LocalizedStringResource {
             switch self {
-            case .firmware: "Firmware camera"
-            case .monitor: "Giám sát camera"
-            case .known: "Người và vật quen"
-            case .notifications: "Thông báo"
+            case .firmware: "Firmware"
+            case .monitor: "Giám sát"
+            case .known: "Nhận diện"
+            case .notifications: "Trên thiết bị này"
             case .ai: "Dịch vụ AI"
-            case .reminders: "Lời nhắc trong nhà"
+            case .reminders: "Lời nhắc"
             case .channels: "Kênh cảnh báo"
             case .users: "Người dùng"
-            case .activity: "Hoạt động"
-            case .account: "Tài khoản"
+            case .activity: "Nhật ký hoạt động"
+            case .account: "Hồ sơ"
             case .order: "Sắp xếp"
             case .router: "Router"
             case .imou: "Imou"
             case .update: "Cập nhật"
-            case .backup: "Sao lưu và khôi phục"
-            case .signin: "Đăng nhập Google, Microsoft"
+            case .backup: "Sao lưu"
+            case .signin: .signIns
             case .problems: "Nhật ký lỗi"
             case .homes: "Nhà từ xa"
             case .rhythm: "Hoạt động thường nhật"
-            case .gadgets: "Đèn, còi, khoá"
-            case .rules: "Quy tắc cho các nhà"
+            case .gadgets: "Thiết bị thông minh"
+            case .rules: "Quy tắc"
             case .look: "Giao diện"
-            case .domain: "Tên miền và IP public"
-            case .diagnosis: "Chẩn đoán bằng Claude"
+            case .domain: "Tên miền"
+            case .diagnosis: "Chẩn đoán"
             case .child, .children: "An toàn cho bé"
             case .automations: "Tự động hoá"
             case .counter: "Màn hình quầy"
@@ -66,12 +66,17 @@ enum Guide {
     static func option(_ id: String) -> LocalizedStringResource? { options.first { id.range(of: $0.0, options: .regularExpression) != nil }?.1 }
 
     static let chapters: [Chapter] = [
-        Chapter(title: "Bắt đầu với camera", symbol: "web.camera", topics: [
+        Chapter(title: "Camera", symbol: "web.camera", topics: [
             Topic(id: "add", question: "Thêm camera", tip: "Chọn để Buddy Vision tự tìm, hoặc tự nhập địa chỉ. Bạn chỉ cần tài khoản của camera.", also: "hang brand quet scan ip", cover: 2, shots: [
                 "Ở trang Camera, bấm dấu cộng.",
                 "Chọn Tự tìm trong mạng, hoặc Tự nhập địa chỉ nếu đã biết.",
                 "Chọn camera vừa tìm thấy.",
                 "Nhập tài khoản của camera. Chưa rõ thì mở Hướng dẫn theo hãng.",
+            ]),
+            Topic(id: "xiaomi", question: "Thêm camera Xiaomi", tip: "Đăng nhập tài khoản Xiaomi Home, rồi chọn camera.", note: "Xem hình và hỏi Trợ lý nhà được. Không báo sự kiện, không quay quét. Một số mẫu chưa được hỗ trợ.", also: "imilab mijia go2rtc", shots: [
+                "Mở Thêm camera, chọn Thêm camera Xiaomi, IMILAB.",
+                "Đăng nhập như trong app Xiaomi Home. Xiaomi có thể gửi một mã xác nhận.",
+                "Bấm Thêm cạnh từng camera.",
             ]),
             Topic(id: "homes", name: "Nhà từ xa", question: "Xem camera ở nhà khác", tip: "Cắm một Raspberry Pi ở nhà đó. Nó tự nối về đây, không phải chỉnh router.", note: "Nhà đó mất mạng thì tạm không xem được. Có mạng lại, thiết bị tự nối.", also: "spoke hub nha ba me tu xa raspberry pi cau noi", page: .homes, shots: [
                 "Ở Nhà từ xa, bấm Thêm nhà, đặt tên rồi tải ảnh thẻ nhớ.",
@@ -123,12 +128,12 @@ enum Guide {
                 "Bấm Xem lại để xem bản ghi trên thẻ nhớ của camera.",
             ]),
             Topic(id: "firmware", question: "Nâng cấp firmware camera", tip: "Bản mới sửa lỗi và vá bảo mật. Quản trị viên xác nhận từng camera.", also: "cap nhat phien ban", page: .firmware, shots: [
-                "Có bản mới thì app báo ngay ở Firmware camera.",
+                "Có bản mới thì app báo ngay ở Firmware.",
                 "Không hỏi được hãng? Tải file từ trang của hãng: đúng model, đúng phiên bản phần cứng, đúng vùng bán.",
                 "Bấm Tải file lên, rồi xác nhận từng camera.",
             ]),
         ]),
-        Chapter(title: "Xem và tìm lại", symbol: "clock.arrow.circlepath", topics: [
+        Chapter(title: "Xem", symbol: "clock.arrow.circlepath", topics: [
             Topic(id: "privacy", name: "Riêng tư", question: "Che camera khi cần riêng tư", tip: "Bấm con mắt để che camera: cả nhà không ai xem được. Bấm lần nữa để mở lại.", note: "App chỉ chặn phần xem trong app, nên camera hoặc đầu ghi có thể vẫn ghi hình. Camera Dahua, Imou nào tự che được ống kính thì app bảo nó che luôn. Trong lúc che, An toàn cho bé, Hoạt động thường nhật và Tự động hoá không biết gì từ camera đó. Người xem không bấm được con mắt.", also: "privacy con mat che cam tat camera an hinh rieng tu len mask", shots: [
                 "Bấm con mắt ở góc hình để che camera.",
                 "Hình tắt với cả nhà. Bấm lần nữa để mở lại.",
@@ -141,8 +146,8 @@ enum Guide {
                 "Mọi camera cùng phát, xếp vừa một màn hình.",
                 "Bấm một hình để xem nét. Quay lại thì mọi camera phát tiếp.",
             ]),
-            Topic(id: "several", name: "Xem nhiều camera", question: "Xem nhiều camera cùng lúc", tip: "Chọn camera ở Khung nhỏ để đặt tới 2 khung lên hình lớn. Bấm Cửa sổ nổi để xem 2 camera khi đang dùng ứng dụng khác.", note: "Mỗi lần một cửa sổ nổi, không có tiếng, và đóng theo khi bạn đóng hẳn Buddy Vision. Cửa sổ nổi vẫn hiện khi app đang khoá, nên hãy đóng nó trước khi đưa iPhone cho người khác.", also: "picture in picture pip hinh trong hinh cua so noi hai camera", cover: 2, steps: false, shots: [
-                "Mở một camera, chọn thêm camera ở Khung nhỏ.",
+            Topic(id: "several", name: "Xem nhiều camera", question: "Xem nhiều camera cùng lúc", tip: "Chọn camera ở Thêm khung nhỏ để đặt tới 2 khung lên hình lớn. Bấm Cửa sổ nổi để xem 2 camera khi đang dùng ứng dụng khác.", note: "Mỗi lần một cửa sổ nổi, không có tiếng, và đóng theo khi bạn đóng hẳn Buddy Vision. Cửa sổ nổi vẫn hiện khi app đang khoá, nên hãy đóng nó trước khi đưa iPhone cho người khác.", also: "picture in picture pip hinh trong hinh cua so noi hai camera", cover: 2, steps: false, shots: [
+                "Mở một camera, bấm Thêm khung nhỏ rồi chọn camera.",
                 "Bấm khung nhỏ để đổi lên hình lớn, bấm dấu x để đóng.",
                 "Cửa sổ nổi luôn nằm trên ứng dụng khác, tới 2 camera.",
             ]),
@@ -170,79 +175,33 @@ enum Guide {
             ]),
             Topic(id: "people", name: "Nhận ra người", question: "App tự nhận ra ai đang ở trước camera", tip: "App gom ảnh của cùng một người. Bạn đặt tên một lần, lần sau app tự nhận ra.", note: "App có thể nhầm, nên tên app đoán luôn chờ bạn xác nhận. Không thấy rõ mặt thì chỉ nhận ra theo quần áo trong ngày. Khuôn mặt chỉ được nhớ khi người đó đồng ý, trẻ em thì bố mẹ đồng ý. Đừng dùng để mở cửa hay thay người trông trẻ.", also: "nhan dien nguoi khuon mat face human detection identity danh tinh nguoi la nguoi nha tre em dong y", cover: 1, page: .known, shots: [
                 "Camera thấy chuyển động, máy chủ tự tìm người trong ảnh. Camera không cần có tính năng này.",
-                "Ở Người và vật quen, bấm Đặt tên cho người chưa rõ là ai.",
+                "Ở Nhận diện, bấm Đặt tên cho người chưa rõ là ai.",
                 "Muốn nhận ra cả những ngày sau, bấm Khuôn mặt, đánh dấu đồng ý rồi chụp 3 ảnh.",
                 "App đoán đúng thì bấm Đúng. Sai thì bấm Không phải.",
                 "Dùng tên trong Tự động hoá: khi nhận ra ai, khi có người chưa quen, hoặc khi không thấy ai ở nhà.",
             ]),
-            Topic(id: "monitor", question: "Giám sát camera", tip: "Camera nào hay mất kết nối, trả lời chậm hay gửi nhiều dữ liệu.", note: "Số liệu giữ 7 ngày. Nhiều camera gia đình không có SNMP.", also: "bang thong luu luong snmp netflow", page: .monitor, shots: [
+        ]),
+        Chapter(title: "Giám sát", symbol: "waveform.path.ecg", topics: [
+            Topic(id: "monitor", name: "Giám sát", question: "Camera có chạy ổn định không", tip: "Camera nào hay mất kết nối, trả lời chậm hay gửi nhiều dữ liệu.", note: "Số liệu giữ 7 ngày. Nhiều camera gia đình không có SNMP.", also: "bang thong luu luong snmp netflow", page: .monitor, shots: [
                 "Khoảng 30 giây một lần, máy chủ đo từng camera.",
                 "Muốn thấy tổng lưu lượng: bật SNMP trên camera, rồi bấm Thiết lập SNMP.",
                 "Nhà dùng UniFi: kết nối ở Cài đặt, Router để thấy lưu lượng mọi camera.",
             ]),
+            Topic(id: "unifi", name: "Kết nối UniFi", question: "UniFi không kết nối được", tip: "Nối UniFi bằng tài khoản chỉ xem, để biết lưu lượng của từng camera.", note: "Thiếu camera trong danh sách? Có thể nó cắm vào switch không phải của UniFi.", also: "router ubiquiti", page: .router, shots: [
+                "Nhập địa chỉ trang UniFi trong mạng nhà, ví dụ 192.168.0.1.",
+                "Tạo trong UniFi một admin riêng chỉ xem, bật Restrict to Local Access Only, không bật xác thực hai lớp.",
+                "Nhập sai nhiều lần thì UniFi khoá tạm. Chờ 15 phút, rồi bấm Kiểm tra lại.",
+            ]),
+            Topic(id: "abroad", question: "Camera gửi dữ liệu tới nước nào", tip: "Router báo cho máy chủ biết mỗi camera nói chuyện với nước nào.", note: "Gửi ra nước ngoài chưa chắc có hại: nhiều hãng đặt máy chủ xem từ xa ở nước khác.", also: "netflow ipfix sflow nuoc ngoai trung quoc ip", cover: 1, page: .router, shots: [
+                "Ở Cài đặt, Router, bật nhận dữ liệu rồi làm theo các bước cho hãng router của bạn.",
+                "Vài phút sau, mỗi camera hiện các nước nó gửi tới.",
+                "Chưa thấy gì? Xem lại địa chỉ nhận và cổng trong router, rồi tường lửa của máy chủ.",
+            ]),
         ]),
-        Chapter(title: "Trợ lý và nhắc việc", symbol: "sparkles", topics: [
+        Chapter(title: "Thông báo", symbol: "bell", topics: [
             Topic(id: "no-notifications", name: "Thông báo", question: "Không nhận được thông báo", tip: "Mỗi điện thoại cần bật riêng.", also: "canh bao chuong im lang", page: .notifications, shots: [
                 "Mở Cài đặt, Thông báo rồi bật trên từng thiết bị.",
                 "Xem máy có chặn thông báo hoặc đang ở chế độ không làm phiền không.",
-            ]),
-            Topic(id: "rhythm", name: "Hoạt động thường nhật", question: "Hoạt động thường nhật cho người thân biết gì", tip: "Người thân biết nhà đã bắt đầu ngày mới hay chưa, không thấy hình. Dùng được cho nhà này và nhà từ xa. Chỉ người sống ở đó bật được.", note: "Đây không phải báo động hay thiết bị y tế. Khi lo lắng, hãy gọi điện.", also: "ba me ong ba yen tam binh an", page: .rhythm, shots: [
-                "Người sống ở đó tự bật trên tài khoản của mình, chọn camera. Người được xem chọn sau cũng được.",
-                "App cần 7 ngày để biết giờ thường lệ của nhà.",
-                "Người thân thấy một dòng chữ. Camera không nhìn rõ thì app nói không biết.",
-            ]),
-            Topic(id: "children", name: "An toàn cho bé", question: "An toàn cho bé báo những gì", tip: "App báo khi bé tới khu vực cần tránh, đi cùng người lạ, rời phòng trong giờ ngủ hoặc lâu không thấy. Không thay người trông bé.", note: "Camera có góc khuất và AI có thể nhầm. Không thấy bé thì app nói không biết, không nói là an toàn.", also: "tre em con nho child safety nguoi la ra ngoai cua di lac", cover: 2, page: .children, shots: [
-                "Quản trị viên bấm Thêm bé, tả bé vài chữ. Phần này không so khuôn mặt.",
-                "Chọn camera, và nơi nào là khu vực cần tránh.",
-                "Bé tới khu vực cần tránh một mình: cả nhà nhận thông báo.",
-                "Người app chưa nhận ra bế, dắt hoặc ở cạnh bé: app báo ngay.",
-                "Giờ ngủ mà bé ra khỏi phòng: app báo.",
-                "Lâu không camera nào thấy bé: app nhắc bạn tới xem.",
-            ]),
-            Topic(id: "child-people", name: "Người quen của bé", question: "Chỉ cho app ai là người nhà", tip: "App nhận người theo quần áo trong ngày. Mỗi ngày bấm tên một lần khi họ ở cạnh bé.", note: "Bấm tên rồi thì cảnh báo người lạ của lần đó tự tắt. Sang ngày mới, app cần nhìn lại quần áo mới.", also: "an toan cho be nguoi la ba me ong ba giup viec", page: .child, shots: [
-                "Ở An toàn cho bé, mở lần thấy có người ở cạnh.",
-                "Bấm tên của người đó.",
-                "Tới hết ngày, app biết bé đang ở cùng người nhà.",
-            ]),
-            Topic(id: "gadgets", name: "Đèn, còi, khoá", question: "Tự bật đèn, còi khi có người", tip: "Camera thấy người thì đèn hoặc còi tự bật, ở cùng nhà hay nhà khác. Khoá cửa không bao giờ tự mở.", note: "Camera không báo lại đèn có sáng thật không. App ghi lệnh bật tắt gần nhất nó đã gửi.", also: "nha thong minh relay ngo ra tu dong", page: .gadgets, shots: [
-                "Bấm Tìm thiết bị, rồi chọn đây là đèn, còi hay khoá.",
-                "Mở một lời nhắc, chọn thiết bị ở ô Bật thêm.",
-                "Camera thấy người, đèn bật rồi tự tắt.",
-            ]),
-            Topic(id: "way-home", name: "Bé về nhà", question: "Báo khi bé được đưa về nhà", tip: "Trong khung giờ bạn đặt, app báo bé đã về cùng ai, hoặc hết giờ mà chưa thấy bé. Hôm nào nghỉ thì bấm Bỏ qua.", note: "Camera có thể bỏ sót hoặc nhầm. App nhận người theo quần áo trong ngày, nên cần bấm tên người đưa bé khi họ tới lần đầu trong ngày. Chưa thấy bé về thì hãy gọi điện, đừng chỉ dựa vào app.", also: "don con di hoc ve co giao truong bo qua nghi phep skip school pickup", cover: 1, page: .child, shots: [
-                "Trong Cài đặt, Tự động hoá, chọn mẫu Bé về nhà rồi đặt giờ, ngày và camera ở cửa.",
-                "Camera thấy bé: điện thoại báo bé đã về, và ai đi cùng.",
-                "Hết giờ mà chưa thấy bé, app báo ngay. Camera mất tín hiệu thì app nói là không biết.",
-                "Người đưa nghỉ, ba mẹ tự đón: bấm Bỏ qua hôm nay, hoặc chọn ngày giờ khác. Hết hạn thì tự chạy lại.",
-            ]),
-            Topic(id: "automations", name: "Tự động hoá", question: "Tự tạo luồng Khi, Nếu, Thì", tip: "Nằm ở Cài đặt, mục Cảnh báo và tự động. Chọn một mẫu hoặc tả bằng lời, thử rồi mới bật.", note: "Luồng không bao giờ mở khoá cửa, và chỉ nhận khuôn mặt của người đã đồng ý. Camera có thể nhầm, nên đừng để luồng thay người trông trẻ hay chuông báo cháy.", also: "automation flow kich ban quy tac cafe cua hang kho truong hoc webhook luong mau", cover: 1, page: .automations, shots: [
-                "Chọn một luồng mẫu. An toàn cho bé nằm đầu danh sách.",
-                "Bấm Camera làm được gì để biết khu vực nào dùng được, camera nào cần bật thêm.",
-                "Ghép ba phần: Khi có việc gì, Nếu đúng điều kiện, Thì làm gì.",
-                "Hoặc viết một câu rồi bấm Dựng luồng. AI ghép giúp, bạn xem lại rồi mới lưu.",
-                "Bấm Chạy thử để biết 7 ngày qua luồng sẽ chạy mấy lần. Không ai bị báo.",
-                "Bật luồng. Gạt Hiện ở trang Nhà nếu muốn mở nhanh hằng ngày.",
-            ]),
-            Topic(id: "counter", name: "Màn hình quầy", question: "Báo món quen ra quầy", tip: "Mở trang này trên máy tính bảng ở quầy. Khách quen đọc mã 6 số là hiện món quen.", note: "Muốn camera tự nhận ra khách thì khách phải đồng ý thêm. Chỉ lưu khách đã đồng ý, và xoá ngay khi họ yêu cầu.", also: "khach quen thanh vien cafe ma hoi vien counter regular", page: .counter, shots: [
-                "Thêm khách quen: tên gọi, món quen, và hỏi khách có đồng ý lưu không.",
-                "Khách tới, đọc mã 6 số. Bạn gõ mã, hoặc bấm Đã tới cạnh tên khách.",
-                "Món quen hiện lên quầy. Pha xong bấm Xong.",
-            ]),
-            Topic(id: "faces", name: "Nhận khách quen bằng khuôn mặt", question: "Camera tự nhận ra khách quen", tip: "Chỉ nhận khách đã đồng ý. App giữ dãy số mô tả khuôn mặt, không giữ ảnh, và không gửi đi đâu.", note: "App có thể nhầm người giống nhau, nên hãy gọi tên khách để hỏi lại. Không nhận ra khi mặt nhỏ, tối, quay đi hoặc đeo khẩu trang. Đừng dùng cho trẻ em, và đừng dùng để mở cửa hay thanh toán. Bản sao lưu cũ vẫn còn khách đã xoá cho tới khi bản đó hết hạn.", also: "khuon mat nhan dien face recognition khach quen quay cafe dong y", page: .counter, shots: [
-                "Ở tên khách, bấm Khuôn mặt. Hỏi khách, họ đồng ý thì mới đánh dấu.",
-                "Chụp 3 ảnh: nhìn thẳng, hơi nghiêng trái, hơi nghiêng phải. Chụp xong app bỏ ảnh đi.",
-                "Quản trị viên chọn camera ở quầy trong luồng Khách quen tới quầy.",
-                "Khách bước tới, nhìn về phía camera. Món quen hiện lên quầy.",
-            ]),
-            Topic(id: "rules", name: "Quy tắc cho các nhà", question: "Đặt quy tắc cho nhiều nhà", tip: "Đặt một lần cho mọi nhà từ xa. Nhà nào cần khác thì đặt riêng.", also: "hub spoke nha tu xa chi nhanh cua hang", page: .rules, shots: [
-                "Quy tắc chung áp cho mọi nhà, kể cả nhà thêm sau.",
-                "Mở tên một nhà để đặt riêng cho nhà đó.",
-                "Cả nhà mất kết nối thì gia đình nhận một thông báo, không phải mỗi camera một cái.",
-            ]),
-            Topic(id: "assistant", name: "Trợ lý nhà", question: "Trợ lý nhà nhìn thấy gì", tip: "Hỏi về nhà bằng lời thường. AI trả lời từ một ảnh camera vừa chụp.", note: "AI có thể nhầm. Đừng dùng thay cho báo động.", also: "ai claude hoi nha api key", page: .ai, shots: [
-                "Hỏi như nói chuyện.",
-                "Máy chủ chụp một ảnh và gửi tới dịch vụ AI mà quản trị viên đã chọn.",
-                "Bạn nhận câu trả lời.",
             ]),
             Topic(id: "reminders", question: "Nhắc cửa, đèn và giao hàng", tip: "Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng hoặc có người giao hàng.", also: "cong cua cuon", cover: 1, page: .reminders, shots: [
                 "Quản trị viên chọn camera nhìn rõ cửa hoặc đèn, rồi đặt thời gian.",
@@ -257,13 +216,73 @@ enum Guide {
                 "Chọn dịch vụ thư, nhập địa chỉ email đầy đủ và mật khẩu ứng dụng.",
                 "Máy chủ gửi một thư thử, và chỉ lưu khi thư đi được.",
             ]),
+        ]),
+        Chapter(title: "Tự động hoá", symbol: "point.3.connected.trianglepath.dotted", topics: [
+            Topic(id: "automations", name: "Tự động hoá", question: "Tự tạo luồng Khi, Nếu, Thì", tip: "Nằm ở Cài đặt, mục Tự động hoá. Chọn một mẫu hoặc tả bằng lời, thử rồi mới bật.", note: "Luồng không bao giờ mở khoá cửa, và chỉ nhận khuôn mặt của người đã đồng ý. Camera có thể nhầm, nên đừng để luồng thay người trông trẻ hay chuông báo cháy.", also: "automation flow kich ban quy tac cafe cua hang kho truong hoc webhook luong mau", cover: 1, page: .automations, shots: [
+                "Chọn một luồng mẫu. An toàn cho bé nằm đầu danh sách.",
+                "Bấm Camera làm được gì để biết khu vực nào dùng được, camera nào cần bật thêm.",
+                "Ghép ba phần: Khi có việc gì, Nếu đúng điều kiện, Thì làm gì.",
+                "Hoặc viết một câu rồi bấm Dựng luồng. AI ghép giúp, bạn xem lại rồi mới lưu.",
+                "Bấm Chạy thử để biết 7 ngày qua luồng sẽ chạy mấy lần. Không ai bị báo.",
+                "Bật luồng. Gạt Hiện ở trang Nhà nếu muốn mở nhanh hằng ngày.",
+            ]),
+            Topic(id: "gadgets", name: "Thiết bị thông minh", question: "Tự bật đèn, còi khi có người", tip: "Camera thấy người thì đèn hoặc còi tự bật, ở cùng nhà hay nhà khác. Khoá cửa không bao giờ tự mở.", note: "Camera không báo lại đèn có sáng thật không. App ghi lệnh bật tắt gần nhất nó đã gửi.", also: "nha thong minh relay ngo ra tu dong", page: .gadgets, shots: [
+                "Bấm Tìm thiết bị, rồi chọn đây là đèn, còi hay khoá.",
+                "Mở một lời nhắc, chọn thiết bị ở ô Bật thêm.",
+                "Camera thấy người, đèn bật rồi tự tắt.",
+            ]),
+            Topic(id: "rules", name: "Quy tắc", question: "Đặt quy tắc cho nhiều nhà", tip: "Đặt một lần cho mọi nhà từ xa. Nhà nào cần khác thì đặt riêng.", also: "hub spoke nha tu xa chi nhanh cua hang", page: .rules, shots: [
+                "Quy tắc chung áp cho mọi nhà, kể cả nhà thêm sau.",
+                "Mở tên một nhà để đặt riêng cho nhà đó.",
+                "Cả nhà mất kết nối thì gia đình nhận một thông báo, không phải mỗi camera một cái.",
+            ]),
+            Topic(id: "children", name: "An toàn cho bé", question: "An toàn cho bé báo những gì", tip: "App báo khi bé tới khu vực cần tránh, đi cùng người lạ, rời phòng trong giờ ngủ hoặc lâu không thấy. Không thay người trông bé.", note: "Camera có góc khuất và AI có thể nhầm. Không thấy bé thì app nói không biết, không nói là an toàn.", also: "tre em con nho child safety nguoi la ra ngoai cua di lac", cover: 2, page: .children, shots: [
+                "Quản trị viên bấm Thêm bé, tả bé vài chữ. Phần này không so khuôn mặt.",
+                "Chọn camera, và nơi nào là khu vực cần tránh.",
+                "Bé tới khu vực cần tránh một mình: cả nhà nhận thông báo.",
+                "Người app chưa nhận ra bế, dắt hoặc ở cạnh bé: app báo ngay.",
+                "Giờ ngủ mà bé ra khỏi phòng: app báo.",
+                "Lâu không camera nào thấy bé: app nhắc bạn tới xem.",
+            ]),
+            Topic(id: "child-people", name: "Người quen của bé", question: "Chỉ cho app ai là người nhà", tip: "App nhận người theo quần áo trong ngày. Mỗi ngày bấm tên một lần khi họ ở cạnh bé.", note: "Bấm tên rồi thì cảnh báo người lạ của lần đó tự tắt. Sang ngày mới, app cần nhìn lại quần áo mới.", also: "an toan cho be nguoi la ba me ong ba giup viec", page: .child, shots: [
+                "Ở An toàn cho bé, mở lần thấy có người ở cạnh.",
+                "Bấm tên của người đó.",
+                "Tới hết ngày, app biết bé đang ở cùng người nhà.",
+            ]),
+            Topic(id: "way-home", name: "Bé về nhà", question: "Báo khi bé được đưa về nhà", tip: "Trong khung giờ bạn đặt, app báo bé đã về cùng ai, hoặc hết giờ mà chưa thấy bé. Hôm nào nghỉ thì bấm Bỏ qua.", note: "Camera có thể bỏ sót hoặc nhầm. App nhận người theo quần áo trong ngày, nên cần bấm tên người đưa bé khi họ tới lần đầu trong ngày. Chưa thấy bé về thì hãy gọi điện, đừng chỉ dựa vào app.", also: "don con di hoc ve co giao truong bo qua nghi phep skip school pickup", cover: 1, page: .child, shots: [
+                "Trong Cài đặt, Tự động hoá, chọn mẫu Bé về nhà rồi đặt giờ, ngày và camera ở cửa.",
+                "Camera thấy bé: điện thoại báo bé đã về, và ai đi cùng.",
+                "Hết giờ mà chưa thấy bé, app báo ngay. Camera mất tín hiệu thì app nói là không biết.",
+                "Người đưa nghỉ, ba mẹ tự đón: bấm Bỏ qua hôm nay, hoặc chọn ngày giờ khác. Hết hạn thì tự chạy lại.",
+            ]),
+            Topic(id: "rhythm", name: "Hoạt động thường nhật", question: "Hoạt động thường nhật cho người thân biết gì", tip: "Người thân biết nhà đã bắt đầu ngày mới hay chưa, không thấy hình. Dùng được cho nhà này và nhà từ xa. Chỉ người sống ở đó bật được.", note: "Đây không phải báo động hay thiết bị y tế. Khi lo lắng, hãy gọi điện.", also: "ba me ong ba yen tam binh an", page: .rhythm, shots: [
+                "Người sống ở đó tự bật trên tài khoản của mình, chọn camera. Người được xem chọn sau cũng được.",
+                "App cần 7 ngày để biết giờ thường lệ của nhà.",
+                "Người thân thấy một dòng chữ. Camera không nhìn rõ thì app nói không biết.",
+            ]),
             Topic(id: "weather", question: "Thời tiết hôm nay", tip: "Nhắc cất đồ khi mưa, và cho biết chỗ nào thường có nắng lúc nào.", note: "Đây không phải dự báo. Khi nhiều mây, app nói chưa chắc thay vì đoán.", also: "mua nang phoi do", steps: false, shots: [
                 "Mưa: nhắc khi có vẻ đang mưa mà đồ còn phơi. Cần dịch vụ AI.",
                 "Nắng: quản trị viên khoanh tối đa 3 vùng trên camera đứng yên.",
                 "Sau ít nhất 3 ngày nắng, app biết chỗ đó thường có nắng lúc nào.",
             ]),
+            Topic(id: "assistant", name: "Trợ lý nhà", question: "Trợ lý nhà nhìn thấy gì", tip: "Hỏi về nhà bằng lời thường. AI trả lời từ một ảnh camera vừa chụp.", note: "AI có thể nhầm. Đừng dùng thay cho báo động.", also: "ai claude hoi nha api key", page: .ai, shots: [
+                "Hỏi như nói chuyện.",
+                "Máy chủ chụp một ảnh và gửi tới dịch vụ AI mà quản trị viên đã chọn.",
+                "Bạn nhận câu trả lời.",
+            ]),
+            Topic(id: "counter", name: "Màn hình quầy", question: "Báo món quen ra quầy", tip: "Mở trang này trên máy tính bảng ở quầy. Khách quen đọc mã 6 số là hiện món quen.", note: "Muốn camera tự nhận ra khách thì khách phải đồng ý thêm. Chỉ lưu khách đã đồng ý, và xoá ngay khi họ yêu cầu.", also: "khach quen thanh vien cafe ma hoi vien counter regular", page: .counter, shots: [
+                "Thêm khách quen: tên gọi, món quen, và hỏi khách có đồng ý lưu không.",
+                "Khách tới, đọc mã 6 số. Bạn gõ mã, hoặc bấm Đã tới cạnh tên khách.",
+                "Món quen hiện lên quầy. Pha xong bấm Xong.",
+            ]),
+            Topic(id: "faces", name: "Nhận khách quen bằng khuôn mặt", question: "Camera tự nhận ra khách quen", tip: "Chỉ nhận khách đã đồng ý. App giữ dãy số mô tả khuôn mặt, không giữ ảnh, và không gửi đi đâu.", note: "App có thể nhầm người giống nhau, nên hãy gọi tên khách để hỏi lại. Không nhận ra khi mặt nhỏ, tối, quay đi hoặc đeo khẩu trang. Đừng dùng cho trẻ em, và đừng dùng để mở cửa hay thanh toán. Bản sao lưu cũ vẫn còn khách đã xoá cho tới khi bản đó hết hạn.", also: "khuon mat nhan dien face recognition khach quen quay cafe dong y", page: .counter, shots: [
+                "Ở tên khách, bấm Khuôn mặt. Hỏi khách, họ đồng ý thì mới đánh dấu.",
+                "Chụp 3 ảnh: nhìn thẳng, hơi nghiêng trái, hơi nghiêng phải. Chụp xong app bỏ ảnh đi.",
+                "Quản trị viên chọn camera ở quầy trong luồng Khách quen tới quầy.",
+                "Khách bước tới, nhìn về phía camera. Món quen hiện lên quầy.",
+            ]),
         ]),
-        Chapter(title: "Người dùng và quản trị", symbol: "person.2", topics: [
+        Chapter(title: "Tài khoản", symbol: "person.2", topics: [
             Topic(id: "roles", name: "Vai trò", question: "Ba vai trò khác nhau ra sao", tip: "Người xem chỉ xem. Người vận hành điều khiển camera. Quản trị viên làm được mọi việc.", also: "phan quyen admin", steps: false, shots: [
                 "Người xem: xem camera, sự kiện và nhận việc khi có cảnh báo.",
                 "Người vận hành: thêm quay camera, chỉnh hình, đặt tên và hỏi Trợ lý nhà.",
@@ -278,6 +297,11 @@ enum Guide {
                 "Ai đang đăng nhập và đang xem camera nào.",
                 "Lịch sử đăng nhập, xem camera và thay đổi trong 90 ngày.",
             ]),
+            Topic(id: "signin", question: "Bật đăng nhập Google hoặc Microsoft", tip: "Tạo một mã ở Google hoặc Microsoft, dán vào app, rồi đăng nhập thử.", note: "Đăng nhập thử không được thì cài đặt cũ vẫn giữ nguyên.", also: "entra id oauth client secret redirect uri azure", page: .signin, shots: [
+                "Sao chép địa chỉ trong app, rồi mở trang của Google hoặc Microsoft bằng nút có sẵn.",
+                "Dán địa chỉ vào đó, lấy Client ID và Client secret.",
+                "Dán vào app và bấm Đăng nhập thử và lưu.",
+            ]),
             Topic(id: "passkey", name: "Passkey", question: "Đăng nhập bằng khuôn mặt hoặc vân tay", tip: "Passkey thay cả hai bước đăng nhập bằng khuôn mặt, vân tay hoặc mã PIN của máy.", note: "Muốn mở nhanh app này, bật Mở khoá bằng Face ID ở Cài đặt, Tài khoản. Khuôn mặt và vân tay không rời khỏi máy.", also: "mat khau face id windows hello", cover: 1, page: .account, shots: [
                 "Trên trang web, mở Cài đặt, Tài khoản rồi bấm Thêm passkey.",
                 "Lần sau, nhìn vào máy hoặc chạm vân tay là vào.",
@@ -291,19 +315,9 @@ enum Guide {
                 "Mục Giao diện: ngôn ngữ, sáng tối, logo, cỡ ô camera và màu.",
                 "Mục Sắp xếp: kéo để đổi thứ tự, gạt công tắc để ẩn.",
             ]),
-            Topic(id: "unifi", name: "Kết nối UniFi", question: "UniFi không kết nối được", tip: "Nối UniFi bằng tài khoản chỉ xem, để biết lưu lượng của từng camera.", note: "Thiếu camera trong danh sách? Có thể nó cắm vào switch không phải của UniFi.", also: "router ubiquiti", page: .router, shots: [
-                "Nhập địa chỉ trang UniFi trong mạng nhà, ví dụ 192.168.0.1.",
-                "Tạo trong UniFi một admin riêng chỉ xem, bật Restrict to Local Access Only, không bật xác thực hai lớp.",
-                "Nhập sai nhiều lần thì UniFi khoá tạm. Chờ 15 phút, rồi bấm Kiểm tra lại.",
-            ]),
-            Topic(id: "abroad", question: "Camera gửi dữ liệu tới nước nào", tip: "Router báo cho máy chủ biết mỗi camera nói chuyện với nước nào.", note: "Gửi ra nước ngoài chưa chắc có hại: nhiều hãng đặt máy chủ xem từ xa ở nước khác.", also: "netflow ipfix sflow nuoc ngoai trung quoc ip", cover: 1, page: .router, shots: [
-                "Ở Cài đặt, Router, bật nhận dữ liệu rồi làm theo các bước cho hãng router của bạn.",
-                "Vài phút sau, mỗi camera hiện các nước nó gửi tới.",
-                "Chưa thấy gì? Xem lại địa chỉ nhận và cổng trong router, rồi tường lửa của máy chủ.",
-            ]),
         ]),
         Chapter(title: "Máy chủ", symbol: "server.rack", topics: [
-            Topic(id: "update", name: "Phiên bản", question: "Cập nhật Buddy Vision", tip: "Mỗi bản có một số và ghi chú phát hành. Một nút tải và cài bản mới, bản mới không chạy thì máy chủ tự quay lại bản cũ.", note: "Dữ liệu được sao lưu trước mỗi lần cập nhật. Số giữa tăng khi có tính năng mới, số cuối tăng khi chỉ sửa và cải thiện.", also: "phien ban moi nang cap may chu", page: .update, shots: [
+            Topic(id: "update", name: "Phiên bản", question: "Cập nhật Buddy Vision", tip: "Mỗi bản có một số và ghi chú phát hành. Một nút tải và cài bản mới, bản mới không chạy thì máy chủ tự quay lại bản cũ.", note: "Dữ liệu được sao lưu trước mỗi lần cập nhật. Số giữa tăng khi có tính năng mới, số cuối tăng khi chỉ sửa và cải thiện.", also: "phien ban moi nang cap may chu ghi chu phat hanh release notes so phien ban co gi moi", page: .update, shots: [
                 "Lần đầu, chép lệnh trong mục Cập nhật và dán vào máy chủ. Chỉ làm một lần.",
                 "Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.",
                 "Từ đó, có bản mới thì bấm Cập nhật.",
@@ -319,16 +333,6 @@ enum Guide {
                 "Đặt mật khẩu và ghi lại ở nơi khác. Quên thì không ai mở được.",
                 "Theo lịch, máy chủ gửi bản mới lên. Không gửi được thì quản trị viên nhận thông báo.",
                 "Máy chủ hỏng? Cài máy mới, kết nối lại cùng tài khoản, bấm Khôi phục và nhập mật khẩu.",
-            ]),
-            Topic(id: "signin", question: "Bật đăng nhập Google hoặc Microsoft", tip: "Tạo một mã ở Google hoặc Microsoft, dán vào app, rồi đăng nhập thử.", note: "Đăng nhập thử không được thì cài đặt cũ vẫn giữ nguyên.", also: "entra id oauth client secret redirect uri azure", page: .signin, shots: [
-                "Sao chép địa chỉ trong app, rồi mở trang của Google hoặc Microsoft bằng nút có sẵn.",
-                "Dán địa chỉ vào đó, lấy Client ID và Client secret.",
-                "Dán vào app và bấm Đăng nhập thử và lưu.",
-            ]),
-            Topic(id: "xiaomi", question: "Thêm camera Xiaomi", tip: "Đăng nhập tài khoản Xiaomi Home, rồi chọn camera.", note: "Xem hình và hỏi Trợ lý nhà được. Không báo sự kiện, không quay quét. Một số mẫu chưa được hỗ trợ.", also: "imilab mijia go2rtc", shots: [
-                "Mở Thêm camera, chọn Thêm camera Xiaomi, IMILAB.",
-                "Đăng nhập như trong app Xiaomi Home. Xiaomi có thể gửi một mã xác nhận.",
-                "Bấm Thêm cạnh từng camera.",
             ]),
             Topic(id: "problems", name: "Nhật ký lỗi", question: "App bị lỗi, gửi gì để nhờ sửa", tip: "Mở Nhật ký lỗi, bấm Sao chép để gửi đi, rồi dán cho người sửa app.", note: "Bản sao chép đã che mật khẩu, địa chỉ, tên người và tên camera.", also: "log loi hong su co bao loi", page: .problems, shots: [
                 "Lỗi gần đây nằm ở Nhật ký lỗi, lỗi giống nhau được gộp lại.",
@@ -346,9 +350,9 @@ enum Guide {
         "info": ("Thông tin", "Mẫu và số máy cần khi tìm firmware hoặc hỏi hãng.", "firmware"),
         "tabs": ("Thanh điều hướng", "Mục đầu tiên mở ra khi bạn vào ứng dụng.", "personal"),
         "sort": ("Thứ tự camera", "Dùng cho trang Nhà, trang Camera và mọi danh sách camera.", "personal"),
-        "account": ("Tài khoản", "Vai trò quyết định bạn làm được gì. Quản trị viên đổi vai trò ở mục Người dùng.", "roles"),
-        "key": ("Model AI và API key", "API key là mã của dịch vụ AI, dùng để tính phí. Có key thì Trợ lý nhà mới chạy.", "assistant"),
-        "domain": ("Tên miền và IP public", "Nhà mạng hay đổi IP. Bật mục này để tên miền luôn trỏ về nhà.", nil),
+        "account": ("Hồ sơ", "Vai trò quyết định bạn làm được gì. Quản trị viên đổi vai trò ở mục Người dùng.", "roles"),
+        "key": ("Dịch vụ AI", "API key là mã của dịch vụ AI, dùng để tính phí. Có key thì Trợ lý nhà mới chạy.", "assistant"),
+        "domain": ("Tên miền", "Nhà mạng hay đổi IP. Bật mục này để tên miền luôn trỏ về nhà.", nil),
         "diagnosis": ("Chẩn đoán bằng Claude", "Cho Claude đọc số liệu của app để tìm lỗi. Claude chỉ đọc, không đổi được gì.", nil),
         "past": ("Lịch sử hoạt động", "Ai đã đăng nhập, xem camera hoặc đổi cài đặt trong 90 ngày.", "watching"),
         "pins": ("Camera trên bản đồ", "Chọn camera, rồi đặt vào mô hình và xoay theo hướng nhìn thật.", nil),

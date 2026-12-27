@@ -333,7 +333,7 @@ private struct Folds: DisclosureGroupStyle {
                 HStack {
                     configuration.label.multilineTextAlignment(.leading)
                     Spacer()
-                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted)
+                    Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Color.muted)
                         .rotationEffect(.degrees(configuration.isExpanded ? 180 : 0)).accessibilityHidden(true)
                 }
                 .frame(minHeight: 32).contentShape(.rect)

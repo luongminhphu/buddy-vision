@@ -28,7 +28,7 @@ struct KnownView: View {
             }
         }
         .overlay { if known == nil { LoadingOrRetry { await load() } } }
-        .navigationTitle("Người và vật quen").tip("names")
+        .navigationTitle("Nhận diện").tip("names")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { SubjectForm(api: api, kinds: Subject.kinds, subject: $0) { _ in } }
         .sheet(item: $facing) { HouseholdFace(api: api, subject: $0) { await load() } }

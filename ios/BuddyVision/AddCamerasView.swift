@@ -164,11 +164,11 @@ struct AddCamerasView: View {
         .disabled(done || busy)
         .accessibilityAddTraits(chosen.contains(item.id) ? .isSelected : [])
         if item.closed == true, !done {
-            Text("Camera có đó nhưng chưa cho app khác xem. Bật ONVIF hoặc RTSP trong app của hãng, rồi bấm Tìm lại.").font(.footnote)
+            Text("Camera có đó nhưng chưa cho app khác xem. Bật ONVIF hoặc RTSP trong app của hãng, rồi bấm Tìm lại.").font(.subheadline)
             if let brand = brands.first(where: { $0.id == item.brand }) { BrandGuide(brand: brand) }
         }
         if case .failure(let error)? = outcomes[item.id] {
-            Label(error.localizedDescription, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.primary)
+            Label(error.localizedDescription, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(.primary)
             if let brand = brands.first(where: { $0.id == item.brand }) { BrandGuide(brand: brand) }
         }
     }
@@ -254,7 +254,7 @@ struct BrandGuide: View {
                 ForEach(Array(brand.steps.enumerated()), id: \.offset) { i, step in
                     Text("\(i + 1). \(step)").font(.subheadline)
                 }
-                Text("Có thêm: \(brand.extras)").font(.footnote).foregroundStyle(Color.muted)
+                Text("Có thêm: \(brand.extras)").font(.subheadline).foregroundStyle(Color.muted)
             }
         }
     }

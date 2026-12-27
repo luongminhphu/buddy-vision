@@ -116,7 +116,7 @@ struct HomeView: View {
             }
             if map?.isEmpty == false, !editing {
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 6) { legend }.font(.footnote).foregroundStyle(Color.muted)
+                    VStack(alignment: .leading, spacing: 6) { legend }.font(.caption).foregroundStyle(Color.muted)
                     Spacer()
                     if session.role == .admin { Button("Sửa bản đồ", action: edit).buttonStyle(.bordered).controlSize(.large) }
                 }
@@ -126,7 +126,7 @@ struct HomeView: View {
             if questions.enabled { answers } else if session.role == .admin {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("Trợ lý nhà", systemImage: "bubble.left.and.text.bubble.right").font(.headline)
-                    Text("Đang tắt. Hãy nhập API key để bật.").foregroundStyle(Color.muted)
+                    Text("Đang tắt. Bật được trong Cài đặt.").foregroundStyle(Color.muted)
                     Button("Mở Cài đặt") { openTab("settings") }.buttonStyle(.bordered)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -187,7 +187,7 @@ struct HomeView: View {
 
     private func heading(_ title: String, tip: String, opens tab: String) -> some View {
         HStack(spacing: 0) {
-            Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             Tip(tip)
             Spacer()
             if session.layout.shownTabs.contains(tab) {
@@ -405,7 +405,7 @@ struct AnswerCard: View {
             }
             if question.answeredAt > 0 {
                 Text(Date(timeIntervalSince1970: TimeInterval(question.answeredAt)), format: .relative(presentation: .named))
-                    .font(.footnote).foregroundStyle(Color.muted)
+                    .font(.subheadline).foregroundStyle(Color.muted)
             }
         }
         .frame(width: 230, alignment: .topLeading)
@@ -467,7 +467,7 @@ struct AskView: View {
                     .prominent()
                     .disabled(text.isEmpty || busy)
                     if busy { ProgressView("Đang xem hình từ camera") }
-                    if let answer { Text(answer.answer).font(.title3.weight(.semibold)) }
+                    if let answer { Text(answer.answer).font(.headline) }
                 } footer: {
                     Text("Ảnh chụp từ camera được gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.")
                 }

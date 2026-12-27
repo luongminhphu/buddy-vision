@@ -58,7 +58,7 @@ struct AIView: View {
             VStack(alignment: .leading, spacing: 4) {
                 SecureField("API key", text: $key, prompt: Text(verbatim: setup.ending.isEmpty ? "API key" : "••••\(setup.ending)"))
                     .textInputAutocapitalization(.never).autocorrectionDisabled().frame(minHeight: 34)
-                if !setup.source.isEmpty { Text("Để trống nếu chỉ đổi model.").font(.footnote).foregroundStyle(Color.muted) }
+                if !setup.source.isEmpty { Text("Để trống nếu chỉ đổi model.").font(.subheadline).foregroundStyle(Color.muted) }
             }
             Button {
                 run {
@@ -75,7 +75,7 @@ struct AIView: View {
             }
             if setup.source == "app" { Button("Xoá key đã lưu", role: .destructive) { removing = true }.disabled(busy).removes() }
         } header: {
-            TipHeader("Model AI và API key", "key")
+            TipHeader("Dịch vụ AI", "key")
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Chi phí tính vào tài khoản Claude của bạn. Máy chủ lưu key ở dạng mã hoá.")

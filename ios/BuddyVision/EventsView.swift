@@ -35,7 +35,7 @@ struct EventsView: View {
                         Label { Text("Cảnh báo gần đây"); Text(past[0].text) } icon: { Image(systemName: "bell") }
                     }
                 }
-                if !filtered { NavigationLink { KnownView(api: api) } label: { Label("Người và vật quen", systemImage: "person.text.rectangle") } }
+                if !filtered { NavigationLink { KnownView(api: api) } label: { Label("Nhận diện", systemImage: "person.text.rectangle") } }
                 ForEach(days, id: \.0) { day, list in
                     Section(dayName(day)) {
                         ForEach(list.grouped, id: \.[0].id) { group in 

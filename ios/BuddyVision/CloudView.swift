@@ -137,7 +137,7 @@ private struct CloudPassword: View {
         if known { Text("Các bản đã gửi vẫn dùng mật khẩu cũ.") }
         SecureField("Mật khẩu cho bản sao trên cloud", text: $password).textContentType(.newPassword).frame(minHeight: 34)
         SecureField("Nhập lại mật khẩu", text: $again).textContentType(.newPassword).frame(minHeight: 34)
-        Text("Ít nhất 10 ký tự.").font(.footnote).foregroundStyle(Color.muted)
+        Text("Ít nhất 10 ký tự.").font(.subheadline).foregroundStyle(Color.muted)
         if askCode { CodeField(code: $code) }
         GoButton(title: known ? "Đổi mật khẩu" : "Lưu và gửi bản đầu tiên", busy: busy, action: save).disabled(busy || password.count < 10 || again.isEmpty || askCode && code.isEmpty)
             .errorAlert($error)
@@ -311,20 +311,20 @@ private struct CloudForm: View {
     @ViewBuilder
     private var address: some View {
         Text("Địa chỉ cần dán vào trang đó (redirect URI):")
-        Text(verbatim: cloud.redirect).font(.footnote.monospaced()).textSelection(.enabled)
+        Text(verbatim: cloud.redirect).font(.subheadline.monospaced()).textSelection(.enabled)
         CopyButton(title: "Sao chép địa chỉ", text: cloud.redirect)
     }
 
     private func field(_ title: String, _ text: Binding<String>, prompt: String = "") -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: title).font(.footnote).foregroundStyle(Color.muted).accessibilityHidden(true)
+            Text(verbatim: title).font(.subheadline).foregroundStyle(Color.muted).accessibilityHidden(true)
             TextField(text: text, prompt: Text(verbatim: prompt)) { Text(verbatim: title) }.textInputAutocapitalization(.never).autocorrectionDisabled().frame(minHeight: 30)
         }
     }
 
     private func secret(_ title: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: title).font(.footnote).foregroundStyle(Color.muted).accessibilityHidden(true)
+            Text(verbatim: title).font(.subheadline).foregroundStyle(Color.muted).accessibilityHidden(true)
             SecureField(text: $give.secret, prompt: known ? Text("Để trống nếu không đổi.") : nil) { Text(verbatim: title) }.frame(minHeight: 30)
         }
     }

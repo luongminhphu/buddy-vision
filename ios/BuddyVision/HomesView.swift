@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// The page of all homes. A key of its own, because "Địa điểm" alone is the kind of area, "Site" in English.
-private let sites = LocalizedStringResource("sites", defaultValue: "Địa điểm")
-
 // Several homes under one server: how each is doing, the rules they follow, lights and sirens, and Hoạt động thường nhật.
 
 nonisolated struct Homes: Codable {
@@ -93,7 +90,7 @@ struct Lamp: View {
 
     var body: some View {
         Label { Text(text) } icon: {
-            Image(systemName: mark == .quiet ? "diamond" : "diamond.fill").font(.footnote).foregroundStyle(mark == .good ? AnyShapeStyle(.tint) : mark == .bad ? AnyShapeStyle(Color.alert) : AnyShapeStyle(Color.muted))
+            Image(systemName: mark == .quiet ? "diamond" : "diamond.fill").font(.caption).foregroundStyle(mark == .good ? AnyShapeStyle(.tint) : mark == .bad ? AnyShapeStyle(Color.alert) : AnyShapeStyle(Color.muted))
         }
     }
 }
@@ -134,12 +131,12 @@ struct HomesStrip: View {
             HStack(spacing: 12) {
                 Image(systemName: "house").foregroundStyle(Color.alert).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
-                    if news.words.isEmpty { Text(sites) }
+                    if news.words.isEmpty { Text(.sites) }
                     ForEach(news.words.indices, id: \.self) { Lamp(mark: news.words[$0].mark, text: news.words[$0].text) }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
             }
             .padding(16).frame(maxWidth: .infinity).background(Color.card, in: .rect(cornerRadius: 18)).contentShape(.rect)
         }
@@ -180,14 +177,14 @@ struct HomesView: View {
                 }
                 if session.role == .admin {
                     Section {
-                        if news.homes.homes.contains(where: { $0.id != 0 }) { NavigationLink("Quy tắc cho các nhà") { HomeRulesView(api: api) } } else { NavigationLink("Thêm nhà") { SpokesView(api: api) } }
+                        if news.homes.homes.contains(where: { $0.id != 0 }) { NavigationLink("Quy tắc") { HomeRulesView(api: api) } } else { NavigationLink("Thêm nhà") { SpokesView(api: api) } }
                     } footer: {
                         if !news.homes.homes.contains(where: { $0.id != 0 }) { Text("Nối thêm nhà khác bằng một thiết bị nhỏ luôn bật ở đó, như Raspberry Pi 4.") }
                     }
                 }
             }
         }
-        .navigationTitle(sites).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(.sites).navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task {
             repeat { await load() } while (try? await Task.sleep(for: .seconds(30))) != nil
@@ -429,7 +426,7 @@ struct GadgetsView: View {
                 }
             } else { LoadingOrRetry { await load() } }
         }
-        .navigationTitle("Đèn, còi, khoá").navigationBarTitleDisplayMode(.inline).tip("gadgets")
+        .navigationTitle("Thiết bị thông minh").navigationBarTitleDisplayMode(.inline).tip("gadgets")
         .sheet(item: $editing) { one in
             GadgetForm(api: api, gadget: one.gadget, camera: name(one.gadget.cameraId)) {
                 offer?.found.removeAll { $0.key == one.gadget.key }
@@ -566,7 +563,7 @@ struct HomeRulesView: View {
                 }
             } else { LoadingOrRetry { await load() } }
         }
-        .navigationTitle("Quy tắc cho các nhà").navigationBarTitleDisplayMode(.inline).tip("rules")
+        .navigationTitle("Quy tắc").navigationBarTitleDisplayMode(.inline).tip("rules")
         .task { await load() }
         .errorAlert($error)
     }

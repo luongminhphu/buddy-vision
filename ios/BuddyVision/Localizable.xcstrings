@@ -879,16 +879,6 @@
     }
    }
   },
-  "AI và chẩn đoán": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "AI and diagnosis"
-     }
-    }
-   }
-  },
   "AI đang tắt trên máy chủ.": {
    "localizations": {
     "en": {
@@ -2449,16 +2439,6 @@
     }
    }
   },
-  "Bắt đầu với camera": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Getting started with cameras"
-     }
-    }
-   }
-  },
   "Bếp": {
    "localizations": {
     "en": {
@@ -2725,6 +2705,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The camera sent no picture for this event."
+     }
+    }
+   }
+  },
+  "Camera có chạy ổn định không": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Are the cameras running well"
      }
     }
    }
@@ -4549,6 +4539,16 @@
     }
    }
   },
+  "Chẩn đoán": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Diagnostics"
+     }
+    }
+   }
+  },
   "Chẩn đoán bằng Claude": {
    "localizations": {
     "en": {
@@ -4849,12 +4849,12 @@
     }
    }
   },
-  "Chọn camera ở Khung nhỏ để đặt tới 2 khung lên hình lớn. Bấm Cửa sổ nổi để xem 2 camera khi đang dùng ứng dụng khác.": {
+  "Chọn camera ở Thêm khung nhỏ để đặt tới 2 khung lên hình lớn. Bấm Cửa sổ nổi để xem 2 camera khi đang dùng ứng dụng khác.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Pick cameras under Small views to put up to 2 small ones over the large one. Press Floating window to watch 2 cameras while using other apps."
+      "value": "Pick cameras under Add small view to put up to 2 small ones over the large one. Press Floating window to watch 2 cameras while using other apps."
      }
     }
    }
@@ -5519,12 +5519,12 @@
     }
    }
   },
-  "Có bản mới thì app báo ngay ở Firmware camera.": {
+  "Có bản mới thì app báo ngay ở Firmware.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "When there is a new version, Camera firmware tells you."
+      "value": "When there is a new version, Firmware tells you."
      }
     }
    }
@@ -5935,16 +5935,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Recent alerts"
-     }
-    }
-   }
-  },
-  "Cảnh báo và tự động": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Alerts and automation"
      }
     }
    }
@@ -6681,12 +6671,12 @@
     }
    }
   },
-  "Firmware camera": {
+  "File sao lưu": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Camera firmware"
+      "value": "Backup file"
      }
     }
    }
@@ -6801,12 +6791,12 @@
     }
    }
   },
-  "Giám sát camera": {
+  "Giám sát": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Camera monitor"
+      "value": "Monitor"
      }
     }
    }
@@ -7511,16 +7501,6 @@
     }
    }
   },
-  "Hoạt động": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Activity"
-     }
-    }
-   }
-  },
   "Hoạt động gần nhất %@": {
    "localizations": {
     "en": {
@@ -8141,6 +8121,16 @@
     }
    }
   },
+  "Hồ sơ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Profile"
+     }
+    }
+   }
+  },
   "Hộp thư gửi": {
    "localizations": {
     "en": {
@@ -8417,16 +8407,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Larger frame"
-     }
-    }
-   }
-  },
-  "Khung nhỏ": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Small views"
      }
     }
    }
@@ -9511,26 +9491,6 @@
     }
    }
   },
-  "Luồng trống": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Empty flow"
-     }
-    }
-   }
-  },
-  "Luồng tự động": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Flows"
-     }
-    }
-   }
-  },
   "Luồng đang tắt": {
    "localizations": {
     "en": {
@@ -10051,22 +10011,22 @@
     }
    }
   },
+  "Lời nhắc": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Reminders"
+     }
+    }
+   }
+  },
   "Lời nhắc mưa sẽ tắt: %@.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "These rain reminders will turn off: %@."
-     }
-    }
-   }
-  },
-  "Lời nhắc trong nhà": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Home reminders"
      }
     }
    }
@@ -10087,16 +10047,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "AI model"
-     }
-    }
-   }
-  },
-  "Model AI và API key": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "AI model and API key"
      }
     }
    }
@@ -11373,12 +11323,12 @@
     }
    }
   },
-  "Mở một camera, chọn thêm camera ở Khung nhỏ.": {
+  "Mở một camera, bấm Thêm khung nhỏ rồi chọn camera.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Open a camera and pick others under Small views."
+      "value": "Open a camera, press Add small view and pick a camera."
      }
     }
    }
@@ -11718,27 +11668,7 @@
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "People"
-     }
-    }
-   }
-  },
-  "Người dùng và quản trị": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "People and administration"
-     }
-    }
-   }
-  },
-  "Người dùng và đăng nhập": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "People and signing in"
+      "value": "Users"
      }
     }
    }
@@ -11789,16 +11719,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Your family sees one line of text. If the camera can't see well, the app says it doesn't know."
-     }
-    }
-   }
-  },
-  "Người và vật quen": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "People and things"
      }
     }
    }
@@ -12113,6 +12033,16 @@
     }
    }
   },
+  "Nhận diện": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Recognition"
+     }
+    }
+   }
+  },
   "Nhận diện người": {
    "localizations": {
     "en": {
@@ -12353,6 +12283,16 @@
     }
    }
   },
+  "Nhật ký hoạt động": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Activity log"
+     }
+    }
+   }
+  },
   "Nhật ký lỗi": {
    "localizations": {
     "en": {
@@ -12383,12 +12323,12 @@
     }
    }
   },
-  "Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở Lời nhắc trong nhà.": {
+  "Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở Lời nhắc.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Reminders about a door left open, a light left on or rain on the laundry are under Home reminders."
+      "value": "A door open too long, a light left on, or rain on the laundry: those are under Reminders."
      }
     }
    }
@@ -12458,7 +12398,7 @@
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Ask an admin to open Settings, People."
+      "value": "Ask an admin to open Settings, Users."
      }
     }
    }
@@ -12573,12 +12513,12 @@
     }
    }
   },
-  "Nằm ở Cài đặt, mục Cảnh báo và tự động. Chọn một mẫu hoặc tả bằng lời, thử rồi mới bật.": {
+  "Nằm ở Cài đặt, mục Tự động hoá. Chọn một mẫu hoặc tả bằng lời, thử rồi mới bật.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "In Settings, under Alerts and automation. Pick a template or describe a flow in words, and try it before you turn it on."
+      "value": "In Settings, under Automations. Pick a template or describe a flow in words, and try it before you turn it on."
      }
     }
    }
@@ -12913,12 +12853,12 @@
     }
    }
   },
-  "Quy tắc cho các nhà": {
+  "Quy tắc": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Rules for the homes"
+      "value": "Rules"
      }
     }
    }
@@ -14093,12 +14033,12 @@
     }
    }
   },
-  "Thiết bị và mạng": {
+  "Thiết bị thông minh": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Devices and network"
+      "value": "Smart devices"
      }
     }
    }
@@ -14361,6 +14301,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Add area"
+     }
+    }
+   }
+  },
+  "Thêm khung nhỏ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add small view"
      }
     }
    }
@@ -15167,6 +15117,16 @@
     }
    }
   },
+  "Trên thiết bị này": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On this device"
+     }
+    }
+   }
+  },
   "Trên trang web, mở Cài đặt, Tài khoản rồi bấm Thêm passkey.": {
    "localizations": {
     "en": {
@@ -15297,16 +15257,6 @@
     }
    }
   },
-  "Trợ lý và nhắc việc": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Assistant and reminders"
-     }
-    }
-   }
-  },
   "Trực tiếp": {
    "localizations": {
     "en": {
@@ -15427,16 +15377,6 @@
     }
    }
   },
-  "Tài khoản và thông báo": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Account and notifications"
-     }
-    }
-   }
-  },
   "Tên": {
    "localizations": {
     "en": {
@@ -15507,12 +15447,12 @@
     }
    }
   },
-  "Tên miền và IP public": {
+  "Tên miền": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Domain and public IP"
+      "value": "Domain"
      }
     }
    }
@@ -15807,6 +15747,16 @@
     }
    }
   },
+  "Tạo luồng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Create flow"
+     }
+    }
+   }
+  },
   "Tạo mật khẩu ứng dụng": {
    "localizations": {
     "en": {
@@ -15933,16 +15883,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Download one to a computer or phone, under a password of your own."
-     }
-    }
-   }
-  },
-  "Tải về và khôi phục từ file": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Download, and restore from a file"
      }
     }
    }
@@ -16482,7 +16422,7 @@
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Your role decides what you can do. Admins change roles under People."
+      "value": "Your role decides what you can do. Admins change roles under Users."
      }
     }
    }
@@ -17153,16 +17093,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "See all %@"
-     }
-    }
-   }
-  },
-  "Xem và tìm lại": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Watching and looking back"
      }
     }
    }
@@ -18777,12 +18707,12 @@
     }
    }
   },
-  "Đang tắt. Hãy nhập API key để bật.": {
+  "Đang tắt. Bật được trong Cài đặt.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Off. Enter an API key to turn it on."
+      "value": "Off. You can turn it on in Settings."
      }
     }
    }
@@ -19339,16 +19269,6 @@
     }
    }
   },
-  "Đèn, còi, khoá": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Lights, sirens, locks"
-     }
-    }
-   }
-  },
   "Đóng": {
    "localizations": {
     "en": {
@@ -19405,16 +19325,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Signed in"
-     }
-    }
-   }
-  },
-  "Đăng nhập Google, Microsoft": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Google and Microsoft sign-in"
      }
     }
    }
@@ -20549,22 +20459,22 @@
     }
    }
   },
-  "Ở Người và vật quen, bấm Đặt tên cho người chưa rõ là ai.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Under People and things, press Name this for a person the app doesn't know."
-     }
-    }
-   }
-  },
   "Ở Nhà từ xa, bấm Thêm nhà, đặt tên rồi tải ảnh thẻ nhớ.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "In Remote homes, press Add a home, name it, then download the card image."
+     }
+    }
+   }
+  },
+  "Ở Nhận diện, bấm Đặt tên cho người chưa rõ là ai.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Under Recognition, press Name this for a person the app doesn't know."
      }
     }
    }
@@ -20742,6 +20652,40 @@
      "stringUnit": {
       "state": "translated",
       "value": "Địa điểm"
+     }
+    }
+   }
+  },
+  "devices": {
+   "extractionState": "manual",
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Devices"
+     }
+    },
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Thiết bị"
+     }
+    }
+   }
+  },
+  "sign-ins": {
+   "extractionState": "manual",
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sign-in"
+     }
+    },
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Đăng nhập"
      }
     }
    }

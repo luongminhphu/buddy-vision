@@ -15,6 +15,8 @@ const CHANGES = [
   ["sign('eye-off', 194, 112, 13, muted)", 'flip(178, 104.5, false)'],
   ["tr('Hiện ở menu chính')", "(tr('Nhà') === 'Nhà' ? 'Hiện ở trang Nhà' : 'Show on Home')"],
   ["paths['mouse-pointer-2']}</g>`", "FINGER}</g>`"],
+  // The longer name of the button fits its box.
+  ["seen(32, 44, 100, person(80, 82, 1.1)) + words(32, 112, 100) + typed(138, 54, 78, tr('Thêm khung nhỏ')) + tap(198, 68)", "seen(32, 44, 84, person(80, 82, 1.1)) + words(32, 103, 84) + typed(122, 54, 92, tr('Thêm khung nhỏ')) + tap(204, 70)"],
   // Two small pictures at the left, and two cameras in the floating window.
   ["seen(24, 20, 192, person(40, 82, 1.2)) + [26, 58, 90].map((y, i) => box(161, y - 1.5, 51, 30, paper, 5) + seen(162.5, y, 48,", "seen(24, 20, 192, person(120, 82, 1.2)) + [58, 90].map((y, i) => box(28, y - 1.5, 51, 30, paper, 5) + seen(29.5, y, 48,"],
   ["tap(188, 76)", "tap(55, 108)"],

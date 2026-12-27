@@ -76,7 +76,7 @@ struct RewindView: View {
                         choose
                     }
                     Text("Hình đã ghi quanh chỗ này được gửi tới dịch vụ AI để so sánh, nhiều nhất 60 lần. Rewind không nhận diện người, và có thể nhầm.")
-                        .font(.footnote).foregroundStyle(Color.muted)
+                        .font(.subheadline).foregroundStyle(Color.muted)
                 }
                 .padding()
             }
@@ -199,7 +199,7 @@ struct RewindView: View {
             .frame(height: 18)
             Text(search.from > search.start ? "Đổi trong khoảng \(Lookback.clock(search.from)) đến \(Lookback.clock(search.until)), đang thu hẹp"
                 : search.looked == 0 ? "Đang mở bản ghi" : "Từ \(Lookback.clock(search.until)) đến giờ vẫn như hiện tại").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-            HStack { Text("24 giờ trước"); Spacer(); Text("Bây giờ") }.font(.footnote).foregroundStyle(Color.muted)
+            HStack { Text("24 giờ trước"); Spacer(); Text("Bây giờ") }.font(.caption).foregroundStyle(Color.muted)
         }
         .animation(reduceMotion ? nil : .smooth, value: search)
         .accessibilityHidden(true)
@@ -228,7 +228,7 @@ struct RewindView: View {
         if let picture = pictures[name] {
             VStack(alignment: .leading, spacing: 6) {
                 Image(uiImage: picture).resizable().scaledToFit().clipShape(.rect(cornerRadius: 14))
-                Text(label).font(.footnote).foregroundStyle(Color.muted)
+                Text(label).font(.caption).foregroundStyle(Color.muted)
             }
             .accessibilityElement(children: .ignore).accessibilityLabel(label)
         }

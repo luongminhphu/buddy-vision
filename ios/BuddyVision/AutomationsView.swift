@@ -110,7 +110,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
     static let sees = ["person", "vehicle", "pet", "motion"]
     static let childAlerts = ["child_avoid", "child_stranger", "child_unseen", "child_bedtime"], arrivals = ["home_seen", "home_late"]
     static let whens = ["seen", "recognised", "stranger", "child", "arrival", "checkin", "time"], conditions = ["hours", "gap", "who", "ask"], actions = ["notify", "screen", "switch", "webhook"]
-    static let groups = ["child", "cafe", "shop", "warehouse", "school", "family"]
+    static let groups = ["child", "family", "cafe", "shop", "warehouse", "school"]
     static let noAI = ["child", "arrival", "checkin"]
 
     static func label(_ kind: String) -> String {
@@ -381,7 +381,7 @@ struct AutomationsView: View {
             } else if let shelf {
                 Section {
                     ForEach(shelf.automations) { row($0) }
-                    Button("Luồng trống", systemImage: "plus") { editing = Editing(flow: Flow()) }
+                    Button("Tạo luồng", systemImage: "plus") { editing = Editing(flow: Flow()) }
                     NavigationLink("Camera làm được gì") { AbilitiesView(api: api, home: home) }
                     NavigationLink("Màn hình quầy") { CounterView(api: api) }
                 } footer: { Text(shelf.automations.isEmpty ? "Chưa có luồng nào. Chọn một mẫu ở dưới, viết bằng lời, hoặc tự ghép từ khối trống." : "Khi camera thấy một điều, nếu đúng lúc, thì app tự làm việc bạn chọn.") }
@@ -399,8 +399,8 @@ struct AutomationsView: View {
                     ForEach(shelf.templates.filter { $0.group == group }) { ready($0) }
                 } header: { Text("Mẫu làm sẵn") }
                 Section {
-                    NavigationLink("Lời nhắc trong nhà") { SettingsPage(api: api, now: .reminders) }
-                } footer: { Text("Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở Lời nhắc trong nhà.") }
+                    NavigationLink("Lời nhắc") { SettingsPage(api: api, now: .reminders) }
+                } footer: { Text("Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở Lời nhắc.") }
             } else { LoadingOrRetry { await load() } }
         }
         .navigationTitle("Tự động hoá").navigationBarTitleDisplayMode(.inline).tip(session.role == .admin ? "automations" : "counter")
@@ -1011,7 +1011,7 @@ struct FlowsStrip: View {
                 Image(systemName: "arrow.triangle.branch").foregroundStyle(Color.alert).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) { ForEach(flows) { Lamp(mark: $0.state.mark, text: "\($0.name): \($0.state.text)") } }.multilineTextAlignment(.leading)
                 Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
             }
             .padding(16).frame(maxWidth: .infinity).background(Color.card, in: .rect(cornerRadius: 18)).contentShape(.rect)
         }
@@ -1041,7 +1041,7 @@ struct FlowsView: View {
                 if session.role == .admin { NavigationLink("Sửa trong Cài đặt") { SettingsPage(api: api, now: .automations) } }
             } else { LoadingOrRetry { await load() } }
         }
-        .navigationTitle("Luồng tự động").navigationBarTitleDisplayMode(.inline).tip("automations")
+        .navigationTitle("Tự động hoá").navigationBarTitleDisplayMode(.inline).tip("automations")
         .sheet(item: $skipping, onDismiss: { Task { await load() } }) { SkipView(api: api, flow: $0) }
         .refreshable { await load() }
         .task { repeat { await load() } while (try? await Task.sleep(for: .seconds(10))) != nil }

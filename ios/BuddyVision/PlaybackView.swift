@@ -168,7 +168,7 @@ struct PlaybackView: View {
         .aspectRatio(16 / 9, contentMode: .fit)
         .overlay(alignment: .topLeading) {
             if start != nil {
-                Text("Xem lại, \(clock(position))").monospacedDigit().font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                Text("Xem lại, \(clock(position))").monospacedDigit().font(.caption.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule).padding(8)
             }
         }
@@ -223,7 +223,7 @@ struct PlaybackView: View {
             HStack(spacing: 6) { Diamond().fill(Color.alert).frame(width: 14, height: 14); Text("Có sự kiện") }
             if !hidden.isEmpty { HStack(spacing: 6) { Image(systemName: "eye.slash"); Text("Đã che riêng tư") } }
         }
-        .font(.footnote).foregroundStyle(Color.muted)
+        .font(.caption).foregroundStyle(Color.muted)
         .accessibilityHidden(true)
     }
 
@@ -390,7 +390,7 @@ private struct Timeline: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            if close { Text("Một giờ quanh lúc này").font(.footnote).foregroundStyle(Color.muted) } else { Text(time(position)).font(.title3.bold()).monospacedDigit() }
+            if close { Text("Một giờ quanh lúc này").font(.caption).foregroundStyle(Color.muted) } else { Text(time(position)).font(.headline).monospacedDigit() }
             GeometryReader { frame in
                 let width = frame.size.width
                 let x = { (at: Double) in width * CGFloat((min(max(at, from), until) - from) / (until - from)) }
@@ -429,7 +429,7 @@ private struct Timeline: View {
                     if mark < 4 { Spacer() }
                 }
             }
-            .font(.footnote).foregroundStyle(Color.muted).accessibilityHidden(true)
+            .font(.caption).foregroundStyle(Color.muted).accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(close ? "Một giờ quanh lúc này" : "Dòng thời gian")

@@ -72,7 +72,7 @@ struct GuardView: View {
                 }
             }
         }
-        .navigationTitle("Lời nhắc trong nhà").tip("reminders")
+        .navigationTitle("Lời nhắc").tip("reminders")
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { WatchForm(api: api, cameras: cameras, gadgets: gadgets, watch: $0) }
         .confirmationDialog("Xoá lời nhắc \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { watch in

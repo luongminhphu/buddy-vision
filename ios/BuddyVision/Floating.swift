@@ -77,7 +77,7 @@ struct CameraName: View {
     var name: String
 
     var body: some View {
-        Text(name).font(.footnote.weight(.semibold)).lineLimit(1).foregroundStyle(.white)
+        Text(name).font(.caption.weight(.semibold)).lineLimit(1).foregroundStyle(.white)
             .padding(.horizontal, 6).padding(.vertical, 2).background(.black.opacity(0.68), in: .rect(cornerRadius: 6)).padding(4)
     }
 }

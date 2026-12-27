@@ -250,7 +250,7 @@ struct MailboxView: View {
 
     private func field(_ title: LocalizedStringKey, _ text: Binding<String>, _ example: String, _ keyboard: UIKeyboardType) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.footnote).foregroundStyle(Color.muted).accessibilityHidden(true)
+            Text(title).font(.subheadline).foregroundStyle(Color.muted).accessibilityHidden(true)
             TextField(title, text: text, prompt: Text(verbatim: example)).keyboardType(keyboard).textInputAutocapitalization(.never).autocorrectionDisabled().frame(minHeight: 30)
         }
     }

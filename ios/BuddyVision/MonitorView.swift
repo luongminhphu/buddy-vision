@@ -149,7 +149,7 @@ struct MonitorView: View {
                 } else { ProgressView() }
             }
         }
-        .navigationTitle("Giám sát camera").navigationBarTitleDisplayMode(.inline).tip("monitor")
+        .navigationTitle("Giám sát").navigationBarTitleDisplayMode(.inline).tip("monitor")
         .refreshable { await load() }
         .task(id: days) {
             while !Task.isCancelled {
@@ -234,7 +234,7 @@ private struct MonitorTile: View {
             Spacer(minLength: 4)
             Text(value).fontWeight(wrong ? .semibold : .regular).foregroundStyle(wrong ? Monitor.Row.amber : .primary).multilineTextAlignment(.trailing)
         }
-        .font(.footnote)
+        .font(.subheadline)
     }
 
     /// When it answered, when it did not, and empty where nobody asked.
@@ -331,10 +331,10 @@ private struct MonitoredCamera: View {
                     ForEach(place.top, id: \.ip) { remote in
                         VStack(alignment: .leading) {
                             Text(verbatim: remote.ip).font(.subheadline.monospaced())
-                            Text("Gửi \(Monitor.volume(remote.sent)), nhận \(Monitor.volume(remote.received)), lần cuối \(ago(remote.last))").font(.footnote).foregroundStyle(Color.muted)
+                            Text("Gửi \(Monitor.volume(remote.sent)), nhận \(Monitor.volume(remote.received)), lần cuối \(ago(remote.last))").font(.subheadline).foregroundStyle(Color.muted)
                         }
                     }
-                    if place.addresses > place.top.count { Text("Và \(String(place.addresses - place.top.count)) địa chỉ khác").font(.footnote).foregroundStyle(Color.muted) }
+                    if place.addresses > place.top.count { Text("Và \(String(place.addresses - place.top.count)) địa chỉ khác").font(.subheadline).foregroundStyle(Color.muted) }
                 } label: {
                     VStack(alignment: .leading) {
                         Text(place.name + (place.abroad ? " (\(tr("Nước ngoài")))" : ""))
@@ -364,7 +364,7 @@ private struct MonitoredCamera: View {
                 HStack(spacing: 14) { key }
                 VStack(alignment: .leading) { key }
             }
-            .font(.footnote).foregroundStyle(Color.muted).accessibilityHidden(true)
+            .font(.caption).foregroundStyle(Color.muted).accessibilityHidden(true)
         }
     }
 
@@ -389,7 +389,7 @@ private struct MonitoredCamera: View {
                 .chartForegroundStyleScale(domain: series.map(\.0), range: [session.accent, Color.primary].prefix(series.count).map(\.self))
                 .chartLegend(series.count > 1 ? .visible : .hidden)
                 .frame(height: 170)
-                Text("Cao nhất \(unit(dots.map(\.value).max()))").font(.footnote).foregroundStyle(Color.muted)
+                Text("Cao nhất \(unit(dots.map(\.value).max()))").font(.subheadline).foregroundStyle(Color.muted)
             }
         }
     }
