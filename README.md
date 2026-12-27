@@ -175,4 +175,6 @@ cd server && go vet ./... && go test -race ./... && node --test room.test.mjs i1
 cd ios && xcodebuild test -scheme BuddyVision -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max'
 ```
 
-CI chạy cả hai và lưu ảnh chụp từng màn hình trong artifact `screens`.
+CI chạy cả hai và lưu ảnh chụp từng màn hình trong artifact `screens`. Máy chủ và iPhone có hai quy trình riêng, chỉ chạy khi phần đó thay đổi.
+
+Quy trình của máy chủ chạy kiểm thử, phần Rust và dựng ảnh song song trên amd64 và arm64. Mã trên nhánh được kiểm thử sau khi ghép thử với `main` mới nhất. Chỉ khi tất cả đều đạt trên `main` thì ảnh mới mang mã commit, tức là máy ở nhà mới thấy có bản mới. Phần không đổi được lấy lại từ tag `cache-amd64` và `cache-arm64`.

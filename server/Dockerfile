@@ -40,8 +40,10 @@ RUN cargo build --release --locked && mv target/release/bv-camera / && rm -rf ta
 FROM rust:1-alpine AS face
 WORKDIR /src
 COPY face/Cargo.toml face/Cargo.lock ./
+# The libraries take the longest and seldom change, so they are built before our own code, with an empty program.
+RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo build --release --locked && rm -r src
 COPY face/src ./src
-RUN cargo build --release --locked && mv target/release/bv-face / && rm -rf target "$CARGO_HOME/registry"
+RUN touch src/main.rs && cargo build --release --locked && mv target/release/bv-face / && rm -rf target "$CARGO_HOME/registry"
 COPY face/models /models
 # Too large for the repository. GitHub is sometimes away for a moment, so it is asked more than once.
 RUN set -e; get() { \
