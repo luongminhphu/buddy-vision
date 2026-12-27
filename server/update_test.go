@@ -72,6 +72,7 @@ func TestUpdateFromTheApp(t *testing.T) {
 			t.Errorf("%q: %+v", status, s)
 		}
 	}
+	tell("status", fmt.Sprintf("phase=done\nreason=\nat=%d", now)) // the map above ends anywhere
 	tell("versions", fmt.Sprintf("checked=%d\n", now-100_000))
 	if _, s := call("GET", "/api/update"); !s.Silent {
 		t.Errorf("a helper that stopped: %+v", s)

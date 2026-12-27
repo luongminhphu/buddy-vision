@@ -167,7 +167,9 @@ type traits struct {
 var cameraHTTP = &http.Client{
 	Timeout: 10 * time.Second,
 	Transport: &http.Transport{
-		DialContext:         (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+			return dialCamera(ctx, 5*time.Second, addr)
+		},
 		MaxIdleConnsPerHost: 2,
 		IdleConnTimeout:     30 * time.Second,
 		// Cameras ship self-signed certificates; there is no CA to check them against.
@@ -400,12 +402,12 @@ func (c *onvifConn) http(ctx context.Context, method, addr string, body []byte, 
 		}
 		resp, err := cameraHTTP.Do(req)
 		if err != nil {
-			return 0, "", nil, fmt.Errorf("%w: %v", errCameraUnreachable, err)
+			return 0, "", nil, fmt.Errorf("%w: %w", errCameraUnreachable, err)
 		}
 		data, err := io.ReadAll(io.LimitReader(resp.Body, limit))
 		resp.Body.Close()
 		if err != nil {
-			return 0, "", nil, fmt.Errorf("%w: %v", errCameraUnreachable, err)
+			return 0, "", nil, fmt.Errorf("%w: %w", errCameraUnreachable, err)
 		}
 		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 && c.cam.Username != "" {
 			authorization = httpAuthorization(resp.Header.Values("WWW-Authenticate"), method, req.URL.RequestURI(), c.cam.Username, c.cam.Password)

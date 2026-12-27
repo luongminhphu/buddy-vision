@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 type app struct {
@@ -96,6 +98,12 @@ func (a *app) routes() http.Handler {
 	diagnose := a.diagnose()                                 // asks for a key of its own
 	mux.HandleFunc("POST /mcp", diagnose)
 	mux.HandleFunc("GET /mcp", diagnose)
+	mux.HandleFunc("GET /spoke/{code}", a.spokePage) // the code in the link, or the spoke's key, is the permission
+	mux.HandleFunc("GET /spoke/{code}/install.sh", a.spokeScript)
+	mux.HandleFunc("GET /spoke/{code}/{target}", a.spokeDownload)
+	mux.HandleFunc("GET /spoke-program/{target}", a.spokeUpdate)
+	mux.HandleFunc("POST /spoke/join", a.joinSpoke)
+	mux.HandleFunc("GET /spoke/link", a.linkSpoke)
 	mux.Handle("GET /", webUI())
 
 	// Everything else names the lowest role that may call it.
@@ -164,6 +172,11 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/places/{id}", admin, a.removePlace},
 		{"PUT /api/users/{id}/access", admin, a.putAccess},
 		{"POST /api/discover", admin, a.discover},
+		{"GET /api/spokes", admin, a.listSpokes},
+		{"POST /api/spokes", admin, a.addSpoke},
+		{"PUT /api/spokes/{id}", admin, a.renameSpoke},
+		{"POST /api/spokes/{id}/link", admin, a.renewSpoke},
+		{"DELETE /api/spokes/{id}", admin, a.removeSpoke},
 		{"GET /api/firmware", admin, a.listFirmware},
 		{"GET /api/firmware/upgrades", admin, a.listUpgrades},
 		{"POST /api/cameras/{id}/firmware", admin, a.upgradeOnline},
@@ -357,6 +370,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "invalid", "Camera không nhận giá trị này.")
 	case errors.Is(err, errCameraAuth):
 		writeError(w, http.StatusBadGateway, "camera_auth", "Camera từ chối tên đăng nhập hoặc mật khẩu. Hãy kiểm tra tài khoản ONVIF trên camera.")
+	case errors.Is(err, errSpokeAway):
+		writeError(w, http.StatusBadGateway, "spoke_away", "Nhà này đang mất kết nối với máy chủ. Hãy kiểm tra máy chạy Spoke ở đó còn bật và còn mạng không.")
 	case errors.Is(err, errCameraUnreachable), errors.Is(err, context.DeadlineExceeded):
 		slog.Info("camera unreachable", "route", r.Pattern, "err", err)
 		writeError(w, http.StatusBadGateway, "camera_unreachable", "Không kết nối được tới camera. Hãy kiểm tra nguồn, mạng và địa chỉ.")
@@ -582,6 +597,11 @@ func (a *app) saveCamera(w http.ResponseWriter, r *request) error {
 	if err := a.store.saveCamera(cam); err != nil {
 		return err
 	}
+	if home, far := spokeOf(hostOf(cam.URL)); far && status == http.StatusCreated {
+		if _, err := a.store.db.Exec(`UPDATE cameras SET place_id = (SELECT place_id FROM spokes WHERE id = $1) WHERE id = $2`, home, cam.ID); err != nil {
+			slog.Error("camera not put in its home", "camera", cam.ID, "err", err)
+		}
+	}
 	if slices.ContainsFunc(existing, func(c camera) bool { return c.ID == cam.ID && hostOf(c.URL) != hostOf(cam.URL) }) {
 		if err := a.store.deleteSNMP(cam.ID); err != nil { // like the password, for no other device
 			return err
@@ -666,6 +686,12 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 		}
 		scanned <- all
 	}()
+	makers := make(chan map[string]discovered, 1)
+	go func() {
+		makers <- askMakers(r.Context(), func(ctx context.Context, q spoke.Question) []spoke.Answer { return spoke.Ask(ctx, q) })
+	}()
+	elsewhere := make(chan []discovered, 1)
+	go func() { elsewhere <- hub.discover(r.Context()) }()
 	list, err := discover(r.Context())
 	extra := <-scanned
 	if err != nil {
@@ -677,14 +703,23 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 			list = append(list, d)
 		}
 	}
+	near := map[string]string{} // only this network's cards
+	for ip, mac := range spoke.ARP() {
+		if addr, err := netip.ParseAddr(ip); err == nil && slices.ContainsFunc(networks, func(p netip.Prefix) bool { return p.Contains(addr) }) {
+			near[ip] = mac
+		}
+	}
+	list = describe(r.Context(), list, <-makers, near, onvifURL)
+	list = append(list, <-elsewhere...)
 	saved, err := a.store.cameras()
 	if err != nil {
 		return err
 	}
 	for i := range list {
 		d := &list[i]
-		d.Brand = brandOf(d.Name, d.Model)
-		d.Added = slices.ContainsFunc(saved, func(c camera) bool { return c.URL == d.URL })
+		d.Added = slices.ContainsFunc(saved, func(c camera) bool {
+			return c.URL == d.URL || hostOf(c.URL) == hostOf(d.URL) && (d.Closed || isRTSP(c.URL))
+		})
 	}
 	slices.SortFunc(list, func(x, y discovered) int { return strings.Compare(x.URL, y.URL) })
 	writeJSON(w, http.StatusOK, list)

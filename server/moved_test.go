@@ -110,12 +110,3 @@ func TestCameraIsFoundAtItsNewAddress(t *testing.T) {
 		t.Errorf("swapped to %s and %s", saved("cam").URL, saved("yard").URL)
 	}
 }
-
-func TestParseARP(t *testing.T) {
-	got := parseARP("IP address       HW type     Flags       HW address            Mask     Device\n" +
-		"192.168.1.36     0x1         0x2         AA:bb:cc:00:00:05     *        eth0\n" +
-		"192.168.1.66     0x1         0x0         aa:bb:cc:00:00:06     *        eth0\n")
-	if len(got) != 1 || got["192.168.1.36"] != "aa:bb:cc:00:00:05" {
-		t.Errorf("got %v", got)
-	}
-}

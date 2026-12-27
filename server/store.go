@@ -292,9 +292,23 @@ CREATE TABLE IF NOT EXISTS xiaomi_cameras ( -- what go2rtc needs to bring a came
   model     TEXT NOT NULL,
   address   TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS spokes ( -- other homes, each linked by a small program that calls this server
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name       TEXT NOT NULL CHECK (name <> ''),
+  place_id   BIGINT REFERENCES places(id) ON DELETE SET NULL,
+  code_hash  TEXT UNIQUE, -- of the link that joins it; gone once used
+  code_until BIGINT NOT NULL,
+  token_hash TEXT UNIQUE,
+  about      JSONB NOT NULL DEFAULT '{}', -- what the program said about its machine
+  created_at BIGINT NOT NULL,
+  joined_at  BIGINT NOT NULL DEFAULT 0,
+  last_seen  BIGINT NOT NULL DEFAULT 0
+);
 -- For a database from an earlier version, where the tables above are left as they were.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_allowed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE cameras ADD COLUMN IF NOT EXISTS mac TEXT NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS device_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE cameras ADD COLUMN IF NOT EXISTS spoke_id BIGINT -- the other home it is in, read from its address; see hub.go
+  GENERATED ALWAYS AS (substring(url from '^[a-z]+://[0-9.]+\.s([0-9]+)\.spoke(?:[:/]|$)')::BIGINT) STORED;
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS keys TEXT NOT NULL DEFAULT '';
 ALTER TABLE address ADD COLUMN IF NOT EXISTS token_enc BYTEA; -- NULL: the environment's
 ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT '';

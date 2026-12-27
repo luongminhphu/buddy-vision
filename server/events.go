@@ -145,6 +145,7 @@ func (a *app) watchHealth(ctx context.Context) {
 		if err != nil {
 			slog.Error("camera health", "err", err)
 		}
+		hub.look(ctx, false)
 		var wg sync.WaitGroup
 		for _, c := range list {
 			if !a.upgrading(c.ID) { // it restarts on purpose

@@ -6,35 +6,30 @@ import (
 	"log/slog"
 	"maps"
 	"net"
-	"net/netip"
 	"net/url"
-	"os"
 	"slices"
-	"strings"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Routers give cameras new addresses. A camera is known by what stays the same: its network card (MAC) and the ID it
 // announces on the network. Both can be read without its password, so the password only goes to a device already recognised.
 
-// arpTable is the MAC of every device this machine has just talked to, by address. Tests replace it.
+// arpTable is the MAC of every device this machine and the spokes have just talked to, by address. Tests replace it.
 var arpTable = func() map[string]string {
-	raw, _ := os.ReadFile("/proc/net/arp")
-	return parseARP(string(raw))
-}
-
-func parseARP(table string) map[string]string {
-	macs := map[string]string{}
-	for line := range strings.Lines(table) {
-		if f := strings.Fields(line); len(f) >= 6 && f[2] != "0x0" && strings.Count(f[3], ":") == 5 && f[3] != "00:00:00:00:00:00" {
-			macs[f[0]] = strings.ToLower(f[3])
-		}
-	}
+	macs := spoke.ARP()
+	hub.addMACs(macs)
 	return macs
 }
 
 // announced asks all cameras on the network to say who they are. Tests replace it.
-var announced = discover
+var announced = func(ctx context.Context) ([]discovered, error) {
+	elsewhere := make(chan []discovered, 1)
+	go func() { elsewhere <- hub.announced(ctx) }()
+	list, err := discover(ctx)
+	return append(list, <-elsewhere...), err
+}
 
 var errOtherDevice = fmt.Errorf("%w: another device has its address", errCameraUnreachable)
 
@@ -48,9 +43,9 @@ func (c camera) reach(ctx context.Context) error {
 	if port == "" {
 		port = map[string]string{"https": "443", "rtsp": "554", "rtsps": "322"}[u.Scheme]
 	}
-	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(u.Hostname(), firstNonEmpty(port, "80")))
+	conn, err := dialCamera(ctx, 5*time.Second, net.JoinHostPort(u.Hostname(), firstNonEmpty(port, "80")))
 	if err != nil {
-		return fmt.Errorf("%w: %v", errCameraUnreachable, err)
+		return fmt.Errorf("%w: %w", errCameraUnreachable, err)
 	}
 	conn.Close()
 	if now := arpTable()[u.Hostname()]; c.MAC != "" && now != "" && now != c.MAC {
@@ -221,18 +216,13 @@ func (s *store) moveCamera(id, from, to, mac string) error {
 
 // wakeNetwork sends one tiny packet to every address at home, so that this machine learns which device is where.
 func wakeNetwork(ctx context.Context) {
-	sent := false
-	for _, network := range homeNetworks() {
-		own, _ := parseNetwork(network)
-		for ip := own.Masked().Addr(); own.Contains(ip); ip = ip.Next() {
-			if conn, err := net.DialUDP("udp4", nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, 9))); err == nil {
-				conn.Write([]byte{0})
-				conn.Close()
-				sent = true
-			}
-		}
-	}
-	if sent {
+	looked := make(chan struct{})
+	go func() {
+		defer close(looked)
+		hub.look(ctx, true)
+	}()
+	if spoke.Wake() {
 		sleep(ctx, 9*time.Second) // an address left behind takes Linux 8 seconds to forget
 	}
+	<-looked
 }
