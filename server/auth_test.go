@@ -517,6 +517,12 @@ func TestNothingAnswersStrangers(t *testing.T) {
 			}
 			continue
 		}
+		if method, route, _ := strings.Cut(path[1], " "); strings.HasPrefix(route, "/imou/") { // the key Imou was given opens it
+			if status, body := p.api(method, "/imou/x", "", nil); status != 404 {
+				t.Errorf("%s with a wrong key: %d %v", path[1], status, body)
+			}
+			continue
+		}
 		if !slices.Contains([]string{"GET /healthz", "GET /api/info", "GET /auth/{provider}/start", "GET /auth/{provider}/callback", "POST /auth/code",
 			"POST /auth/email/send", "POST /auth/email/code", "POST /auth/passkey/check", "POST /api/session", "POST /api/language", "GET /live/{ticket}/{file}", "GET /"}, path[1]) {
 			t.Errorf("%s is open to everyone: is that meant?", path[1])

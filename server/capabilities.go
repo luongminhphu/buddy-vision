@@ -22,9 +22,9 @@ var capabilities = []struct {
 	option    *regexp.Regexp // on the ids of Advanced options
 	rule      string         // the label of rules whose id doesn't say what they are
 }{
-	{"person", "Nhận diện người", regexp.MustCompile(`^vigi/PeopleDetection$|^dahua/.*(?i:human|people|person)`), ""},
+	{"person", "Nhận diện người", regexp.MustCompile(`^vigi/PeopleDetection$|^dahua/.*(?i:human|people|person)|^imou/detection\.person\.`), ""},
 	{"vehicle", "Nhận diện xe", regexp.MustCompile(`^vigi/VehicleDetection$|^dahua/.*ObjectTypes\.Vehicle$`), ""},
-	{"motion", "Phát hiện chuyển động", regexp.MustCompile(`^hikvision.*/motionDetection$|^dahua/MotionDetect\[0\]\.Enable$|^vigi/MotionDetection$`), ""},
+	{"motion", "Phát hiện chuyển động", regexp.MustCompile(`^hikvision.*/motionDetection$|^dahua/MotionDetect\[0\]\.Enable$|^vigi/MotionDetection$|^imou/detection\.motion\.`), ""},
 	{"line", "Vượt hàng rào ảo", regexp.MustCompile(`^hikvision.*/LineDetection/1$|^vigi/CrosslineDetection$`), "Vượt hàng rào ảo"},
 	{"area", "Xâm nhập vùng", regexp.MustCompile(`^hikvision.*/FieldDetection/1$|^vigi/InvasionDetection$`), "Xâm nhập vùng"},
 	{"face", "Phát hiện khuôn mặt", regexp.MustCompile(`^hikvision.*/FaceDetect/1$`), "Phát hiện khuôn mặt"},

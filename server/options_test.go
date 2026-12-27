@@ -93,7 +93,7 @@ func TestPeopleOnImou(t *testing.T) {
 	for _, x := range []struct{ smart, all, id, note string }{
 		{"table.SmartMotionDetect[0].Enable=true\r\ntable.SmartMotionDetect[0].ObjectTypes.Human=false\r\n", "", "dahua/SmartMotionDetect[0].ObjectTypes.Human", ""},
 		{"", "table.HumanDetect[0].Enable=false\r\ntable.WLan.Password=secret\r\n", "dahua/HumanDetect[0].Enable", ""},
-		{"", "table.FaceDetect.Enable=false\r\ntable.WLan.Password=secret\r\n", "vendor/person", "có: FaceDetect, MotionDetect, VideoAnalyseRule."},
+		{"", "table.FaceDetect.Enable=false\r\ntable.WLan.Password=secret\r\n", "vendor/imou", "bật tắt được tại đây."},
 	} {
 		f := newFakeCamera(t, "LC")
 		f.extra = func(w http.ResponseWriter, r *http.Request, _ string) bool {
@@ -131,7 +131,10 @@ func TestPeopleOnImou(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o := findOption(t, list, "vendor/person"); !strings.Contains(o.Value, "HTTP 404") || english(o.Value) == o.Value {
+	if o := (&onvifConn{device: "http://127.0.0.1:1"}).dahuaPeople(t.Context(), map[string]string{"MotionDetect[0].Enable": "true"}, 0, nil)[0]; !strings.HasSuffix(o.Value, "có: MotionDetect.") || english(o.Value) == o.Value {
+		t.Errorf("%+v", o)
+	}
+	if o := findOption(t, list, "vendor/imou"); !strings.Contains(o.Value, "Imou") || english(o.Value) == o.Value {
 		t.Errorf("%+v", o)
 	}
 }
