@@ -63,14 +63,21 @@ nonisolated struct Rhythm: Codable {
         var mark: Mark { ["started": .good, "late": .bad][state] ?? .quiet }
     }
     var mine: Choice?
-    var now: Now? // what the others see of mine
+    var now: Now? // what everybody sees of mine
     var people: [Person] = []
     var shared: [Now] = []
+
+    /// Mine first, without a name.
+    var seen: [Now] {
+        guard var now else { return shared }
+        now.name = ""
+        return [now] + shared
+    }
 }
 
 nonisolated func clock(_ at: Int) -> String { Date(timeIntervalSince1970: TimeInterval(at)).formatted(date: .omitted, time: .shortened) }
 
-private func length(_ seconds: Int) -> String {
+nonisolated func length(_ seconds: Int) -> String {
     seconds < 60 ? tr("\(seconds) giây") : seconds < 3600 ? tr("\(seconds / 60) phút") : seconds == 3600 ? tr("1 giờ") : tr("\(seconds / 3600) giờ")
 }
 
@@ -83,7 +90,7 @@ struct Lamp: View {
 
     var body: some View {
         Label { Text(text) } icon: {
-            Image(systemName: mark == .quiet ? "diamond" : "diamond.fill").font(.footnote).foregroundStyle(mark == .good ? AnyShapeStyle(.tint) : mark == .bad ? AnyShapeStyle(Color.alert) : AnyShapeStyle(Color.muted))
+            Image(systemName: mark == .quiet ? "diamond" : "diamond.fill").font(.caption).foregroundStyle(mark == .good ? AnyShapeStyle(.tint) : mark == .bad ? AnyShapeStyle(Color.alert) : AnyShapeStyle(Color.muted))
         }
     }
 }
@@ -124,12 +131,12 @@ struct HomesStrip: View {
             HStack(spacing: 12) {
                 Image(systemName: "house").foregroundStyle(Color.alert).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
-                    if news.words.isEmpty { Text("Các nhà") }
+                    if news.words.isEmpty { Text(.sites) }
                     ForEach(news.words.indices, id: \.self) { Lamp(mark: news.words[$0].mark, text: news.words[$0].text) }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
             }
             .padding(16).frame(maxWidth: .infinity).background(Color.card, in: .rect(cornerRadius: 18)).contentShape(.rect)
         }
@@ -151,16 +158,17 @@ struct HomesView: View {
         SoftForm {
             if !loaded { ProgressView().frame(maxWidth: .infinity) } else {
                 Section {
-                    ForEach(news.rhythm.shared.indices, id: \.self) { i in
-                        let one = news.rhythm.shared[i]
+                    let seen = news.rhythm.seen
+                    ForEach(seen.indices, id: \.self) { i in
+                        let one = seen[i]
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Nhà của \(one.name)").font(.headline)
+                            Text(one.name.isEmpty ? "Nhà của bạn" : "Nhà của \(one.name)").font(.headline)
                             Lamp(mark: one.mark, text: one.words)
                             if !one.usual.isEmpty { Text("Thường từ khoảng \(one.usual).").font(.subheadline).foregroundStyle(Color.muted) }
                         }
                         .accessibilityElement(children: .combine)
                     }
-                    if news.rhythm.shared.isEmpty { Text("Chưa ai chia sẻ hoạt động thường nhật với bạn. Người sống ở đó tự bật trong Cài đặt của họ.").foregroundStyle(Color.muted) }
+                    if seen.isEmpty { Text("Chưa ai chia sẻ hoạt động thường nhật với bạn. Người sống ở đó tự bật trong Cài đặt của họ.").foregroundStyle(Color.muted) }
                     NavigationLink(news.rhythm.mine == nil ? "Bật cho nhà tôi" : "Của tôi") { RhythmView(api: api) }
                 } header: { TipHeader("Hoạt động thường nhật", "rhythm") }
                 ForEach(homes) { home($0) }
@@ -169,14 +177,14 @@ struct HomesView: View {
                 }
                 if session.role == .admin {
                     Section {
-                        if news.homes.homes.contains(where: { $0.id != 0 }) { NavigationLink("Quy tắc cho các nhà") { HomeRulesView(api: api) } } else { NavigationLink("Thêm nhà") { SpokesView(api: api) } }
+                        if news.homes.homes.contains(where: { $0.id != 0 }) { NavigationLink("Quy tắc") { HomeRulesView(api: api) } } else { NavigationLink("Thêm nhà") { SpokesView(api: api) } }
                     } footer: {
                         if !news.homes.homes.contains(where: { $0.id != 0 }) { Text("Nối thêm nhà khác bằng một thiết bị nhỏ luôn bật ở đó, như Raspberry Pi 4.") }
                     }
                 }
             }
         }
-        .navigationTitle("Các nhà").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(.sites).navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task {
             repeat { await load() } while (try? await Task.sleep(for: .seconds(30))) != nil
@@ -268,8 +276,8 @@ struct RhythmView: View {
                 Section {
                     if let mine = rhythm.mine {
                         Lamp(mark: .good, text: tr("Đang bật"))
-                        if let now = rhythm.now { LabeledContent("Người khác đang thấy", value: now.words) }
-                        LabeledContent("Ai được xem", value: names(rhythm.people.filter { mine.people.contains($0.id) }.map(\.name)) ?? tr("Không còn ai"))
+                        if let now = rhythm.now { LabeledContent("Hôm nay", value: now.words) }
+                        LabeledContent("Ai được xem", value: names(rhythm.people.filter { mine.people.contains($0.id) }.map(\.name)) ?? tr("Chỉ mình bạn"))
                         LabeledContent("Camera", value: names(cameras.filter { mine.cameras.contains($0.id) }.map(\.name)) ?? tr("Không còn camera nào"))
                         Button("Đổi lựa chọn") { choosing = true }
                         Button("Tắt", role: .destructive) { turnOff() }.removes()
@@ -279,8 +287,8 @@ struct RhythmView: View {
                     }
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Để người thân ở xa yên tâm mỗi sáng mà không cần xem camera nhà bạn. Chỉ chính bạn bật được, không ai bật thay, kể cả quản trị viên.")
-                        if rhythm.mine != nil { Text("App cần 7 ngày để làm quen. Chưa có thông báo đẩy: người được chọn xem ở trang Các nhà.") }
+                        Text("Mỗi sáng người thân biết nhà bạn đã bắt đầu ngày mới, không cần xem camera. Bật được ở nhà này và ở nhà từ xa. Mỗi người tự bật trên tài khoản của mình, không ai bật thay, kể cả quản trị viên.")
+                        if rhythm.mine != nil { Text("App cần 7 ngày để làm quen. Chưa có thông báo đẩy, hãy xem ở trang Địa điểm.") }
                     }
                 }
             } else { LoadingOrRetry { await load() } }
@@ -325,15 +333,18 @@ private struct RhythmForm: View {
     var body: some View {
         NavigationStack {
             SoftForm {
-                Text("Người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Hoạt động thường nhật không gửi hình và không cho biết ai làm gì.")
+                Text("Bạn và người bạn chọn chỉ thấy một dòng: nhà đã bắt đầu ngày mới, chưa, hay app không biết. Hoạt động thường nhật không gửi hình và không cho biết ai làm gì.")
                 Section {
                     ForEach(session.layout.sorted(cameras)) { camera in Toggle(camera.name, isOn: has(\.cameras, camera.id)) }
                 } header: { Text("Camera nơi bạn hay đi qua buổi sáng") } footer: { Text("Camera phải tự nhận ra người. Phòng khách hoặc bếp là hợp nhất.") }
-                Section("Ai được xem") {
+                Section("Cho ai khác xem, không bắt buộc") {
                     ForEach(people) { person in Toggle(person.name, isOn: has(\.people, person.id)) }
-                    if people.isEmpty { Text("Chưa có ai khác từng đăng nhập vào nhà này.").foregroundStyle(Color.muted) }
+                    if people.isEmpty { 
+                        Text("Bạn luôn xem được của mình. Người thân hiện ở đây sau khi được thêm và đăng nhập lần đầu.").foregroundStyle(Color.muted)
+                        if session.role == .admin { NavigationLink("Thêm người") { SettingsPage(api: api, now: .users) } }
+                    }
                 }
-                Section { GoButton(title: isOn ? "Lưu" : "Tôi đồng ý bật", busy: busy, action: save).disabled(busy || next.cameras.isEmpty || next.people.isEmpty) }
+                Section { GoButton(title: isOn ? "Lưu" : "Tôi đồng ý bật", busy: busy, action: save).disabled(busy || next.cameras.isEmpty) } footer: { if next.cameras.isEmpty { Text("Hãy chọn ít nhất một camera ở trên.") } }
             }
             .navigationTitle("Hoạt động thường nhật của tôi").navigationBarTitleDisplayMode(.inline)
             .cancels(original != nil && next != original, busy: busy)
@@ -415,7 +426,7 @@ struct GadgetsView: View {
                 }
             } else { LoadingOrRetry { await load() } }
         }
-        .navigationTitle("Đèn, còi, khoá").navigationBarTitleDisplayMode(.inline).tip("gadgets")
+        .navigationTitle("Thiết bị thông minh").navigationBarTitleDisplayMode(.inline).tip("gadgets")
         .sheet(item: $editing) { one in
             GadgetForm(api: api, gadget: one.gadget, camera: name(one.gadget.cameraId)) {
                 offer?.found.removeAll { $0.key == one.gadget.key }
@@ -552,7 +563,7 @@ struct HomeRulesView: View {
                 }
             } else { LoadingOrRetry { await load() } }
         }
-        .navigationTitle("Quy tắc cho các nhà").navigationBarTitleDisplayMode(.inline).tip("rules")
+        .navigationTitle("Quy tắc").navigationBarTitleDisplayMode(.inline).tip("rules")
         .task { await load() }
         .errorAlert($error)
     }

@@ -26,6 +26,7 @@ struct HouseScene: View {
     private static var names: [String: MeshResource] = [:] // text is slow to shape, and the scene is rebuilt often
 
     private static let eye: SIMD3<Float> = [0, 0.67, 1.11] // of the home screen
+    private static let aim: SIMD3<Float> = [0, -0.1, 0.16]
 
     var body: some View {
         RealityView { content in
@@ -58,7 +59,7 @@ struct HouseScene: View {
     }
 
     /// From the front. On the home screen the camera names cover the bottom, so the model sits a little higher.
-    private func look() { eyes.look(at: [0, -0.1, 0.16], from: Self.eye, relativeTo: nil) }
+    private func look() { eyes.look(at: Self.aim, from: Self.eye, relativeTo: nil) }
 
     @ViewBuilder
     private var scanStatus: some View {
@@ -89,7 +90,33 @@ struct HouseScene: View {
         root.scale = .init(repeating: scale)
         root.position = -(low + high) / 2 * scale
         // Seen from the fixed place, a name far away is as large as a near one.
-        if !turns { for sign in signs(in: root) { sign.scale *= simd_distance(sign.position(relativeTo: nil), Self.eye) / simd_length(Self.eye) } }
+        if !turns { for sign in signs(in: root) { sign.scale *= simd_distance(sign.position(relativeTo: nil), Self.eye) / simd_length(Self.eye) }; spread(signs(in: root)) }
+    }
+
+    /// Names that would cover each other on the home screen each give way a little, the shorter way.
+    private func spread(_ signs: [Entity]) {
+        let ahead = simd_normalize(Self.aim - Self.eye), right = simd_normalize(simd_cross(ahead, [0, 1, 0])), up = simd_cross(right, ahead)
+        var names = signs.compactMap { sign -> (sign: Entity, at: SIMD2<Float>, size: SIMD2<Float>, far: Float)? in
+            guard let text = sign.children.first as? ModelEntity, let bounds = text.model?.mesh.bounds.extents else { return nil }
+            let to = sign.position(relativeTo: nil) - Self.eye, far = simd_dot(to, ahead), scale = sign.scale(relativeTo: nil).x
+            return (sign, [simd_dot(to, right), simd_dot(to, up)] / far, SIMD2(bounds.x, bounds.y) * 1.15 * scale / far, far)
+        }
+        let before = names.map(\.at)
+        for _ in 0 ..< 8 {
+            for i in names.indices {
+                for j in names.indices where j > i {
+                    let apart = names[i].at - names[j].at, over = (names[i].size + names[j].size) / 2 - abs(apart)
+                    guard over.x > 0, over.y > 0 else { continue }
+                    let way = over.x < over.y ? 0 : 1, by = over[way] / 2 * (apart[way] < 0 ? -1 : 1)
+                    names[i].at[way] += by
+                    names[j].at[way] -= by
+                }
+            }
+        }
+        for (name, old) in zip(names, before) where name.at != old {
+            let move = (name.at - old) * name.far
+            name.sign.setPosition(name.sign.position(relativeTo: nil) + right * move.x + up * move.y, relativeTo: nil)
+        }
     }
 
     private func signs(in root: Entity) -> [Entity] { root.children.flatMap(\.children).filter { $0.name == "sign" } }

@@ -9,11 +9,24 @@ struct WeatherSection: View {
     var rain: [Watch]? // nil until the server has answered
     var changed: (Sun) -> Void
     var edit: (Watch) -> Void
+    var sort: (String) -> Void
     @Environment(Session.self) private var session
     @State private var drawing = false
 
     var body: some View {
         Section {
+            if camera.environment == "", session.role == .admin {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Camera này ở trong nhà hay ngoài trời? Camera trong nhà sẽ không hiện phần nắng mưa.")
+                    HStack {
+                        ForEach(["indoor", "outdoor"], id: \.self) { kind in
+                            let button = Button { sort(kind) } label: { Text(Camera.label(kind)).frame(maxWidth: .infinity, minHeight: 30) }
+                            if camera.environmentGuess == kind { button.prominent() } else { button.buttonStyle(.bordered) }
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
+            }
             if sun.areas.isEmpty, session.role == .admin {
                 Text("Vẽ chỗ phơi đồ, chỗ để xe hoặc chậu cây trên hình. Sau vài ngày nắng, Buddy Vision cho biết chỗ đó có nắng lúc nào.").foregroundStyle(Color.muted)
             }

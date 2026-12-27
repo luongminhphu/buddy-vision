@@ -33,6 +33,13 @@ struct SettingsView: View {
     }
 }
 
+/// Names whose Vietnamese has another English elsewhere, so they have keys of their own.
+extension LocalizedStringResource {
+    static let sites = LocalizedStringResource("sites", defaultValue: "Địa điểm") // "Site" is one kind of area
+    static let devices = LocalizedStringResource("devices", defaultValue: "Thiết bị") // "Device" is one of them
+    static let signIns = LocalizedStringResource("sign-ins", defaultValue: "Đăng nhập") // "Signed in" is what somebody did
+}
+
 struct SettingsGroup {
     var title: LocalizedStringResource
     var symbol: String
@@ -40,18 +47,18 @@ struct SettingsGroup {
 
     static let all = [
         SettingsGroup(title: "Cá nhân hoá", symbol: "paintpalette", pages: [.look, .order]),
-        SettingsGroup(title: "Tài khoản và thông báo", symbol: "person.crop.circle", pages: [.account, .notifications]),
-        SettingsGroup(title: "Nhà từ xa", symbol: "building.2", pages: [.homes, .rules]),
-        SettingsGroup(title: "Thiết bị và mạng", symbol: "web.camera", pages: [.gadgets, .monitor, .router, .firmware]),
-        SettingsGroup(title: "Cảnh báo và tự động", symbol: "bell", pages: [.reminders, .rhythm, .channels]),
-        SettingsGroup(title: "AI và chẩn đoán", symbol: "sparkles", pages: [.ai, .diagnosis]),
-        SettingsGroup(title: "Người dùng và đăng nhập", symbol: "person.2", pages: [.users, .signin, .activity]),
-        SettingsGroup(title: "Máy chủ", symbol: "server.rack", pages: [.update, .backup, .domain, .problems]),
+        SettingsGroup(title: "Tài khoản", symbol: "person.crop.circle", pages: [.account, .users, .signin, .activity]),
+        SettingsGroup(title: "Thông báo", symbol: "bell", pages: [.notifications, .reminders, .channels]),
+        SettingsGroup(title: "Tự động hoá", symbol: "point.3.connected.trianglepath.dotted", pages: [.automations, .children]),
+        SettingsGroup(title: .sites, symbol: "building.2", pages: [.homes, .rules, .rhythm]),
+        SettingsGroup(title: .devices, symbol: "web.camera", pages: [.gadgets, .monitor, .router, .imou, .firmware]),
+        SettingsGroup(title: "AI", symbol: "sparkles", pages: [.ai]),
+        SettingsGroup(title: "Máy chủ", symbol: "server.rack", pages: [.update, .backup, .domain, .problems, .diagnosis]),
     ]
 
     /// What this person may see.
     func parts(_ session: Session, domain: Bool) -> [Guide.Page] {
-        pages.filter { $0 == .ai ? session.role == .admin || !session.ai.isEmpty : $0 == .domain ? session.role == .admin && domain : !$0.forAdmins || session.role == .admin }
+        pages.filter { $0 == .ai ? session.role == .admin || !session.ai.isEmpty : $0 == .domain ? session.role == .admin && domain : $0.opens(for: session.role) }
     }
 }
 
@@ -110,6 +117,7 @@ struct SettingsPage: View {
         case .gadgets: GadgetsView(api: api)
         case .monitor: MonitorView(api: api)
         case .router: RouterView(api: api)
+        case .imou: ImouView(api: api)
         case .firmware: FirmwareView(api: api)
         case .reminders: GuardView(api: api)
         case .rhythm: RhythmView(api: api)
@@ -124,6 +132,10 @@ struct SettingsPage: View {
         case .domain: AddressView(api: api, address: $address)
         case .problems: ProblemsView(api: api)
         case .known: KnownView(api: api)
+        case .child: ChildrenView(api: api)
+        case .children: ChildSettingsView(api: api)
+        case .automations: AutomationsView(api: api)
+        case .counter: CounterView(api: api)
         }
     }
 }
@@ -184,7 +196,7 @@ struct AccountView: View {
                 if !session.isDemo { Button("Xoá tài khoản của tôi", role: .destructive) { leaving = true }.removes() }
             }
         }
-        .navigationTitle("Tài khoản").navigationBarTitleDisplayMode(.inline).tip("account")
+        .navigationTitle("Hồ sơ").navigationBarTitleDisplayMode(.inline).tip("account")
         .task { keys = try? await api.get("/api/me/passkeys") } // an older server has none
         .confirmationDialog("Gỡ passkey \(removing?.name ?? "")? Máy đó không đăng nhập bằng passkey này được nữa.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { key in
@@ -251,7 +263,7 @@ struct UsersView: View {
                     }
                     if user.role != .admin {
                         Button { limiting = user } label: {
-                            LabeledContent("Được xem") { HStack { Text(sees(user)); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true) } }
+                            LabeledContent("Được xem") { HStack { Text(sees(user)); Image(systemName: "chevron.right").font(.caption.weight(.semibold)).accessibilityHidden(true) } }
                                 .frame(minHeight: 34).contentShape(.rect)
                         }
                         .buttonStyle(.plain)

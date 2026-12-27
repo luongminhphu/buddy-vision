@@ -5,16 +5,18 @@ import SwiftUI
 struct CameraView: View {
     let api: API
     @State var camera: Camera
-    @State var second: Camera? = nil // shown small over this one
+    @State var others: [Camera] = [] // shown small over this one, two at most
+    @State var advanced = false
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppLock.self) private var lock
+    @State private var floating = Floating.shared
     @State private var cameras: [Camera] = []
     @State private var places: [Place] = []
     @State private var playback = false
     @State private var found: RewindView.Found? // what Rewind found, to come back to from its recording
     @State private var rewinding = false
     @State private var detail: CameraDetail?
-    @State private var advanced = false
     @State private var events: [CameraEvent] = []
     @State private var eventsFailed = false
     @State private var weatherFailed = false
@@ -23,6 +25,7 @@ struct CameraView: View {
     @State private var sun: Sun?
     @State private var rain: [Watch]?
     @State private var reminder: Watch?
+    @State private var sorting: Sorts.Change?
     @Environment(\.verticalSizeClass) private var height
     @State private var editing = false
     @State private var removing = false
@@ -43,6 +46,13 @@ struct CameraView: View {
             if session.role == .admin {
                 Menu("Quản lý camera", systemImage: "ellipsis.circle") {
                     Button("Sửa kết nối", systemImage: "pencil") { editing = true }
+                    if camera.environment != nil {
+                        if camera.environment == "indoor" {
+                            Button("Xếp vào ngoài trời", systemImage: "tree") { sorting = .environments([camera.id: "outdoor"]) }
+                        } else {
+                            Button("Xếp vào trong nhà", systemImage: "house") { sorting = .environments([camera.id: "indoor"]) }
+                        }
+                    }
                     Button("Xoá camera", systemImage: "trash", role: .destructive) { removing = true }
                 }
             }
@@ -60,7 +70,18 @@ struct CameraView: View {
             }
         }
         .sheet(item: $reminder, onDismiss: { Task { await loadRain() } }) { WatchForm(api: api, cameras: cameras, watch: $0) }
+        .modifier(Sorts(api: api, asked: $sorting) {
+            await loadOthers()
+            if let fresh = cameras.first(where: { $0.id == camera.id }) { camera = fresh }
+            await loadWeather()
+        })
         .task(id: camera.id) { await load() }
+        .task { // somebody else may cover it, or it opens by itself
+            while (try? await Task.sleep(for: .seconds(5))) != nil {
+                guard let fresh: [Camera] = try? await api.get("/api/cameras") else { continue }
+                for one in fresh { covered(one.id, one.private) }
+            }
+        }
         .task(id: camera.id) { // the server takes a new picture every five minutes
             let id = camera.id
             while (try? await Task.sleep(for: .seconds(300))) != nil {
@@ -75,8 +96,15 @@ struct CameraView: View {
         // On its side the phone is too low for a picture above the buttons.
         let row = height == .compact ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         row {
-            LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? [], turns: detail?.panTilt == true && session.role != .viewer).id(camera.id)
-                .overlay(alignment: .bottomTrailing) { if let second { small(second) } }
+            LivePlayer(api: api, camera: camera, profiles: detail?.profiles ?? [], turns: detail?.panTilt == true && session.role != .viewer, eye: session.role == .viewer ? nil : { covered(camera.id, $0) }).id(camera.id)
+                .background { FloatingSource() }
+                .overlay {
+                    GeometryReader { picture in
+                        VStack(spacing: 6) { ForEach(others) { small($0) } }
+                            .frame(width: min(260, picture.size.width * (others.count > 1 ? 0.3 : 0.4))).padding(8)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    }
+                }
             VStack(spacing: 0) { below }
         }
     }
@@ -87,6 +115,7 @@ struct CameraView: View {
             HStack { actions }
             ScrollView(.horizontal, showsIndicators: false) { HStack { actions } }
         }
+        .errorAlert($floating.error)
         .padding([.horizontal, .top])
         Group {
             // Viewers change nothing, so there is nothing under Nâng cao for them to open.
@@ -102,14 +131,14 @@ struct CameraView: View {
         }
     }
 
-    /// The second camera: a tap makes it the large one.
+    /// Another camera over this one: a tap makes it the large one.
     private func small(_ other: Camera) -> some View {
-        Button { (camera, second, detail, events, sun, rain) = (other, camera, nil, [], nil, nil) } label: {
+        Button {
+            guard let i = others.firstIndex(where: { $0.id == other.id }) else { return }
+            (camera, others[i], detail, events, sun, rain) = (other, camera, nil, [], nil, nil)
+        } label: {
             LivePlayer(api: api, camera: other, profiles: [], small: true).id(other.id)
-                .overlay(alignment: .bottomLeading) {
-                    Text(other.name).font(.footnote.weight(.semibold)).lineLimit(1).foregroundStyle(.white)
-                        .padding(.horizontal, 6).padding(.vertical, 2).background(.black.opacity(0.68), in: .rect(cornerRadius: 6)).padding(4)
-                }
+                .overlay(alignment: .bottomLeading) { CameraName(name: other.name) }
                 .clipShape(.rect(cornerRadius: 12))
                 .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white, lineWidth: 2) }
                 .contentShape(.rect)
@@ -117,38 +146,46 @@ struct CameraView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(other.name), hình nhỏ")
         .accessibilityHint("Chạm để đổi thành hình lớn")
-        .containerRelativeFrame(.horizontal) { width, _ in min(260, width * 0.4) }
         .overlay(alignment: .topTrailing) {
-            Button("Đóng hình nhỏ", systemImage: "xmark.circle.fill") { second = nil }
-                .labelStyle(.iconOnly).font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.68))
-                .buttonStyle(.plain).frame(width: 44, height: 44).contentShape(.rect)
+            Button { others.removeAll { $0.id == other.id } } label: {
+                Label("Đóng hình nhỏ \(other.name)", systemImage: "xmark.circle.fill").labelStyle(.iconOnly).font(.title3).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.68))
+                    .frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
         }
-        .padding(8)
     }
 
     @ViewBuilder
     private var actions: some View {
         Button { playback = true } label: { tool(tr("Xem lại"), "clock.arrow.circlepath") }.buttonStyle(.bordered)
-        if session.role != .viewer {
+        if session.role != .viewer, camera.private == nil {
             Button { rewinding = true } label: { tool("Rewind", "viewfinder") }.buttonStyle(.bordered)
         }
         if cameras.count > 1 {
             Menu {
-                ForEach(cameras.filter { $0.id != camera.id }) { other in Button(other.name) { second = other } }
-            } label: { tool(tr("Hai camera"), "pip") }.buttonStyle(.bordered)
+                ForEach(cameras.filter { $0.id != camera.id }) { other in
+                    let on = others.contains { $0.id == other.id }
+                    Toggle(other.name, isOn: Binding(get: { on }, set: { if $0 { others.append(other) } else { others.removeAll { $0.id == other.id } } })).disabled(!on && others.count > 1)
+                }
+            } label: { tool(tr("Thêm khung nhỏ"), "rectangle.inset.bottomleft.filled") }.buttonStyle(.bordered)
         }
+        if Floating.isSupported {
+            Button { if floating.isOn { floating.stop() } else { floating.start(api, Array(([camera] + others).prefix(Floating.most)), lock) } } label: { tool(floating.isOn ? tr("Tắt cửa sổ nổi") : tr("Cửa sổ nổi"), floating.isOn ? "pip.exit" : "pip.enter") }.buttonStyle(.bordered)
+        }
+        if cameras.count > 1 { Tip("several") }
     }
 
     private func tool(_ title: String, _ symbol: String) -> some View {
-        VStack(spacing: 3) { Image(systemName: symbol); Text(title).font(.subheadline).lineLimit(1) }.frame(maxWidth: .infinity, minHeight: 44)
+        VStack(spacing: 3) { Image(systemName: symbol); Text(title).font(.caption).lineLimit(2, reservesSpace: true).multilineTextAlignment(.center) }.frame(maxWidth: .infinity, minHeight: 44)
     }
 
     private var basic: some View {
         SoftList {
-            if let detail, detail.panTilt || detail.zoom, session.role != .viewer {
+            if let cover = camera.private { PrivacySection(api: api, camera: camera, cover: cover) { covered(camera.id, $0) } }
+            if camera.private == nil, let detail, detail.panTilt || detail.zoom, session.role != .viewer {
                 Section { MovePad(api: api, camera: camera, panTilt: detail.panTilt, zoom: detail.zoom).id(camera.id) } header: { TipHeader(detail.panTilt ? "Quay quét" : "Phóng to, thu nhỏ", "pad") }
             }
-            if camera.offline != true, camera.events == "failed" {
+            if camera.private != nil {} else if camera.offline != true, camera.events == "failed" {
                 Section {
                     Label(tr("Camera không gửi được sự kiện, nên Buddy Vision không biết khi có người. ") + (session.role == .admin ? tr("Hãy kiểm tra mật khẩu và quyền ONVIF của tài khoản camera.") : tr("Hãy nhờ quản trị viên kiểm tra kết nối của camera này.")), systemImage: "bell.slash")
                     if session.role == .admin { Button("Sửa kết nối") { editing = true } }
@@ -165,19 +202,20 @@ struct CameraView: View {
                     ForEach(events.grouped.prefix(4), id: \.[0].id) { group in EventRow(api: api, group: group, showsCamera: false) { moment = $0 } }
                 } header: { TipHeader("Vừa xảy ra", "recent") }
             }
-            if weatherFailed { Section("Thời tiết hôm nay") { RetryRow(text: "Chưa tải được thời tiết") { await loadWeather() } } }
-            if let sun, !sun.areas.isEmpty || rain?.isEmpty == false || session.role == .admin {
+            if weatherFailed, camera.private == nil, camera.environment != "indoor" { Section("Thời tiết hôm nay") { RetryRow(text: "Chưa tải được thời tiết") { await loadWeather() } } }
+            if camera.private == nil, camera.environment != "indoor", let sun, !sun.areas.isEmpty || rain?.isEmpty == false || session.role == .admin {
                 WeatherSection(api: api, camera: camera, moves: detail?.panTilt == true || detail?.zoom == true, sun: sun, rain: rain,
-                               changed: { self.sun = $0 }, edit: { reminder = $0 })
+                               changed: { self.sun = $0 }, edit: { reminder = $0 }, sort: { sorting = .environments([camera.id: $0]) })
             }
             if alone { Section { RetryRow(text: "Chưa tải được các camera khác") { await loadOthers() } } }
             if let info = detail?.info {
                 Section {
                     if session.role == .admin, !places.isEmpty {
-                        PlacePicker(title: tr("Khu vực"), none: tr("Chưa xếp"), places: places, selection: Binding(get: { camera.placeId ?? 0 }, set: { setPlace($0) }))
+                        PlacePicker(title: tr("Khu vực"), none: tr("Chưa xếp"), places: places, selection: Binding(get: { camera.placeId ?? 0 }, set: { sorting = .places([camera.id: $0]) }))
                     } else if let id = camera.placeId, id != 0 {
                         LabeledContent("Khu vực", value: places.path(id))
                     }
+                    if let kind = camera.environment, !kind.isEmpty { LabeledContent("Loại", value: Camera.label(kind)) }
                     LabeledContent("Hãng", value: info.manufacturer)
                     LabeledContent("Mẫu", value: info.model)
                     LabeledContent("Phiên bản", value: info.firmware)
@@ -185,6 +223,14 @@ struct CameraView: View {
                 } header: { TipHeader("Thông tin", "info") }
             }
         }
+    }
+
+    private func covered(_ id: String, _ cover: Cover?) {
+        if camera.id == id, camera.private != cover {
+            camera.private = cover
+            if cover == nil, detail == nil { Task { await load() } } // it was not asked while covered
+        }
+        if let i = others.firstIndex(where: { $0.id == id }), others[i].private != cover { others[i].private = cover }
     }
 
     private func load() async {
@@ -220,21 +266,10 @@ struct CameraView: View {
         guard let all: [Watch] = try? await api.get("/api/watches") else { return }
         rain = all.filter { $0.kind == "laundry" && ($0.cameraId == camera.id || $0.fromCameraId == camera.id) }
     }
-
-    private func setPlace(_ place: Int) {
-        let before = camera.placeId
-        camera.placeId = place
-        Task {
-            do { try await api.perform("PUT", "/api/cameras/\(camera.id)/place", ["placeId": place]) } catch {
-                camera.placeId = before
-                self.error = error
-            }
-        }
-    }
 }
 
 nonisolated private struct LiveRequest: Encodable { var profile: String, light: Bool }
-nonisolated private struct Live: Decodable { var path: String, now: String?, lightest: Bool }
+nonisolated private struct Live: Decodable { var path: String, now: String?, lightest: Bool, wide: Bool? }
 
 struct LivePlayer: View {
     let api: API
@@ -242,6 +277,8 @@ struct LivePlayer: View {
     var profiles: [CameraDetail.Profile]
     var turns = false // a drag on the picture turns the camera
     var small = false // the light picture alone, over another camera
+    var stays = false // in the floating window: goes on in the background and never gives up
+    var eye: ((Cover?) -> Void)? // for those who may cover it
     @State private var profile = ""
     @State private var player: AVPlayer?
     @State private var fast: NowPlayer? // in place of `player`, a moment behind the camera
@@ -255,15 +292,18 @@ struct LivePlayer: View {
     @State private var full = false // the system's player, over the whole screen
     @Environment(\.scenePhase) private var phase
     @Environment(AppLock.self) private var lock
+    @State private var squeezed = false // the light picture lost its shape: many cameras make 704 by 576 of a wide one
     @State private var saving = false // on "Tự động", the lighter profile is in use
 
     var body: some View {
         ZStack {
             Color.black
-            if still {
-                Snapshot(api: api, camera: camera, refreshed: .distantPast, corners: 0).modifier(lens)
+            if let cover = camera.private {
+                if small { Image(systemName: "eye.slash").foregroundStyle(.white).accessibilityLabel("Đang che riêng tư") } else { CoveredPicture(cover: cover, large: true) }
+            } else if still {
+                Snapshot(api: api, camera: camera, refreshed: .distantPast, corners: 0, timed: !small).modifier(lens)
             } else if problem != nil, small {
-                Label("Không có hình", systemImage: "video.slash").font(.footnote).foregroundStyle(.white)
+                Label("Không có hình", systemImage: "video.slash").font(.caption).foregroundStyle(.white)
             } else if let problem {
                 VStack(spacing: 12) {
                     Text(problem).multilineTextAlignment(.center)
@@ -274,9 +314,9 @@ struct LivePlayer: View {
             } else if let fast {
                 if small { NowVideo(player: fast) } else if !full { NowVideo(player: fast).modifier(lens) }
             } else if let player {
-                if small { PlainVideo(player: player) } else if !full { PlainVideo(player: player).modifier(lens) } // two views would fight over one player
+                if small { PlainVideo(player: player, stretched: squeezed) } else if !full { PlainVideo(player: player).modifier(lens) } // two views would fight over one player
             }
-            if small, !still, problem == nil, !isLive {
+            if camera.private != nil {} else if small, !still, problem == nil, !isLive {
                 ProgressView().tint(.white)
             } else if !still, problem == nil, !isLive {
                 ProgressView(reconnecting ? "Đang kết nối lại" : "Đang mở camera").tint(.white).foregroundStyle(.white)
@@ -285,13 +325,13 @@ struct LivePlayer: View {
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .overlay(alignment: .topLeading) {
-            if isLive, problem == nil, !small {
+            if isLive, problem == nil, !small, camera.private == nil {
                 HStack(spacing: 6) { Diamond().fill(.red).frame(width: 11, height: 11); Text(saving ? "Trực tiếp, hình nhẹ" : "Trực tiếp") }
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                    .font(.caption.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule).padding(8)
             }
         }
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: .bottomTrailing) {
             if !small { controls.padding(8) }
         }
         .fullScreenCover(isPresented: $full, onDismiss: { muted = player?.isMuted ?? muted; player?.play() }) {
@@ -302,7 +342,7 @@ struct LivePlayer: View {
                     .labelStyle(.iconOnly).frame(width: 44, height: 44).background(.regularMaterial, in: .circle).buttonStyle(.plain)
             }
         }
-        .task(id: "\(profile)#\(attempt)#\(camera.url)") { await play() }
+        .task(id: "\(profile)#\(attempt)#\(camera.url)#\(camera.private != nil)#\(resting)") { await play() }
         .onChange(of: phase == .active && !lock.isLocked) { _, visible in // iOS pauses it in the background, and lets go of the fast stream
             guard visible else { return }
             player?.play()
@@ -313,6 +353,9 @@ struct LivePlayer: View {
         .onDisappear { player?.pause(); (player, fast) = (nil, nil) }
     }
 
+    /// The floating window keeps the app awake in the background, where the streams of its pages would go on unseen.
+    private var resting: Bool { phase == .background && !stays && Floating.shared.isOn }
+
     /// The demo home shows a picture instead of a stream.
     private var still: Bool { api.demo.map { $0.clip == nil } ?? false }
 
@@ -322,7 +365,7 @@ struct LivePlayer: View {
 
     private var controls: some View {
         HStack(spacing: 6) {
-            if player != nil || fast != nil {
+            if camera.private == nil, player != nil || fast != nil {
                 Button {
                     muted.toggle()
                     player?.isMuted = muted
@@ -333,7 +376,7 @@ struct LivePlayer: View {
                 Button { full = true } label: { round("arrow.up.left.and.arrow.down.right") }
                     .buttonStyle(.plain).accessibilityLabel("Toàn màn hình")
             }
-            if profiles.count > 1 {
+            if camera.private == nil, profiles.count > 1 {
                 Menu {
                     Picker("Chất lượng", selection: $profile) {
                         Text("Tự động").tag("")
@@ -342,6 +385,7 @@ struct LivePlayer: View {
                 } label: { round("slider.horizontal.3") }
                     .accessibilityLabel("Chất lượng hình")
             }
+            if let eye { Eye(api: api, camera: camera, changed: eye) }
         }
     }
 
@@ -352,6 +396,7 @@ struct LivePlayer: View {
     /// Plays until the view goes away. Reconnects when the picture stands still, and on "Tự động" moves to the
     /// lighter profile on mobile data or when the network cannot keep up. A quality the person picked stays.
     private func play() async {
+        guard camera.private == nil, !resting else { return (player, fast, problem, isLive, full) = (nil, nil, nil, false, false) }
         guard !still else { return }
         (player, fast, problem, isLive, reconnecting, quick) = (nil, nil, nil, false, false, true)
         saving = if small { true } else if profile.isEmpty { await onMobileData() } else { false }
@@ -365,11 +410,11 @@ struct LivePlayer: View {
             } catch {
                 (isLive, reconnecting) = (false, true)
                 // Only a stream that has worked, or a server that let us in, is worth trying again.
-                guard retries < 5, error is URLError || retries > 0 else {
+                guard stays || retries < 5, stays || error is URLError || retries > 0 else {
                     (player, fast, problem) = (nil, nil, error is URLError ? tr("Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại.") : error.localizedDescription)
                     return
                 }
-                try? await Task.sleep(for: .seconds(1 << retries))
+                try? await Task.sleep(for: .seconds(1 << min(retries, 5)))
                 retries += 1
             }
         }
@@ -378,6 +423,7 @@ struct LivePlayer: View {
     /// Returns true to open the lighter profile, false when the stream has stopped.
     private func watch(_ retries: inout Int, _ slow: inout Double) async throws -> Bool {
         let live: Live = try await api.send("POST", "/api/cameras/\(camera.id)/live", LiveRequest(profile: profile, light: saving))
+        squeezed = small && live.wide == true
         if quick, let now = live.now, let url = URL(string: now + (muted ? "" : "?sound"), relativeTo: api.base) { return try await watchNow(url, live, &retries) }
         fast = nil
         guard let url = URL(string: live.path, relativeTo: api.base) else { throw URLError(.badURL) }
@@ -406,6 +452,7 @@ struct LivePlayer: View {
     /// The same for the fast stream. Returns true also to open the steadier one instead.
     private func watchNow(_ url: URL, _ live: Live, _ retries: inout Int) async throws -> Bool {
         let fast = NowPlayer(isMuted: muted), start = Date()
+        if squeezed { fast.surface.video.videoGravity = .resize }
         (self.fast, player) = (fast, nil)
         var lost = false
         do {
@@ -499,7 +546,7 @@ struct Lens: ViewModifier {
     private var chip: some View {
         if scale > 1 {
             Button { withAnimation(reduceMotion ? nil : .snappy) { enlarge(to: 1) } } label: {
-                Label(text, systemImage: "plus.magnifyingglass").monospacedDigit().font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                Label(text, systemImage: "plus.magnifyingglass").monospacedDigit().font(.caption.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule)
                     .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
             }
@@ -637,7 +684,7 @@ struct MovePad: View {
                 }
             }
             Text(panTilt ? "Giữ nút, hoặc giữ và kéo trên hình về phía muốn xem." : "Giữ nút để phóng bằng ống kính.")
-                .font(.footnote).foregroundStyle(Color.muted)
+                .font(.subheadline).foregroundStyle(Color.muted)
             if presetsFailed { RetryRow(text: "Chưa tải được các vị trí đã lưu") { await load() } }
             if !presets.isEmpty {
                 ScrollView(.horizontal) {
@@ -680,7 +727,7 @@ private struct HoldButton: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.title3.weight(.semibold))
+            .font(.headline)
             .frame(width: 56, height: 56)
             .background(mover.running == nil ? AnyShapeStyle(Color(.tertiarySystemFill)) : AnyShapeStyle(.tint.opacity(0.35)), in: .rect(cornerRadius: 16))
             .contentShape(.rect)
@@ -704,6 +751,7 @@ struct AdvancedView: View {
     @State private var options: [CameraOption]?
     @State private var failed: String?
     @State private var confirming: (CameraOption, Choice)?
+    @State private var signingIn = false // to a Tapo camera
     @Environment(Session.self) private var session
     @State private var saving: String? // the option on its way to the camera, or "scan"
     @State private var asked = Date() // when the camera said all this
@@ -727,7 +775,7 @@ struct AdvancedView: View {
             if options?.isEmpty == false {
                 Section {
                     Text("Đọc từ camera \(when(asked)). Quét lại khi thay camera khác hoặc vừa đổi cài đặt trong app của hãng.")
-                        .font(.footnote).foregroundStyle(Color.muted)
+                        .font(.subheadline).foregroundStyle(Color.muted)
                     rescan
                 }
             }
@@ -762,6 +810,7 @@ struct AdvancedView: View {
         } message: {
             if let (option, _) = confirming, option.id.hasPrefix("relay/") { Text("\(option.label). Nếu ngõ ra này nối với khoá cửa hoặc còi, nó có tác dụng ngay.") }
         }
+        .sheet(isPresented: $signingIn) { NavigationStack { TapoForm(api: api, camera: camera) { await load() } } }
         .task { await load() }
         .errorAlert($error)
     }
@@ -797,6 +846,8 @@ struct AdvancedView: View {
                 Label(option.label, systemImage: "info.circle.fill").font(.headline)
                 Text(option.value).font(.subheadline).foregroundStyle(Color.muted)
             }
+            if option.id == "vendor/imou", session.role == .admin { NavigationLink("Kết nối Imou") { SettingsPage(api: api, now: .imou) } }
+            if option.id == "vendor/tapo", session.role == .admin { Button("Nhập mật khẩu TP-Link") { signingIn = true } }
         default:
             EmptyView() // a newer server may send a kind this version does not know
         }
@@ -854,6 +905,41 @@ struct AdvancedView: View {
                 if let i = options?.firstIndex(where: { $0.id == option.id }) { options?[i].value = option.value }
             }
             if option.id != "system/reboot" { await load() } // the camera has the last word on its value
+        }
+    }
+}
+
+private struct TapoForm: View {
+    let api: API
+    var camera: Camera
+    var done: () async -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var password = ""
+    @State private var busy = false
+    @State private var error: Error?
+
+    var body: some View {
+        SoftForm {
+            Section {
+                SecureField("Mật khẩu", text: $password)
+                Button { save() } label: { if busy { ProgressView().frame(maxWidth: .infinity) } else { Text("Thử và lưu").frame(maxWidth: .infinity, minHeight: 30) } }
+                    .prominent().disabled(busy || password.isEmpty)
+            } footer: { Text("Là mật khẩu bạn đăng nhập app Tapo. Nhập một lần, các camera Tapo khác tự dùng chung.") }
+        }
+        .navigationTitle("Mật khẩu TP-Link").navigationBarTitleDisplayMode(.inline).tip("tapo")
+        .cancels(!password.isEmpty, busy: busy)
+        .errorAlert($error)
+    }
+
+    private func save() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await api.perform("PUT", "/api/cameras/\(camera.id)/tapo", ["password": password])
+                await done()
+                dismiss()
+            } catch { self.error = error }
         }
     }
 }

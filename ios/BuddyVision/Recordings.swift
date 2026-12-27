@@ -7,7 +7,11 @@ nonisolated struct Recording: Codable, Equatable {
     var event: Bool // recorded because something happened
 }
 
-nonisolated struct Recordings: Codable { var recordings: [Recording] }
+nonisolated struct Recordings: Codable {
+    nonisolated struct Hidden: Codable { var start: Int; var end: Int }
+    var recordings: [Recording]
+    var `private`: [Hidden]? // when the camera was covered, which can't be played
+}
 nonisolated struct Playback: Codable { var path: String; var now: String?; var at: Int }
 
 nonisolated extension [Recording] {

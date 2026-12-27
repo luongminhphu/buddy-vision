@@ -37,7 +37,7 @@ struct AddressView: View {
                 } footer: { Text("Máy chủ kiểm tra mỗi 5 phút. Khi router nhận IP mới, bản ghi A của tên miền trên Cloudflare được đổi theo. Các bản ghi khác không bị đụng tới.") }
             }
         }
-        .navigationTitle("Tên miền và IP public").navigationBarTitleDisplayMode(.inline).tip("domain")
+        .navigationTitle("Tên miền").navigationBarTitleDisplayMode(.inline).tip("domain")
         .refreshable { await load() }
         .confirmationDialog(Text(address?.spare == true ? "Gỡ token đã lưu ở đây? Máy chủ dùng lại token trong cấu hình của nó." : "Gỡ token? Tên miền không còn tự đổi theo IP public."), isPresented: $removing, titleVisibility: .visible) {
             Button("Gỡ token đã lưu", role: .destructive) { run { try await api.perform("DELETE", "/api/address") } }

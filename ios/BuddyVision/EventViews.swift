@@ -101,6 +101,7 @@ struct EventDetail: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(event.label) ở \(event.cameraName)").font(.title2.bold())
                         Text(verbatim: "\(event.date.formatted(date: .omitted, time: .shortened)), \(event.date.formatted(.dateTime.weekday(.wide).day().month()))").foregroundStyle(Color.muted)
+                        if event.onlyMe == true { Text("Chỉ có người đánh dấu Tôi, nên app không gửi cảnh báo có người.").foregroundStyle(Color.muted) }
                         if event.late == true { Text("Gửi bù sau khi mất mạng").foregroundStyle(Color.muted) }
                         if event.picture != true { Text("Camera chưa gửi ảnh cho sự kiện này.").foregroundStyle(Color.muted) }
                     }
@@ -114,8 +115,8 @@ struct EventDetail: View {
                                         VStack(spacing: 4) {
                                             EventPicture(api: api, event: moment).frame(width: 96, height: 54).clipShape(.rect(cornerRadius: 8))
                                                 .overlay { if moment.id == event.id { RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 3) } }
-                                            Text(moment.date, format: .dateTime.hour().minute()).font(.footnote).monospacedDigit()
-                                            if Set(visit.map(\.cameraId)).count > 1 { Text(moment.cameraName).font(.footnote).foregroundStyle(Color.muted).lineLimit(1) }
+                                            Text(moment.date, format: .dateTime.hour().minute()).font(.caption).monospacedDigit()
+                                            if Set(visit.map(\.cameraId)).count > 1 { Text(moment.cameraName).font(.caption).foregroundStyle(Color.muted).lineLimit(1) }
                                         }
                                     }
                                     .buttonStyle(.plain)

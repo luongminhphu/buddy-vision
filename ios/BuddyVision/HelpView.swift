@@ -120,7 +120,7 @@ struct TopicView: View {
                     }
                 }
                 if let note = topic.note { Label { Text(note) } icon: { Image(systemName: "lightbulb").foregroundStyle(.tint) }.font(.subheadline) }
-                if let api, let page = topic.page, !page.forAdmins || session.role == .admin {
+                if let api, let page = topic.page, page.opens(for: session.role) {
                     NavigationLink { SettingsPage(api: api, now: page) } label: { Text("Mở \(String(localized: page.name))").frame(maxWidth: .infinity, minHeight: 30) }.prominent()
                 }
             }
@@ -135,6 +135,7 @@ struct TopicView: View {
 struct HelpView: View {
     let api: API
     @State private var search = ""
+    @Environment(\.dynamicTypeSize) private var size
 
     /// Letters without their marks, as many people type.
     private static func plain(_ text: String) -> String { text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).replacing("đ", with: "d") }
@@ -161,13 +162,14 @@ struct HelpView: View {
                         let topics = chapter.topics.filter { found.contains($0.id) }
                         if !topics.isEmpty {
                             VStack(alignment: .leading, spacing: 12) {
-                                Label { Text(chapter.title) } icon: { Image(systemName: chapter.symbol).foregroundStyle(.tint) }.font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                                Label { Text(chapter.title) } icon: { Image(systemName: chapter.symbol).foregroundStyle(.tint) }.font(.headline).accessibilityAddTraits(.isHeader)
                                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                                     ForEach(topics) { topic in
                                         NavigationLink { TopicView(topic: topic, api: api) } label: {
                                             VStack(alignment: .leading, spacing: 0) {
                                                 Shot(topic: topic, number: topic.cover)
-                                                Text(topic.question).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).padding(12)
+                                                Text(topic.question).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
+                                                    .lineLimit(size.isAccessibilitySize ? 20 : 3, reservesSpace: !size.isAccessibilitySize).padding(12) // tiles of one size
                                                 Spacer(minLength: 0)
                                             }
                                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

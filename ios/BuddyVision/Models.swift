@@ -88,6 +88,11 @@ nonisolated struct Camera: Codable, Identifiable, Hashable {
     var offline: Bool?
     var events: String? // "failed" or "none" when the camera reports nothing
     var placeId: Int? // 0 when it is in no place
+    var environment: String? // indoor, outdoor, or "" while nobody has said; an older server has none
+    var environmentGuess: String? // only while nobody has said
+    var `private`: Cover? // nobody may look now
+
+    static func label(_ environment: String) -> String { environment == "indoor" ? tr("Trong nhà") : tr("Ngoài trời") }
 }
 
 nonisolated struct CameraDetail: Codable {
@@ -158,6 +163,7 @@ nonisolated struct CameraEvent: Codable, Identifiable {
     var picture: Bool?
     var labels: [EventLabel]?
     var late: Bool? // kept by another home while it was cut off
+    var onlyMe: Bool? // nobody but an admin who marked themselves, so no alert was sent
 
     static let kinds = ["person", "vehicle", "pet", "face", "line", "intrusion", "tamper", "motion"]
     var date: Date { Date(timeIntervalSince1970: TimeInterval(at)) }
@@ -253,6 +259,10 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
         case "delivery": "shippingbox.fill"
         case "route": "shoeprints.fill"
         case "laundry": "cloud.rain.fill"
+        case "child_stranger": "person.fill.questionmark"
+        case "child_avoid": "nosign"
+        case "child_bedtime": "moon.fill"
+        case "child_unseen": "eye.slash.fill"
         default: "figure.stand"
         }
     }
@@ -283,6 +293,7 @@ nonisolated struct HouseAlert: Codable, Identifiable {
     var endedAt: Int
     var mine: Bool?
 
+    var aboutChild: Bool { kind.hasPrefix("child_") }
     var date: Date { Date(timeIntervalSince1970: TimeInterval(at)) }
 }
 
@@ -290,9 +301,11 @@ nonisolated struct HouseAlert: Codable, Identifiable {
 extension Camera {
     /// What keeps a camera from watching, if anything.
     var trouble: (label: String, symbol: String)? {
+        if `private` != nil { return (tr("Riêng tư"), "eye.slash") }
         if offline == true { return (tr("Mất kết nối"), "video.slash") }
         return events == "failed" ? (tr("Không báo sự kiện"), "bell.slash") : nil
     }
+    var fails: Bool { `private` == nil && trouble != nil } // covered on purpose is no fault
 }
 
 nonisolated struct HouseMap: Codable, Equatable {
@@ -419,6 +432,17 @@ nonisolated struct Subject: Codable, Identifiable, Equatable {
     var auto = false
     var samples = 0
     var seen = 0 // 0 for never
+    var faces: Int? // pictures of the face that are remembered
+    var recent: People.Score? // the last 30 days, and the 30 before
+    var before: People.Score?
+    var learned: Int? // how many of them the app added by itself
+    var faceSeen: [Int]? // pictures of cameras to remember the face from, while none is
+    var looks: Int? // how often they were seen on earlier days, to suggest the name
+    var adminId: Int? // the admin who said this is them, 0 for nobody
+    var meByClothes: Bool? // their clothes are enough all day
+
+    /// Tells that a name is an admin: the one who looks at it, or another.
+    func mark(_ user: User?) -> String? { (adminId ?? 0) == 0 ? nil : adminId == user?.id ? tr("Tôi") : tr("Quản trị viên") }
 
     static let kinds = ["person", "vehicle", "pet", "object"]
     static func label(_ kind: String) -> String {
@@ -444,6 +468,11 @@ nonisolated struct EventLabel: Codable, Hashable {
     var name: String
     var kind: String
     var guess: Bool // the AI's suggestion, which nobody confirmed yet
+    var percent: Int? // how often guesses like it were right; 0 while nobody knows
+}
+
+nonisolated extension EventLabel {
+    var title: String { guess ? tr("Có thể là \(name)") + ((percent ?? 0) > 0 ? ", \(percent ?? 0)%" : "") : name }
 }
 
 nonisolated extension CameraEvent {
@@ -457,6 +486,6 @@ nonisolated extension CameraEvent {
     }
     var names: String? {
         guard let labels, !labels.isEmpty else { return nil }
-        return labels.map { $0.guess ? tr("Có thể là \($0.name)") : $0.name }.joined(separator: ", ")
+        return labels.map { $0.title }.joined(separator: ", ")
     }
 }

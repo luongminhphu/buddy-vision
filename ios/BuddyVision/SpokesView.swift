@@ -171,7 +171,7 @@ private struct InstallView: View {
     @ViewBuilder
     private var computer: some View {
         Text("Mở liên kết này trên máy Windows hoặc Linux luôn bật ở nhà đó, hoặc gửi cho người ở đó. Liên kết dùng được một lần, trong 30 ngày.")
-        Text(verbatim: home.link).font(.footnote.monospaced()).textSelection(.enabled)
+        Text(verbatim: home.link).font(.subheadline.monospaced()).textSelection(.enabled)
         CopyButton(title: "Sao chép liên kết", text: home.link)
         if let link = URL(string: home.link) { ShareLink(item: link) { Label("Gửi liên kết", systemImage: "square.and.arrow.up") } }
     }

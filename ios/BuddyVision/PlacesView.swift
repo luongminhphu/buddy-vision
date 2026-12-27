@@ -15,6 +15,52 @@ struct PlacePicker: View {
     }
 }
 
+/// Changes one or many cameras at once: where they are, or whether they are indoors.
+/// When something stops with it, or other people see more or less, the server says what, and the person is asked first.
+struct Sorts: ViewModifier {
+    enum Change: Equatable { case places([String: Int]), environments([String: String]) }
+
+    let api: API
+    @Binding var asked: Change?
+    var done: () async -> Void
+    @State private var doubt: (change: Change, message: String)?
+    @State private var error: Error?
+
+    nonisolated struct Order<Value: Codable>: Codable {
+        var cameras: [String: Value]
+        var confirmed: Bool
+    }
+
+    func body(content: Content) -> some View {
+        let moving = if case .places = doubt?.change { true } else { false }
+        content
+            .onChange(of: asked) {
+                guard let change = asked else { return }
+                asked = nil
+                save(change, false)
+            }
+            .alert(moving ? "Đổi người xem được camera?" : "Xếp vào trong nhà?", isPresented: Binding(get: { doubt != nil }, set: { if !$0 { doubt = nil } }), presenting: doubt) { doubt in
+                Button(moving ? "Chuyển" : "Xếp vào trong nhà", role: .destructive) { save(doubt.change, true) }
+                Button("Huỷ", role: .cancel) {}
+            } message: { Text($0.message) }
+            .errorAlert($error)
+    }
+
+    private func save(_ change: Change, _ confirmed: Bool) {
+        Task {
+            do {
+                switch change {
+                case .places(let cameras): try await api.perform("PUT", "/api/cameras/places", Order(cameras: cameras, confirmed: confirmed))
+                case .environments(let cameras): try await api.perform("PUT", "/api/cameras/environments", Order(cameras: cameras, confirmed: confirmed))
+                }
+            } catch let error as APIError where ["stops", "access"].contains(error.code) {
+                return doubt = (change, error.message)
+            } catch { self.error = error }
+            await done()
+        }
+    }
+}
+
 /// The tree of sites, buildings, floors and rooms, and which camera is where.
 struct PlacesView: View {
     let api: API
@@ -22,6 +68,9 @@ struct PlacesView: View {
     @State private var cameras: [Camera] = []
     @State private var editing: Place?
     @State private var removing: Place?
+    @State private var sorting: Sorts.Change?
+    @State private var chosen: Set<String> = [] // cameras
+    @State private var target = -1 // the area to move them to
     @State private var error: Error?
 
     var body: some View {
@@ -34,19 +83,7 @@ struct PlacesView: View {
                     LoadingOrRetry { await load() }
                 }
             }
-            if let places, !places.isEmpty, !cameras.isEmpty {
-                Section {
-                    ForEach(cameras) { camera in
-                        PlacePicker(title: camera.name, none: tr("Chưa xếp"), places: places, selection: Binding(get: { camera.placeId ?? 0 }, set: { id in
-                            run { try await api.perform("PUT", "/api/cameras/\(camera.id)/place", ["placeId": id]) }
-                        }))
-                    }
-                } header: {
-                    Text("Camera nằm ở đâu")
-                } footer: {
-                    Text("Người được xem một khu vực sẽ xem được mọi camera bên trong.")
-                }
-            }
+            if let places, !cameras.isEmpty { several(places) }
         }
         .navigationTitle("Khu vực").tip("areas")
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { PlaceForm(api: api, places: places ?? [], place: $0) }
@@ -54,8 +91,62 @@ struct PlacesView: View {
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { place in
             Button("Xoá khu vực", role: .destructive) { run { try await api.perform("DELETE", "/api/places/\(place.id)") } }
         }
+        .modifier(Sorts(api: api, asked: $sorting) { await load() })
         .task { await load() }
         .errorAlert($error)
+    }
+
+    /// Every ticked camera gets the same area or type. The ticks stay, so both can be set in turn.
+    private func several(_ places: [Place]) -> some View {
+        let all = Set(cameras.map(\.id)), picked = chosen.intersection(all)
+        let hints = cameras.filter { $0.environment == "" && $0.environmentGuess?.isEmpty == false }
+        return Section {
+            tick(tr("Chọn tất cả"), picked == all) { chosen = picked == all ? [] : all }.bold()
+            ForEach(cameras) { camera in
+                tick(camera.name, detail: detail(camera, places), picked.contains(camera.id)) { if chosen.remove(camera.id) == nil { chosen.insert(camera.id) } }
+            }
+            Text(picked.isEmpty ? "Chọn một hay nhiều camera, rồi đặt một lần." : "Đã chọn \(picked.count) camera").foregroundStyle(Color.muted)
+            if !places.isEmpty {
+                Picker("Khu vực", selection: $target) {
+                    Text("Chọn khu vực").tag(-1)
+                    ForEach(places.tree, id: \.0.id) { place, _ in Text(places.path(place.id)).tag(place.id) }
+                    Text("Chưa xếp khu vực").tag(0)
+                }
+                GoButton(title: "Chuyển", busy: false) { sorting = .places(Dictionary(uniqueKeysWithValues: picked.map { ($0, target) })) }.disabled(picked.isEmpty || target < 0 || target > 0 && !places.contains { $0.id == target })
+            }
+            HStack {
+                ForEach(["indoor", "outdoor"], id: \.self) { to in
+                    Button { sorting = .environments(Dictionary(uniqueKeysWithValues: picked.map { ($0, to) })) } label: { Text(Camera.label(to)).frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered).tint(.primary)
+                }
+            }
+            .disabled(picked.isEmpty)
+            if !hints.isEmpty {
+                Button("Dùng gợi ý cho \(hints.count) camera", systemImage: "checkmark") { sorting = .environments(Dictionary(uniqueKeysWithValues: hints.map { ($0.id, $0.environmentGuess ?? "") })) }
+            }
+        } header: { TipHeader("Đặt cho nhiều camera", "environment") } footer: {
+            Text("Camera trong nhà không hiện phần nắng mưa. Ban công, sân, cổng là ngoài trời.")
+        }
+    }
+
+    private func tick(_ title: String, detail: String? = nil, _ on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.muted)).accessibilityHidden(true)
+                VStack(alignment: .leading) {
+                    Text(title)
+                    if let detail { Text(detail).font(.subheadline).foregroundStyle(Color.muted) }
+                }
+                Spacer()
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func detail(_ camera: Camera, _ places: [Place]) -> String {
+        let place = places.first { $0.id == camera.placeId }?.name ?? (places.isEmpty ? nil : tr("Chưa xếp khu vực")), guess = camera.environmentGuess ?? ""
+        let type = camera.environment.map { !$0.isEmpty ? Camera.label($0) : guess == "indoor" ? tr("Có vẻ trong nhà") : guess == "outdoor" ? tr("Có vẻ ngoài trời") : tr("Chưa rõ trong hay ngoài") }
+        return [place, type].compactMap(\.self).joined(separator: ", ")
     }
 
     private func row(_ place: Place, _ depth: Int) -> some View {

@@ -4,13 +4,17 @@ import SwiftUI
 /// Video without the system's controls, which would take the pinch and the drag for themselves.
 struct PlainVideo: UIViewRepresentable {
     var player: AVPlayer
+    var stretched = false
 
     final class Surface: UIView {
         override static var layerClass: AnyClass { AVPlayerLayer.self }
     }
 
     func makeUIView(context: Context) -> Surface { Surface() }
-    func updateUIView(_ view: Surface, context: Context) { (view.layer as? AVPlayerLayer)?.player = player }
+    func updateUIView(_ view: Surface, context: Context) {
+        guard let layer = view.layer as? AVPlayerLayer else { return }
+        (layer.player, layer.videoGravity) = (player, stretched ? .resize : .resizeAspect)
+    }
 }
 
 /// A recording to open over the current screen; without a moment it opens at the newest one.
@@ -46,6 +50,9 @@ struct PlaybackView: View {
     @State private var wanted: Int? // a moment to open at, instead of the usual one
     @State private var day: Date
     @State private var recordings: [Recording]?
+    @State private var hidden: [Recordings.Hidden] = [] // when it was covered
+    @State private var skipped: String? // why the playing starts later than asked
+    @State private var needsImou = false // its recordings come through Imou's own service
     @State private var searching = false
     @State private var noneBefore = false
     @State private var events: [CameraEvent] = []
@@ -58,6 +65,7 @@ struct PlaybackView: View {
     @State private var quick = true // until this iPhone turns out not to play it
     @State private var away = false
     @State private var paused = false
+    @Environment(Session.self) private var session
     @Environment(\.scenePhase) private var phase
     @Environment(\.verticalSizeClass) private var height
     @Environment(AppLock.self) private var lock
@@ -92,23 +100,26 @@ struct PlaybackView: View {
                         ContentUnavailableView {
                             Label("Chưa xem lại được", systemImage: "externaldrive.badge.questionmark")
                         } description: { Text(missing) } actions: {
-                            Button("Thử lại") { Task { await load() } }.buttonStyle(.bordered)
-                            HelpLink("no-recordings")
+                            if !needsImou {
+                                Button("Thử lại") { Task { await load() } }.buttonStyle(.bordered)
+                                HelpLink("no-recordings")
+                            } else if session.role == .admin { NavigationLink("Kết nối Imou") { SettingsPage(api: api, now: .imou) }.buttonStyle(.bordered) }
                         }
                     } else if let recordings {
                         if recordings.isEmpty {
                             ContentUnavailableView {
                                 Label("Ngày này không có bản ghi", systemImage: "film")
-                            } description: { Text(noneBefore ? "Không có bản ghi nào trong 30 ngày trước đó." : "Hãy chọn ngày khác. Thẻ nhớ và đầu ghi thường tự xoá bản ghi cũ khi đầy.") } actions: {
+                            } description: { Text(!hidden.isEmpty ? "Không có bản ghi nào xem được trong ngày này, vì camera có lúc đã che riêng tư. Hãy chọn ngày khác." : noneBefore ? "Không có bản ghi nào trong 30 ngày trước đó." : "Hãy chọn ngày khác. Thẻ nhớ và đầu ghi thường tự xoá bản ghi cũ khi đầy.") } actions: {
                                 if searching { ProgressView() } else if !noneBefore { Button("Tìm ngày gần nhất có bản ghi") { Task { await nearest() } }.buttonStyle(.bordered) }
                                 HelpLink("no-recordings")
                             }
                         } else {
-                            Timeline(from: day.timeIntervalSince1970, until: dayEnd.timeIntervalSince1970, recordings: recordings, moments: moments,
+                            Timeline(from: day.timeIntervalSince1970, until: dayEnd.timeIntervalSince1970, recordings: recordings, hidden: hidden, moments: moments,
                                      position: shown, drag: { dragged = $0 }, seek: { seek(Int($0)) })
                             // One hour around the moment that plays, for a finger to aim within seconds. It follows the playing, not the finger.
                             let near = min(max(position - 1800, day.timeIntervalSince1970), dayEnd.timeIntervalSince1970 - 3600)
-                            Timeline(from: near, until: near + 3600, recordings: recordings, moments: moments, position: shown, close: true, drag: { dragged = $0 }, seek: { seek(Int($0)) })
+                            Timeline(from: near, until: near + 3600, recordings: recordings, hidden: hidden, moments: moments, position: shown, close: true, drag: { dragged = $0 }, seek: { seek(Int($0)) })
+                            if let skipped { Text(skipped).font(.subheadline).foregroundStyle(Color.muted) }
                             controls
                             legend
                             if unmarked { RetryRow(text: "Chưa tải được các mốc sự kiện") { await mark() } }
@@ -157,7 +168,7 @@ struct PlaybackView: View {
         .aspectRatio(16 / 9, contentMode: .fit)
         .overlay(alignment: .topLeading) {
             if start != nil {
-                Text("Xem lại, \(clock(position))").monospacedDigit().font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                Text("Xem lại, \(clock(position))").monospacedDigit().font(.caption.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.68), in: .capsule).padding(8)
             }
         }
@@ -210,8 +221,9 @@ struct PlaybackView: View {
         HStack(spacing: 18) {
             HStack(spacing: 6) { Diamond().fill(.tint).frame(width: 14, height: 14); Text("Có bản ghi") }
             HStack(spacing: 6) { Diamond().fill(Color.alert).frame(width: 14, height: 14); Text("Có sự kiện") }
+            if !hidden.isEmpty { HStack(spacing: 6) { Image(systemName: "eye.slash"); Text("Đã che riêng tư") } }
         }
-        .font(.footnote).foregroundStyle(Color.muted)
+        .font(.caption).foregroundStyle(Color.muted)
         .accessibilityHidden(true)
     }
 
@@ -219,7 +231,9 @@ struct PlaybackView: View {
     private func move(_ days: Int) { day = Calendar.current.date(byAdding: .day, value: days, to: day) ?? day }
 
     private func seek(_ time: Int) {
+        let asked = time
         guard let time = recordings?.nearest(time) else { return }
+        skipped = time > asked && hidden.contains { $0.start <= asked && asked < $0.end } ? tr("Lúc đó camera đã che riêng tư. Phát từ \(clock(Double(time))).") : nil
         (dragged, position, paused, finished, problem) = (nil, Double(time), false, false, nil)
         start = UUID()
     }
@@ -250,13 +264,14 @@ struct PlaybackView: View {
 
     private func load() async {
         noneBefore = false
+        (hidden, skipped) = ([], nil)
         (recordings, missing, start, events, problem, finished) = (nil, nil, nil, [], nil, false)
         let from = Int(day.timeIntervalSince1970), until = Int(min(dayEnd, Date()).timeIntervalSince1970)
         do {
             let found: Recordings = try await api.get("/api/cameras/\(camera.id)/recordings?from=\(from)&until=\(until)")
             await mark()
             guard !Task.isCancelled else { return }
-            recordings = found.recordings
+            (recordings, hidden) = (found.recordings, found.private ?? [])
             // Today opens a few minutes back, another day at its beginning.
             if let time = wanted {
                 wanted = nil
@@ -264,7 +279,7 @@ struct PlaybackView: View {
             } else if let last = found.recordings.last, let first = found.recordings.first {
                 seek(Calendar.current.isDateInToday(day) ? max(last.start, last.end - 300) : first.start)
             }
-        } catch where !error.isCancellation { missing = error.localizedDescription } catch {}
+        } catch where !error.isCancellation { (missing, needsImou) = (error.localizedDescription, (error as? APIError)?.code == "imou_needed") } catch {}
     }
 
     /// Plays from `start` until another moment is chosen, opening the recording again when it stops.
@@ -364,6 +379,7 @@ private struct Timeline: View {
     var from: Double
     var until: Double
     var recordings: [Recording]
+    var hidden: [Recordings.Hidden]
     var moments: [Int]
     var position: Double
     var close = false // an hour instead of a day
@@ -374,7 +390,7 @@ private struct Timeline: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            if close { Text("Một giờ quanh lúc này").font(.footnote).foregroundStyle(Color.muted) } else { Text(time(position)).font(.title3.bold()).monospacedDigit() }
+            if close { Text("Một giờ quanh lúc này").font(.caption).foregroundStyle(Color.muted) } else { Text(time(position)).font(.headline).monospacedDigit() }
             GeometryReader { frame in
                 let width = frame.size.width
                 let x = { (at: Double) in width * CGFloat((min(max(at, from), until) - from) / (until - from)) }
@@ -384,6 +400,15 @@ private struct Timeline: View {
                         for part in recordings where Double(part.end) > from && Double(part.start) < until {
                             let left = x(Double(part.start))
                             canvas.fill(Path(CGRect(x: left, y: 0, width: max(1.5, x(Double(part.end)) - left), height: size.height)), with: .style(TintShapeStyle().opacity(0.55)))
+                        }
+                        for part in hidden where Double(part.end) > from && Double(part.start) < until { // hatched
+                            let left = x(Double(part.start)), right = max(left + 3, x(Double(part.end)))
+                            var lines = Path()
+                            for at in stride(from: left - size.height, to: right, by: 7) { lines.move(to: CGPoint(x: at, y: size.height)); lines.addLine(to: CGPoint(x: at + size.height, y: 0)) }
+                            canvas.drawLayer { layer in
+                                layer.clip(to: Path(CGRect(x: left, y: 0, width: right - left, height: size.height)))
+                                layer.stroke(lines, with: .color(.muted), lineWidth: 1.5)
+                            }
                         }
                         for moment in moments where Double(moment) >= from && Double(moment) <= until {
                             canvas.fill(Path(CGRect(x: x(Double(moment)) - 1, y: 0, width: 3, height: size.height)), with: .color(.alert))
@@ -404,11 +429,11 @@ private struct Timeline: View {
                     if mark < 4 { Spacer() }
                 }
             }
-            .font(.footnote).foregroundStyle(Color.muted).accessibilityHidden(true)
+            .font(.caption).foregroundStyle(Color.muted).accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(close ? "Một giờ quanh lúc này" : "Dòng thời gian")
-        .accessibilityValue(time(position))
+        .accessibilityValue(time(position) + (hidden.contains { Double($0.start) <= position && position < Double($0.end) } ? ", " + tr("đã che riêng tư") : ""))
         .accessibilityHint(close ? "Vuốt lên hoặc xuống để đi tới hoặc lùi 10 giây" : "Vuốt lên hoặc xuống để đi tới hoặc lùi 10 phút")
         .accessibilityAdjustableAction { seek(position + ($0 == .increment ? 1 : -1) * (close ? 10 : 600)) }
     }

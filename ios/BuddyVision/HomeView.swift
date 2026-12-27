@@ -15,6 +15,9 @@ struct HomeView: View {
     @State private var refreshed = Date()
     @State private var offline = false
     @State private var opened: Camera?
+    @State private var kids = Children()
+    @State private var flows: [Flow.Pinned] = [] // those an admin put here
+    @State private var following = false // the page about the children
     @State private var beside: Camera? // where a walk began
     @State private var editing = false
     @State private var draft = HouseMap() // while the map is edited
@@ -38,8 +41,10 @@ struct HomeView: View {
                             AlertCard(alert: alert, open: {
                                 beside = cameras.first { $0.id == alert.fromCameraId }
                                 opened = cameras.first { $0.id == alert.cameraId }
-                            }, take: { await take(alert, $0) }).padding(.horizontal)
+                            }, take: { await take(alert, $0) }, child: alert.aboutChild ? { following = true } : nil).padding(.horizontal)
                         }
+                        if !kids.children.isEmpty { ChildrenStrip(api: api, kids: kids) }
+                        if !flows.isEmpty { FlowsStrip(api: api, flows: flows) }
                         if news.worth(session.role) { HomesStrip(api: api, news: news) }
                     }
                     // The map grows and is edited where it stands: a second 3D view on another screen stays empty or stops.
@@ -57,7 +62,8 @@ struct HomeView: View {
                 ToolbarItem { ThemeButton() }
             }
             .sheet(isPresented: $arranging) { NavigationStack { ArrangeView(api: api).toolbar { Button("Xong") { arranging = false } } } }
-            .navigationDestination(item: $opened) { CameraView(api: api, camera: $0, second: beside) }
+            .navigationDestination(item: $opened) { CameraView(api: api, camera: $0, others: beside.map { [$0] } ?? []) }
+            .navigationDestination(isPresented: $following) { ChildrenView(api: api) }
             .onChange(of: opened) { if opened == nil { beside = nil } }
             .sheet(isPresented: $asking, onDismiss: { Task { await load() } }) { AskView(api: api, cameras: cameras, saved: questions.questions) }
             .sheet(isPresented: $editing) {
@@ -74,7 +80,10 @@ struct HomeView: View {
                 }
             }
             .task {
-                repeat { news = await news.loaded(api) } while (try? await Task.sleep(for: .seconds(60))) != nil
+                repeat {
+                    news = await news.loaded(api)
+                    flows = (try? await api.get("/api/menu")) ?? flows // an older server has none
+                } while (try? await Task.sleep(for: .seconds(60))) != nil
             }
             .replays($replay, api: api) { opened = $0 }
             .errorAlert($error)
@@ -107,7 +116,7 @@ struct HomeView: View {
             }
             if map?.isEmpty == false, !editing {
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 6) { legend }.font(.footnote).foregroundStyle(Color.muted)
+                    VStack(alignment: .leading, spacing: 6) { legend }.font(.caption).foregroundStyle(Color.muted)
                     Spacer()
                     if session.role == .admin { Button("Sửa bản đồ", action: edit).buttonStyle(.bordered).controlSize(.large) }
                 }
@@ -117,7 +126,7 @@ struct HomeView: View {
             if questions.enabled { answers } else if session.role == .admin {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("Trợ lý nhà", systemImage: "bubble.left.and.text.bubble.right").font(.headline)
-                    Text("Đang tắt. Hãy nhập API key để bật.").foregroundStyle(Color.muted)
+                    Text("Đang tắt. Bật được trong Cài đặt.").foregroundStyle(Color.muted)
                     Button("Mở Cài đặt") { openTab("settings") }.buttonStyle(.bordered)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -139,6 +148,9 @@ struct HomeView: View {
                                 .frame(maxHeight: .infinity, alignment: .top)
                             }
                             .buttonStyle(.plain)
+                            .overlay(alignment: .top) { // on the picture, away from the clock most cameras write on top
+                                if session.role != .viewer { Color.clear.aspectRatio(16 / 9, contentMode: .fit).overlay(alignment: .bottomTrailing) { Eye(api: api, camera: camera) { cover in if let i = cameras.firstIndex(where: { $0.id == camera.id }) { cameras[i].private = cover } }.padding(4) } }
+                            }
                             .contextMenu { Button("Xem lại", systemImage: "clock.arrow.circlepath") { replay = Replaying(camera: camera) } }
                         }
                     }
@@ -168,13 +180,14 @@ struct HomeView: View {
             Label { Text("Đang phát hiện") } icon: { Image(systemName: "circle.fill").foregroundStyle(Color.alert) }
             if walked { Label { Text("Đường đi trong 10 phút") } icon: { Image(systemName: "diamond.fill").foregroundStyle(Color.alert) } }
             if !lost.isEmpty { Label { Text("Mất kết nối") } icon: { Image(systemName: "circle.fill").foregroundStyle(Color(.systemGray)) } }
-            if cameras.contains(where: { $0.offline != true && $0.events == "failed" }) { Label("Không báo sự kiện", systemImage: "bell.slash") }
+            if !covered.isEmpty { Label("Riêng tư", systemImage: "eye.slash") }
+            if cameras.contains(where: { $0.private == nil && $0.offline != true && $0.events == "failed" }) { Label("Không báo sự kiện", systemImage: "bell.slash") }
         }
     }
 
     private func heading(_ title: String, tip: String, opens tab: String) -> some View {
         HStack(spacing: 0) {
-            Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             Tip(tip)
             Spacer()
             if session.layout.shownTabs.contains(tab) {
@@ -197,11 +210,12 @@ struct HomeView: View {
         }
     }
 
-    private var quiet: [Camera] { cameras.filter { $0.offline != true && $0.events?.isEmpty == false } }
-    private var lost: Set<String> { Set(cameras.filter { $0.offline == true }.map(\.id)) }
+    private var quiet: [Camera] { cameras.filter { $0.private == nil && $0.offline != true && $0.events?.isEmpty == false } }
+    private var lost: Set<String> { Set(cameras.filter { $0.private == nil && $0.offline == true }.map(\.id)) }
+    private var covered: Set<String> { Set(cameras.filter { $0.private != nil }.map(\.id)) }
 
     private var active: [CameraEvent] {
-        events.filter { now.timeIntervalSince($0.date) < HouseScene.activeFor && !lost.contains($0.cameraId) }
+        events.filter { now.timeIntervalSince($0.date) < HouseScene.activeFor && !lost.contains($0.cameraId) && !covered.contains($0.cameraId) }
     }
 
     /// The one sentence a person opens the app for.
@@ -218,6 +232,9 @@ struct HomeView: View {
             if !lost.isEmpty {
                 Label("Không có hình từ \(cameras.filter { lost.contains($0.id) }.map(\.name).joined(separator: ", "))", systemImage: "video.slash").font(.subheadline)
             }
+            if !covered.isEmpty {
+                Label("Đang che riêng tư: \(cameras.filter { covered.contains($0.id) }.map(\.name).joined(separator: ", "))", systemImage: "eye.slash").font(.subheadline)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
@@ -232,7 +249,7 @@ struct HomeView: View {
         let open = alerts.filter(\.takenBy.isEmpty)
         if let latest = active.first { return open.isEmpty ? tr("\(latest.label) ở \(latest.cameraName)") : tr("\(latest.label) ở \(latest.cameraName), \(open.count) việc cần xem") }
         if !open.isEmpty { return open.count == 1 ? tr("Có việc cần xem") : tr("\(open.count) việc cần xem") }
-        let dead = cameras.filter { $0.offline == true } // no picture must not read as calm either
+        let dead = cameras.filter { lost.contains($0.id) } // no picture must not read as calm either
         if dead.isEmpty {
             if !alerts.isEmpty { return tr("Đang có người lo việc nhà") }
             let silent = quiet.filter { $0.events == "failed" || quiet.count == cameras.count }
@@ -268,7 +285,7 @@ struct HomeView: View {
     }
 
     private func house(_ map: HouseMap) -> some View {
-        HouseScene(map: map.only(editing ? 0 : floor), cameras: cameras, events: editing ? [] : events, selected: editing ? picked : nil, now: now, lost: lost, turns: alone) { id in
+        HouseScene(map: map.only(editing ? 0 : floor), cameras: cameras, events: editing ? [] : events, selected: editing ? picked : nil, now: now, lost: lost.union(covered), turns: alone) { id in
             if editing { picked = id } else { opened = cameras.first { $0.id == id } }
         }
             .accessibilityLabel("Mô hình 3D của nhà với \(map.pins.count) camera")
@@ -349,6 +366,7 @@ struct HomeView: View {
             alerts = all.filter { $0.endedAt == 0 }
             events = try await api.get("/api/events")
             questions = (try? await api.get("/api/questions")) ?? questions // old answers show their own age
+            kids = (try? await api.get("/api/children")) ?? kids // an older server has none
             now = Date()
             offline = false
         } catch where !error.isCancellation {
@@ -387,7 +405,7 @@ struct AnswerCard: View {
             }
             if question.answeredAt > 0 {
                 Text(Date(timeIntervalSince1970: TimeInterval(question.answeredAt)), format: .relative(presentation: .named))
-                    .font(.footnote).foregroundStyle(Color.muted)
+                    .font(.subheadline).foregroundStyle(Color.muted)
             }
         }
         .frame(width: 230, alignment: .topLeading)
@@ -449,7 +467,7 @@ struct AskView: View {
                     .prominent()
                     .disabled(text.isEmpty || busy)
                     if busy { ProgressView("Đang xem hình từ camera") }
-                    if let answer { Text(answer.answer).font(.title3.weight(.semibold)) }
+                    if let answer { Text(answer.answer).font(.headline) }
                 } footer: {
                     Text("Ảnh chụp từ camera được gửi tới dịch vụ AI mà quản trị viên đã chọn. AI có thể nhầm, nên đừng dùng thay cho báo động.")
                 }

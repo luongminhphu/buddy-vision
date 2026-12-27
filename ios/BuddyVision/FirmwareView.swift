@@ -67,7 +67,7 @@ struct FirmwareView: View {
                             Text("App tự tìm bản mới mỗi ngày. Lần gần nhất \(when(last)).")
                         } else { Text("App tự tìm bản mới mỗi ngày.") }
                     }
-                    .font(.footnote).foregroundStyle(Color.muted)
+                    .font(.subheadline).foregroundStyle(Color.muted)
                     Button { Task { await look("?scan") } } label: {
                         HStack {
                             Label("Kiểm tra lại", systemImage: "arrow.clockwise")
@@ -88,7 +88,7 @@ struct FirmwareView: View {
                 } else { ProgressView("Đang hỏi từng camera. Có thể mất nửa phút.") }
             } else if rows?.isEmpty == true { ContentUnavailableView("Chưa có camera", systemImage: "web.camera") }
         }
-        .navigationTitle("Firmware camera").navigationBarTitleDisplayMode(.inline).tip("firmware")
+        .navigationTitle("Firmware").navigationBarTitleDisplayMode(.inline).tip("firmware")
         .refreshable { await look("?scan") }
         .sheet(item: $chosen) { chosen in UpgradeForm(api: api, chosen: chosen) { await poll() } }
         .task { await look() }

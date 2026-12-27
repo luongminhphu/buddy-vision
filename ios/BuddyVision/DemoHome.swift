@@ -6,18 +6,19 @@ final class DemoHome {
     private(set) var user = User(id: 1, provider: "google", principal: "demo@example.com", role: .admin, name: tr("Khách xem thử"), protected: true)
     private var users: [User]
     private var cameras = [
-        Camera(id: "gate", name: tr("Cổng"), url: "http://192.168.1.21/onvif/device_service", username: "admin", placeId: 5),
-        Camera(id: "yard", name: tr("Sân trước"), url: "http://192.168.1.22/onvif/device_service", username: "admin", placeId: 5),
-        Camera(id: "living", name: tr("Phòng khách"), url: "http://192.168.1.23:2020/onvif/device_service", username: "buddy", placeId: 3),
+        Camera(id: "gate", name: tr("Cổng"), url: "http://192.168.1.21/onvif/device_service", username: "admin", placeId: 5, environment: "outdoor", environmentGuess: ""),
+        Camera(id: "yard", name: tr("Sân trước"), url: "http://192.168.1.22/onvif/device_service", username: "admin", placeId: 5, environment: "outdoor", environmentGuess: ""),
+        Camera(id: "living", name: tr("Phòng khách"), url: "http://192.168.1.23:2020/onvif/device_service", username: "buddy", placeId: 3, environment: "", environmentGuess: "indoor"),
     ]
     private var places = [
         Place(id: 1, kind: "building", name: tr("Nhà chính")), Place(id: 2, parentId: 1, kind: "floor", name: tr("Tầng 1")),
         Place(id: 3, parentId: 2, kind: "room", name: tr("Phòng sinh hoạt")), Place(id: 4, parentId: 1, kind: "floor", name: tr("Tầng 2")), Place(id: 5, kind: "open", name: tr("Ngoài trời")),
     ]
     private var subjects = [
-        Subject(id: 1, kind: "person", name: tr("Ba"), note: tr("Hay mặc áo sơ mi"), auto: true, samples: 6, seen: DemoHome.ago(35)),
+        Subject(id: 1, kind: "person", name: tr("Ba"), note: tr("Hay mặc áo sơ mi"), auto: true, samples: 6, seen: DemoHome.ago(35), faces: 0, recent: .init(right: 27, all: 30), before: .init(right: 32, all: 40), faceSeen: [1, 2], looks: 3, adminId: 0),
         Subject(id: 2, kind: "vehicle", name: tr("Xe nhà"), note: tr("Xe trắng, 7 chỗ"), auto: true, samples: 12, seen: DemoHome.ago(20)),
         Subject(id: 3, kind: "pet", name: tr("Mực"), samples: 3, seen: DemoHome.ago(1500)),
+        Subject(id: 40, kind: "person", name: tr("Bi"), samples: 2, seen: DemoHome.ago(12), faces: 0),
     ]
     private var labels: [Int: [EventLabel]] = [:] // what the person changed, by event
     private let makers = ["gate": ("Hikvision", "DS-2CD2143"), "yard": ("Dahua", "IPC-HFW2431"), "living": ("TP-Link", "Tapo C225")]
@@ -38,7 +39,7 @@ final class DemoHome {
         HouseAlert(id: 2, text: tr("Đèn sân đang bật hơn 30 phút"), kind: "light", cameraId: "yard", cameraName: tr("Sân trước"), at: DemoHome.ago(1), takenBy: "", endedAt: 0),
         HouseAlert(id: 1, text: tr("Có thể là người giao hàng ở Trước cổng"), kind: "delivery", cameraId: "gate", cameraName: tr("Cổng"), at: DemoHome.ago(130), takenBy: "An", endedAt: DemoHome.ago(100)),
         HouseAlert(id: 3, text: tr("Có vẻ cùng một người đi từ Cổng tới Sân trước, sau khoảng 2 phút"), kind: "route", cameraId: "yard", cameraName: tr("Sân trước"), fromCameraId: "gate", at: DemoHome.ago(640), takenBy: tr("Bà"), endedAt: DemoHome.ago(630)),
-    ]
+    ] + (ProcessInfo.processInfo.environment["CHILD"] == nil ? [] : [HouseAlert(id: 4, text: tr("Có người chưa nhận ra ở cạnh \(tr("Bi")) tại \(tr("Sân trước"))"), kind: "child_stranger", cameraId: "yard", cameraName: tr("Sân trước"), at: DemoHome.ago(24), takenBy: "", endedAt: 0)])
     private var suns = ["yard": [SunArea(name: tr("Dây phơi"), x: 0.08, y: 0.2, w: 0.36, h: 0.3, hours: [.init(from: 540, to: 780)], text: tr("Còn nắng khoảng 2 giờ 30 phút")),
                                  SunArea(name: tr("Chỗ để xe"), x: 0.55, y: 0.5, w: 0.35, h: 0.35, hours: [.init(from: 840, to: 960)], text: tr("Thường có nắng từ khoảng 14:00"))]]
     private var layout = Layout()
@@ -49,16 +50,69 @@ final class DemoHome {
     private var gadgets = [Gadget(id: 1, name: tr("Đèn sân"), kind: "light", cameraId: "yard", option: "relay/1", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: DemoHome.ago(700), problem: "")]
     private let siren = Gadget(id: 0, name: "2", kind: "", cameraId: "gate", option: "relay/2", on: "active", off: "inactive", isOn: false, offAt: 0, switchedAt: 0, problem: "")
     private var rhythm: Rhythm.Choice?
+    private lazy var kids: [Child] = {
+        @MainActor func seen(_ id: Int, _ camera: String, _ from: Int, _ to: Int, sure: Bool = true, with: String = "", adult: String = "") -> Sighting {
+            Sighting(id: id, cameraId: camera, cameraName: cameras.first { $0.id == camera }?.name ?? "", at: Self.ago(from), until: Self.ago(to), sure: sure, with: with, held: false, adult: adult, picture: true)
+        }
+        let path = [seen(4, "living", 12, 0, with: "known", adult: tr("Ba")), seen(3, "yard", 31, 24, with: "stranger"), seen(2, "yard", 58, 57, sure: false), seen(1, "living", 95, 70)]
+        return [Child(id: 40, name: tr("Bi"), note: tr("3 tuổi, cao ngang bàn ăn"), cameras: ["gate": "avoid", "yard": "inside", "living": "inside"], last: path[0], path: path, blind: [])]
+    }()
+    private lazy var flows = [
+        Flow(id: 1, name: tr("Bật đèn sân khi có người buổi tối"), when: .init(kind: "seen", cameras: ["yard"], sees: ["person"]), ifs: [.init(kind: "hours", from: "18:00", to: "06:00"), .init(kind: "gap", minutes: 1)],
+             thens: [.init(kind: "switch", gadget: 1, seconds: 300)], lastAt: Self.ago(700)),
+        Flow(id: 2, name: tr("Bé đi học về"), when: .init(kind: "arrival", cameras: ["gate"], child: 40, from: "15:30", to: "17:30", days: [1, 2, 3, 4, 5]), thens: [.init(kind: "notify", text: "{note}")]),
+    ]
+    private lazy var counter = Counter(cards: [.init(id: 1, flow: tr("Khách quen tới quầy"), text: tr("Chị Lan: cà phê sữa ít đường"), guess: false, at: Self.ago(1))],
+                                       customers: [.init(id: 1, name: tr("Chị Lan"), note: tr("cà phê sữa ít đường"), code: "482160")], used: true, checkin: true)
+    private var shelf: [Flow.Ready] {
+        func ready(_ id: String, _ group: String, _ name: String, _ about: String, note: String = "", asks: Bool = false, _ flow: Flow) -> Flow.Ready {
+            var flow = flow
+            flow.name = name
+            return .init(id: id, group: group, name: name, about: about, missing: "", note: note, href: "", child: asks, automation: flow)
+        }
+        return [
+            ready("child-home", "child", tr("Bé đi học về"), tr("Khi cô giáo hoặc người nhà đưa bé từ trường về, app báo bé đã về tới nhà và về cùng ai. Quá giờ mà chưa thấy bé thì app báo ngay. Hôm nào bạn tự đón thì bấm Bỏ qua."),
+                  Flow(when: .init(kind: "arrival", cameras: ["gate"], from: "15:30", to: "17:30", days: [1, 2, 3, 4, 5]), thens: [.init(kind: "notify", text: "{note}")])),
+            ready("child-avoid", "child", tr("Bé tới khu vực cần tránh"), tr("Khi camera bạn chọn nhận ra bé, như ở bếp, ban công hay cầu thang, app báo ngay. Bật thêm đèn hoặc còi cũng được."), asks: true,
+                  Flow(when: .init(kind: "recognised", cameras: ["yard"]), ifs: [.init(kind: "gap", minutes: 5)], thens: [.init(kind: "notify", text: tr("{name} tới khu vực cần tránh, {camera} lúc {time}"))])),
+            .init(id: "child-where", group: "child", name: tr("Bé đang ở đâu"), about: tr("Mở trang của bé để xem camera nào vừa thấy bé, và app chắc tới đâu."), missing: "", note: "", href: "#/children"),
+            ready("night-indoor", "family", tr("Người lạ trong nhà ban đêm"), tr("Từ 0 giờ tới 6 giờ, camera trong nhà thấy ai không nhận ra là người nhà thì báo ngay. Camera thêm sau cũng được canh."),
+                  Flow(when: .init(kind: "stranger", around: "indoor", stays: 0), ifs: [.init(kind: "hours", from: "00:00", to: "06:00"), .init(kind: "gap", minutes: 5)], thens: [.init(kind: "notify", text: tr("Có người lạ hoặc chưa nhận ra ở {camera} lúc {time}"))])),
+            ready("night-outdoor", "family", tr("Người lảng vảng ngoài nhà ban đêm"), tr("Từ 0 giờ tới 6 giờ, người app không nhận ra ở quanh một camera ngoài trời từ 20 phút thì báo, kể cả khi họ đi ra rồi quay lại."),
+                  Flow(when: .init(kind: "stranger", around: "outdoor", stays: 20), ifs: [.init(kind: "hours", from: "00:00", to: "06:00"), .init(kind: "gap", minutes: 30)], thens: [.init(kind: "notify", text: tr("Có người lảng vảng ở {camera} lúc {time}"))])),
+            ready("regular", "cafe", tr("Khách quen tới quầy"), tr("Khách đọc mã 6 số, nhân viên bấm tên, hoặc camera nhận ra khuôn mặt khách đã đồng ý. Quầy thấy ngay tên khách và món quen để chuẩn bị."),
+                  Flow(when: .init(kind: "checkin"), thens: [.init(kind: "screen", text: "{name}: {note}", minutes: 10)])),
+            ready("closed", "shop", tr("Có người sau giờ đóng cửa"), tr("Từ 22 giờ tới 6 giờ sáng, thấy người trong cửa hàng thì báo ngay."),
+                  Flow(when: .init(kind: "seen", cameras: ["gate"], sees: ["person"]), ifs: [.init(kind: "hours", from: "22:00", to: "06:00"), .init(kind: "gap", minutes: 10)], thens: [.init(kind: "notify", text: tr("Có người ở {camera} lúc {time}, sau giờ đóng cửa"))])),
+        ]
+    }
+    private lazy var clouds = Clouds(askCode: false, password: false, plan: plan, clouds: [.init(kind: "google", name: "Google Drive", ready: true, clientId: "123-mau.apps.googleusercontent.com", redirect: "https://nha.example/auth/google/callback"),
+                                                                                           .init(kind: "onedrive", name: "OneDrive", redirect: "https://nha.example/auth/entra/callback"), .init(kind: "s3", name: "S3")])
+    private var linked = true // Claude on a computer
+    private var plan = Backups.Plan(on: true, hour: 3, weekday: -1, keep: 7)
     private var spokes = [Spoke(id: 1, name: tr("Nhà nghỉ Đà Lạt"), online: false, host: "raspberrypi", networks: ["192.168.5.0/24"], cameras: 0, joinedAt: DemoHome.ago(9000), lastSeen: DemoHome.ago(45), link: "", card: true)]
     private var outside = Channels(channels: [.init(kind: "email", on: true, target: "nha@example.com", sentAt: DemoHome.ago(95), error: ""), .init(kind: "teams", on: false, target: "", sentAt: 0, error: ""),
                                               .init(kind: "discord", on: false, target: "", sentAt: 0, error: "")],
                                    mail: .init(source: "app", server: "smtp.example.com:587", user: "nha@example.com", from: "nha@example.com"))
     private var search: Lookback?
     private var options: [String: [CameraOption]] = [:]
+    private var people = People(ready: true, on: true, off: [], failed: false, tookMs: 640, leftOut: 0, groups: [
+        .init(id: 1, subjectId: 0, name: "", face: false, clear: true, count: 4, at: DemoHome.ago(12), cameras: ["gate"], pictures: [1], sure: false),
+        .init(id: 2, subjectId: 1, name: tr("Ba"), face: true, clear: true, count: 2, at: DemoHome.ago(35), cameras: ["yard", "gate"], pictures: [2], sure: false, percent: 90),
+        .init(id: 3, subjectId: 0, name: "", face: false, clear: false, count: 1, at: DemoHome.ago(80), cameras: ["yard"], pictures: [3], sure: false, maybeId: 1, maybe: tr("Ba")),
+    ], weeks: [(5, 9), (0, 0), (9, 13), (12, 16), (13, 17), (16, 20), (16, 20), (20, 22)].enumerated().map { .init(at: DemoHome.ago((8 - $0.offset) * 10_080), right: $0.element.0, all: $0.element.1) }, needed: 0)
+    private static let notes: [ServerUpdate.Notes] = [
+        .init(version: "1.17.0", date: ago(300), title: tr("Xem nhiều camera cùng lúc"), new: [tr("Cửa sổ nổi luôn nằm trên ứng dụng khác, tới 2 camera.")]),
+        .init(version: "1.16.0", date: ago(3000), title: tr("Ghi chú phát hành"), new: [tr("Đọc ghi chú để biết bản mới có gì. Bấm vào một số để xem bản đó.")]),
+        .init(version: "1.15.0", date: ago(6000), title: tr("Thời tiết hôm nay"), new: [tr("Nhắc cất đồ khi mưa, và cho biết chỗ nào thường có nắng lúc nào.")]),
+    ]
+    private static let noImou = Imou(connected: false, appId: "", events: "", error: "", cameras: [])
+    private var imou = DemoHome.noImou
     private let started = Date()
 
     private var upgrades: [Upgrade] = []
-    private var backups = [0, 1, 2].map { Backups.Saved(name: "night-\($0).bvbackup", kind: "night", at: DemoHome.ago(600 + $0 * 1440), size: 4_800_000 - $0 * 90_000) }
+    private var updating: Date?
+    private var backups = (0 ..< 5).map { Backups.Saved(name: "night-\($0).bvbackup", kind: "night", at: DemoHome.ago(600 + $0 * 1440), size: 4_800_000 - $0 * 90_000) }
     private var ways = [SignInWay(id: "google", name: "Google", source: "server", clientId: "123-mau.apps.googleusercontent.com", tenant: "", redirect: "https://nha.example/auth/google/callback", spare: true),
                         SignInWay(id: "entra", name: "Microsoft", source: "", clientId: "", tenant: "", redirect: "https://nha.example/auth/entra/callback", spare: false)]
     private var xiaomi = Xiaomi(possible: true, accounts: [])
@@ -112,10 +166,10 @@ final class DemoHome {
     private static func ago(_ minutes: Int) -> Int { Int(Date().timeIntervalSince1970) - minutes * 60 }
 
     private struct Fields: Decodable {
-        var did, clientId, tenant, id, value, text, cameraId, name, url, username, provider, principal, model, target, server, user, from: String?
+        var did, clientId, tenant, id, value, text, cameraId, name, url, username, provider, principal, model, target, server, user, from, what: String?
         var on: Bool?
         var role: Role?
-        var everyMinutes, placeId: Int?
+        var everyMinutes, placeId, subjectId: Int?
     }
 
     func answer(_ method: String, _ path: String, _ body: Data?) throws -> Data {
@@ -165,8 +219,8 @@ final class DemoHome {
             }
             return try json(Monitor(from: until - 96 * step, until: until, cameras: [row("gate", "192.168.1.21", "good", [], 3.8e6, snmp: true), row("yard", "192.168.1.22", "trouble", [tr("Hay mất kết nối")], 2.1e6), row("living", "192.168.1.23", "good", [], 1.4e6)], flows: Flows(address: "192.168.1.1", country: "VN", last: until, hours: 24)))
         case (_, "cameras", "snmp"): break
-        case ("GET", "diagnosis", _): return Data(#"{"on":false,"createdAt":0,"expiresAt":0,"usedAt":0,"url":""}"#.utf8)
-        case ("PUT", "diagnosis", _): return Data(#"{"on":true,"createdAt":\#(Self.ago(0)),"expiresAt":\#(Self.ago(-43200)),"usedAt":0,"url":"https://nha.example/mcp","key":"ma-mau"}"#.utf8)
+        case ("GET", "diagnosis", _): return Data(#"{"on":\#(linked),"createdAt":\#(Self.ago(3000)),"expiresAt":\#(Self.ago(-43200)),"usedAt":\#(Self.ago(12))}"#.utf8)
+        case ("DELETE", "diagnosis", _): linked = false
         case ("GET", "homes", _):
             return try json(Homes(homes: [.init(id: 0, name: "", online: true, waiting: false, lastSeen: 0, cameras: cameras.map(\.id), own: false)]
                 + spokes.map { .init(id: $0.id, name: $0.name, online: $0.online, waiting: $0.joinedAt == 0, lastSeen: $0.lastSeen, cameras: [], rules: ownRules ?? rules, own: ownRules != nil) }, rules: rules))
@@ -188,6 +242,98 @@ final class DemoHome {
         case ("GET", "rhythm", _):
             func now(_ name: String) -> Rhythm.Now { .init(name: name, state: "started", usual: "06:10", at: Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970) + 6 * 3600 + 720, days: 7, needs: 7) }
             return try json(Rhythm(mine: rhythm, now: rhythm == nil ? nil : now(user.name), people: users.dropFirst().map { .init(id: $0.id, name: $0.name) }, shared: [now(tr("Mẹ"))]))
+        case ("GET", "children", _):
+            for i in kids.indices { // the first camera keeps seeing the child
+                if kids[i].last?.id == 4 { kids[i].last?.until = Self.ago(0); kids[i].path?[0].until = Self.ago(0) }
+            }
+            for i in kids.indices {
+                kids[i].home = flows.filter { $0.enabled && $0.when?.kind == "arrival" }.map { .init(id: $0.id, name: $0.name, from: $0.when?.from ?? "", to: $0.when?.to ?? "", days: $0.when?.days ?? [], skips: $0.skips, today: "", state: "") }
+            }
+            return try json(Children(children: kids, adults: subjects.filter { $0.kind == "person" && $0.id != 40 }.map { .init(id: $0.id, name: $0.name, today: $0.id == 1) }, looks: 212, maxLooks: 1500))
+        case ("DELETE", "children", _): kids.removeAll { String($0.id) == id }
+        case (_, "children", _):
+            guard let body, var kid = try? JSONDecoder().decode(Child.self, from: body) else { break }
+            if let i = kids.firstIndex(where: { $0.id == kid.id }) { kids[i] = kid } else {
+                kid.id = 41 + kids.count
+                kids.append(kid)
+            }
+        case ("GET", "menu", _): return try json(flows.filter(\.menu).map { Flow.Pinned(id: $0.id, name: $0.name, kind: $0.when?.kind ?? "", enabled: $0.enabled, problem: "", skips: $0.skips, maySkip: true, runs: $0.lastAt > 0 ? [.init(at: $0.lastAt, about: tr("Sân trước"), failed: "", test: false)] : []) })
+        case ("GET", "capabilities", _): return try json(cameras.map(able))
+        case ("GET", "automations", "runs"): return try json(flows.filter { String($0.id) == id && $0.lastAt > 0 }.map { Flow.Run(at: $0.lastAt, about: tr("Sân trước"), failed: "", test: false) })
+        case ("GET", "automations", _): return try json(Flow.Shelf(automations: flows, templates: shelf, ai: true, unwatched: ["yard"]))
+        case ("PUT", "automations", "skips"):
+            guard let i = flows.firstIndex(where: { String($0.id) == id }), let body else { break }
+            flows[i].skips = try JSONDecoder().decode([Skip].self, from: body)
+            for n in flows[i].skips.indices { flows[i].skips[n].by = flows[i].skips[n].by ?? user.name }
+            return try json(flows[i].skips)
+        case ("POST", "automations", "run"): return try json(Flow.Done(done: flows.first { String($0.id) == id }?.thens.map { .init(kind: $0.kind, failed: "") } ?? []))
+        case ("POST", "automations", _) where id == "try":
+            let seen = events.prefix(3).map { Flow.Trial.Time(at: $0.at, camera: $0.cameraName, text: "", event: $0) }
+            return try json(Flow.Trial(total: seen.count, times: Array(seen), note: ""))
+        case ("POST", "automations", _) where id == "draft":
+            return try json(Flow.Draft(automation: Flow(name: tr("Có người ngoài cổng ban đêm"), when: .init(kind: "seen", cameras: ["gate"], sees: ["person"]), ifs: [.init(kind: "hours", from: "22:00", to: "06:00")], thens: [.init(kind: "switch", gadget: 1, seconds: 300), .init(kind: "notify")]), notes: []))
+        case ("DELETE", "automations", _): flows.removeAll { String($0.id) == id }
+        case (_, "automations", _):
+            guard let body, var flow = try? JSONDecoder().decode(Flow.self, from: body) else { break }
+            if let i = flows.firstIndex(where: { $0.id == flow.id }) { flow.skips = flows[i].skips; flows[i] = flow } else {
+                flow.id = (flows.map(\.id).max() ?? 0) + 1
+                flows.append(flow)
+            }
+            return try json(["id": flow.id])
+        case ("GET", "counter", _): return try json(counter)
+        case ("POST", "counter", "done"): counter.cards.removeAll { String($0.id) == id }
+        case ("POST", "counter", _):
+            struct Who: Decodable { var id: Int; var code: String }
+            let who = body.flatMap { try? JSONDecoder().decode(Who.self, from: $0) }
+            guard let one = counter.customers.first(where: { $0.code == who?.code || $0.id == who?.id }) else { throw APIError(code: "invalid", message: tr("Không có khách nào dùng mã này. Hãy hỏi lại khách.")) }
+            counter.cards.append(.init(id: (counter.cards.map(\.id).max() ?? 0) + 1, flow: tr("Khách quen tới quầy"), text: "\(one.name): \(one.note)", guess: false, at: Self.ago(0)))
+        case (_, "customers", "faces"):
+            guard let i = counter.customers.firstIndex(where: { String($0.id) == id }) else { break }
+            counter.customers[i].faces = method == "DELETE" ? 0 : min((counter.customers[i].faces ?? 0) + 1, 5)
+            return try json(["faces": counter.customers[i].faces ?? 0])
+        case ("DELETE", "customers", _): counter.customers.removeAll { String($0.id) == id }
+        case (_, "customers", _):
+            guard let body, var one = try? JSONDecoder().decode(Counter.Customer.self, from: body) else { break }
+            if let i = counter.customers.firstIndex(where: { $0.id == one.id }) { counter.customers[i] = one } else {
+                (one.id, one.code) = ((counter.customers.map(\.id).max() ?? 0) + 1, "731904")
+                counter.customers.append(one)
+            }
+            return try json(one)
+        case ("GET", "people", "pictures"): return picture("", of: parts.last == "2" ? "yard" : "gate")
+        case ("GET", "people", _): return try json(people)
+        case (_, "people", _):
+            struct Wish: Decodable { var on: Bool?; var off: [String]?; var subjectId: Int? }
+            let wish = body.flatMap { try? JSONDecoder().decode(Wish.self, from: $0) }
+            if let i = people.groups.firstIndex(where: { String($0.id) == id }) {
+                if method == "DELETE" { people.groups.remove(at: i) } else {
+                    let subject = wish?.subjectId ?? 0
+                    (people.groups[i].subjectId, people.groups[i].name, people.groups[i].sure) = (subject, subjects.first { $0.id == subject }?.name ?? "", subject > 0)
+                    people.groups[i].maybeId = nil
+                }
+            } else { (people.on, people.off) = (wish?.on ?? people.on, wish?.off ?? people.off) }
+        case (_, "subjects", "faces"):
+            guard let i = subjects.firstIndex(where: { String($0.id) == id }) else { break }
+            let query = items(of: path)
+            if method == "POST", query["agreed"] != nil, query["other"] == nil { throw APIError(code: "looks_like", message: tr("Khuôn mặt này rất giống Mẹ.")) }
+            subjects[i].faces = method == "DELETE" ? 0 : min((subjects[i].faces ?? 0) + 1, 5)
+            subjects[i].faceSeen = subjects[i].faces == 0 ? [1, 2] : []
+            return try json(["faces": subjects[i].faces ?? 0])
+        case (_, "subjects", "me"):
+            guard let i = subjects.firstIndex(where: { String($0.id) == id }) else { break }
+            subjects[i].adminId = method == "DELETE" ? 0 : user.id
+            subjects[i].meByClothes = body.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) }?["meByClothes"]
+        case ("GET", "sightings", "picture"):
+            let one = kids.lazy.flatMap { $0.path ?? [] }.first { String($0.id) == id }
+            return picture(one?.cameraName ?? "", of: one?.cameraId ?? "")
+        case (_, "sightings", _):
+            for i in kids.indices {
+                guard let at = kids[i].path?.firstIndex(where: { String($0.id) == id }) else { continue }
+                if fields?.what == "mistake" { kids[i].path?.remove(at: at); kids[i].last = kids[i].path?.first } else if fields?.what == "child" { kids[i].path?[at].sure = true } else if let who = subjects.first(where: { $0.id == fields?.subjectId }) {
+                    kids[i].path?[at].with = "known"
+                    kids[i].path?[at].adult = who.name
+                    alerts.removeAll { $0.aboutChild }
+                }
+            }
         case (_, "rhythm", _): rhythm = body.flatMap { try? JSONDecoder().decode(Rhythm.Choice.self, from: $0) }
         case ("GET", "spokes", _): return try json(spokes)
         case ("DELETE", "spokes", _): spokes.removeAll { String($0.id) == id }
@@ -197,12 +343,35 @@ final class DemoHome {
             guard var made = id.isEmpty ? spokes.last : spokes.first(where: { String($0.id) == id }) else { break }
             made.link = "https://nha.example/spoke/MAU"
             return try json(made)
+        case ("GET", "imou", _): return try json(imou)
+        case (_, "imou", _):
+            struct Wish: Decodable { var appId, deviceId, cameraId: String? }
+            let wish = body.flatMap { try? JSONDecoder().decode(Wish.self, from: $0) }
+            if method == "DELETE" { imou = Self.noImou } else if let app = wish?.appId {
+                imou = Imou(connected: true, appId: app, events: "", error: "", cameras: [.init(deviceId: "1A2B3C", deviceName: "Ranger", cameraId: "living"), .init(deviceId: "4D5E6F", deviceName: "Bullet", cameraId: "")])
+            } else if let i = imou.cameras.firstIndex(where: { $0.deviceId == wish?.deviceId }), let camera = wish?.cameraId { imou.cameras[i].cameraId = camera }
+            return Data()
         case ("GET", "router", _): return Data(#"{"router":null}"#.utf8)
         case ("GET", "flows", _): return Data(#"{"flows":null,"collector":"192.168.1.10"}"#.utf8)
-        case ("GET", "update", _): return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: "", reason: "", at: 0, running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(20),
-                                                                changes: ["Show recordings within seconds, at their real time", "Keep what each camera can do, and scan again on request"]))
-        case ("POST", "update", _): if id.isEmpty { throw APIError(code: "demo", message: tr("Nhà mẫu không có máy chủ thật nên không làm được việc này.")) }
-        case ("GET", "backups", _): return try json(Backups(possible: true, failed: false, askCode: true, backups: backups))
+        case ("GET", "update", _):
+            let t = updating.map { Date().timeIntervalSince($0) } ?? -1, done = t >= 16 // a short play of what a server does in minutes
+            return try json(ServerUpdate(possible: true, installed: true, silent: false, phase: t < 0 ? "" : t < 3 ? "saving" : t < 11 ? "fetching" : done ? "done" : "restarting", progress: Int(min(max(t - 4, 0) * 14, 100)),
+                                         reason: "", at: Int(Date().timeIntervalSince1970), running: Self.ago(3000), latest: Self.ago(300), checkedAt: Self.ago(2),
+                                         changes: done ? [] : ["Show recordings within seconds, at their real time", "Keep what each camera can do, and scan again on request"],
+                                         version: done ? "1.17.0" : "1.16.0", next: "1.17.0", news: done ? [] : [Self.notes[0]], releases: Array(Self.notes.dropFirst(done ? 0 : 1))))
+        case ("POST", "update", _): if id.isEmpty { updating = .now }
+        case ("GET", "backups", _) where parts.last == "files":
+            return try json([Clouds.File(id: "1", home: "nha.example", mine: true, at: Self.ago(600), size: 4_800_000), Clouds.File(id: "2", home: "nha-cu.example", mine: false, at: Self.ago(9000), size: 4_100_000)])
+        case ("GET", "backups", _) where id == "clouds": return try json(clouds)
+        case ("PUT", "backups", _) where id == "clouds": clouds.password = true
+        case ("DELETE", "backups", _) where id == "clouds": if let i = clouds.clouds.firstIndex(where: { $0.kind == parts.last }) { clouds.clouds[i].connected = false }
+        case ("POST", "backups", _) where id == "clouds" && parts.last != "restore": // no real Google or Microsoft is asked from the demo home
+            for i in clouds.clouds.indices {
+                if clouds.clouds[i].kind == parts.dropFirst(2).first { (clouds.clouds[i].connected, clouds.clouds[i].account) = (true, "nha@example.com") } else if parts.count == 2, clouds.clouds[i].connected { clouds.clouds[i].sentAt = Self.ago(0) }
+            }
+        case ("GET", "backups", _): return try json(Backups(possible: true, failed: false, askCode: true, backups: backups, plan: plan))
+        case ("PUT", "backups", _):
+            if let body, let new = try? JSONDecoder().decode(Backups.Plan.self, from: body) { (plan, backups) = (new, Array(backups.prefix(new.keep))) }
         case ("POST", "backups", _):
             guard id.isEmpty else { throw APIError(code: "demo", message: tr("Nhà mẫu không có máy chủ thật nên không làm được việc này.")) }
             backups.insert(.init(name: "night-\(UUID().uuidString)", kind: "night", at: Self.ago(0), size: 4_900_000), at: 0)
@@ -250,14 +419,22 @@ final class DemoHome {
             }
             return try json(Sun(areas: suns[id] ?? [], days: 9, minute: 630))
         case ("GET", "cameras", "presets"): return try json([Choice(value: "1", label: tr("Cửa chính")), Choice(value: "2", label: "Sofa")])
-        case ("PUT", "cameras", "place"): if let i = cameras.firstIndex(where: { $0.id == id }) { cameras[i].placeId = fields?.placeId }
+        case (_, "cameras", "privacy"):
+            guard let i = cameras.firstIndex(where: { $0.id == id }) else { break }
+            struct Wish: Decodable { var minutes: Int; var sure: Bool }
+            let wish = body.flatMap { try? JSONDecoder().decode(Wish.self, from: $0) }
+            if method == "DELETE" { cameras[i].private = nil } else {
+                if cameras[i].private == nil, wish?.sure != true, let kid = kids.first(where: { $0.cameras[id] != nil }), ProcessInfo.processInfo.environment["CHILD"] != nil { throw APIError(code: "child_watch", message: tr("Camera này đang theo dõi \(kid.name). Khi che, app không thấy và không báo được gì ở đây.")) }
+                cameras[i].private = Cover(since: cameras[i].private?.since ?? Self.ago(0), until: (wish?.minutes ?? 0) > 0 ? Self.ago(-(wish?.minutes ?? 0)) : 0, by: user.name, lens: false)
+            }
+            return try JSONEncoder().encode(["private": cameras[i].private])
         case ("GET", "cameras", "recordings"):
             let query = items(of: path), from = Int(query["from"] ?? "") ?? 0, until = Int(query["until"] ?? "") ?? 0
             // Kept all day but for an hour at noon, with something happening now and then.
-            let parts = [(0, 7), (7, 8), (8, 12), (13, 17), (17, 18), (18, 24)].map { first, last in
+            let parts = [(0, 2), (3, 7), (7, 8), (8, 12), (13, 17), (17, 18), (18, 24)].map { first, last in
                 Recording(start: from + first * 3600, end: min(until, from + last * 3600), event: last - first == 1)
             }
-            return try json(Recordings(recordings: parts.filter { $0.end > $0.start }))
+            return try json(Recordings(recordings: parts.filter { $0.end > $0.start }, private: [.init(start: from + 2 * 3600, end: min(until, from + 3 * 3600))].filter { $0.end > $0.start }))
         case ("POST", "cameras", "lookback"):
             let now = Int(Date().timeIntervalSince1970)
             search = Lookback(id: UUID().uuidString, state: "running", start: now - 86400, from: now - 86400, until: now)
@@ -280,6 +457,11 @@ final class DemoHome {
             search = next
             return try json(next)
         case ("DELETE", "lookbacks", _): search = nil
+        case ("PUT", "cameras", "tapo"):
+            if let i = options[id]?.firstIndex(where: { $0.id == "vendor/tapo" }), let old = options[id]?[i] {
+                options[id]?[i] = CameraOption(id: "tapo/people_detection", group: old.group, label: tr("Nhận diện người"), kind: "toggle", value: "true", min: 0, max: 0, step: 0, choices: [], confirm: false)
+            }
+            return Data()
         case ("GET", "cameras", "options"): return try json(options[id] ?? [])
         case ("PUT", "cameras", "options"):
             if let i = options[id]?.firstIndex(where: { $0.id == fields?.id }), options[id]?[i].kind != "action", let value = fields?.value { options[id]?[i].value = value }
@@ -288,9 +470,18 @@ final class DemoHome {
             cameras.append(camera)
             options[camera.id] = Self.options(for: "")
             return try json(camera)
+        case ("PUT", "cameras", nil) where id == "places":
+            guard let body, let order = try? JSONDecoder().decode(Sorts.Order<Int>.self, from: body) else { break }
+            let open = users.contains { $0.name == "An" && $0.access?.places.contains(5) == true } // An sees all that is outside
+            if open, !order.confirmed, cameras.contains(where: { $0.placeId != 5 && order.cameras[$0.id] == 5 }) { throw APIError(code: "access", message: tr("Sẽ xem được thêm: \("An").")) }
+            for i in cameras.indices { cameras[i].placeId = order.cameras[cameras[i].id] ?? cameras[i].placeId }
+        case ("PUT", "cameras", nil) where id == "environments":
+            guard let body, let order = try? JSONDecoder().decode(Sorts.Order<String>.self, from: body) else { break }
+            if !order.confirmed, order.cameras["yard"] == "indoor" { throw APIError(code: "stops", message: tr("Lời nhắc mưa sẽ tắt: \(tr("Dây phơi")).") + " " + tr("Vùng nắng sẽ ẩn và ngừng theo dõi ở: \(tr("Sân trước")).")) }
+            for i in cameras.indices { if let to = order.cameras[cameras[i].id] { (cameras[i].environment, cameras[i].environmentGuess) = (to, to.isEmpty ? "outdoor" : "") } }
         case ("PUT", "cameras", nil):
             guard let i = cameras.firstIndex(where: { $0.id == id }) else { break }
-            cameras[i] = Camera(id: id, name: fields?.name ?? "", url: fields?.url ?? "", username: fields?.username ?? "", placeId: cameras[i].placeId)
+            cameras[i] = Camera(id: id, name: fields?.name ?? "", url: fields?.url ?? "", username: fields?.username ?? "", placeId: cameras[i].placeId, environment: cameras[i].environment, environmentGuess: cameras[i].environmentGuess)
             return try json(cameras[i])
         case ("DELETE", "cameras", _):
             cameras.removeAll { $0.id == id }
@@ -378,6 +569,11 @@ final class DemoHome {
         return Data("{}".utf8)
     }
 
+    private func able(_ camera: Camera) -> Able {
+        let has = camera.id == "gate" ? ("yes", Optional(true)) : camera.id == "yard" ? ("yes", false) : ("unknown", nil)
+        return Able(cameraId: camera.id, readAt: Self.ago(60), can: [.init(id: "person", label: tr("Nhận diện người"), has: has.0, on: has.1), .init(id: "motion", label: tr("Phát hiện chuyển động"), has: "yes", on: true)])
+    }
+
     private func items(of path: String) -> [String: String] {
         Dictionary((URLComponents(string: path)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
     }
@@ -414,7 +610,7 @@ final class DemoHome {
             option("brightness", tr("Hình ảnh"), tr("Độ sáng"), "range", "50"),
             option("contrast", tr("Hình ảnh"), tr("Độ tương phản"), "range", "50"),
             option("ir", tr("Hình ảnh"), tr("Chế độ ngày đêm"), "choice", "AUTO", [.init(value: "ON", label: tr("Ban ngày")), .init(value: "OFF", label: tr("Ban đêm")), .init(value: "AUTO", label: tr("Tự động"))]),
-        ] + ai.map { option($0, tr("AI trên camera"), $0, "toggle", "true") } + [
+        ] + ai.map { option($0, tr("AI trên camera"), $0, "toggle", "true") } + (id == "living" ? [option("vendor/tapo", tr("AI trên camera"), "Camera Tapo", "note", tr("Nhập mật khẩu TP-Link một lần để bật tắt nhận diện người, còi báo động và che ống kính tại đây."))] : []) + [
             option("system/time", tr("Hệ thống"), tr("Đồng hồ"), "action", "", [.init(value: "sync", label: tr("Đồng bộ giờ với máy chủ"))]),
             option("system/reboot", tr("Hệ thống"), tr("Khởi động lại"), "action", "", [.init(value: "reboot", label: tr("Khởi động lại camera"))], confirm: true),
         ]

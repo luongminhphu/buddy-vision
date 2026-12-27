@@ -22,13 +22,13 @@
     "vi": {
      "stringUnit": {
       "state": "translated",
-      "value": "Buddy Vision dùng camera và LiDAR để quét nhà thành mô hình 3D."
+      "value": "Buddy Vision dùng camera và LiDAR để quét nhà thành mô hình 3D, và chụp khuôn mặt khách quen khi khách đồng ý."
      }
     },
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Buddy Vision uses the camera and LiDAR to scan your home into a 3D model."
+      "value": "Buddy Vision uses the camera and LiDAR to scan your home into a 3D model, and to photograph the faces of regulars who agree."
      }
     }
    }

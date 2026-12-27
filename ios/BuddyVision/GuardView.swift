@@ -5,6 +5,7 @@ struct AlertCard: View {
     let alert: HouseAlert
     var open: () -> Void
     var take: (Bool) async -> Void
+    var child: (() -> Void)? // where the child has been, for an alert about one
     @State private var busy = false
 
     var body: some View {
@@ -42,6 +43,7 @@ struct AlertCard: View {
                 .buttonStyle(.bordered).tint(.primary).disabled(busy)
         }
         Button(action: open) { Text((alert.fromCameraId ?? "").isEmpty ? "Xem camera" : "Xem cả hai camera").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered).tint(.primary)
+        if let child { Button(action: child) { Label("Hành trình của bé", systemImage: "figure.child").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered).tint(.primary) }
     }
 }
 
@@ -70,7 +72,7 @@ struct GuardView: View {
                 }
             }
         }
-        .navigationTitle("Lời nhắc trong nhà").tip("reminders")
+        .navigationTitle("Lời nhắc").tip("reminders")
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { WatchForm(api: api, cameras: cameras, gadgets: gadgets, watch: $0) }
         .confirmationDialog("Xoá lời nhắc \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { watch in
@@ -139,7 +141,7 @@ struct WatchForm: View {
             SoftForm {
                 Section {
                     Picker("Trông chừng", selection: $watch.kind) {
-                        ForEach(Watch.kinds.filter { $0 != "route" || cameras.count > 1 }, id: \.self) { Label(Watch.label($0), systemImage: Watch.symbol($0)).tag($0) }
+                        ForEach(Watch.kinds.filter { ($0 != "route" || cameras.count > 1) && ($0 != "laundry" || !dry.isEmpty) }, id: \.self) { Label(Watch.label($0), systemImage: Watch.symbol($0)).tag($0) }
                     }
                     LabeledContent(watch.looks || watch.kind == "route" || watch.kind == "laundry" ? "Tên gọi" : "Khu vực") {
                         TextField(example, text: $watch.name).multilineTextAlignment(.trailing)
@@ -147,11 +149,11 @@ struct WatchForm: View {
                     if watch.kind == "route" {
                         Picker("Thấy ở camera", selection: Binding(get: { watch.fromCameraId ?? "" }, set: { watch.fromCameraId = $0 })) { ForEach(cameras) { Text($0.name).tag($0.id) } }
                     }
-                    Picker(watch.kind == "route" ? "Rồi tới camera" : watch.kind == "laundry" ? "Nhìn đồ phơi từ" : "Nhìn từ camera", selection: $watch.cameraId) { ForEach(cameras) { Text($0.name).tag($0.id) } }
-                    if watch.kind == "laundry", cameras.count > 1 {
+                    Picker(watch.kind == "route" ? "Rồi tới camera" : watch.kind == "laundry" ? "Nhìn đồ phơi từ" : "Nhìn từ camera", selection: $watch.cameraId) { ForEach(watch.kind == "laundry" ? dry : cameras) { Text($0.name).tag($0.id) } }
+                    if watch.kind == "laundry", dry.count > 1 {
                         Picker("Nhìn mưa từ", selection: Binding(get: { watch.fromCameraId == watch.cameraId ? "" : watch.fromCameraId ?? "" }, set: { watch.fromCameraId = $0 })) {
                             Text("Cùng camera").tag("")
-                            ForEach(cameras.filter { $0.id != watch.cameraId }) { Text($0.name).tag($0.id) }
+                            ForEach(dry.filter { $0.id != watch.cameraId }) { Text($0.name).tag($0.id) }
                         }
                     }
                 } footer: {
@@ -170,8 +172,8 @@ struct WatchForm: View {
                     }
                     Toggle("Chỉ trong khoảng giờ", isOn: Binding(get: { !watch.from.isEmpty }, set: { (watch.from, watch.to) = $0 ? watch.kind == "laundry" ? ("08:00", "18:00") : ("22:00", "06:00") : ("", "") }))
                     if !watch.from.isEmpty {
-                        DatePicker("Từ", selection: time($watch.from), displayedComponents: .hourAndMinute)
-                        DatePicker("Đến", selection: time($watch.to), displayedComponents: .hourAndMinute)
+                        DatePicker("Từ", selection: wallTime($watch.from), displayedComponents: .hourAndMinute)
+                        DatePicker("Đến", selection: wallTime($watch.to), displayedComponents: .hourAndMinute)
                     }
                 }
                 SwitchingRows(watch: $watch, gadgets: gadgets)
@@ -196,7 +198,10 @@ struct WatchForm: View {
             }
             .cancels(original != nil && watch != original, busy: busy)
             .onChange(of: watch.kind) {
-                if watch.kind == "laundry" { (watch.fromCameraId, watch.from, watch.to) = ("", "08:00", "18:00") }
+                if watch.kind == "laundry" {
+                    (watch.fromCameraId, watch.from, watch.to) = ("", "08:00", "18:00")
+                    if !dry.contains(where: { $0.id == watch.cameraId }), let first = dry.first { watch.cameraId = first.id }
+                }
                 guard watch.kind == "route" else { return }
                 if !(1 ... 60).contains(watch.minutes) || watch.id == 0 { watch.minutes = 5 }
                 if (watch.fromCameraId ?? "").isEmpty { watch.fromCameraId = cameras.first { $0.id != watch.cameraId }?.id }
@@ -204,6 +209,11 @@ struct WatchForm: View {
             .errorAlert($error)
         }
         .onAppear { original = original ?? watch }
+    }
+
+    /// Rain is only seen outside. What was chosen before stays to choose.
+    private var dry: [Camera] {
+        cameras.filter { $0.environment != "indoor" || original?.kind == "laundry" && [original?.cameraId, original?.fromCameraId].contains($0.id) }
     }
 
     private var example: String {
@@ -227,15 +237,15 @@ struct WatchForm: View {
         default: tr("Mỗi 5 phút, một ảnh được gửi tới dịch vụ AI. Camera cần nhìn rõ chỗ này. AI có thể nhầm, nên đừng dùng thay cho báo động. Khoảng giờ ngắn giúp giảm chi phí AI.")
         }
     }
+}
 
-    /// The server keeps wall-clock text such as "22:00", so it means the same on every phone.
-    private func time(_ text: Binding<String>) -> Binding<Date> {
-        Binding {
-            let parts = text.wrappedValue.split(separator: ":").compactMap { Int($0) }
-            return Calendar.current.date(bySettingHour: parts.first ?? 0, minute: parts.last ?? 0, second: 0, of: Date()) ?? Date()
-        } set: {
-            let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
-            text.wrappedValue = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
-        }
+/// The server keeps wall-clock text such as "22:00", so it means the same on every phone.
+func wallTime(_ text: Binding<String>) -> Binding<Date> {
+    Binding {
+        let parts = text.wrappedValue.split(separator: ":").compactMap { Int($0) }
+        return Calendar.current.date(bySettingHour: parts.first ?? 0, minute: parts.last ?? 0, second: 0, of: Date()) ?? Date()
+    } set: {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
+        text.wrappedValue = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
     }
 }

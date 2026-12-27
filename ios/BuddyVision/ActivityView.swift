@@ -65,7 +65,7 @@ struct ActivityView: View {
                 Button { Task { await load(older: true) } } label: { if loading { ProgressView() } else { Text("Xem cũ hơn") } }.disabled(loading)
             }
         }
-        .navigationTitle("Hoạt động").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Nhật ký hoạt động").navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await loadPeople() }
         .task(id: filter) {

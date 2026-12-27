@@ -44,7 +44,7 @@ struct NotificationsView: View {
                 }
             }
         }
-        .navigationTitle("Thông báo").navigationBarTitleDisplayMode(.inline).tip("no-notifications")
+        .navigationTitle("Trên thiết bị này").navigationBarTitleDisplayMode(.inline).tip("no-notifications")
         .task(id: phase) { if phase == .active { await look() } } // back from the iPhone's Settings
         .errorAlert($error)
     }
@@ -116,18 +116,20 @@ struct AlertsOffer: View {
     }
 }
 
-/// The cameras a notification is about.
+/// The cameras a notification is about, or the flow that sent it.
 struct Wanted: Equatable {
-    var camera: String
+    var camera: String?
     var from: String?
     var take: Int? // the alert of the notification on which the person chose "Để tôi lo"
+    var skip: Int? // the flow of the notification on which the person chose "Bỏ qua hôm nay"
 
-    /// Nil when the news is not about one camera.
-    nonisolated init?(_ info: [AnyHashable: Any], take: Bool = false) {
-        guard let camera = info["camera"] as? String, !camera.isEmpty else { return nil }
-        self.camera = camera
+    /// Nil when the news is neither about one camera nor a flow to skip.
+    nonisolated init?(_ info: [AnyHashable: Any], action: String = "") {
+        camera = info["camera"] as? String
         from = info["from"] as? String
-        self.take = take ? info["alert"] as? Int : nil
+        take = action == "take" ? info["alert"] as? Int : nil
+        skip = action == "skip" ? info["flow"] as? Int : nil
+        if camera?.isEmpty != false, skip == nil { return nil }
     }
 }
 
@@ -137,6 +139,7 @@ struct OpensWanted: ViewModifier {
     @Environment(Session.self) private var session
     @State private var opened: Camera?
     @State private var beside: Camera?
+    @State private var skipping: Skippable?
     @State private var error: Error?
     @State private var taken: Error? // why the alert could not be taken, such as somebody else having done so
 
@@ -145,6 +148,12 @@ struct OpensWanted: ViewModifier {
             .task(id: session.wanted) {
                 guard let wanted = session.wanted else { return }
                 do {
+                    if let id = wanted.skip {
+                        let flow = try await flow(id)
+                        await Session.closeEverything()
+                        (skipping, session.wanted) = (flow, nil)
+                        return
+                    }
                     let cameras: [Camera] = try await api.get("/api/cameras")
                     guard let camera = cameras.first(where: { $0.id == wanted.camera }) else { return session.wanted = nil } // deleted, or no longer this person's to see
                     var refused: Error?
@@ -160,13 +169,24 @@ struct OpensWanted: ViewModifier {
             }
             .fullScreenCover(item: $opened) { camera in
                 NavigationStack {
-                    CameraView(api: api, camera: camera, second: beside)
+                    CameraView(api: api, camera: camera, others: beside.map { [$0] } ?? [])
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { opened = nil } } }
                         .errorAlert($taken)
                 }
                 .id(camera.id)
             }
+            .sheet(item: $skipping) { SkipView(api: api, flow: $0) }
             .errorAlert($error)
+    }
+
+    /// Nil when it is gone, or no longer this person's to skip.
+    private func flow(_ id: Int) async throws -> Skippable? {
+        if session.role == .admin {
+            let shelf: Flow.Shelf = try await api.get("/api/automations")
+            return shelf.automations.first { $0.id == id }.map { Skippable(id: id, name: $0.name, skips: $0.skips) }
+        }
+        let kids: Children = try await api.get("/api/children")
+        return kids.children.flatMap { $0.home ?? [] }.first { $0.id == id }.map { Skippable(id: id, name: $0.name, skips: $0.skips) }
     }
 }
 
@@ -179,8 +199,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        UNUserNotificationCenter.current().setNotificationCategories([UNNotificationCategory(identifier: "alert",
-            actions: [UNNotificationAction(identifier: "take", title: tr("Để tôi lo"), options: [.foreground, .authenticationRequired])], intentIdentifiers: [])])
+        UNUserNotificationCenter.current().setNotificationCategories(Set([("alert", "take", tr("Để tôi lo")), ("flow", "skip", tr("Bỏ qua hôm nay"))].map { kind, action, title in
+            UNNotificationCategory(identifier: kind, actions: [UNNotificationAction(identifier: action, title: title, options: [.foreground, .authenticationRequired])], intentIdentifiers: [])
+        }))
         // Sound on is a choice made in the app, so it also plays with the ring switch off, and beside the person's music.
         try? AVAudioSession.sharedInstance().setCategory(.playback, options: .mixWithOthers)
         return true
@@ -196,7 +217,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        if let wanted = Wanted(response.notification.request.content.userInfo, take: response.actionIdentifier == "take") {
+        if let wanted = Wanted(response.notification.request.content.userInfo, action: response.actionIdentifier) {
             Task { @MainActor in if let onTap { onTap(wanted) } else { tapped = wanted } }
         }
         done()
