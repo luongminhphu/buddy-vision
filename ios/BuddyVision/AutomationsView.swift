@@ -378,7 +378,7 @@ struct AutomationsView: View {
                 Section("Viết bằng lời") {
                     if shelf.ai {
                         TextField("Có người ở cổng sau 22 giờ thì bật đèn sân và báo cả nhà", text: $words, axis: .vertical).lineLimit(2...).accessibilityLabel("Mô tả luồng bằng lời")
-                        GoButton(title: "Dựng luồng", busy: drafting, action: draft).disabled(drafting || words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        GoButton(title: "Dựng luồng", busy: drafting) { hideKeyboard(); draft() }.disabled(drafting || words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     } else {
                         Text("Cần bật dịch vụ AI để viết luồng bằng lời.")
                         NavigationLink("Mở Dịch vụ AI") { SettingsPage(api: api, now: .ai) }

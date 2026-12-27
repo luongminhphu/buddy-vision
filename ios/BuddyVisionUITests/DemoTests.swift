@@ -21,8 +21,11 @@ final class DemoTests: XCTestCase {
         guard let page = pages.first(where: { $0.value.contains(part) }) else { return XCTFail("no page has \(part)") }
         row(page.key, app).tap()
         guard part != page.value[0] else { return }
-        XCTAssertTrue(app.buttons[part].firstMatch.waitForExistence(timeout: 5))
-        app.buttons[part].firstMatch.tap()
+        let chip = app.buttons[part].firstMatch, strip = app.buttons[page.value[0]].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        let y = strip.frame.midY, from = app.coordinate(withNormalizedOffset: .zero)
+        for _ in 0 ..< 5 where chip.frame.maxX > app.frame.width { from.withOffset(CGVector(dx: 330, dy: y)).press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 80, dy: y))) }
+        chip.tap()
     }
 
     @MainActor
@@ -325,8 +328,11 @@ final class DemoTests: XCTestCase {
         app.buttons["Lưu"].tap()
         XCTAssertTrue(app.staticTexts["Gần đây chỗ này không có nắng"].waitForExistence(timeout: 5))
         shot("42-weather")
-        app.swipeUp()
-        app.buttons["Sửa lời nhắc Dây phơi"].tap()
+        let change = app.buttons["Sửa lời nhắc Dây phơi"]
+        for _ in 0 ..< 6 where !(change.exists && change.isHittable && change.frame.maxY < app.tabBars.firstMatch.frame.minY) {
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        change.tap()
         XCTAssertTrue(app.staticTexts["Nhìn mưa từ"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Huỷ"].firstMatch.tap()
         // Indoors there is neither sun nor rain, and what stops is said first.
@@ -520,8 +526,7 @@ final class DemoTests: XCTestCase {
         if !banner.waitForExistence(timeout: 30) { // a slow Mac can miss the short banner; the notification then waits in the list
             phone.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0)).press(forDuration: 0.1, thenDragTo: phone.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
         }
-        if !banner.waitForExistence(timeout: 20) { print("TREE " + phone.debugDescription.replacingOccurrences(of: "\n", with: " ¶ ")) }
-        XCTAssertTrue(banner.exists)
+        XCTAssertTrue(banner.waitForExistence(timeout: 20))
         shot("54-notification")
         banner.tap()
         XCTAssertTrue(app.navigationBars["Cổng"].waitForExistence(timeout: 10))
@@ -712,6 +717,7 @@ final class DemoTests: XCTestCase {
         let wish = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)", "Mô tả luồng bằng lời", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)).firstMatch
         for _ in 0 ..< 3 where !wish.isHittable { app.swipeUp() }
         wish.tap()
+        if app.buttons["Continue"].waitForExistence(timeout: 2) { app.buttons["Continue"].tap() } // iOS introducing its keyboard
         wish.typeText("Bat den khi co nguoi")
         for _ in 0 ..< 3 where !app.buttons["Dựng luồng"].isHittable { app.swipeUp() }
         app.buttons["Dựng luồng"].tap()
@@ -726,7 +732,9 @@ final class DemoTests: XCTestCase {
         for _ in 0 ..< 6 where !test.isHittable { app.swipeUp() }
         shot("133-flow-then")
         test.tap()
-        XCTAssertTrue(app.staticTexts["Luồng sẽ chạy 3 lần trong 7 ngày qua"].waitForExistence(timeout: 5))
+        let ran = app.staticTexts["Luồng sẽ chạy 3 lần trong 7 ngày qua"]
+        if !ran.waitForExistence(timeout: 5) { app.swipeUp() }
+        XCTAssertTrue(ran.waitForExistence(timeout: 5))
         for _ in 0 ..< 4 where !app.buttons["Lưu và bật"].isHittable { app.swipeUp() }
         shot("134-flow-tried")
         app.buttons["Lưu và bật"].tap()
