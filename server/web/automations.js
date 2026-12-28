@@ -312,7 +312,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
         const off = skipping(a);
         return h('section', { className: 'card' }, h('h2', {}, icon(SIGN[a.kind]), a.name),
           h('p', { className: a.problem ? 'failed' : 'muted' }, a.problem || (!a.enabled ? tr('Luồng đang tắt') : off ? tr`Đang bỏ qua ${skipText(off)}` : tr('Đang chạy'))),
-          h('h3', {}, tr('Gần đây')), a.runs.length ? h('ul', { className: 'people' }, a.runs.map(r => h('li', {}, icon(r.failed ? 'triangle-alert' : 'check'), h('div', {}, h('strong', {}, [r.test && tr('Gửi thử'), r.about].filter(Boolean).join(': ') || when(r.at)), h('small', {}, when(r.at)), r.failed && h('small', { className: 'failed' }, r.failed))))) : h('p', { className: 'muted' }, tr('Chưa chạy lần nào')),
+          h('h3', {}, tr('Gần đây')), a.runs.length ? h('ul', { className: 'people' }, a.runs.map(r => h('li', {}, icon(r.failed ? 'triangle-alert' : 'check'), h('div', {}, h('strong', {}, [r.test && tr('Gửi thử'), r.about].filter(Boolean).join(': ') || when(r.at)), h('small', {}, [when(r.at), r.late && tr('Gửi bù sau khi mất mạng')].filter(Boolean).join(', ')), r.failed && h('small', { className: 'failed' }, r.failed))))) : h('p', { className: 'muted' }, tr('Chưa chạy lần nào')),
           h('div', { className: 'row end wrap' }, can('admin') && h('a', { className: 'button', href: '#/settings/automations' }, icon('pencil'), h('span', {}, tr('Sửa trong Cài đặt'))), a.maySkip && a.enabled && button('calendar-off', off ? tr('Đổi', 1) : tr('Bỏ qua'), () => skipFlow(a, reload), { 'aria-label': tr`Bỏ qua ${a.name}` })));
       }));
       if (!flows.pinned.length) box.replaceChildren(empty('workflow', tr('Chưa có luồng nào ở menu'), can('admin') ? tr('Mở một luồng trong Cài đặt rồi gạt Hiện ở menu chính.') : tr('Quản trị viên chọn luồng nào hiện ở đây.')));
@@ -360,7 +360,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
     dialog(tr`Lịch sử: ${a.name}`, box);
     try {
       const runs = await api('GET', `/api/automations/${a.id}/runs`);
-      box.replaceChildren(runs.length ? h('ul', { className: 'people' }, runs.map(r => h('li', {}, icon(r.failed ? 'triangle-alert' : 'check'), h('div', {}, h('strong', {}, [r.test && tr('Gửi thử'), r.about].filter(Boolean).join(': ') || when(r.at)), h('small', {}, when(r.at)), r.failed && h('small', { className: 'failed' }, r.failed)), a.when.kind === 'arrival' && !r.test && button('eye', tr('Xem app đã thấy gì'), () => arrivalDay(a, r.at)))))
+      box.replaceChildren(runs.length ? h('ul', { className: 'people' }, runs.map(r => h('li', {}, icon(r.failed ? 'triangle-alert' : 'check'), h('div', {}, h('strong', {}, [r.test && tr('Gửi thử'), r.about].filter(Boolean).join(': ') || when(r.at)), h('small', {}, [when(r.at), r.late && tr('Gửi bù sau khi mất mạng')].filter(Boolean).join(', ')), r.failed && h('small', { className: 'failed' }, r.failed)), a.when.kind === 'arrival' && !r.test && button('eye', tr('Xem app đã thấy gì'), () => arrivalDay(a, r.at)))))
         : empty('history', tr('Chưa chạy lần nào'), tr('Mỗi lần luồng chạy được ghi ở đây trong 30 ngày.')));
     } catch (error) { box.replaceChildren(h('p', { className: 'failed' }, error.message)); }
   }
@@ -369,7 +369,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
   const row = (a, reload) => {
     const path = `/api/automations/${a.id}`;
     const on = h('input', { type: 'checkbox', className: 'switch', checked: a.enabled, 'aria-label': tr`Bật luồng ${a.name}`, onchange: async () => { await run(on, () => api('PUT', path, { ...a, enabled: on.checked }), on.checked ? tr`Đã bật ${a.name}` : tr`Đã tắt ${a.name}`); await reload(); } });
-    return h('li', {}, icon(SIGN[a.when.kind]), h('div', {}, h('strong', {}, a.name), h('small', {}, sentence(a)), a.problem ? h('small', { className: 'failed' }, a.problem) : skipping(a) ? h('small', { className: 'off' }, icon('calendar-off'), tr`Đang bỏ qua ${skipText(skipping(a))}`) : h('small', {}, a.lastAt ? tr`Chạy gần nhất ${when(a.lastAt)}` : tr('Chưa chạy lần nào'))),
+    return h('li', {}, icon(SIGN[a.when.kind]), h('div', {}, h('strong', {}, a.name), h('small', {}, sentence(a)), a.problem ? h('small', { className: 'failed' }, a.problem) : skipping(a) ? h('small', { className: 'off' }, icon('calendar-off'), tr`Đang bỏ qua ${skipText(skipping(a))}`) : h('small', {}, a.lastAt ? tr`Chạy gần nhất ${when(a.lastAt)}` : tr('Chưa chạy lần nào')), a.alone && !a.problem && h('small', { className: 'off' }, icon('wifi-off'), tr('Đèn, còi vẫn chạy khi mất mạng'))),
       a.enabled && button('calendar-off', skipping(a) ? tr('Đổi', 1) : tr('Bỏ qua'), () => skipFlow(a, reload), { 'aria-label': tr`Bỏ qua ${a.name}` }),
       rare(a, button('pencil', tr('Sửa'), () => edit(a, reload)), button('send', tr('Gửi thử ngay'), async e => {
         const c = e.currentTarget;

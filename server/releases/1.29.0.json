@@ -1,0 +1,15 @@
+{
+  "version": "1.29.0",
+  "date": "2026-12-29T06:30:00+07:00",
+  "title": {"vi": "Spoke tự chạy khi mất mạng", "en": "Spokes that keep working offline"},
+  "new": [
+    {"vi": "Nhà ở xa mất mạng thì Spoke ở đó tự nghe camera, giữ lại sự kiện kèm ảnh, rồi gửi bù khi có mạng. Bật trong Quy tắc, mục Khi mất mạng.", "en": "When a home elsewhere loses its internet, the Spoke there listens to the cameras, keeps events with pictures, and sends them once it is back. Turn it on in Rules, under When offline."},
+    {"vi": "Luồng Tự động hoá bật đèn, còi vẫn chạy ngay tại nhà đó khi mất mạng. Luồng nào chạy được thì ghi rõ dưới tên.", "en": "Automations that switch lights and sirens go on running in that home while it is offline. Those that can say so under their name."},
+    {"vi": "Mất điện giữa chừng cũng không mất sự kiện và số đo đã ghi, và còi vẫn được tắt khi có điện lại.", "en": "Even a power cut in the middle loses no event or reading that was written down, and a siren is still switched off once the power is back."}
+  ],
+  "better": [
+    {"vi": "Raspberry Pi có điện lại mà chưa có mạng thì vẫn khởi động và lấy giờ từ camera, không còn chờ mạng.", "en": "A Raspberry Pi that gets its power back before the internet starts anyway and takes the time from a camera, without waiting for the network."},
+    {"vi": "Bạn đổi camera, luồng, đèn hay quy tắc thì Spoke tự nhận trong khoảng nửa phút.", "en": "When you change a camera, an automation, a light or a rule, the Spoke has it within about half a minute."},
+    {"vi": "Trang của từng Spoke trong Quản trị cho biết nó tự làm được gì khi mất mạng.", "en": "The page of each Spoke in Management says what it can do by itself when offline."}
+  ]
+}

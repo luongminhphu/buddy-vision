@@ -144,7 +144,8 @@ type alone struct {
 	since   time.Time // when the hub went away
 	memory  memory
 	saved   time.Time
-	unsure  bool // of the clock: this machine has none that runs without power
+	learned time.Time // the clocks of the cameras
+	unsure  bool      // of the clock: this machine has none that runs without power
 	running map[Camera]context.CancelFunc
 	seen    map[[2]string]time.Time
 	locks   map[int64]*sync.Mutex
@@ -267,11 +268,11 @@ func (s *Station) step(ctx context.Context, now time.Time, jumped bool) {
 			go s.listenMaker(here, c)
 		}
 	}
+	if len(s.cameras) > 0 && x.linked && now.Sub(x.learned) >= saveEvery {
+		x.learned, x.memory.Linked = now, now.Unix()
+		go s.learnClocks(ctx, slices.Clone(s.cameras))
+	}
 	if len(s.cameras) > 0 && now.Sub(x.saved) >= saveEvery {
-		if x.linked {
-			x.memory.Linked = now.Unix()
-			go s.learnClocks(ctx, slices.Clone(s.cameras))
-		}
 		s.remember()
 	}
 	if cut && x.unsure && now.Unix()%10 == 0 {
@@ -504,6 +505,11 @@ func (s *Station) adopt(list []Gadget) {
 // learns while it is sure by how much each of their clocks is wrong.
 
 func (s *Station) learnClocks(ctx context.Context, list []Camera) {
+	defer func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.remember()
+	}()
 	for _, c := range list {
 		ahead, err := s.clockOf(ctx, c)
 		if err != nil {

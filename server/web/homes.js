@@ -126,9 +126,10 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
     if (!days.includes(next.days)) days.push(next.days);
     return h('form', { className: 'stack', onsubmit: e => { e.preventDefault(); run(save, async () => { await api('PUT', path, next); await done(); }, tr('Đã lưu quy tắc')); } },
       h('section', {}, h('h3', {}, tr('Khi cả nhà mất kết nối')), toggle('tellLost', tr('Báo cho gia đình')), h('label', { className: 'line' }, h('span', {}, tr('Báo sau khi mất')), select(minutes.map(m => [String(m), length(m * 60)]), String(next.lostMinutes), v => { next.lostMinutes = +v; }))),
-      h('section', {}, h('h3', {}, tr('Tự lo khi mất mạng')), toggle('keep', tr('Spoke tự ghi nhận sự kiện')), h('label', { className: 'line' }, h('span', {}, tr('Giữ tại Spoke')), select(days.map(d => [String(d), tr`${d} ngày`]), String(next.days), v => { next.days = +v; })),
+      h('section', {}, h('h3', {}, tr('Khi mất mạng'), helpLink('alone')), toggle('keep', tr('Spoke tự làm việc')),
+        h('p', { className: 'muted' }, tr('Spoke nghe camera ở đó, giữ lại sự kiện, và bật đèn, còi theo Tự động hoá. Có mạng lại thì gửi bù về đây.')), h('label', { className: 'line' }, h('span', {}, tr('Giữ tại Spoke')), select(days.map(d => [String(d), tr`${d} ngày`]), String(next.days), v => { next.days = +v; })),
         h('fieldset', { className: 'picks' }, h('legend', {}, tr('Ghi nhận')), Object.entries(KINDS).map(([k, text]) => h('label', { className: 'row tick' }, h('input', { type: 'checkbox', checked: next.kinds.includes(k), onchange: e => { next.kinds = e.target.checked ? [...next.kinds, k] : next.kinds.filter(x => x !== k); } }), h('span', {}, text)))),
-        h('p', { className: 'info' }, tr('Chưa chạy: bản Spoke hiện nay chưa tự nhận ra người và xe. Lựa chọn được lưu sẵn và có hiệu lực khi Spoke làm được.'))),
+        h('p', { className: 'info' }, tr('Khi bật, Spoke giữ tài khoản của các camera ở đó, đã mã hoá. Nếu Spoke bị lấy mất, hãy đổi mật khẩu các camera ấy.'))),
       h('div', { className: 'row end' }, extra, save));
   }
 
