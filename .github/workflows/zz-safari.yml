@@ -20,6 +20,8 @@ jobs:
             xcrun simctl openurl "$D" "http://127.0.0.1:8123/$k.html" || { sleep 30; xcrun simctl openurl "$D" "http://127.0.0.1:8123/$k.html"; }
             sleep 45
             xcrun simctl io "$D" screenshot "shots/$k.png"
+            sips -Z 1000 -s format jpeg -s formatOptions 55 "shots/$k.png" --out "shots/$k.jpg" >/dev/null
+            echo "PIC-$k $(base64 -i "shots/$k.jpg" | tr -d '\n')"
           done
       - uses: actions/upload-artifact@v5
         with: { name: safari, path: shots }
