@@ -540,9 +540,9 @@ final class DemoTests: XCTestCase {
             }
             toggle.switches.firstMatch.tap()
             sleep(1)
-            // The app locks the switch while it waits for iOS. Still free means that the tap was lost, in a page that was sliding in.
+            // On a new, busy iPhone the notification service can take minutes to answer. The app locks the switch while it waits for iOS. Still free means that the tap was lost, in a page that was sliding in.
             let question = phone.alerts.firstMatch
-            if question.appears(within: toggle.isEnabled ? 5 : 90) { question.buttons.element(boundBy: question.buttons.count - 1).tap() }
+            if question.appears(within: toggle.isEnabled ? 5 : 180) { question.buttons.element(boundBy: question.buttons.count - 1).tap() }
             // The answer takes a moment to come through, and a second tap would switch it off again.
             _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)], timeout: 60)
             print("AUDIT notifications after tap \(attempt): \(toggle.value ?? "gone"), free \(toggle.isEnabled)")
@@ -560,7 +560,7 @@ final class DemoTests: XCTestCase {
             // A slow Mac can miss the short banner; the notification then waits in the list.
             phone.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0)).press(forDuration: 0.1, thenDragTo: phone.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
             if banner.appears(within: 15) { break }
-            print("AUDIT notification \(attempt) never came"); shot("99-list-\(attempt)")
+            print("AUDIT notification \(attempt) never came")
             guard attempt < 3 else { break }
             XCUIDevice.shared.press(.home) // closes the list
             app.activate()

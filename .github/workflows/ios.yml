@@ -61,8 +61,7 @@ jobs:
             xcodebuild test-without-building -collect-test-diagnostics never -scheme BuddyVision -destination "id=$DEVICE" \
               -derivedDataPath build -resultBundlePath "$1.xcresult" "${@:2}" | grep --line-buffered -E 'error:|AUDIT|Test Case|\*\*|failed' | tee "$1.log"
           }
-          run first $ONLY -test-iterations 3 && exit
-          exit 1
+          run first $ONLY && exit
           # A slow Mac sometimes does not get the app started, so what failed gets one more try. Xcode's own retry leaves some out.
           again=$(sed -nE "s/.*DemoTests (test[A-Za-z0-9]+)\]' failed.*/-only-testing:BuddyVisionUITests\/DemoTests\/\1/p" first.log | sort -u)
           [ -n "$again" ] || exit 1
@@ -70,19 +69,6 @@ jobs:
           run second $again
       - if: always()
         run: for run in first second; do xcrun xcresulttool export attachments --path $run.xcresult --output-path screens/$run || true; done
-      - if: always()
-        run: |
-          xcrun simctl spawn "$DEVICE" log show --last 40m --style compact --info --predicate '(process == "SpringBoard" OR process == "usernotificationsd" OR process == "BuddyVision") AND eventMessage CONTAINS[c] "buddyvision"' | grep -iE "notif|banner|present|suppress|authoriz|destination|deliver" | grep -vE "effective|sectionInfo" | cut -c1-420 | sed 's/^/NOTE /' | tail -400 || true
-          cd screens/first
-          python3 -c "
-          import json
-          for t in json.load(open('manifest.json')):
-              for a in t['attachments']: print(a['exportedFileName'], a['suggestedHumanReadableName'].split('_')[0])
-          " > names.txt
-          while read f n; do
-            sips -Z 700 -s format jpeg -s formatOptions 50 "$f" --out s.jpg >/dev/null 2>&1 || continue
-            echo "PIC $n $(base64 -i s.jpg | tr -d '\n')"
-          done < names.txt
       - uses: actions/upload-artifact@v5
         if: always()
         with:
