@@ -69,11 +69,13 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
     var problem = "" // why it can't work now
     var lastAt = 0
     var skips: [Skip] = []
+    var alone: Bool? // a spoke runs it when it is cut off from the server
 
     nonisolated struct Run: Codable {
         var at: Int
         var about, failed: String
         var test: Bool
+        var late: Bool? // a spoke ran it alone
         var title: String { let words = [test ? tr("Gửi thử") : "", about].filter { !$0.isEmpty }.joined(separator: ": "); return words.isEmpty ? BuddyVision.when(at) : words }
     }
     /// What the cameras of a way home saw in its hours of one day.
@@ -470,6 +472,7 @@ struct AutomationsView: View {
                 Text(home.sentence(flow)).font(.subheadline).foregroundStyle(Color.muted)
                 Text(!flow.enabled ? tr("Đang tắt") : !flow.problem.isEmpty ? flow.problem : off.map { tr("Đang bỏ qua \($0.words)") } ?? (flow.lastAt > 0 ? tr("Chạy gần nhất \(when(flow.lastAt))") : tr("Chưa chạy lần nào")))
                     .font(.subheadline).foregroundStyle(flow.enabled && !flow.problem.isEmpty ? Color.alertText : Color.muted)
+                if flow.alone == true, flow.problem.isEmpty { Label("Đèn, còi vẫn chạy khi mất mạng", systemImage: "wifi.slash").font(.subheadline).foregroundStyle(Color.muted) }
             }
             Spacer()
             Menu {
@@ -541,7 +544,7 @@ private struct RunRow: View {
         Label {
             VStack(alignment: .leading) {
                 Text(run.title)
-                Text(when(run.at)).font(.subheadline).foregroundStyle(Color.muted)
+                Text(run.late == true ? "\(when(run.at)), \(tr("Gửi bù sau khi mất mạng"))" : when(run.at)).font(.subheadline).foregroundStyle(Color.muted)
                 if !run.failed.isEmpty { Text(run.failed).font(.subheadline).foregroundStyle(Color.alertText) }
             }
         } icon: { Image(systemName: run.failed.isEmpty ? "checkmark" : "exclamationmark.triangle").foregroundStyle(run.failed.isEmpty ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.alert)) }

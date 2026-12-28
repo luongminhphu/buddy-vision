@@ -271,6 +271,13 @@ enum Guide {
                 "Mở tên một nhà để đặt riêng cho nhà đó.",
                 "Cả nhà mất kết nối thì gia đình nhận một thông báo, không phải mỗi camera một cái.",
             ]),
+            Topic(id: "alone", name: "Khi mất mạng", question: "Nhà tự chạy khi mất mạng", tip: "Spoke ở đó tự nghe camera, giữ sự kiện và bật đèn, còi. Có mạng lại thì gửi bù về đây.", note: "Khoảng nửa phút đầu sau khi mất mạng có thể bị bỏ sót. Spoke không gửi thông báo khi chưa có mạng. Luồng cần AI, khuôn mặt, tên người hoặc An toàn cho bé phải chờ có mạng, camera chỉ có RTSP hoặc qua đám mây cũng vậy.", also: "offline mat ket noi mat dien tu chay spoke hub cup dien rut mang", page: .rules, shots: [
+                "Vào Quy tắc, bật Spoke tự làm việc rồi lưu.",
+                "Mạng về Hub bị đứt: camera thấy người, Spoke vẫn bật đèn và còi ở đó.",
+                "Mất điện giữa chừng cũng không mất sự kiện đã ghi. Có điện lại, Spoke tắt còi đúng hẹn và làm tiếp.",
+                "Có mạng lại, sự kiện và ảnh hiện về đúng giờ của chúng, kèm chữ Gửi bù.",
+                "Luồng nào chạy được lúc đó thì ghi rõ dưới tên.",
+            ]),
             Topic(id: "children", name: "An toàn cho bé", question: "An toàn cho bé báo những gì", tip: "App báo khi bé tới khu vực cần tránh, đi cùng người lạ, rời phòng trong giờ ngủ hoặc lâu không thấy. Không thay người trông bé.", note: "Camera có góc khuất và AI có thể nhầm. Không thấy bé thì app nói không biết, không nói là an toàn.", also: "tre em con nho child safety nguoi la ra ngoai cua di lac", cover: 2, page: .children, shots: [
                 "Quản trị viên bấm Thêm bé, tả bé vài chữ. Phần này không so khuôn mặt.",
                 "Chọn camera, và nơi nào là khu vực cần tránh.",

@@ -4211,16 +4211,6 @@
     }
    }
   },
-  "Chưa chạy: bản Spoke hiện nay chưa tự nhận ra người và xe. Lựa chọn được lưu sẵn và có hiệu lực khi Spoke làm được.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Not running yet: today's Spoke can't recognise people and vehicles itself. Your choice is saved and takes effect once it can."
-     }
-    }
-   }
-  },
   "Chưa chắc Bi đã về: có người ở Cổng, app chưa nhận ra là ai": {
    "localizations": {
     "en": {
@@ -5037,6 +5027,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Couldn't load the weather"
+     }
+    }
+   }
+  },
+  "Chưa tự làm gì": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Does nothing by itself yet"
      }
     }
    }
@@ -6437,6 +6437,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Connected"
+     }
+    }
+   }
+  },
+  "Có mạng lại, sự kiện và ảnh hiện về đúng giờ của chúng, kèm chữ Gửi bù.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Back online, events and pictures appear at their own time, marked Sent later."
      }
     }
    }
@@ -9303,6 +9313,16 @@
     }
    }
   },
+  "Khi bật, Spoke giữ tài khoản của các camera ở đó, đã mã hoá. Nếu Spoke bị lấy mất, hãy đổi mật khẩu các camera ấy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When this is on, the Spoke keeps the accounts of the cameras there, encrypted. If the Spoke is ever stolen, change the passwords of those cameras."
+     }
+    }
+   }
+  },
   "Khi camera bạn chọn nhận ra bé, như ở bếp, ban công hay cầu thang, app báo ngay. Bật thêm đèn hoặc còi cũng được.": {
    "localizations": {
     "en": {
@@ -9423,6 +9443,16 @@
     }
    }
   },
+  "Khi mất mạng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When offline"
+     }
+    }
+   }
+  },
   "Khi nhận ra rất chắc, app tự nhớ thêm, nhiều nhất 2 ảnh mỗi ngày cho một người.": {
    "localizations": {
     "en": {
@@ -9479,6 +9509,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "About every 30 seconds, the server checks each camera."
+     }
+    }
+   }
+  },
+  "Khoảng nửa phút đầu sau khi mất mạng có thể bị bỏ sót. Spoke không gửi thông báo khi chưa có mạng. Luồng cần AI, khuôn mặt, tên người hoặc An toàn cho bé phải chờ có mạng, camera chỉ có RTSP hoặc qua đám mây cũng vậy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The first half minute after the connection breaks may be missed. The Spoke sends no notifications while it is offline. Automations that need AI, faces, names or Child safety wait for the connection, and so do cameras with only RTSP or through a cloud."
      }
     }
    }
@@ -10663,6 +10703,16 @@
     }
    }
   },
+  "Luồng nào chạy được lúc đó thì ghi rõ dưới tên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "An automation that works offline says so under its name."
+     }
+    }
+   }
+  },
   "Luồng sẽ chạy %@ lần trong 7 ngày qua": {
    "localizations": {
     "en": {
@@ -11795,6 +11845,16 @@
     }
    }
   },
+  "Mạng về Hub bị đứt: camera thấy người, Spoke vẫn bật đèn và còi ở đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The line to the Hub is cut: a camera sees somebody, and the Spoke still switches the light and siren there."
+     }
+    }
+   }
+  },
   "Mạng ở đó": {
    "localizations": {
     "en": {
@@ -11841,6 +11901,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Lost the server. Trying again."
+     }
+    }
+   }
+  },
+  "Mất điện giữa chừng cũng không mất sự kiện đã ghi. Có điện lại, Spoke tắt còi đúng hẹn và làm tiếp.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Even a power cut in the middle loses no event that was written down. With power back, the Spoke switches off a siren that is due and carries on."
      }
     }
    }
@@ -13381,6 +13451,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Remote homes"
+     }
+    }
+   }
+  },
+  "Nhà tự chạy khi mất mạng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A home that goes on when it is offline"
      }
     }
    }
@@ -15105,12 +15185,22 @@
     }
    }
   },
-  "Spoke tự ghi nhận sự kiện": {
+  "Spoke nghe camera ở đó, giữ lại sự kiện, và bật đèn, còi theo Tự động hoá. Có mạng lại thì gửi bù về đây.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The Spoke records events itself"
+      "value": "The Spoke listens to the cameras there, keeps the events, and switches lights and sirens by your automations. Once it is back online it sends everything here."
+     }
+    }
+   }
+  },
+  "Spoke tự làm việc": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Spoke works by itself"
      }
     }
    }
@@ -15121,6 +15211,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The Spoke here runs an old version, so it doesn't report its health yet. It will after an update."
+     }
+    }
+   }
+  },
+  "Spoke ở đó tự nghe camera, giữ sự kiện và bật đèn, còi. Có mạng lại thì gửi bù về đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Spoke there listens to the cameras, keeps events and switches lights and sirens. Once it is back online it sends everything here."
      }
     }
    }
@@ -18231,16 +18331,6 @@
     }
    }
   },
-  "Tự lo khi mất mạng": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Coping without internet"
-     }
-    }
-   }
-  },
   "Tự mở lại": {
    "localizations": {
     "en": {
@@ -18257,6 +18347,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Opens by itself %@"
+     }
+    }
+   }
+  },
+  "Tự nghe %@ camera, chạy %@ luồng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Listens to %1$@ cameras, runs %2$@ automations"
      }
     }
    }
@@ -18507,6 +18607,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Go to Settings, Automations, the Family group, then press Use this one. You can change the hours and minutes."
+     }
+    }
+   }
+  },
+  "Vào Quy tắc, bật Spoke tự làm việc rồi lưu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Rules, turn on The Spoke works by itself, then save."
      }
     }
    }
@@ -21509,6 +21619,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "White light gives colour pictures at night. Infrared is more discreet."
+     }
+    }
+   }
+  },
+  "Đèn, còi vẫn chạy khi mất mạng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Lights and sirens still work offline"
      }
     }
    }

@@ -593,14 +593,17 @@ private struct RulesForm: View {
                 Picker("Báo sau khi mất", selection: $next.lostMinutes) { ForEach(Set([2, 5, 15, 60, next.lostMinutes]).sorted(), id: \.self) { Text(length($0 * 60)).tag($0) } }
             }
             Section {
-                Toggle("Spoke tự ghi nhận sự kiện", isOn: $next.keep)
+                Toggle(isOn: $next.keep) {
+                    Text("Spoke tự làm việc")
+                    Text("Spoke nghe camera ở đó, giữ lại sự kiện, và bật đèn, còi theo Tự động hoá. Có mạng lại thì gửi bù về đây.").font(.subheadline).foregroundStyle(Color.muted)
+                }
                 Picker("Giữ tại Spoke", selection: $next.days) { ForEach(Set([3, 7, 14, 30, next.days]).sorted(), id: \.self) { Text("\($0) ngày").tag($0) } }
                 notice("person", "Người")
                 notice("vehicle", "Xe")
                 notice("pet", "Vật nuôi")
                 notice("motion", "Chuyển động")
-            } header: { Text("Tự lo khi mất mạng") } footer: {
-                Text("Chưa chạy: bản Spoke hiện nay chưa tự nhận ra người và xe. Lựa chọn được lưu sẵn và có hiệu lực khi Spoke làm được.")
+            } header: { TipHeader("Khi mất mạng", "alone") } footer: {
+                Text("Khi bật, Spoke giữ tài khoản của các camera ở đó, đã mã hoá. Nếu Spoke bị lấy mất, hãy đổi mật khẩu các camera ấy.")
             }
             Section {
                 GoButton(title: "Lưu quy tắc", busy: busy) { run { try await api.perform("PUT", path, next) } }.disabled(busy || next.kinds.isEmpty)

@@ -59,7 +59,7 @@ final class DemoHome {
     }()
     private lazy var flows = [
         Flow(id: 1, name: tr("Bật đèn sân khi có người buổi tối"), when: .init(kind: "seen", cameras: ["yard"], sees: ["person"]), ifs: [.init(kind: "hours", from: "18:00", to: "06:00"), .init(kind: "gap", minutes: 1)],
-             thens: [.init(kind: "switch", gadget: 1, seconds: 300)], lastAt: Self.ago(700)),
+             thens: [.init(kind: "switch", gadget: 1, seconds: 300)], lastAt: Self.ago(700), alone: true),
         Flow(id: 2, name: tr("Bé đi học về"), when: .init(kind: "arrival", cameras: ["gate"], child: 40, from: "15:30", to: "17:30", days: [1, 2, 3, 4, 5]), thens: [.init(kind: "notify", text: "{note}")], lastAt: Self.ago(30)),
     ]
     private lazy var counter = Counter(cards: [.init(id: 1, flow: tr("Khách quen tới quầy"), text: tr("Chị Lan: cà phê sữa ít đường"), guess: false, at: Self.ago(1))],
@@ -265,7 +265,7 @@ final class DemoHome {
             }
         case ("GET", "menu", _): return try json(flows.filter(\.menu).map { Flow.Pinned(id: $0.id, name: $0.name, kind: $0.when?.kind ?? "", enabled: $0.enabled, problem: "", skips: $0.skips, maySkip: true, runs: $0.lastAt > 0 ? [.init(at: $0.lastAt, about: tr("Sân trước"), failed: "", test: false)] : []) })
         case ("GET", "capabilities", _): return try json(cameras.map(able))
-        case ("GET", "automations", "runs"): return try json(flows.filter { String($0.id) == id && $0.lastAt > 0 }.map { Flow.Run(at: $0.lastAt, about: $0.when?.kind == "arrival" ? tr("Chưa chắc Bi đã về: có người ở Cổng, app chưa nhận ra là ai") : tr("Sân trước"), failed: "", test: false) })
+        case ("GET", "automations", "runs"): return try json(flows.filter { String($0.id) == id && $0.lastAt > 0 }.map { Flow.Run(at: $0.lastAt, about: $0.when?.kind == "arrival" ? tr("Chưa chắc Bi đã về: có người ở Cổng, app chưa nhận ra là ai") : tr("Sân trước"), failed: "", test: false, late: $0.alone) })
         case ("GET", "automations", "seen"):
             let seen = people.groups.filter { $0.cameras.contains("gate") }
             return try json(Flow.Day(from: Self.ago(150), to: Self.ago(0), children: [.init(id: 40, name: tr("Bi"))], cameras: [
@@ -362,7 +362,7 @@ final class DemoHome {
             func node(_ s: Spoke) -> Nodes.Node {
                 .init(id: s.id, name: s.name, online: s.online, host: s.host, networks: s.networks, cameras: s.cameras, joinedAt: s.joinedAt, lastSeen: s.lastSeen, card: s.card, state: s.joinedAt == 0 ? "waiting" : s.online ? "good" : "lost", reasons: [],
                       health: s.online ? .init(cpu: 14, memory: 38, disk: 27, temperature: 51, uptime: 19 * 86400) : nil, delay: s.online && s.id > 0 ? 38 : nil, traffic: s.online && s.id > 0 ? 2.4e6 : nil, checked: Self.ago(0),
-                      version: s.joinedAt == 0 ? "" : behind.contains(s.id) ? "waiting" : "current", failure: "", system: s.id == 0 ? nil : .init(built: Self.ago(60 * 24 * 40), version: oldSystem.contains(s.id) ? "waiting" : "current", failure: ""), setup: s.online ? "given" : "waiting", setupAt: s.online ? Self.ago(130) : 0)
+                      version: s.joinedAt == 0 ? "" : behind.contains(s.id) ? "waiting" : "current", failure: "", system: s.id == 0 ? nil : .init(built: Self.ago(60 * 24 * 40), version: oldSystem.contains(s.id) ? "waiting" : "current", failure: ""), alone: s.id == 0 || !s.online ? nil : rules.keep ? .init(cameras: 2, flows: 1) : .init(cameras: 0, flows: 0), setup: s.online ? "given" : "waiting", setupAt: s.online ? Self.ago(130) : 0)
             }
             return try json(Nodes(nodes: [node(Spoke(id: 0, name: "", online: true, host: "buddy", networks: ["192.168.1.0/24"], cameras: cameras.count, joinedAt: 1, lastSeen: Self.ago(0), link: "", card: true))] + spokes.map(node), sensors: sensors, byItself: byItself))
         case (_, "nodes", _): byItself = (body.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) })?["byItself"] ?? byItself

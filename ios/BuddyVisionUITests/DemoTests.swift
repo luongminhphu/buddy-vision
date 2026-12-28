@@ -708,7 +708,7 @@ final class DemoTests: XCTestCase {
         shot("141-covered-camera")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tự mở lại")).firstMatch.tap()
         app.buttons["Sau 1 giờ"].tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Tự mở lại lúc")).firstMatch.appears(within: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Tự mở lại ")).firstMatch.appears(within: 5)) // "lúc" is left out before midnight, when it is tomorrow
         shot("142-covered-hour")
         eye.tap()
         XCTAssertTrue(app.staticTexts["Đang che riêng tư"].waitForNonExistence(timeout: 5))
@@ -846,7 +846,12 @@ final class DemoTests: XCTestCase {
         app.tabBars.buttons["Cài đặt"].tap()
         setting("Tự động hoá", app)
         XCTAssertTrue(app.staticTexts["Bật đèn sân khi có người buổi tối"].appears(within: 5))
+        XCTAssertTrue(said("vẫn chạy khi mất mạng", app).exists)
         shot("130-automations")
+        app.buttons["Tuỳ chọn cho Bật đèn sân khi có người buổi tối"].tap()
+        app.buttons["Lịch sử"].tap()
+        XCTAssertTrue(said("Gửi bù sau khi mất mạng", app).appears(within: 5))
+        app.buttons["Đóng"].firstMatch.tap()
 
         // The child came home and wasn't recognised: what the camera saw, and who of them it was.
         app.buttons["Tuỳ chọn cho Bé đi học về"].tap()
@@ -987,6 +992,7 @@ final class DemoTests: XCTestCase {
         shot("175-system")
         agree.tap()
         XCTAssertTrue(system.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(said("Chưa tự làm gì", app).exists)
         for _ in 0 ..< 6 where !app.staticTexts["Thời gian trả lời"].exists { app.swipeUp() }
         shot("171-node-charts")
         for _ in 0 ..< 6 { app.swipeUp() }
@@ -1025,6 +1031,8 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.switches["Báo cho gia đình"].appears(within: 5))
         shot("105-rules")
         app.swipeUp()
+        XCTAssertTrue(said("đổi mật khẩu các camera", app).appears(within: 5))
+        shot("176-alone")
         app.buttons["Lưu quy tắc"].tap()
         XCTAssertTrue(said("Quy tắc riêng", app).appears(within: 5))
         app.navigationBars.buttons.firstMatch.tap()

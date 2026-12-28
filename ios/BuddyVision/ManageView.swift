@@ -8,6 +8,8 @@ nonisolated struct Nodes: Codable {
 
     /// What a spoke's program runs on, when it came from a memory card of ours.
     nonisolated struct System: Codable { var built: Int; var version, failure: String }
+    /// What it does while the hub can't be reached.
+    nonisolated struct Alone: Codable { var cameras, flows: Int }
     /// An update that waits for a yes.
     struct Update { var node: Node; var system = false }
 
@@ -28,6 +30,7 @@ nonisolated struct Nodes: Codable {
         var version: String // empty while unknown, current, waiting, updating or failed
         var failure: String // of the last update, in the program's own words
         var system: System?
+        var alone: Alone? // nil while unknown
         var setup: String // given, waiting or failed
         var setupAt: Int
 
@@ -391,6 +394,10 @@ private struct NodeView: View {
                     LabeledContent("Ổ đĩa", value: Nodes.percent(x?.disk))
                     LabeledContent("Nhiệt độ", value: Nodes.degrees(x?.temperature))
                     if x == nil, node.checked > 0 { Text("Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.").foregroundStyle(Color.muted) }
+                }
+                if id > 0, let alone = node.alone {
+                    if alone.cameras > 0 { LabeledContent("Khi mất mạng", value: tr("Tự nghe \(String(alone.cameras)) camera, chạy \(String(alone.flows)) luồng")) }
+                    else { NavigationLink { HomeRulesView(api: api) } label: { LabeledContent("Khi mất mạng", value: tr("Chưa tự làm gì")) } }
                 }
                 DisclosureGroup("Số liệu chi tiết") {
                     VStack(spacing: 12) {
