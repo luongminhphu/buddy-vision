@@ -554,7 +554,7 @@ final class DemoTests: XCTestCase {
         let banner = phone.descendants(matching: .any).matching(words).firstMatch
         for attempt in 1 ... 3 { // the simulator now and then loses a notification, and then a new one has to be sent
             sample.tap()
-            sleep(3) // iOS has to take it in before the app sleeps
+            sleep(1) // iOS has to take it in before the app sleeps
             XCUIDevice.shared.press(.home)
             if banner.appears(within: 20) { break }
             // A slow Mac can miss the short banner; the notification then waits in the list.
