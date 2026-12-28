@@ -90,7 +90,13 @@ final class DemoHome {
                                                                                            .init(kind: "onedrive", name: "OneDrive", redirect: "https://nha.example/auth/entra/callback"), .init(kind: "s3", name: "S3")])
     private var linked = true // Claude on a computer
     private var plan = Backups.Plan(on: true, hour: 3, weekday: -1, keep: 7)
-    private var spokes = [Spoke(id: 1, name: tr("Nhà nghỉ Đà Lạt"), online: false, host: "raspberrypi", networks: ["192.168.5.0/24"], cameras: 0, joinedAt: DemoHome.ago(9000), lastSeen: DemoHome.ago(45), link: "", card: true)]
+    private var spokes = [Spoke(id: 1, name: tr("Nhà nghỉ Đà Lạt"), online: false, host: "raspberrypi", networks: ["192.168.5.0/24"], cameras: 0, joinedAt: DemoHome.ago(9000), lastSeen: DemoHome.ago(45), link: "", card: true),
+                          Spoke(id: 2, name: tr("Xưởng"), online: true, host: "raspberrypi", networks: ["192.168.8.0/24"], cameras: 0, joinedAt: DemoHome.ago(20000), lastSeen: DemoHome.ago(0), link: "", card: true)]
+    private var sensors = [Nodes.Sensor(id: 1, node: 2, name: tr("Kho lạnh"), kind: "number", address: "192.168.8.40", path: "/rpc/Shelly.GetStatus", field: "temperature:0.tC", unit: "°C", low: 1, high: 8, state: "high", value: 9.2, at: DemoHome.ago(0)),
+                           Nodes.Sensor(id: 2, node: 0, name: tr("Máy in"), address: "192.168.1.60", state: "ok", at: DemoHome.ago(0))]
+    private var byItself = true
+    private var behind: Set = [2] // homes whose spoke has an older version
+    private var oldSystem: Set = [2]
     private var outside = Channels(channels: [.init(kind: "email", on: true, target: "nha@example.com", sentAt: DemoHome.ago(95), error: ""), .init(kind: "teams", on: false, target: "", sentAt: 0, error: ""),
                                               .init(kind: "discord", on: false, target: "", sentAt: 0, error: "")],
                                    mail: .init(source: "app", server: "smtp.example.com:587", user: "nha@example.com", from: "nha@example.com"))
@@ -339,6 +345,34 @@ final class DemoHome {
                 }
             }
         case (_, "rhythm", _): rhythm = body.flatMap { try? JSONDecoder().decode(Rhythm.Choice.self, from: $0) }
+        case ("GET", "nodes", "devices"):
+            return try json([Nodes.Device(address: "192.168.1.40", mac: "", maker: "Shelly", camera: ""), .init(address: "192.168.1.60", mac: "", maker: "Brother", camera: "")])
+        case ("GET", "nodes", "history"):
+            let until = Self.ago(0), step = (path.contains("days=7") ? 7 * 86400 : 86400) / 96, here = sensors.filter { String($0.node) == id && $0.kind == "number" }
+            func wave(_ i: Int, _ middle: Double, _ swing: Double) -> Double { middle + swing * sin(Double(i) / 7) }
+            let points = (0 ..< 96).filter { $0 != 40 }.map { i -> Nodes.Past.Point in
+                .init(at: until - (96 - i) * step, cpu: wave(i, 18, 9), memory: wave(i, 41, 2), temperature: wave(i, 52, 4), delay: id == "0" ? nil : wave(i, 38, 8), traffic: id == "0" ? nil : wave(i, 2.4e6, 4e5))
+            }
+            let readings = (0 ..< 96).map { i -> Nodes.Past.Reading in .init(at: until - (96 - i) * step, value: wave(i, 5, 4.2)) }
+            return try json(Nodes.Past(from: until - 96 * step, until: until, points: points, sensors: Dictionary(uniqueKeysWithValues: here.map { ("\($0.id)", readings) })))
+        case ("POST", "nodes", "numbers"): return try json([Nodes.Number(path: "/rpc/Shelly.GetStatus", field: "wifi.rssi", value: -58), .init(path: "/rpc/Shelly.GetStatus", field: "temperature:0.tC", value: 4.2)])
+        case ("POST", "nodes", "system"): oldSystem.remove(Int(id) ?? 0)
+        case ("POST", "nodes", "update"): behind.remove(Int(id) ?? 0)
+        case ("GET", "nodes", _):
+            func node(_ s: Spoke) -> Nodes.Node {
+                .init(id: s.id, name: s.name, online: s.online, host: s.host, networks: s.networks, cameras: s.cameras, joinedAt: s.joinedAt, lastSeen: s.lastSeen, card: s.card, state: s.joinedAt == 0 ? "waiting" : s.online ? "good" : "lost", reasons: [],
+                      health: s.online ? .init(cpu: 14, memory: 38, disk: 27, temperature: 51, uptime: 19 * 86400) : nil, delay: s.online && s.id > 0 ? 38 : nil, traffic: s.online && s.id > 0 ? 2.4e6 : nil, checked: Self.ago(0),
+                      version: s.joinedAt == 0 ? "" : behind.contains(s.id) ? "waiting" : "current", failure: "", system: s.id == 0 ? nil : .init(built: Self.ago(60 * 24 * 40), version: oldSystem.contains(s.id) ? "waiting" : "current", failure: ""), setup: s.online ? "given" : "waiting", setupAt: s.online ? Self.ago(130) : 0)
+            }
+            return try json(Nodes(nodes: [node(Spoke(id: 0, name: "", online: true, host: "buddy", networks: ["192.168.1.0/24"], cameras: cameras.count, joinedAt: 1, lastSeen: Self.ago(0), link: "", card: true))] + spokes.map(node), sensors: sensors, byItself: byItself))
+        case (_, "nodes", _): byItself = (body.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) })?["byItself"] ?? byItself
+        case ("DELETE", "sensors", _): sensors.removeAll { String($0.id) == id }
+        case (_, "sensors", _):
+            guard let body, var one = try? JSONDecoder().decode(Nodes.Sensor.self, from: body) else { break }
+            if let i = sensors.firstIndex(where: { $0.id == one.id }) { sensors[i] = one } else {
+                (one.id, one.state, one.value, one.at) = ((sensors.map(\.id).max() ?? 0) + 1, "ok", one.kind == "number" ? 4.2 : nil, Self.ago(0))
+                sensors.append(one)
+            }
         case ("GET", "spokes", _): return try json(spokes)
         case ("DELETE", "spokes", _): spokes.removeAll { String($0.id) == id }
         case ("PUT", "spokes", _): if let i = spokes.firstIndex(where: { String($0.id) == id }) { spokes[i].name = fields?.name ?? spokes[i].name }

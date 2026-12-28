@@ -21,7 +21,7 @@ final class DemoTests: XCTestCase {
     @MainActor
     private func setting(_ part: String, _ app: XCUIApplication) {
         let pages = ["Cá nhân hoá": ["Giao diện", "Sắp xếp"], "Tài khoản": ["Hồ sơ", "Người dùng", "Đăng nhập", "Nhật ký hoạt động"], "Thông báo": ["Trên thiết bị này", "Lời nhắc", "Kênh cảnh báo"],
-                     "Tự động hoá": ["Tự động hoá", "An toàn cho bé"], "Địa điểm": ["Nhà từ xa", "Quy tắc", "Hoạt động thường nhật"], "Thiết bị": ["Thiết bị thông minh", "Giám sát", "Router", "Imou", "Firmware"],
+                     "Tự động hoá": ["Tự động hoá", "An toàn cho bé"], "Địa điểm": ["Quy tắc", "Hoạt động thường nhật"], "Thiết bị": ["Thiết bị thông minh", "Giám sát", "Router", "Imou", "Firmware"],
                      "AI": ["Dịch vụ AI"], "Máy chủ": ["Cập nhật", "Sao lưu", "Nhật ký lỗi", "Chẩn đoán"]]
         guard let page = pages.first(where: { $0.value.contains(part) }) else { return XCTFail("no page has \(part)") }
         row(page.key, app).tap()
@@ -954,12 +954,46 @@ final class DemoTests: XCTestCase {
         app.buttons["Bật Đèn sân"].tap()
         XCTAssertTrue(app.buttons["Tắt Đèn sân"].appears(within: 5))
 
-        app.tabBars.buttons["Cài đặt"].tap()
-        XCTAssertTrue(app.navigationBars["Cài đặt"].appears(within: 5))
-        shot("102-settings")
-        setting("Nhà từ xa", app)
-        XCTAssertTrue(said("raspberrypi", app).appears(within: 5))
-        shot("103-spokes")
+        // Quản trị: the map, one machine with its charts, an update, and a sensor chosen from what was found.
+        row("Quản trị", app).tap()
+        XCTAssertTrue(said("Hub đang nhận", app).appears(within: 5))
+        shot("103-manage")
+        row("Xưởng", app).tap()
+        XCTAssertTrue(app.staticTexts["Bộ xử lý"].firstMatch.appears(within: 5))
+        shot("170-node")
+        row("Cập nhật ngay", app).tap()
+        let agree = app.buttons.matching(NSPredicate(format: "label == 'Cập nhật'")).firstMatch
+        XCTAssertTrue(agree.appears(within: 5))
+        agree.tap()
+        XCTAssertTrue(app.buttons["Cập nhật ngay"].waitForNonExistence(timeout: 5))
+        let system = row("Cập nhật hệ điều hành", app)
+        system.tap()
+        XCTAssertTrue(said("tự quay lại bản cũ", app).appears(within: 5))
+        shot("175-system")
+        agree.tap()
+        XCTAssertTrue(system.waitForNonExistence(timeout: 5))
+        for _ in 0 ..< 6 where !app.staticTexts["Thời gian trả lời"].exists { app.swipeUp() }
+        shot("171-node-charts")
+        for _ in 0 ..< 6 { app.swipeUp() }
+        shot("172-node-sensor")
+        app.navigationBars.buttons.firstMatch.tap()
+        row("Thêm cảm biến", app).tap()
+        XCTAssertTrue(said("Thấy 2 thiết bị", app).appears(within: 5))
+        said("Một số đo, như nhiệt độ", app).tap()
+        row("Đọc thử", app).tap()
+        let called = app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Kho lạnh")).firstMatch
+        XCTAssertTrue(said("Theo dõi số nào", app).appears(within: 5))
+        for _ in 0 ..< 4 where !called.exists || !called.isHittable { app.swipeUp() }
+        called.tap()
+        called.typeText("Tu lanh")
+        shot("173-sensor")
+        row("Lưu", app).tap()
+        XCTAssertTrue(app.buttons["Lưu"].waitForNonExistence(timeout: 5))
+        for _ in 0 ..< 4 where !app.staticTexts["Tu lanh"].exists { app.swipeUp() }
+        XCTAssertTrue(said("Tu lanh", app).appears(within: 5))
+        for _ in 0 ..< 4 { app.swipeUp() }
+        shot("174-manage-end")
+        for _ in 0 ..< 6 { app.swipeDown() }
         app.buttons["Thêm nhà"].firstMatch.tap()
         app.alerts.textFields.firstMatch.tap()
         app.alerts.textFields.firstMatch.typeText("Ba me")
@@ -967,8 +1001,10 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Gửi liên kết sang máy tính"].appears(within: 5))
         shot("104-install")
         app.buttons["Đóng"].firstMatch.tap()
-        app.navigationBars.buttons.firstMatch.tap()
 
+        app.tabBars.buttons["Cài đặt"].tap()
+        XCTAssertTrue(app.navigationBars["Cài đặt"].appears(within: 5))
+        shot("102-settings")
         setting("Quy tắc", app)
         row("Nhà nghỉ Đà Lạt", app).tap()
         XCTAssertTrue(app.switches["Báo cho gia đình"].appears(within: 5))

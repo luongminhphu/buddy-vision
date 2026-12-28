@@ -23,7 +23,7 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, homes, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, counter, imou
+        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, manage, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, counter, imou
 
         var name: LocalizedStringResource {
             switch self {
@@ -44,7 +44,7 @@ enum Guide {
             case .backup: "Sao lưu"
             case .signin: .signIns
             case .problems: "Nhật ký lỗi"
-            case .homes: "Nhà từ xa"
+            case .manage: "Quản trị"
             case .rhythm: "Hoạt động thường nhật"
             case .gadgets: "Thiết bị thông minh"
             case .rules: "Quy tắc"
@@ -78,11 +78,11 @@ enum Guide {
                 "Đăng nhập như trong app Xiaomi Home. Xiaomi có thể gửi một mã xác nhận.",
                 "Bấm Thêm cạnh từng camera.",
             ]),
-            Topic(id: "homes", name: "Nhà từ xa", question: "Xem camera ở nhà khác", tip: "Cắm một Raspberry Pi ở nhà đó. Nó tự nối về đây, không phải chỉnh router.", note: "Nhà đó mất mạng thì tạm không xem được. Có mạng lại, thiết bị tự nối.", also: "spoke hub nha ba me tu xa raspberry pi cau noi", page: .homes, shots: [
-                "Ở Nhà từ xa, bấm Thêm nhà, đặt tên rồi tải ảnh thẻ nhớ.",
+            Topic(id: "homes", name: "Nhà từ xa", question: "Xem camera ở nhà khác", tip: "Cắm một Raspberry Pi ở nhà đó. Nó tự nối về đây, không phải chỉnh router.", note: "Nhà đó mất mạng thì tạm không xem được. Có mạng lại, thiết bị tự nối.", also: "spoke hub nha ba me tu xa raspberry pi cau noi", page: .manage, shots: [
+                "Ở Quản trị, bấm Thêm nhà, đặt tên rồi tải ảnh thẻ nhớ.",
                 "Ghi file vào thẻ nhớ bằng Raspberry Pi Imager.",
                 "Ở nhà đó: lắp thẻ, cắm dây mạng và nguồn. Khoảng 2 phút là nối xong.",
-                "Bấm Thêm camera ở đây. Camera nhà đó hiện chung với camera của bạn.",
+                "Bấm vào nhà đó, rồi Thêm camera ở đây. Camera nhà đó hiện chung với camera của bạn.",
             ]),
             Topic(id: "onvif", question: "ONVIF là gì", tip: "ONVIF là tiếng nói chung giúp một app dùng được camera nhiều hãng.", steps: false, shots: [
                 "Một app xem được camera của nhiều hãng.",
@@ -201,6 +201,18 @@ enum Guide {
             ]),
         ]),
         Chapter(title: "Giám sát", symbol: "waveform.path.ecg", topics: [
+            Topic(id: "manage", name: "Quản trị", question: "Quản lý Hub và các Spoke", tip: "Hub là máy chủ này. Spoke là thiết bị nhỏ ở nơi khác. Đường xanh là nối tốt, đường đứt là mất kết nối.", note: "Spoke cài trên Windows chưa báo được bộ nhớ, ổ đĩa và nhiệt độ. Cập nhật hệ điều hành làm camera ở đó ngắt vài phút, và không thay phần khởi động có sẵn trong Raspberry Pi.", also: "management hub spoke ha tang so do mang suc khoe health zero touch cap nhat tu xa van phong nha xuong", page: .manage, shots: [
+                "Sơ đồ cho thấy nơi nào ổn, nơi nào cần xem.",
+                "Bấm một ô để xem sức khoẻ máy, biểu đồ và cảm biến ở đó.",
+                "Bản mới tới một nơi trước. Nơi đó chạy ổn thì các nơi khác mới theo.",
+                "Hệ điều hành mới được chạy thử. Không ổn thì Spoke tự quay lại bản cũ.",
+                "Quy tắc và cảm biến được gửi tới từng Spoke, nên mất mạng nó vẫn tự làm việc.",
+            ]),
+            Topic(id: "sensors", name: "Cảm biến", question: "Theo dõi thiết bị và nhiệt độ ở mỗi nơi", tip: "Hub và Spoke tự hỏi thiết bị trong mạng của mình mỗi 30 giây, và chỉ báo về khi có thay đổi.", note: "Đọc được số đo từ thiết bị trả lời JSON qua HTTP, như Shelly và Tasmota. Zigbee, Modbus và cảm biến cần mật khẩu thì chưa.", also: "sensor kho lanh may in shelly tasmota nha thong minh van phong nha xuong nhiet do", cover: 1, page: .manage, shots: [
+                "Bấm Thêm cảm biến, chọn thiết bị app tìm thấy.",
+                "Theo dõi máy còn hoạt động không, hoặc một số đo như nhiệt độ.",
+                "Vượt mức bạn đặt hoặc thiết bị im lặng thì quản trị viên nhận thông báo.",
+            ]),
             Topic(id: "monitor", name: "Giám sát", question: "Camera có chạy ổn định không", tip: "Camera nào hay mất kết nối, trả lời chậm hay gửi nhiều dữ liệu.", note: "Số liệu giữ 7 ngày. Nhiều camera gia đình không có SNMP.", also: "bang thong luu luong snmp netflow", page: .monitor, shots: [
                 "Khoảng 30 giây một lần, máy chủ đo từng camera.",
                 "Muốn thấy tổng lưu lượng: bật SNMP trên camera, rồi bấm Thiết lập SNMP.",

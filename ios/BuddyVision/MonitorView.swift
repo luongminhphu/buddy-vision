@@ -250,9 +250,10 @@ private struct MonitorTile: View {
     }
 }
 
-private extension Monitor.Row {
+extension Monitor.Row {
     static let red = Color(light: 0xB3261E, dark: 0xFF8A80), amber = Color(light: 0x805000, dark: 0xF2C46D)
-    var colour: Color { state == "lost" ? Self.red : state == "trouble" ? Self.amber : state == "good" ? Color(light: 0x2E6B34, dark: 0x8FD694) : .muted }
+    var colour: Color { Self.colour(state) }
+    static func colour(_ state: String) -> Color { state == "lost" ? Self.red : state == "trouble" ? Self.amber : state == "good" ? Color(light: 0x2E6B34, dark: 0x8FD694) : .muted }
 }
 
 private struct MonitoredCamera: View {
@@ -261,16 +262,7 @@ private struct MonitoredCamera: View {
     @Binding var data: Monitor?
     var days: Int
     var reload: () async -> Void
-    @Environment(Session.self) private var session
     @State private var editing = false
-
-    private struct Dot: Identifiable {
-        var id: Int
-        var run: String // a line stops where nothing was measured
-        var at: Date
-        var value: Double
-        var series: String
-    }
 
     var body: some View {
         if let data, let row = data.cameras.first(where: { $0.id == id }) {
@@ -375,31 +367,53 @@ private struct MonitoredCamera: View {
         Label { Text("Bị mất") } icon: { Image(systemName: "square.fill").foregroundStyle(Color.primary) }
     }
 
-    @ViewBuilder
-    private func chart(_ title: LocalizedStringKey, _ points: [Monitor.Point], _ data: Monitor, _ series: [(String, KeyPath<Monitor.Point, Double?>)], _ unit: @escaping (Double?) -> String) -> some View {
-        let dots = Self.dots(points, series, date)
-        if !dots.isEmpty {
-            Section(title) {
+    private func chart(_ title: LocalizedStringKey, _ points: [Monitor.Point], _ data: Monitor, _ series: [(String, KeyPath<Monitor.Point, Double?>)], _ unit: @escaping (Double?) -> String) -> Trend {
+        Trend(title: Text(title), from: data.from, until: data.until, series: series.map { one in (one.0, points.map { ($0.at, $0[keyPath: one.1]) }) }, unit: unit)
+    }
+}
+
+/// A line for each series over one scale, or nothing when nothing was measured.
+struct Trend: View {
+    var title: Text
+    var from, until: Int
+    var series: [(String, [(Int, Double?)])]
+    var unit: (Double?) -> String
+    @Environment(Session.self) private var session
+
+    private struct Dot: Identifiable {
+        var id: Int
+        var run: String // a line stops where nothing was measured
+        var at: Date
+        var value: Double
+        var series: String
+    }
+
+    var body: some View {
+        let dots = dots
+        if let top = dots.map(\.value).max(), let bottom = dots.map(\.value).min() {
+            Section {
                 Chart(dots) { dot in
                     LineMark(x: .value("Lúc", dot.at), y: .value("", dot.value), series: .value("", dot.run)).foregroundStyle(by: .value("", dot.series)).lineStyle(by: .value("", dot.series))
                 }
-                .chartXScale(domain: date(data.from) ... date(data.until))
-                .chartYScale(domain: 0 ... max(1, dots.map(\.value).max() ?? 1))
+                .chartXScale(domain: date(from) ... date(until))
+                .chartYScale(domain: min(0, bottom) ... max(1, top))
                 .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) { mark in AxisGridLine(); AxisValueLabel { Text(unit(mark.as(Double.self))) } } }
                 .chartForegroundStyleScale(domain: series.map(\.0), range: [session.accent, Color.primary].prefix(series.count).map(\.self))
                 .chartLegend(series.count > 1 ? .visible : .hidden)
                 .frame(height: 170)
-                Text("Cao nhất \(unit(dots.map(\.value).max()))").font(.subheadline).foregroundStyle(Color.muted)
-            }
+                Text(bottom < 0 ? "Từ \(unit(bottom)) đến \(unit(top))" : "Cao nhất \(unit(top))").font(.subheadline).foregroundStyle(Color.muted) // below 0 in a freezer
+            } header: { title }
         }
     }
 
-    private static func dots(_ points: [Monitor.Point], _ series: [(String, KeyPath<Monitor.Point, Double?>)], _ date: (Int) -> Date) -> [Dot] {
+    private func date(_ at: Int) -> Date { Date(timeIntervalSince1970: TimeInterval(at)) }
+
+    private var dots: [Dot] {
         var dots: [Dot] = [], run = 0
-        for (name, path) in series {
+        for (name, points) in series {
             run += 1
-            for point in points {
-                if let value = point[keyPath: path] { dots.append(Dot(id: dots.count, run: "\(run)", at: date(point.at), value: value, series: name)) } else { run += 1 }
+            for (at, value) in points {
+                if let value { dots.append(Dot(id: dots.count, run: "\(run)", at: date(at), value: value, series: name)) } else { run += 1 }
             }
         }
         return dots
