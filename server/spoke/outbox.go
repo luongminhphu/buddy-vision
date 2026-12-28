@@ -63,7 +63,14 @@ func replaceFile(path string, raw []byte) error {
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	if err := os.Rename(f.Name(), path); err != nil {
+		return err
+	}
+	if dir, err := os.Open(filepath.Dir(path)); err == nil { // the new name, too, would only reach the disk seconds later
+		dir.Sync() // Windows can't, and does it by itself
+		dir.Close()
+	}
+	return nil
 }
 
 func (o Outbox) path(key string) string { return filepath.Join(o.Dir, key+".json") }
