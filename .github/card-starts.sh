@@ -6,9 +6,10 @@ gunzip -c "$1/raspberry-pi.rest.gz" | cat "$1/raspberry-pi.start" - > "$work/car
 truncate -s 8G "$work/card.img"
 mcopy -i "$work/card.img@@4M" ::/vmlinuz ::/bcm2710-rpi-3-b.dtb ::/cmdline.txt "$work/"
 # This emulator's watchdog resets at once instead of counting.
+# The network card has an address of the usual kind, or Linux would call it usb0 and not eth0 as on a real Pi.
 qemu-system-aarch64 -M raspi3b -m 1G -kernel "$work/vmlinuz" -dtb "$work/bcm2710-rpi-3-b.dtb" \
 	-append "$(tr -d '\n' < "$work/cmdline.txt") initcall_blacklist=bcm2835_wdt_driver_init console=ttyS0,115200" \
-	-drive "file=$work/card.img,if=sd,format=raw" -device usb-net,netdev=n -netdev user,id=n \
+	-drive "file=$work/card.img,if=sd,format=raw" -device usb-net,netdev=n,mac=40:54:00:12:34:57 -netdev user,id=n \
 	-display none -serial null -serial "file:$work/log" -no-reboot > /dev/null 2>&1 &
 qemu=$!
 for _ in $(seq 120); do

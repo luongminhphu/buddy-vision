@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    paths: ["server/**", "deploy/**", ".github/workflows/ci.yml"] # what the image is made of; a tag always runs
+    paths: ["server/**", "deploy/**", ".github/workflows/ci.yml", ".github/card-starts.sh"] # what the image is made of; a tag always runs
 permissions:
   contents: read
 concurrency:
