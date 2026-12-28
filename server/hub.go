@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -70,6 +71,8 @@ type spokeLinks struct {
 type spokeLink struct {
 	id       int64
 	session  *yamux.Session
+	ticket   string         // lets this spoke fetch programs while it is connected
+	video    *yamux.Session // a connection of its own for pictures; nil while there is none
 	since    time.Time
 	networks []string
 	macs     map[string]string
@@ -142,9 +145,32 @@ func (h *spokeLinks) lookAt(ctx context.Context, l *spokeLink, wake bool) {
 	l.networks, l.macs = reply.Networks, reply.MACs
 }
 
+type videoKey struct{}
+
+// forVideo marks a connection that will carry pictures.
+func forVideo(ctx context.Context) context.Context { return context.WithValue(ctx, videoKey{}, true) }
+
+func (l *spokeLink) open(video bool) (net.Conn, error) {
+	if video {
+		hub.mu.Lock()
+		session := l.video
+		hub.mu.Unlock()
+		if session != nil {
+			if conn, err := session.OpenStream(); err == nil {
+				return conn, nil
+			}
+		}
+	}
+	conn, err := l.session.OpenStream()
+	if err != nil { // a nil stream must not become a connection
+		return nil, err
+	}
+	return conn, nil
+}
+
 // stream opens one conversation inside the spoke's connection.
 func (l *spokeLink) stream(ctx context.Context, call spoke.Call, limit time.Duration) (net.Conn, error) {
-	conn, err := l.session.OpenStream()
+	conn, err := l.open(ctx.Value(videoKey{}) != nil)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", errSpokeAway, err)
 	}
@@ -162,7 +188,11 @@ const maxReply = 32 << 20
 
 func (l *spokeLink) ask(ctx context.Context, call spoke.Call) (spoke.Reply, error) {
 	var reply spoke.Reply
-	conn, err := l.stream(ctx, call, 90*time.Second)
+	limit := 90 * time.Second
+	if call.Do == "system" {
+		limit = spoke.SystemTakes
+	}
+	conn, err := l.stream(ctx, call, limit)
 	if err != nil {
 		return reply, err
 	}
@@ -251,7 +281,7 @@ func forPlayer(ctx context.Context, addr string) (string, error) {
 			}
 			go func() {
 				defer player.Close()
-				device, err := dialCamera(ctx, 5*time.Second, target)
+				device, err := dialCamera(forVideo(ctx), 5*time.Second, target)
 				if err != nil {
 					slog.Info("no video from another home", "err", err)
 					return
@@ -564,17 +594,26 @@ func (a *app) removeSpoke(w http.ResponseWriter, r *request) error {
 func (a *app) joinSpoke(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Code string
+		Key  string // the public one
 		spoke.Hello
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
 	about, _ := json.Marshal(trimmed(in.Hello))
-	token := rand.Text() + rand.Text()
+	// A card or a program from before spokes had keys gets a token instead.
+	var token string
+	var key, hash any
+	if spoke.ValidKey(in.Key) {
+		key = in.Key
+	} else {
+		token = rand.Text() + rand.Text()
+		hash = hashToken(token)
+	}
 	var id int64
 	now := time.Now().Unix()
-	err := a.store.db.QueryRow(`UPDATE spokes SET code_hash = NULL, token_hash = $1, about = $2, joined_at = $3, last_seen = $3
-		WHERE code_hash = $4 AND code_until > $3 RETURNING id`, hashToken(token), string(about), now, hashToken(in.Code)).Scan(&id)
+	err := a.store.db.QueryRow(`UPDATE spokes SET code_hash = NULL, token_hash = $1, public_key = $5, about = $2, joined_at = $3, last_seen = $3
+		WHERE code_hash = $4 AND code_until > $3 RETURNING id`, hash, string(about), now, hashToken(in.Code), key).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, r, errNotFound)
 		return
@@ -601,8 +640,22 @@ func trimmed(h spoke.Hello) spoke.Hello {
 	return h
 }
 
-// spokeKey returns the spoke whose key the request carries.
-func (a *app) spokeKey(r *http.Request) (id int64, err error) {
+// spokeKey returns the spoke that the request says it comes from. With a public key it still has to be proven.
+func (a *app) spokeKey(r *http.Request) (id int64, public string, err error) {
+	if public = r.Header.Get(spoke.KeyHeader); !spoke.ValidKey(public) {
+		public = ""
+	}
+	if public != "" {
+		err = a.store.db.QueryRow(`SELECT id FROM spokes WHERE public_key = $1`, public).Scan(&id)
+		if !errors.Is(err, sql.ErrNoRows) {
+			return id, public, err
+		}
+	}
+	id, err = a.spokeToken(r)
+	return id, public, err
+}
+
+func (a *app) spokeToken(r *http.Request) (id int64, err error) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok {
 		return 0, errNotFound
@@ -616,7 +669,7 @@ func (a *app) spokeKey(r *http.Request) (id int64, err error) {
 
 // linkSpoke takes a spoke's call. From then on this server asks and the spoke answers, all inside that connection.
 func (a *app) linkSpoke(w http.ResponseWriter, r *http.Request) {
-	id, err := a.spokeKey(r)
+	id, public, err := a.spokeKey(r)
 	if errors.Is(err, errNotFound) {
 		writeError(w, http.StatusGone, "removed", "Không tìm thấy mục này. Có thể nó đã bị xoá.")
 		return
@@ -628,24 +681,73 @@ func (a *app) linkSpoke(w http.ResponseWriter, r *http.Request) {
 	var hello spoke.Hello
 	json.Unmarshal([]byte(r.Header.Get("X-Spoke")), &hello)
 	hello = trimmed(hello)
+	w.Header().Set(spoke.PartHeader, spoke.PartVideo)
+	if public != "" {
+		w.Header().Set(spoke.ProveHeader, "1")
+	}
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		slog.Info("spoke did not connect", "spoke", id, "err", err)
 		return
 	}
+	if public != "" {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		if err := spoke.Proven(ctx, ws, public); err != nil {
+			slog.Warn("a spoke could not prove who it is", "spoke", id, "err", err)
+			ws.Close(websocket.StatusPolicyViolation, "")
+			return
+		}
+		// One that came with a token gets in by its key alone from now on.
+		if _, err := a.store.db.Exec(`UPDATE spokes SET public_key = $1, token_hash = NULL WHERE id = $2 AND public_key IS NULL AND token_hash IS NOT NULL`, public, id); err != nil {
+			slog.Error("spoke key not kept", "spoke", id, "err", err)
+		}
+	}
 	ws.SetReadLimit(-1) // yamux has its own limits
-	conn := &countedConn{Conn: websocket.NetConn(context.Background(), ws, websocket.MessageBinary)}
-	session, err := yamux.Server(conn, spoke.Muxing())
+	l, read := (*spokeLink)(nil), new(atomic.Int64)
+	if r.Header.Get(spoke.PartHeader) == spoke.PartVideo {
+		if l = hub.get(id); l == nil { // the first connection has just ended
+			ws.CloseNow()
+			return
+		}
+		read = l.bytes
+	}
+	session, err := yamux.Server(&countedConn{websocket.NetConn(context.Background(), ws, websocket.MessageBinary), read}, spoke.Muxing())
 	if err != nil {
 		ws.CloseNow()
 		return
 	}
-	go a.keepSpoke(id, hello, session, &conn.read)
+	if l != nil {
+		go hub.keepVideo(l, session)
+		return
+	}
+	go a.keepSpoke(id, hello, session, read)
+}
+
+// keepVideo makes that the way for pictures as long as both connections last.
+func (h *spokeLinks) keepVideo(l *spokeLink, session *yamux.Session) {
+	h.mu.Lock()
+	old := l.video
+	l.video = session
+	h.mu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+	select {
+	case <-session.CloseChan():
+	case <-l.session.CloseChan():
+		session.Close()
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if l.video == session {
+		l.video = nil
+	}
 }
 
 type countedConn struct {
 	net.Conn
-	read atomic.Int64
+	read *atomic.Int64
 }
 
 func (c *countedConn) Read(p []byte) (int, error) {
@@ -655,7 +757,7 @@ func (c *countedConn) Read(p []byte) (int, error) {
 }
 
 func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session, bytes *atomic.Int64) {
-	l := &spokeLink{id: id, session: session, since: time.Now(), hello: hello, bytes: bytes}
+	l := &spokeLink{id: id, session: session, ticket: rand.Text(), since: time.Now(), hello: hello, bytes: bytes}
 	hub.mu.Lock()
 	old := hub.links[id]
 	hub.links[id] = l
@@ -761,9 +863,22 @@ func (a *app) welcome(ctx context.Context, l *spokeLink) {
 // The programs come with the server, so a spoke always fits it.
 var spokeDir = firstNonEmpty(os.Getenv("BV_SPOKE_DIR"), "/usr/local/share/buddy-spoke")
 
-var spokeTarget = regexp.MustCompile(`^(?:linux-(?:amd64|arm64|arm)|windows-amd64)$`)
+var spokeTarget = regexp.MustCompile(`^(?:linux-(?:amd64|arm64|arm)|windows-amd64|raspberry-pi\.system)$`)
 
 var spokeSums sync.Map // the programs never change while the server runs
+
+// spokeRelease is what this server has for its spokes, with the signature that they check. It is nil in a server that somebody
+// built on their own computer: such a one gives new programs, but no new systems.
+func spokeRelease() (*spoke.Signed, spoke.Release) {
+	var s spoke.Signed
+	var r spoke.Release
+	var err error
+	if s.Release, err = os.ReadFile(filepath.Join(spokeDir, "release.json")); err != nil || json.Unmarshal(s.Release, &r) != nil {
+		return nil, r
+	}
+	s.Bundle, _ = os.ReadFile(filepath.Join(spokeDir, "release.bundle"))
+	return &s, r
+}
 
 // spokeProgram is the checksum of the program for a kind of machine, or "" when there is none.
 func spokeProgram(target string) string {
@@ -858,7 +973,19 @@ func fileSafe(r rune) rune {
 
 func (a *app) spokeUpdate(w http.ResponseWriter, r *http.Request) {
 	target := r.PathValue("target")
-	if _, err := a.spokeKey(r); err != nil || spokeProgram(target) == "" {
+	if spokeProgram(target) == "" {
+		http.NotFound(w, r)
+		return
+	}
+	ticket := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	invited := slices.ContainsFunc(hub.all(), func(l *spokeLink) bool {
+		return subtle.ConstantTimeCompare([]byte(l.ticket), []byte(ticket)) == 1
+	})
+	if !invited { // programs from before there were tickets send their token
+		_, err := a.spokeToken(r)
+		invited = err == nil
+	}
+	if !invited {
 		http.NotFound(w, r)
 		return
 	}

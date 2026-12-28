@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -182,6 +183,30 @@ func TestNodesFromEndToEnd(t *testing.T) {
 	until("waits for an admin", func() bool { return !page.ByItself && page.Nodes[1].Version == "waiting" })
 	call("POST", "/api/nodes/"+jsonOf(home.ID)+"/update", nil, 202)
 	until("the refusal", func() bool { return page.Nodes[1].Version == "failed" && page.Nodes[1].Failure != "" })
+
+	// The system on a memory card, too. Only the ticket of a connected spoke opens the download.
+	call("POST", "/api/nodes/"+jsonOf(home.ID)+"/system", nil, 400) // there is none
+	system := filepath.Join(spokeDir, "raspberry-pi.system")
+	os.WriteFile(system, []byte("system"), 0o600)
+	sum, _ := spoke.Sum(system)
+	manifest := filepath.Join(spokeDir, "release.json")
+	os.WriteFile(manifest, fmt.Appendf(nil, `{"built":5,"programs":{},"system":{"built":200,"sum":%q}}`, sum), 0o600)
+	t.Cleanup(func() { os.Remove(system); os.Remove(manifest) })
+	a.store.db.Exec(`UPDATE spokes SET about = '{"os":"linux","arch":"arm64","sum":"old","built":6,"system":100}'`)
+	until("an older system", func() bool {
+		return page.Nodes[1].System != nil && page.Nodes[1].System.Version == "waiting" && page.Nodes[1].System.Built == 100
+	})
+	call("POST", "/api/nodes/"+jsonOf(home.ID)+"/system", nil, 202)
+	until("the refusal", func() bool { return page.Nodes[1].System.Version == "failed" && page.Nodes[1].System.Failure != "" })
+	a.store.db.Exec(`UPDATE spokes SET about = '{"system":100,"failed":200}', system_update = '{"sum":"200","at":1,"tries":2}'`)
+	until("back to the old one", func() bool { return page.Nodes[1].System.Failure == wentBack })
+	for ticket, want := range map[string]int{hub.get(home.ID).ticket: 200, "x": 404, "": 404} {
+		req, _ := http.NewRequest("GET", p.srv.URL+"/spoke-program/raspberry-pi.system", nil)
+		req.Header.Set("Authorization", "Bearer "+ticket)
+		if resp, err := p.srv.Client().Do(req); err != nil || resp.StatusCode != want {
+			t.Errorf("ticket %q: %v %v", ticket, resp.StatusCode, err)
+		}
+	}
 	if status, _ := p.api("GET", "/api/nodes", "", nil); status != 401 {
 		t.Errorf("anybody may look: %d", status)
 	}

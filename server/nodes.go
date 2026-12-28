@@ -258,7 +258,10 @@ func (n *nodes) sick(id int64, name string, wrong []string, now time.Time) messa
 
 /* ---------- new versions, one home after the other ---------- */
 
-// spokeUpdateTry is the last try to change the program of a spoke.
+// A Raspberry Pi on a card of ours also gets new versions of the system under the program, in the same order. Its cameras
+// are away for a few minutes, so by itself that happens only at night.
+
+// spokeUpdateTry is the last try to change the program of a spoke, or its system.
 type spokeUpdateTry struct {
 	Sum   string `json:"sum"`
 	At    int64  `json:"at"`
@@ -276,6 +279,8 @@ const (
 
 type nodeProgram struct {
 	id      int64
+	system  bool // not the program but what it runs on; its sums are the times when a system was made
+	newer   bool // than what this server has
 	online  bool
 	since   time.Time // when it connected
 	sum     string
@@ -286,15 +291,19 @@ type nodeProgram struct {
 
 func (p nodeProgram) judged(now time.Time) nodeProgram {
 	took := now.Sub(time.Unix(p.try.At, 0))
+	takes, tries := updateTakes, updateTries
+	if p.system {
+		takes, tries = spoke.SystemTakes+updateTakes, 2 // each one turns the cameras off
+	}
 	switch {
 	case p.want == "" || p.sum == "":
-	case p.sum == p.want:
+	case p.sum == p.want || p.newer:
 		p.version = "current"
 	case p.try.Sum != p.want:
 		p.version = "waiting"
-	case p.try.Error == "" && took < updateTakes:
+	case p.try.Error == "" && took < takes:
 		p.version = "updating"
-	case p.try.Tries < updateTries && took > updateAgain:
+	case p.try.Tries < tries && took > updateAgain:
 		p.version = "waiting"
 	default:
 		p.version = "failed"
@@ -332,30 +341,48 @@ func provenIn(list []nodeProgram, want string, now time.Time) bool {
 	})
 }
 
-func (a *app) programs(now time.Time) ([]nodeProgram, error) {
-	rows, err := a.store.db.Query(`SELECT id, about, update FROM spokes WHERE joined_at > 0 ORDER BY id`)
+// wentBack is what the page looks for in the failure of a system.
+const wentBack = "it went back to the old system"
+
+func (a *app) programs(now time.Time) (programs, systems []nodeProgram, err error) {
+	_, has := spokeRelease()
+	if spokeProgram("raspberry-pi.system") != has.System.Sum {
+		has.System.Built = 0
+	}
+	rows, err := a.store.db.Query(`SELECT id, about, update, system_update FROM spokes WHERE joined_at > 0 ORDER BY id`)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
-	var list []nodeProgram
 	for rows.Next() {
 		var p nodeProgram
-		var about, try []byte
-		if err := rows.Scan(&p.id, &about, &try); err != nil {
-			return nil, err
+		var about, try, systemTry []byte
+		if err := rows.Scan(&p.id, &about, &try, &systemTry); err != nil {
+			return nil, nil, err
 		}
+		s := nodeProgram{id: p.id, system: true}
 		var hello spoke.Hello
-		if err := errors.Join(json.Unmarshal(about, &hello), json.Unmarshal(try, &p.try)); err != nil {
-			return nil, err
+		if err := errors.Join(json.Unmarshal(about, &hello), json.Unmarshal(try, &p.try), json.Unmarshal(systemTry, &s.try)); err != nil {
+			return nil, nil, err
 		}
-		p.sum, p.want = hello.Sum, spokeProgram(hello.OS+"-"+hello.Arch)
 		if l := hub.get(p.id); l != nil {
 			p.online, p.since = true, l.since
+			s.online, s.since = p.online, p.since
 		}
-		list = append(list, p.judged(now))
+		p.sum, p.want, p.newer = hello.Sum, spokeProgram(hello.OS+"-"+hello.Arch), has.Built > 0 && hello.Built > has.Built
+		programs = append(programs, p.judged(now))
+		if hello.System > 0 {
+			s.sum = strconv.FormatInt(hello.System, 10)
+			if has.System.Built > 0 {
+				s.want, s.newer = strconv.FormatInt(has.System.Built, 10), hello.System > has.System.Built
+			}
+			if s.try.Error == "" && hello.Failed == has.System.Built && s.online && s.since.Unix() > s.try.At {
+				s.try.Error = wentBack
+			}
+		}
+		systems = append(systems, s.judged(now))
 	}
-	return list, rows.Err()
+	return programs, systems, rows.Err()
 }
 
 func (a *app) updatesByItself() (yes bool, err error) {
@@ -370,18 +397,34 @@ func (a *app) rollOut(ctx context.Context, now time.Time) error {
 	if yes, err := a.updatesByItself(); err != nil || !yes {
 		return err
 	}
-	list, err := a.programs(now)
+	list, systems, err := a.programs(now)
 	if err != nil {
 		return err
 	}
 	for _, id := range nextUpdates(list, now) {
-		p := list[slices.IndexFunc(list, func(p nodeProgram) bool { return p.id == id })]
-		if err := a.beginUpdate(ctx, p, now); err != nil {
-			return err
+		err = errors.Join(err, a.beginUpdate(ctx, programOf(list, id), now))
+	}
+	if !atNight(now) {
+		return err
+	}
+	for _, id := range nextUpdates(systems, now) {
+		if v := programOf(list, id).version; v == "current" || v == "failed" { // one thing at a time
+			err = errors.Join(err, a.beginUpdate(ctx, programOf(systems, id), now))
 		}
 	}
-	return nil
+	return err
 }
+
+func programOf(list []nodeProgram, id int64) nodeProgram {
+	for _, p := range list {
+		if p.id == id {
+			return p
+		}
+	}
+	return nodeProgram{}
+}
+
+func atNight(now time.Time) bool { return now.Hour() >= 2 && now.Hour() < 5 }
 
 // beginUpdate notes the try before it asks, so a server that restarts meanwhile knows of it.
 func (a *app) beginUpdate(ctx context.Context, p nodeProgram, now time.Time) error {
@@ -393,31 +436,40 @@ func (a *app) beginUpdate(ctx context.Context, p nodeProgram, now time.Time) err
 	if p.try.Sum == p.want {
 		try.Tries += p.try.Tries
 	}
-	if err := a.noteUpdate(p.id, try); err != nil {
+	if err := a.noteUpdate(p, try); err != nil {
 		return err
 	}
+	signed, _ := spokeRelease()
+	call, limit := spoke.Call{Do: "update", Sum: p.want, Ticket: l.ticket, Release: signed}, 2*time.Minute
+	if p.system {
+		call.Do, limit = "system", spoke.SystemTakes
+	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
 		defer cancel()
-		_, err := l.ask(ctx, spoke.Call{Do: "update", Sum: p.want})
+		_, err := l.ask(ctx, call)
 		var refused spokeRefusal
 		if !errors.As(err, &refused) {
 			return // done, or the connection ended on the way: the program that calls next tells
 		}
-		slog.Warn("spoke not updated", "spoke", p.id, "err", err)
+		slog.Warn("spoke not updated", "spoke", p.id, "system", p.system, "err", err)
 		if try.Error = string(refused); len(try.Error) > 300 {
 			try.Error = strings.ToValidUTF8(try.Error[:300], "")
 		}
-		if err := a.noteUpdate(p.id, try); err != nil {
+		if err := a.noteUpdate(p, try); err != nil {
 			slog.Error("spokes not updated", "err", err)
 		}
 	}()
 	return nil
 }
 
-func (a *app) noteUpdate(id int64, try spokeUpdateTry) error {
+func (a *app) noteUpdate(p nodeProgram, try spokeUpdateTry) error {
 	raw, _ := json.Marshal(try)
-	_, err := a.store.db.Exec(`UPDATE spokes SET update = $1 WHERE id = $2`, strings.ReplaceAll(string(raw), `\u0000`, ""), id)
+	query := `UPDATE spokes SET update = $1 WHERE id = $2`
+	if p.system {
+		query = `UPDATE spokes SET system_update = $1 WHERE id = $2`
+	}
+	_, err := a.store.db.Exec(query, strings.ReplaceAll(string(raw), `\u0000`, ""), p.id)
 	return err
 }
 
@@ -442,9 +494,15 @@ func (a *app) putUpdates(w http.ResponseWriter, r *request) error {
 func (a *app) updateSpoke(w http.ResponseWriter, r *request) error {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	now := time.Now()
-	list, err := a.programs(now)
+	list, systems, err := a.programs(now)
 	if err != nil {
 		return err
+	}
+	if strings.HasSuffix(r.Pattern, "/system") {
+		if programOf(list, id).version == "updating" {
+			return badRequest("Spoke này đang cập nhật.")
+		}
+		list = systems
 	}
 	i := slices.IndexFunc(list, func(p nodeProgram) bool { return p.id == id })
 	if i < 0 {
@@ -851,8 +909,15 @@ type nodeView struct {
 	Checked   int64         `json:"checked"`
 	Version   string        `json:"version"` // "" unknown | current | waiting | updating | failed
 	Failure   string        `json:"failure"` // of the last update, in the program's own words
+	System    *nodeSystem   `json:"system"`  // nil when it is not ours: a computer, or this server
 	Setup     string        `json:"setup"`   // given | waiting | failed
 	SetupAt   int64         `json:"setupAt"`
+}
+
+type nodeSystem struct {
+	Built   int64  `json:"built"`
+	Version string `json:"version"`
+	Failure string `json:"failure"`
 }
 
 func (a *app) listNodes(w http.ResponseWriter, r *request) error {
@@ -861,7 +926,7 @@ func (a *app) listNodes(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	programs, err := a.programs(now)
+	programs, systems, err := a.programs(now)
 	if err != nil {
 		return err
 	}
@@ -925,6 +990,12 @@ func (a *app) listNodes(w http.ResponseWriter, r *request) error {
 		if i := slices.IndexFunc(programs, func(p nodeProgram) bool { return p.id == s.ID }); i >= 0 {
 			if n.Version = programs[i].version; n.Version == "failed" {
 				n.Failure = programs[i].try.Error
+			}
+			if x := systems[i]; x.sum != "" {
+				n.System = &nodeSystem{Version: x.version}
+				if n.System.Built, _ = strconv.ParseInt(x.sum, 10, 64); x.version == "failed" {
+					n.System.Failure = x.try.Error
+				}
 			}
 		}
 		list = append(list, n)

@@ -7,7 +7,7 @@
         "github.com/luongminhphu/buddy-vision/server/spoke/app": {
             "GoBuildFlags": ["-trimpath", "-ldflags=-s -w"],
             "CommandLineFlags": ["appliance"],
-            "WaitForClock": true
+            "ExtraFileContents": {"/buddy-system": "@SYSTEM@"}
         }
     },
     "KernelPackage": "github.com/gokrazy/kernel.rpi",

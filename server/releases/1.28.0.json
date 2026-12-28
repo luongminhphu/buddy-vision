@@ -1,0 +1,14 @@
+{
+  "version": "1.28.0",
+  "date": "2026-12-28T23:14:34+07:00",
+  "title": {"vi": "Nền chắc cho Hub và Spoke", "en": "A firmer base for the Hub and its Spokes"},
+  "new": [
+    {"vi": "Cập nhật hệ điều hành của Raspberry Pi ở nơi khác ngay trong Quản trị. Bản mới được chạy thử, không nối về được thì Spoke tự quay lại bản cũ.", "en": "Update the operating system of a Raspberry Pi elsewhere, right in Management. The new version is tried first, and if it can't connect the Spoke goes back to the old one by itself."},
+    {"vi": "Spoke chỉ nhận bản cập nhật có chữ ký của Buddy Vision, kể cả khi máy chủ bị kẻ khác chiếm.", "en": "A Spoke only takes updates signed by Buddy Vision, even if somebody else took over the server."}
+  ],
+  "better": [
+    {"vi": "Video và lệnh đi hai đường riêng. Mạng ở nơi đó có nghẽn vì video thì quay camera, xem sức khoẻ và đổi cài đặt vẫn nhanh.", "en": "Video and commands travel separately. When video fills the connection there, moving a camera, checking health and changing settings stay fast."},
+    {"vi": "Mỗi Spoke tự tạo khoá riêng và giữ nó tại chỗ. Spoke đang chạy tự chuyển sang khoá mới, bạn không phải cài lại.", "en": "Each Spoke makes its own key and keeps it there. Spokes already running switch by themselves, with nothing to reinstall."},
+    {"vi": "Hệ điều hành chỉ tự cập nhật từ 2 giờ tới 5 giờ sáng, một nơi trước, các nơi khác sau. Thẻ nhớ tạo từ bản cũ cần ghi lại một lần để có tính năng này.", "en": "The operating system updates by itself only between 2 and 5 in the morning, one place first and the others after it. A memory card made by an older version has to be written once more to get this."}
+  ]
+}

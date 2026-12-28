@@ -66,6 +66,12 @@ func appliance(ctx context.Context) error {
 	if err := os.MkdirAll(perm, 0o700); err != nil {
 		return err
 	}
+	spoke.OnTrial()
+	for time.Now().Year() < 2026 { // no certificate is good before the clock is set. A Pi starts in 1970
+		if time.Sleep(time.Second); ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
 	link, done := seed(), filepath.Join(perm, "joined")
 	config, program := filepath.Join(perm, "spoke.json"), filepath.Join(perm, "buddy-spoke")
 	was, _ := os.ReadFile(done)

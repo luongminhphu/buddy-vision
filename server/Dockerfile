@@ -15,8 +15,10 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY spoke ./spoke
-RUN for t in linux-amd64 linux-arm64 linux-arm windows-amd64; do \
-      flags="-s -w"; case $t in windows-*) flags="$flags -H=windowsgui";; esac; \
+# Set in GitHub Actions, which signs what comes out. See spoke/release.go.
+ARG OFFICIAL= BUILT=
+RUN package=github.com/luongminhphu/buddy-vision/server/spoke; for t in linux-amd64 linux-arm64 linux-arm windows-amd64; do \
+      flags="-s -w -X $package.official=$OFFICIAL -X $package.built=$BUILT"; case $t in windows-*) flags="$flags -H=windowsgui";; esac; \
       CGO_ENABLED=0 GOOS=${t%-*} GOARCH=${t#*-} go build -trimpath -ldflags="$flags" -o /spokes/$t ./spoke/app || exit 1; \
     done && rm -rf /root/.cache
 
@@ -27,8 +29,15 @@ COPY spoke/pi/go.mod spoke/pi/go.sum ./spoke/pi/
 COPY go.mod go.sum ./
 RUN cd spoke/pi && go mod download
 COPY spoke ./spoke
+ARG SYSTEM=0
+RUN apk add --no-cache mtools
 # The card's tools want the clock of the computer they run on, and this image has none.
-RUN unzip -p "$(go env GOROOT)/lib/time/zoneinfo.zip" Etc/UTC > /etc/localtime && cd spoke/pi && sh build.sh /card && rm -rf /root/.cache
+RUN unzip -p "$(go env GOROOT)/lib/time/zoneinfo.zip" Etc/UTC > /etc/localtime && cd spoke/pi && SYSTEM=$SYSTEM sh build.sh /card && rm -rf /root/.cache
+
+# Both for GitHub Actions to sign. It then builds the rest around these files, for every kind of chip.
+FROM scratch AS apart
+COPY --from=spokes /spokes /spokes
+COPY --from=card /card /card
 
 FROM rust:1-alpine AS camera
 WORKDIR /src

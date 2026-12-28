@@ -60,6 +60,7 @@ var deeds = map[string]string{
 	"DELETE /api/spokes/{id}":                  "Gỡ nhà từ xa",
 	"PUT /api/nodes/updates":                   "Đổi cách cập nhật Spoke",
 	"POST /api/nodes/{id}/update":              "Cập nhật Spoke",
+	"POST /api/nodes/{id}/system":              "Cập nhật hệ điều hành của Spoke",
 	"POST /api/nodes/{id}/setup":               "Đẩy dữ liệu tới Spoke",
 	"POST /api/sensors":                        "Thêm cảm biến",
 	"PUT /api/sensors/{id}":                    "Sửa cảm biến",

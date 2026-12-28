@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
@@ -16,6 +17,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
@@ -167,6 +170,79 @@ func TestSpokeNeedsTLSAndItsKey(t *testing.T) {
 		if resp, err := p.srv.Client().Get(p.srv.URL + path); err != nil || resp.StatusCode != 404 {
 			t.Errorf("%s: %v %v", path, resp.StatusCode, err)
 		}
+	}
+}
+
+// A home that was linked before spokes had keys gets one, and its token ends. Video has a connection of its own.
+func TestOwnKeyAndOwnWayForVideo(t *testing.T) {
+	a, _, _, home, key := otherHome(t)
+	row := func() (token, public string) {
+		if err := a.store.db.QueryRow(`SELECT COALESCE(token_hash, ''), COALESCE(public_key, '') FROM spokes WHERE id = $1`, home.ID).Scan(&token, &public); err != nil {
+			t.Fatal(err)
+		}
+		return token, public
+	}
+	until := func(what string, ready func() bool) {
+		t.Helper()
+		for start := time.Now(); !ready(); time.Sleep(10 * time.Millisecond) {
+			if time.Since(start) > 10*time.Second {
+				t.Fatal(what)
+			}
+		}
+	}
+	if token, public := row(); token != "" || public == "" || public != key.Public() || key.Token != "" {
+		t.Errorf("joined with %q %q", token, public)
+	}
+	l := hub.get(home.ID)
+	video := func() bool { hub.mu.Lock(); defer hub.mu.Unlock(); return l.video != nil }
+	until("no connection for video", video)
+	cameraAt(t, "127.0.0.2", "8898")
+	used := func() int { hub.mu.Lock(); defer hub.mu.Unlock(); return l.video.NumStreams() }
+	conn, err := dialCamera(forVideo(t.Context()), 5*time.Second, spokeHost("127.0.0.2", home.ID)+":8898")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if used() != 1 {
+		t.Error("video goes the way of commands")
+	}
+	conn.Close()
+
+	// Knowing the public key is not enough.
+	thief := spoke.Config{Hub: key.Hub}.WithKey()
+	a.store.db.Exec(`UPDATE spokes SET public_key = $1 WHERE id = $2`, thief.Public(), home.ID)
+	if err := key.Run(t.Context()); !errors.Is(err, spoke.ErrRemoved) {
+		t.Errorf("a key that the hub does not know: %v", err)
+	}
+
+	// As in a home from before.
+	a.store.db.Exec(`UPDATE spokes SET public_key = NULL, token_hash = $1 WHERE id = $2`, hashToken("old"), home.ID)
+	old := spoke.Config{Hub: key.Hub, Token: "old"}
+	ctx, stop := context.WithCancel(t.Context())
+	ended := make(chan error, 1)
+	go func() { ended <- old.WithKey().Run(ctx) }()
+	until("no key after the change", func() bool { token, public := row(); return token == "" && public != "" })
+	stop()
+	<-ended
+	if err := old.Run(t.Context()); !errors.Is(err, spoke.ErrRemoved) {
+		t.Errorf("the old token still works: %v", err)
+	}
+}
+
+// Somebody who only has the public key sends it, and cannot answer the riddle.
+func TestPublicKeyAloneIsNoKey(t *testing.T) {
+	_, p, _, home, key := otherHome(t)
+	before := hub.get(home.ID)
+	ws, resp, err := websocket.Dial(t.Context(), p.srv.URL+"/spoke/link", &websocket.DialOptions{HTTPClient: p.srv.Client(), HTTPHeader: http.Header{spoke.KeyHeader: {key.Public()}, "X-Spoke": {"{}"}}})
+	if err != nil || resp.Header.Get(spoke.ProveHeader) == "" {
+		t.Fatal(err)
+	}
+	ws.Read(t.Context())
+	ws.Write(t.Context(), websocket.MessageBinary, make([]byte, 64))
+	if _, _, err := ws.Read(t.Context()); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+		t.Error(err)
+	}
+	if hub.get(home.ID) != before {
+		t.Error("somebody else took the place of this home")
 	}
 }
 

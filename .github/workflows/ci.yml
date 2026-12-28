@@ -62,7 +62,50 @@ jobs:
       - working-directory: server/face
         run: cargo test --locked
 
+  # What runs in other homes: the programs, and the system for a Raspberry Pi. They are built once, for both kinds of
+  # server. On main they are signed: this very workflow is what a spoke trusts, see server/spoke/release.go. Whoever can
+  # push to main can thus give every home a new program, and nobody else.
+  spokes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # for the certificate that names this workflow
+    steps:
+      - uses: actions/checkout@v6
+        with: {fetch-depth: 0}
+      - name: Build
+        run: |
+          made() { git log -1 --format=%ct -- "$@"; } # a release that changes nothing here is not a new version
+          built=$(made server/spoke server/go.mod server/go.sum ':!server/spoke/pi') system=$(made server/spoke/pi)
+          docker buildx create --use
+          docker buildx build --target apart --output out --build-arg OFFICIAL=${{ github.ref == 'refs/heads/main' && '1' || '' }} \
+            --build-arg BUILT="$built" --build-arg SYSTEM="$system" server
+          sudo chown -R "$USER" out
+          jq -n --argjson built "$built" --argjson system "$system" --arg sum "$(sha256sum out/card/raspberry-pi.system | cut -d' ' -f1)" \
+            --argjson programs "$(cd out/spokes && sha256sum * | jq -Rn '[inputs | split("  ") | {key: .[1], value: .[0]}] | from_entries')" \
+            '{built: $built, programs: $programs, system: {built: $system, sum: $sum}}' > release.json
+          cat release.json
+      # A system that doesn't even start must never be signed.
+      - name: Start the card as a Raspberry Pi does
+        run: |
+          sudo apt-get update && sudo apt-get install -y qemu-system-arm mtools
+          sh .github/card-starts.sh out/card
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: github.ref == 'refs/heads/main'
+      - name: Sign
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cosign sign-blob --yes --bundle release.bundle release.json
+          chmod +x out/spokes/linux-amd64
+          out/spokes/linux-amd64 verify release.json release.bundle # the way a spoke does it
+          mv release.bundle out/spokes/
+      - run: mv release.json out/spokes/
+      - uses: actions/upload-artifact@v7
+        with: {name: spokes, path: out, retention-days: 3, compression-level: 0}
+
   image:
+    needs: spokes
     strategy:
       matrix:
         include:
@@ -83,6 +126,8 @@ jobs:
         options: --health-cmd pg_isready --health-interval 2s --health-retries 20 --tmpfs /var/lib/postgresql
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with: {name: spokes, path: out}
       - name: Sign in to the registry
         env: {TOKEN: "${{ github.token }}"}
         run: echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
@@ -92,7 +137,8 @@ jobs:
           KEEP: ${{ github.ref == 'refs/heads/main' && format('--cache-to type=registry,ref=ghcr.io/luongminhphu/buddy-vision:cache-{0},mode=max,ignore-error=true', matrix.arch) || '' }}
         run: |
           docker buildx create --use
-          docker buildx build --load -t "$IMAGE" --build-arg WEEK="$(date +%G-%V)" \
+          chmod -R a+rX out
+          docker buildx build --load --build-context spokes=out --build-context card=out -t "$IMAGE" --build-arg WEEK="$(date +%G-%V)" \
             --cache-from "type=registry,ref=$IMAGE:cache-${{ matrix.arch }}" $KEEP server
       - name: Start the image the way Compose and Kubernetes do
         run: |

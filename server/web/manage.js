@@ -1,7 +1,7 @@
 // Quản trị, for admins: this server (the hub), the devices in other homes (the spokes), and what they watch there.
 // How a home gets connected is in spokes.js. The parts of the page come from app.js, which hands them over once.
 import { icon } from './icons.js';
-import { tr } from './i18n.js';
+import { locale, tr } from './i18n.js';
 
 const LOOKS = { lost: [tr('Mất kết nối'), 'wifi-off'], trouble: [tr('Cần xem'), 'triangle-alert'], waiting: [tr('Chờ cắm thiết bị'), 'history'], unknown: [tr('Chưa đo'), 'ellipsis'], good: [tr('Ổn định'), 'check'] };
 const SENSED = { '': ['off', tr('Chưa đo')], ok: ['on', tr('Bình thường')], low: ['bad', tr('Thấp hơn mức')], high: ['bad', tr('Cao hơn mức')], silent: ['bad', tr('Không trả lời')] };
@@ -66,19 +66,30 @@ export default function manageOf({ h, button, iconButton, field, select, empty, 
   /* ---------- versions ---------- */
 
   const VERSIONS = { '': tr('Chưa rõ'), current: tr('Bản mới nhất'), waiting: tr('Chờ cập nhật'), updating: tr('Đang cập nhật'), failed: tr('Chưa cập nhật được') };
-  const whyNot = n => (!n.online ? tr('Spoke chưa nối lại sau khi cập nhật. Các nhà khác tạm giữ bản cũ.') : /cannot reach the hub/.test(n.failure) ? tr('Bản mới không gọi được về máy chủ từ nơi đó. Bản cũ vẫn chạy.') : tr('Bản mới chưa cài được ở đó. Bản cũ vẫn chạy.'));
+  const whyNot = n => (!n.online ? tr('Spoke chưa nối lại sau khi cập nhật. Các nhà khác tạm giữ bản cũ.') : /not signed/.test(n.failure) ? tr('Bản mới không có chữ ký của Buddy Vision nên Spoke không nhận. Bản cũ vẫn chạy.') : /cannot reach the hub/.test(n.failure) ? tr('Bản mới không gọi được về máy chủ từ nơi đó. Bản cũ vẫn chạy.') : tr('Bản mới chưa cài được ở đó. Bản cũ vẫn chạy.'));
   const updateButton = (n, changed) => n.online && ['waiting', 'failed'].includes(n.version) && button('refresh-cw', n.version === 'failed' ? tr('Thử lại') : tr('Cập nhật ngay'), async e => {
     const c = e.currentTarget;
     if (await confirm(tr`Cập nhật Spoke ở ${n.name}?`, tr('Cập nhật'), tr('Camera ở đó ngắt trong khoảng một phút. Nếu bản mới không gọi được về đây, Spoke giữ bản cũ.'))) { await run(c, () => api('POST', `/api/nodes/${n.id}/update`), tr('Đã bắt đầu cập nhật')); changed(); }
   }, { 'aria-label': tr`Cập nhật Spoke ở ${n.name}` });
 
+  // The system on a memory card. A new one is tried once, and the Pi goes back to the old one by itself.
+  const systemBehind = n => !!n.system && ['waiting', 'updating', 'failed'].includes(n.system.version);
+  const whyNoSystem = n => (/went back/.test(n.system.failure) ? tr('Hệ điều hành mới không chạy tốt ở đó. Spoke đã tự quay lại bản cũ.') : /not signed/.test(n.system.failure) ? tr('Hệ điều hành mới không có chữ ký của Buddy Vision nên Spoke không nhận. Bản cũ vẫn chạy.') : /no room/.test(n.system.failure) ? tr('Thẻ nhớ ở đó không đủ chỗ cho hệ điều hành mới. Bản cũ vẫn chạy.') : tr('Hệ điều hành mới chưa cài được ở đó. Bản cũ vẫn chạy.'));
+  const systemButton = (n, changed, listed) => n.online && n.version !== 'updating' && systemBehind(n) && n.system.version !== 'updating' && button('refresh-cw', n.system.version === 'failed' ? (listed ? tr('Thử lại') : tr('Thử lại hệ điều hành')) : listed ? tr('Cập nhật ngay') : tr('Cập nhật hệ điều hành'), async e => {
+    const c = e.currentTarget;
+    if (await confirm(tr`Cập nhật hệ điều hành ở ${n.name}?`, tr('Cập nhật'), tr('Spoke khởi động lại để thử bản mới, camera ở đó ngắt vài phút. Nếu bản mới không nối về đây trong 10 phút, Spoke tự quay lại bản cũ.'))) { await run(c, () => api('POST', `/api/nodes/${n.id}/system`), tr('Đã bắt đầu cập nhật')); changed(); }
+  }, { 'aria-label': tr`Cập nhật hệ điều hành ở ${n.name}` });
+
   function versions(spokes, changed) {
-    const joined = spokes.filter(n => n.joinedAt > 0), behind = joined.filter(n => n.version !== 'current'), on = h('input', { type: 'checkbox', className: 'switch', checked: data.byItself, onchange: async () => { await run(on, () => api('PUT', '/api/nodes/updates', { byItself: on.checked })); changed(); } });
+    const joined = spokes.filter(n => n.joinedAt > 0), behind = joined.filter(n => n.version !== 'current' || systemBehind(n)), on = h('input', { type: 'checkbox', className: 'switch', checked: data.byItself, onchange: async () => { await run(on, () => api('PUT', '/api/nodes/updates', { byItself: on.checked })); changed(); } });
     return h('section', { className: 'card' }, h('h2', {}, icon('refresh-cw'), tr('Cập nhật Spoke')),
-      h('p', { className: 'muted' }, tr('Bản mới của Spoke đi kèm bản mới của máy chủ. Một nhà cập nhật trước, chạy ổn thì các nhà còn lại mới cập nhật theo.')),
+      h('p', { className: 'muted' }, tr('Bản mới của Spoke đi kèm bản mới của máy chủ. Một nhà cập nhật trước, chạy ổn thì các nhà còn lại mới cập nhật theo. Hệ điều hành của Raspberry Pi chỉ tự cập nhật từ 2 giờ tới 5 giờ sáng.')),
       h('label', { className: 'line' }, h('span', {}, tr('Tự cập nhật')), on),
       !joined.length ? '' : !behind.length ? h('p', { className: 'told ok' }, icon('check'), h('span', {}, tr('Mọi Spoke đang chạy bản mới nhất.')))
-        : h('ul', { className: 'people' }, behind.map(n => h('li', {}, icon('router'), h('div', {}, h('strong', {}, n.name), h('small', { className: n.version === 'failed' ? 'failed' : '' }, n.version === 'failed' ? whyNot(n) : VERSIONS[n.version])), updateButton(n, changed)))));
+        : h('ul', { className: 'people' }, behind.map(n => {
+          const program = n.version !== 'current', failed = (program ? n.version : n.system.version) === 'failed';
+          return h('li', {}, icon('router'), h('div', {}, h('strong', {}, n.name), h('small', { className: failed ? 'failed' : '' }, program ? (failed ? whyNot(n) : VERSIONS[n.version]) : failed ? whyNoSystem(n) : `${tr('Hệ điều hành')}: ${VERSIONS[n.system.version].toLowerCase()}`)), program ? updateButton(n, changed) : systemButton(n, changed, true));
+        })));
   }
 
   /* ---------- sensors ---------- */
@@ -159,7 +170,7 @@ export default function manageOf({ h, button, iconButton, field, select, empty, 
     const x = n.health, [text, sign] = LOOKS[n.state], given = { given: n.id ? n.setupAt && tr`Đã nhận ${when(n.setupAt)}` : tr('Nằm ở đây'), waiting: tr('Nhận khi nối lại'), failed: tr('Chưa nhận') }[n.setup];
     const rows = [...(n.online ? [n.id > 0 && [tr('Trả lời'), delay(n.delay)], [tr('Bộ xử lý'), percent(x?.cpu)], [tr('Bộ nhớ'), percent(x?.memory)], [tr('Ổ đĩa'), percent(x?.disk)], [tr('Nhiệt độ'), degrees(x?.temperature)]] : []),
       x?.uptime > 0 && [tr('Máy bật được'), long(x.uptime)], n.id > 0 && n.online && [tr('Gửi về Hub'), speed(n.traffic)], [tr('Camera'), String(n.cameras)], n.host && [tr('Máy'), n.host], n.networks.length > 0 && [tr('Mạng ở đó'), n.networks.join(', ')],
-      n.id > 0 && [tr('Phiên bản'), VERSIONS[n.version]], [tr('Dữ liệu từ Hub'), given]].filter(Boolean);
+      n.id > 0 && [tr('Phiên bản'), VERSIONS[n.version]], n.system && [tr('Hệ điều hành'), `${VERSIONS[n.system.version]}, ${new Date(n.system.built * 1000).toLocaleDateString(locale)}`], [tr('Dữ liệu từ Hub'), given]].filter(Boolean);
     const list = sensorsOf(n), some = key => past?.points.some(p => p[key] !== null), chart = (title, points, series, unit) => h('section', {}, h('h3', {}, title), lines(points, past.from, past.until, series, unit), axis(past.from, past.until));
     const charts = past ? [
       (some('cpu') || some('memory')) && chart(tr('Bộ xử lý và bộ nhớ'), past.points, [{ key: 'cpu', name: 'one', text: tr('Bộ xử lý') }, { key: 'memory', name: 'two', text: tr('Bộ nhớ') }], percent),
@@ -172,7 +183,8 @@ export default function manageOf({ h, button, iconButton, field, select, empty, 
       n.state === 'waiting' ? h('p', { className: 'info' }, tr('Chưa có thiết bị nào nối về. Bấm Cài thiết bị để tải thẻ nhớ cho Raspberry Pi.')) : h('div', { className: 'about' }, h('dl', {}, rows.map(([what, value]) => h('div', {}, h('dt', {}, what), h('dd', {}, value))))),
       n.online && !x && n.checked > 0 && h('p', { className: 'muted' }, tr('Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.')),
       n.version === 'failed' && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, whyNot(n))),
-      n.id > 0 ? h('div', { className: 'row wrap end' }, links.actions(n, changed, () => { location.hash = '#/manage'; }), n.setup === 'failed' && button('refresh-cw', tr('Gửi lại'), async e => { await run(e.currentTarget, () => api('POST', `/api/nodes/${n.id}/setup`), tr('Spoke đã nhận dữ liệu')); changed(); }), updateButton(n, changed), links.main(n, changed))
+      n.system?.version === 'failed' && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, whyNoSystem(n))),
+      n.id > 0 ? h('div', { className: 'row wrap end' }, links.actions(n, changed, () => { location.hash = '#/manage'; }), n.setup === 'failed' && button('refresh-cw', tr('Gửi lại'), async e => { await run(e.currentTarget, () => api('POST', `/api/nodes/${n.id}/setup`), tr('Spoke đã nhận dữ liệu')); changed(); }), updateButton(n, changed), systemButton(n, changed), links.main(n, changed))
         : h('div', { className: 'row end' }, h('a', { className: 'button', href: '#/settings/update' }, tr('Cập nhật máy chủ')))),
     n.state !== 'waiting' && sensorCard(list, n.id, changed), charts.length > 0 && h('section', { className: 'card' }, h('h2', {}, icon('history'), tr('Theo thời gian')), h('div', { className: 'charts' }, charts))].filter(Boolean);
   }

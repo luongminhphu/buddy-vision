@@ -32,6 +32,13 @@ func main() {
 		err = run(ctx)
 	case args[0] == "appliance":
 		err = appliance(ctx)
+	case args[0] == "verify" && len(args) == 3: // in GitHub Actions, before anything signed is given out
+		s := &spoke.Signed{}
+		if s.Release, err = os.ReadFile(args[1]); err == nil {
+			if s.Bundle, err = os.ReadFile(args[2]); err == nil {
+				err = s.Verify()
+			}
+		}
 	case args[0] == "check":
 		var c spoke.Config
 		if c, err = spoke.Load(spoke.ConfigPath()); err == nil {
@@ -66,6 +73,7 @@ func join(ctx context.Context, hub, code, path string) error {
 }
 
 func run(ctx context.Context) error {
+	spoke.OnTrial()
 	time.AfterFunc(time.Minute, func() { os.Remove(filepath.Join(filepath.Dir(spoke.ConfigPath()), "starts")) }) // see appliance
 	station := &spoke.Station{Path: filepath.Join(filepath.Dir(spoke.ConfigPath()), "setup.json")}
 	station.Load()
@@ -75,6 +83,12 @@ func run(ctx context.Context) error {
 		c, err := spoke.Load(spoke.ConfigPath())
 		if err != nil {
 			return err
+		}
+		if with := c.WithKey(); with != c { // saved first: the hub knows it by this key from the next connection on
+			if err := with.Save(spoke.ConfigPath()); err != nil {
+				return err
+			}
+			c = with
 		}
 		err = c.Run(ctx)
 		if errors.Is(err, spoke.ErrUpdated) {

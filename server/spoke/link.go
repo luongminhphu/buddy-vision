@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -30,14 +31,16 @@ import (
 // Call is what the hub asks, one on each stream, as one line of JSON. After the answer to "dial" the stream belongs to
 // the connection.
 type Call struct {
-	Do       string          `json:"do"` // dial, ask, open, look, update, policy, health, setup or numbers
+	Do       string          `json:"do"` // dial, ask, open, look, update, system, policy, health, setup or numbers
 	Address  string          `json:"address,omitempty"`
 	Path     string          `json:"path,omitempty"` // of numbers
 	Question *Question       `json:"question,omitempty"`
 	Ports    []uint16        `json:"ports,omitempty"`
 	Wake     bool            `json:"wake,omitempty"`
-	Sum      string          `json:"sum,omitempty"`  // of the program to change to
-	Data     json.RawMessage `json:"data,omitempty"` // of policy, and of what a spoke sends
+	Sum      string          `json:"sum,omitempty"`     // of the program to change to
+	Ticket   string          `json:"ticket,omitempty"`  // lets it fetch that program or system
+	Release  *Signed         `json:"release,omitempty"` // what is being changed to
+	Data     json.RawMessage `json:"data,omitempty"`    // of policy, and of what a spoke sends
 }
 
 type Reply struct {
@@ -95,12 +98,17 @@ type Hello struct {
 	OS   string `json:"os"`
 	Arch string `json:"arch"`
 	Sum  string `json:"sum"` // of its own program, which is its version
+
+	Built  int64 `json:"built,omitempty"`  // when that was made
+	System int64 `json:"system,omitempty"` // when the system on its memory card was made; 0 on any other machine
+	Failed int64 `json:"failed,omitempty"` // the last system that led back to the old one
 }
 
 // Config is kept beside the program, readable only for the account that runs it.
 type Config struct {
-	Hub   string `json:"hub"` // https://host:port
-	Token string `json:"token"`
+	Hub   string `json:"hub"`             // https://host:port
+	Token string `json:"token,omitempty"` // from before spokes had keys; the hub forgets it once it has the key
+	Key   string `json:"key,omitempty"`   // the private one, see key.go
 }
 
 // Roots is only for the tests: normally the hub must have a certificate that this machine trusts anyway.
@@ -126,7 +134,8 @@ func Muxing() *yamux.Config {
 
 func me() Hello {
 	host, _ := os.Hostname()
-	h := Hello{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH}
+	h := Hello{Host: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Built: Built()}
+	h.System, h.Failed = systemState()
 	if path, err := os.Executable(); err == nil {
 		h.Sum, _ = Sum(path)
 	}
@@ -154,16 +163,17 @@ func secure(hub string) error {
 	return nil
 }
 
-// Join trades the code, which works once, for a key that only this spoke has.
+// Join makes a key that only this spoke has, and gives the hub its public half with the code, which works once.
 func Join(ctx context.Context, hub, code string) (Config, error) {
-	c := Config{Hub: strings.TrimSuffix(hub, "/")}
+	c := Config{Hub: strings.TrimSuffix(hub, "/"), Key: newKey()}
 	if err := secure(c.Hub); err != nil {
 		return c, err
 	}
 	body, _ := json.Marshal(struct {
 		Code string `json:"code"`
+		Key  string `json:"key"`
 		Hello
-	}{code, me()})
+	}{code, c.Public(), me()})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Hub+"/spoke/join", bytes.NewReader(body))
 	if err != nil {
 		return c, err
@@ -179,11 +189,6 @@ func Join(ctx context.Context, hub, code string) (Config, error) {
 	if resp.StatusCode != http.StatusOK {
 		return c, fmt.Errorf("the hub answered %s", resp.Status)
 	}
-	var out struct{ Token string }
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out); err != nil || out.Token == "" {
-		return c, fmt.Errorf("the hub's answer makes no sense: %v", err)
-	}
-	c.Token = out.Token
 	return c, nil
 }
 
@@ -239,34 +244,81 @@ func (c Config) Run(ctx context.Context) error {
 	}
 }
 
+// SystemTakes is the most that a new system may take until it is in place.
+const SystemTakes = 30 * time.Minute
+
 type link struct {
 	Config
 	hello   Hello
 	updated chan struct{}
 	refused string // the version that did not work here
+	proven  sync.Once
 }
 
-func (l *link) once(ctx context.Context) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	header := http.Header{"Authorization": {"Bearer " + l.Token}}
+// call opens one connection to the hub. The first of them has part "".
+func (l *link) call(ctx context.Context, part string) (session *yamux.Session, answer http.Header, err error) {
+	header := l.headers()
 	about, _ := json.Marshal(l.hello)
 	header.Set("X-Spoke", string(about))
+	if part != "" {
+		header.Set(PartHeader, part)
+	}
 	dial, stop := context.WithTimeout(ctx, 30*time.Second)
 	defer stop()
 	ws, resp, err := websocket.Dial(dial, l.Hub+"/spoke/link", &websocket.DialOptions{HTTPClient: client(), HTTPHeader: header})
 	if err != nil {
 		if resp != nil && resp.StatusCode == http.StatusGone {
-			return ErrRemoved
+			err = ErrRemoved
 		}
-		return err
+		return nil, nil, err
+	}
+	if resp.Header.Get(ProveHeader) != "" {
+		if err := l.prove(dial, ws); err != nil {
+			ws.CloseNow()
+			return nil, nil, err
+		}
 	}
 	ws.SetReadLimit(-1)
-	session, err := yamux.Client(websocket.NetConn(ctx, ws, websocket.MessageBinary), Muxing())
+	session, err = yamux.Client(websocket.NetConn(ctx, ws, websocket.MessageBinary), Muxing())
+	return session, resp.Header, err
+}
+
+// video keeps a second connection while the first one is there. Video goes through it, so on a slow or lossy line a
+// command to a camera never waits behind pictures. Without it everything goes through the first, as before.
+func (l *link) video(ctx context.Context) {
+	for wait := time.Second; ctx.Err() == nil; wait = min(wait*2, time.Minute) {
+		session, _, err := l.call(ctx, PartVideo)
+		if err == nil {
+			wait = time.Second
+			stop := context.AfterFunc(ctx, func() { session.Close() })
+			for {
+				var stream net.Conn
+				if stream, err = session.Accept(); err != nil {
+					break
+				}
+				go l.serve(ctx, stream, session)
+			}
+			stop()
+			session.Close()
+		}
+		select {
+		case <-time.After(wait/2 + rand.N(wait)):
+		case <-ctx.Done():
+		}
+	}
+}
+
+func (l *link) once(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	session, answer, err := l.call(ctx, "")
 	if err != nil {
 		return err
 	}
 	defer session.Close()
+	if strings.Contains(answer.Get(PartHeader), PartVideo) {
+		go l.video(ctx)
+	}
 	defer context.AfterFunc(ctx, func() { session.Close() })()
 	slog.Info("connected to the hub", "hub", l.Hub)
 	go Connected(ctx, func(ctx context.Context, do string, data any) (json.RawMessage, error) {
@@ -292,7 +344,18 @@ func (l *link) serve(ctx context.Context, stream net.Conn, session *yamux.Sessio
 	if err != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	l.proven.Do(func() { // the hub knows us and asks for something: this system does its work
+		go func() {
+			if err := keepSystem(); err != nil {
+				slog.Error("the new system is not kept", "err", err)
+			}
+		}()
+	})
+	limit := 2 * time.Minute
+	if call.Do == "system" {
+		limit = SystemTakes
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	var reply Reply
 	switch call.Do {
@@ -347,7 +410,7 @@ func (l *link) serve(ctx context.Context, stream net.Conn, session *yamux.Sessio
 		}
 		reply.Data, _ = json.Marshal(found)
 	case "update":
-		if err := l.update(ctx, call.Sum); err != nil {
+		if err := l.update(ctx, call); err != nil {
 			slog.Warn("not updated", "err", err)
 			reply.Error = err.Error()
 			break
@@ -355,6 +418,15 @@ func (l *link) serve(ctx context.Context, stream net.Conn, session *yamux.Sessio
 		json.NewEncoder(stream).Encode(reply)
 		close(l.updated)
 		session.Close()
+		return
+	case "system":
+		if err := l.system(ctx, call); err != nil {
+			slog.Warn("no new system", "err", err)
+			reply.Error = err.Error()
+			break
+		}
+		json.NewEncoder(stream).Encode(reply)
+		trySystem()
 		return
 	default:
 		reply.Error = "unknown call" // from a newer hub
@@ -402,10 +474,11 @@ func ReadLine(r io.Reader) ([]byte, error) {
 	return nil, errors.New("line too long")
 }
 
-const maxProgram = 64 << 20
+const maxProgram = 256 << 20
 
 // update fetches the program that belongs to this hub, tries it, and puts it in the place of this one.
-func (l *link) update(ctx context.Context, sum string) error {
+func (l *link) update(ctx context.Context, call Call) error {
+	sum, target := call.Sum, runtime.GOOS+"-"+runtime.GOARCH
 	select {
 	case <-l.updated:
 		return errors.New("already updated")
@@ -414,6 +487,18 @@ func (l *link) update(ctx context.Context, sum string) error {
 	if sum == "" || sum == l.refused {
 		return errors.New("this version did not work here before")
 	}
+	if official != "" || call.Release != nil {
+		r, err := call.Release.Read()
+		if err != nil {
+			return err
+		}
+		if r.Programs[target] != sum {
+			return errors.New("this program is not part of its release")
+		}
+		if r.Built < Built() { // an old one may have a hole that is known by now
+			return errors.New("this version is older than the one here")
+		}
+	}
 	path, err := os.Executable()
 	if err != nil {
 		return err
@@ -421,11 +506,27 @@ func (l *link) update(ctx context.Context, sum string) error {
 	if _, err := os.Stat(ConfigPath()); err != nil {
 		return errors.New("not installed by the usual way")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, l.Hub+"/spoke-program/"+runtime.GOOS+"-"+runtime.GOARCH, nil)
+	next := path + ".new"
+	if runtime.GOOS == "windows" {
+		next = strings.TrimSuffix(path, ".exe") + ".new.exe"
+	}
+	defer os.Remove(next) // nothing left to remove when all goes well
+	if err := l.fetch(ctx, target, next, sum, call.Ticket); err != nil {
+		return err
+	}
+	if out, err := exec.CommandContext(ctx, next, "check").CombinedOutput(); err != nil {
+		l.refused = sum
+		return fmt.Errorf("the new version cannot reach the hub from here: %v %s", err, out)
+	}
+	return Replace(next, path)
+}
+
+func (l *link) fetch(ctx context.Context, what, to, sum, ticket string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, l.Hub+"/spoke-program/"+what, nil)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+l.Token)
+	req.Header.Set("Authorization", "Bearer "+ticket)
 	resp, err := client().Do(req)
 	if err != nil {
 		return err
@@ -434,27 +535,18 @@ func (l *link) update(ctx context.Context, sum string) error {
 	if resp.StatusCode != http.StatusOK {
 		return errors.New(resp.Status)
 	}
-	next := path + ".new"
-	if runtime.GOOS == "windows" {
-		next = strings.TrimSuffix(path, ".exe") + ".new.exe"
-	}
-	f, err := os.OpenFile(next, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+	f, err := os.OpenFile(to, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(next) // nothing left to remove when all goes well
 	_, err = io.Copy(f, io.LimitReader(resp.Body, maxProgram))
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	if got, err := Sum(next); err != nil || got != sum {
+	if got, err := Sum(to); err != nil || got != sum {
 		return fmt.Errorf("the download is damaged: %v", err)
 	}
-	if out, err := exec.CommandContext(ctx, next, "check").CombinedOutput(); err != nil {
-		l.refused = sum
-		return fmt.Errorf("the new version cannot reach the hub from here: %v %s", err, out)
-	}
-	return Replace(next, path)
+	return nil
 }
 
 // Replace puts one program in the place of another, which may be running: Windows lets that one be renamed only.
