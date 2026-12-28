@@ -352,7 +352,7 @@ details.past { gap: 0 }
 a.where { padding-block: .75rem; margin-block: -.75rem } /* easier to hit than it looks */
 .people.tree li, .checks label { padding-left: calc(var(--depth) * 1.5rem) }
 .checks { border: 1px solid var(--line); border-radius: 14px; padding: .25rem 1rem; max-height: 46vh; overflow-y: auto }
-.checks label { display: flex; align-items: center; gap: .75rem; min-height: 44px; cursor: pointer }
+.checks label { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding-block: .3rem; cursor: pointer }
 .checks .icon { color: var(--accent) }
 .checks label > small { margin-left: auto }
 .checks strong { font-weight: 600 }
@@ -724,6 +724,8 @@ dialog h2 { font-size: var(--head) }
   .replay output { order: -1; flex: 1 0 100% }
   .keys { display: none }
   :is(form .row.end, .pairs) > button { flex: 1 1 8rem } /* what ends a form is as wide as its fields */
+  :is(form, dialog) .row.end { flex-wrap: wrap }
+  :is(form, dialog) .row.end > button { min-width: fit-content; max-width: 100%; white-space: normal; line-height: 1.25 } /* as wide as its words, on a line of its own if need be */
   .by-hand > * { flex: 1 1 100% }
   .top > :first-child { min-height: 44px; align-content: center }
   .top { row-gap: .6rem }
@@ -818,7 +820,8 @@ dialog h2 { font-size: var(--head) }
 .pairs, .settings form > .row.end { flex-wrap: wrap }
 @media (max-width: 1000px) { :is(.pairs, .settings form > .row.end) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.6rem), 1fr)); > button { padding-inline: .3rem; white-space: normal } } }
 @media (max-width: 1000px) { .pairs { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.6rem), 1fr)) } } /* one alone is as wide as one of two */
-dialog .row.end > button { min-width: 8rem }
+@media (min-width: 641px) { dialog .row.end > button { min-width: 8rem } }
+dialog > form > footer { margin-top: var(--gap) }
 .lamp::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .5rem; border-radius: 28%; rotate: 45deg; border: 2px solid var(--control) } /* the logo's shape: full is on, empty is off */
 .lamp.on::before { background: var(--accent); border-color: var(--accent) }
 .lamp:is(.wait, .bad)::before { border-color: var(--gold) }
@@ -937,6 +940,7 @@ dt:has(+ .copied) { align-self: center }
 .choose .checks { max-height: 14rem; background: var(--surface) }
 .weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .35rem }
 .weekdays button { padding: 0 }
+@media (width < 350px) { .weekdays { grid-template-columns: repeat(4, minmax(0, 1fr)) } }
 .message { display: grid; gap: .5rem }
 .message .fill { padding-inline: .7rem; font-weight: 500 }
 input[type=url] { width: 100% }
@@ -957,6 +961,7 @@ input[type=url] { width: 100% }
 .area { display: grid; gap: .5rem; padding-left: calc(var(--depth) * 1rem) }
 .area > h3 { display: flex; justify-content: flex-start; align-items: center; gap: .5rem }
 @media (max-width: 640px) {
+  .weekdays button { font-size: var(--small) }
   .checks label:has(.fits) { flex-wrap: wrap; padding-block: .4rem; gap: .1rem .75rem }
   .checks label:has(.fits) > span { flex: 1 1 calc(100% - 6rem) }
   .checks .fits { flex: 1 1 100%; margin: 0; padding-left: 4.1rem; text-align: left }
@@ -976,7 +981,6 @@ input[type=url] { width: 100% }
   .words > * { flex: 1 1 100% }
   .lane { grid-template-columns: minmax(0, 1fr) }
   .lane::before { display: none }
-  dialog > form > footer .row > button { flex: 1 1 100% }
 }
 
 /* who the cameras saw */
@@ -1023,10 +1027,14 @@ section:has(> .spotted) .line small, .stack > .line span > small { display: bloc
 .way small { color: var(--muted) }
 small.off { display: flex; align-items: center; gap: .35rem }
 .people.flows li > .rare { flex: none }
+.regulars li { flex-wrap: wrap }
+.regulars li > div:first-of-type { flex-basis: calc(100% - 3rem) }
+.regulars li > :is(button, .rare) { flex: 1 1 40% }
 @media (max-width: 640px) {
   .way > div { flex-basis: calc(100% - 3rem) }
   .way > button:not([aria-haspopup]):first-of-type { flex: 1 }
   .people.flows li { flex-wrap: wrap }
   .people.flows li > div:first-of-type { flex-basis: calc(100% - 7.5rem) }
-  .people.flows li > :is(button, .rare) { order: 1; flex: 1 }
+  .people.flows li:not(:has(> .switch)) > div:first-of-type { flex-basis: calc(100% - 3rem) }
+  .people.flows li > :is(button, .rare) { order: 1; flex: 1 1 40% } /* on a line of their own, also when there is only one */
 }
