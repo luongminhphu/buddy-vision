@@ -1,0 +1,12 @@
+{
+  "version": "1.25.1",
+  "date": "2026-12-28T07:36:11+07:00",
+  "title": {"vi": "Tự động hoá gọn gàng trên điện thoại", "en": "Tidier automations on phones"},
+  "fixed": [
+    {"vi": "Ô chọn giờ và chọn ngày trên iPhone không còn tràn ra ngoài khung, và cao bằng các ô khác.", "en": "Time and date boxes on iPhone no longer run out of their frame, and are as tall as the other boxes."},
+    {"vi": "Khi tạo luồng trên điện thoại, chữ Dùng được nằm gọn dưới tên camera thay vì bị ngắt đôi.", "en": "When you make a flow on a phone, the Works label sits under the camera's name instead of breaking in two."},
+    {"vi": "Nút ở cuối hộp thoại trên điện thoại không còn đè lên nhau hay cắt mất chữ, như nút Chạy thử trên 7 ngày qua.", "en": "Buttons at the end of a dialog on a phone no longer cover each other or cut off words, such as Try on the last 7 days."},
+    {"vi": "Luồng đang tắt không còn đẩy nút Khác ra ngoài màn hình điện thoại.", "en": "A flow that is off no longer pushes its More button off a phone's screen."},
+    {"vi": "Tên khách ở màn hình quầy và lý do bỏ qua một luồng có đủ chỗ, không bị bóp thành cột hẹp.", "en": "Names of regulars on the counter screen and the reason for skipping a flow have room instead of a narrow column."}
+  ]
+}
