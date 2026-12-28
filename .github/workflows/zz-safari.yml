@@ -1,0 +1,25 @@
+name: Safari check
+on:
+  push:
+    branches: [claude/project-thread-37kl0i]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          (cd zz && python3 -m http.server 8123 >/dev/null 2>&1 &)
+          D=$(xcrun simctl create reference com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max)
+          xcrun simctl bootstatus "$D" -b >/dev/null
+          mkdir shots
+          xcrun simctl ui "$D" appearance dark
+          for k in old new; do
+            xcrun simctl openurl "$D" "http://127.0.0.1:8123/$k.html" || { sleep 30; xcrun simctl openurl "$D" "http://127.0.0.1:8123/$k.html"; }
+            sleep 45
+            xcrun simctl io "$D" screenshot "shots/$k.png"
+          done
+      - uses: actions/upload-artifact@v5
+        with: { name: safari, path: shots }
