@@ -344,6 +344,48 @@ CREATE TABLE IF NOT EXISTS home_rules ( -- what every other home follows, and wh
   rules    JSONB NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS home_rules_common ON home_rules((TRUE)) WHERE spoke_id IS NULL;
+CREATE TABLE IF NOT EXISTS fleet ( -- how the spokes are run; see nodes.go
+  one       BOOLEAN PRIMARY KEY CHECK (one),
+  by_itself BOOLEAN NOT NULL -- they get a new version without anybody asking
+);
+CREATE TABLE IF NOT EXISTS node_samples ( -- how the hub and the spokes were doing, kept 7 days
+  spoke_id    BIGINT REFERENCES spokes(id) ON DELETE CASCADE, -- NULL: this server
+  at          BIGINT NOT NULL,
+  cpu         DOUBLE PRECISION, -- these three in percent; NULL: not known
+  memory      DOUBLE PRECISION,
+  disk        DOUBLE PRECISION,
+  temperature DOUBLE PRECISION, -- °C
+  delay       DOUBLE PRECISION, -- milliseconds there and back
+  traffic     DOUBLE PRECISION  -- bits a second from there to here
+);
+CREATE INDEX IF NOT EXISTS node_samples_spoke ON node_samples(spoke_id, at);
+CREATE INDEX IF NOT EXISTS node_samples_at ON node_samples(at);
+CREATE TABLE IF NOT EXISTS sensors ( -- what the hub or a spoke watches at its place
+  id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  spoke_id BIGINT REFERENCES spokes(id) ON DELETE CASCADE, -- NULL: this server
+  name     TEXT NOT NULL CHECK (name <> ''),
+  kind     TEXT NOT NULL CHECK (kind IN ('online', 'number')),
+  mac      TEXT NOT NULL,
+  address  TEXT NOT NULL,
+  path     TEXT NOT NULL,
+  field    TEXT NOT NULL,
+  unit     TEXT NOT NULL,
+  low      DOUBLE PRECISION, -- NULL: no limit
+  high     DOUBLE PRECISION,
+  state    TEXT NOT NULL DEFAULT '', -- of the last reading; '' before the first
+  value    DOUBLE PRECISION,
+  at       BIGINT NOT NULL DEFAULT 0,
+  since    BIGINT NOT NULL DEFAULT 0 -- when it got into that state
+);
+CREATE INDEX IF NOT EXISTS sensors_spoke ON sensors(spoke_id);
+CREATE TABLE IF NOT EXISTS sensor_readings ( -- kept 30 days
+  sensor_id BIGINT NOT NULL REFERENCES sensors(id) ON DELETE CASCADE,
+  at        BIGINT NOT NULL,
+  value     DOUBLE PRECISION,
+  state     TEXT NOT NULL,
+  PRIMARY KEY (sensor_id, at)
+);
+CREATE INDEX IF NOT EXISTS sensor_readings_at ON sensor_readings(at);
 CREATE TABLE IF NOT EXISTS gadgets ( -- lights, sirens and locks wired to a camera; an admin said what each one is
   id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   name        TEXT NOT NULL CHECK (name <> ''),
@@ -562,6 +604,7 @@ ALTER TABLE people ADD COLUMN IF NOT EXISTS how TEXT NOT NULL DEFAULT '', -- whe
 ALTER TABLE people_answers ADD COLUMN IF NOT EXISTS match REAL, ADD COLUMN IF NOT EXISTS subject_id BIGINT REFERENCES subjects(id) ON DELETE SET NULL; -- whom the app guessed
 CREATE INDEX IF NOT EXISTS people_answers_subject ON people_answers(subject_id);
 CREATE INDEX IF NOT EXISTS people_maybe ON people(maybe_id);
+ALTER TABLE spokes ADD COLUMN IF NOT EXISTS update JSONB NOT NULL DEFAULT '{}'; -- the last try to change its program, see nodes.go
 ALTER TABLE events ADD COLUMN IF NOT EXISTS only_me BOOLEAN NOT NULL DEFAULT FALSE; -- nobody but admins who marked themselves, for certain
 `
 

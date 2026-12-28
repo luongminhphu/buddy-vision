@@ -165,12 +165,12 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
       body.replaceChildren(...[h('section', { className: 'card' }, h('h2', {}, icon('sun'), tr('Hoạt động thường nhật'), helpLink('rhythm'), h('a', { href: '#/settings/rhythm' }, state.rhythm.mine ? tr('Của tôi') : tr('Bật cho nhà tôi'))),
         shared.length ? h('ul', { className: 'people' }, shared.map(rhythmRow)) : h('p', { className: 'muted' }, tr('Chưa ai chia sẻ hoạt động thường nhật với bạn. Người sống ở đó tự bật trong Cài đặt của họ.'))),
       homes.length ? fit(h('div', {}, homes.map(x => homeCard(x, reload))), 340) : empty('house', tr('Chưa có nhà nào'), tr('Bạn chưa được xem camera ở nhà nào.')),
-      can('admin') && !far() && h('p', { className: 'info' }, tr('Nối thêm nhà khác bằng một thiết bị nhỏ luôn bật ở đó, như Raspberry Pi 4.'), ' ', h('a', { href: '#/settings/homes' }, tr('Thêm nhà')))].filter(Boolean));
+      can('admin') && !far() && h('p', { className: 'info' }, tr('Nối thêm nhà khác bằng một thiết bị nhỏ luôn bật ở đó, như Raspberry Pi 4.'), ' ', h('a', { href: '#/manage' }, tr('Thêm nhà')))].filter(Boolean));
     };
     const reload = async () => { await load(); draw(); };
     draw();
     reload().catch(() => {}); // what is shown stays; the bar on top tells about a lost connection
-    main.replaceChildren(heading(tr('Địa điểm'), can('admin') && h('a', { className: 'button', href: '#/settings/rules' }, icon('settings'), tr('Quy tắc'))), body);
+    main.replaceChildren(heading(tr('Địa điểm'), can('admin') && phone.matches && h('a', { className: 'button', href: '#/manage' }, icon('network'), tr('Quản trị')), can('admin') && h('a', { className: 'button', href: '#/settings/rules' }, icon('settings'), tr('Quy tắc'))), body);
     return { tick: () => { if (Date.now() - state.homesAt > 30000) { state.homesAt = Date.now(); reload().catch(() => {}); } } };
   }
 

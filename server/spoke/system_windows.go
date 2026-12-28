@@ -24,3 +24,5 @@ func Restart(program string) error {
 	os.Exit(0)
 	return nil
 }
+
+func diskUsed(string) *float64 { return nil }

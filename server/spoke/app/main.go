@@ -67,6 +67,10 @@ func join(ctx context.Context, hub, code, path string) error {
 
 func run(ctx context.Context) error {
 	time.AfterFunc(time.Minute, func() { os.Remove(filepath.Join(filepath.Dir(spoke.ConfigPath()), "starts")) }) // see appliance
+	station := &spoke.Station{Path: filepath.Join(filepath.Dir(spoke.ConfigPath()), "setup.json")}
+	station.Load()
+	spoke.Keep, spoke.Connected = station.Set, station.Send
+	go station.Run(ctx)
 	for {
 		c, err := spoke.Load(spoke.ConfigPath())
 		if err != nil {

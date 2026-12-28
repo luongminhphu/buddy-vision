@@ -123,6 +123,7 @@ func start() error {
 	go a.watchAutomations(ctx)
 	go a.watchHealth(ctx)
 	go a.watchHomes(ctx)
+	go a.watchNodes(ctx)
 	go a.watchGadgets(ctx)
 	go a.watchRouter(ctx)
 	flowsKept := make(chan struct{})

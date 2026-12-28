@@ -1,0 +1,16 @@
+{
+  "version": "1.27.0",
+  "date": "2026-12-28T21:53:37+07:00",
+  "title": {"vi": "Mục Quản trị cho Hub và Spoke", "en": "A Management page for the Hub and Spokes"},
+  "new": [
+    {"vi": "Mục Quản trị ở menu chính, chỉ dành cho quản trị viên, có sơ đồ mạng cho thấy Hub và từng Spoke đang ổn, cần xem hay mất kết nối.", "en": "A Management page in the main menu, for admins only, with a network map that shows which of the Hub and Spokes are fine, need a look or are offline."},
+    {"vi": "Xem bộ xử lý, bộ nhớ, ổ đĩa, nhiệt độ và đường truyền của từng máy, kèm biểu đồ 7 ngày. Máy có vấn đề kéo dài 10 phút thì quản trị viên nhận thông báo.", "en": "See each machine's processor, memory, disk, temperature and connection, with charts of 7 days. Admins are notified when a problem lasts 10 minutes."},
+    {"vi": "Thêm cảm biến: Hub và Spoke theo dõi một thiết bị còn hoạt động không, hoặc đọc số đo từ Shelly, Tasmota, rồi báo khi vượt mức bạn đặt.", "en": "Add sensors: the Hub and Spokes watch whether a device is running, or read figures from Shelly and Tasmota, and tell you when one passes your limit."},
+    {"vi": "Bấm Cập nhật ngay để cập nhật từng Spoke từ xa, hoặc tắt Tự cập nhật nếu bạn muốn tự chọn lúc.", "en": "Press Update now to update a Spoke remotely, or turn off Update by itself to choose the time."}
+  ],
+  "better": [
+    {"vi": "Bản mới tới một nhà trước, chạy ổn 5 phút thì các nhà còn lại mới cập nhật. Nhà đầu không nối lại được thì các nhà khác giữ bản cũ.", "en": "A new version goes to one home first, and the rest follow after it has run well for 5 minutes. If the first doesn't come back, the others keep the old version."},
+    {"vi": "Quy tắc và cảm biến được lưu ngay trên Spoke. Mất mạng, cảm biến vẫn đo và gửi số về khi có mạng lại.", "en": "Rules and sensors are stored on the Spoke. Sensors keep measuring without internet and send their figures when it is back."},
+    {"vi": "Nhà từ xa chuyển từ Cài đặt sang Quản trị. Trên điện thoại, mở từ Địa điểm.", "en": "Remote homes moved from Settings to Management. On a phone, open it from Sites."}
+  ]
+}

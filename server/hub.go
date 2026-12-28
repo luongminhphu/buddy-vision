@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	script "text/template"
 	"time"
 
@@ -74,6 +75,11 @@ type spokeLink struct {
 	macs     map[string]string
 	follows  bool // its rules, see homes.go
 	ruling   sync.Mutex
+	hello    spoke.Hello
+	bytes    *atomic.Int64 // that came from there
+	vitals   nodeVitals    // see nodes.go
+	setup    setupState
+	giving   sync.Mutex
 }
 
 var hub = &spokeLinks{links: map[int64]*spokeLink{}, fresh: map[int64]bool{}}
@@ -166,10 +172,15 @@ func (l *spokeLink) ask(ctx context.Context, call spoke.Call) (spoke.Reply, erro
 		return reply, err
 	}
 	if reply.Error != "" {
-		return reply, errors.New(reply.Error)
+		return reply, spokeRefusal(reply.Error)
 	}
 	return reply, nil
 }
+
+// spokeRefusal is what a spoke answered instead of doing it. Any other error means that it did not answer.
+type spokeRefusal string
+
+func (e spokeRefusal) Error() string { return string(e) }
 
 // dialCamera connects to a camera, wherever it is.
 func dialCamera(ctx context.Context, timeout time.Duration, addr string) (net.Conn, error) {
@@ -623,16 +634,28 @@ func (a *app) linkSpoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ws.SetReadLimit(-1) // yamux has its own limits
-	session, err := yamux.Server(websocket.NetConn(context.Background(), ws, websocket.MessageBinary), spoke.Muxing())
+	conn := &countedConn{Conn: websocket.NetConn(context.Background(), ws, websocket.MessageBinary)}
+	session, err := yamux.Server(conn, spoke.Muxing())
 	if err != nil {
 		ws.CloseNow()
 		return
 	}
-	go a.keepSpoke(id, hello, session)
+	go a.keepSpoke(id, hello, session, &conn.read)
 }
 
-func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session) {
-	l := &spokeLink{id: id, session: session, since: time.Now()}
+type countedConn struct {
+	net.Conn
+	read atomic.Int64
+}
+
+func (c *countedConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.read.Add(int64(n))
+	return n, err
+}
+
+func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session, bytes *atomic.Int64) {
+	l := &spokeLink{id: id, session: session, since: time.Now(), hello: hello, bytes: bytes}
 	hub.mu.Lock()
 	old := hub.links[id]
 	hub.links[id] = l
@@ -655,15 +678,12 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session) {
 	go func() {
 		hub.lookAt(ctx, l, false)
 		a.giveRules(ctx, l)
+		a.giveSetup(ctx, l)
+		a.measureSpoke(ctx, l)
 		if fresh {
 			a.welcome(ctx, l)
 		}
-		if sum := spokeProgram(hello.OS + "-" + hello.Arch); sum != "" && hello.Sum != "" && sum != hello.Sum {
-			if _, err := l.ask(ctx, spoke.Call{Do: "update", Sum: sum}); err != nil {
-				slog.Warn("spoke not updated", "source", hello.OS+"-"+hello.Arch, "err", err)
-			}
-		}
-	}()
+	}() // a new version comes from watchNodes, one home after the other
 	go a.hearSpoke(ctx, l)
 	<-session.CloseChan()
 	hub.mu.Lock()

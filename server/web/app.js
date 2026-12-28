@@ -1,6 +1,7 @@
 import { House, ACTIVE_FOR, addRoom, bounds } from './house.js';
 import { HELP, TIPS, draw as picture, optionTip, topic } from './guide.js';
 import homesOf from './homes.js';
+import manageOf from './manage.js';
 import automationsOf from './automations.js';
 import facesOf from './faces.js';
 import peopleOf from './people.js';
@@ -300,11 +301,11 @@ const flowsInNav = () => flows.pinned.length > 0 && (!phone.matches || tabs().le
 
 function drawNav() {
   if (!nav) return;
-  const here = { camera: 'cameras', known: 'events', ...can('admin') && { counter: 'settings' }, ...phone.matches && { monitor: 'cameras', homes: 'home', children: 'home', counter: 'settings', ...!flowsInNav() && { flows: 'home' } } }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
+  const here = { camera: 'cameras', known: 'events', ...can('admin') && { counter: 'settings' }, ...phone.matches && { monitor: 'cameras', homes: 'home', manage: 'home', children: 'home', counter: 'settings', ...!flowsInNav() && { flows: 'home' } } }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
   const waiting = standing().filter(a => !a.takenBy).length;
   const link = (id, [text, name]) => h('a', { href: `#/${id}`, 'aria-current': here === id ? 'page' : undefined }, icon(name), h('span', {}, text), id === tabs()[0] && h('b', { className: 'count', hidden: !waiting, 'aria-label': tr`${waiting} việc cần xem` }, waiting));
-  nav.replaceChildren(h('a', { href: '#/', className: 'brand' }, logo(36), h('span', {}, 'Buddy Vision')),
-    ...tabs().map(t => link(t, SCREENS[t])), children.worth() && !phone.matches ? link('children', [tr('An toàn cho bé'), 'baby']) : '', homes.worth() && !phone.matches ? link('homes', [tr('Địa điểm'), 'map-pin']) : '', can('admin') && !phone.matches ? link('monitor', [tr('Giám sát'), 'activity']) : '', flowsInNav() ? link('flows', [tr('Tự động hoá'), 'workflow']) : '', !can('admin') && flows.used && !phone.matches ? link('counter', [tr('Màn hình quầy'), 'monitor']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings']));
+  nav.replaceChildren(...[h('a', { href: '#/', className: 'brand' }, logo(36), h('span', {}, 'Buddy Vision')),
+    ...tabs().map(t => link(t, SCREENS[t])), children.worth() && !phone.matches ? link('children', [tr('An toàn cho bé'), 'baby']) : '', homes.worth() && !phone.matches ? link('homes', [tr('Địa điểm'), 'map-pin']) : '', can('admin') && !phone.matches ? [link('monitor', [tr('Giám sát'), 'activity']), link('manage', [tr('Quản trị'), 'network'])] : '', flowsInNav() ? link('flows', [tr('Tự động hoá'), 'workflow']) : '', !can('admin') && flows.used && !phone.matches ? link('counter', [tr('Màn hình quầy'), 'monitor']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings'])].flat());
   document.getElementById('look').replaceChildren(look()); // on a phone it is at the top, the bar below is full
 }
 
@@ -386,8 +387,8 @@ function route() {
   view = {};
   const [where, query] = location.hash.split('?'), [, name, id] = where.split('/');
   drawNav();
-  const screens = { home, cameras, events, settings, help, camera, known, homes: () => homes.page(main), children: (id, q) => children.page(main, +q.get('skip')), skip: id => location.replace(`#/${can('admin') ? 'settings/automations' : 'children'}?skip=${id}`), flows: flows.menu, ...can('operator') && { counter: flows.counter }, ...can('admin') && { monitor } };
-  keepFocus(main, () => { view = (name ? Object.hasOwn(screens, name) ? screens[name] : name === 'monitor' ? forAdmins : missing : screens[tabs()[0]])(id && decodeURIComponent(id), new URLSearchParams(query)) ?? {}; });
+  const screens = { home, cameras, events, settings, help, camera, known, homes: () => homes.page(main), children: (id, q) => children.page(main, +q.get('skip')), skip: id => location.replace(`#/${can('admin') ? 'settings/automations' : 'children'}?skip=${id}`), flows: flows.menu, ...can('operator') && { counter: flows.counter }, ...can('admin') && { monitor, manage: id => manage.page(main, id) } };
+  keepFocus(main, () => { view = (name ? Object.hasOwn(screens, name) ? screens[name] : ['monitor', 'manage'].includes(name) ? forAdmins : missing : screens[tabs()[0]])(id && decodeURIComponent(id), new URLSearchParams(query)) ?? {}; });
   main.dataset.title = view.title ?? (name && name !== 'home' ? main.querySelector('h1')?.textContent ?? '' : '');
   drawTitle();
 }
@@ -463,7 +464,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { ap
 
 const heading = (title, ...actions) => h('header', { className: 'top' }, fromHome() ? h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/', 'aria-label': tr('Về trang đầu'), title: tr('Về trang đầu') }, icon('arrow-left')), h('h1', {}, title)) : h('h1', {}, title), h('div', { className: 'row' }, actions));
 /** On a phone these pages have no tab of their own, only a line on the first screen. */
-const fromHome = () => phone.matches && (/^#\/(homes|children)\b/.test(location.hash) || (/^#\/flows\b/.test(location.hash) && !flowsInNav()));
+const fromHome = () => phone.matches && (/^#\/(homes|children|manage)\b/.test(location.hash) || (/^#\/flows\b/.test(location.hash) && !flowsInNav()));
 
 /** The names stay in their own language, so nobody has to read the other one to find them. */
 const languagePick = () => {
@@ -1359,11 +1360,13 @@ const delay = ms => ms === null ? tr('Chưa rõ') : `${ms < 1 ? '< 1' : figure(m
 const share = part => part === null ? tr('Chưa rõ') : `${figure(part * 100, 2)}%`;
 
 const highest = (points, series) => Math.max(...points.flatMap(p => series.map(s => p[s.key] ?? 0)), 1);
+/** 0, or less in a freezer. */
+const lowest = (points, series) => Math.min(...points.flatMap(p => series.map(s => p[s.key] ?? 0)), 0);
 
 /** A line for each series over one scale. Where nothing was measured the line stops, so that no data never looks like zero. */
 function curves(points, from, until, series) {
-  const W = 600, H = 120, step = (until - from) / 96, top = highest(points, series);
-  const x = p => (p.at + step / 2 - from) / (until - from) * W, y = v => H - v / top * (H - 4) - 2;
+  const W = 600, H = 120, step = (until - from) / 96, top = highest(points, series), bottom = lowest(points, series);
+  const x = p => (p.at + step / 2 - from) / (until - from) * W, y = v => H - (v - bottom) / (top - bottom) * (H - 4) - 2;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.setAttribute('preserveAspectRatio', 'none');
@@ -1395,7 +1398,7 @@ function lines(points, from, until, series, unit) {
     tip.style.left = `${Math.min(Math.max(place(p), 18), 82)}%`;
     tip.replaceChildren(h('strong', {}, when(p.at)), ...series.map(s => h('span', {}, series.length > 1 ? `${s.text}: ${unit(p[s.key])}` : unit(p[s.key]))));
   } }, curves(points, from, until, series), needle, tip);
-  return h('div', {}, h('div', { className: 'scale' }, h('small', {}, tr`Cao nhất ${unit(highest(points, series))}`), series.length > 1 && h('small', { className: 'series' }, series.map(s => h('span', {}, h('i', { className: s.name }), s.text)))), plot);
+  return h('div', {}, h('div', { className: 'scale' }, h('small', {}, lowest(points, series) < 0 ? tr`Từ ${unit(lowest(points, series))} đến ${unit(Math.max(...points.flatMap(p => series.map(s => p[s.key] ?? -Infinity))))}` : tr`Cao nhất ${unit(highest(points, series))}`), series.length > 1 && h('small', { className: 'series' }, series.map(s => h('span', {}, h('i', { className: s.name }), s.text)))), plot);
 }
 
 const axis = (from, until) => h('div', { className: 'ticks', 'aria-hidden': 'true' }, [0, .25, .5, .75, 1].map(part => {
@@ -2735,7 +2738,6 @@ const SETTINGS = [
     ['children', tr('An toàn cho bé'), () => can('admin')],
   ]],
   [tr('Địa điểm'), 'map-pin', [
-    ['homes', tr('Nhà từ xa'), () => can('admin')],
     ['rules', tr('Quy tắc'), () => can('admin')],
     ['rhythm', tr('Hoạt động thường nhật')],
   ]],
@@ -2757,9 +2759,10 @@ const SETTINGS = [
   ]],
 ];
 
-const links = spokes({ h, api, run, button, iconButton, dialog, confirm, field, section, when, copyButton, addCameras, helpLink: id => helpLink(id) });
+const links = spokes({ h, api, run, button, iconButton, dialog, confirm, field, copyButton, addCameras });
 
 function settings(id) {
+  if (id === 'homes') return void location.replace('#/manage'); // where the other homes were until 1.26
   const pages = SETTINGS.map(([title, name, parts]) => ({ title, name, parts: parts.filter(([, , may]) => !may || may()) })).filter(p => p.parts.length);
   const here = pages.find(p => p.parts.some(([x]) => x === id)) ?? (phone.matches ? undefined : pages[0]);
   if (!can('admin') && id && !pages.some(p => p.parts.some(([x]) => x === id)) && SETTINGS.some(([, , parts]) => parts.some(([x]) => x === id))) return forAdmins();
@@ -2796,7 +2799,6 @@ function settings(id) {
     router: () => [filled(router), filled(flowSource)],
     domain: () => [filled(address)],
     diagnosis: () => [filled(diagnosis)],
-    homes: () => { const box = h('div', { className: 'pages' }); links.page(box); return [box]; },
     imou: () => [filled(imou)],
     firmware: () => [firmwares()],
     update: () => [updates()],
@@ -3751,6 +3753,7 @@ const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/u
 
 // Down here, since it takes what is defined above.
 const children = childrenOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, clock, now, plain, refresh, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, standing, alertCard, flows: () => flows });
+const manage = manageOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, helpLink, heading, again, keepFocus, lines, axis, delay, speed, figure, links });
 const homes = homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone });
 const takeFaces = facesOf({ h, button, api, run, confirm, dialog });
 const people = peopleOf({ h, button, iconButton, api, run, confirm, dialog, when, state, can, helpLink, cameraName, sortedCameras, subjectForm, takeFaces });

@@ -30,8 +30,9 @@ import (
 // Call is what the hub asks, one on each stream, as one line of JSON. After the answer to "dial" the stream belongs to
 // the connection.
 type Call struct {
-	Do       string          `json:"do"` // dial, ask, open, look, update or policy
+	Do       string          `json:"do"` // dial, ask, open, look, update, policy, health, setup or numbers
 	Address  string          `json:"address,omitempty"`
+	Path     string          `json:"path,omitempty"` // of numbers
 	Question *Question       `json:"question,omitempty"`
 	Ports    []uint16        `json:"ports,omitempty"`
 	Wake     bool            `json:"wake,omitempty"`
@@ -55,6 +56,8 @@ const MaxData = 8 << 20
 var (
 	// Policy gets the rules of this home, as the hub wrote them: after each connection and whenever they change.
 	Policy = func(json.RawMessage) error { return errors.New("not supported by this spoke") }
+	// Keep gets the Setup of this place, in the same way.
+	Keep = func(json.RawMessage) error { return errors.New("not supported by this spoke") }
 	// Connected runs while there is a connection. With tell it sends something to the hub and gets its answer.
 	Connected = func(ctx context.Context, tell func(ctx context.Context, do string, data any) (json.RawMessage, error)) {
 	}
@@ -331,6 +334,18 @@ func (l *link) serve(ctx context.Context, stream net.Conn, session *yamux.Sessio
 		if err := Policy(call.Data); err != nil {
 			reply.Error = err.Error()
 		}
+	case "setup":
+		if err := Keep(call.Data); err != nil {
+			reply.Error = err.Error()
+		}
+	case "health":
+		reply.Data, _ = json.Marshal(HealthOf(filepath.Dir(ConfigPath())))
+	case "numbers":
+		found, err := Numbers(ctx, call.Address, call.Path)
+		if err != nil {
+			reply.Error = err.Error()
+		}
+		reply.Data, _ = json.Marshal(found)
 	case "update":
 		if err := l.update(ctx, call.Sum); err != nil {
 			slog.Warn("not updated", "err", err)

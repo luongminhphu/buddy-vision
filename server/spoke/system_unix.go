@@ -17,3 +17,11 @@ func ARP() map[string]string {
 func Restart(program string) error {
 	return syscall.Exec(program, []string{program, "run"}, os.Environ())
 }
+
+func diskUsed(folder string) *float64 {
+	var fs syscall.Statfs_t
+	if syscall.Statfs(folder, &fs) != nil {
+		return nil
+	}
+	return percent(float64(fs.Blocks-fs.Bfree), float64(fs.Blocks-fs.Bfree)+float64(fs.Bavail)) // as df counts it
+}

@@ -56,6 +56,7 @@ type app struct {
 	silent       map[string]string    // why a camera reports no events, by camera
 	shots        map[string]*shot     // latest picture, by camera and size
 	monitor      monitor
+	nodes        nodes
 	children     childWatch
 	upgrade      *upgrade    // the camera getting new firmware, nil when none is
 	saving       updateState // the backup before an update: only its phase, reason and time
@@ -225,6 +226,16 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/places/{id}", admin, a.removePlace},
 		{"PUT /api/users/{id}/access", admin, a.putAccess},
 		{"POST /api/discover", admin, a.discover},
+		{"GET /api/nodes", admin, a.listNodes},
+		{"GET /api/nodes/{id}/history", admin, a.nodeHistory},
+		{"PUT /api/nodes/updates", admin, a.putUpdates},
+		{"POST /api/nodes/{id}/update", admin, a.updateSpoke},
+		{"POST /api/nodes/{id}/setup", admin, a.pushSetup},
+		{"GET /api/nodes/{id}/devices", admin, a.nodeDevices},
+		{"POST /api/nodes/{id}/numbers", admin, a.nodeNumbers},
+		{"POST /api/sensors", admin, a.saveSensor},
+		{"PUT /api/sensors/{id}", admin, a.saveSensor},
+		{"DELETE /api/sensors/{id}", admin, a.removeSensor},
 		{"GET /api/spokes", admin, a.listSpokes},
 		{"POST /api/spokes", admin, a.addSpoke},
 		{"PUT /api/spokes/{id}", admin, a.renameSpoke},

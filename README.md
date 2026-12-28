@@ -84,7 +84,7 @@ Camera Xiaomi không có ONVIF và RTSP. Bấm *Thêm camera*, *Thêm camera Xia
 
 Máy chủ là Hub. Mỗi nhà khác cần một Spoke: thiết bị nhỏ luôn cắm điện, tự tìm camera ở đó và tự nối về máy chủ. Router ở nhà đó không phải chỉnh gì.
 
-1. Vào *Cài đặt*, *Địa điểm*, *Nhà từ xa*, bấm *Thêm nhà*, rồi tải ảnh thẻ nhớ.
+1. Vào *Quản trị*, bấm *Thêm nhà*, rồi tải ảnh thẻ nhớ.
 2. Ghi file đó vào thẻ nhớ từ 8 GB bằng Raspberry Pi Imager, mục *Use custom*.
 3. Ở nhà kia, lắp thẻ vào Raspberry Pi 4, cắm dây mạng và nguồn. Sau khoảng 2 phút, bấm *Thêm camera ở đây*.
 

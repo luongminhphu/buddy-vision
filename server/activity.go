@@ -58,6 +58,12 @@ var deeds = map[string]string{
 	"PUT /api/spokes/{id}":                     "Đổi tên nhà từ xa",
 	"POST /api/spokes/{id}/link":               "Tạo liên kết cài Spoke",
 	"DELETE /api/spokes/{id}":                  "Gỡ nhà từ xa",
+	"PUT /api/nodes/updates":                   "Đổi cách cập nhật Spoke",
+	"POST /api/nodes/{id}/update":              "Cập nhật Spoke",
+	"POST /api/nodes/{id}/setup":               "Đẩy dữ liệu tới Spoke",
+	"POST /api/sensors":                        "Thêm cảm biến",
+	"PUT /api/sensors/{id}":                    "Sửa cảm biến",
+	"DELETE /api/sensors/{id}":                 "Gỡ cảm biến",
 	"PUT /api/cameras/environments":            "Xếp camera trong nhà, ngoài trời",
 	"POST /api/places":                         "Thêm khu vực",
 	"PUT /api/places/{id}":                     "Sửa khu vực",
@@ -173,6 +179,10 @@ func (a *app) aboutOf(r *http.Request) string {
 		table = "subjects"
 	} else if strings.Contains(r.Pattern, " /api/homes/{id}") {
 		table = "spokes"
+	} else if strings.Contains(r.Pattern, " /api/nodes/{id}") {
+		table = "spokes"
+	} else if strings.Contains(r.Pattern, " /api/sensors/{id}") {
+		table = "sensors"
 	}
 	if table != "" {
 		a.store.db.QueryRow(`SELECT name FROM `+table+` WHERE id::text = $1`, r.PathValue("id")).Scan(&name)
