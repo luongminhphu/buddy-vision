@@ -252,7 +252,7 @@ func (s *Station) step(ctx context.Context, now time.Time, jumped bool) {
 		}
 	}
 	for c, stop := range x.running {
-		if !want[c] {
+		if !want[c] || jumped { // they sign in with the time, so they start again when it changes
 			stop()
 			delete(x.running, c)
 		}
@@ -629,6 +629,8 @@ func (s *Station) again(ctx context.Context, c Camera, listen func() error) {
 		}
 		if errors.Is(err, onvif.ErrAuth) {
 			wait = 5 * time.Minute
+		} else if errors.Is(err, onvif.ErrUnreachable) { // after a power cut both start at once
+			wait = min(wait, 10*time.Second)
 		}
 		slog.Info("camera not heard", "camera", c.ID, "again", wait, "err", err)
 		select {

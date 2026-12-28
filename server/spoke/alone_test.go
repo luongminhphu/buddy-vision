@@ -1,6 +1,7 @@
 package spoke
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -99,6 +100,24 @@ func TestTimeWithoutInternet(t *testing.T) {
 	}
 	if at, ok := LastClock(dir); !ok || time.Since(at) > time.Minute {
 		t.Error(at, ok)
+	}
+}
+
+// The cameras check the time in every question, so an old connection is no good once the clock was set.
+func TestListenersStartAgainWithTheClock(t *testing.T) {
+	old := AloneAfter
+	AloneAfter = 0
+	t.Cleanup(func() { AloneAfter = old })
+	c, stopped := Camera{ID: "c", URL: "http://192.0.2.1/"}, false
+	s := &Station{cameras: []Camera{c}}
+	s.alone.running = map[Camera]context.CancelFunc{c: func() { stopped = true }}
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	if s.step(ctx, time.Now(), false); stopped {
+		t.Error("stopped for nothing")
+	}
+	if s.step(ctx, time.Now(), true); !stopped || s.alone.running[c] == nil {
+		t.Error("still listens with the old time")
 	}
 }
 
