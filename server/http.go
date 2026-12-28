@@ -294,6 +294,7 @@ func (a *app) routes() http.Handler {
 		{"POST /api/automations/draft", admin, a.draftAutomation},
 		{"POST /api/automations/{id}/run", admin, a.testAutomation},
 		{"GET /api/automations/{id}/runs", admin, a.listRuns},
+		{"GET /api/automations/{id}/seen", admin, a.getArrivalDay},
 		{"POST /api/watches", admin, a.saveWatch},
 		{"PUT /api/watches/{id}", admin, a.saveWatch},
 		{"DELETE /api/watches/{id}", admin, a.removeWatch},

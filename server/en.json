@@ -639,6 +639,8 @@
 "{0} đã về, có người đi cùng nhưng app không rõ là ai: {1} lúc {2}": "{0} is home with somebody, but the app can't tell who: {1} at {2}",
 "{0} đã về, app không thấy ai đi cùng: {1} lúc {2}": "{0} is home, the app saw nobody along: {1} at {2}",
 "Chưa chắc {0} đã về: có thấy một bé giống ở {1} lúc {2}": "Not sure {0} is home: a child who looks alike was at {1} at {2}",
+"Đã thấy {0} ở {1} lúc {2}, nhưng camera của luồng không thấy lúc bé về": "{0} was seen at {1} at {2}, but the flow's cameras missed the arrival",
+"Chưa chắc {0} đã về: có người ở {1} lúc {2}, app chưa nhận ra là ai": "Not sure {0} is home: somebody was at {1} at {2}, the app couldn't tell who",
 "Chưa thấy {0} về. Đã hết khung giờ {1} đến {2}": "{0} hasn't been seen coming home between {1} and {2}",
 "Không biết {0} đã về chưa: camera {1} bị mất tín hiệu": "Can't tell whether {0} is home: camera {1} lost its signal",
 "Không biết {0} đã về chưa: camera {1} đã che riêng tư trong khung giờ này": "Can't tell whether {0} is home: camera {1} was covered for privacy in these hours",

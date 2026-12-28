@@ -336,12 +336,31 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
 
   /* ---------- the page ---------- */
 
+  /** What the cameras of a way home saw on one day, so that a miss can be understood and put right. */
+  async function arrivalDay(a, at) {
+    const box = h('div', { className: 'stack' }, h('p', { className: 'loading' }, tr('Đang tải')));
+    dialog(tr`${a.name}, ${a.when.from} đến ${a.when.to}`, box);
+    const draw = async () => {
+      const day = await api('GET', `/api/automations/${a.id}/seen?at=${at}`), { groups } = await api('GET', `/api/people?from=${day.from}&to=${day.to}`);
+      const kid = day.children.length === 1 && day.children[0];
+      const words = c => !c.events ? tr('Camera không báo có chuyển động nào. Hãy chọn camera khác nhìn thấy lối vào.') : !c.people ? tr`${c.events} lần có chuyển động, nhưng app không thấy rõ người nào. Có thể người ở quá xa hoặc bị khuất.`
+        : c.child ? tr`Thấy ${c.people} người, có nhận ra bé.` : !c.faces ? tr`Thấy ${c.people} người, không rõ mặt ai. Nên chọn thêm camera ngang tầm mặt, gần lối vào.` : tr`Thấy ${c.people} người, rõ mặt ${c.faces} người, không nhận ra bé.`;
+      const shown = groups.filter(g => day.cameras.some(c => c.groups.includes(g.id)) && g.pictures.length);
+      box.replaceChildren(h('ul', { className: 'people' }, day.cameras.map(c => h('li', {}, icon(c.child ? 'check' : 'cctv'), h('div', {}, h('strong', {}, cameraName(c.cameraId)), h('small', {}, words(c)))))),
+        ...(shown.length ? [h('h3', {}, tr('Người camera đã thấy')), kid ? h('p', { className: 'muted' }, tr`Thấy ${kid.name} thì bấm Đây là ${kid.name}. App nhớ thêm để lần sau nhận ra.`) : '',
+          h('ul', { className: 'people' }, shown.map(g => h('li', {}, h('span', { className: 'thumb face' }, h('img', { src: `/api/people/pictures/${g.pictures[0]}`, alt: '' })), h('div', {}, h('strong', {}, g.name || tr('Chưa rõ là ai')), h('small', {}, `${when(g.at)}, ${g.cameras.map(cameraName).join(', ')}`)),
+            kid && g.subjectId !== kid.id && button('check', tr`Đây là ${kid.name}`, e => run(e.currentTarget, async () => { await api('PUT', `/api/people/${g.id}`, { subjectId: kid.id }); await draw(); }, tr`Đã ghi là ${kid.name}`)))))]
+          : [h('p', { className: 'muted' }, tr('Không còn ảnh người nào trong khung giờ này. Ảnh chỉ được giữ 3 ngày.'))]));
+    };
+    await draw().catch(error => box.replaceChildren(h('p', { className: 'failed' }, error.message)));
+  }
+
   async function past(a) {
     const box = h('div', { className: 'stack' }, h('p', { className: 'loading' }, tr('Đang tải')));
     dialog(tr`Lịch sử: ${a.name}`, box);
     try {
       const runs = await api('GET', `/api/automations/${a.id}/runs`);
-      box.replaceChildren(runs.length ? h('ul', { className: 'people' }, runs.map(r => h('li', {}, icon(r.failed ? 'triangle-alert' : 'check'), h('div', {}, h('strong', {}, [r.test && tr('Gửi thử'), r.about].filter(Boolean).join(': ') || when(r.at)), h('small', {}, when(r.at)), r.failed && h('small', { className: 'failed' }, r.failed)))))
+      box.replaceChildren(runs.length ? h('ul', { className: 'people' }, runs.map(r => h('li', {}, icon(r.failed ? 'triangle-alert' : 'check'), h('div', {}, h('strong', {}, [r.test && tr('Gửi thử'), r.about].filter(Boolean).join(': ') || when(r.at)), h('small', {}, when(r.at)), r.failed && h('small', { className: 'failed' }, r.failed)), a.when.kind === 'arrival' && !r.test && button('eye', tr('Xem app đã thấy gì'), () => arrivalDay(a, r.at)))))
         : empty('history', tr('Chưa chạy lần nào'), tr('Mỗi lần luồng chạy được ghi ở đây trong 30 ngày.')));
     } catch (error) { box.replaceChildren(h('p', { className: 'failed' }, error.message)); }
   }

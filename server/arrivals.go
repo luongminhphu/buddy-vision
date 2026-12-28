@@ -43,6 +43,7 @@ func (t trigger) awaited(kids []child, subjects []subject, cameras []camera, off
 	out := []child{}
 	for _, c := range kids {
 		if t.waitsFor(c) && t.seenBy(c, scope{all: true}) {
+			c.faceless = !slices.ContainsFunc(subjects, func(s subject) bool { return s.ID == c.ID && s.Faces > 0 })
 			out = append(out, c)
 		}
 	}
@@ -135,7 +136,7 @@ func (a *app) arrived(c child, x sighting, now time.Time) {
 			}
 		}
 		kids, err := a.awaited(t)
-		i := slices.IndexFunc(kids, func(k child) bool { return k.ID == c.ID && k.local == c.local })
+		i := slices.IndexFunc(kids, func(k child) bool { return k.ID == c.ID }) // the face counts for those An toàn cho bé follows too
 		if err != nil || i < 0 {
 			continue
 		}
@@ -178,25 +179,37 @@ func (t trigger) cameHome(c child, x sighting, at time.Time) occurrence {
 
 // sum tells how the hours of one day ended for one child, from what was written down.
 func (a *app) sum(t trigger, c child, from, to time.Time) (o occurrence, unsure bool, err error) {
-	var seen []sighting // the first one counts
-	if c.local {
-		seen, err = a.store.recognitions(c.ID, from.Unix(), 0, t.Subjects)
-	} else {
-		seen, err = a.store.sightings(c.ID, from, scope{all: true})
-		slices.Reverse(seen)
-	}
+	seen, err := a.store.recognitions(c.ID, from.Unix(), 0, t.Subjects)
 	if err != nil {
 		return o, false, err
 	}
-	var doubt *sighting
+	looked, err := a.store.sightings(c.ID, from, scope{all: true})
+	if err != nil {
+		return o, false, err
+	}
+	seen = append(seen, looked...)
+	slices.SortStableFunc(seen, func(a, b sighting) int { return cmp.Compare(a.At, b.At) }) // the first one counts
+	var doubt, inside *sighting
 	for i, x := range seen {
-		if x.At >= to.Unix() || !t.watches(x.CameraID) {
+		if x.At >= to.Unix() {
+			continue
+		}
+		if !t.watches(x.CameraID) {
+			if x.Sure {
+				inside = cmp.Or(inside, &seen[i])
+			}
 			continue
 		}
 		if x.Sure {
 			return t.cameHome(c, x, time.Unix(max(x.At, from.Unix()), 0)), false, nil
 		}
 		doubt = cmp.Or(doubt, &seen[i])
+	}
+	if inside != nil { // whoever is in the living room came home, though the door missed it
+		at := time.Unix(max(inside.At, from.Unix()), 0)
+		o = occurrence{kind: "arrival", alert: homeSeen, cameraID: inside.CameraID, subjectID: c.ID, name: c.Name, at: at}
+		o.note = fmt.Sprintf("Đã thấy %s ở %s lúc %s, nhưng camera của luồng không thấy lúc bé về", c.Name, inside.CameraName, at.Format("15:04"))
+		return o, false, nil
 	}
 	cameras := slices.DeleteFunc(slices.Sorted(maps.Keys(c.Cameras)), func(id string) bool { return !t.watches(id) })
 	o = occurrence{kind: "arrival", alert: homeLate, subjectID: c.ID, name: c.Name, at: to}
@@ -214,11 +227,11 @@ func (a *app) sum(t trigger, c child, from, to time.Time) (o occurrence, unsure 
 
 // blind says why not seeing a child in these hours, which end now, means nothing. "" when everything was looking.
 func (a *app) blind(t trigger, c child, from, to time.Time) (string, error) {
+	setup, err := a.store.peopleSetup()
+	if err != nil {
+		return "", err
+	}
 	if c.local {
-		setup, err := a.store.peopleSetup()
-		if err != nil {
-			return "", err
-		}
 		if a.people.open == nil || !setup.On {
 			return fmt.Sprintf("Không biết %s đã về chưa: tự nhận ra người đang tắt", c.Name), nil
 		}
@@ -248,7 +261,7 @@ func (a *app) blind(t trigger, c child, from, to time.Time) (string, error) {
 			return fmt.Sprintf("Không biết %s đã về chưa: app không theo dõi được đủ khung giờ", c.Name), nil
 		}
 	}
-	if c.local {
+	if c.local || a.people.open != nil && setup.On && !c.faceless && slices.ContainsFunc(slices.Collect(maps.Keys(c.Cameras)), func(id string) bool { return t.watches(id) && !slices.Contains(setup.Off, id) }) {
 		return "", nil
 	}
 	looks, err := a.store.childLooks(to)
@@ -258,10 +271,105 @@ func (a *app) blind(t trigger, c child, from, to time.Time) (string, error) {
 	a.children.mu.Lock()
 	failed := a.children.failed
 	a.children.mu.Unlock()
-	if !a.mayLook() || looks >= childLooksPerDay || failed >= childFailures {
+	if !a.mayLook() || looks == 0 || looks >= childLooksPerDay || failed >= childFailures {
 		return fmt.Sprintf("Không biết %s đã về chưa: AI không nhìn được lúc này", c.Name), nil
 	}
 	return "", nil
+}
+
+// unnamed finds the last time somebody was at these cameras and nobody could tell who: that may have been the child.
+func (a *app) unnamed(t trigger, c child, from, to time.Time) (camera, name string, at int64, err error) {
+	cameras := slices.DeleteFunc(slices.Collect(maps.Keys(c.Cameras)), func(id string) bool { return !t.watches(id) })
+	err = a.store.db.QueryRow(`SELECT e.camera_id, c.name, e.at FROM events e JOIN cameras c ON c.id = e.camera_id WHERE e.at >= $1 AND e.at < $2 AND e.camera_id = ANY($3) AND e.kind = ANY($4)
+		AND (EXISTS (SELECT 1 FROM people p WHERE p.event_id = e.id AND p.subject_id IS NULL) OR NOT EXISTS (SELECT 1 FROM people p WHERE p.event_id = e.id) AND NOT EXISTS (SELECT 1 FROM labels l WHERE l.event_id = e.id))
+		ORDER BY e.at DESC, e.id DESC LIMIT 1`, from.Unix(), to.Unix(), orEmpty(cameras), peopleKinds).Scan(&camera, &name, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return camera, name, at, err
+}
+
+// waitedAt gives the children some flow waits for at this camera right now, and who weren't seen today. They are worth a longer look.
+func (a *app) waitedAt(cameraID string, now time.Time) (ids []int64) {
+	list, err := a.store.automations()
+	if err != nil {
+		slog.Error("automations", "err", err)
+		return nil
+	}
+	for _, f := range list {
+		from, to := f.When.window(now)
+		if !f.Enabled || f.When.Kind != "arrival" || !onDay(f.When.Days, now) || now.Before(from) || !now.Before(to) || !f.When.watches(cameraID) {
+			continue
+		}
+		kids, err := a.awaited(f.When)
+		if err != nil {
+			slog.Error("children", "err", err)
+			continue
+		}
+		for _, c := range kids {
+			var told bool
+			err := a.store.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM automation_runs WHERE automation_id = $1 AND subject_id = $2 AND NOT test AND alert = $3 AND at >= $4)`, f.ID, c.ID, homeSeen, from.Unix()).Scan(&told)
+			if err == nil && !told && !c.faceless {
+				ids = append(ids, c.ID)
+			}
+		}
+	}
+	return ids
+}
+
+// cameraDay is what one camera of a way home noticed in the hours, to tell why the child wasn't recognised.
+type cameraDay struct {
+	CameraID string  `json:"cameraId"`
+	Events   int     `json:"events"`
+	People   int     `json:"people"` // looks that belong together count once
+	Faces    int     `json:"faces"`  // of them, whose face was seen well
+	Child    int     `json:"child"`  // who was taken for the child
+	Groups   []int64 `json:"groups"` // as in the list of people
+}
+
+// getArrivalDay tells what the cameras of a way home saw in the hours of the day of at.
+func (a *app) getArrivalDay(w http.ResponseWriter, r *request) error {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	x, err := a.store.automation(id)
+	if err != nil {
+		return err
+	}
+	at, err := strconv.ParseInt(r.URL.Query().Get("at"), 10, 64)
+	if err != nil || x.When.Kind != "arrival" {
+		return badRequest("Dữ liệu gửi lên không hợp lệ.")
+	}
+	kids, err := a.awaited(x.When)
+	if err != nil {
+		return err
+	}
+	from, to := x.When.window(time.Unix(at, 0))
+	type name struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	}
+	names, ids, cameras := []name{}, []int64{}, []string{}
+	for _, c := range kids {
+		names, ids = append(names, name{c.ID, c.Name}), append(ids, c.ID)
+		for id := range c.Cameras {
+			if x.When.watches(id) && !slices.Contains(cameras, id) {
+				cameras = append(cameras, id)
+			}
+		}
+	}
+	slices.Sort(cameras)
+	list := []cameraDay{}
+	for _, id := range cameras {
+		d := cameraDay{CameraID: id}
+		var groups string
+		if err := a.store.db.QueryRow(`SELECT (SELECT count(*) FROM events WHERE camera_id = $1 AND at >= $2 AND at < $3), count(DISTINCT group_id), count(DISTINCT group_id) FILTER (WHERE clear), count(DISTINCT group_id) FILTER (WHERE subject_id = ANY($4)),
+			COALESCE(string_agg(DISTINCT group_id::TEXT, ' '), '') FROM people WHERE camera_id = $1 AND at >= $2 AND at < $3`, id, from.Unix(), to.Unix(), ids).Scan(&d.Events, &d.People, &d.Faces, &d.Child, &groups); err != nil {
+			return err
+		}
+		d.Groups = idsOf(groups)
+		list = append(list, d)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"from": from.Unix(), "to": to.Unix(), "children": names, "cameras": list})
+	return nil
 }
 
 // endArrival runs when the hours are over.
@@ -281,6 +389,11 @@ func (a *app) endArrival(x automation, due time.Time) {
 			var why string
 			if why, err = a.blind(x.When, c, from, to); why != "" {
 				o.note = why
+			} else if camera, name, at, e := a.unnamed(x.When, c, from, to); e != nil {
+				err = e
+			} else if at != 0 {
+				o.cameraID = camera
+				o.note = fmt.Sprintf("Chưa chắc %s đã về: có người ở %s lúc %s, app chưa nhận ra là ai", c.Name, name, time.Unix(at, 0).Format("15:04"))
 			}
 		}
 		if err != nil { // a parent must hear that nobody knows

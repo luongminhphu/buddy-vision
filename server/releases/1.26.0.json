@@ -1,0 +1,16 @@
+{
+  "version": "1.26.0",
+  "date": "2026-12-28T17:41:07+07:00",
+  "title": {"vi": "Bớt báo nhầm khi bé đi học về", "en": "Fewer false alerts when a child comes home"},
+  "new": [
+    {"vi": "Trong Lịch sử của luồng Bé đi học về, bấm Xem app đã thấy gì để biết từng camera đã thấy ai và vì sao chưa nhận ra bé. Thấy bé trong ảnh thì bấm Đây là bé để app nhớ thêm.", "en": "In the History of a Home from school flow, press See what the app saw to learn who each camera saw and why your child wasn't recognised. If you see your child, press This is your child and the app remembers more."}
+  ],
+  "better": [
+    {"vi": "Trong giờ chờ bé về, camera của luồng nhìn lâu hơn, tối đa 8 ảnh thay vì 3, để bắt được lúc bé vào sau người lớn.", "en": "While a flow waits for your child, its cameras look longer, up to 8 pictures instead of 3, to catch a child who comes in behind a grown-up."}
+  ],
+  "fixed": [
+    {"vi": "App không còn nói chưa thấy bé về khi camera có thấy người mà chưa nhận ra là ai. Lúc đó app nói là chưa chắc, kèm giờ và camera.", "en": "The app no longer says your child wasn't seen when a camera saw somebody it couldn't recognise. It now says it isn't sure, with the time and camera."},
+    {"vi": "Luồng Bé đi học về dùng cả khuôn mặt lẫn An toàn cho bé. Trước đây bật An toàn cho bé thì luồng bỏ qua khuôn mặt.", "en": "The Home from school flow uses both the face and Child safety. Before, turning on Child safety made the flow ignore the face."},
+    {"vi": "Camera ở cửa bỏ sót nhưng camera khác trong nhà đã nhận ra bé trong khung giờ thì app báo đã thấy bé, không báo là chưa về.", "en": "If the door camera missed your child but another camera recognised them during those hours, the app says so instead of saying they aren't home."}
+  ]
+}

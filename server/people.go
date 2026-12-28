@@ -12,6 +12,7 @@ import (
 	"image/jpeg"
 	"log/slog"
 	"maps"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -40,6 +41,7 @@ const (
 
 	personLeast    = 80               // pixels high, below that nobody can be told apart
 	peopleLooks    = 3                // pictures after one event
+	childLooks     = 8                // while a flow waits for a child there: it comes in within seconds, and rarely faces the camera at once
 	peopleBusy     = 15 * time.Second // no more pictures of an event after that
 	peopleQueue    = 8                // events waiting for bv-face; more are left out
 	peopleRest     = 2 * time.Minute  // bv-face ends when nothing happened for so long
@@ -534,7 +536,11 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 	certain, doubt, broken := map[int64]bool{}, false, false
 	started := time.Now()
 	picture := first
-	for n := range peopleLooks {
+	most, waited := peopleLooks, a.waitedAt(e.CameraID, time.Unix(e.At, 0))
+	if len(waited) > 0 && len(known) > 0 {
+		most = childLooks
+	}
+	for n := range most {
 		if n > 0 {
 			if time.Since(started) > peopleBusy || !sleep(ctx, peopleGap) {
 				break
@@ -615,7 +621,8 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 			go a.recognised(e, x.subject, true)
 		}
 		sure := doubt || !slices.Contains(slices.Collect(maps.Values(certain)), false)
-		if len(unnamed) == 0 && sure || len(known) == 0 { // nothing more to learn
+		waited = slices.DeleteFunc(waited, func(id int64) bool { _, ok := told[id]; return ok })
+		if len(unnamed) == 0 && sure && len(waited) == 0 || len(known) == 0 { // nothing more to learn
 			break
 		}
 	}
@@ -701,11 +708,16 @@ func (a *app) listPeople(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	from, _ := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64) // without both: the latest
+	to, err := strconv.ParseInt(r.URL.Query().Get("to"), 10, 64)
+	if err != nil {
+		to = math.MaxInt64
+	}
 	rows, err := a.store.db.Query(`SELECT p.group_id, COALESCE(max(p.subject_id), 0), COALESCE(max(s.name), ''), bool_or(p.by_face), bool_or(p.clear), count(*), max(p.at), min(p.at), bool_or(p.sure),
 		CASE WHEN max(p.subject_id) IS NULL THEN COALESCE(max(m.id), 0) ELSE 0 END, CASE WHEN max(p.subject_id) IS NULL THEN COALESCE(max(m.name), '') ELSE '' END,
 		`+guessedBy+`, COALESCE(max(p.match) FILTER (WHERE p.by_face), max(p.match), 0), string_agg(DISTINCT p.camera_id, ' '), COALESCE(string_agg(p.id::TEXT, ' ' ORDER BY p.clear DESC, p.size DESC) FILTER (WHERE p.picture IS NOT NULL), '')
-		FROM people p LEFT JOIN subjects s ON s.id = p.subject_id LEFT JOIN subjects m ON m.id = p.maybe_id WHERE p.at > $1 AND ($2 OR p.camera_id = ANY($3)) GROUP BY p.group_id ORDER BY max(p.at) DESC LIMIT $4`,
-		time.Now().Add(-peoplePictures).Unix(), r.scope.all, r.scope.list(), peopleShown)
+		FROM people p LEFT JOIN subjects s ON s.id = p.subject_id LEFT JOIN subjects m ON m.id = p.maybe_id WHERE p.at > $1 AND p.at < $5 AND ($2 OR p.camera_id = ANY($3)) GROUP BY p.group_id ORDER BY max(p.at) DESC LIMIT $4`,
+		max(from, time.Now().Add(-peoplePictures).Unix()), r.scope.all, r.scope.list(), peopleShown, to)
 	if err != nil {
 		return err
 	}

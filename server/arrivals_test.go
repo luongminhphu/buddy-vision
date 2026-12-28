@@ -49,6 +49,8 @@ func TestWayHome(t *testing.T) {
 		a.store.db.Exec(`DELETE FROM automation_runs`)
 		a.store.db.Exec(`DELETE FROM child_sightings`)
 		a.store.db.Exec(`DELETE FROM covers`)
+		a.store.db.Exec(`DELETE FROM events`)
+		a.store.db.Exec(`INSERT INTO child_looks (day, looks) VALUES ('2026-12-28', 5) ON CONFLICT DO NOTHING`)
 		a.store.db.Exec(`UPDATE automations SET timed_at = 0, skips = '[]'`)
 	}
 	see := func(clock, camera string, sure bool, with string, adult int64) {
@@ -86,6 +88,16 @@ func TestWayHome(t *testing.T) {
 		}, "Bin đã về, cùng Cô Mẫu: Cổng lúc 15:30"},
 		{"with a stranger", func() { see("15:30", "cam", true, "stranger", 0) }, "Bin đã về cùng người app chưa nhận ra: Cổng lúc 15:30"},
 		{"with another one", func() { see("15:30", "cam", true, "known", bin.ID) }, "Bin đã về cùng Cô Mẫu, không phải người đưa thường ngày: Cổng lúc 15:30"},
+		{"seen by the camera, not known to whom", func() {
+			a.store.db.Exec(`INSERT INTO events (camera_id, kind, at) VALUES ('cam', 'person', $1)`, monday("15:12").Unix())
+		}, "Chưa chắc Bin đã về: có người ở Cổng lúc 15:12, app chưa nhận ra là ai"},
+		{"only seen inside", func() { see("15:20", "phong", true, "", 0) }, "Đã thấy Bin ở Phòng lúc 15:20, nhưng camera của luồng không thấy lúc bé về"},
+		{"recognised by the face only", func() {
+			var id int64
+			a.store.db.QueryRow(`INSERT INTO events (camera_id, kind, at) VALUES ('cam', 'person', $1) RETURNING id`, monday("15:12").Unix()).Scan(&id)
+			a.store.db.Exec(`INSERT INTO people (event_id, camera_id, at, group_id, subject_id, by_face, clear, size) VALUES ($1, 'cam', $2, 1, $3, TRUE, TRUE, 1)`, id, monday("15:12").Unix(), bin.ID)
+		}, "Bin đã về, app không thấy ai đi cùng: Cổng lúc 15:12"},
+		{"the AI never looked", func() { a.store.db.Exec(`DELETE FROM child_looks`) }, "Không biết Bin đã về chưa: AI không nhìn được lúc này"},
 		{"nobody came", func() {}, "Chưa thấy Bin về. Đã hết khung giờ 15:00 đến 16:00"},
 		{"perhaps", func() { see("15:40", "cam", false, "", 0) }, "Chưa chắc Bin đã về: có thấy một bé giống ở Cổng lúc 15:40"},
 		{"the camera was out", func() { watched(10) }, "Không biết Bin đã về chưa: camera Cổng bị mất tín hiệu"},
@@ -175,9 +187,15 @@ func TestChildFlowsWithoutChildSafety(t *testing.T) {
 	jpeg.Encode(&picture, image.NewGray(image.Rect(0, 0, 640, 480)), nil)
 	f.snapshot = picture.Bytes()
 	var scene sceneSeen
+	late := 0 // looks in which the child, who is the first, isn't there yet
 	a.people.prepare()
 	a.people.open = func(context.Context) (sceneReader, func(), error) {
-		return func([]byte, byte) (sceneSeen, error) { return scene, nil }, func() {}, nil
+		return func([]byte, byte) (sceneSeen, error) {
+			if late--; late >= 0 {
+				return sceneSeen{People: scene.People[1:], Faces: scene.Faces[1:]}, nil
+			}
+			return scene, nil
+		}, func() {}, nil
 	}
 	gap := peopleGap
 	peopleGap = 0
@@ -310,15 +328,15 @@ func TestChildFlowsWithoutChildSafety(t *testing.T) {
 		t.Fatal("no way home")
 		return automation{}
 	}()
-	late := func() string {
+	ended := func() string {
 		a.endArrival(flow, now.AddDate(0, 0, 1))
 		return ran()
 	}
-	if got := late(); !strings.Contains(got, "app không theo dõi được đủ khung giờ") {
+	if got := ended(); !strings.Contains(got, "app không theo dõi được đủ khung giờ") {
 		t.Error("nobody looked:", got)
 	}
 	a.store.putPeopleSetup(peopleSetup{On: false})
-	if got := late(); !strings.Contains(got, "tự nhận ra người đang tắt") {
+	if got := ended(); !strings.Contains(got, "tự nhận ra người đang tắt") {
 		t.Error("switched off:", got)
 	}
 	if sees, err := a.sharesArrival(flow, scope{ids: map[string]bool{"phong": true}}); sees || err != nil {
@@ -326,5 +344,29 @@ func TestChildFlowsWithoutChildSafety(t *testing.T) {
 	}
 	if sees, err := a.sharesArrival(flow, scope{ids: map[string]bool{"cam": true}}); !sees || err != nil {
 		t.Error("somebody who sees the camera learns nothing", err)
+	}
+
+	// Why it was missed can be seen, and the longer look waits only for a child who isn't home yet.
+	var day struct{ Cameras []cameraDay }
+	status, body := call(admin, "GET", fmt.Sprintf("/api/automations/%d/seen?at=%d", flow.ID, now.Unix()), nil)
+	if json.Unmarshal([]byte(body), &day); status != 200 || len(day.Cameras) != 1 || day.Cameras[0].Events == 0 || day.Cameras[0].Faces == 0 || day.Cameras[0].Child != 1 || len(day.Cameras[0].Groups) == 0 {
+		t.Error(status, body)
+	}
+	if _, body := call(admin, "GET", "/api/people?from=1&to=2", nil); !strings.Contains(body, `"groups":[]`) {
+		t.Error("people of other hours:", body)
+	}
+	a.store.putPeopleSetup(peopleSetup{On: true})
+	a.store.db.Exec(`DELETE FROM automation_runs`)
+	if got := a.waitedAt("cam", now); len(got) != 1 || got[0] != bin || len(a.waitedAt("phong", now)) != 0 {
+		t.Error("waits for", got)
+	}
+	late = 5 // the teacher first, the child behind
+	see("cam", child, teacher)
+	if got := ran(); !strings.Contains(got, "child-home: Bin đã về") {
+		t.Error("nobody waited for the child behind the teacher:", got)
+	}
+	a.store.db.Exec(`INSERT INTO automation_runs (automation_id, subject_id, at, about, alert) VALUES ($1, $2, $3, '', $4)`, flow.ID, bin, now.Unix(), homeSeen)
+	if got := a.waitedAt("cam", now); len(got) != 0 {
+		t.Error("still waits for a child who is home")
 	}
 }
