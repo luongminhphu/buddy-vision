@@ -560,7 +560,7 @@ final class DemoTests: XCTestCase {
             // A slow Mac can miss the short banner; the notification then waits in the list.
             phone.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0)).press(forDuration: 0.1, thenDragTo: phone.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
             if banner.appears(within: 15) { break }
-            print("AUDIT notification \(attempt) never came")
+            print("AUDIT notification \(attempt) never came"); shot("99-list-\(attempt)")
             guard attempt < 3 else { break }
             XCUIDevice.shared.press(.home) // closes the list
             app.activate()
