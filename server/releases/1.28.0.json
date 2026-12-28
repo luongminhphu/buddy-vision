@@ -1,6 +1,6 @@
 {
   "version": "1.28.0",
-  "date": "2026-12-28T23:14:34+07:00",
+  "date": "2026-12-28T23:41:47+07:00",
   "title": {"vi": "Nền chắc cho Hub và Spoke", "en": "A firmer base for the Hub and its Spokes"},
   "new": [
     {"vi": "Cập nhật hệ điều hành của Raspberry Pi ở nơi khác ngay trong Quản trị. Bản mới được chạy thử, không nối về được thì Spoke tự quay lại bản cũ.", "en": "Update the operating system of a Raspberry Pi elsewhere, right in Management. The new version is tried first, and if it can't connect the Spoke goes back to the old one by itself."},
