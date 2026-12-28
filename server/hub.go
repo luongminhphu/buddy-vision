@@ -780,7 +780,7 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session, byt
 	go func() {
 		hub.lookAt(ctx, l, false)
 		a.giveRules(ctx, l)
-		a.giveSetup(ctx, l)
+		a.giveSetup(ctx, l, true)
 		a.measureSpoke(ctx, l)
 		if fresh {
 			a.welcome(ctx, l)

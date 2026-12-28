@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Several homes under one server: the rules they all follow, the ones that differ, what they send after being cut off,
@@ -23,7 +25,7 @@ type homeRules struct {
 	TellLost    bool `json:"tellLost"` // the family hears when the whole home is cut off
 	LostMinutes int  `json:"lostMinutes"`
 	// The rest is for the program in that home. It is only in force where the program says so, see homeInfo.Follows.
-	Keep  bool     `json:"keep"` // notice and keep events there while the server can't be reached
+	Keep  bool     `json:"keep"` // work there while the server can't be reached: keep events and run flows, see alone.go
 	Kinds []string `json:"kinds"`
 	Days  int      `json:"days"`
 }
@@ -202,6 +204,8 @@ type lateEvent struct {
 	Kind    string `json:"kind"`
 	At      int64  `json:"at"`
 	Picture []byte `json:"picture"` // JPEG, may be empty
+
+	Run *spoke.Run `json:"run"` // it is not something seen but done
 }
 
 const maxLatePicture = 1 << 20
@@ -223,8 +227,19 @@ func (a *app) saveLate(spokeID int64, list []lateEvent, now time.Time) ([]string
 	if err != nil {
 		return nil, err
 	}
-	here, done, seen := camerasIn(cameras, spokeID), []string{}, map[string]int{}
+	here, done, seen, ran := camerasIn(cameras, spokeID), []string{}, map[string]int{}, 0
 	for _, e := range list {
+		if e.Run != nil && e.Key != "" && len(e.Key) <= 100 && e.At <= now.Add(time.Minute).Unix() && e.At >= now.Add(-eventRetention).Unix() {
+			isNew, err := a.saveLateRun(e, here, now)
+			if err != nil {
+				return done, err
+			}
+			if isNew {
+				ran++
+			}
+			done = append(done, e.Key)
+			continue
+		}
 		if e.Key == "" || len(e.Key) > 100 || !slices.Contains(here, e.Camera) || !slices.Contains(eventKinds, e.Kind) ||
 			e.At > now.Add(time.Minute).Unix() || e.At < now.Add(-eventRetention).Unix() {
 			slog.Info("late event left out", "spoke", spokeID, "camera", e.Camera, "kind", e.Kind, "at", e.At)
@@ -249,7 +264,7 @@ func (a *app) saveLate(spokeID int64, list []lateEvent, now time.Time) ([]string
 			seen[e.Camera]++
 		}
 	}
-	if len(seen) > 0 {
+	if len(seen) > 0 || ran > 0 {
 		name := "" // of the home
 		if err := a.store.db.QueryRow(`SELECT name FROM spokes WHERE id = $1`, spokeID).Scan(&name); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return done, err
@@ -261,10 +276,16 @@ func (a *app) saveLate(spokeID int64, list []lateEvent, now time.Time) ([]string
 					n += count
 				}
 			}
-			if n == 0 {
+			alone := fmt.Sprintf("Spoke ở đó đã tự chạy luồng %d lần trong lúc mất kết nối.", ran)
+			switch runs := ran > 0 && (s.all || s.admin); {
+			case n == 0 && !runs:
 				return message{}
+			case n == 0:
+				return message{title: name + " vẫn chạy lúc mất mạng", body: alone}
+			case !runs:
+				alone = "Đây là những gì camera ở đó thấy trong lúc mất kết nối."
 			}
-			return message{title: fmt.Sprintf("%s gửi bù %d sự kiện", name, n), body: "Đây là những gì camera ở đó thấy trong lúc mất kết nối."}
+			return message{title: fmt.Sprintf("%s gửi bù %d sự kiện", name, n), body: alone}
 		})
 	}
 	return done, nil
@@ -380,5 +401,8 @@ func (a *app) removeRules(w http.ResponseWriter, r *request) error {
 }
 
 func (a *app) giveRulesAgain() {
-	go hub.each(func(l *spokeLink) { a.giveRules(context.Background(), l) })
+	go hub.each(func(l *spokeLink) {
+		a.giveRules(context.Background(), l)
+		a.giveSetup(context.Background(), l, false)
+	})
 }

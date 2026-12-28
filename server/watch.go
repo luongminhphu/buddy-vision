@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // watch is something the house keeps an eye on. Doors, shutters and lights are looked at every
@@ -62,17 +64,7 @@ func (w watch) looks() bool { return w.Kind == "door" || w.Kind == "shutter" || 
 
 // active reports whether now is inside the hours this watch keeps, which may cross midnight.
 func (w watch) active(now time.Time) bool {
-	if !w.Enabled {
-		return false
-	}
-	if w.From == "" || w.From == w.To {
-		return true
-	}
-	t := now.Format("15:04")
-	if w.From < w.To {
-		return t >= w.From && t < w.To
-	}
-	return t >= w.From || t < w.To
+	return w.Enabled && spoke.Hours{From: w.From, To: w.To}.Hold(now)
 }
 
 func (w watch) question() string {

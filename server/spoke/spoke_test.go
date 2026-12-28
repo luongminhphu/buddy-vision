@@ -126,7 +126,7 @@ func TestSensorsJudgeForThemselves(t *testing.T) {
 	look("2silent ")
 
 	again := &Station{Path: path}
-	if again.Load(); len(again.list) != 2 {
+	if again.Load(false); len(again.list) != 2 {
 		t.Error("the setup was not kept")
 	}
 	// What could not be sent stays, and goes once.

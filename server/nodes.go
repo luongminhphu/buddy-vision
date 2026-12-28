@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"database/sql"
@@ -50,6 +51,15 @@ type nodeVitals struct {
 type setupState struct {
 	at     time.Time // when it took what it has now
 	failed string    // why it doesn't have the latest
+	sent   []byte    // what it took or refused last
+	tried  time.Time
+	alone  aloneState
+}
+
+// aloneState is what a home does by itself while it is cut off.
+type aloneState struct {
+	Cameras int `json:"cameras"`
+	Flows   int `json:"flows"`
 }
 
 // nodes is what belongs to this server itself. Its zero value is ready.
@@ -79,7 +89,10 @@ func (a *app) watchNodes(ctx context.Context) {
 	var sampled time.Time
 	for {
 		a.measureHub()
-		hub.each(func(l *spokeLink) { a.measureSpoke(ctx, l) })
+		hub.each(func(l *spokeLink) {
+			a.measureSpoke(ctx, l)
+			a.giveSetup(ctx, l, false) // a camera, a flow, a light or a rule may have changed
+		})
 		now := time.Now()
 		if now.Sub(sampled) >= nodeSampleEvery {
 			sampled = now
@@ -527,7 +540,9 @@ func (a *app) updateSpoke(w http.ResponseWriter, r *request) error {
 
 /* ---------- what each of them was given ---------- */
 
-func (a *app) setupFor(id int64) (setup spoke.Setup, err error) {
+// setupFor is everything that one place should have. follows: its program does what the rules say, so it may get the
+// accounts of the cameras there when an admin allows that.
+func (a *app) setupFor(id int64, follows bool) (setup spoke.Setup, err error) {
 	if id != 0 {
 		rules, err := a.store.policyFor(id)
 		if err != nil {
@@ -535,6 +550,11 @@ func (a *app) setupFor(id int64) (setup spoke.Setup, err error) {
 		}
 		if setup.Rules, err = json.Marshal(rules); err != nil {
 			return setup, err
+		}
+		if follows && rules.Keep {
+			if err := a.addAlone(id, &setup); err != nil {
+				return setup, err
+			}
 		}
 	}
 	list, err := a.store.sensors()
@@ -547,27 +567,39 @@ func (a *app) setupFor(id int64) (setup spoke.Setup, err error) {
 	return setup, err
 }
 
-func (a *app) giveSetup(ctx context.Context, l *spokeLink) {
+// giveSetup makes what a spoke has the same as what it should have. Without force it sends only what is new.
+func (a *app) giveSetup(ctx context.Context, l *spokeLink, force bool) {
 	l.giving.Lock() // one at a time, or an older one could arrive last
 	defer l.giving.Unlock()
-	setup, err := a.setupFor(l.id)
+	hub.mu.Lock()
+	follows, last := l.follows, l.setup
+	hub.mu.Unlock()
+	setup, err := a.setupFor(l.id, follows)
+	var raw []byte
+	if err == nil {
+		raw, err = json.Marshal(setup)
+	}
+	if err == nil && !force && bytes.Equal(raw, last.sent) && (last.failed == "" || time.Since(last.tried) < 5*time.Minute) {
+		return
+	}
 	if err == nil {
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
-		_, err = spoke.Tell(ctx, l.session, "setup", setup)
+		_, err = spoke.Tell(ctx, l.session, "setup", json.RawMessage(raw))
 	}
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
+	l.setup.sent, l.setup.tried = raw, time.Now()
 	if err != nil {
 		slog.Info("the spoke did not take its setup", "spoke", l.id, "err", err)
 		l.setup.failed = err.Error()
 		return
 	}
-	l.setup = setupState{at: time.Now()}
+	l.setup.at, l.setup.failed, l.setup.alone = l.setup.tried, "", aloneState{len(setup.Cameras), len(setup.Flows)}
 }
 
 func (a *app) giveSetupHere() {
-	setup, err := a.setupFor(0)
+	setup, err := a.setupFor(0, false)
 	if err == nil {
 		raw, _ := json.Marshal(setup)
 		err = a.nodes.station.Set(raw)
@@ -582,7 +614,7 @@ func (a *app) giveSetupTo(id int64) {
 	if id == 0 {
 		a.giveSetupHere()
 	} else if l := hub.get(id); l != nil {
-		a.giveSetup(context.Background(), l)
+		a.giveSetup(context.Background(), l, true)
 	}
 }
 
@@ -592,7 +624,7 @@ func (a *app) pushSetup(w http.ResponseWriter, r *request) error {
 	if l == nil {
 		return errSpokeAway
 	}
-	a.giveSetup(r.Context(), l)
+	a.giveSetup(r.Context(), l, true)
 	hub.mu.Lock()
 	failed := l.setup.failed
 	hub.mu.Unlock()
@@ -912,6 +944,7 @@ type nodeView struct {
 	System    *nodeSystem   `json:"system"`  // nil when it is not ours: a computer, or this server
 	Setup     string        `json:"setup"`   // given | waiting | failed
 	SetupAt   int64         `json:"setupAt"`
+	Alone     *aloneState   `json:"alone"` // nil when that is not known now
 }
 
 type nodeSystem struct {
@@ -980,7 +1013,7 @@ func (a *app) listNodes(w http.ResponseWriter, r *request) error {
 			if n.SetupAt = l.setup.at.Unix(); l.setup.failed != "" {
 				n.Setup = "failed"
 			} else if !l.setup.at.IsZero() {
-				n.Setup = "given"
+				n.Setup, n.Alone = "given", &l.setup.alone
 			}
 			hub.mu.Unlock()
 		}

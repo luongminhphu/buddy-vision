@@ -133,7 +133,7 @@ func TestNodesFromEndToEnd(t *testing.T) {
 	until("two sensors", func() bool { return len(page.Sensors) == 2 })
 	id := page.Sensors[0].ID
 	raw, _ := json.Marshal(spoke.Setup{Sensors: []spoke.Sensor{page.Sensors[0].Sensor}})
-	if s, err := a.setupFor(home.ID); err != nil || len(s.Sensors) != 1 || !strings.Contains(string(raw), fmt.Sprintf(`"id":%d,"kind":"number"`, id)) || len(s.Rules) == 0 {
+	if s, err := a.setupFor(home.ID, false); err != nil || len(s.Sensors) != 1 || !strings.Contains(string(raw), fmt.Sprintf(`"id":%d,"kind":"number"`, id)) || len(s.Rules) == 0 {
 		t.Errorf("%+v %v", s, err)
 	}
 

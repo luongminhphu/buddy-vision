@@ -130,10 +130,8 @@ func openCamera(ctx context.Context, cam camera) (*onvifConn, error) {
 	c := &onvifConn{cam: cam, device: cam.URL}
 
 	// WS-Security digests carry a timestamp, and cameras often have a wrong clock.
-	if r, err := c.client().SOAP(ctx, c.device, nsDevice, "GetSystemDateAndTime", "", false); err == nil {
-		if t, ok := onvif.ParseUTC(r.Get("SystemDateAndTime", "UTCDateTime")); ok {
-			c.clockOffset = time.Until(t)
-		}
+	if ahead, err := c.client().Clock(ctx); err == nil {
+		c.clockOffset = ahead
 	} else if errors.Is(err, errCameraUnreachable) || errors.Is(err, errNotONVIF) {
 		return nil, err
 	}

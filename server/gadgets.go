@@ -103,6 +103,7 @@ func (a *app) send(ctx context.Context, g gadget, value string) error {
 
 // turn switches a gadget. The time to switch it off is saved first, so that a restart in between leaves no siren on.
 func (a *app) turn(ctx context.Context, g gadget, on bool, seconds int64, now time.Time) error {
+	defer a.tellHome(g.CameraID) // it switches off what is still on when the connection breaks
 	offAt, value := int64(0), g.Off
 	if on {
 		value = g.On
@@ -135,6 +136,15 @@ func (a *app) turn(ctx context.Context, g gadget, on bool, seconds int64, now ti
 		_, saved = a.store.db.Exec(`UPDATE gadgets SET off_at = $1, problem = $2 WHERE id = $3`, now.Add(wait).Unix(), problem, g.ID)
 	}
 	return errors.Join(err, saved)
+}
+
+// tellHome gives the home of a camera what changed there, if it is another home.
+func (a *app) tellHome(cameraID string) {
+	if c, err := a.store.camera(cameraID); err == nil {
+		if l := hub.get(homeOf(c)); l != nil {
+			go a.giveSetup(context.Background(), l, false)
+		}
+	}
 }
 
 // watchGadgets switches off what has been on long enough.

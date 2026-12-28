@@ -1,0 +1,137 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
+)
+
+// A home that is cut off and then loses its power goes on: the siren rings, it stops by itself, and the server gets all of it.
+func TestHomeWorksAlone(t *testing.T) {
+	told := make(chan teller, 1)
+	oldConnected, oldAfter := spoke.Connected, spoke.AloneAfter
+	spoke.Connected = func(_ context.Context, tell teller) { told <- tell }
+	spoke.AloneAfter = 0
+	t.Cleanup(func() { spoke.Connected, spoke.AloneAfter = oldConnected, oldAfter })
+	a, p, token, home, _ := otherHome(t)
+	f := cameraAt(t, "127.0.0.2", "0")
+	_, port, _ := strings.Cut(strings.TrimPrefix(f.URL, "http://"), ":")
+	far := f.camera()
+	far.ID, far.URL = "far", "http://"+spokeHost("127.0.0.2", home.ID)+":"+port+"/onvif/device_service"
+	a.store.saveCamera(far)
+	a.store.saveCamera(camera{ID: "here", Name: "Cổng", URL: "http://192.168.1.2/", Username: "u", Password: "other"})
+	var siren int64
+	add := `INSERT INTO gadgets (name, kind, camera_id, option_id, on_value, off_value) VALUES ($1, $2, 'far', $3, 'active', 'inactive') RETURNING id`
+	a.store.db.QueryRow(add, "Còi", "siren", "relay/door").Scan(&siren)
+	a.store.db.Exec(add, "Khoá", "lock", "relay/2")
+	seen := trigger{Kind: "seen", Cameras: []string{"far", "here"}, Sees: []string{"person"}}
+	ring := action{Kind: "switch", Gadget: siren, Seconds: 5}
+	flow := map[string]int64{}
+	for name, x := range map[string]automation{
+		"rings":  {When: seen, Ifs: []condition{{Kind: "gap", Minutes: 10}}, Thens: []action{{Kind: "notify", Text: "Có người"}, ring}},
+		"asks":   {When: seen, Ifs: []condition{{Kind: "who", Minutes: 5, Subjects: []int64{}, Not: true}}, Thens: []action{ring}},
+		"tells":  {When: seen, Thens: []action{{Kind: "notify", Text: "Có người"}}},
+		"evenly": {When: trigger{Kind: "time", At: "18:00"}, Thens: []action{ring}},
+	} {
+		x.Name, x.Enabled = name, true
+		if status, body := p.api("POST", "/api/automations", token, x); status != 200 {
+			t.Fatal(name, status, body)
+		}
+	}
+	list, _ := a.store.automations()
+	for _, x := range list {
+		flow[x.Name] = x.ID
+	}
+
+	// Without the admin's word, or to a program that can't do it, no password leaves this server.
+	if s, err := a.setupFor(home.ID, true); err != nil || len(s.Cameras)+len(s.Flows)+len(s.Gadgets) != 0 {
+		t.Fatal(s, err)
+	}
+	if err := a.store.saveRules(0, homeRules{TellLost: true, LostMinutes: 5, Keep: true, Kinds: []string{"person"}, Days: 7}); err != nil {
+		t.Fatal(err)
+	}
+	setPolicy(t, func(json.RawMessage) error { return nil })
+	a.giveRules(t.Context(), hub.get(home.ID))
+	if s, err := a.setupFor(home.ID, false); err != nil || len(s.Cameras) != 0 {
+		t.Fatal(s, err)
+	}
+	setup, err := a.setupFor(home.ID, true)
+	if err != nil || len(setup.Cameras) != 1 || setup.Cameras[0].Password != "s3cret&" || strings.Contains(setup.Cameras[0].URL, "spoke") || len(setup.Gadgets) != 1 || len(setup.Flows) != 2 {
+		t.Fatalf("%+v %v", setup, err)
+	}
+	if status, body := p.api("GET", "/api/automations", token, nil); status != 200 || strings.Count(body, `"alone":true`) != 2 {
+		t.Error(status, strings.Count(body, `"alone":true`))
+	}
+
+	path := filepath.Join(t.TempDir(), "setup.json")
+	raw, _ := json.Marshal(setup)
+	first := &spoke.Station{Path: path, Secret: "key"}
+	if err := first.Set(raw); err != nil {
+		t.Fatal(err)
+	}
+	if kept, _ := os.ReadFile(path); len(kept) == 0 || bytes.Contains(kept, []byte("s3cret")) {
+		t.Error("the password lies open on the card")
+	}
+	switched := func(state string) {
+		t.Helper()
+		for start := time.Now(); ; time.Sleep(20 * time.Millisecond) {
+			f.mu.Lock()
+			last := f.bodies["SetRelayOutputState"]
+			f.mu.Unlock()
+			if strings.Contains(last, ">"+state+"<") {
+				return
+			}
+			if time.Since(start) > 15*time.Second {
+				t.Fatalf("the siren is not %s: %q", state, last)
+			}
+		}
+	}
+	ctx, cut := context.WithCancel(t.Context())
+	go first.Alone(ctx)
+	switched("active")
+	for start := time.Now(); time.Since(start) < 5*time.Second; time.Sleep(20 * time.Millisecond) {
+		if files, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "outbox", "*.json")); len(files) == 2 {
+			break
+		}
+	}
+	cut()
+	second := &spoke.Station{Path: path, Secret: "key"}
+	second.Load(true)
+	ctx, cut = context.WithCancel(t.Context())
+	defer cut()
+	go second.Alone(ctx)
+	switched("inactive")
+	cut()
+
+	ctx, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	second.Serve(ctx, <-told)
+	var events []event
+	_, body := p.api("GET", "/api/events", token, nil)
+	if json.Unmarshal([]byte(body), &events); len(events) != 1 || !events[0].Late || !events[0].Picture || events[0].CameraID != "far" {
+		t.Error(body)
+	}
+	if _, body = p.api("GET", "/api/automations/"+jsonOf(flow["rings"])+"/runs", token, nil); strings.Count(body, `"late":true`) != 1 {
+		t.Error(body)
+	}
+	// Whatever the home did, the server switches the siren off once more.
+	g, _ := a.store.gadget(siren)
+	if !g.IsOn || g.OffAt == 0 || g.OffAt > time.Now().Add(6*time.Second).Unix() {
+		t.Errorf("%+v", g)
+	}
+	// Another home's lights are none of its business.
+	if done, err := a.saveLate(home.ID+1, []lateEvent{{Key: "x", Kind: "run", At: time.Now().Unix(), Run: &spoke.Run{Flow: -1, Switched: []spoke.Switched{{Gadget: siren, OffAt: 1}}}}}, time.Now()); err != nil || !slices.Equal(done, []string{"x"}) {
+		t.Error(done, err)
+	}
+	if again, _ := a.store.gadget(siren); again != g {
+		t.Errorf("%+v", again)
+	}
+}

@@ -440,8 +440,7 @@ func (c *onvifConn) ptzOptions(ctx context.Context) ([]option, error) {
 	if commands := texts(r.All("PTZNode", "AuxiliaryCommands")); len(commands) > 0 {
 		list = append(list, option{ID: "ptz/aux", Group: "Quay quét", Label: "Lệnh riêng của camera", Kind: "action", role: operator, Choices: choices(commands),
 			apply: func(ctx context.Context, v string) error {
-				_, err := c.call(ctx, c.ptz, nsPTZ, "SendAuxiliaryCommand", token+`<AuxiliaryData>`+esc(v)+`</AuxiliaryData>`)
-				return err
+				return c.client().Order(ctx, "ptz/aux", v, c.ptz, token)
 			}})
 	}
 	return list, nil
@@ -455,8 +454,7 @@ func (c *onvifConn) deviceOptions(ctx context.Context) ([]option, error) {
 	}
 	return []option{{ID: "device/aux", Group: "Thiết bị", Label: "Lệnh riêng của camera", Kind: "action", role: operator, Choices: choices(commands),
 		apply: func(ctx context.Context, v string) error {
-			_, err := c.call(ctx, c.device, nsDevice, "SendAuxiliaryCommand", `<AuxiliaryCommand>`+esc(v)+`</AuxiliaryCommand>`)
-			return err
+			return c.client().Order(ctx, "device/aux", v, "", "")
 		}}}, nil
 }
 
@@ -467,9 +465,7 @@ func (c *onvifConn) relayOptions(ctx context.Context) ([]option, error) {
 		token := relay.Attr("token")
 		list = append(list, option{ID: "relay/" + token, Group: "Thiết bị", Label: "Ngõ ra (đèn, còi, khoá cửa) " + token, Kind: "action", Confirm: true, Choices: []choice{{"active", "Bật"}, {"inactive", "Tắt"}},
 			apply: func(ctx context.Context, v string) error {
-				_, err := c.call(ctx, c.device, nsDevice, "SetRelayOutputState",
-					`<RelayOutputToken>`+esc(token)+`</RelayOutputToken><LogicalState>`+v+`</LogicalState>`)
-				return err
+				return c.client().Order(ctx, "relay/"+token, v, "", "")
 			}})
 	}
 	return list, err

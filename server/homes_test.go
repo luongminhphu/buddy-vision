@@ -36,7 +36,7 @@ func TestLateEvents(t *testing.T) {
 		{Camera: "far", Kind: "person", At: now.Add(time.Hour).Unix()},       // from the future
 		{Camera: "far", Kind: "person", At: now.Add(-48 * time.Hour).Unix()}, // too old for this outbox
 	} {
-		if err := box.Put(e); err != nil {
+		if _, err := box.Put(e); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -73,7 +73,7 @@ func TestLateEvents(t *testing.T) {
 func TestOutboxStaysSmall(t *testing.T) {
 	box := spoke.Outbox{Dir: t.TempDir(), Keep: time.Hour, MaxBytes: 1000}
 	for i := range 20 {
-		if err := box.Put(spoke.Event{Camera: "c", Kind: "person", At: time.Now().Add(time.Duration(i-20) * time.Minute).Unix(), Picture: make([]byte, 150)}); err != nil {
+		if _, err := box.Put(spoke.Event{Camera: "c", Kind: "person", At: time.Now().Add(time.Duration(i-20) * time.Minute).Unix(), Picture: make([]byte, 150)}); err != nil {
 			t.Fatal(err)
 		}
 	}

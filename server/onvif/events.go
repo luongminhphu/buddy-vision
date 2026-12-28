@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/xml"
+	"errors"
 	"io"
 	"net/http"
 	"regexp"
@@ -14,7 +15,7 @@ import (
 )
 
 const (
-	nsEvents       = "http://www.onvif.org/ver10/events/wsdl"
+	nsEvents     = "http://www.onvif.org/ver10/events/wsdl"
 	Notification = "http://docs.oasis-open.org/wsn/b-2"
 	Addressing   = "http://www.w3.org/2005/08/addressing"
 
@@ -245,4 +246,24 @@ func (c *Client) Stream(ctx context.Context, addr string) (*http.Response, error
 			return resp, nil
 		}
 	}
+}
+
+// Listen reads the stream of a camera's maker until something ends it. See MakerStream.
+func (c *Client) Listen(ctx context.Context, addr string, read func(from io.Reader, alive func(), found func(kind string)) error, found func(kind string)) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	quiet := time.AfterFunc(MakerSilence, cancel)
+	defer quiet.Stop()
+	resp, err := c.Stream(ctx, addr)
+	if err != nil {
+		return errors.Join(ErrUnreachable, err)
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return read(resp.Body, func() { quiet.Reset(MakerSilence) }, found)
+	case http.StatusUnauthorized:
+		return ErrAuth
+	}
+	return ErrUnsupported
 }

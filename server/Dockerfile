@@ -6,6 +6,7 @@ COPY *.go en.json ./
 COPY makers.txt ./
 COPY web ./web
 COPY releases ./releases
+COPY onvif ./onvif
 COPY spoke ./spoke
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /buddy-vision .
 
@@ -14,6 +15,7 @@ FROM golang:1.27-alpine AS spokes
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
+COPY onvif ./onvif
 COPY spoke ./spoke
 # Set in GitHub Actions, which signs what comes out. See spoke/release.go.
 ARG OFFICIAL= BUILT=
@@ -28,6 +30,7 @@ WORKDIR /src
 COPY spoke/pi/go.mod spoke/pi/go.sum ./spoke/pi/
 COPY go.mod go.sum ./
 RUN cd spoke/pi && go mod download
+COPY onvif ./onvif
 COPY spoke ./spoke
 ARG SYSTEM=0
 RUN apk add --no-cache mtools

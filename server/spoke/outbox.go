@@ -2,13 +2,13 @@ package spoke
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -19,39 +19,51 @@ type Event struct {
 	Kind    string `json:"kind"`
 	At      int64  `json:"at"`
 	Picture []byte `json:"picture,omitempty"` // JPEG
+	Run     *Run   `json:"run,omitempty"`     // not something seen but done; Kind is "run" and Camera may be empty
 }
 
 // Outbox keeps events on the disk until the hub has them: one file each, so a power cut loses one at most.
-// Nothing fills it yet: the part that notices people and vehicles in the home itself is still to come.
 type Outbox struct {
 	Dir      string
 	Keep     time.Duration // older ones are given up
 	MaxBytes int64         // the oldest go first when there are more
 }
 
-const maxBatch = MaxData / 2 // pictures grow by a third on the way
+const (
+	maxBatch   = MaxData / 2 // pictures grow by a third on the way
+	MaxPicture = maxBatch / 2
+)
 
-func (o Outbox) Put(e Event) error {
+// Put keeps an event and returns its key. With that key in it, the event takes the place of the one before.
+func (o Outbox) Put(e Event) (key string, err error) {
 	if err := os.MkdirAll(o.Dir, 0o700); err != nil {
-		return err
+		return "", err
 	}
-	f, err := os.CreateTemp(o.Dir, "new-*")
+	if e.Key == "" {
+		e.Key = time.Unix(e.At, 0).UTC().Format("20060102T150405") + "-" + rand.Text()
+	}
+	raw, err := json.Marshal(e)
+	if err == nil {
+		err = replaceFile(o.path(e.Key), raw)
+	}
+	if err != nil {
+		return "", err
+	}
+	return e.Key, o.tidy(time.Now())
+}
+
+// replaceFile leaves either the old or the new content, also when the power goes in between.
+func replaceFile(path string, raw []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), "new-*") // readable only for this account
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	e.Key = time.Unix(e.At, 0).UTC().Format("20060102T150405") + "-" + strings.TrimPrefix(filepath.Base(f.Name()), "new-")
-	raw, err := json.Marshal(e)
-	if err == nil {
-		_, err = f.Write(raw)
-	}
+	_, err = f.Write(raw)
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
 	}
-	if err := os.Rename(f.Name(), o.path(e.Key)); err != nil {
-		return err
-	}
-	return o.tidy(time.Now())
+	return os.Rename(f.Name(), path)
 }
 
 func (o Outbox) path(key string) string { return filepath.Join(o.Dir, key+".json") }

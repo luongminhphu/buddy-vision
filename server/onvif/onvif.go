@@ -329,3 +329,32 @@ func (c *Client) Picture(ctx context.Context, addr string) ([]byte, string, erro
 	}
 	return data, kind, nil
 }
+
+// Clock says how far the camera's clock is ahead of this machine's. It needs no password.
+func (c *Client) Clock(ctx context.Context) (ahead time.Duration, err error) {
+	r, err := c.SOAP(ctx, c.Device, Device, "GetSystemDateAndTime", "", false)
+	if err != nil {
+		return 0, err
+	}
+	t, ok := ParseUTC(r.Get("SystemDateAndTime", "UTCDateTime"))
+	if !ok {
+		return 0, ErrUnsupported
+	}
+	return time.Until(t), nil
+}
+
+// Order gives one of the commands that switch what hangs on a camera: relay/<token>, device/aux, or ptz/aux, which also needs
+// the address of the PTZ service and the element with the token of a profile that moves.
+func (c *Client) Order(ctx context.Context, option, value, ptz, profile string) error {
+	var err error
+	if relay, ok := strings.CutPrefix(option, "relay/"); ok {
+		_, err = c.Call(ctx, c.Device, Device, "SetRelayOutputState", `<RelayOutputToken>`+Esc(relay)+`</RelayOutputToken><LogicalState>`+Esc(value)+`</LogicalState>`)
+	} else if option == "device/aux" {
+		_, err = c.Call(ctx, c.Device, Device, "SendAuxiliaryCommand", `<AuxiliaryCommand>`+Esc(value)+`</AuxiliaryCommand>`)
+	} else if option == "ptz/aux" {
+		_, err = c.Call(ctx, ptz, PTZ, "SendAuxiliaryCommand", profile+`<AuxiliaryData>`+Esc(value)+`</AuxiliaryData>`)
+	} else {
+		err = ErrUnsupported
+	}
+	return err
+}

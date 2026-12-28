@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Tự động hoá: flows people put together themselves. When something is seen, if it fits, then something is done.
@@ -86,6 +88,7 @@ type automation struct {
 	Ifs     []condition `json:"ifs"`
 	Thens   []action    `json:"thens"`
 	Problem string      `json:"problem"` // why it can't work now
+	Alone   bool        `json:"alone"`   // a spoke runs it when it is cut off from this server
 	LastAt  int64       `json:"lastAt"`
 	Skips   []skip      `json:"skips"` // when it is left out; saved on its own
 	hooks   []string    // the addresses, by action
@@ -283,19 +286,9 @@ func (t trigger) looksAt(cameraID string, areas map[string][]int64) bool {
 	return slices.Contains(t.Cameras, cameraID) || slices.ContainsFunc(areas[cameraID], func(id int64) bool { return slices.Contains(t.Places, id) })
 }
 
-func onDay(days []int, at time.Time) bool {
-	return len(days) == 0 || slices.Contains(days, int(at.Weekday()))
-}
-
 // holds is about the hours. After midnight the night still belongs to the day it began.
 func (c condition) holds(at time.Time) bool {
-	if !(watch{Enabled: true, From: c.From, To: c.To}).active(at) {
-		return false
-	}
-	if c.From > c.To && at.Format("15:04") < c.To {
-		at = at.AddDate(0, 0, -1)
-	}
-	return onDay(c.Days, at)
+	return spoke.Hours{From: c.From, To: c.To, Days: c.Days}.Hold(at)
 }
 
 // fits is everything that is known without asking anybody.
@@ -648,7 +641,7 @@ func (a *app) startDue(now time.Time) {
 		if x.When.Kind == "arrival" {
 			_, due = x.When.window(now)
 		}
-		if due.After(now) || now.Sub(due) > clockGrace || !onDay(x.When.Days, due) || x.timedAt >= due.Unix() {
+		if due.After(now) || now.Sub(due) > clockGrace || !spoke.OnDay(x.When.Days, due) || x.timedAt >= due.Unix() {
 			continue
 		}
 		res, err := a.store.db.Exec(`UPDATE automations SET timed_at = $1 WHERE id = $2 AND timed_at < $3`, now.Unix(), x.ID, due.Unix())
@@ -666,8 +659,7 @@ func (a *app) startDue(now time.Time) {
 
 // on is the flow's time on the day of now.
 func (t trigger) on(day time.Time) time.Time {
-	at, _ := time.Parse("15:04", t.At)
-	return time.Date(day.Year(), day.Month(), day.Day(), at.Hour(), at.Minute(), 0, 0, day.Location())
+	return spoke.Clock(t.At, day)
 }
 
 /* ---------- saving ---------- */
@@ -1110,6 +1102,9 @@ func (a *app) listAutomations(w http.ResponseWriter, r *request) error {
 	for i := range list {
 		list[i].Problem = said(w, h.trouble(list[i]))
 	}
+	if err := a.markAlone(h, list); err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 	rows, err := a.store.db.Query(`SELECT DISTINCT kind FROM events`)
 	if err != nil {
@@ -1149,6 +1144,7 @@ type run struct {
 	About  string `json:"about"`
 	Failed string `json:"failed"`
 	Test   bool   `json:"test"`
+	Late   bool   `json:"late"` // a spoke ran it alone
 }
 
 func (a *app) listRuns(w http.ResponseWriter, r *request) error {
@@ -1162,7 +1158,7 @@ func (a *app) listRuns(w http.ResponseWriter, r *request) error {
 }
 
 func (a *app) runs(w http.ResponseWriter, id int64, most int) ([]run, error) {
-	rows, err := a.store.db.Query(`SELECT at, about, failed, test, alert IN ($3, $4) FROM automation_runs WHERE automation_id = $1 ORDER BY at DESC, id DESC LIMIT $2`, id, most, homeSeen, homeLate)
+	rows, err := a.store.db.Query(`SELECT at, about, failed, test, late_key IS NOT NULL, alert IN ($3, $4) FROM automation_runs WHERE automation_id = $1 ORDER BY at DESC, id DESC LIMIT $2`, id, most, homeSeen, homeLate)
 	if err != nil {
 		return nil, err
 	}
@@ -1171,7 +1167,7 @@ func (a *app) runs(w http.ResponseWriter, id int64, most int) ([]run, error) {
 	for rows.Next() {
 		var x run
 		var news bool
-		if err := rows.Scan(&x.At, &x.About, &x.Failed, &x.Test, &news); err != nil {
+		if err := rows.Scan(&x.At, &x.About, &x.Failed, &x.Test, &x.Late, &news); err != nil {
 			return nil, err
 		}
 		if news {
@@ -1268,7 +1264,7 @@ func (a *app) tryAutomation(w http.ResponseWriter, r *request) error {
 	switch x.When.Kind {
 	case "time":
 		for day := now; len(times) < 5; day = day.AddDate(0, 0, 1) {
-			if at := x.When.on(day); at.After(now) && onDay(x.When.Days, at) {
+			if at := x.When.on(day); at.After(now) && spoke.OnDay(x.When.Days, at) {
 				o := occurrence{kind: "time", at: at}
 				if !x.fits(o, nil) {
 					return badRequest("Giờ chạy nằm ngoài khung giờ trong ô Nếu, nên luồng không bao giờ chạy.")

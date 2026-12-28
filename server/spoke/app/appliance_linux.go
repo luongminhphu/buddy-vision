@@ -67,6 +67,9 @@ func appliance(ctx context.Context) error {
 		return err
 	}
 	spoke.OnTrial()
+	if at, ok := spoke.LastClock(perm); ok && time.Now().Before(at) && setClock(at) == nil {
+		os.Setenv(oldClock, "1") // the home must not wait for the internet
+	}
 	for time.Now().Year() < 2026 { // no certificate is good before the clock is set. A Pi starts in 1970
 		if time.Sleep(time.Second); ctx.Err() != nil {
 			return ctx.Err()
@@ -112,6 +115,11 @@ func appliance(ctx context.Context) error {
 	}
 	os.WriteFile(count, []byte(strconv.Itoa(starts+1)), 0o600)
 	return syscall.Exec(program, []string{program, "run"}, os.Environ())
+}
+
+func setClock(now time.Time) error {
+	t := syscall.NsecToTimeval(now.UnixNano())
+	return syscall.Settimeofday(&t)
 }
 
 func mounted(path string) bool {

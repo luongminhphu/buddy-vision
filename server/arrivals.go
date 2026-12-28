@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Bé đi học về: the flow that waits for a child in certain hours, on the days somebody brings the child home. An toàn cho bé
@@ -122,7 +124,7 @@ func (a *app) arrived(c child, x sighting, now time.Time) {
 	}
 	for _, f := range list {
 		t := f.When
-		if !f.Enabled || t.Kind != "arrival" || t.Child != 0 && t.Child != c.ID || !onDay(t.Days, now) || !t.watches(x.CameraID) {
+		if !f.Enabled || t.Kind != "arrival" || t.Child != 0 && t.Child != c.ID || !spoke.OnDay(t.Days, now) || !t.watches(x.CameraID) {
 			continue
 		}
 		from, to := t.window(now)
@@ -298,7 +300,7 @@ func (a *app) waitedAt(cameraID string, now time.Time) (ids []int64) {
 	}
 	for _, f := range list {
 		from, to := f.When.window(now)
-		if !f.Enabled || f.When.Kind != "arrival" || !onDay(f.When.Days, now) || now.Before(from) || !now.Before(to) || !f.When.watches(cameraID) {
+		if !f.Enabled || f.When.Kind != "arrival" || !spoke.OnDay(f.When.Days, now) || now.Before(from) || !now.Before(to) || !f.When.watches(cameraID) {
 			continue
 		}
 		kids, err := a.awaited(f.When)
@@ -559,7 +561,7 @@ func (a *app) tryArrival(w http.ResponseWriter, x automation, now time.Time) err
 	for day := now; day.After(now.Add(-tryBack)); day = day.AddDate(0, 0, -1) {
 		from, to := t.window(day)
 		for _, c := range kids {
-			if to.After(now) || !onDay(t.Days, day) || c.since > from.Unix() || now.Sub(from) > sightingsKept {
+			if to.After(now) || !spoke.OnDay(t.Days, day) || c.since > from.Unix() || now.Sub(from) > sightingsKept {
 				continue
 			}
 			o, _, err := a.sum(t, c, from, to)

@@ -3,6 +3,11 @@ package spoke
 import (
 	"bytes"
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,6 +18,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,8 +51,20 @@ type Reading struct {
 
 // Setup is all that the hub wants this place to have. It is kept on the disk, so a restart without internet loses nothing.
 type Setup struct {
-	Rules   json.RawMessage `json:"rules"` // only kept so far: this program doesn't follow them yet
+	Rules   json.RawMessage `json:"rules"`
 	Sensors []Sensor        `json:"sensors"`
+
+	// For when it is alone, see alone.go. Without the admin's word there are none of them.
+	Zone    int      `json:"zone"` // the hub's, in seconds from UTC. shortcut: a change to summer time while cut off is missed
+	Cameras []Camera `json:"cameras"`
+	Flows   []Flow   `json:"flows"`
+	Gadgets []Gadget `json:"gadgets"`
+}
+
+// Rules are those of all that the hub sends that are for this program.
+type Rules struct {
+	Kinds []string `json:"kinds"` // of events to keep
+	Days  int      `json:"days"`
 }
 
 const (
@@ -59,15 +77,32 @@ const (
 
 // Station does the watching. Path is where it keeps its setup, or "" to keep nothing.
 type Station struct {
-	Path  string
-	Table func() map[string]string // the network cards nearby; ARP when nil
+	Path     string
+	Secret   string                    // what the setup is encrypted with on the disk
+	Table    func() map[string]string  // the network cards nearby; ARP when nil
+	SetClock func(now time.Time) error // nil where the machine has a clock of its own
 
 	mu    sync.Mutex
 	list  []*watched
-	kept  []Reading // not at the hub yet. shortcut: in memory, so a power cut while cut off loses them; use files if that matters
+	kept  []Reading // not at the hub yet
+	fresh []Reading // those of them that are not on the disk either
+	wrote time.Time
 	round int
 	news  chan struct{}
+
+	rules   Rules
+	offset  int
+	cameras []Camera
+	flows   []Flow
+	gadgets []Gadget
+	alone   alone
 }
+
+// Files beside the setup.
+const (
+	memoryFile   = "memory.json"
+	readingsFile = "readings.json" // one on each line
+)
 
 type watched struct {
 	Sensor
@@ -88,11 +123,33 @@ func (s *Station) signal() chan struct{} {
 	return s.news
 }
 
-// Load takes up what was kept.
-func (s *Station) Load() {
+// Load takes up what was kept. unsure: this machine may have the wrong time, since it was without power.
+func (s *Station) Load(unsure bool) {
+	dir := filepath.Dir(s.Path)
+	s.mu.Lock()
+	s.alone.unsure = unsure
+	if raw, err := os.ReadFile(filepath.Join(dir, memoryFile)); err == nil {
+		var m memory
+		if err := json.Unmarshal(raw, &m); err != nil {
+			slog.Warn("memory not read", "err", err)
+		} else {
+			s.alone.memory, s.alone.unsure = m, unsure || m.Unsure
+		}
+	}
+	if raw, err := os.ReadFile(filepath.Join(dir, readingsFile)); err == nil {
+		for line := range bytes.Lines(raw) {
+			var r Reading
+			if json.Unmarshal(line, &r) == nil { // the last one may be cut off
+				s.kept = append(s.kept, r)
+			}
+		}
+	}
+	s.mu.Unlock()
 	raw, err := os.ReadFile(s.Path)
 	if err == nil {
-		err = s.take(raw)
+		if raw, err = s.unseal(raw); err == nil {
+			err = s.take(raw) // after the memory, which it compares with
+		}
 	}
 	if err != nil && !os.IsNotExist(err) {
 		slog.Warn("setup not read", "err", err)
@@ -104,16 +161,52 @@ func (s *Station) Set(raw json.RawMessage) error {
 	if err := s.take(raw); err != nil || s.Path == "" {
 		return err
 	}
-	if err := os.WriteFile(s.Path+".new", raw, 0o600); err != nil {
-		return err
+	return replaceFile(s.Path, s.seal(raw))
+}
+
+// Forget is for a spoke that the hub no longer knows: it must not keep the passwords of the cameras.
+func (s *Station) Forget() {
+	if err := s.Set(json.RawMessage("{}")); err != nil {
+		slog.Error("setup not forgotten", "err", err)
 	}
-	return os.Rename(s.Path+".new", s.Path)
+}
+
+const sealed = "BV1\n"
+
+func (s *Station) cipher() cipher.AEAD {
+	key := sha256.Sum256([]byte("buddy-spoke setup\n" + s.Secret))
+	block, _ := aes.NewCipher(key[:])
+	aead, _ := cipher.NewGCM(block)
+	return aead
+}
+
+func (s *Station) seal(raw []byte) []byte {
+	nonce := make([]byte, 12)
+	rand.Read(nonce)
+	return append([]byte(sealed), s.cipher().Seal(nonce, nonce, raw, nil)...)
+}
+
+func (s *Station) unseal(raw []byte) ([]byte, error) {
+	rest, ok := bytes.CutPrefix(raw, []byte(sealed))
+	if !ok { // from before 1.29
+		return raw, nil
+	}
+	if len(rest) < 12 {
+		return nil, errors.New("damaged")
+	}
+	return s.cipher().Open(nil, rest[:12], rest[12:], nil)
 }
 
 func (s *Station) take(raw json.RawMessage) error {
 	var next Setup
 	if err := json.Unmarshal(raw, &next); err != nil {
 		return err
+	}
+	var rules Rules
+	if len(next.Rules) > 0 {
+		if err := json.Unmarshal(next.Rules, &rules); err != nil {
+			return err
+		}
 	}
 	if len(next.Sensors) > maxSensors {
 		return errors.New("too many sensors")
@@ -131,7 +224,8 @@ func (s *Station) take(raw json.RawMessage) error {
 		}
 		list = append(list, w)
 	}
-	s.list = list
+	s.list, s.rules, s.offset, s.cameras, s.flows, s.gadgets = list, rules, next.Zone, next.Cameras, next.Flows, next.Gadgets
+	s.adopt(next.Gadgets)
 	return nil
 }
 
@@ -153,12 +247,15 @@ func (s *Station) Run(ctx context.Context) {
 	}
 }
 
+func (s *Station) cards() map[string]string {
+	if s.Table != nil {
+		return s.Table()
+	}
+	return ARP()
+}
+
 // Look asks every sensor once.
 func (s *Station) Look(ctx context.Context, now time.Time) {
-	table := ARP
-	if s.Table != nil {
-		table = s.Table
-	}
 	s.mu.Lock()
 	list := slices.Clone(s.list)
 	s.round++
@@ -167,7 +264,7 @@ func (s *Station) Look(ctx context.Context, now time.Time) {
 	if len(list) == 0 {
 		return
 	}
-	cards, lost := table(), false
+	cards, lost := s.cards(), false
 	type answer struct {
 		value *float64
 		there bool
@@ -204,15 +301,23 @@ func (s *Station) Look(ctx context.Context, now time.Time) {
 		return
 	}
 	s.mu.Lock()
-	news := false
+	news, changed := false, false
 	for i, w := range list {
+		was := w.state
 		if x := answers[i]; x.asked && slices.Contains(s.list, w) && w.judge(x.value, x.there, now) {
-			s.kept = append(s.kept, Reading{w.ID, now.Unix(), x.value, w.state})
-			news = true
+			r := Reading{w.ID, now.Unix(), x.value, w.state}
+			s.kept, s.fresh = append(s.kept, r), append(s.fresh, r)
+			news, changed = true, changed || w.state != was
 		}
 	}
+	if !s.alone.linked && (changed || now.Sub(s.wrote) >= reportEvery) {
+		s.write(now)
+	}
 	if over := len(s.kept) - maxReadings; over > 0 {
-		s.kept = slices.Delete(s.kept, 0, over)
+		s.kept = slices.Delete(s.kept, 0, over+maxReadings/10) // some more, so that this is rare
+		if s.fresh = slices.Clone(s.kept); s.Path != "" {
+			os.Remove(filepath.Join(filepath.Dir(s.Path), readingsFile))
+		}
 	}
 	s.mu.Unlock()
 	if news {
@@ -221,6 +326,29 @@ func (s *Station) Look(ctx context.Context, now time.Time) {
 		default:
 		}
 	}
+}
+
+// write puts the readings on the disk, together, because memory cards wear out. The caller holds mu.
+func (s *Station) write(now time.Time) {
+	if s.Path == "" || len(s.fresh) == 0 {
+		return
+	}
+	s.wrote = now
+	var raw []byte
+	for _, r := range s.fresh {
+		line, _ := json.Marshal(r)
+		raw = append(append(raw, line...), '\n')
+	}
+	f, err := os.OpenFile(filepath.Join(filepath.Dir(s.Path), readingsFile), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err == nil {
+		_, err = f.Write(raw)
+		err = errors.Join(err, f.Sync(), f.Close())
+	}
+	if err != nil {
+		slog.Error("readings not kept", "err", err)
+		return
+	}
+	s.fresh = nil
 }
 
 // judge notes one answer and says whether the hub should hear of it. One odd answer is no news.
@@ -265,6 +393,11 @@ func (s *Station) Send(ctx context.Context, tell func(ctx context.Context, do st
 				s.kept = slices.DeleteFunc(s.kept, func(r Reading) bool {
 					return slices.ContainsFunc(some, func(x Reading) bool { return x.Sensor == r.Sensor && x.At == r.At })
 				})
+				if len(s.kept) == 0 {
+					if s.fresh = nil; s.Path != "" {
+						os.Remove(filepath.Join(filepath.Dir(s.Path), readingsFile))
+					}
+				}
 				s.mu.Unlock()
 				continue
 			} else if ctx.Err() == nil {
@@ -358,14 +491,20 @@ func number(ctx context.Context, address, path, field string) (float64, error) {
 }
 
 // Only devices on this network are asked, and none can send the question elsewhere.
-var devices = &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, address string) (net.Conn, error) {
-		to, err := netip.ParseAddrPort(address)
-		if err != nil || !near(to.Addr()) {
-			return nil, errors.New("not on this network")
-		}
-		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp4", address)
-	}}}
+func nearby(limit time.Duration, idle int) *http.Client {
+	return &http.Client{Timeout: limit, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport: &http.Transport{DisableKeepAlives: idle == 0, MaxIdleConnsPerHost: idle, IdleConnTimeout: 30 * time.Second,
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // cameras ship self-signed certificates; there is no CA to check them against
+			DialContext: func(ctx context.Context, _, address string) (net.Conn, error) {
+				to, err := netip.ParseAddrPort(address)
+				if err != nil || !near(to.Addr()) {
+					return nil, errors.New("not on this network")
+				}
+				return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp4", address)
+			}}}
+}
+
+var devices, cameras = nearby(8*time.Second, 0), nearby(15*time.Second, 2)
 
 func numbers(ctx context.Context, address, path string) ([]Number, error) {
 	u, err := url.Parse("http://" + address + path)

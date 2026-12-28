@@ -572,6 +572,8 @@ ALTER TABLE cameras ADD COLUMN IF NOT EXISTS spoke_id BIGINT -- the other home i
 ALTER TABLE devices ADD COLUMN IF NOT EXISTS keys TEXT NOT NULL DEFAULT '';
 ALTER TABLE events ADD COLUMN IF NOT EXISTS late_key TEXT; -- a home kept this one while it was cut off; its name there, so that it is saved once
 CREATE UNIQUE INDEX IF NOT EXISTS events_late ON events(camera_id, late_key) WHERE late_key IS NOT NULL;
+ALTER TABLE automation_runs ADD COLUMN IF NOT EXISTS late_key TEXT; -- as above: a spoke ran it alone
+CREATE UNIQUE INDEX IF NOT EXISTS automation_runs_late ON automation_runs(automation_id, late_key) WHERE late_key IS NOT NULL;
 ALTER TABLE address ADD COLUMN IF NOT EXISTS token_enc BYTEA; -- NULL: the environment's
 ALTER TABLE users ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT '';
 ALTER TABLE camera_options ADD COLUMN IF NOT EXISTS build TEXT NOT NULL DEFAULT ''; -- the server that read it

@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,9 @@ import (
 
 	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
+
+// oldClock tells the program on a memory card that it was started with the time from before a power cut.
+const oldClock = "BUDDY_OLD_CLOCK"
 
 func main() {
 	args := os.Args[1:]
@@ -75,10 +79,7 @@ func join(ctx context.Context, hub, code, path string) error {
 func run(ctx context.Context) error {
 	spoke.OnTrial()
 	time.AfterFunc(time.Minute, func() { os.Remove(filepath.Join(filepath.Dir(spoke.ConfigPath()), "starts")) }) // see appliance
-	station := &spoke.Station{Path: filepath.Join(filepath.Dir(spoke.ConfigPath()), "setup.json")}
-	station.Load()
-	spoke.Keep, spoke.Connected = station.Set, station.Send
-	go station.Run(ctx)
+	var station *spoke.Station
 	for {
 		c, err := spoke.Load(spoke.ConfigPath())
 		if err != nil {
@@ -89,6 +90,15 @@ func run(ctx context.Context) error {
 				return err
 			}
 			c = with
+		}
+		if station == nil {
+			station = &spoke.Station{Path: filepath.Join(filepath.Dir(spoke.ConfigPath()), "setup.json"), Secret: c.Key, SetClock: setClock}
+			station.Load(os.Getenv(oldClock) != "")
+			os.Unsetenv(oldClock)                                     // a new version may take over from here, when the time is right
+			spoke.Policy = func(json.RawMessage) error { return nil } // it comes with the setup too, and is followed from there
+			spoke.Keep, spoke.Connected = station.Set, station.Serve
+			go station.Run(ctx)
+			go station.Alone(ctx)
 		}
 		err = c.Run(ctx)
 		if errors.Is(err, spoke.ErrUpdated) {
@@ -104,6 +114,7 @@ func run(ctx context.Context) error {
 		if now, err := spoke.Load(spoke.ConfigPath()); err == nil && now != c {
 			return nil // it was installed again, and that one runs now
 		}
+		station.Forget()
 		// It may have been removed for good, or the hub got an old backup back. Asking now and then costs nothing.
 		slog.Warn("the hub does not know this spoke. Add it again in Buddy Vision")
 		select {
