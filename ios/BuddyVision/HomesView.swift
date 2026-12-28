@@ -177,7 +177,8 @@ struct HomesView: View {
                 }
                 if session.role == .admin {
                     Section {
-                        if news.homes.homes.contains(where: { $0.id != 0 }) { NavigationLink("Quy tắc") { HomeRulesView(api: api) } } else { NavigationLink("Thêm nhà") { SpokesView(api: api) } }
+                        NavigationLink("Quản trị") { ManageView(api: api) }
+                        if news.homes.homes.contains(where: { $0.id != 0 }) { NavigationLink("Quy tắc") { HomeRulesView(api: api) } }
                     } footer: {
                         if !news.homes.homes.contains(where: { $0.id != 0 }) { Text("Nối thêm nhà khác bằng một thiết bị nhỏ luôn bật ở đó, như Raspberry Pi 4.") }
                     }

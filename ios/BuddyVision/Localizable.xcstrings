@@ -91,6 +91,16 @@
     }
    }
   },
+  "%@ giờ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ h"
+     }
+    }
+   }
+  },
   "%@ không báo sự kiện": {
    "localizations": {
     "en": {
@@ -177,6 +187,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "%1$@ offline since %2$@"
+     }
+    }
+   }
+  },
+  "%@ ngày": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ days"
+     }
+    }
+   }
+  },
+  "%@ phút": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ min"
      }
     }
    }
@@ -391,6 +421,16 @@
     }
    }
   },
+  "%@, đo %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%1$@, measured %2$@"
+     }
+    }
+   }
+  },
   "%@. Nếu ngõ ra này nối với khoá cửa hoặc còi, nó có tác dụng ngay.": {
    "localizations": {
     "en": {
@@ -596,6 +636,28 @@
         "stringUnit": {
          "state": "translated",
          "value": "%lld cameras, all running"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "%lld cảm biến": {
+   "localizations": {
+    "en": {
+     "variations": {
+      "plural": {
+       "one": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%lld sensor"
+        }
+       },
+       "other": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%lld sensors"
         }
        }
       }
@@ -1709,6 +1771,16 @@
     }
    }
   },
+  "Báo khi cao hơn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Alert when above"
+     }
+    }
+   }
+  },
   "Báo khi có ai vào và ở lại trong vùng bạn vẽ trong trang của camera.": {
    "localizations": {
     "en": {
@@ -1785,6 +1857,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "When to tell"
+     }
+    }
+   }
+  },
+  "Báo khi thấp hơn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Alert when below"
      }
     }
    }
@@ -1935,6 +2017,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Home from school"
+     }
+    }
+   }
+  },
+  "Bình thường": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Normal"
      }
     }
    }
@@ -2109,12 +2201,72 @@
     }
    }
   },
+  "Bản mới chưa cài được ở đó. Bản cũ vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The new version couldn't be installed there. The old one still runs."
+     }
+    }
+   }
+  },
+  "Bản mới của Spoke đi kèm bản mới của máy chủ. Một nhà cập nhật trước, chạy ổn thì các nhà còn lại mới cập nhật theo. Hệ điều hành của Raspberry Pi chỉ tự cập nhật từ 2 giờ tới 5 giờ sáng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "New versions of the Spoke come with new versions of the server. One home updates first, and the rest follow once it runs well. The operating system of a Raspberry Pi updates by itself only between 2 and 5 in the morning."
+     }
+    }
+   }
+  },
+  "Bản mới không có chữ ký của Buddy Vision nên Spoke không nhận. Bản cũ vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The new version isn't signed by Buddy Vision, so the Spoke refused it. The old one still runs."
+     }
+    }
+   }
+  },
+  "Bản mới không gọi được về máy chủ từ nơi đó. Bản cũ vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The new version couldn't reach the server from there. The old one still runs."
+     }
+    }
+   }
+  },
+  "Bản mới nhất": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Latest version"
+     }
+    }
+   }
+  },
   "Bản mới sửa lỗi và vá bảo mật. Quản trị viên xác nhận từng camera.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "New versions fix faults and security holes. An admin confirms each camera."
+     }
+    }
+   }
+  },
+  "Bản mới tới một nơi trước. Nơi đó chạy ổn thì các nơi khác mới theo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A new version goes to one place first. The others follow once it runs well there."
      }
     }
    }
@@ -2389,22 +2541,22 @@
     }
    }
   },
-  "Bấm Thêm camera ở đây. Camera nhà đó hiện chung với camera của bạn.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Press Add cameras here. That home's cameras appear next to yours."
-     }
-    }
-   }
-  },
   "Bấm Thêm cạnh từng camera.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Press Add next to each camera."
+     }
+    }
+   }
+  },
+  "Bấm Thêm cảm biến, chọn thiết bị app tìm thấy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Add sensor and choose a device the app found."
      }
     }
    }
@@ -2499,6 +2651,16 @@
     }
    }
   },
+  "Bấm một ô để xem sức khoẻ máy, biểu đồ và cảm biến ở đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press a tile for the machine's health, charts and the sensors there."
+     }
+    }
+   }
+  },
   "Bấm tên của người đó.": {
    "localizations": {
     "en": {
@@ -2515,6 +2677,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Once you press a name, that stranger alert ends by itself. On a new day the app has to learn the new clothes."
+     }
+    }
+   }
+  },
+  "Bấm vào nhà đó, rồi Thêm camera ở đây. Camera nhà đó hiện chung với camera của bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press that home, then Add cameras here. Its cameras appear together with yours."
      }
     }
    }
@@ -3005,6 +3177,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "The updater on the server stopped answering. Install it again."
+     }
+    }
+   }
+  },
+  "Bộ nhớ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Memory"
+     }
+    }
+   }
+  },
+  "Bộ xử lý": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Processor"
+     }
+    }
+   }
+  },
+  "Bộ xử lý và bộ nhớ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Processor and memory"
      }
     }
    }
@@ -3669,6 +3871,16 @@
     }
    }
   },
+  "Camera ở đó ngắt trong khoảng một phút. Nếu bản mới không gọi được về đây, Spoke giữ bản cũ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Its cameras drop out for about a minute. If the new version can't reach this server, the Spoke keeps the old one."
+     }
+    }
+   }
+  },
   "Camera, người dùng, khu vực, bản đồ và mọi cài đặt hiện tại được thay bằng dữ liệu trong bản sao lưu. Ảnh của các sự kiện cũ và số liệu giám sát sẽ mất. Máy chủ khởi động lại, camera mất hình khoảng một phút và mọi người phải đăng nhập lại.": {
    "localizations": {
     "en": {
@@ -3695,6 +3907,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Taller"
+     }
+    }
+   }
+  },
+  "Cao hơn mức": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Above the limit"
      }
     }
    }
@@ -4039,6 +4261,16 @@
     }
    }
   },
+  "Chưa có Spoke nào. Cắm một Raspberry Pi 4 ở nhà, văn phòng hoặc nhà xưởng khác, nó tự nối về đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No Spokes yet. Plug in a Raspberry Pi 4 at another home, office or workshop and it connects here by itself."
+     }
+    }
+   }
+  },
   "Chưa có ai được đặt tên.": {
    "localizations": {
     "en": {
@@ -4269,6 +4501,16 @@
     }
    }
   },
+  "Chưa có thiết bị nào nối về. Bấm Cài thiết bị để tải thẻ nhớ cho Raspberry Pi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No device has connected yet. Press Set up the device to download the card for a Raspberry Pi."
+     }
+    }
+   }
+  },
   "Chưa có thiết bị nào.": {
    "localizations": {
     "en": {
@@ -4285,6 +4527,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "No light or siren is connected to the app yet."
+     }
+    }
+   }
+  },
+  "Chưa cập nhật được": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Couldn't update"
      }
     }
    }
@@ -4399,6 +4651,16 @@
     }
    }
   },
+  "Chưa nhận": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not received"
+     }
+    }
+   }
+  },
   "Chưa nhận ra card mạng của camera này, nên chưa ghép được với dữ liệu của router.": {
    "localizations": {
     "en": {
@@ -4479,6 +4741,16 @@
     }
    }
   },
+  "Chưa rõ hãng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Unknown brand"
+     }
+    }
+   }
+  },
   "Chưa rõ là ai": {
    "localizations": {
     "en": {
@@ -4555,16 +4827,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Not set up"
-     }
-    }
-   }
-  },
-  "Chưa thêm": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "None added yet"
      }
     }
    }
@@ -5649,6 +5911,16 @@
     }
    }
   },
+  "Chờ cập nhật": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Waiting to update"
+     }
+    }
+   }
+  },
   "Chờ cắm thiết bị": {
    "localizations": {
     "en": {
@@ -6309,6 +6581,16 @@
     }
    }
   },
+  "Có thể nó đã bị gỡ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "It may have been removed."
+     }
+    }
+   }
+  },
   "Có thể đóng trang này. Máy chủ vẫn làm tiếp.": {
    "localizations": {
     "en": {
@@ -6489,6 +6771,16 @@
     }
    }
   },
+  "Cảm biến": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sensors"
+     }
+    }
+   }
+  },
   "Cảnh báo của An toàn cho bé vẫn gửi như cũ. Luồng này làm thêm việc bạn chọn ở dưới, không thay người trông trẻ.": {
    "localizations": {
     "en": {
@@ -6629,6 +6921,66 @@
     }
    }
   },
+  "Cập nhật Spoke": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Spoke updates"
+     }
+    }
+   }
+  },
+  "Cập nhật Spoke ở %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Update the Spoke at %@"
+     }
+    }
+   }
+  },
+  "Cập nhật Spoke ở %@?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Update the Spoke at %@?"
+     }
+    }
+   }
+  },
+  "Cập nhật hệ điều hành": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Update the operating system"
+     }
+    }
+   }
+  },
+  "Cập nhật hệ điều hành ở %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Update the operating system at %@"
+     }
+    }
+   }
+  },
+  "Cập nhật hệ điều hành ở %@?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Update the operating system at %@?"
+     }
+    }
+   }
+  },
   "Cập nhật lên phiên bản %@?": {
    "localizations": {
     "en": {
@@ -6645,6 +6997,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Updated at %@"
+     }
+    }
+   }
+  },
+  "Cập nhật máy chủ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Update the server"
+     }
+    }
+   }
+  },
+  "Cập nhật ngay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Update now"
      }
     }
    }
@@ -7071,6 +7443,16 @@
     }
    }
   },
+  "Dùng được với thiết bị trả lời JSON qua HTTP trong mạng, như Shelly và Tasmota.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Works with devices on the network that answer in JSON over HTTP, such as Shelly and Tasmota."
+     }
+    }
+   }
+  },
   "Dùng được ở %@": {
    "localizations": {
     "en": {
@@ -7167,6 +7549,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Country data:"
+     }
+    }
+   }
+  },
+  "Dữ liệu từ Hub": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Data from the Hub"
      }
     }
    }
@@ -7871,6 +8263,16 @@
     }
    }
   },
+  "Gửi lại dữ liệu từ Hub": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Send the Hub's data again"
+     }
+    }
+   }
+  },
   "Gửi lệnh sang máy tính": {
    "localizations": {
     "en": {
@@ -7977,6 +8379,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Send the Raspberry Pi Imager download page"
+     }
+    }
+   }
+  },
+  "Gửi về Hub": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sent to the Hub"
      }
     }
    }
@@ -8117,6 +8529,46 @@
      "stringUnit": {
       "state": "translated",
       "value": "Or write a sentence and press Build flow. The AI makes it, you check it before saving."
+     }
+    }
+   }
+  },
+  "Hub là máy chủ này. Spoke là thiết bị nhỏ ở nơi khác. Đường xanh là nối tốt, đường đứt là mất kết nối.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Hub is this server. A Spoke is a small device in another place. A green line is a good connection, a broken line is a lost one."
+     }
+    }
+   }
+  },
+  "Hub và Spoke tự hỏi thiết bị trong mạng của mình mỗi 30 giây, và chỉ báo về khi có thay đổi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Hub and the Spokes ask the devices on their own network every 30 seconds, and only report changes."
+     }
+    }
+   }
+  },
+  "Hub và Spoke tự theo dõi thiết bị trong mạng của mình: máy còn chạy không, kho lạnh bao nhiêu độ. Có chuyện thì quản trị viên nhận thông báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Hub and the Spokes watch devices on their own network: is a machine running, how cold is the cold store. Admins are notified when something is wrong."
+     }
+    }
+   }
+  },
+  "Hub đang nhận": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "received by the Hub"
      }
     }
    }
@@ -8601,6 +9053,56 @@
     }
    }
   },
+  "Hệ điều hành": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Operating system"
+     }
+    }
+   }
+  },
+  "Hệ điều hành mới chưa cài được ở đó. Bản cũ vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The new operating system couldn't be installed there. The old one still runs."
+     }
+    }
+   }
+  },
+  "Hệ điều hành mới không chạy tốt ở đó. Spoke đã tự quay lại bản cũ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The new operating system didn't work there. The Spoke went back to the old one by itself."
+     }
+    }
+   }
+  },
+  "Hệ điều hành mới không có chữ ký của Buddy Vision nên Spoke không nhận. Bản cũ vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The new operating system isn't signed by Buddy Vision, so the Spoke refused it. The old one still runs."
+     }
+    }
+   }
+  },
+  "Hệ điều hành mới được chạy thử. Không ổn thì Spoke tự quay lại bản cũ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A new operating system is tried first. If it doesn't work, the Spoke goes back to the old one by itself."
+     }
+    }
+   }
+  },
   "Hỏi lại": {
    "localizations": {
     "en": {
@@ -8897,6 +9399,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Warehouse"
+     }
+    }
+   }
+  },
+  "Kho lạnh": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cold store"
      }
     }
    }
@@ -9691,12 +10203,42 @@
     }
    }
   },
+  "Không thấy thiết bị nào. Bạn vẫn nhập được địa chỉ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No devices found. You can still enter an address."
+     }
+    }
+   }
+  },
+  "Không trả lời": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No answer"
+     }
+    }
+   }
+  },
   "Không tìm thấy camera? Bật ONVIF trong trang của camera.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Camera not found? Turn on ONVIF on the camera's own page."
+     }
+    }
+   }
+  },
+  "Không tìm thấy nơi này": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This place wasn't found"
      }
     }
    }
@@ -9817,16 +10359,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Check now"
-     }
-    }
-   }
-  },
-  "Kiểm tra thiết bị ở đó còn điện và còn dây mạng không. Khi có mạng lại, nó tự nối trong vòng một phút.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Check that the device there has power and its network cable. When the network is back, it reconnects by itself within a minute."
      }
     }
    }
@@ -10027,16 +10559,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Internet connections are as reported by the router, IPv4 only. The country is looked up on this server by IP address, so it can be wrong for services with servers in many countries."
-     }
-    }
-   }
-  },
-  "Kết nối được mã hoá TLS 1.3 và chỉ đi từ nhà đó về đây, nên không phải mở cổng router.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "The connection is encrypted with TLS 1.3 and only goes from that home to here, so no router port has to be opened."
      }
     }
    }
@@ -10421,12 +10943,12 @@
     }
    }
   },
-  "Lần cuối thấy": {
+  "Lần cuối thấy %@. Kiểm tra thiết bị ở đó còn điện và còn dây mạng không. Khi có mạng lại, nó tự nối trong vòng một phút.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Last seen"
+      "value": "Last seen %@. Check that the device there has power and its network cable. Once the network is back, it reconnects within a minute."
      }
     }
    }
@@ -10791,6 +11313,26 @@
     }
    }
   },
+  "Máy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Machine"
+     }
+    }
+   }
+  },
+  "Máy bật được": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Running for"
+     }
+    }
+   }
+  },
   "Máy chủ": {
    "localizations": {
     "en": {
@@ -11007,6 +11549,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The server is starting again with the data of the backup. Wait about a minute, then sign in again."
+     }
+    }
+   }
+  },
+  "Máy in": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Printer"
      }
     }
    }
@@ -11413,6 +11965,16 @@
     }
    }
   },
+  "Mọi Spoke đang chạy bản mới nhất.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every Spoke runs the latest version."
+     }
+    }
+   }
+  },
   "Mọi bé": {
    "localizations": {
     "en": {
@@ -11699,6 +12261,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Some cameras don't let other apps read their recordings."
+     }
+    }
+   }
+  },
+  "Một số đo, như nhiệt độ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A figure, such as a temperature"
      }
     }
    }
@@ -12613,6 +13185,26 @@
     }
    }
   },
+  "Nhiệt độ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Temperature"
+     }
+    }
+   }
+  },
+  "Nhiệt độ máy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Machine temperature"
+     }
+    }
+   }
+  },
   "Nhà": {
    "localizations": {
     "en": {
@@ -12853,6 +13445,16 @@
     }
    }
   },
+  "Nhận khi nối lại": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When it reconnects"
+     }
+    }
+   }
+  },
   "Nhận khách quen bằng khuôn mặt": {
    "localizations": {
     "en": {
@@ -13049,6 +13651,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Enter that same account in Buddy Vision."
+     }
+    }
+   }
+  },
+  "Nhập địa chỉ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Enter an address"
      }
     }
    }
@@ -13349,6 +13961,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "In Settings, under Automations. Pick a template or describe a flow in words, and try it before you turn it on."
+     }
+    }
+   }
+  },
+  "Nằm ở đây": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Kept here"
      }
     }
    }
@@ -13743,6 +14365,16 @@
     }
    }
   },
+  "Quy tắc và cảm biến được gửi tới từng Spoke, nên mất mạng nó vẫn tự làm việc.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Rules and sensors are sent to each Spoke, so it keeps working when it is cut off."
+     }
+    }
+   }
+  },
   "Quán cà phê": {
    "localizations": {
     "en": {
@@ -13793,12 +14425,32 @@
     }
    }
   },
+  "Quản lý Hub và các Spoke": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Manage the Hub and its Spokes"
+     }
+    }
+   }
+  },
   "Quản lý camera": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Manage camera"
+     }
+    }
+   }
+  },
+  "Quản trị": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Management"
      }
     }
    }
@@ -14373,12 +15025,52 @@
     }
    }
   },
+  "Spoke chưa nối lại sau khi cập nhật. Các nhà khác tạm giữ bản cũ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Spoke hasn't come back since its update. The other homes keep the old version for now."
+     }
+    }
+   }
+  },
+  "Spoke cài trên Windows chưa báo được bộ nhớ, ổ đĩa và nhiệt độ. Cập nhật hệ điều hành làm camera ở đó ngắt vài phút, và không thay phần khởi động có sẵn trong Raspberry Pi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A Spoke on Windows can't report memory, disk and temperature yet. An operating system update turns the cameras there off for a few minutes, and doesn't change the Raspberry Pi's own startup software."
+     }
+    }
+   }
+  },
+  "Spoke khởi động lại để thử bản mới, camera ở đó ngắt vài phút. Nếu bản mới không nối về đây trong 10 phút, Spoke tự quay lại bản cũ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Spoke restarts to try the new version, and its cameras are away for a few minutes. If the new version doesn't connect here within 10 minutes, the Spoke goes back to the old one by itself."
+     }
+    }
+   }
+  },
   "Spoke tự ghi nhận sự kiện": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "The Spoke records events itself"
+     }
+    }
+   }
+  },
+  "Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Spoke here runs an old version, so it doesn't report its health yet. It will after an update."
      }
     }
    }
@@ -14439,6 +15131,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Wi-Fi signal"
+     }
+    }
+   }
+  },
+  "Sơ đồ cho thấy nơi nào ổn, nơi nào cần xem.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The map shows which places are fine and which need a look."
      }
     }
    }
@@ -14543,6 +15245,16 @@
     }
    }
   },
+  "Số đã ghi của cảm biến này cũng bị xoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "What this sensor recorded is deleted too."
+     }
+    }
+   }
+  },
   "Sửa": {
    "localizations": {
     "en": {
@@ -14579,6 +15291,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Edit map"
+     }
+    }
+   }
+  },
+  "Sửa cảm biến": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Edit sensor"
      }
     }
    }
@@ -14823,6 +15545,46 @@
     }
    }
   },
+  "Theo dõi gì": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "What to watch"
+     }
+    }
+   }
+  },
+  "Theo dõi máy còn hoạt động không, hoặc một số đo như nhiệt độ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Watch whether a machine is running, or a figure such as a temperature."
+     }
+    }
+   }
+  },
+  "Theo dõi số nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Which figure"
+     }
+    }
+   }
+  },
+  "Theo dõi thiết bị và nhiệt độ ở mỗi nơi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Watch devices and temperatures in each place"
+     }
+    }
+   }
+  },
   "Theo giờ của máy chủ.": {
    "localizations": {
     "en": {
@@ -14873,12 +15635,52 @@
     }
    }
   },
+  "Theo thời gian": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Over time"
+     }
+    }
+   }
+  },
   "Thiết bị": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Device"
+     }
+    }
+   }
+  },
+  "Thiết bị còn hoạt động không": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Whether the device is running"
+     }
+    }
+   }
+  },
+  "Thiết bị loại khác": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Other kinds of device"
+     }
+    }
+   }
+  },
+  "Thiết bị nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Which device"
      }
     }
    }
@@ -15151,6 +15953,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Add cameras here"
+     }
+    }
+   }
+  },
+  "Thêm cảm biến": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add sensor"
      }
     }
    }
@@ -15475,6 +16287,16 @@
     }
    }
   },
+  "Thấp hơn mức": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Below the limit"
+     }
+    }
+   }
+  },
   "Thấy %@ người, có nhận ra bé.": {
    "localizations": {
     "en": {
@@ -15540,6 +16362,28 @@
         "stringUnit": {
          "state": "translated",
          "value": "Seen %1$@, %2$lld sample pictures"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "Thấy %lld thiết bị. Thiết bị đổi địa chỉ thì app tự tìm lại.": {
+   "localizations": {
+    "en": {
+     "variations": {
+      "plural": {
+       "one": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "Found %lld device. If its address changes, the app finds it again."
+        }
+       },
+       "other": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "Found %lld devices. If an address changes, the app finds it again."
         }
        }
       }
@@ -15637,6 +16481,16 @@
     }
    }
   },
+  "Thẻ nhớ ở đó không đủ chỗ cho hệ điều hành mới. Bản cũ vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The memory card there has no room for the new operating system. The old one still runs."
+     }
+    }
+   }
+  },
   "Thời gian trả lời": {
    "localizations": {
     "en": {
@@ -15727,12 +16581,32 @@
     }
    }
   },
+  "Thử cập nhật lại": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Try the update again"
+     }
+    }
+   }
+  },
   "Thử lại": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Try again"
+     }
+    }
+   }
+  },
+  "Thử lại hệ điều hành": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Try the operating system again"
      }
     }
    }
@@ -17257,6 +18131,16 @@
     }
    }
   },
+  "Tự cập nhật": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Update by itself"
+     }
+    }
+   }
+  },
   "Tự cập nhật %@ khi IP đổi": {
    "localizations": {
     "en": {
@@ -17647,6 +18531,16 @@
     }
    }
   },
+  "Vượt mức bạn đặt hoặc thiết bị im lặng thì quản trị viên nhận thông báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Admins are notified when it passes your limit or the device goes silent."
+     }
+    }
+   }
+  },
   "Vẫn báo, dễ nhầm người nhà quay lưng": {
    "localizations": {
     "en": {
@@ -17943,16 +18837,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "See cameras in another home"
-     }
-    }
-   }
-  },
-  "Xem camera ở nhà khác ngay trong app này. Mỗi nhà cần một thiết bị nhỏ luôn cắm điện, gọi là Spoke.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "See the cameras of another home in this app. Each home needs one small device that is always plugged in, called a Spoke."
      }
     }
    }
@@ -18583,6 +19467,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Zone entered"
+     }
+    }
+   }
+  },
+  "Xưởng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Workshop"
      }
     }
    }
@@ -19447,6 +20341,16 @@
     }
    }
   },
+  "Đang cập nhật": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Updating"
+     }
+    }
+   }
+  },
   "Đang cập nhật Buddy Vision": {
    "localizations": {
     "en": {
@@ -19573,6 +20477,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Sending to the camera"
+     }
+    }
+   }
+  },
+  "Đang hoạt động": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Running"
      }
     }
    }
@@ -19727,16 +20641,6 @@
     }
    }
   },
-  "Đang nối": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Connected"
-     }
-    }
-   }
-  },
   "Đang phát hiện": {
    "localizations": {
     "en": {
@@ -19813,6 +20717,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Looking for cameras at %@. It usually takes less than 30 seconds."
+     }
+    }
+   }
+  },
+  "Đang tìm thiết bị trong mạng, khoảng 10 giây": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Looking for devices on the network, about 10 seconds"
      }
     }
    }
@@ -20359,6 +21273,16 @@
     }
    }
   },
+  "Đã nhận %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Received %@"
+     }
+    }
+   }
+  },
   "Đã nhớ khuôn mặt": {
    "localizations": {
     "en": {
@@ -20769,6 +21693,16 @@
     }
    }
   },
+  "Đơn vị": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Unit"
+     }
+    }
+   }
+  },
   "Đưa mã này cho khách. Lần sau khách chỉ cần đọc mã ở quầy.": {
    "localizations": {
     "en": {
@@ -20785,6 +21719,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "The channel's incoming link (webhook URL)"
+     }
+    }
+   }
+  },
+  "Đường dẫn tới số đo": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Path to the figures"
+     }
+    }
+   }
+  },
+  "Đường dẫn để trống với Shelly và Tasmota.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Leave the path empty for Shelly and Tasmota."
      }
     }
    }
@@ -21129,6 +22083,16 @@
     }
    }
   },
+  "Để trống nếu không cần.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Leave empty if you don't need it."
+     }
+    }
+   }
+  },
   "Để trống nếu không đổi.": {
    "localizations": {
     "en": {
@@ -21259,6 +22223,16 @@
     }
    }
   },
+  "Địa chỉ trong mạng đó": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Address on that network"
+     }
+    }
+   }
+  },
   "Địa chỉ webhook": {
    "localizations": {
     "en": {
@@ -21309,12 +22283,32 @@
     }
    }
   },
+  "Đọc thử": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Read now"
+     }
+    }
+   }
+  },
   "Đọc từ camera %@. Quét lại khi thay camera khác hoặc vừa đổi cài đặt trong app của hãng.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Read from the camera %@. Scan again after replacing the camera or changing settings in the maker's app."
+     }
+    }
+   }
+  },
+  "Đọc được số đo từ thiết bị trả lời JSON qua HTTP, như Shelly và Tasmota. Zigbee, Modbus và cảm biến cần mật khẩu thì chưa.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Figures can be read from devices that answer in JSON over HTTP, such as Shelly and Tasmota. Not yet from Zigbee, Modbus or sensors that need a password."
      }
     }
    }
@@ -21719,6 +22713,16 @@
     }
    }
   },
+  "Ổ đĩa": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Disk"
+     }
+    }
+   }
+  },
   "Ổn định": {
    "localizations": {
     "en": {
@@ -21759,16 +22763,6 @@
     }
    }
   },
-  "Ở Nhà từ xa, bấm Thêm nhà, đặt tên rồi tải ảnh thẻ nhớ.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "In Remote homes, press Add a home, name it, then download the card image."
-     }
-    }
-   }
-  },
   "Ở Nhận diện, bấm dấu ba chấm cạnh tên của bạn, rồi bấm Đây là tôi.": {
    "localizations": {
     "en": {
@@ -21785,6 +22779,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Under Recognition, press Name this for a person the app doesn't know."
+     }
+    }
+   }
+  },
+  "Ở Quản trị, bấm Thêm nhà, đặt tên rồi tải ảnh thẻ nhớ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Management, press Add a home, name it, then download the card image."
      }
     }
    }
@@ -21945,6 +22949,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Next to the customer's name, press Face. Ask them, and tick the box only if they agree."
+     }
+    }
+   }
+  },
+  "Ở đâu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Where"
      }
     }
    }
