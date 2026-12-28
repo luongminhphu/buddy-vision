@@ -833,6 +833,21 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Bật đèn sân khi có người buổi tối"].appears(within: 5))
         shot("130-automations")
 
+        // The child came home and wasn't recognised: what the camera saw, and who of them it was.
+        app.buttons["Tuỳ chọn cho Bé đi học về"].tap()
+        app.buttons["Lịch sử"].tap()
+        let day = row("Xem app đã thấy gì", app)
+        XCTAssertTrue(day.appears(within: 5))
+        shot("164-arrival-past")
+        day.tap()
+        XCTAssertTrue(said("không nhận ra bé", app).appears(within: 5))
+        shot("165-arrival-day")
+        app.buttons["Đây là Bi"].firstMatch.tap()
+        XCTAssertTrue(said("có nhận ra bé", app).appears(within: 5))
+        shot("166-arrival-named")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Đóng"].firstMatch.tap()
+
         // One in words, looked over, tried and saved with a place on the first screen.
         let wish = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)", "Mô tả luồng bằng lời", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)).firstMatch
         for _ in 0 ..< 3 where !wish.isHittable { app.swipeUp() }

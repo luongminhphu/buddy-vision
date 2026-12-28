@@ -141,6 +141,16 @@
     }
    }
   },
+  "%@ lần có chuyển động, nhưng app không thấy rõ người nào. Có thể người ở quá xa hoặc bị khuất.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ movements, but the app saw nobody clearly. They may have been too far away or hidden."
+     }
+    }
+   }
+  },
   "%@ lần, gần nhất %@": {
    "localizations": {
     "en": {
@@ -1899,6 +1909,16 @@
     }
    }
   },
+  "Bé về rồi mà app không nhận ra: mở Lịch sử, bấm Xem app đã thấy gì, rồi bấm Đây là bé.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Your child is home but wasn't recognised: open History, press See what the app saw, then This is your child."
+     }
+    }
+   }
+  },
   "Bé đang ở đâu": {
    "localizations": {
     "en": {
@@ -3199,6 +3219,16 @@
     }
    }
   },
+  "Camera không báo có chuyển động nào. Hãy chọn camera khác nhìn thấy lối vào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The camera reported no movement. Choose another camera that sees the way in."
+     }
+    }
+   }
+  },
   "Camera không báo lại đèn có sáng thật không. App ghi lệnh bật tắt gần nhất nó đã gửi.": {
    "localizations": {
     "en": {
@@ -3965,6 +3995,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Not running yet: today's Spoke can't recognise people and vehicles itself. Your choice is saved and takes effect once it can."
+     }
+    }
+   }
+  },
+  "Chưa chắc Bi đã về: có người ở Cổng, app chưa nhận ra là ai": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not sure Sam is home: somebody was at the gate, the app couldn't tell who"
      }
     }
    }
@@ -9301,6 +9341,16 @@
     }
    }
   },
+  "Không còn ảnh người nào trong khung giờ này. Ảnh chỉ được giữ 3 ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "There are no pictures of people from these hours. Pictures are kept for 3 days only."
+     }
+    }
+   }
+  },
   "Không có Raspberry Pi": {
    "localizations": {
     "en": {
@@ -12339,6 +12389,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Someone the app doesn't recognise carries, leads or stands by your child: you hear at once."
+     }
+    }
+   }
+  },
+  "Người camera đã thấy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Who the cameras saw"
      }
     }
    }
@@ -15415,6 +15475,46 @@
     }
    }
   },
+  "Thấy %@ người, có nhận ra bé.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Saw %@ people and recognised the child."
+     }
+    }
+   }
+  },
+  "Thấy %@ người, không rõ mặt ai. Nên chọn thêm camera ngang tầm mặt, gần lối vào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Saw %@ people, no face clearly. Add a camera at face height near the way in."
+     }
+    }
+   }
+  },
+  "Thấy %@ người, rõ mặt %@ người, không nhận ra bé.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Saw %1$@ people, %2$@ with a clear face, but didn't recognise the child."
+     }
+    }
+   }
+  },
+  "Thấy %@ thì bấm Đây là %@. App nhớ thêm để lần sau nhận ra.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If you see %1$@, press This is %2$@. The app remembers more for next time."
+     }
+    }
+   }
+  },
   "Thấy %@, %@": {
    "localizations": {
     "en": {
@@ -17037,6 +17137,16 @@
     }
    }
   },
+  "Từ %@ đến %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "From %1$@ to %2$@"
+     }
+    }
+   }
+  },
   "Từ %@ đến giờ vẫn như hiện tại": {
    "localizations": {
     "en": {
@@ -17773,6 +17883,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "See whose face is added"
+     }
+    }
+   }
+  },
+  "Xem app đã thấy gì": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "See what the app saw"
      }
     }
    }
@@ -19993,6 +20113,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "This is"
+     }
+    }
+   }
+  },
+  "Đây là %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This is %@"
      }
     }
    }

@@ -278,6 +278,7 @@ enum Guide {
                 "Trong Cài đặt, Tự động hoá, chọn mẫu Bé đi học về, chọn bé, rồi đặt giờ, ngày và camera ở cửa.",
                 "Camera thấy bé: điện thoại báo bé đã về, và ai đi cùng.",
                 "Hết giờ mà chưa thấy bé, app báo ngay. Camera mất tín hiệu thì app nói là không biết.",
+                "Bé về rồi mà app không nhận ra: mở Lịch sử, bấm Xem app đã thấy gì, rồi bấm Đây là bé.",
                 "Người đưa nghỉ, ba mẹ tự đón: bấm Bỏ qua hôm nay, hoặc chọn ngày giờ khác. Hết hạn thì tự chạy lại.",
             ]),
             Topic(id: "rhythm", name: "Hoạt động thường nhật", question: "Hoạt động thường nhật cho người thân biết gì", tip: "Người thân biết nhà đã bắt đầu ngày mới hay chưa, không thấy hình. Dùng được cho nhà này và nhà từ xa. Chỉ người sống ở đó bật được.", note: "Đây không phải báo động hay thiết bị y tế. Khi lo lắng, hãy gọi điện.", also: "ba me ong ba yen tam binh an", page: .rhythm, shots: [

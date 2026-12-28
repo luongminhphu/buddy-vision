@@ -76,6 +76,25 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         var test: Bool
         var title: String { let words = [test ? tr("Gửi thử") : "", about].filter { !$0.isEmpty }.joined(separator: ": "); return words.isEmpty ? BuddyVision.when(at) : words }
     }
+    /// What the cameras of a way home saw in its hours of one day.
+    nonisolated struct Day: Codable {
+        nonisolated struct Kid: Codable { var id: Int; var name: String }
+        nonisolated struct Seen: Codable {
+            var cameraId: String
+            var events, people, faces, child: Int // child: who was taken for the child
+            var groups: [Int] // as in the list of people
+            var words: String {
+                if events == 0 { return tr("Camera không báo có chuyển động nào. Hãy chọn camera khác nhìn thấy lối vào.") }
+                if people == 0 { return tr("\(String(events)) lần có chuyển động, nhưng app không thấy rõ người nào. Có thể người ở quá xa hoặc bị khuất.") }
+                if child > 0 { return tr("Thấy \(String(people)) người, có nhận ra bé.") }
+                if faces == 0 { return tr("Thấy \(String(people)) người, không rõ mặt ai. Nên chọn thêm camera ngang tầm mặt, gần lối vào.") }
+                return tr("Thấy \(String(people)) người, rõ mặt \(String(faces)) người, không nhận ra bé.")
+            }
+        }
+        var from, to: Int
+        var children: [Kid]
+        var cameras: [Seen]
+    }
     nonisolated struct Ready: Codable, Identifiable {
         var id, group, name, about, missing, note, href: String
         var child: Bool? // which child has to be chosen first
@@ -540,7 +559,10 @@ private struct PastView: View {
         NavigationStack {
             SoftForm {
                 if let runs {
-                    ForEach(runs.indices, id: \.self) { RunRow(run: runs[$0]) }
+                    ForEach(runs.indices, id: \.self) { i in
+                        RunRow(run: runs[i])
+                        if flow.when?.kind == "arrival", !runs[i].test { NavigationLink("Xem app đã thấy gì") { ArrivalDay(api: api, flow: flow, at: runs[i].at) } }
+                    }
                     if runs.isEmpty { ContentUnavailableView("Chưa chạy lần nào", systemImage: "clock.arrow.circlepath", description: Text("Mỗi lần luồng chạy được ghi ở đây trong 30 ngày.")) }
                 } else { LoadingOrRetry { await load() } }
             }
@@ -553,6 +575,82 @@ private struct PastView: View {
 
     private func load() async {
         do { runs = try await api.get("/api/automations/\(flow.id)/runs") } catch where !error.isCancellation { self.error = error } catch {}
+    }
+}
+
+/// Why the app missed a child who came home, and naming them in a picture so that it doesn't next time.
+private struct ArrivalDay: View {
+    let api: API
+    var flow: Flow
+    var at: Int
+    @State private var day: Flow.Day?
+    @State private var people: [People.Group] = []
+    @State private var cameras: [Camera] = []
+    @State private var busy = false
+    @State private var error: Error?
+
+    var body: some View {
+        SoftForm {
+            if let day {
+                Section("Từ \(flow.when?.from ?? "") đến \(flow.when?.to ?? "")") {
+                    ForEach(day.cameras, id: \.cameraId) { one in
+                        Label {
+                            VStack(alignment: .leading) {
+                                Text(name(one.cameraId))
+                                Text(one.words).font(.subheadline).foregroundStyle(Color.muted)
+                            }
+                        } icon: { Image(systemName: one.child > 0 ? "checkmark" : "web.camera").foregroundStyle(.tint) }
+                    }
+                }
+                let kid = day.children.count == 1 ? day.children.first : nil
+                Section {
+                    ForEach(people) { row($0, kid) }
+                    if people.isEmpty { Text("Không còn ảnh người nào trong khung giờ này. Ảnh chỉ được giữ 3 ngày.").foregroundStyle(Color.muted) }
+                } header: { Text("Người camera đã thấy") } footer: { if let kid, !people.isEmpty { Text("Thấy \(kid.name) thì bấm Đây là \(kid.name). App nhớ thêm để lần sau nhận ra.") } }
+                .disabled(busy)
+            } else { LoadingOrRetry { await load() } }
+        }
+        .navigationTitle(flow.name).navigationBarTitleDisplayMode(.inline).tip("way-home")
+        .task { await load() }
+        .errorAlert($error)
+    }
+
+    private func row(_ one: People.Group, _ kid: Flow.Day.Kid?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                PersonPicture(api: api, id: one.pictures.first).frame(width: 56, height: 72).clipShape(.rect(cornerRadius: 10))
+                VStack(alignment: .leading) {
+                    Text(one.name.isEmpty ? tr("Chưa rõ là ai") : one.name).font(.headline)
+                    Text(when(one.at)).font(.subheadline).foregroundStyle(Color.muted)
+                    Text(one.cameras.map(name).joined(separator: ", ")).font(.subheadline).foregroundStyle(Color.muted)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let kid, one.subjectId != kid.id {
+                Button { mark(one, kid) } label: { Label("Đây là \(kid.name)", systemImage: "checkmark").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func name(_ id: String) -> String { cameras.first { $0.id == id }?.name ?? id }
+
+    private func mark(_ one: People.Group, _ kid: Flow.Day.Kid) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do { try await api.perform("PUT", "/api/people/\(one.id)", ["subjectId": kid.id]) } catch { self.error = error }
+            await load()
+        }
+    }
+
+    private func load() async {
+        do {
+            cameras = try await api.get("/api/cameras")
+            let now: Flow.Day = try await api.get("/api/automations/\(flow.id)/seen?at=\(at)")
+            let seen: People = try await api.get("/api/people?from=\(now.from)&to=\(now.to)")
+            people = seen.groups.filter { one in !one.pictures.isEmpty && now.cameras.contains { $0.groups.contains(one.id) } }
+            day = now
+        } catch where !error.isCancellation { self.error = error } catch {}
     }
 }
 
