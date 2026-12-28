@@ -68,10 +68,12 @@ struct NotificationsView: View {
         news.body = tr("Khi có việc cần xem, iPhone báo như thế này. Chạm để mở camera.")
         news.sound = .default
         if let camera = cameras.first { news.userInfo = ["camera": camera.id] }
-        try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "try", content: news, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)))
         trying = true
+        // The person leaves the app to see it. iOS's own timer now and then never went off, so the app counts.
+        let background = UIApplication.shared.beginBackgroundTask()
+        defer { trying = false; UIApplication.shared.endBackgroundTask(background) }
         try? await Task.sleep(for: .seconds(5))
-        trying = false
+        try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "try", content: news, trigger: nil))
     }
 
     private func run(_ work: @escaping () async throws -> Void) {

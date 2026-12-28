@@ -544,7 +544,7 @@ final class DemoTests: XCTestCase {
             let question = phone.alerts.firstMatch
             if question.appears(within: toggle.isEnabled ? 5 : 90) { question.buttons.element(boundBy: question.buttons.count - 1).tap() }
             // The answer takes a moment to come through, and a second tap would switch it off again.
-            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)], timeout: 20)
+            _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)], timeout: 60)
             print("AUDIT notifications after tap \(attempt): \(toggle.value ?? "gone"), free \(toggle.isEnabled)")
         }
         let sample = app.buttons["Xem thử thông báo"]
