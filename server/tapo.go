@@ -480,7 +480,7 @@ func tapoSaid(code int) error {
 	if code == -64324 {
 		return errTapoCovered
 	}
-	return cameraFault{fmt.Sprintf("Tapo: mã lỗi %d", code)}
+	return cameraFault{Reason: fmt.Sprintf("Tapo: mã lỗi %d", code)}
 }
 
 const alarmGroup = "Còi và đèn báo động"

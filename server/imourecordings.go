@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/onvif"
 )
 
 // For Imou cameras whose memory card can't be read on the home network (dahuaport.go). Imou's service lists what is on it and gives an address
@@ -46,7 +48,7 @@ func (a *app) imouRecordings(id string) (func(ctx context.Context, wall time.Dur
 				begin, err1 := time.Parse(imouTime, r.BeginTime)
 				end, err2 := time.Parse(imouTime, r.EndTime)
 				if err1 != nil || err2 != nil {
-					return nil, cameraFault{"search: unreadable time"}
+					return nil, cameraFault{Reason: "search: unreadable time"}
 				}
 				list = append(list, span{Start: begin.Add(-wall).Unix(), End: end.Add(-wall).Unix(), Event: strings.EqualFold(r.Type, "Event")})
 			}
@@ -83,7 +85,7 @@ func imouAddress(sealed, token string) (string, error) {
 	}
 	data, err := base64.StdEncoding.DecodeString(sealed)
 	if err != nil {
-		return "", cameraFault{"imou: unreadable address"}
+		return "", cameraFault{Reason: "imou: unreadable address"}
 	}
 	key := sha256.Sum256([]byte(token + "ENCRYPTKEY"))
 	block, err := aes.NewCipher(key[:])
@@ -96,7 +98,7 @@ func imouAddress(sealed, token string) (string, error) {
 	}
 	plain, err := box.Open(nil, nil, data, nil)
 	if err != nil {
-		return "", cameraFault{"imou: unreadable address"}
+		return "", cameraFault{Reason: "imou: unreadable address"}
 	}
 	return string(plain), nil
 }
@@ -104,11 +106,11 @@ func imouAddress(sealed, token string) (string, error) {
 // wallAhead is wallClock by what the camera says over ONVIF.
 // shortcut: a camera that tells only UTC is taken to be in this server's zone; ask for its zone when a home is in another.
 func (c *onvifConn) wallAhead(ctx context.Context) (time.Duration, error) {
-	r, err := c.soap(ctx, c.device, nsDevice, "GetSystemDateAndTime", "", false)
+	r, err := c.client().SOAP(ctx, c.device, nsDevice, "GetSystemDateAndTime", "", false)
 	if err != nil {
 		return 0, err
 	}
-	t, ok := parseUTC(r.get("SystemDateAndTime", "LocalDateTime"))
+	t, ok := onvif.ParseUTC(r.Get("SystemDateAndTime", "LocalDateTime"))
 	if !ok {
 		_, zone := time.Now().Zone()
 		return c.clockOffset + time.Duration(zone)*time.Second, nil

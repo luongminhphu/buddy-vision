@@ -23,6 +23,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/onvif"
 )
 
 // fakeCamera answers like a real one: it checks the WS-Security digest against its own, wrong,
@@ -79,7 +81,7 @@ func (f *fakeCamera) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.bodies["ISAPI"] = string(body)
 			var doc node
 			xml.Unmarshal(body, &doc)
-			f.hikEnabled = doc.text("enabled")
+			f.hikEnabled = doc.Text("enabled")
 			return
 		}
 		fmt.Fprintf(w, `<?xml version="1.0"?><LineDetection version="2.0" xmlns="http://www.hikvision.com/ver20/XMLSchema"><id>1</id><enabled>%s</enabled><LineItemList size="1"><LineItem><id>1</id><sensitivityLevel>50</sensitivityLevel></LineItem></LineItemList></LineDetection>`, f.hikEnabled)
@@ -106,7 +108,7 @@ func (f *fakeCamera) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad xml: "+err.Error(), 400)
 		return
 	}
-	op := env.get("Body").Children[0].XMLName.Local
+	op := env.Get("Body").Children[0].XMLName.Local
 	f.bodies[op] = string(body)
 	answer := func(inner string) {
 		fmt.Fprintf(w, `<e:Envelope xmlns:e="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="%s" xmlns:x="urn:x"><e:Body><x:%sResponse>%s</x:%sResponse></e:Body></e:Envelope>`, nsSchema, op, inner, op)
@@ -117,11 +119,11 @@ func (f *fakeCamera) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			now.Hour(), now.Minute(), now.Second(), now.Year(), now.Month(), now.Day()))
 		return
 	}
-	token := env.get("Header", "Security", "UsernameToken")
-	nonce, _ := base64.StdEncoding.DecodeString(token.text("Nonce"))
-	created, _ := time.Parse(time.RFC3339, token.text("Created"))
-	sum := sha1.Sum([]byte(string(nonce) + token.text("Created") + "s3cret&"))
-	if token.text("Password") != base64.StdEncoding.EncodeToString(sum[:]) || now.Sub(created).Abs() > 5*time.Second {
+	token := env.Get("Header", "Security", "UsernameToken")
+	nonce, _ := base64.StdEncoding.DecodeString(token.Text("Nonce"))
+	created, _ := time.Parse(time.RFC3339, token.Text("Created"))
+	sum := sha1.Sum([]byte(string(nonce) + token.Text("Created") + "s3cret&"))
+	if token.Text("Password") != base64.StdEncoding.EncodeToString(sum[:]) || now.Sub(created).Abs() > 5*time.Second {
 		w.WriteHeader(400)
 		io.WriteString(w, `<e:Envelope xmlns:e="http://www.w3.org/2003/05/soap-envelope"><e:Body><e:Fault><e:Code><e:Value>e:Sender</e:Value><e:Subcode><e:Value>ter:NotAuthorized</e:Value></e:Subcode></e:Code></e:Fault></e:Body></e:Envelope>`)
 		return
@@ -144,7 +146,7 @@ func (f *fakeCamera) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GetOptions":
 		answer(`<x:ImagingOptions><tt:Brightness><tt:Min>0</tt:Min><tt:Max>100</tt:Max></tt:Brightness><tt:IrCutFilterModes>ON</tt:IrCutFilterModes><tt:IrCutFilterModes>OFF</tt:IrCutFilterModes><tt:IrCutFilterModes>AUTO</tt:IrCutFilterModes><tt:WideDynamicRange><tt:Mode>ON</tt:Mode><tt:Mode>OFF</tt:Mode><tt:Level><tt:Min>0</tt:Min><tt:Max>100</tt:Max></tt:Level></tt:WideDynamicRange></x:ImagingOptions>`)
 	case "SetImagingSettings":
-		if v := env.get("Body", "SetImagingSettings", "ImagingSettings").text("Brightness"); v != "" {
+		if v := env.Get("Body", "SetImagingSettings", "ImagingSettings").Text("Brightness"); v != "" {
 			f.brightness = v
 		}
 		answer("")
@@ -161,7 +163,7 @@ func (f *fakeCamera) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GetRelayOutputs":
 		answer(`<x:RelayOutputs token="door"/>`)
 	case "CreatePullPointSubscription":
-		answer(`<x:SubscriptionReference><a:Address xmlns:a="` + nsAddressing + `">` + inner + `/ev/7</a:Address><a:ReferenceParameters xmlns:a="` + nsAddressing + `"><SubId xmlns="urn:v">7</SubId></a:ReferenceParameters></x:SubscriptionReference>`)
+		answer(`<x:SubscriptionReference><a:Address xmlns:a="` + onvif.Addressing + `">` + inner + `/ev/7</a:Address><a:ReferenceParameters xmlns:a="` + onvif.Addressing + `"><SubId xmlns="urn:v">7</SubId></a:ReferenceParameters></x:SubscriptionReference>`)
 	case "PullMessages":
 		f.pulls++
 		if f.pulls == 1 {
@@ -178,7 +180,7 @@ func (f *fakeCamera) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func notification(topic, operation, name, value string) string {
-	return `<w:NotificationMessage xmlns:w="` + nsNotification + `" xmlns:t="` + nsSchema + `"><w:Topic>` + topic + `</w:Topic><w:Message><t:Message PropertyOperation="` + operation + `"><t:Source><t:SimpleItem Name="Rule" Value="r"/></t:Source><t:Data><t:SimpleItem Name="` + name + `" Value="` + value + `"/></t:Data></t:Message></w:Message></w:NotificationMessage>`
+	return `<w:NotificationMessage xmlns:w="` + onvif.Notification + `" xmlns:t="` + nsSchema + `"><w:Topic>` + topic + `</w:Topic><w:Message><t:Message PropertyOperation="` + operation + `"><t:Source><t:SimpleItem Name="Rule" Value="r"/></t:Source><t:Data><t:SimpleItem Name="` + name + `" Value="` + value + `"/></t:Data></t:Message></w:Message></w:NotificationMessage>`
 }
 
 var digestField = regexp.MustCompile(`(\w+)="?([^",]*)"?`)
@@ -291,9 +293,9 @@ func TestOptionsByRoleAndValue(t *testing.T) {
 	if err := xml.Unmarshal([]byte(f.bodies["SetVideoEncoderConfiguration"]), &env); err != nil {
 		t.Fatal(err)
 	}
-	cfg := env.get("Body", "SetVideoEncoderConfiguration", "Configuration")
-	if cfg.attr("token") != "enc" || cfg.XMLName.Space != nsMedia || cfg.get("Resolution").XMLName.Space != nsSchema ||
-		cfg.text("Resolution", "Height") != "720" || cfg.text("RateControl", "BitrateLimit") != "4096" || cfg.text("SessionTimeout") != "PT60S" {
+	cfg := env.Get("Body", "SetVideoEncoderConfiguration", "Configuration")
+	if cfg.Attr("token") != "enc" || cfg.XMLName.Space != nsMedia || cfg.Get("Resolution").XMLName.Space != nsSchema ||
+		cfg.Text("Resolution", "Height") != "720" || cfg.Text("RateControl", "BitrateLimit") != "4096" || cfg.Text("SessionTimeout") != "PT60S" {
 		t.Errorf("encoder configuration was not kept whole: %s", f.bodies["SetVideoEncoderConfiguration"])
 	}
 }
@@ -466,7 +468,7 @@ func TestEventKind(t *testing.T) {
 		if err := xml.Unmarshal([]byte(notification(c.topic, c.op, c.name, c.value)), &n); err != nil {
 			t.Fatal(err)
 		}
-		if got := eventKind(&n); got != c.want {
+		if got := onvif.EventKind(&n); got != c.want {
 			t.Errorf("%s %s %s=%s: %q, want %q", c.topic, c.op, c.name, c.value, got, c.want)
 		}
 	}

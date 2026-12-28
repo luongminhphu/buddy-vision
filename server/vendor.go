@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/luongminhphu/buddy-vision/server/onvif"
 )
 
 // Makers' own APIs, for the AI features and settings ONVIF has no switch for. Each driver reads what the
@@ -30,9 +32,9 @@ const (
 )
 
 // Imou is Dahua's home brand. Its cameras say Lechange or LC.
-var dahuaMakers = regexp.MustCompile(`(?i)dahua|amcrest|lorex|imou|lechange|^lc$`)
+var dahuaMakers = onvif.DahuaMakers
 
-var hikvisionMakers = regexp.MustCompile(`(?i)hik|annke|hilook|hiwatch`)
+var hikvisionMakers = onvif.HikvisionMakers
 
 var vendors = []struct {
 	match   *regexp.Regexp // on the manufacturer the camera reports
@@ -147,11 +149,11 @@ func (c *onvifConn) hikvisionOptions(ctx context.Context) ([]option, error) {
 		if err != nil {
 			return nil, err
 		}
-		if doc.get("enabled") == nil {
+		if doc.Get("enabled") == nil {
 			continue
 		}
-		list = append(list, toggle("hikvision"+f[0], f[1], doc.text("enabled") == "true", func(ctx context.Context, v string) error {
-			doc.get("enabled").Text = v
+		list = append(list, toggle("hikvision"+f[0], f[1], doc.Text("enabled") == "true", func(ctx context.Context, v string) error {
+			doc.Get("enabled").Content = v
 			return c.isapiPut(ctx, f[0], doc)
 		}))
 		if strings.HasSuffix(f[0], "/motionDetection") {
@@ -179,16 +181,16 @@ func (c *onvifConn) hikvisionOptions(ctx context.Context) ([]option, error) {
 		for _, f := range page.fields {
 			part, path := doc, page.path
 			if f.part != "" { // a part of the page has an address of its own
-				part, path = doc.get(f.at[0]), page.path+"/"+f.part
+				part, path = doc.Get(f.at[0]), page.path+"/"+f.part
 			}
-			field := doc.get(f.at...)
-			o, ok := isapiOption(field, limits.get(f.at...))
+			field := doc.Get(f.at...)
+			o, ok := isapiOption(field, limits.Get(f.at...))
 			if !ok {
 				continue
 			}
 			o.ID, o.Group, o.Label = "hikvision"+page.path+"/"+strings.Join(f.at, "/"), f.group, f.label
 			o.apply = func(ctx context.Context, v string) error {
-				field.Text = v
+				field.Content = v
 				return c.isapiPut(ctx, path, part)
 			}
 			list = append(list, o)
@@ -201,7 +203,7 @@ const anyTarget = "all" // the camera itself leaves the field empty
 
 // hikvisionTarget lets motion count only when people or vehicles make it. Cameras that can't tell them apart don't mention it.
 func (c *onvifConn) hikvisionTarget(ctx context.Context, path string, doc *node) (option, bool, error) {
-	layout := doc.get("MotionDetectionLayout")
+	layout := doc.Get("MotionDetectionLayout")
 	if layout == nil {
 		return option{}, false, nil
 	}
@@ -209,13 +211,13 @@ func (c *onvifConn) hikvisionTarget(ctx context.Context, path string, doc *node)
 	if err != nil {
 		return option{}, false, err
 	}
-	field := layout.get("targetType")
-	can := cmp.Or(limits.get("MotionDetectionLayout", "targetType"), limits.get("targetType"), field)
+	field := layout.Get("targetType")
+	can := cmp.Or(limits.Get("MotionDetectionLayout", "targetType"), limits.Get("targetType"), field)
 	if can == nil {
 		return option{}, false, nil
 	}
-	allowed := firstNonEmpty(can.attr("opt"), "human,vehicle")
-	value := strings.ReplaceAll(field.text(), " ", "")
+	allowed := firstNonEmpty(can.Attr("opt"), "human,vehicle")
+	value := strings.ReplaceAll(field.Text(), " ", "")
 	o := option{ID: "hikvision" + path + "/targetType", Group: aiGroup, Label: "Chỉ báo chuyển động của", Kind: "choice", Value: firstNonEmpty(value, anyTarget), Choices: []choice{{anyTarget, "Mọi thứ"}}}
 	if value == "vehicle,human" {
 		o.Value = "human,vehicle"
@@ -230,8 +232,8 @@ func (c *onvifConn) hikvisionTarget(ctx context.Context, path string, doc *node)
 			field = &node{XMLName: xml.Name{Space: layout.XMLName.Space, Local: "targetType"}}
 			layout.Children = append(layout.Children, field)
 		}
-		if field.Text = v; v == anyTarget {
-			field.Text = ""
+		if field.Content = v; v == anyTarget {
+			field.Content = ""
 		}
 		return c.isapiPut(ctx, path, doc)
 	}
@@ -287,22 +289,22 @@ var isapiLabels = map[string]string{
 
 // isapiOption turns a field into a control by what the capability answer says about it.
 func isapiOption(field, limits *node) (option, bool) {
-	value := field.text()
+	value := field.Text()
 	if value == "true" || value == "false" {
 		return option{Kind: "toggle", Value: value}, true
 	}
 	if value == "" || len(field.Children) > 0 {
 		return option{}, false
 	}
-	if values := strings.FieldsFunc(limits.attr("opt"), func(r rune) bool { return r == ',' || r == ' ' }); len(values) > 1 {
+	if values := strings.FieldsFunc(limits.Attr("opt"), func(r rune) bool { return r == ',' || r == ' ' }); len(values) > 1 {
 		o := option{Kind: "choice", Value: value}
 		for _, v := range values {
 			o.Choices = append(o.Choices, choice{v, firstNonEmpty(isapiLabels[v], v)})
 		}
 		return o, true
 	}
-	lo, err1 := strconv.ParseFloat(limits.attr("min"), 64)
-	hi, err2 := strconv.ParseFloat(limits.attr("max"), 64)
+	lo, err1 := strconv.ParseFloat(limits.Attr("min"), 64)
+	hi, err2 := strconv.ParseFloat(limits.Attr("max"), 64)
 	return option{Kind: "range", Value: value, Min: lo, Max: hi, Step: 1}, err1 == nil && err2 == nil && lo < hi
 }
 
@@ -323,7 +325,7 @@ func (c *onvifConn) isapi(ctx context.Context, method, path string) (*node, erro
 func (c *onvifConn) isapiPut(ctx context.Context, path string, doc *node) error {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>`)
-	doc.write(&b, "")
+	doc.Write(&b, "")
 	status, data, err := c.vendorHTTP(ctx, http.MethodPut, path, []byte(b.String()))
 	if err != nil {
 		return err
@@ -337,7 +339,7 @@ func isapiFault(status int, data []byte) error {
 	}
 	var answer node
 	xml.Unmarshal(data, &answer)
-	return cameraFault{firstNonEmpty(answer.text("subStatusCode"), answer.text("statusString"), fmt.Sprintf("HTTP %d", status))}
+	return cameraFault{Reason: firstNonEmpty(answer.Text("subStatusCode"), answer.Text("statusString"), fmt.Sprintf("HTTP %d", status))}
 }
 
 var (
@@ -398,7 +400,7 @@ func (c *onvifConn) dahuaOptions(ctx context.Context) ([]option, error) {
 			}
 			// A refused write can still be a 200, with "Error" as its body.
 			if status != http.StatusOK || strings.HasPrefix(strings.ToLower(strings.TrimSpace(string(data))), "error") {
-				return cameraFault{fmt.Sprintf("HTTP %d %s", status, strings.TrimSpace(string(data[:min(len(data), 100)])))}
+				return cameraFault{Reason: fmt.Sprintf("HTTP %d %s", status, strings.TrimSpace(string(data[:min(len(data), 100)])))}
 			}
 			return nil
 		}
@@ -577,7 +579,7 @@ func (c *onvifConn) vigiPost(ctx context.Context, token, method string, params a
 		return out, err
 	}
 	if err := json.NewDecoder(bytes.NewReader(data)).Decode(&out); err != nil {
-		return out, cameraFault{method + ": không đọc được câu trả lời"}
+		return out, cameraFault{Reason: method + ": không đọc được câu trả lời"}
 	}
 	return out, nil
 }
@@ -587,7 +589,7 @@ var vigiPort = "20443" // a variable for the tests
 func (c *onvifConn) vigiCall(ctx context.Context, token, method string, params any) (vigiAnswer, error) {
 	out, err := c.vigiPost(ctx, token, method, params)
 	if err == nil && out.ErrCode != 0 {
-		err = cameraFault{fmt.Sprintf("%s: mã lỗi %d", method, out.ErrCode)}
+		err = cameraFault{Reason: fmt.Sprintf("%s: mã lỗi %d", method, out.ErrCode)}
 	}
 	return out, err
 }

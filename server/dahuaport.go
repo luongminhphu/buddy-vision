@@ -69,7 +69,7 @@ func (d *dahuaConn) next() (dahuaHead, []byte, error) {
 	}
 	n := binary.LittleEndian.Uint32(head[4:])
 	if n > dahuaLongest {
-		return head, nil, cameraFault{"app port: a packet too long"}
+		return head, nil, cameraFault{Reason: "app port: a packet too long"}
 	}
 	body := make([]byte, n)
 	_, err := io.ReadFull(d.in, body)
@@ -135,7 +135,7 @@ func (d *dahuaConn) login(cam camera) error {
 	}
 	said := dahuaLines(body)
 	if said["Realm"] == "" || said["Random"] == "" {
-		return cameraFault{"app port: another kind of login"}
+		return cameraFault{Reason: "app port: another kind of login"}
 	}
 	head, _, err := ask(dahuaHead{0: dahuaLogin, 1: 5, 24: 5, 25: 2, 27: 8, 30: 0xa1, 31: 0xaa}, dahuaPassword(cam, said["Realm"], said["Random"]))
 	if err != nil {
@@ -144,7 +144,7 @@ func (d *dahuaConn) login(cam camera) error {
 	switch result := binary.BigEndian.Uint16(head[8:]); result {
 	case 0x0008:
 	case 0x0303: // this account is logged in already, which passes
-		return cameraFault{"app port: the account is in use"}
+		return cameraFault{Reason: "app port: the account is in use"}
 	default:
 		return fmt.Errorf("%w: app port, login 0x%04x", errCameraAuth, result)
 	}
@@ -195,7 +195,7 @@ func (d *dahuaConn) call(method string, params any, object json.RawMessage) (dah
 		of := binary.LittleEndian.Uint32(head[8:])
 		whole := append(parts[of], part...)
 		if parts[of] = whole; len(whole) > dahuaLongest {
-			return out, cameraFault{"app port: an answer too long"}
+			return out, cameraFault{Reason: "app port: an answer too long"}
 		}
 		if len(whole) < int(binary.LittleEndian.Uint32(head[16:])) {
 			continue
@@ -203,7 +203,7 @@ func (d *dahuaConn) call(method string, params any, object json.RawMessage) (dah
 		delete(parts, of)
 		out = dahuaAnswer{}
 		if err := json.Unmarshal([]byte(strings.TrimRight(string(whole), "\x00\r\n ")), &out); err != nil {
-			return out, cameraFault{"app port: unreadable answer to " + method}
+			return out, cameraFault{Reason: "app port: unreadable answer to " + method}
 		}
 		if out.ID == id {
 			return out, nil
@@ -219,7 +219,7 @@ func (d *dahuaConn) wallAhead() (time.Duration, error) {
 	}
 	var now struct{ Time string }
 	if answer.no() || json.Unmarshal(answer.Params, &now) != nil {
-		return 0, cameraFault{"app port: no clock"}
+		return 0, cameraFault{Reason: "app port: no clock"}
 	}
 	return wallClock(imouTime, now.Time)
 }
@@ -235,7 +235,7 @@ type dahuaFile struct {
 func (d *dahuaConn) files(channel int, from, until time.Time) ([]dahuaFile, error) {
 	made, err := d.call("mediaFileFind.factory.create", nil, nil)
 	if err == nil && made.no() {
-		err = cameraFault{fmt.Sprintf("app port, no search: %d %s", made.Error.Code, made.Error.Message)}
+		err = cameraFault{Reason: fmt.Sprintf("app port, no search: %d %s", made.Error.Code, made.Error.Message)}
 	}
 	if err != nil {
 		return nil, err
@@ -261,17 +261,17 @@ func (d *dahuaConn) files(channel int, from, until time.Time) ([]dahuaFile, erro
 		}
 		var page struct{ Infos []dahuaFile }
 		if len(answer.Params) > 0 && json.Unmarshal(answer.Params, &page) != nil {
-			return nil, cameraFault{"app port: unreadable list"}
+			return nil, cameraFault{Reason: "app port: unreadable list"}
 		}
 		for _, f := range page.Infos {
 			var err1, err2 error
 			f.start, err1 = time.Parse(imouTime, f.StartTime)
 			f.end, err2 = time.Parse(imouTime, f.EndTime)
 			if err1 != nil || err2 != nil {
-				return nil, cameraFault{"app port: unreadable time"}
+				return nil, cameraFault{Reason: "app port: unreadable time"}
 			}
 			if !strings.HasPrefix(f.FilePath, "/") {
-				return nil, cameraFault{"app port: a recording without its path"}
+				return nil, cameraFault{Reason: "app port: a recording without its path"}
 			}
 			list = append(list, f)
 		}

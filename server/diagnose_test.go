@@ -177,7 +177,7 @@ func TestCancelledRequestIsNoFailure(t *testing.T) {
 	}{
 		{"the page was closed", gone, context.Canceled, 499},
 		{"closed while the camera was asked", gone, fmt.Errorf("%w: %w", errCameraUnreachable, context.Canceled), 499},
-		{"the camera failed as well", gone, cameraFault{"broken"}, http.StatusBadGateway},
+		{"the camera failed as well", gone, cameraFault{Reason: "broken"}, http.StatusBadGateway},
 		{"the camera is away", t.Context(), errCameraUnreachable, http.StatusBadGateway},
 		{"stopped by the server itself", t.Context(), context.Canceled, http.StatusInternalServerError},
 	} {

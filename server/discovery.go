@@ -100,9 +100,9 @@ func parseProbeMatches(data []byte) []discovered {
 		return nil
 	}
 	var list []discovered
-	for _, m := range env.all("Body", "ProbeMatches", "ProbeMatch") {
-		d := discovered{id: m.text("EndpointReference", "Address")}
-		for _, addr := range strings.Fields(m.text("XAddrs")) {
+	for _, m := range env.All("Body", "ProbeMatches", "ProbeMatch") {
+		d := discovered{id: m.Text("EndpointReference", "Address")}
+		for _, addr := range strings.Fields(m.Text("XAddrs")) {
 			u, err := url.Parse(addr)
 			if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 				continue
@@ -112,7 +112,7 @@ func parseProbeMatches(data []byte) []discovered {
 				d.URL = u.String()
 			}
 		}
-		for _, scope := range strings.Fields(m.text("Scopes")) {
+		for _, scope := range strings.Fields(m.Text("Scopes")) {
 			if v, ok := strings.CutPrefix(scope, "onvif://www.onvif.org/name/"); ok {
 				d.Name, _ = url.PathUnescape(v)
 			}

@@ -135,7 +135,7 @@ func findService(ctx context.Context, host string) (string, bool) {
 			ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 			defer cancel()
 			// Any SOAP answer will do, a refusal included.
-			_, err = probe.soap(ctx, service, nsDevice, "GetSystemDateAndTime", "", false)
+			_, err = probe.client().SOAP(ctx, service, nsDevice, "GetSystemDateAndTime", "", false)
 			if err == nil || errors.Is(err, errCameraAuth) || errors.As(err, new(cameraFault)) {
 				found[i] = service
 			}

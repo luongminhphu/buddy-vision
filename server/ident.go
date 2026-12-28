@@ -71,7 +71,7 @@ func readHikvision(data []byte) (discovered, bool) {
 		return discovered{}, false
 	}
 	// Annke and others sell the same cameras, and theirs answer too. Their model names tell them apart, if anything does.
-	d := discovered{Model: m.text("DeviceDescription"), Maker: "Hikvision", MAC: plainMAC(m.text("MAC")), port: m.text("HttpPort")}
+	d := discovered{Model: m.Text("DeviceDescription"), Maker: "Hikvision", MAC: plainMAC(m.Text("MAC")), port: m.Text("HttpPort")}
 	if d.Model == "" {
 		return d, false
 	}

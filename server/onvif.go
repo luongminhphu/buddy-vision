@@ -3,125 +3,43 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/md5"
-	"crypto/rand"
-	"crypto/sha1"
-	"crypto/sha256"
 	"crypto/tls"
-	"encoding/base64"
-	"encoding/hex"
-	"encoding/xml"
 	"errors"
 	"fmt"
-	"hash"
 	"image/jpeg"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/onvif"
 )
 
 const (
-	nsDevice  = "http://www.onvif.org/ver10/device/wsdl"
-	nsMedia   = "http://www.onvif.org/ver10/media/wsdl"
-	nsPTZ     = "http://www.onvif.org/ver20/ptz/wsdl"
-	nsImaging = "http://www.onvif.org/ver20/imaging/wsdl"
-	nsSchema  = "http://www.onvif.org/ver10/schema"
+	nsDevice  = onvif.Device
+	nsMedia   = onvif.Media
+	nsPTZ     = onvif.PTZ
+	nsImaging = onvif.Imaging
+	nsSchema  = onvif.Schema
 )
 
 var (
-	errCameraAuth        = errors.New("camera rejected the username or password")
-	errCameraUnreachable = errors.New("camera is unreachable")
-	errNotONVIF          = errors.New("no ONVIF service at this address")
-	errUnsupported       = errors.New("camera does not support this")
+	errCameraAuth        = onvif.ErrAuth
+	errCameraUnreachable = onvif.ErrUnreachable
+	errNotONVIF          = onvif.ErrNotONVIF
+	errUnsupported       = onvif.ErrUnsupported
 )
 
-type cameraFault struct{ reason string }
+type (
+	node        = onvif.Node
+	cameraFault = onvif.Fault
+)
 
-func (f cameraFault) Error() string { return "camera fault: " + f.reason }
-
-// node is a generic XML element: ONVIF answers are read by path and, for encoder settings,
-// written back whole so that fields this server does not know survive.
-type node struct {
-	XMLName  xml.Name
-	Attrs    []xml.Attr `xml:",any,attr"`
-	Text     string     `xml:",chardata"`
-	Children []*node    `xml:",any"`
-}
-
-func (n *node) all(path ...string) []*node {
-	if n == nil {
-		return nil
-	}
-	if len(path) == 0 {
-		return []*node{n}
-	}
-	var found []*node
-	for _, c := range n.Children {
-		if c.XMLName.Local == path[0] {
-			found = append(found, c.all(path[1:]...)...)
-		}
-	}
-	return found
-}
-
-func (n *node) get(path ...string) *node {
-	if found := n.all(path...); len(found) > 0 {
-		return found[0]
-	}
-	return nil
-}
-
-func (n *node) text(path ...string) string {
-	if found := n.get(path...); found != nil {
-		return strings.TrimSpace(found.Text)
-	}
-	return ""
-}
-
-func (n *node) attr(name string) string {
-	if n != nil {
-		for _, a := range n.Attrs {
-			if a.Name.Local == name {
-				return a.Value
-			}
-		}
-	}
-	return ""
-}
-
-// write emits the element as XML; parent is the namespace already in scope.
-func (n *node) write(b *strings.Builder, parent string) {
-	b.WriteString("<" + n.XMLName.Local)
-	if n.XMLName.Space != parent {
-		fmt.Fprintf(b, ` xmlns="%s"`, esc(n.XMLName.Space))
-	}
-	for _, a := range n.Attrs {
-		if a.Name.Space == "" && a.Name.Local != "xmlns" {
-			fmt.Fprintf(b, ` %s="%s"`, a.Name.Local, esc(a.Value))
-		}
-	}
-	b.WriteString(">")
-	if len(n.Children) == 0 {
-		b.WriteString(esc(strings.TrimSpace(n.Text)))
-	}
-	for _, c := range n.Children {
-		c.write(b, n.XMLName.Space)
-	}
-	b.WriteString("</" + n.XMLName.Local + ">")
-}
-
-func esc(s string) string {
-	var b strings.Builder
-	xml.EscapeText(&b, []byte(s))
-	return b.String()
-}
+func esc(s string) string { return onvif.Esc(s) }
 
 // bareHost returns the host when that is all the person typed, with no port or path.
 func bareHost(address string) (string, bool) {
@@ -212,8 +130,8 @@ func openCamera(ctx context.Context, cam camera) (*onvifConn, error) {
 	c := &onvifConn{cam: cam, device: cam.URL}
 
 	// WS-Security digests carry a timestamp, and cameras often have a wrong clock.
-	if r, err := c.soap(ctx, c.device, nsDevice, "GetSystemDateAndTime", "", false); err == nil {
-		if t, ok := parseUTC(r.get("SystemDateAndTime", "UTCDateTime")); ok {
+	if r, err := c.client().SOAP(ctx, c.device, nsDevice, "GetSystemDateAndTime", "", false); err == nil {
+		if t, ok := onvif.ParseUTC(r.Get("SystemDateAndTime", "UTCDateTime")); ok {
 			c.clockOffset = time.Until(t)
 		}
 	} else if errors.Is(err, errCameraUnreachable) || errors.Is(err, errNotONVIF) {
@@ -224,11 +142,11 @@ func openCamera(ctx context.Context, cam camera) (*onvifConn, error) {
 	if err != nil {
 		return nil, err
 	}
-	caps := r.get("Capabilities")
-	c.media = c.sameHost(caps.text("Media", "XAddr"))
-	c.ptz = c.sameHost(caps.text("PTZ", "XAddr"))
-	c.imaging = c.sameHost(caps.text("Imaging", "XAddr"))
-	c.events = c.sameHost(caps.text("Events", "XAddr"))
+	caps := r.Get("Capabilities")
+	c.media = c.sameHost(caps.Text("Media", "XAddr"))
+	c.ptz = c.sameHost(caps.Text("PTZ", "XAddr"))
+	c.imaging = c.sameHost(caps.Text("Imaging", "XAddr"))
+	c.events = c.sameHost(caps.Text("Events", "XAddr"))
 	if c.media == "" {
 		// shortcut: ver10 media only; add ver20 when a camera turns up without it.
 		return nil, fmt.Errorf("%w: no ONVIF media service", errUnsupported)
@@ -238,19 +156,19 @@ func openCamera(ctx context.Context, cam camera) (*onvifConn, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range r.all("Profiles") {
-		enc := p.get("VideoEncoderConfiguration")
+	for _, p := range r.All("Profiles") {
+		enc := p.Get("VideoEncoderConfiguration")
 		if enc == nil {
 			continue
 		}
-		w, _ := strconv.Atoi(enc.text("Resolution", "Width"))
-		h, _ := strconv.Atoi(enc.text("Resolution", "Height"))
+		w, _ := strconv.Atoi(enc.Text("Resolution", "Width"))
+		h, _ := strconv.Atoi(enc.Text("Resolution", "Height"))
 		c.profiles = append(c.profiles, profile{
-			Token: p.attr("token"), Name: p.text("Name"), Width: w, Height: h,
-			sourceToken:  p.text("VideoSourceConfiguration", "SourceToken"),
-			encoderToken: enc.attr("token"),
-			ptz:          c.ptz != "" && p.get("PTZConfiguration") != nil,
-			ptzToken:     p.get("PTZConfiguration").attr("token"),
+			Token: p.Attr("token"), Name: p.Text("Name"), Width: w, Height: h,
+			sourceToken:  p.Text("VideoSourceConfiguration", "SourceToken"),
+			encoderToken: enc.Attr("token"),
+			ptz:          c.ptz != "" && p.Get("PTZConfiguration") != nil,
+			ptzToken:     p.Get("PTZConfiguration").Attr("token"),
 		})
 	}
 	if len(c.profiles) == 0 {
@@ -259,24 +177,18 @@ func openCamera(ctx context.Context, cam camera) (*onvifConn, error) {
 	return c, nil
 }
 
-// sameHost pins an address the camera reports to the host we were told to talk to: cameras
-// behind NAT report their inner address, and a hostile one could point us elsewhere.
-func (c *onvifConn) sameHost(raw string) string {
-	u, err := url.Parse(raw)
-	base, baseErr := url.Parse(c.device)
-	if raw == "" || err != nil || baseErr != nil {
-		return ""
-	}
-	port := u.Port()
-	u.Host = base.Hostname()
-	if strings.Contains(u.Host, ":") {
-		u.Host = "[" + u.Host + "]"
-	}
-	if port != "" {
-		u.Host += ":" + port
-	}
-	u.User = nil
-	return u.String()
+func (c *onvifConn) client() *onvif.Client {
+	return &onvif.Client{Web: cameraHTTP, Device: c.device, Username: c.cam.Username, Password: c.cam.Password, ClockOffset: c.clockOffset}
+}
+
+func (c *onvifConn) sameHost(raw string) string { return c.client().SameHost(raw) }
+
+func (c *onvifConn) call(ctx context.Context, addr, ns, op, body string) (*node, error) {
+	return c.client().Call(ctx, addr, ns, op, body)
+}
+
+func (c *onvifConn) http(ctx context.Context, method, addr string, body []byte, contentType string, limit int64) (int, string, []byte, error) {
+	return c.client().HTTP(ctx, method, addr, body, contentType, limit)
 }
 
 func (c *onvifConn) profile(token string) (profile, error) {
@@ -324,174 +236,12 @@ func (c *onvifConn) movement(ctx context.Context) (panTilt, zoom bool) {
 	if err != nil {
 		return true, true // it does move, so a button too many beats one too few
 	}
-	panTilt = r.get("PTZConfigurationOptions", "Spaces", "ContinuousPanTiltVelocitySpace") != nil
-	zoom = r.get("PTZConfigurationOptions", "Spaces", "ContinuousZoomVelocitySpace") != nil
+	panTilt = r.Get("PTZConfigurationOptions", "Spaces", "ContinuousPanTiltVelocitySpace") != nil
+	zoom = r.Get("PTZConfigurationOptions", "Spaces", "ContinuousZoomVelocitySpace") != nil
 	if !panTilt && !zoom {
 		return true, true
 	}
 	return panTilt, zoom
-}
-
-func (c *onvifConn) call(ctx context.Context, addr, ns, op, body string) (*node, error) {
-	return c.soap(ctx, addr, ns, op, body, true)
-}
-
-func (c *onvifConn) soap(ctx context.Context, addr, ns, op, body string, auth bool) (*node, error) {
-	return c.send(ctx, addr, ns, op, body, auth, ns+"/"+op, "")
-}
-
-var notImplemented = regexp.MustCompile(`(?i)ActionNotSupported|not (been )?implemented`)
-
-// send makes one SOAP request. body holds the operation's children, in the operation's namespace.
-func (c *onvifConn) send(ctx context.Context, addr, ns, op, body string, auth bool, action, header string) (*node, error) {
-	if addr == "" {
-		return nil, errUnsupported
-	}
-	if auth && c.cam.Username != "" {
-		header += c.securityHeader()
-	}
-	envelope := `<?xml version="1.0" encoding="UTF-8"?><s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:tt="` + nsSchema + `">` +
-		`<s:Header>` + header + `</s:Header><s:Body><` + op + ` xmlns="` + ns + `">` + body + `</` + op + `></s:Body></s:Envelope>`
-	status, _, data, err := c.http(ctx, http.MethodPost, addr, []byte(envelope),
-		`application/soap+xml; charset=utf-8; action="`+action+`"`, 4<<20)
-	if err != nil {
-		return nil, err
-	}
-	var env node
-	if err := xml.Unmarshal(data, &env); err != nil || env.XMLName.Local != "Envelope" {
-		if status == http.StatusUnauthorized {
-			return nil, errCameraAuth
-		}
-		return nil, fmt.Errorf("%w: %s got HTTP %d", errNotONVIF, op, status)
-	}
-	if fault := env.get("Body", "Fault"); fault != nil {
-		codes := fault.text("Code", "Subcode", "Value") + fault.text("Code", "Subcode", "Subcode", "Value") + fault.text("faultcode")
-		if strings.Contains(codes, "NotAuthorized") || strings.Contains(codes, "FailedAuthentication") || status == http.StatusUnauthorized {
-			return nil, errCameraAuth
-		}
-		reason := fault.text("Reason", "Text")
-		if reason == "" {
-			reason = fault.text("faultstring")
-		}
-		if notImplemented.MatchString(codes + " " + reason) {
-			return nil, fmt.Errorf("%w: %w", errUnsupported, cameraFault{op + ": " + reason})
-		}
-		return nil, cameraFault{op + ": " + reason}
-	}
-	resp := env.get("Body", op+"Response")
-	if resp == nil {
-		return nil, cameraFault{op + ": empty answer"}
-	}
-	return resp, nil
-}
-
-func (c *onvifConn) securityHeader() string {
-	nonce := make([]byte, 16)
-	rand.Read(nonce)
-	created := time.Now().Add(c.clockOffset).UTC().Format("2006-01-02T15:04:05.000Z")
-	h := sha1.New() // fixed by the WS-UsernameToken profile
-	h.Write(nonce)
-	io.WriteString(h, created+c.cam.Password)
-	const wsse = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-"
-	return `<Security s:mustUnderstand="1" xmlns="` + wsse + `wssecurity-secext-1.0.xsd"><UsernameToken><Username>` + esc(c.cam.Username) +
-		`</Username><Password Type="` + wsse + `username-token-profile-1.0#PasswordDigest">` + base64.StdEncoding.EncodeToString(h.Sum(nil)) +
-		`</Password><Nonce EncodingType="` + wsse + `soap-message-security-1.0#Base64Binary">` + base64.StdEncoding.EncodeToString(nonce) +
-		`</Nonce><Created xmlns="` + wsse + `wssecurity-utility-1.0.xsd">` + created + `</Created></UsernameToken></Security>`
-}
-
-// http sends a request and, on a 401 challenge, repeats it once with HTTP Digest or Basic.
-func (c *onvifConn) http(ctx context.Context, method, addr string, body []byte, contentType string, limit int64) (int, string, []byte, error) {
-	authorization := ""
-	for attempt := 0; ; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, method, addr, bytes.NewReader(body))
-		if err != nil {
-			return 0, "", nil, err
-		}
-		if contentType != "" {
-			req.Header.Set("Content-Type", contentType)
-		}
-		if authorization != "" {
-			req.Header.Set("Authorization", authorization)
-		}
-		resp, err := cameraHTTP.Do(req)
-		if err != nil {
-			return 0, "", nil, fmt.Errorf("%w: %w", errCameraUnreachable, err)
-		}
-		data, err := io.ReadAll(io.LimitReader(resp.Body, limit))
-		resp.Body.Close()
-		if err != nil {
-			return 0, "", nil, fmt.Errorf("%w: %w", errCameraUnreachable, err)
-		}
-		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 && c.cam.Username != "" {
-			authorization = httpAuthorization(resp.Header.Values("WWW-Authenticate"), method, req.URL.RequestURI(), c.cam.Username, c.cam.Password)
-			if authorization != "" {
-				continue
-			}
-		}
-		return resp.StatusCode, resp.Header.Get("Content-Type"), data, nil
-	}
-}
-
-var challengeParam = regexp.MustCompile(`(\w+)=(?:"([^"]*)"|([^\s,]+))`)
-
-func httpAuthorization(challenges []string, method, uri, username, password string) string {
-	basic := ""
-	for _, ch := range challenges {
-		scheme, rest, _ := strings.Cut(ch, " ")
-		if strings.EqualFold(scheme, "Basic") {
-			basic = "Basic " + base64.StdEncoding.EncodeToString([]byte(username+":"+password))
-		}
-		if !strings.EqualFold(scheme, "Digest") {
-			continue
-		}
-		p := map[string]string{}
-		for _, m := range challengeParam.FindAllStringSubmatch(rest, -1) {
-			p[strings.ToLower(m[1])] = m[2] + m[3]
-		}
-		var newHash func() hash.Hash
-		switch strings.ToUpper(p["algorithm"]) {
-		case "", "MD5":
-			newHash = md5.New
-		case "SHA-256":
-			newHash = sha256.New
-		default:
-			continue
-		}
-		sum := func(s string) string {
-			h := newHash()
-			io.WriteString(h, s)
-			return hex.EncodeToString(h.Sum(nil))
-		}
-		ha1, ha2 := sum(username+":"+p["realm"]+":"+password), sum(method+":"+uri)
-		out := fmt.Sprintf(`Digest username="%s", realm="%s", nonce="%s", uri="%s"`, username, p["realm"], p["nonce"], uri)
-		if p["qop"] != "" {
-			cnonce := rand.Text()
-			out += fmt.Sprintf(`, qop=auth, nc=00000001, cnonce="%s", response="%s"`, cnonce,
-				sum(ha1+":"+p["nonce"]+":00000001:"+cnonce+":auth:"+ha2))
-		} else {
-			out += fmt.Sprintf(`, response="%s"`, sum(ha1+":"+p["nonce"]+":"+ha2))
-		}
-		if p["algorithm"] != "" {
-			out += ", algorithm=" + p["algorithm"]
-		}
-		if p["opaque"] != "" {
-			out += fmt.Sprintf(`, opaque="%s"`, p["opaque"])
-		}
-		return out
-	}
-	return basic
-}
-
-func parseUTC(n *node) (time.Time, bool) {
-	var v [6]int
-	for i, path := range [][]string{{"Date", "Year"}, {"Date", "Month"}, {"Date", "Day"}, {"Time", "Hour"}, {"Time", "Minute"}, {"Time", "Second"}} {
-		x, err := strconv.Atoi(n.text(path...))
-		if err != nil {
-			return time.Time{}, false
-		}
-		v[i] = x
-	}
-	return time.Date(v[0], time.Month(v[1]), v[2], v[3], v[4], v[5], 0, time.UTC), true
 }
 
 type deviceInfo struct {
@@ -507,7 +257,7 @@ func (c *onvifConn) info(ctx context.Context) (deviceInfo, error) {
 		return deviceInfo{}, nil
 	}
 	r, err := c.call(ctx, c.device, nsDevice, "GetDeviceInformation", "")
-	return deviceInfo{r.text("Manufacturer"), r.text("Model"), r.text("FirmwareVersion"), r.text("SerialNumber"), r.text("HardwareId")}, err
+	return deviceInfo{r.Text("Manufacturer"), r.Text("Model"), r.Text("FirmwareVersion"), r.Text("SerialNumber"), r.Text("HardwareId")}, err
 }
 
 func (c *onvifConn) snapshot(ctx context.Context) ([]byte, string, error) {
@@ -560,7 +310,7 @@ func (c *onvifConn) snapshotOf(ctx context.Context, p profile) ([]byte, string, 
 		return data, "image/jpeg", err
 	}
 	if addr, ok := c.pictures.Load(p.Token); ok {
-		data, kind, err := c.fetchPicture(ctx, addr.(string))
+		data, kind, err := c.client().Picture(ctx, addr.(string))
 		if err == nil {
 			return data, kind, nil
 		}
@@ -574,31 +324,15 @@ func (c *onvifConn) snapshotOf(ctx context.Context, p profile) ([]byte, string, 
 	if err != nil {
 		return nil, "", err
 	}
-	addr := c.sameHost(r.text("MediaUri", "Uri"))
+	addr := c.sameHost(r.Text("MediaUri", "Uri"))
 	if addr == "" {
 		return nil, "", errUnsupported
 	}
-	data, kind, err := c.fetchPicture(ctx, addr)
+	data, kind, err := c.client().Picture(ctx, addr)
 	if err == nil {
 		c.pictures.Store(p.Token, addr)
 	}
 	return data, kind, err
-}
-
-func (c *onvifConn) fetchPicture(ctx context.Context, addr string) ([]byte, string, error) {
-	status, _, data, err := c.http(ctx, http.MethodGet, addr, nil, "", 10<<20)
-	if err != nil {
-		return nil, "", err
-	}
-	if status == http.StatusUnauthorized {
-		return nil, "", errCameraAuth
-	}
-	// Trust the bytes, not the camera's header: this is served from our own origin.
-	kind := http.DetectContentType(data)
-	if status != http.StatusOK || !strings.HasPrefix(kind, "image/") {
-		return nil, "", cameraFault{fmt.Sprintf("snapshot: HTTP %d, %s", status, kind)}
-	}
-	return data, kind, nil
 }
 
 // streamURL returns the RTSP address of a profile with the credentials in it. Never log it.
@@ -613,7 +347,7 @@ func (c *onvifConn) streamURL(ctx context.Context, token string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	u, err := url.Parse(c.sameHost(r.text("MediaUri", "Uri")))
+	u, err := url.Parse(c.sameHost(r.Text("MediaUri", "Uri")))
 	if err != nil || (u.Scheme != "rtsp" && u.Scheme != "rtsps") {
 		return "", errUnsupported
 	}
@@ -683,12 +417,12 @@ func (c *onvifConn) presets(ctx context.Context) ([]choice, error) {
 	if errors.Is(err, errUnsupported) { // it moves, but keeps no places
 		return list, nil
 	}
-	for _, n := range r.all("Preset") {
-		label := n.text("Name")
+	for _, n := range r.All("Preset") {
+		label := n.Text("Name")
 		if label == "" {
-			label = "Vị trí " + n.attr("token")
+			label = "Vị trí " + n.Attr("token")
 		}
-		list = append(list, choice{n.attr("token"), label})
+		list = append(list, choice{n.Attr("token"), label})
 	}
 	return list, err
 }

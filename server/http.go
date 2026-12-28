@@ -476,7 +476,7 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "unsupported", "Camera không hỗ trợ chức năng này.")
 	case errors.As(err, &fault):
 		slog.Info("camera fault", "route", r.Pattern, "err", err)
-		writeError(w, http.StatusBadGateway, "camera_fault", "Camera báo lỗi: "+fault.reason)
+		writeError(w, http.StatusBadGateway, "camera_fault", "Camera báo lỗi: "+fault.Reason)
 	default:
 		slog.Error("request failed", "route", r.Pattern, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", "Máy chủ gặp lỗi. Hãy thử lại sau.")

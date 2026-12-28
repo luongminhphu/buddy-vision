@@ -63,14 +63,14 @@ func texts(nodes []*node) []string {
 	var list []string
 	for _, n := range nodes {
 		// Cameras send either repeated elements or one space-separated list.
-		list = append(list, strings.Fields(n.Text)...)
+		list = append(list, strings.Fields(n.Content)...)
 	}
 	return list
 }
 
 func rangeOption(limits *node, current string) (option, bool) {
-	lo, err1 := strconv.ParseFloat(limits.text("Min"), 64)
-	hi, err2 := strconv.ParseFloat(limits.text("Max"), 64)
+	lo, err1 := strconv.ParseFloat(limits.Text("Min"), 64)
+	hi, err2 := strconv.ParseFloat(limits.Text("Max"), 64)
 	if err1 != nil || err2 != nil || current == "" || !(lo < hi) {
 		return option{}, false
 	}
@@ -298,11 +298,11 @@ func (c *onvifConn) imagingOptions(ctx context.Context, token, group string) ([]
 	if err != nil {
 		return nil, err
 	}
-	now := r.get("ImagingSettings")
+	now := r.Get("ImagingSettings")
 	if r, err = c.call(ctx, c.imaging, nsImaging, "GetOptions", source); err != nil {
 		return nil, err
 	}
-	limits := r.get("ImagingOptions")
+	limits := r.Get("ImagingOptions")
 
 	var list []option
 	add := func(o option, field, label string, body func(value string) string) {
@@ -316,13 +316,13 @@ func (c *onvifConn) imagingOptions(ctx context.Context, token, group string) ([]
 		list = append(list, o)
 	}
 	for _, f := range [][2]string{{"Brightness", "Độ sáng"}, {"Contrast", "Độ tương phản"}, {"ColorSaturation", "Độ bão hoà màu"}, {"Sharpness", "Độ sắc nét"}} {
-		if o, ok := rangeOption(limits.get(f[0]), now.text(f[0])); ok {
+		if o, ok := rangeOption(limits.Get(f[0]), now.Text(f[0])); ok {
 			add(o, f[0], f[1], func(v string) string { return "<tt:" + f[0] + ">" + v + "</tt:" + f[0] + ">" })
 		}
 	}
-	if modes := texts(limits.all("IrCutFilterModes")); len(modes) > 1 && now.get("IrCutFilter") != nil {
+	if modes := texts(limits.All("IrCutFilterModes")); len(modes) > 1 && now.Get("IrCutFilter") != nil {
 		// The filter blocks infrared, so ON is the daytime picture.
-		o := option{Kind: "choice", Value: now.text("IrCutFilter"), Choices: choices(modes)}
+		o := option{Kind: "choice", Value: now.Text("IrCutFilter"), Choices: choices(modes)}
 		for i, ch := range o.Choices {
 			o.Choices[i].Label = map[string]string{"ON": "Ban ngày", "OFF": "Ban đêm", "AUTO": "Tự động"}[ch.Value]
 			if o.Choices[i].Label == "" {
@@ -333,8 +333,8 @@ func (c *onvifConn) imagingOptions(ctx context.Context, token, group string) ([]
 	}
 	for _, f := range [][2]string{{"WideDynamicRange", "Chống ngược sáng (WDR)"}, {"BacklightCompensation", "Bù sáng nền"}, {"Exposure", "Phơi sáng"}, {"WhiteBalance", "Cân bằng trắng"}} {
 		wrap := func(inner string) string { return "<tt:" + f[0] + ">" + inner + "</tt:" + f[0] + ">" }
-		mode, level := now.text(f[0], "Mode"), now.text(f[0], "Level")
-		if modes := texts(limits.all(f[0], "Mode")); len(modes) > 1 && mode != "" {
+		mode, level := now.Text(f[0], "Mode"), now.Text(f[0], "Level")
+		if modes := texts(limits.All(f[0], "Mode")); len(modes) > 1 && mode != "" {
 			add(option{Kind: "choice", Value: mode, Choices: choices(modes)}, f[0]+".Mode", f[1], func(v string) string {
 				keep := ""
 				if level != "" {
@@ -343,7 +343,7 @@ func (c *onvifConn) imagingOptions(ctx context.Context, token, group string) ([]
 				return wrap("<tt:Mode>" + v + "</tt:Mode>" + keep)
 			})
 		}
-		if o, ok := rangeOption(limits.get(f[0], "Level"), level); ok && mode != "" {
+		if o, ok := rangeOption(limits.Get(f[0], "Level"), level); ok && mode != "" {
 			add(o, f[0]+".Level", f[1]+", mức", func(v string) string {
 				return wrap("<tt:Mode>" + esc(mode) + "</tt:Mode><tt:Level>" + v + "</tt:Level>")
 			})
@@ -358,15 +358,15 @@ func (c *onvifConn) encoderOptions(ctx context.Context, token, number string) ([
 	if err != nil {
 		return nil, err
 	}
-	cfg := r.get("Configuration")
+	cfg := r.Get("Configuration")
 	if r, err = c.call(ctx, c.media, nsMedia, "GetVideoEncoderConfigurationOptions", ref); err != nil {
 		return nil, err
 	}
-	limits := r.get("Options")
-	encoding := cfg.text("Encoding")
-	codec, extended := limits.get(encoding), limits.get("Extension", encoding)
+	limits := r.Get("Options")
+	encoding := cfg.Text("Encoding")
+	codec, extended := limits.Get(encoding), limits.Get("Extension", encoding)
 
-	group := "Luồng video " + number + cfg.text("Name")
+	group := "Luồng video " + number + cfg.Text("Name")
 	var list []option
 	add := func(o option, field, label string, set func(value string)) {
 		o.ID, o.Group, o.Label = "encoder/"+token+"/"+field, group, label
@@ -374,7 +374,7 @@ func (c *onvifConn) encoderOptions(ctx context.Context, token, number string) ([
 			set(v)
 			var b strings.Builder
 			for _, child := range cfg.Children {
-				child.write(&b, nsMedia)
+				child.Write(&b, nsMedia)
 			}
 			_, err := c.call(ctx, c.media, nsMedia, "SetVideoEncoderConfiguration",
 				`<Configuration token="`+esc(token)+`">`+b.String()+`</Configuration><ForcePersistence>true</ForcePersistence>`)
@@ -383,15 +383,15 @@ func (c *onvifConn) encoderOptions(ctx context.Context, token, number string) ([
 		list = append(list, o)
 	}
 
-	width, height := cfg.get("Resolution", "Width"), cfg.get("Resolution", "Height")
+	width, height := cfg.Get("Resolution", "Width"), cfg.Get("Resolution", "Height")
 	var sizes []choice
-	for _, s := range codec.all("ResolutionsAvailable") {
-		v := s.text("Width") + "x" + s.text("Height")
+	for _, s := range codec.All("ResolutionsAvailable") {
+		v := s.Text("Width") + "x" + s.Text("Height")
 		sizes = append(sizes, choice{v, strings.Replace(v, "x", " × ", 1)})
 	}
 	if len(sizes) > 1 && width != nil && height != nil {
-		add(option{Kind: "choice", Value: width.text() + "x" + height.text(), Choices: sizes}, "Resolution", "Độ phân giải", func(v string) {
-			width.Text, height.Text, _ = strings.Cut(v, "x")
+		add(option{Kind: "choice", Value: width.Text() + "x" + height.Text(), Choices: sizes}, "Resolution", "Độ phân giải", func(v string) {
+			width.Content, height.Content, _ = strings.Cut(v, "x")
 		})
 	}
 	for _, f := range []struct {
@@ -399,16 +399,16 @@ func (c *onvifConn) encoderOptions(ctx context.Context, token, number string) ([
 		limits *node
 		label  string
 	}{
-		{cfg.get("RateControl", "FrameRateLimit"), codec.get("FrameRateRange"), "Khung hình mỗi giây"},
-		{cfg.get("RateControl", "BitrateLimit"), extended.get("BitrateRange"), "Bitrate (kbps)"},
-		{cfg.get(encoding, "GovLength"), codec.get("GovLengthRange"), "Khoảng cách khung hình chính"},
-		{cfg.get("Quality"), limits.get("QualityRange"), "Chất lượng"},
+		{cfg.Get("RateControl", "FrameRateLimit"), codec.Get("FrameRateRange"), "Khung hình mỗi giây"},
+		{cfg.Get("RateControl", "BitrateLimit"), extended.Get("BitrateRange"), "Bitrate (kbps)"},
+		{cfg.Get(encoding, "GovLength"), codec.Get("GovLengthRange"), "Khoảng cách khung hình chính"},
+		{cfg.Get("Quality"), limits.Get("QualityRange"), "Chất lượng"},
 	} {
-		if o, ok := rangeOption(f.limits, f.target.text()); ok {
+		if o, ok := rangeOption(f.limits, f.target.Text()); ok {
 			if f.target.XMLName.Local != "Quality" {
 				o.Step = 1 // these are integers in the schema, whatever their range
 			}
-			add(o, f.target.XMLName.Local, f.label, func(v string) { f.target.Text = v })
+			add(o, f.target.XMLName.Local, f.label, func(v string) { f.target.Content = v })
 		}
 	}
 	return list, nil
@@ -425,7 +425,7 @@ func (c *onvifConn) ptzOptions(ctx context.Context) ([]option, error) {
 	}
 	token := `<ProfileToken>` + esc(p.Token) + `</ProfileToken>`
 	var list []option
-	if r.text("PTZNode", "HomeSupported") == "true" {
+	if r.Text("PTZNode", "HomeSupported") == "true" {
 		position := func(id, label, button, op string, r role) option {
 			return option{ID: id, Group: "Quay quét", Label: label, Kind: "action", role: r, Confirm: id == "ptz/set-home", Choices: []choice{{"go", button}},
 				apply: func(ctx context.Context, _ string) error {
@@ -437,7 +437,7 @@ func (c *onvifConn) ptzOptions(ctx context.Context) ([]option, error) {
 			position("ptz/home", "Vị trí gốc", "Về vị trí gốc", "GotoHomePosition", operator),
 			position("ptz/set-home", "Đặt vị trí gốc", "Lưu vị trí hiện tại", "SetHomePosition", admin))
 	}
-	if commands := texts(r.all("PTZNode", "AuxiliaryCommands")); len(commands) > 0 {
+	if commands := texts(r.All("PTZNode", "AuxiliaryCommands")); len(commands) > 0 {
 		list = append(list, option{ID: "ptz/aux", Group: "Quay quét", Label: "Lệnh riêng của camera", Kind: "action", role: operator, Choices: choices(commands),
 			apply: func(ctx context.Context, v string) error {
 				_, err := c.call(ctx, c.ptz, nsPTZ, "SendAuxiliaryCommand", token+`<AuxiliaryData>`+esc(v)+`</AuxiliaryData>`)
@@ -449,7 +449,7 @@ func (c *onvifConn) ptzOptions(ctx context.Context) ([]option, error) {
 
 func (c *onvifConn) deviceOptions(ctx context.Context) ([]option, error) {
 	r, err := c.call(ctx, c.device, nsDevice, "GetServiceCapabilities", "")
-	commands := strings.Fields(r.get("Capabilities", "Misc").attr("AuxiliaryCommands"))
+	commands := strings.Fields(r.Get("Capabilities", "Misc").Attr("AuxiliaryCommands"))
 	if err != nil || len(commands) == 0 {
 		return nil, err
 	}
@@ -463,8 +463,8 @@ func (c *onvifConn) deviceOptions(ctx context.Context) ([]option, error) {
 func (c *onvifConn) relayOptions(ctx context.Context) ([]option, error) {
 	r, err := c.call(ctx, c.device, nsDevice, "GetRelayOutputs", "")
 	var list []option
-	for _, relay := range r.all("RelayOutputs") {
-		token := relay.attr("token")
+	for _, relay := range r.All("RelayOutputs") {
+		token := relay.Attr("token")
 		list = append(list, option{ID: "relay/" + token, Group: "Thiết bị", Label: "Ngõ ra (đèn, còi, khoá cửa) " + token, Kind: "action", Confirm: true, Choices: []choice{{"active", "Bật"}, {"inactive", "Tắt"}},
 			apply: func(ctx context.Context, v string) error {
 				_, err := c.call(ctx, c.device, nsDevice, "SetRelayOutputState",
@@ -478,20 +478,20 @@ func (c *onvifConn) relayOptions(ctx context.Context) ([]option, error) {
 // clockOptions lets the camera keep its own time from the internet.
 func (c *onvifConn) clockOptions(ctx context.Context) ([]option, error) {
 	r, err := c.call(ctx, c.device, nsDevice, "GetSystemDateAndTime", "")
-	now := r.get("SystemDateAndTime")
-	kind := now.text("DateTimeType")
+	now := r.Get("SystemDateAndTime")
+	kind := now.Text("DateTimeType")
 	if err != nil || (kind != "NTP" && kind != "Manual") {
 		return nil, err
 	}
 	return []option{{ID: "system/ntp", Group: "Hệ thống", Label: "Tự chỉnh giờ qua Internet (NTP)", Kind: "toggle", Value: fmt.Sprint(kind == "NTP"),
 		apply: func(ctx context.Context, v string) error {
 			zone := ""
-			if tz := now.text("TimeZone", "TZ"); tz != "" {
+			if tz := now.Text("TimeZone", "TZ"); tz != "" {
 				zone = `<TimeZone><tt:TZ>` + esc(tz) + `</tt:TZ></TimeZone>`
 			}
-			body := `<DateTimeType>NTP</DateTimeType><DaylightSavings>` + esc(firstNonEmpty(now.text("DaylightSavings"), "false")) + `</DaylightSavings>` + zone
+			body := `<DateTimeType>NTP</DateTimeType><DaylightSavings>` + esc(firstNonEmpty(now.Text("DaylightSavings"), "false")) + `</DaylightSavings>` + zone
 			if v == "false" {
-				body = manualTime(firstNonEmpty(now.text("DaylightSavings"), "false"), zone)
+				body = manualTime(firstNonEmpty(now.Text("DaylightSavings"), "false"), zone)
 			}
 			_, err := c.call(ctx, c.device, nsDevice, "SetSystemDateAndTime", body)
 			return err

@@ -21,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/onvif"
 )
 
 // A wrong or interrupted firmware update can break a camera for good. So nothing here starts by itself: an admin
@@ -106,25 +108,25 @@ func (c *onvifConn) onvifFirmware(ctx context.Context, f *firmware) {
 	if err != nil {
 		return
 	}
-	system := r.get("Capabilities", "System")
-	if system.attr("HttpFirmwareUpgrade") == "true" {
+	system := r.Get("Capabilities", "System")
+	if system.Attr("HttpFirmwareUpgrade") == "true" {
 		f.upload = c.onvifUpload
 	}
-	if system.attr("AvailableFirmwareListing") != "true" || system.attr("CloudFirmwareUpgrade") != "true" {
+	if system.Attr("AvailableFirmwareListing") != "true" || system.Attr("CloudFirmwareUpgrade") != "true" {
 		return
 	}
 	if r, err = c.call(ctx, c.device, nsDevice, "GetAvailableFirmwares", ""); err != nil {
 		return
 	}
-	list := slices.DeleteFunc(r.all("FirmwareInfo"), func(n *node) bool { return n.attr("Beta") == "true" })
-	if i := slices.IndexFunc(list, func(n *node) bool { return n.attr("IsLatest") == "true" }); i >= 0 {
+	list := slices.DeleteFunc(r.All("FirmwareInfo"), func(n *node) bool { return n.Attr("Beta") == "true" })
+	if i := slices.IndexFunc(list, func(n *node) bool { return n.Attr("IsLatest") == "true" }); i >= 0 {
 		list = list[i : i+1]
 	}
 	switch {
-	case len(list) == 0 || len(list) == 1 && list[0].text("FirmwareVersion") == f.Firmware:
+	case len(list) == 0 || len(list) == 1 && list[0].Text("FirmwareVersion") == f.Firmware:
 		f.asked = true
 	case len(list) == 1: // with several and none marked as the latest, the choice would be a guess
-		f.asked, f.latest, f.changes = true, list[0].text("FirmwareVersion"), list[0].text("FirmwareDescription")
+		f.asked, f.latest, f.changes = true, list[0].Text("FirmwareVersion"), list[0].Text("FirmwareDescription")
 		f.online = func(ctx context.Context, report func(string, int)) error {
 			report("installing", 0)
 			_, err := c.call(ctx, c.device, nsDevice, "UpgradeFirmware", `<Version>`+esc(f.latest)+`</Version>`)
@@ -273,11 +275,11 @@ func (c *onvifConn) onvifUpload(ctx context.Context, data []byte, report func(st
 	if err != nil {
 		return err
 	}
-	addr := c.sameHost(r.text("UploadUri"))
+	addr := c.sameHost(r.Text("UploadUri"))
 	if addr == "" {
 		return errUnsupported
 	}
-	if !sleep(ctx, min(xsDuration(r.text("UploadDelay")), time.Minute)) {
+	if !sleep(ctx, min(xsDuration(r.Text("UploadDelay")), time.Minute)) {
 		return ctx.Err()
 	}
 	status, _, err := c.sendFile(ctx, http.MethodPost, addr, nil, data, report)
@@ -287,7 +289,7 @@ func (c *onvifConn) onvifUpload(ctx context.Context, data []byte, report func(st
 	case status == http.StatusUnsupportedMediaType:
 		return firmwareFault("packageTypeMismatch")
 	case status/100 != 2:
-		return cameraFault{fmt.Sprintf("HTTP %d", status)}
+		return cameraFault{Reason: fmt.Sprintf("HTTP %d", status)}
 	}
 	return nil
 }
@@ -325,11 +327,11 @@ func (c *onvifConn) isapiFirmware(ctx context.Context, f *firmware) error {
 	if err != nil {
 		return err
 	}
-	if status.get("upgrading") != nil {
+	if status.Get("upgrading") != nil {
 		f.upload = c.isapiUpload
 	}
 	server, err := c.isapi(ctx, http.MethodGet, "/ISAPI/System/onlineUpgrade/server")
-	if err != nil || server.text("connectStatus") != "true" {
+	if err != nil || server.Text("connectStatus") != "true" {
 		return err
 	}
 	version, err := c.isapi(ctx, http.MethodGet, "/ISAPI/System/onlineUpgrade/version?check=true")
@@ -339,12 +341,12 @@ func (c *onvifConn) isapiFirmware(ctx context.Context, f *firmware) error {
 	if err != nil {
 		return err
 	}
-	switch version.text("newVersionAvailable") {
+	switch version.Text("newVersionAvailable") {
 	case "false":
 		f.asked = true
 	case "true":
-		if f.latest = version.text("newVersion"); f.latest != "" {
-			f.asked, f.changes, f.online = true, version.text("changeLog"), c.isapiOnline
+		if f.latest = version.Text("newVersion"); f.latest != "" {
+			f.asked, f.changes, f.online = true, version.Text("changeLog"), c.isapiOnline
 		}
 	}
 	return nil
@@ -407,9 +409,9 @@ func (c *onvifConn) isapiOnline(ctx context.Context, report func(string, int)) e
 		if err != nil {
 			return nil // it restarts; the version it comes back with decides
 		}
-		switch state := now.text("status"); state {
+		switch state := now.Text("status"); state {
 		case "upgrading":
-			percent, _ := strconv.Atoi(now.text("percent"))
+			percent, _ := strconv.Atoi(now.Text("percent"))
 			report("installing", percent)
 		case "languageMismatch", "writeFlashError", "packageTypeMismatch", "packageVersionMismatch", "netUnreachable", "unknownError":
 			return firmwareFault(state)
@@ -444,9 +446,9 @@ func (c *onvifConn) isapiUpload(ctx context.Context, data []byte, report func(st
 	}
 	var answer node
 	xml.Unmarshal(body, &answer)
-	code := answer.text("statusCode")
+	code := answer.Text("statusCode")
 	if status != http.StatusOK || code != "" && code != "0" && code != "1" && code != "7" {
-		return firmwareFault(firstNonEmpty(answer.text("subStatusCode"), answer.text("statusString"), fmt.Sprintf("HTTP %d", status)))
+		return firmwareFault(firstNonEmpty(answer.Text("subStatusCode"), answer.Text("statusString"), fmt.Sprintf("HTTP %d", status)))
 	}
 	if code != "7" {
 		return nil // it restarts by itself
@@ -457,7 +459,7 @@ func (c *onvifConn) isapiUpload(ctx context.Context, data []byte, report func(st
 		if err != nil {
 			return nil
 		}
-		if now.text("upgrading") == "false" {
+		if now.Text("upgrading") == "false" {
 			c.vendorHTTP(ctx, http.MethodPut, "/ISAPI/System/reboot", nil)
 			return nil
 		}
@@ -486,7 +488,7 @@ func firmwareFault(code string) error {
 	if text := firmwareFaults[code]; text != "" {
 		return errors.New(text)
 	}
-	return cameraFault{code}
+	return cameraFault{Reason: code}
 }
 
 // sendFile sends a whole file. When the answer is lost after the last byte, status is 200: a camera may restart
@@ -500,7 +502,7 @@ func (c *onvifConn) sendFile(ctx context.Context, method, addr string, challenge
 		}
 		req.ContentLength = int64(len(data))
 		req.Header.Set("Content-Type", "application/octet-stream")
-		if authorization := httpAuthorization(challenges, method, req.URL.RequestURI(), c.cam.Username, c.cam.Password); authorization != "" {
+		if authorization := onvif.Authorization(challenges, method, req.URL.RequestURI(), c.cam.Username, c.cam.Password); authorization != "" {
 			req.Header.Set("Authorization", authorization)
 		}
 		resp, err := firmwareHTTP.Do(req)
@@ -1052,7 +1054,7 @@ func upgradeMessage(err error) string {
 	var fault cameraFault
 	switch {
 	case errors.As(err, &fault):
-		return "Camera báo lỗi: " + fault.reason
+		return "Camera báo lỗi: " + fault.Reason
 	case errors.Is(err, errCameraAuth):
 		return "Camera từ chối tên đăng nhập hoặc mật khẩu."
 	case errors.Is(err, errCameraUnreachable), errors.Is(err, context.DeadlineExceeded):

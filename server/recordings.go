@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/onvif"
 )
 
 // Playback reads what the camera's memory card or the recorder keeps: this server stores no video.
@@ -178,8 +180,8 @@ func (c *onvifConn) onvifRecordings(ctx context.Context, from, until time.Time) 
 		return nil, err
 	}
 	service := map[string]string{}
-	for _, s := range r.all("Service") {
-		service[s.text("Namespace")] = c.sameHost(s.text("XAddr"))
+	for _, s := range r.All("Service") {
+		service[s.Text("Namespace")] = c.sameHost(s.Text("XAddr"))
 	}
 	search, replay := service[nsSearch], service[nsReplay]
 	if search == "" || replay == "" {
@@ -196,18 +198,18 @@ func (c *onvifConn) onvifRecordings(ctx context.Context, from, until time.Time) 
 	var list []span
 	for _, rec := range found {
 		// A recorder has one recording for each of its cameras; showing another one would be worse than none.
-		source := rec.get("Source")
-		if token := c.profiles[0].sourceToken; !oneCamera && source.text("SourceId") != token && source.text("Name") != token {
+		source := rec.Get("Source")
+		if token := c.profiles[0].sourceToken; !oneCamera && source.Text("SourceId") != token && source.Text("Name") != token {
 			continue
 		}
-		token := rec.text("RecordingToken")
+		token := rec.Text("RecordingToken")
 		play := func(ctx context.Context, at time.Time) (string, error) {
 			r, err := c.call(ctx, replay, nsReplay, "GetReplayUri", `<StreamSetup><tt:Stream>RTP-Unicast</tt:Stream><tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></StreamSetup>`+
 				`<RecordingToken>`+esc(token)+`</RecordingToken>`)
 			if err != nil {
 				return "", err
 			}
-			addr := c.sameHost(r.text("Uri"))
+			addr := c.sameHost(r.Text("Uri"))
 			if !isRTSP(addr) {
 				return "", errUnsupported
 			}
@@ -221,7 +223,7 @@ func (c *onvifConn) onvifRecordings(ctx context.Context, from, until time.Time) 
 			list = append(list, span{Start: s[0].Add(-c.clockOffset).Unix(), End: s[1].Add(-c.clockOffset).Unix(), play: play})
 		}
 	}
-	if len(list) == 0 && !slices.ContainsFunc(found, func(n *node) bool { return n.text("EarliestRecording") != "" }) {
+	if len(list) == 0 && !slices.ContainsFunc(found, func(n *node) bool { return n.Text("EarliestRecording") != "" }) {
 		return nil, errNoRecordings // no card, or a card nothing was ever recorded on
 	}
 	return list, nil
@@ -229,25 +231,25 @@ func (c *onvifConn) onvifRecordings(ctx context.Context, from, until time.Time) 
 
 // recordedParts finds when one recording really has video. Times are the device's own.
 func (c *onvifConn) recordedParts(ctx context.Context, search string, rec *node, from, until time.Time) ([][2]time.Time, error) {
-	first, okFirst := xmlTime(rec.text("EarliestRecording"))
-	last, okLast := xmlTime(rec.text("LatestRecording"))
+	first, okFirst := xmlTime(rec.Text("EarliestRecording"))
+	last, okLast := xmlTime(rec.Text("LatestRecording"))
 	if !okFirst || okLast && last.Before(from) || first.After(until) {
 		return nil, nil
 	}
-	if !okLast || rec.text("RecordingStatus") == "Recording" {
+	if !okLast || rec.Text("RecordingStatus") == "Recording" {
 		last = time.Now().Add(c.clockOffset)
 	}
 	first, last = later(first, from), earlier(last, until)
 	video := map[string]bool{"": true}
-	for _, t := range rec.all("Track") {
-		if t.text("TrackType") == "Video" {
-			video[t.text("TrackToken")] = true
+	for _, t := range rec.All("Track") {
+		if t.Text("TrackType") == "Video" {
+			video[t.Text("TrackToken")] = true
 		}
 	}
 	changes, err := c.searchAll(ctx, search, "FindEvents",
 		`<StartPoint>`+from.UTC().Format(time.RFC3339)+`</StartPoint><EndPoint>`+until.UTC().Format(time.RFC3339)+`</EndPoint>`+
-			`<Scope><tt:IncludedRecordings>`+esc(rec.text("RecordingToken"))+`</tt:IncludedRecordings></Scope>`+
-			`<SearchFilter><TopicExpression xmlns="`+nsNotification+`" xmlns:tns1="http://www.onvif.org/ver10/topics" Dialect="http://www.onvif.org/ver10/tev/topicExpression/ConcreteSet">tns1:RecordingHistory/Track/State</TopicExpression></SearchFilter>`+
+			`<Scope><tt:IncludedRecordings>`+esc(rec.Text("RecordingToken"))+`</tt:IncludedRecordings></Scope>`+
+			`<SearchFilter><TopicExpression xmlns="`+onvif.Notification+`" xmlns:tns1="http://www.onvif.org/ver10/topics" Dialect="http://www.onvif.org/ver10/tev/topicExpression/ConcreteSet">tns1:RecordingHistory/Track/State</TopicExpression></SearchFilter>`+
 			`<IncludeStartState>true</IncludeStartState><KeepAliveTime>PT30S</KeepAliveTime>`,
 		"GetEventSearchResults", "Result")
 	if err != nil {
@@ -260,13 +262,13 @@ func (c *onvifConn) recordedParts(ctx context.Context, search string, rec *node,
 	}
 	var list []change
 	for _, r := range changes {
-		at, ok := xmlTime(r.text("Time"))
-		if !ok || !video[r.text("TrackToken")] {
+		at, ok := xmlTime(r.Text("Time"))
+		if !ok || !video[r.Text("TrackToken")] {
 			continue
 		}
-		for _, item := range r.all("Event", "Message", "Message", "Data", "SimpleItem") {
-			if item.attr("Name") == "IsDataPresent" {
-				list = append(list, change{at, item.attr("Value") == "true" || item.attr("Value") == "1"})
+		for _, item := range r.All("Event", "Message", "Message", "Data", "SimpleItem") {
+			if item.Attr("Name") == "IsDataPresent" {
+				list = append(list, change{at, item.Attr("Value") == "true" || item.Attr("Value") == "1"})
 			}
 		}
 	}
@@ -305,14 +307,14 @@ func (c *onvifConn) searchAll(ctx context.Context, search, find, body, results, 
 	if err != nil {
 		return nil, slow(err)
 	}
-	token := `<SearchToken>` + esc(r.text("SearchToken")) + `</SearchToken>`
+	token := `<SearchToken>` + esc(r.Text("SearchToken")) + `</SearchToken>`
 	var list []*node
 	for {
 		r, err := c.call(part, search, nsSearch, results, token+`<MinResults>1</MinResults><MaxResults>100</MaxResults><WaitTime>PT2S</WaitTime>`)
 		if err == nil {
-			page := r.all("ResultList", item)
+			page := r.All("ResultList", item)
 			list = append(list, page...)
-			if r.text("ResultList", "SearchState") == "Completed" {
+			if r.Text("ResultList", "SearchState") == "Completed" {
 				return list, nil
 			}
 			if len(page) > 0 || sleep(part, 200*time.Millisecond) {
@@ -470,7 +472,7 @@ func (c *onvifConn) vendorRecordings(ctx context.Context, from, until time.Time)
 func wallClock(layout, text string) (time.Duration, error) {
 	t, err := time.Parse(layout, text)
 	if err != nil {
-		return 0, cameraFault{"clock: " + text}
+		return 0, cameraFault{Reason: "clock: " + text}
 	}
 	return time.Until(t).Round(time.Second), nil
 }
@@ -488,7 +490,7 @@ func (c *onvifConn) hikvisionRecordings(ctx context.Context, u url.URL, channel 
 		}
 		var doc node
 		if status != http.StatusOK || xml.Unmarshal(data, &doc) != nil {
-			return nil, cameraFault{fmt.Sprintf("%s: HTTP %d", path, status)}
+			return nil, cameraFault{Reason: fmt.Sprintf("%s: HTTP %d", path, status)}
 		}
 		return &doc, nil
 	}
@@ -496,7 +498,7 @@ func (c *onvifConn) hikvisionRecordings(ctx context.Context, u url.URL, channel 
 	if err != nil {
 		return nil, err
 	}
-	local := doc.text("localTime")
+	local := doc.Text("localTime")
 	ahead, err := wallClock("2006-01-02T15:04:05", local[:min(len(local), 19)])
 	if err != nil {
 		return nil, err
@@ -522,20 +524,20 @@ func (c *onvifConn) hikvisionRecordings(ctx context.Context, u url.URL, channel 
 		if err != nil {
 			return nil, err
 		}
-		page := doc.all("matchList", "matchElement", "timeSpan")
+		page := doc.All("matchList", "matchElement", "timeSpan")
 		if len(page) == 0 {
 			break
 		}
-		for _, m := range doc.all("matchList", "matchElement") {
-			start, err1 := localTime(m.text("timeSpan", "startTime"))
-			end, err2 := localTime(m.text("timeSpan", "endTime"))
+		for _, m := range doc.All("matchList", "matchElement") {
+			start, err1 := localTime(m.Text("timeSpan", "startTime"))
+			end, err2 := localTime(m.Text("timeSpan", "endTime"))
 			if err1 != nil || err2 != nil {
-				return nil, cameraFault{"search: unreadable time"}
+				return nil, cameraFault{Reason: "search: unreadable time"}
 			}
-			why := m.text("metadataMatches", "metadataDescriptor")
+			why := m.Text("metadataMatches", "metadataDescriptor")
 			list = append(list, span{start.Add(-ahead).Unix(), end.Add(-ahead).Unix(), why != "" && !hikvisionPlain.MatchString(why), play})
 		}
-		if !strings.EqualFold(doc.text("responseStatusStrg"), "MORE") {
+		if !strings.EqualFold(doc.Text("responseStatusStrg"), "MORE") {
 			break
 		}
 	}
@@ -546,7 +548,7 @@ func (c *onvifConn) dahuaRecordings(ctx context.Context, u url.URL, channel stri
 	ask := func(ctx context.Context, path string) (string, error) {
 		status, data, err := c.vendorHTTP(ctx, http.MethodGet, "/cgi-bin/"+path, nil)
 		if err == nil && status != http.StatusOK {
-			err = cameraFault{fmt.Sprintf("HTTP %d", status)}
+			err = cameraFault{Reason: fmt.Sprintf("HTTP %d", status)}
 		}
 		return strings.TrimSpace(string(data)), err
 	}
@@ -624,7 +626,7 @@ func (c *onvifConn) dahuaRecordings(ctx context.Context, u url.URL, channel stri
 				s.Event = s.Event || m[3] == "Event"
 			}
 			if (m[2] == "StartTime" || m[2] == "EndTime") && timeErr != nil {
-				return nil, cameraFault{"search: unreadable time"}
+				return nil, cameraFault{Reason: "search: unreadable time"}
 			}
 		}
 		for _, s := range page {
