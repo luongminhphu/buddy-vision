@@ -1,44 +1,84 @@
 name: iPhone
 on:
   push:
-    paths: ["ios/**", ".github/workflows/ios.yml"] # the Macs are few and slow
+    paths: ["ios/**", ".github/workflows/ios.yml", ".github/ios-tests.sh"] # the Macs are few and slow
 permissions:
+  actions: read
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # All tests take most of an hour on one Mac, so three share them. On a branch, a line "Tests: testRewind testHomes" in the
+  # newest commit's message runs only those, and new words or pictures alone run the walk through every screen in both languages.
+  # main runs them all, unless a branch already passed them all with exactly these files.
+  choose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.tests.outputs.parts }}
+    steps:
+      - uses: actions/checkout@v6
+        with: {fetch-depth: 0, filter: "blob:none"}
+      - id: tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: .github/ios-tests.sh >> "$GITHUB_OUTPUT"
+
   ios:
+    needs: choose
+    if: needs.choose.outputs.parts != '[]'
+    name: ios (${{ matrix.part.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.choose.outputs.parts) }}
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: ios
+    env:
+      ONLY: ${{ matrix.part.only }}
     steps:
       - uses: actions/checkout@v6
-      - name: Test on iPhone 17 Pro Max
+      # The Mac has three cores. A new iPhone keeps them all busy, so the app is built before there is one.
+      - name: Build
+        run: xcodebuild build-for-testing -scheme BuddyVision -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 -quiet
+      - name: Start an iPhone 17 Pro Max
         run: |
           # The runner only comes with the newest iPhones.
           DEVICE=$(xcrun simctl create reference com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max)
-          # The first start of a new iPhone goes on working for a while, and notifications then stay away.
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$DEVICE" -b >/dev/null
-          xcrun simctl shutdown "$DEVICE"
-          xcrun simctl bootstatus "$DEVICE" -b >/dev/null
+      - name: Test
+        run: |
           set -o pipefail
-          # A slow Mac sometimes does not get the app started, so what failed gets one more try.
-          xcodebuild test -retry-tests-on-failure -test-iterations 2 -scheme BuddyVision -destination "id=$DEVICE" -resultBundlePath result.xcresult \
-            | grep -E 'error:|warning:|AUDIT|Test Case|\*\*|failed'
+          # Apple's own report about a failure takes minutes and nobody reads it.
+          run() {
+            xcodebuild test-without-building -collect-test-diagnostics never -scheme BuddyVision -destination "id=$DEVICE" \
+              -derivedDataPath build -resultBundlePath "$1.xcresult" "${@:2}" | grep --line-buffered -E 'error:|AUDIT|Test Case|\*\*|failed' | tee "$1.log"
+          }
+          run first $ONLY && exit
+          # A slow Mac sometimes does not get the app started, so what failed gets one more try. Xcode's own retry leaves some out.
+          again=$(sed -nE "s/.*DemoTests (test[A-Za-z0-9]+)\]' failed.*/-only-testing:BuddyVisionUITests\/DemoTests\/\1/p" first.log | sort -u)
+          [ -n "$again" ] || exit 1
+          echo "::warning::Tried again: $(echo $again | sed 's#-only-testing:BuddyVisionUITests/DemoTests/##g')"
+          run second $again
       - if: always()
-        run: xcrun xcresulttool export attachments --path result.xcresult --output-path screens || true
+        run: for run in first second; do xcrun xcresulttool export attachments --path $run.xcresult --output-path screens/$run || true; done
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: screens
+          name: screens-${{ strategy.job-index }}
           path: ios/screens
 
   # The room scan only compiles for a real iPhone, not for the simulator.
   ios-device:
+    needs: choose
+    if: needs.choose.outputs.parts != '[]'
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
