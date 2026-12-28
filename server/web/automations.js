@@ -212,7 +212,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
           return [h('div', { className: 'row fields' }, people.length > 0 && field(tr('Bé nào'), select([['0', state.children.children.length ? tr('Mọi bé trong An toàn cho bé') : tr('Chọn bé')], ...people.map(s => [String(s.id), s.name])], String(x.child), v => { x.child = +v; x.subjects = x.subjects.filter(id => id !== x.child); changed(); draw(); })),
             button('plus', tr('Thêm tên'), () => pickChild(id => { x.child = id; changed(); draw(); }))),
             unknownFaces(() => (x.child && !watched() ? [x.child] : [])), h('div', { className: 'pair' }, field(tr('Bé về từ'), time(x, 'from')), field(tr('Đến'), time(x, 'to'))), days(x),
-            checks(tr('Thấy bé ở camera nào thì tính là đã về. Để trống là mọi camera'), sortedCameras().map(c => [c.id, c.name, 'cctv', x.cameras, 0, able.length > 0 && markCamera(c.id, ['person'])])),
+            checks(tr('Thấy bé ở camera nào thì tính là đã về. Để trống là mọi camera'), sortedCameras().map(c => [c.id, c.name, 'cctv', x.cameras, 0, able.length > 0 && h('small', { className: 'fits' }, markCamera(c.id, ['person']))])),
             known.length > 0 && checks(tr('Ai thường đưa bé về'), known.map(s => [s.id, s.name, 'user', x.subjects])),
             checks(tr('Báo khi nào. Để trống là cả hai'), Object.entries(ARRIVALS).map(([k, text]) => [k, text, 'bell', x.alerts])),
             h('p', { className: 'info' }, tr('Người đưa bé hiện là chưa nhận ra cho tới khi app nhớ khuôn mặt họ, hoặc bạn bấm tên họ trong ngày. Hôm nào bạn tự đón, bấm Bỏ qua ở luồng này.'))];
@@ -292,7 +292,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
     const at = input => Math.floor(new Date(input.value).getTime() / 1000), add = h('button', {}, icon('calendar-off'), h('span', {}, tr('Bỏ qua khoảng này')));
     const put = (control, skips, told) => run(control, async () => { a.skips = await api('PUT', `/api/automations/${a.id}/skips`, skips); el.close(); await done(); }, told);
     const el = dialog(tr`Bỏ qua "${a.name}"`, h('div', { className: 'stack' },
-      a.skips.length > 0 && h('ul', { className: 'people' }, a.skips.map(s => h('li', {}, icon('calendar-off'), h('div', {}, h('strong', {}, tr`Bỏ qua ${spanned(s)}`), h('small', {}, [s.why, s.by && tr`${s.by} đặt`].filter(Boolean).join(', '))), button('rotate-ccw', tr('Chạy lại'), e => put(e.currentTarget, a.skips.filter(x => x !== s), tr('Đã bỏ lần bỏ qua này')))))),
+      a.skips.length > 0 && h('ul', { className: 'people flows' }, a.skips.map(s => h('li', {}, icon('calendar-off'), h('div', {}, h('strong', {}, tr`Bỏ qua ${spanned(s)}`), h('small', {}, [s.why, s.by && tr`${s.by} đặt`].filter(Boolean).join(', '))), button('rotate-ccw', tr('Chạy lại'), e => put(e.currentTarget, a.skips.filter(x => x !== s), tr('Đã bỏ lần bỏ qua này')))))),
       h('p', { className: 'muted' }, tr('Trong lúc bỏ qua, luồng này không báo gì. Hết giờ thì tự chạy lại.')),
       field(tr('Lý do, không bắt buộc'), why),
       !skipping(a) && button('calendar-off', tr('Bỏ qua hôm nay'), e => put(e.currentTarget, [...a.skips, { from: Math.floor(nowS()), until: midnight(0), why: why.value }], tr('Đã bỏ qua hôm nay')), { className: 'primary' }),
@@ -313,7 +313,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
         return h('section', { className: 'card' }, h('h2', {}, icon(SIGN[a.kind]), a.name),
           h('p', { className: a.problem ? 'failed' : 'muted' }, a.problem || (!a.enabled ? tr('Luồng đang tắt') : off ? tr`Đang bỏ qua ${skipText(off)}` : tr('Đang chạy'))),
           h('h3', {}, tr('Gần đây')), a.runs.length ? h('ul', { className: 'people' }, a.runs.map(r => h('li', {}, icon(r.failed ? 'triangle-alert' : 'check'), h('div', {}, h('strong', {}, [r.test && tr('Gửi thử'), r.about].filter(Boolean).join(': ') || when(r.at)), h('small', {}, when(r.at)), r.failed && h('small', { className: 'failed' }, r.failed))))) : h('p', { className: 'muted' }, tr('Chưa chạy lần nào')),
-          h('div', { className: 'row end wrap' }, can('admin') && h('a', { className: 'button', href: '#/settings/automations' }, icon('pencil'), h('span', {}, tr('Sửa trong Cài đặt'))), a.maySkip && a.enabled && button('calendar-off', off ? tr('Đổi') : tr('Bỏ qua'), () => skipFlow(a, reload), { 'aria-label': tr`Bỏ qua ${a.name}` })));
+          h('div', { className: 'row end wrap' }, can('admin') && h('a', { className: 'button', href: '#/settings/automations' }, icon('pencil'), h('span', {}, tr('Sửa trong Cài đặt'))), a.maySkip && a.enabled && button('calendar-off', off ? tr('Đổi', 1) : tr('Bỏ qua'), () => skipFlow(a, reload), { 'aria-label': tr`Bỏ qua ${a.name}` })));
       }));
       if (!flows.pinned.length) box.replaceChildren(empty('workflow', tr('Chưa có luồng nào ở menu'), can('admin') ? tr('Mở một luồng trong Cài đặt rồi gạt Hiện ở menu chính.') : tr('Quản trị viên chọn luồng nào hiện ở đây.')));
     };
@@ -331,7 +331,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
     return h('div', { className: 'way' }, icon(off ? 'calendar-off' : a.state === 'late' ? 'triangle-alert' : 'house'), h('div', {}, h('small', {}, `${a.name}, ${a.from} – ${a.to}`),
       h('strong', { className: a.state === 'late' && !off ? 'failed' : '' }, off ? tr`Đang bỏ qua ${skipText(off)}` : a.today || (!today ? tr('Hôm nay không chờ') : hm < a.from ? tr`Bắt đầu chờ từ ${a.from}` : hm < a.to ? tr('Đang chờ bé về') : tr('Hôm nay chưa có tin'))),
       a.skips.filter(s => s !== off).map(s => h('small', {}, tr`Sẽ bỏ qua ${skipText(s)}`))),
-      can('operator') && button(off ? 'rotate-ccw' : 'calendar-off', off ? tr('Đổi') : tr('Bỏ qua'), () => skipFlow(a, done), { 'aria-label': off ? tr`Đổi lần bỏ qua ${a.name}` : tr`Bỏ qua ${a.name}` }), helpLink('way-home'));
+      can('operator') && button(off ? 'rotate-ccw' : 'calendar-off', off ? tr('Đổi', 1) : tr('Bỏ qua'), () => skipFlow(a, done), { 'aria-label': off ? tr`Đổi lần bỏ qua ${a.name}` : tr`Bỏ qua ${a.name}` }), helpLink('way-home'));
   });
 
   /* ---------- the page ---------- */
@@ -351,7 +351,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
     const path = `/api/automations/${a.id}`;
     const on = h('input', { type: 'checkbox', className: 'switch', checked: a.enabled, 'aria-label': tr`Bật luồng ${a.name}`, onchange: async () => { await run(on, () => api('PUT', path, { ...a, enabled: on.checked }), on.checked ? tr`Đã bật ${a.name}` : tr`Đã tắt ${a.name}`); await reload(); } });
     return h('li', {}, icon(SIGN[a.when.kind]), h('div', {}, h('strong', {}, a.name), h('small', {}, sentence(a)), a.problem ? h('small', { className: 'failed' }, a.problem) : skipping(a) ? h('small', { className: 'off' }, icon('calendar-off'), tr`Đang bỏ qua ${skipText(skipping(a))}`) : h('small', {}, a.lastAt ? tr`Chạy gần nhất ${when(a.lastAt)}` : tr('Chưa chạy lần nào'))),
-      a.enabled && button('calendar-off', skipping(a) ? tr('Đổi') : tr('Bỏ qua'), () => skipFlow(a, reload), { 'aria-label': tr`Bỏ qua ${a.name}` }),
+      a.enabled && button('calendar-off', skipping(a) ? tr('Đổi', 1) : tr('Bỏ qua'), () => skipFlow(a, reload), { 'aria-label': tr`Bỏ qua ${a.name}` }),
       rare(a, button('pencil', tr('Sửa'), () => edit(a, reload)), button('send', tr('Gửi thử ngay'), async e => {
         const c = e.currentTarget;
         if (await confirm(tr`Gửi thử "${a.name}"?`, tr('Gửi thử'), tr('Các việc trong ô Thì được làm thật một lần với dữ liệu mẫu: cả nhà nhận cảnh báo, đèn hoặc còi bật lên.'))) { await run(c, async () => { const { done } = await api('POST', `${path}/run`); dialog(tr('Kết quả gửi thử'), h('ul', { className: 'people' }, done.map(d => h('li', {}, icon(d.failed ? 'triangle-alert' : 'check'), h('div', {}, h('strong', {}, BLOCKS.thens[d.kind][0]), h('small', { className: d.failed ? 'failed' : '' }, d.failed || tr('Đã làm xong'))))))); }); await reload(); }

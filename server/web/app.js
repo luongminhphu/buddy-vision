@@ -3532,7 +3532,7 @@ function signIns() {
       h('div', { className: 'pair' }, field(p.id === 'entra' ? 'Application (client) ID' : 'Client ID', id), tenant && field('Directory (tenant) ID', tenant), field('Client secret', secret, p.source && tr('Để trống nếu không đổi.'))),
       h('p', { className: 'muted' }, tr`Trang ${p.name} mở ra để bạn đăng nhập thử. Cài đặt chỉ được lưu khi đăng nhập thử thành công, nên không ai bị khoá ngoài.`), h('div', { className: 'row end' }, save));
     return h('section', { className: 'card' }, h('h2', {}, p.name, helpLink('signin')), h('dl', {}, condition(p.source ? 'on' : 'off', p.source === 'app' ? tr('Đang dùng') : p.source ? tr('Đang dùng, đặt trong cấu hình máy chủ') : tr('Chưa thiết lập'))),
-      h('details', {}, h('summary', {}, p.source ? tr('Đổi') : tr('Thiết lập')), form),
+      h('details', {}, h('summary', {}, p.source ? tr('Đổi', 1) : tr('Thiết lập')), form),
       p.source === 'app' && h('div', { className: 'row pairs' }, button('trash-2', tr('Gỡ'), async e => {
         const c = e.currentTarget;
         if (await confirm(p.spare ? tr`Gỡ cài đặt ${p.name} đã lưu ở đây? Máy chủ dùng lại cài đặt trong cấu hình của nó.` : tr`Gỡ đăng nhập bằng ${p.name}? Người đang dùng cách này không đăng nhập lại được.`, tr('Gỡ'))) await run(c, async () => { await api('DELETE', `/api/signin/${p.id}`); await load(); }, tr('Đã gỡ'));
