@@ -88,7 +88,7 @@ Máy chủ là Hub. Mỗi nhà khác cần một Spoke: thiết bị nhỏ luôn
 2. Ghi file đó vào thẻ nhớ từ 8 GB bằng Raspberry Pi Imager, mục *Use custom*.
 3. Ở nhà kia, lắp thẻ vào Raspberry Pi 4, cắm dây mạng và nguồn. Sau khoảng 2 phút, bấm *Thêm camera ở đây*.
 
-Không có Raspberry Pi thì mở liên kết của nhà đó trên một máy Windows hoặc Linux luôn bật. Kết nối dùng TLS 1.3 và luôn kiểm tra chứng chỉ, nên máy chủ cần tên miền có HTTPS. Mỗi nhà có khoá riêng, gỡ nhà là khoá hết hiệu lực. Chương trình trên Spoke tự cập nhật theo máy chủ, còn hệ điều hành trên thẻ nhớ thì chưa.
+Không có Raspberry Pi thì mở liên kết của nhà đó trên một máy Windows hoặc Linux luôn bật. Kết nối dùng TLS 1.3 và luôn kiểm tra chứng chỉ, nên máy chủ cần tên miền có HTTPS. Mỗi nhà có khoá riêng, gỡ nhà là khoá hết hiệu lực. Chương trình và hệ điều hành trên Spoke tự cập nhật theo máy chủ. Bật *Spoke tự làm việc* trong *Quy tắc* thì khi mất mạng nó vẫn nghe camera, giữ sự kiện và bật đèn, còi ở đó.
 
 ### Nhiều người xem cùng lúc
 

@@ -1,6 +1,6 @@
 {
   "version": "1.29.0",
-  "date": "2026-12-29T06:30:00+07:00",
+  "date": "2026-12-29T05:40:00+07:00",
   "title": {"vi": "Spoke tự chạy khi mất mạng", "en": "Spokes that keep working offline"},
   "new": [
     {"vi": "Nhà ở xa mất mạng thì Spoke ở đó tự nghe camera, giữ lại sự kiện kèm ảnh, rồi gửi bù khi có mạng. Bật trong Quy tắc, mục Khi mất mạng.", "en": "When a home elsewhere loses its internet, the Spoke there listens to the cameras, keeps events with pictures, and sends them once it is back. Turn it on in Rules, under When offline."},
