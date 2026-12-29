@@ -946,7 +946,7 @@
 "Máy này đang giữ một bản sao luôn mới của Hub chính.": "This machine keeps an always fresh copy of the leading Hub.",
 "Hub chính đã gỡ máy này. Nó không còn nhận dữ liệu mới.": "The leading Hub removed this machine. It gets no more data.",
 "Lệnh cài đã hết hạn. Hãy tạo lệnh mới trong Quản trị rồi chạy lại trên máy này.": "The install command has expired. Make a new one in Management and run it on this machine again.",
-"Hub phụ sẵn sàng thay. Quản trị viên hãy mở liên kết trong thông báo hoặc email vừa gửi để chuyển.": "The second Hub is ready to take over. Admins: open the link in the notification or email that was just sent to switch.",
+"Hub phụ đang kiểm tra để tự thay. Nếu nó không tự thay, quản trị viên nhận liên kết qua thông báo và email.": "The second Hub is checking whether to take over by itself. If it does not, admins get a link by notification and email.",
 "Máy này đang chép dữ liệu từ Hub chính.": "This machine is copying the data from the leading Hub.",
 "Hãy chạy lệnh này với sudo.": "Run this command with sudo.",
 "Máy này không có systemd.": "This machine has no systemd.",
@@ -960,5 +960,7 @@
 "Máy này đang là Hub chính nên không cài lại.": "This machine is the leading Hub now, so nothing was changed.",
 "Xong. Máy này đang chép dữ liệu, xem tiếp trong Quản trị.": "Done. This machine is copying the data, see Management for the rest.",
 "Tạo lệnh cài Hub phụ": "Made the install command of a second Hub",
-"Gỡ Hub phụ": "Removed the second Hub"
+"Gỡ Hub phụ": "Removed the second Hub",
+"Hub phụ đã tự thay": "The second Hub took over",
+"Hub chính không trả lời nên Hub phụ đang chạy thay. Kiểm tra điện và dây mạng của máy cũ. Bật lại thì nó tự thành Hub phụ.": "The leading Hub did not answer, so the second one runs in its place. Check the power and network cable of the old machine. Once it is on again, it becomes the second Hub by itself."
 }
