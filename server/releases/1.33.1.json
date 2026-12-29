@@ -1,6 +1,6 @@
 {
-  "version": "1.32.1",
-  "date": "2026-12-29T09:30:00+07:00",
+  "version": "1.33.1",
+  "date": "2026-12-29T09:35:00+07:00",
   "title": {"vi": "Phát tất cả mượt hơn", "en": "Smoother Play all"},
   "fixed": [
     {"vi": "Khi phát nhiều camera cùng lúc, các ô hình không còn chớp chữ \"Đang chờ hình\" liên tục. Chữ này chỉ hiện khi hình đứng quá 1 giây.", "en": "When many cameras play at once, their pictures no longer keep flashing \"Waiting for the picture\". The words only show when a picture stands still for more than a second."},
