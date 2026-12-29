@@ -77,7 +77,11 @@ static CALLED: Cell<[u32; MOST]> = Cell::new([1, 2, 4, 8]);
 
 pub fn start(m: &Machine) {
     assert!(m.interrupts[0] != 0, "no interrupt controller that this kernel knows");
-    *CONTROLLER.get() = (memory::device(m.interrupts[0], 0x1000), memory::device(m.interrupts[1], 0x2000));
+    let shared = memory::device(m.interrupts[0], 0x1000);
+    *CONTROLLER.get() = (shared, memory::device(m.interrupts[1], 0x2000));
+    for each in 1..32 {
+        write(shared + 0x180 + each * 4, !0); // no device has a driver yet: one left on would call without end
+    }
 }
 
 fn write(at: usize, x: u32) {
@@ -153,8 +157,9 @@ unsafe extern "C" {
 /// The processor that is expected now. It answers with 0.
 static EXPECTED: AtomicUsize = AtomicUsize::new(0);
 
-/// Starts the others, and says how many there are in all. They wait for the lock. One that does not come within a while
-/// stays out for good, and its number goes to the next.
+/// Starts the others, and says how many there are in all. The caller holds the lock,
+/// which they wait for. One that does not come within a while stays out for good, and no more are started: should it
+/// come after all, it stands on the stack of its number.
 pub fn start_others(m: &Machine) -> usize {
     let me = {
         let x = read_reg!("mpidr_el1");
@@ -179,10 +184,12 @@ pub fn start_others(m: &Machine) -> usize {
         }
         let since = since_start();
         while EXPECTED.load(Acquire) != 0 && since_start() - since < 100_000_000 {}
-        if EXPECTED.compare_exchange(count, 0, AcqRel, Acquire).is_err() {
-            count += 1;
+        if EXPECTED.compare_exchange(count, 0, AcqRel, Acquire).is_ok() {
+            break;
         }
+        count += 1;
     }
+    VISIT.get().since = read_reg!("cntvct_el0"); // the wait was no visit of anyone
     count
 }
 

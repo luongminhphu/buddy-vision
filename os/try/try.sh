@@ -5,6 +5,7 @@
 #   try.sh                          the checks
 #   try.sh "<program> <arguments> <<input>" <name>=<file>...   one program of your own, with the files it needs
 set -euo pipefail
+export LC_ALL=C # programs say random bytes, and a search must not stop at them
 here=$(cd "$(dirname "$0")" && pwd)
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
@@ -33,7 +34,7 @@ if [ $# -gt 0 ]; then
   exit
 fi
 build trying --features try --config profile.release.overflow-checks=true --config profile.release.debug-assertions=true # the same kernel, with ways to break it and a check of its own lists on every visit
-for c in bad waits fuzz space long undone words broken killed turns ahead copies; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
+for c in bad waits fuzz space long undone words broken killed turns ahead copies random; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
 (cd "$here/together" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/together" .)
 # What the maker of the Raspberry Pi says about its boards, with what the board's own software adds at the start.
 trees=https://raw.githubusercontent.com/raspberrypi/firmware/9e4cd2592a1012a79b70e1abe6ed71953c4a0c37/boot
@@ -42,6 +43,7 @@ for b in bcm2711-rpi-{4-b,400,cm4} bcm2712-rpi-{5-b,500,cm5-cm5io}; do
   fdtput -t bx "$out/$b.dtb" /chosen rng-seed $(od -An -tx1 -N32 /dev/urandom)
 done
 cp "$out/bcm2711-rpi-4-b.dtb" "$out/pi4.dtb"
+fdtput -d "$out/pi4.dtb" /chosen rng-seed # there the processor's own source must do
 for b in "$out"/bcm*; do
   fdtput -t x "$b" /chosen linux,initrd-start 20000000
   fdtput -t x "$b" /chosen linux,initrd-end 21000000
@@ -53,7 +55,7 @@ done
 rustc=$(cd "$here/../kernel" && rustup which rustc)
 "$rustc" --edition 2024 -o "$out/boards" "$here/boards.rs"
 python3 -c 'import sys; [sys.stdout.buffer.write(bytes([i % 251]) * 4096) for i in range(16384)]' > "$out/many"
-python3 "$here/pack.py" "$out/files" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" ahead="$out/ahead" copies="$out/copies" together="$out/together" input="$here/bad.c"
+python3 "$here/pack.py" "$out/files" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" ahead="$out/ahead" copies="$out/copies" random="$out/random" together="$out/together" input="$here/bad.c"
 # The same kernel, for a machine that puts it elsewhere: not on a border of 2 MB, and across one.
 python3 -c 'import struct, sys; b = bytearray(open(sys.argv[1], "rb").read()); b[8:16] = struct.pack("<Q", 0x3ff000); open(sys.argv[2], "wb").write(b)' "$out/kernel" "$out/moved"
 count=0
@@ -112,6 +114,11 @@ if "${QEMU:-qemu-system-aarch64}" -M help | grep -q raspi4b; then
   check 'Raspberry Pi 4: programs, threads and timers' 'once /together; once waits' "$ready"
   kernel=trying check 'Raspberry Pi 4: random calls' 'once /fuzz 8; once /fuzz 8' "$ready"
   kernel=trying again= never='it went on' most=6 check 'Raspberry Pi 4: starts again by itself after a mistake' 'once broken 3' 'last start ended in a mistake, 2 in a row: .*on purpose'
+  other_numbers() {
+    for i in 1 2; do start 'once random' | tr -d '\0\r' | grep -a '^random: ' || echo "none $i"; done > "$out/numbers"
+    if [ "$(grep -a '^random: ' "$out/numbers" | sort -u | wc -l)" = 2 ]; then echo 'ok   Raspberry Pi 4: other random numbers at every start'; else echo 'FAIL random numbers'; cat "$out/numbers"; fi
+  }
+  beside other_numbers
   export board=
 else
   echo 'skip Raspberry Pi 4: this emulator does not play one'

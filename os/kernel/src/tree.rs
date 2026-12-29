@@ -59,6 +59,7 @@ pub struct Machine {
     pub interrupts: [usize; 2], // the controller's shared part and each processor's own (GIC version 2)
     pub clock: Option<usize>,   // PL031
     pub watchdog: Option<usize>, // of a Raspberry Pi
+    pub random: Option<usize>, // its source of random numbers
     pub ask: Ask,
     pub cpus: Few<Cpu, 16>,
 }
@@ -182,6 +183,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
         interrupts: [0; 2],
         clock: None,
         watchdog: None,
+        random: None,
         ask: Ask::Nobody,
         cpus: Few::new(),
     };
@@ -252,6 +254,8 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             m.clock = first();
         } else if node.is("brcm,bcm2835-pm-wdt") {
             m.watchdog = first();
+        } else if node.is("brcm,bcm2711-rng200") {
+            m.random = first();
         } else if !port.is_empty() && port.split(|&c| c == b'/').eq(way.iter().map(|n| n.name)) {
             m.port = match first() {
                 Some(at) if node.is("arm,pl011") => Some(Port::Pl011(at)),

@@ -124,6 +124,7 @@ _start:
     and x5, x20, #~0x1fffff
     orr x5, x5, x10
     sub x5, x5, #2                  // a block of 2 MB, and the next one, as the tree may lie across the border
+                                    // shortcut: not across one of 1 GB; no known starter puts it there
     str x5, [x3, x4, lsl #3]
     add x4, x4, #1
     and x4, x4, #511

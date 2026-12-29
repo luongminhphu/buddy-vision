@@ -232,14 +232,14 @@ extern "C" fn main(tree: usize, loaded: usize) -> ! {
     let size: usize = machine.memory.iter().map(|r| r.len()).sum();
     say!("Buddy OS, {} MB of memory, {} MB free", size >> 20, memory::left() >> 20);
     fall::tell();
-    random::seed(machine.seed);
+    random::seed(machine.seed, machine.random.map(|at| memory::device(at, 0x28)));
     files::start(machine.files.clone());
     random::check();
     things::start();
     turns::start(machine.command);
     cpu::start(&machine);
-    let count = cpu::start_others(&machine);
     cpu::lock(); // the others are in the kernel from here on
+    let count = cpu::start_others(&machine);
     turns::all().cpu_count = count;
     memory::leave();
     say!("{count} processors are ready");

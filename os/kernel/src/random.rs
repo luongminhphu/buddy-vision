@@ -1,6 +1,9 @@
-//! Random numbers: ChaCha20, which starts from what the machine gives at power-on. Each answer also replaces the key, so
+//! Random numbers: ChaCha20, which starts from what the machine gives at power-on: from the software that starts the
+//! kernel, and from the processor's own source where there is one. Never from the first alone if both are there: on a
+//! Raspberry Pi 5 with old software it was the same on every board and at every start (CVE-2026-13199).
+//! Each answer also replaces the key, so
 //! that a later look into memory does not tell what was handed out before.
-use crate::{memory::PAGE, program::Cell};
+use crate::{memory::PAGE, program::Cell, say, since_start};
 
 static KEY: Cell<[u32; 8]> = Cell::new([0; 8]);
 
@@ -27,9 +30,44 @@ pub fn block(key: &[u32; 8], counter: u32, nonce: [u32; 3]) -> [u8; 64] {
     out
 }
 
-pub fn seed(from: &[u8]) {
-    assert!(from.len() >= 32, "the machine gives no random start");
-    set_key(&from[..32]);
+/// `source` is where the kernel sees the registers of a Raspberry Pi's own source (RNG200).
+pub fn seed(given: &[u8], source: Option<usize>) {
+    let mut own = [0; 64];
+    let real = source.is_some_and(|at| read(at, &mut own).is_some());
+    if source.is_some() && !real {
+        say!("the processor's source of random numbers does not answer");
+    }
+    assert!(real || given.len() >= 32, "the machine gives no random start");
+    for part in given.chunks(32).chain(own.chunks(32)) {
+        let mut key = *KEY.get();
+        for (k, b) in key.iter_mut().zip(part.chunks_exact(4)) {
+            *k ^= u32::from_le_bytes(b.try_into().unwrap());
+        }
+        set_key(&block(&key, 0, [0; 3])[..32]);
+    }
+}
+
+fn read(at: usize, to: &mut [u8]) -> Option<()> {
+    let register = |i: usize| (at + i) as *mut u32;
+    let since = since_start();
+    unsafe {
+        if register(0).read_volatile() & 0x1fff == 0 {
+            // It is off: it throws away its first 0x40000 bits, which are less random, and starts.
+            // shortcut: that is a quarter of a second at its speed; when a real board shows it, start it before all else
+            register(0x10).write_volatile(0x4_0000);
+            register(0x24).write_volatile(2 << 8);
+            register(0).write_volatile(3 << 13 | 0x1fff);
+        }
+        for word in to.chunks_mut(4) {
+            while register(0xc).read_volatile() <= 16 || register(0x24).read_volatile() & 0xff == 0 {
+                if since_start() - since > 1_000_000_000 {
+                    return None;
+                }
+            }
+            word.copy_from_slice(&register(0x20).read_volatile().to_le_bytes());
+        }
+        (register(0x18).read_volatile() & 0x8000_0020 == 0).then_some(()) // it watches itself, and found nothing wrong
+    }
 }
 
 fn set_key(from: &[u8]) {
