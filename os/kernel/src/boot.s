@@ -244,7 +244,8 @@ shared_clock:                                       // x0: which clock, x1: wher
     ldr x9, SHARED_STARTED
     b 3f
 1:  mov x9, #0
-3:  mrs x10, cntvct_el0
+3:  isb                                             // or the processor may read it before what the program did last
+    mrs x10, cntvct_el0
     ldr x11, SHARED_PER_TICK
     mul x12, x10, x11
     umulh x13, x10, x11

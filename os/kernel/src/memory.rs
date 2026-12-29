@@ -117,6 +117,8 @@ pub struct Piece {
 }
 
 const PIECES: usize = 4096;
+/// How many pages go back in one visit to the kernel. Nobody else gets in meanwhile.
+const AT_ONCE: usize = 2048;
 
 /// What one program sees, or two while one starts the other.
 pub struct Space {
@@ -129,7 +131,7 @@ pub struct Space {
     known: u32, // those whose translations of it are right
     pub heap: usize,
     pub heap_end: usize,
-    pub used: usize, // pages of its own
+    pub used: usize, // pages of its own, and those of its tables
     pub most: usize,
 }
 
@@ -174,7 +176,7 @@ impl Space {
 
     pub fn open(&mut self) -> Option<()> {
         self.top = take()?;
-        (self.count, self.users, self.used, self.most) = (0, 1, 0, 0);
+        (self.count, self.users, self.used, self.most) = (0, 1, 1, 1);
         Some(())
     }
 
@@ -197,21 +199,52 @@ impl Space {
         leave();
     }
 
-    /// Gives everything back. No processor may see it any more.
+    /// The end of this space. No processor may see it any more. What it held goes back with empty().
     pub fn close(&mut self) {
         assert_eq!(self.on, 0, "a space in use");
         self.known = 0;
         unsafe { asm!("dsb ishst", "tlbi aside1is, {}", "dsb ish", "isb", in(reg) self.number << 48) };
-        let table = |at: usize| unsafe { &*((at + KOFF) as *const [usize; 512]) };
-        for &second in table(self.top).iter().filter(|e| **e != 0) {
-            for &third in table(second & PLACE).iter().filter(|e| **e != 0) {
-                table(third & PLACE).iter().filter(|e| **e & OWN != 0).for_each(|e| give(e & PLACE));
-                give(third & PLACE);
+    }
+
+    /// Whether it can be opened: nobody uses it and it is empty.
+    pub fn is_empty(&self) -> bool {
+        self.users == 0 && self.top == 0
+    }
+
+    /// Gives a closed space's pages back, not many more than AT_ONCE. False while there are more.
+    pub fn empty(&mut self) -> bool {
+        let table = |at: usize| unsafe { &mut *(((at & PLACE) + KOFF) as *mut [usize; 512]) };
+        let mut given = 0;
+        for second in table(self.top).iter_mut().filter(|e| **e != 0) {
+            for third in table(*second).iter_mut().filter(|e| **e != 0) {
+                if given >= AT_ONCE {
+                    return false;
+                }
+                for e in table(*third).iter().filter(|e| **e & OWN != 0) {
+                    give(e & PLACE);
+                    given += 1;
+                }
+                give(*third & PLACE);
+                (*third, given) = (0, given + 1);
             }
-            give(second & PLACE);
+            give(*second & PLACE);
+            *second = 0;
         }
         give(self.top);
         (self.top, self.count, self.used) = (0, 0, 0);
+        true
+    }
+
+    /// How far one call gets that empties this much, before others have their turn in the kernel.
+    pub fn part(&mut self, r: Range<usize>) -> Range<usize> {
+        let (mut left, mut end) = (AT_ONCE, r.end);
+        let start = r.start;
+        self.each_until(r, |_, at, _| {
+            left -= 1;
+            end = if left == 0 { at + PAGE } else { end };
+            left > 0
+        });
+        start..end
     }
 
     /// The program's memory from an address to the end of that page, as the kernel sees it. None when the program may
@@ -364,7 +397,7 @@ impl Space {
     }
 
     /// The entry for an address, made on the way when there is something to put in.
-    fn entry(&self, at: usize, make: bool) -> Option<&'static mut usize> {
+    fn entry(&mut self, at: usize, make: bool) -> Option<&'static mut usize> {
         let mut table = self.top;
         for shift in [30, 21] {
             let e = unsafe { &mut *((table + KOFF + (at >> shift & 511) * 8) as *mut usize) };
@@ -373,6 +406,7 @@ impl Space {
                     return None;
                 }
                 *e = take()? | 0b11; // stays until the program ends
+                self.used += 1;
             }
             table = *e & PLACE;
         }
@@ -380,6 +414,9 @@ impl Space {
     }
 
     fn bits(may: u32) -> usize {
+        if may == 0 {
+            return 1 << 10; // there, but not to be seen
+        }
         // Never both: what a program can write it cannot run.
         USED | PROGRAM | OF_ONE | NOT_BY_KERNEL | if may & WRITE == 0 { FIXED } else { 0 } | if may & (RUN | WRITE) == RUN { 0 } else { NOT_BY_PROGRAM }
     }
@@ -410,6 +447,13 @@ impl Space {
 
     /// Walks over the pages that are there.
     fn each(&mut self, r: Range<usize>, mut f: impl FnMut(&mut Self, usize, &'static mut usize)) {
+        self.each_until(r, |s, at, e| {
+            f(s, at, e);
+            true
+        });
+    }
+
+    fn each_until(&mut self, r: Range<usize>, mut f: impl FnMut(&mut Self, usize, &'static mut usize) -> bool) {
         let mut at = r.start;
         while at < r.end {
             match self.entry(at, false) {
@@ -419,8 +463,8 @@ impl Space {
                     at = (at | ((1 << if empty { 30 } else { 21 }) - 1)) + 1;
                 }
                 Some(e) => {
-                    if *e != 0 {
-                        f(self, at, e);
+                    if *e != 0 && !f(self, at, e) {
+                        return;
                     }
                     at += PAGE;
                 }
@@ -478,7 +522,7 @@ impl Space {
         }
         self.each(r.clone(), |_, _, e| {
             let kept = *e & (PLACE | OWN);
-            *e = if may == 0 { kept | 1 << 10 } else { kept | Self::bits(may) };
+            *e = kept | Self::bits(may);
         });
         self.flush(r);
         Ok(())

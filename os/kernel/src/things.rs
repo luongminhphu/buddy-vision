@@ -35,6 +35,7 @@ pub struct Thing {
     pub users: usize,
     pub patient: bool, // whether a program waits when there is nothing to do
     maker: usize,
+    watched: bool, // some list had it once
 }
 
 struct Pipe {
@@ -62,8 +63,17 @@ pub struct All {
     pipes: &'static mut [Pipe],
     watches: &'static mut [[Option<Watched>; WATCHED]],
     counts: u32,
-    pub changed: bool, // since the scheduler last looked
+    pub changed: u128, // what changed since the scheduler last looked, each thing by its bit
     pub maker: usize,  // the program that asks now
+}
+
+/// The bit of the console, and the one for programs that end.
+pub const CONSOLE: u128 = 1 << 126;
+pub const PROGRAM: u128 = 1 << 127;
+
+/// Everything else shares the other bits, so a thread is now and then woken for nothing, but never missed.
+fn bit(i: usize) -> u128 {
+    1 << (i % 126)
 }
 
 static ALL: Cell<Option<All>> = Cell::new(None);
@@ -74,11 +84,11 @@ pub fn all() -> &'static mut All {
 
 pub fn start() {
     *ALL.get() = Some(All {
-        things: memory::list(THINGS, |_| Thing { kind: Kind::Free, users: 0, patient: true, maker: 0 }),
+        things: memory::list(THINGS, |_| Thing { kind: Kind::Free, users: 0, patient: true, maker: 0, watched: false }),
         pipes: memory::list(PIPES, |_| Pipe { pages: [0; 16], read: 0, written: 0, readers: false, writers: false, changes: 0 }),
         watches: memory::list(WATCHES, |_| [None; WATCHED]),
         counts: 0,
-        changed: false,
+        changed: 0,
         maker: 0,
     });
 }
@@ -92,12 +102,31 @@ impl All {
         };
         let mine = self.things.iter().filter(|t| t.users > 0 && t.maker == self.maker && sort(&t.kind) == sort(&kind)).count();
         let i = self.things.iter().position(|t| t.users == 0).filter(|_| mine < MOST[sort(&kind)]).ok_or(FULL)?;
-        self.things[i] = Thing { kind, users: 1, patient, maker: self.maker };
+        self.things[i] = Thing { kind, users: 1, patient, maker: self.maker, watched: false };
         Ok(i)
     }
 
     pub fn thing(&mut self, i: usize) -> &mut Thing {
         &mut self.things[i]
+    }
+
+    /// What a thread waits for when it waits for this thing: the changes that can make it ready.
+    pub fn waits_for(&self, i: usize) -> u128 {
+        match self.things[i].kind {
+            Kind::FromPipe(p) | Kind::ToPipe(p) => bit(p),
+            Kind::Console => CONSOLE,
+            // Whatever is on the list, and the list itself, as another thread may add to it.
+            Kind::Watch(w) => self.watches[w].iter().flatten().fold(bit(i), |all, w| all | self.waits_for(w.thing)),
+            _ => bit(i),
+        }
+    }
+
+    /// Whether a short write would have to be cut in two. Linux promises that up to a page arrives in one piece.
+    pub fn would_cut(&self, i: usize, size: usize) -> bool {
+        match self.things[i].kind {
+            Kind::ToPipe(p) => self.pipes[p].readers && size <= PAGE && RING - (self.pipes[p].written - self.pipes[p].read) < size,
+            _ => false,
+        }
     }
 
     /// Its two ends: to read from, to write to.
@@ -133,7 +162,8 @@ impl All {
         if self.things[i].users > 0 {
             return;
         }
-        for w in self.watches.iter_mut().flatten() {
+        // Looking through all lists takes longer than everything else here, and most things never were on one.
+        for w in self.watches.iter_mut().filter(|_| self.things[i].watched).flatten() {
             if w.is_some_and(|w| w.thing == i) {
                 *w = None;
             }
@@ -150,7 +180,7 @@ impl All {
             _ => return,
         };
         self.pipes[p].changes += 1;
-        self.changed = true;
+        self.changed |= bit(p);
         if !self.pipes[p].readers && !self.pipes[p].writers {
             self.pipes[p].pages.iter().for_each(|p| memory::give(*p));
         }
@@ -166,8 +196,8 @@ impl All {
                 *at += n;
                 Ok(n)
             }
-            Kind::FromPipe(p) => {
-                let p = &mut self.pipes[*p];
+            Kind::FromPipe(which) => {
+                let p = &mut self.pipes[*which];
                 let n = to.len().min(p.written - p.read);
                 if n == 0 && p.writers && !to.is_empty() {
                     return Err(AGAIN);
@@ -175,7 +205,7 @@ impl All {
                 ring(&p.pages, p.read, n, |at, page| to[at..at + page.len()].copy_from_slice(page));
                 p.read += n;
                 p.changes += (n > 0) as u32;
-                self.changed |= n > 0;
+                self.changed |= if n > 0 { bit(*which) } else { 0 };
                 Ok(n)
             }
             Kind::Count(n) => {
@@ -188,7 +218,7 @@ impl All {
                 to[..8].copy_from_slice(&n.to_le_bytes());
                 *n = 0;
                 self.counts += 1;
-                self.changed = true;
+                self.changed |= bit(i);
                 Ok(8)
             }
             Kind::Nothing => Ok(0),
@@ -203,8 +233,8 @@ impl All {
                 n => Ok(n),
             },
             Kind::Nothing => Ok(from.len()),
-            Kind::ToPipe(p) => {
-                let p = &mut self.pipes[*p];
+            Kind::ToPipe(which) => {
+                let p = &mut self.pipes[*which];
                 if !p.readers {
                     return Err(NO_READER);
                 }
@@ -215,14 +245,14 @@ impl All {
                 ring(&p.pages, p.written, n, |at, page| page.copy_from_slice(&from[at..at + page.len()]));
                 p.written += n;
                 p.changes += 1;
-                self.changed |= n > 0;
+                self.changed |= if n > 0 { bit(*which) } else { 0 };
                 Ok(n)
             }
             Kind::Count(n) => {
                 let more = u64::from_le_bytes(from.get(..8).ok_or(WRONG)?.try_into().unwrap());
                 *n = n.checked_add(more).filter(|n| *n < u64::MAX).ok_or(AGAIN)?;
                 self.counts += 1;
-                self.changed = true;
+                self.changed |= bit(i);
                 Ok(8)
             }
             _ => Err(BAD_NUMBER),
@@ -259,6 +289,8 @@ impl All {
             return Err(NOT_ALLOWED);
         }
         let seen = self.ready(thing).1.wrapping_sub(1); // whatever is there now counts as new
+        self.things[thing].watched = true;
+        let which = list;
         let list = self.list(list)?;
         let there = list.iter().position(|w| w.is_some_and(|w| w.number == number && w.thing == thing));
         let new = Some(Watched { number, thing, what, word, seen });
@@ -270,7 +302,7 @@ impl All {
             (2 | 3, None) => return Err(-2),
             _ => return Err(WRONG),
         }
-        self.changed = true;
+        self.changed |= bit(which);
         Ok(())
     }
 

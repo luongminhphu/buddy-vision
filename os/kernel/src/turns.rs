@@ -44,7 +44,7 @@ pub enum State {
     Ready,
     Running,
     /// For a word in memory (its physical address, and which wakers count), for time to pass, for the program it started
-    /// to stand on its own, or for anything to change, after which it makes its call again.
+    /// to stand on its own, or for something it wants to change, after which it makes its call again.
     Word(usize, u32),
     Time,
     Child(usize),
@@ -58,6 +58,8 @@ pub struct Thread {
     pub own: usize, // its own variables: tpidr_el0
     pub state: State,
     pub until: u64, // when it stops waiting; 0 is never
+    pub wants: u128, // what it waits for in State::Change, see things.rs
+    pub done: usize, // how much of its call is done, when that goes on later
     asked: u64,     // the order in which threads began to wait
     queued: u64,    // when it joined the queue
     pub program: usize,
@@ -136,6 +138,7 @@ pub struct All {
     next_id: usize,
     asked: u64,
     earliest: u64,
+    emptying: usize, // spaces that ended and still hold memory
     port_at: u64, // when the serial port is fed again; 0 while nothing waits for it
 }
 
@@ -154,7 +157,7 @@ pub fn start(command: &'static str) {
     }
     let frame = Frame { x: [0; 31], sp: 0, at: 0, state: 0 };
     *ALL.get() = Some(All {
-        threads: memory::list(THREADS, |_| Thread { frame, floats: Floats { v: [0; 32], control: [0; 2] }, own: 0, state: State::Free, until: 0, asked: 0, queued: 0, program: 0, id: 0, blocked: 0, waiting: 0, fault: (0, 0), other_stack: (0, 0), clear: 0 }),
+        threads: memory::list(THREADS, |_| Thread { frame, floats: Floats { v: [0; 32], control: [0; 2] }, own: 0, state: State::Free, until: 0, wants: 0, done: 0, asked: 0, queued: 0, program: 0, id: 0, blocked: 0, waiting: 0, fault: (0, 0), other_stack: (0, 0), clear: 0 }),
         programs: memory::list(PROGRAMS, |_| Program { life: Life::Free, id: 0, parent: 0, space: 0, held: [None; HOLDS], answers: [[0; 4]; 65], threads: 0, starter: 0, service: None, family: 0, name: [0; 24], started: 0, calls: 0, touched: 0, unknown: 0 }),
         spaces: memory::list(PROGRAMS, Space::new),
         used: 0,
@@ -167,6 +170,7 @@ pub fn start(command: &'static str) {
         next_id: 1,
         asked: 0,
         earliest: 0,
+        emptying: 0,
         port_at: 0,
     });
 }
@@ -238,7 +242,7 @@ impl All {
         let id = self.new_id();
         self.used = self.used.max(t + 1);
         let own = &mut self.threads[t];
-        (own.program, own.id, own.until, own.blocked, own.waiting) = (program, id, 0, 0, 0);
+        (own.program, own.id, own.until, own.done, own.blocked, own.waiting) = (program, id, 0, 0, 0, 0);
         (own.other_stack, own.clear, own.own) = ((0, 0), 0, 0);
         own.floats = Floats { v: [0; 32], control: [0; 2] };
         self.programs[program].threads += 1;
@@ -250,7 +254,7 @@ impl All {
     }
 
     pub fn new_space(&mut self) -> Option<usize> {
-        let i = self.spaces.iter().position(|s| s.users == 0)?;
+        let i = self.spaces.iter().position(|s| s.is_empty())?;
         self.spaces[i].open().map(|_| i)
     }
 
@@ -264,6 +268,14 @@ impl All {
                 self.cpus[me].space = 0;
             }
             self.spaces[i].close();
+            self.emptying += 1;
+        }
+    }
+
+    /// Gives back some of what ended programs held. A large one takes many visits, so that nobody waits for all of it.
+    fn empty_some(&mut self) {
+        if self.emptying > 0 && let Some(s) = self.spaces.iter_mut().find(|s| s.users == 0 && !s.is_empty()) {
+            self.emptying -= s.empty() as usize;
         }
     }
 
@@ -340,30 +352,36 @@ impl All {
         n
     }
 
-    /// Looks at the clock and at what changed.
     /// What waits for the serial port goes out a little at a time, by the clock.
     fn feed_port(&mut self, now: u64) {
         if now >= self.port_at {
             self.port_at = if crate::Console.flow() { now + PORT_AGAIN } else { 0 };
-            things::all().changed |= crate::Console.room_again();
+            things::all().changed |= if crate::Console.room_again() { things::CONSOLE } else { 0 };
         }
-        if self.port_at > 0 {
-            self.earliest = self.earliest.min(self.port_at);
-        }
+        self.earliest = self.earliest.min(self.soon(now));
     }
 
+    /// When the kernel has to be back for its own work.
+    fn soon(&self, now: u64) -> u64 {
+        let port = if self.port_at > 0 { self.port_at } else { NEVER };
+        if self.emptying > 0 { port.min(now + PORT_AGAIN) } else { port }
+    }
+
+    /// Looks at the clock and at what changed.
     fn news(&mut self) {
         let now = since_start();
+        self.empty_some();
         self.feed_port(now);
-        if core::mem::take(&mut things::all().changed) {
+        let changed = core::mem::take(&mut things::all().changed);
+        if changed != 0 {
             for t in 0..self.used {
-                if self.threads[t].state == State::Change {
+                if self.threads[t].state == State::Change && self.threads[t].wants & changed != 0 {
                     self.ready(t);
                 }
             }
         }
         // Before memory runs out for everyone, the program that holds the most has to go.
-        if memory::left() < SPARE && !self.programs.iter().any(|p| matches!(p.life, Life::Dying(_))) {
+        if memory::left() < SPARE && self.emptying == 0 && !self.programs.iter().any(|p| matches!(p.life, Life::Dying(_))) {
             let holds = |p: &usize| self.spaces[self.programs[*p].space].used;
             if let Some(p) = (0..PROGRAMS).filter(|p| self.programs[*p].life == Life::Alive).max_by_key(holds) {
                 self.end(p, 9, format_args!("it holds the most and memory runs out"));
@@ -372,7 +390,7 @@ impl All {
         if now < self.earliest {
             return;
         }
-        self.earliest = if self.port_at > 0 { self.port_at } else { NEVER };
+        self.earliest = self.soon(now);
         for t in 0..self.used {
             let own = &mut self.threads[t];
             let waits = matches!(own.state, State::Word(..) | State::Time | State::Change);
@@ -455,7 +473,15 @@ impl All {
                 (self.cpus[me].thread, self.cpus[me].turn_ends, self.cpus[me].short) = (Some(t), since_start() + TURN, false);
                 continue;
             }
+            if self.emptying > 0 || things::all().changed != 0 {
+                // There is work left, for the kernel itself or for a thread. Others may come in before it.
+                cpu::unlock();
+                cpu::lock();
+                continue;
+            }
             if self.services.iter().flatten().all(|s| s.done) && self.programs.iter().all(|p| p.life == Life::Free) {
+                let (ticks, call) = cpu::VISIT.get().longest;
+                say!("the longest visit to the kernel took {} us, for call {call}", crate::ns(ticks) / 1000);
                 say!("all programs are done; {} MB are free", memory::left() >> 20);
                 power_off();
             }
@@ -622,7 +648,7 @@ impl All {
         self.programs[p].life = if parent.is_some() { Life::Ended(how) } else { Life::Free };
         if let Some(parent) = parent {
             self.signal(parent, 17);
-            things::all().changed = true;
+            things::all().changed |= things::PROGRAM;
         }
         if let Some(i) = self.programs[p].service.take() {
             if since_start() - self.programs[p].started > 60_000_000_000 {
@@ -689,6 +715,13 @@ impl All {
     /// Lets the running thread handle what was sent to it. False when that ended the program.
     fn signals(&mut self, t: usize, f: &mut Frame) -> bool {
         while self.threads[t].waiting & !self.threads[t].blocked != 0 {
+            if self.threads[t].done > 0 {
+                if f.x[8] != 64 {
+                    return true; // a call of several visits, which goes on at once: the signal comes after it
+                }
+                // A write that waited says how far it came.
+                (f.x[0], f.at) = (core::mem::take(&mut self.threads[t].done), f.at + 4);
+            }
             if !self.one_signal(t, f) {
                 return false;
             }

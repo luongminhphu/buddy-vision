@@ -3,12 +3,12 @@ use crate::memory::{Full, PAGE, Piece, READ, RUN, TOP, WRITE, up};
 use crate::program::*;
 use crate::things::{self, Kind};
 use crate::turns::{All, Frame, PROGRAMS, THREADS, HOLDS, Held, Life, State, blockable, keep_floats};
-use crate::{KOFF, date, files, random, say, since_start};
+use crate::{KOFF, cpu, date, files, random, say, since_start};
 use core::arch::asm;
 
 /// How much one call copies at most. Nobody else gets into the kernel meanwhile, and programs ask again for the rest.
 const LONG: usize = 256 << 10;
-/// The call waits. It is made again once anything changed.
+/// The call waits. It is made again once something changed that the thread wants.
 const LATER: isize = -10_000;
 /// The registers are already as they should be.
 const SET: isize = -10_001;
@@ -17,6 +17,7 @@ const TOLD: isize = -10_002;
 
 pub fn answer(all: &mut All, t: usize, f: &mut Frame) {
     let (number, a) = (f.x[8], [f.x[0], f.x[1], f.x[2], f.x[3], f.x[4], f.x[5]]);
+    cpu::visit_for(number);
     match ask(all, t, f, number, a).unwrap_or_else(|e| e) {
         LATER => {
             f.at -= 4; // to the instruction that asked
@@ -26,9 +27,22 @@ pub fn answer(all: &mut All, t: usize, f: &mut Frame) {
         SET | TOLD => {}
         n => {
             f.x[0] = n as usize;
-            all.threads[t].until = 0;
+            (all.threads[t].until, all.threads[t].done) = (0, 0);
         }
     }
+}
+
+/// The thread waits until one of these changes.
+fn later(all: &mut All, t: usize, wants: u128) -> isize {
+    all.threads[t].wants = wants;
+    LATER
+}
+
+/// Part of a call is done. It goes on at once, but others get into the kernel first.
+fn go_on(all: &mut All, t: usize, f: &mut Frame, done: usize) -> isize {
+    all.threads[t].done = done;
+    f.at -= 4;
+    SET
 }
 
 /// Whether the time of a call that waits is over. The first time it is asked, the time begins.
@@ -130,7 +144,7 @@ fn each_page(all: &mut All, t: usize, thing: usize, at: usize, size: usize, may:
                 }
             }
             Err(_) if done > 0 => break,
-            Err(AGAIN) if things::all().thing(thing).patient => return Err(LATER),
+            Err(AGAIN) if things::all().thing(thing).patient => return Err(later(all, t, things::all().waits_for(thing))),
             Err(e) => return Err(e),
         }
     }
@@ -142,14 +156,39 @@ fn read(all: &mut All, t: usize, number: usize, at: usize, size: usize) -> Resul
     each_page(all, t, thing, at, size.min(LONG), WRITE, |page| things::all().read(thing, page))
 }
 
-/// shortcut: may write less than was asked where Linux would wait until all is written; programs ask again for the rest
+/// Writes what there is room for now.
 fn write(all: &mut All, t: usize, number: usize, at: usize, size: usize) -> Result<isize, isize> {
     let thing = held(all, t, number)?;
+    if things::all().would_cut(thing, size) {
+        return Err(if things::all().thing(thing).patient { later(all, t, things::all().waits_for(thing)) } else { AGAIN });
+    }
     let done = each_page(all, t, thing, at, size.min(LONG), READ, |page| things::all().write(thing, page));
     if done == Err(NO_READER) {
         all.signal_thread(t, 13);
     }
     done
+}
+
+/// Waits until everything is written, unless the program said that it does not want to wait.
+fn write_all(all: &mut All, t: usize, number: usize, at: usize, size: usize) -> Result<isize, isize> {
+    let thing = things::all().thing(held(all, t, number)?);
+    let waits = thing.patient && matches!(thing.kind, Kind::ToPipe(_) | Kind::Console);
+    let mut done = all.threads[t].done;
+    loop {
+        match write(all, t, number, at.wrapping_add(done), size - done) {
+            Ok(n) => {
+                done += n as usize;
+                if !waits || done == size || n as usize == LONG {
+                    return Ok(done as isize);
+                }
+            }
+            Err(LATER) => {
+                all.threads[t].done = done;
+                return Err(LATER);
+            }
+            Err(e) => return if done > 0 { Ok(done as isize) } else { Err(e) },
+        }
+    }
 }
 
 /// What Linux tells about a file: only its kind, rights and size are real.
@@ -264,7 +303,8 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             *at as isize
         }
         63 => read(all, t, a[0], a[1], a[2])?,
-        64 => write(all, t, a[0], a[1], a[2])?,
+        64 => write_all(all, t, a[0], a[1], a[2])?,
+        // shortcut: 66 may write less than was asked where Linux would wait; programs ask again for the rest
         65 | 66 => {
             let mut sum = 0;
             for i in 0..a[2].min(1024) {
@@ -340,29 +380,31 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             })?;
             let ms = a[3] as i32;
             match n.ok_or(BAD_ADDRESS)? {
-                0 if ms < 0 => return Err(LATER),
-                0 if ms > 0 && !over(all, t, ms as u64 * 1_000_000) => return Err(LATER),
+                0 if ms < 0 || ms > 0 && !over(all, t, ms as u64 * 1_000_000) => return Err(later(all, t, things::all().waits_for(list))),
                 n => n as isize,
             }
         }
         73 => {
             let ns = if a[2] == 0 { None } else { Some(time(all, t, a[2])?) };
-            let mut n = 0;
+            let (mut n, mut wants) = (0, 0);
             for i in 0..a[1].min(HOLDS) {
                 let at = a[0].wrapping_add(i * 8);
                 let asked = get(all, t, at)?;
                 let number = asked as i32;
                 let now = match held(all, t, number as usize) {
                     _ if number < 0 => 0,
-                    Ok(thing) => things::all().ready(thing).0 & (asked >> 32 & 0xffff | 0x18) as u32,
+                    Ok(thing) => {
+                        wants |= things::all().waits_for(thing);
+                        things::all().ready(thing).0 & (asked >> 32 & 0xffff | 0x18) as u32
+                    }
                     Err(_) => 0x20,
                 };
                 space.put(at.wrapping_add(6), &(now as u16).to_le_bytes()).ok_or(BAD_ADDRESS)?;
                 n += (now != 0) as isize;
             }
             match ns {
-                None if n == 0 => return Err(LATER),
-                Some(ns) if n == 0 && ns > 0 && !over(all, t, ns) => return Err(LATER),
+                None if n == 0 => return Err(later(all, t, wants)),
+                Some(ns) if n == 0 && ns > 0 && !over(all, t, ns) => return Err(later(all, t, wants)),
                 _ => n,
             }
         }
@@ -382,7 +424,12 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             space.heap_end as isize
         }
         215 => {
-            space.drop(range(a[0], a[1])?).map_err(full)?;
+            let whole = range(a[0], a[1])?;
+            let part = space.part(whole.start + all.threads[t].done..whole.end);
+            space.drop(part.clone()).map_err(full)?;
+            if part.end < whole.end {
+                return Ok(go_on(all, t, f, part.end - whole.start));
+            }
             0
         }
         216 => {
@@ -455,7 +502,11 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         233 => {
             let r = range(a[0], a[1])?;
             if a[2] == 4 && space.piece(r.start).is_some_and(|p| p.end >= r.end && p.may & WRITE != 0) {
-                space.forget(r);
+                let part = space.part(r.start + all.threads[t].done..r.end);
+                space.forget(part.clone());
+                if part.end < r.end {
+                    return Ok(go_on(all, t, f, part.end - r.start));
+                }
             }
             0
         }
@@ -487,7 +538,7 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 return Err(-10);
             }
             let Some(child) = all.programs.iter().position(|x| mine(x) && matches!(x.life, Life::Ended(_))) else {
-                return if a[2] & 1 != 0 { Ok(0) } else { Err(LATER) };
+                return if a[2] & 1 != 0 { Ok(0) } else { Err(later(all, t, things::PROGRAM)) };
             };
             let Life::Ended(how) = all.programs[child].life else { unreachable!() };
             if a[1] != 0 {

@@ -34,7 +34,7 @@ struct Waiting {
     bytes: [u8; WAITING_SIZE],
     from: usize,
     size: usize,
-    refused: bool, // a program found no room and waits for some
+    refused: bool, // a program found not enough room and waits for some
 }
 
 const WAITING_SIZE: usize = 1 << 14;
@@ -65,7 +65,8 @@ impl Console {
         w.size > 0
     }
 
-    /// Takes in what there is room for and says how much. It goes out in the background.
+    /// Takes in what there is room for and says how much. It goes out on the way out of the kernel and
+    /// later, never here: a program that writes much would find new room again and again, and stay.
     pub fn later(&self, bytes: &[u8]) -> usize {
         let w = WAITING.get();
         let n = bytes.len().min(WAITING_SIZE - w.size);
@@ -73,8 +74,7 @@ impl Console {
             w.bytes[w.from.wrapping_add(w.size) % WAITING_SIZE] = b;
             w.size += 1;
         }
-        w.refused |= n == 0 && !bytes.is_empty();
-        self.flow();
+        w.refused |= n < bytes.len();
         n
     }
 
@@ -125,9 +125,13 @@ macro_rules! read_reg {
 
 /// Nanoseconds since the machine was switched on.
 pub fn since_start() -> u64 {
+    ns(read_reg!("cntvct_el0"))
+}
+
+pub fn ns(ticks: usize) -> u64 {
     // One multiplication: this is asked several times on every way through the kernel, and a division of 128 bits is
     // a loop in software. The factor is a hair too small, by less than a second in a thousand years.
-    (read_reg!("cntvct_el0") as u128 * *PER_TICK.get() as u128 >> 32) as u64
+    (ticks as u128 * *PER_TICK.get() as u128 >> 32) as u64
 }
 
 /// Nanoseconds for each tick of the machine's counter, and ticks for each nanosecond, both times 2^32. Set before the
@@ -149,14 +153,19 @@ pub fn date() -> u64 {
 static STARTED: program::Cell<u64> = program::Cell::new(0);
 
 pub fn power_off() -> ! {
+    finish(0x8400_0008)
+}
+
+/// Asks the machine's own software to switch off, or to start again.
+fn finish(how: u64) -> ! {
     Console.all_out();
-    unsafe { asm!("hvc #0", in("x0") 0x8400_0008u64, options(noreturn)) }
+    unsafe { asm!("hvc #0", in("x0") how, options(noreturn)) }
 }
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
-    say!("the kernel stops: {info}");
-    power_off()
+    say!("the kernel starts again after a mistake: {info}");
+    finish(0x8400_0009)
 }
 
 #[unsafe(no_mangle)]

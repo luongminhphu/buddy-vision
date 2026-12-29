@@ -1,0 +1,20 @@
+name: Buddy OS
+on:
+  push:
+    paths: ["os/**", ".github/workflows/os.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with: {go-version-file: os/try/together/go.mod, cache: false}
+      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends qemu-system-arm gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+      - run: os/try/try.sh # os/kernel/rust-toolchain.toml names the Rust it needs, which rustup gets

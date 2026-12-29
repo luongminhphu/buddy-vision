@@ -1,0 +1,6 @@
+# The kernel is built the same way everywhere. Raise the number on purpose, then run try/try.sh.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["llvm-tools"]
+targets = ["aarch64-unknown-none-softfloat"]
