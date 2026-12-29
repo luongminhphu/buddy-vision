@@ -5,8 +5,11 @@ use crate::program::{AGAIN, BAD_NUMBER, Cell, FULL, NOT_ALLOWED, NO_MEMORY, NO_R
 
 const THINGS: usize = 1024;
 const PIPES: usize = 256;
-const WATCHES: usize = 16;
+const WATCHES: usize = 64;
 const WATCHED: usize = 64; // shortcut: per list; a server with many connections needs more, and a faster way than looking at all
+
+/// How much one program may make, so that one that goes wrong leaves enough for the others.
+const MOST: [usize; 3] = [THINGS / 2, PIPES / 2, WATCHES / 4];
 
 pub const IN: u32 = 1;
 pub const OUT: u32 = 4;
@@ -31,6 +34,7 @@ pub struct Thing {
     pub kind: Kind,
     pub users: usize,
     pub patient: bool, // whether a program waits when there is nothing to do
+    maker: usize,
 }
 
 struct Pipe {
@@ -59,6 +63,7 @@ pub struct All {
     watches: &'static mut [[Option<Watched>; WATCHED]],
     counts: u32,
     pub changed: bool, // since the scheduler last looked
+    pub maker: usize,  // the program that asks now
 }
 
 static ALL: Cell<Option<All>> = Cell::new(None);
@@ -69,18 +74,25 @@ pub fn all() -> &'static mut All {
 
 pub fn start() {
     *ALL.get() = Some(All {
-        things: memory::list(THINGS, |_| Thing { kind: Kind::Free, users: 0, patient: true }),
+        things: memory::list(THINGS, |_| Thing { kind: Kind::Free, users: 0, patient: true, maker: 0 }),
         pipes: memory::list(PIPES, |_| Pipe { pages: [0; 16], read: 0, written: 0, readers: false, writers: false, changes: 0 }),
         watches: memory::list(WATCHES, |_| [None; WATCHED]),
         counts: 0,
         changed: false,
+        maker: 0,
     });
 }
 
 impl All {
     pub fn new(&mut self, kind: Kind, patient: bool) -> Result<usize, isize> {
-        let i = self.things.iter().position(|t| t.users == 0).ok_or(FULL)?;
-        self.things[i] = Thing { kind, users: 1, patient };
+        let sort = |k: &Kind| match k {
+            Kind::FromPipe(_) => 1,
+            Kind::Watch(_) => 2,
+            _ => 0,
+        };
+        let mine = self.things.iter().filter(|t| t.users > 0 && t.maker == self.maker && sort(&t.kind) == sort(&kind)).count();
+        let i = self.things.iter().position(|t| t.users == 0).filter(|_| mine < MOST[sort(&kind)]).ok_or(FULL)?;
+        self.things[i] = Thing { kind, users: 1, patient, maker: self.maker };
         Ok(i)
     }
 

@@ -7,8 +7,8 @@ use crate::program::{Cell, RETURN, WORDS, load};
 use crate::{calls, cpu, files, power_off, read_reg, say, since_start, things};
 use core::arch::asm;
 
-const THREADS: usize = 512;
-const PROGRAMS: usize = 32;
+pub const THREADS: usize = 512;
+pub const PROGRAMS: usize = 32;
 pub const HOLDS: usize = 256;
 const TURN: u64 = 10_000_000; // ns
 const SPARE: usize = 16 << 20;
@@ -93,6 +93,7 @@ pub struct Program {
     pub threads: usize,
     pub starter: usize, // the thread that waits until this program stands on its own, plus 1
     service: Option<usize>,
+    pub family: usize, // the service that it, or the one that started it, belongs to
     name: [u8; 24],
     started: u64,
     pub calls: usize,
@@ -148,7 +149,7 @@ pub fn start(command: &'static str) {
     let frame = Frame { x: [0; 31], sp: 0, at: 0, state: 0 };
     *ALL.get() = Some(All {
         threads: memory::list(THREADS, |_| Thread { frame, floats: Floats { v: [0; 32], control: [0; 2] }, own: 0, state: State::Free, until: 0, asked: 0, program: 0, id: 0, blocked: 0, waiting: 0, fault: (0, 0), other_stack: (0, 0), clear: 0 }),
-        programs: memory::list(PROGRAMS, |_| Program { life: Life::Free, id: 0, parent: 0, space: 0, held: [None; HOLDS], answers: [[0; 4]; 65], threads: 0, starter: 0, service: None, name: [0; 24], started: 0, calls: 0, touched: 0, unknown: 0 }),
+        programs: memory::list(PROGRAMS, |_| Program { life: Life::Free, id: 0, parent: 0, space: 0, held: [None; HOLDS], answers: [[0; 4]; 65], threads: 0, starter: 0, service: None, family: 0, name: [0; 24], started: 0, calls: 0, touched: 0, unknown: 0 }),
         spaces: memory::list(PROGRAMS, Space::new),
         queue: [0; THREADS],
         first: 0,
@@ -469,12 +470,13 @@ impl All {
         };
         let own = &mut self.programs[p];
         (own.life, own.parent, own.space, own.service, own.starter) = (Life::Alive, 0, space, Some(i), 0);
-        own.answers = [[0; 4]; 65];
+        (own.answers, own.family) = ([[0; 4]; 65], i);
         own.begin();
         own.held = [None; HOLDS];
         let t = self.new_thread(p).expect("a thread for each program");
         self.programs[p].id = self.threads[t].id;
         for (n, kind) in [input, things::Kind::Console, things::Kind::Console].into_iter().enumerate() {
+            things::all().maker = self.programs[p].id;
             match things::all().new(kind, true) {
                 Ok(thing) => self.programs[p].held[n] = Some(Held { thing, leave: false }),
                 Err(_) => say!("{path} starts without its input or output"),
@@ -571,6 +573,12 @@ impl All {
         if let Some(i) = self.programs[p].service.take() {
             if since_start() - self.programs[p].started > 60_000_000_000 {
                 self.services[i].as_mut().unwrap().failures = 0; // it was well until now
+            }
+            // What it started goes with it, or each new start would leave more behind.
+            for other in 0..PROGRAMS {
+                if self.programs[other].life == Life::Alive && self.programs[other].family == i {
+                    self.end(other, 9, format_args!("with the service it belongs to"));
+                }
             }
             self.service_ended(i, how, "");
         }

@@ -2,10 +2,12 @@
 use crate::memory::{Full, PAGE, Piece, READ, RUN, TOP, WRITE, up};
 use crate::program::*;
 use crate::things::{self, Kind};
-use crate::turns::{All, Frame, HOLDS, Held, Life, State, blockable, keep_floats};
+use crate::turns::{All, Frame, PROGRAMS, THREADS, HOLDS, Held, Life, State, blockable, keep_floats};
 use crate::{KOFF, date, files, random, say, since_start};
 use core::arch::asm;
 
+/// How much one call copies at most. Nobody else gets into the kernel meanwhile, and programs ask again for the rest.
+const LONG: usize = 256 << 10;
 /// The call waits. It is made again once anything changed.
 const LATER: isize = -10_000;
 /// The registers are already as they should be.
@@ -137,13 +139,13 @@ fn each_page(all: &mut All, t: usize, thing: usize, at: usize, size: usize, may:
 
 fn read(all: &mut All, t: usize, number: usize, at: usize, size: usize) -> Result<isize, isize> {
     let thing = held(all, t, number)?;
-    each_page(all, t, thing, at, size.min(1 << 30), WRITE, |page| things::all().read(thing, page))
+    each_page(all, t, thing, at, size.min(LONG), WRITE, |page| things::all().read(thing, page))
 }
 
 /// shortcut: may write less than was asked where Linux would wait until all is written; programs ask again for the rest
 fn write(all: &mut All, t: usize, number: usize, at: usize, size: usize) -> Result<isize, isize> {
     let thing = held(all, t, number)?;
-    let done = each_page(all, t, thing, at, size.min(1 << 30), READ, |page| things::all().write(thing, page));
+    let done = each_page(all, t, thing, at, size.min(LONG), READ, |page| things::all().write(thing, page));
     if done == Err(NO_READER) {
         all.signal_thread(t, 13);
     }
@@ -178,6 +180,7 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
     let id = all.threads[t].id;
     let p = all.threads[t].program;
     let space = all.space(t);
+    things::all().maker = all.programs[p].id;
     let full = |_: Full| NO_MEMORY;
     // A piece of memory that a program names: whole pages of its own.
     let range = |at: usize, size: usize| match at.checked_add(size).filter(|end| at % PAGE == 0 && size > 0 && *end <= TOP) {
@@ -288,7 +291,7 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             let thing = held(all, t, a[0])?;
             let Kind::File { data, .. } = things::all().thing(thing).kind else { return Err(-29) };
             let rest = &data[a[3].min(data.len())..];
-            let n = rest.len().min(a[2]);
+            let n = rest.len().min(a[2]).min(LONG);
             space.put(a[1], &rest[..n]).ok_or(BAD_ADDRESS)?;
             n as isize
         }
@@ -569,9 +572,9 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         114 => put(all, t, a[1], &[0, 1])?,
         278 => {
             let mut done = 0;
-            while done < a[1].min(1 << 20) {
+            while done < a[1].min(PAGE) {
                 let mut part = [0; 256];
-                let n = part.len().min(a[1] - done);
+                let n = part.len().min(a[1].min(PAGE) - done);
                 random::fill(&mut part[..n]);
                 space.put(a[0].wrapping_add(done), &part[..n]).ok_or(BAD_ADDRESS)?;
                 done += n;
@@ -691,18 +694,26 @@ fn begin(all: &mut All, t: usize, f: &mut Frame, a: [usize; 6]) -> Result<isize,
         return Err(NOT_HERE); // shortcut: no copies of a whole program, which PostgreSQL will need
     }
     let p = all.threads[t].program;
+    // One that goes wrong leaves enough for the others.
+    let id = all.programs[p].id;
+    let children = all.programs.iter().filter(|x| x.life != Life::Free && x.parent == id).count();
+    if thread && all.programs[p].threads >= THREADS / 2 || !thread && children >= PROGRAMS / 2 {
+        return Err(AGAIN);
+    }
     let to = if thread { p } else { all.new_program().ok_or(AGAIN)? };
     let new = all.new_thread(to).ok_or(AGAIN)?;
     let id = all.threads[new].id;
     if !thread {
         let space = all.programs[p].space;
         all.spaces[space].users += 1;
-        let (parent, held, answers) = (all.programs[p].id, all.programs[p].held, all.programs[p].answers);
+        let (parent, held, answers, family) = (all.programs[p].id, all.programs[p].held, all.programs[p].answers, all.programs[p].family);
         held.iter().flatten().for_each(|h| things::all().thing(h.thing).users += 1);
         let own = &mut all.programs[to];
         (own.life, own.id, own.parent, own.space, own.held, own.answers) = (Life::Alive, id, parent, space, held, answers);
+        own.family = family;
         own.starter = if parent_waits { t + 1 } else { 0 };
         own.begin();
+        own.set_name(b"(starting)");
     }
     let blocked = all.threads[t].blocked;
     let own = &mut all.threads[new];

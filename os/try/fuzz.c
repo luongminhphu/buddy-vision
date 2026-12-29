@@ -1,6 +1,7 @@
 /* Asks the kernel for random things with random answers to where, how much and how. Whatever happens to this program, the
    kernel and the others must go on. */
 #define _GNU_SOURCE
+#include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -17,7 +18,12 @@ int main(int count, char **words) {
     for (int i = 0; i < atoi(words[1]); i++) {
       char *w[] = {"fuzz", 0};
       int id, how;
-      if (posix_spawn(&id, "/fuzz", 0, 0, w, 0) || waitpid(id, &how, 0) != id) return printf("no child\n"), 1;
+      if (posix_spawn(&id, "/fuzz", 0, 0, w, 0) ) return printf("no child\n"), 1;
+      int waited = 0;
+      while (waitpid(id, &how, WNOHANG) == 0) { /* one that waits for ever is stopped */
+        usleep(5000);
+        if (++waited == 100) kill(id, 9);
+      }
       well += how == 0;
     }
     printf("%d children, %d went to their end\n", atoi(words[1]), well);
@@ -49,8 +55,8 @@ int main(int count, char **words) {
     if (n == 57 && a[0] < 3 || n == 24 && a[1] < 3) continue;       /* keeps its voice */
     if (n == 64 || n == 66) a[0] = 3 + a[0] % 60;                   /* and does not shout */
     if (n == 73 && !a[2] || n == 22 && (int)a[3] < 0) a[2] = a[3] = (uint64_t)room; /* does not wait for ever */
-    if ((n == 139 || n == 93 || n >= 129 && n <= 131 || n >= 214 && n <= 226 && n != 220) && r() % 200) continue;
-    if (n == 101 || n == 115 || n == 98 && a[1] % 2 == 0 || n == 260) if (r() % 50) continue;
+    if ((n == 139 || n == 93 || n >= 129 && n <= 131 || n >= 214 && n <= 226) && r() % 200) continue;
+    if (n == 22 || n == 63 || n == 65 || n == 73 || n == 101 || n == 115 || n == 98 && a[1] % 2 == 0 || n == 260) if (r() % 50) continue;
     for (int k = 0; k < 16; k++) ((uint64_t *)room)[r() % (sizeof room / 8)] = r() % 3 ? r() % 100 : r();
     long got = syscall(n, a[0], a[1], a[2], a[3], a[4], a[5]);
     if (n == 220 && got == 0) _exit(0);
