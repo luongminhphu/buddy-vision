@@ -277,7 +277,7 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 match done {
                     Ok((n, size)) => {
                         sum += n;
-                        if (n as usize) < size {
+                        if (n as usize) < size || sum as usize >= LONG {
                             break;
                         }
                     }
