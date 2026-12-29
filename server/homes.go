@@ -161,7 +161,7 @@ type homeNews struct {
 
 func (n homeNews) next(s spokeInfo, r homeRules, now time.Time) (m message, tell bool) {
 	switch {
-	case s.JoinedAt == 0:
+	case s.JoinedAt == 0 || s.LockedAt > 0: // an admin shut it out and knows
 		return m, false
 	case s.Online:
 		if !n.told[s.ID] {
@@ -319,6 +319,7 @@ type homeInfo struct {
 	Name     string     `json:"name"` // empty for that one
 	Online   bool       `json:"online"`
 	Waiting  bool       `json:"waiting"` // not connected for the first time yet
+	Locked   bool       `json:"locked"`  // an admin shut its machine out
 	LastSeen int64      `json:"lastSeen"`
 	Cameras  []string   `json:"cameras"` // that the caller may see
 	Rules    *homeRules `json:"rules"`   // for admins, and not for home 0
@@ -342,7 +343,7 @@ func (a *app) listHomes(w http.ResponseWriter, r *request) error {
 	cameras = slices.DeleteFunc(cameras, func(c camera) bool { return !r.scope.sees(c.ID) })
 	homes := []homeInfo{{Online: true, Cameras: camerasIn(cameras, 0)}}
 	for _, s := range spokes {
-		h := homeInfo{ID: s.ID, Name: s.Name, Online: s.Online, Waiting: s.JoinedAt == 0, LastSeen: s.LastSeen, Cameras: camerasIn(cameras, s.ID)}
+		h := homeInfo{ID: s.ID, Name: s.Name, Online: s.Online, Waiting: s.JoinedAt == 0, Locked: s.LockedAt > 0, LastSeen: s.LastSeen, Cameras: camerasIn(cameras, s.ID)}
 		if r.user.Role == admin {
 			rules, ok := own[s.ID]
 			if h.Own = ok; !ok {

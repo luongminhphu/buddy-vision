@@ -15855,6 +15855,176 @@
     }
    }
   },
+  "Đã khoá": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Locked"
+     }
+    }
+   }
+  },
+  "Khoá Spoke": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Lock Spoke"
+     }
+    }
+   }
+  },
+  "Mở khoá Spoke": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Unlock Spoke"
+     }
+    }
+   }
+  },
+  "Khoá Spoke ở %@?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Lock the Spoke at %@?"
+     }
+    }
+   }
+  },
+  "Mở khoá Spoke ở %@?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Unlock the Spoke at %@?"
+     }
+    }
+   }
+  },
+  "Khoá từ %@.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Locked since %@."
+     }
+    }
+   }
+  },
+  "Trong Quản trị, mở chi tiết nơi đó, bấm nút ba chấm rồi Khoá Spoke.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Management, open the details of that place, press the three dots, then Lock Spoke."
+     }
+    }
+   }
+  },
+  "Thiết bị ở đó bị ngắt ngay và không nối lại được, camera ở đó ngừng. Camera, sự kiện và cài đặt vẫn giữ. Bạn mở khoá lại được bất cứ lúc nào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The device there is cut off at once and can't reconnect, and the cameras there stop. Cameras, events and settings are kept. You can unlock it at any time."
+     }
+    }
+   }
+  },
+  "Chỉ mở khoá khi thiết bị đang ở trong tay bạn. Nó tự nối lại trong khoảng 10 phút.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Unlock it only when you have the device. It reconnects by itself within about 10 minutes."
+     }
+    }
+   }
+  },
+  "Thiết bị ở đó không nối vào được, camera ở đó ngừng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The device there can't connect, and the cameras there have stopped."
+     }
+    }
+   }
+  },
+  "Mất hẳn thiết bị thì bấm Thay thiết bị, rồi đổi mật khẩu các camera ở đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If the device is gone for good, press Replace the device, then change the passwords of the cameras there."
+     }
+    }
+   }
+  },
+  "Thiết bị đã khoá không nối lại được nữa. Camera giữ nguyên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The locked device can never connect again. The cameras stay."
+     }
+    }
+   }
+  },
+  "Thiết bị ở nhà khác bị lấy mất? Khoá lại là nó không nối vào đây được nữa. Camera và sự kiện vẫn giữ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Was the device in another home taken? Lock it and it can't connect here any more. Cameras and events are kept."
+     }
+    }
+   }
+  },
+  "Người lấy thẻ nhớ vẫn có thể đọc mật khẩu camera trên đó, nên hãy đổi mật khẩu camera. Sau khi mở khoá, thiết bị có thể mất tới 10 phút để nối lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Whoever has the memory card may still read the camera passwords on it, so change them. After unlocking, the device may take up to 10 minutes to reconnect."
+     }
+    }
+   }
+  },
+  "Thiết bị ở nhà khác bị lấy mất": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The device in another home was taken"
+     }
+    }
+   }
+  },
+  "Thiết bị bị ngắt ngay. Camera, sự kiện và cài đặt vẫn giữ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The device is cut off at once. Cameras, events and settings are kept."
+     }
+    }
+   }
+  },
+  "Mất hẳn thì bấm Thay thiết bị để tạo thẻ nhớ mới, rồi đổi mật khẩu các camera ở đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If it is gone for good, press Replace the device to make a new memory card, then change the passwords of the cameras there."
+     }
+    }
+   }
+  },
   "Thay đổi": {
    "localizations": {
     "en": {

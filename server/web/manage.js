@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { locale, tr } from './i18n.js';
 import { secondHub } from './second.js';
 
-const LOOKS = { lost: [tr('Mất kết nối'), 'wifi-off'], trouble: [tr('Cần xem'), 'triangle-alert'], waiting: [tr('Chờ cắm thiết bị'), 'history'], unknown: [tr('Chưa đo'), 'ellipsis'], good: [tr('Ổn định'), 'check'] };
+const LOOKS = { lost: [tr('Mất kết nối'), 'wifi-off'], trouble: [tr('Cần xem'), 'triangle-alert'], locked: [tr('Đã khoá'), 'lock'], waiting: [tr('Chờ cắm thiết bị'), 'history'], unknown: [tr('Chưa đo'), 'ellipsis'], good: [tr('Ổn định'), 'check'] };
 const SENSED = { '': ['off', tr('Chưa đo')], ok: ['on', tr('Bình thường')], low: ['bad', tr('Thấp hơn mức')], high: ['bad', tr('Cao hơn mức')], silent: ['bad', tr('Không trả lời')] };
 const UNITS = [[/(tC|temperature|temp)$/i, '°C'], [/(rh|humidity|percent)$/i, '%'], [/(apower|power)$/i, 'W'], [/voltage$/i, 'V'], [/current$/i, 'A'], [/pressure$/i, 'hPa']];
 /** The unit that a device most likely means, from what it calls the number. */
@@ -105,8 +105,8 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
     };
 
     const badge = n => {
-      const sign = ['lost', 'trouble'].includes(n.state) ? LOOKS[n.state][1] : n.version === 'failed' || n.system?.version === 'failed' ? 'refresh-cw' : wrongCameras(n).length ? 'cctv' : wrongSensor(n) ? 'activity' : n.version === 'waiting' || n.version === 'updating' || systemBehind(n) ? 'arrow-down' : '';
-      return sign && h('i', { className: `flag${sign === 'arrow-down' ? ' fresh' : n.state === 'lost' ? '' : ' look'}` }, icon(sign));
+      const sign = ['lost', 'trouble', 'locked'].includes(n.state) ? LOOKS[n.state][1] : n.version === 'failed' || n.system?.version === 'failed' ? 'refresh-cw' : wrongCameras(n).length ? 'cctv' : wrongSensor(n) ? 'activity' : n.version === 'waiting' || n.version === 'updating' || systemBehind(n) ? 'arrow-down' : '';
+      return sign && h('i', { className: `flag${sign === 'arrow-down' ? ' fresh' : ['lost', 'locked'].includes(n.state) ? '' : ' look'}` }, icon(sign));
     };
     const spot = (n, at, size, crowded) => {
       const show = e => { if (open === null && (e.type === 'focus' ? e.target.matches(':focus-visible') : e.pointerType === 'mouse')) brief(tip, e.currentTarget, nameOf(n), n.state, says(n), measures(n).filter(([sign]) => ['cpu', 'thermometer', n.id ? 'gauge' : 'activity'].includes(sign))); }, hide = () => { tip.hidden = true; };
@@ -152,7 +152,7 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
     }
 
     const about = n => {
-      const list = sensorsOf(n), wrong = n.online ? wrongCameras(n) : [], hint = n.state === 'lost' ? tr('Kiểm tra điện và dây mạng ở đó. Có mạng là nó tự nối lại.') : n.state === 'waiting' ? tr('Chưa có thiết bị nào nối về. Bấm Cài thiết bị để tải thẻ nhớ cho Raspberry Pi.') : n.version === 'failed' ? whyNot(n) : n.system?.version === 'failed' ? whyNoSystem(n) : n.online && !n.health && n.checked > 0 ? tr('Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.') : '';
+      const list = sensorsOf(n), wrong = n.online ? wrongCameras(n) : [], hint = n.state === 'lost' ? tr('Kiểm tra điện và dây mạng ở đó. Có mạng là nó tự nối lại.') : n.state === 'locked' ? tr('Thiết bị ở đó không nối vào được, camera ở đó ngừng.') : n.state === 'waiting' ? tr('Chưa có thiết bị nào nối về. Bấm Cài thiết bị để tải thẻ nhớ cho Raspberry Pi.') : n.version === 'failed' ? whyNot(n) : n.system?.version === 'failed' ? whyNoSystem(n) : n.online && !n.health && n.checked > 0 ? tr('Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.') : '';
       return [h('header', {}, h('div', {}, h('h2', { tabIndex: -1 }, nameOf(n)), h('small', { className: `state-${n.state}` }, icon(LOOKS[n.state][1]), says(n))), iconButton('x', tr('Đóng'), () => choose(open))),
         hint && h('p', {}, hint), wrong.length > 0 && h('ul', {}, wrong.slice(0, 3).map(c => h('li', {}, icon('cctv'), h('a', { href: `#/monitor/${encodeURIComponent(c.id)}` }, c.name), h('span', { className: 'lamp bad' }, saysOf(c)))), wrong.length > 3 && h('li', {}, h('small', {}, tr`Và ${wrong.length - 3} camera khác`))),
         list.length > 0 && h('ul', {}, list.map(x => h('li', {}, icon(x.kind === 'online' ? 'plug' : 'activity'), x.name, h('span', { className: `lamp ${mark(x)}` }, reading(x))))),
@@ -227,7 +227,7 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
 
   /** Who still waits for a new version shows on the map. */
   function versions(spokes, changed) {
-    const on = h('input', { type: 'checkbox', className: 'switch', checked: data.byItself, onchange: async () => { await run(on, () => api('PUT', '/api/nodes/updates', { byItself: on.checked })); changed(); } }), joined = spokes.filter(n => n.joinedAt > 0), behind = joined.filter(n => n.version !== 'current' || systemBehind(n)).length;
+    const on = h('input', { type: 'checkbox', className: 'switch', checked: data.byItself, onchange: async () => { await run(on, () => api('PUT', '/api/nodes/updates', { byItself: on.checked })); changed(); } }), joined = spokes.filter(n => n.joinedAt > 0 && !n.lockedAt), behind = joined.filter(n => n.version !== 'current' || systemBehind(n)).length;
     return h('section', { className: 'card' }, h('h2', {}, icon('refresh-cw'), tr('Cập nhật Spoke')),
       h('label', { className: 'line' }, h('span', {}, tr('Tự cập nhật')), on),
       joined.length > 0 && h('p', { className: `told${behind ? '' : ' ok'}` }, icon(behind ? 'arrow-down' : 'check'), h('span', {}, behind ? tr`${behind} nơi chờ bản mới. Một nhà cập nhật trước, chạy ổn thì các nhà khác mới theo.` : tr('Mọi Spoke đang chạy bản mới nhất.'))));
@@ -323,7 +323,8 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
       some('temperature') && chart(tr('Nhiệt độ máy'), past.points, [{ key: 'temperature', name: 'one', text: tr('Nhiệt độ') }], degrees),
       some('traffic') && chart(tr('Gửi về Hub'), past.points, [{ key: 'traffic', name: 'one', text: tr('Gửi') }], speed),
       ...list.filter(s => s.kind === 'number' && past.sensors[s.id]?.some(p => p.value !== null)).map(s => chart(s.name, past.sensors[s.id], [{ key: 'value', name: 'one', text: s.name }], v => amount(v, s.unit)))].filter(Boolean) : [];
-    return [h('section', { className: `card state-${n.state}` }, h('p', { className: 'who' }, icon(sign), h('strong', {}, n.reasons.join(', ') || text)),
+    return [h('section', { className: `card state-${n.state}` }, h('p', { className: 'who' }, icon(sign), h('strong', {}, n.reasons.join(', ') || text), n.id > 0 && n.joinedAt > 0 && helpLink('lock')),
+      n.state === 'locked' && h('p', { className: 'info', role: 'status' }, tr`Khoá từ ${when(n.lockedAt)}.`, ' ', tr('Thiết bị ở đó không nối vào được, camera ở đó ngừng.'), ' ', tr('Mất hẳn thiết bị thì bấm Thay thiết bị, rồi đổi mật khẩu các camera ở đó.')),
       n.state === 'lost' && h('p', { className: 'info', role: 'status' }, tr`Lần cuối thấy ${when(n.lastSeen)}. Kiểm tra thiết bị ở đó còn điện và còn dây mạng không. Khi có mạng lại, nó tự nối trong vòng một phút.`),
       n.state === 'waiting' ? h('p', { className: 'info' }, tr('Chưa có thiết bị nào nối về. Bấm Cài thiết bị để tải thẻ nhớ cho Raspberry Pi.')) : h('div', { className: 'about' }, h('dl', {}, rows.map(([what, value]) => h('div', {}, h('dt', {}, what), h('dd', {}, value))))),
       n.online && !x && n.checked > 0 && h('p', { className: 'muted' }, tr('Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.')),

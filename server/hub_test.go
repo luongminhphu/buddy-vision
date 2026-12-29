@@ -228,6 +228,100 @@ func TestOwnKeyAndOwnWayForVideo(t *testing.T) {
 	}
 }
 
+// A stolen machine is shut out at once, and the home keeps its cameras. It gets in again only when an admin says so.
+func TestLockedSpokeStaysOut(t *testing.T) {
+	a, p, token, home, key := otherHome(t)
+	cameraAt(t, "127.0.0.2", "8897")
+	path := "/api/spokes/" + jsonOf(home.ID)
+	call := func(method, path string, in any, want int) string {
+		t.Helper()
+		status, body := p.api(method, path, token, in)
+		if status != want {
+			t.Fatalf("%s %s: %d %s", method, path, status, body)
+		}
+		return body
+	}
+	state := func() (n nodeView) {
+		t.Helper()
+		var page struct{ Nodes []nodeView }
+		if err := json.Unmarshal([]byte(call("GET", "/api/nodes", nil, 200)), &page); err != nil || len(page.Nodes) != 2 {
+			t.Fatalf("%v %+v", err, page)
+		}
+		return page.Nodes[1]
+	}
+	call("POST", "/api/cameras", map[string]string{"name": "Sân ba mẹ", "url": "http://" + spokeHost("127.0.0.2", home.ID) + ":8897/onvif/device_service", "username": "admin", "password": "s3cret&"}, 201)
+	var unused spokeInfo
+	json.Unmarshal([]byte(call("POST", path+"/link", nil, 200)), &unused)
+	address, code, _ := strings.Cut(unused.Link, "/spoke/")
+
+	if status, _ := p.api("POST", path+"/lock", signedIn(t, a, operator), nil); status != 403 {
+		t.Errorf("an operator may lock: %d", status)
+	}
+	call("POST", "/api/spokes/77/lock", nil, 404)
+	l := hub.get(home.ID)
+	call("POST", path+"/lock", nil, 204)
+	select {
+	case <-l.session.CloseChan():
+	case <-time.After(5 * time.Second):
+		t.Fatal("still connected")
+	}
+	if n := state(); n.State != "locked" || n.LockedAt == 0 || n.Online || n.Cameras != 1 {
+		t.Errorf("%+v", n)
+	}
+	if err := key.Run(t.Context()); !errors.Is(err, spoke.ErrRemoved) {
+		t.Errorf("a locked machine: %v", err)
+	}
+	if _, err := spoke.Join(t.Context(), address, code); !errors.Is(err, spoke.ErrCode) {
+		t.Errorf("a link from before still works: %v", err)
+	}
+	if programs, _, err := a.programs(time.Now()); err != nil || len(programs) != 0 {
+		t.Errorf("updates wait for a locked one: %+v %v", programs, err)
+	}
+
+	connects := func(key spoke.Config) {
+		t.Helper()
+		ctx, stop := context.WithCancel(context.Background())
+		ended := make(chan error, 1)
+		go func() { ended <- key.Run(ctx) }()
+		t.Cleanup(func() { stop(); <-ended })
+		for start := time.Now(); hub.get(home.ID) == nil; time.Sleep(10 * time.Millisecond) {
+			if time.Since(start) > 10*time.Second {
+				t.Fatal("does not connect")
+			}
+		}
+	}
+	call("DELETE", path+"/lock", nil, 204)
+	connects(key)
+	back := func() nodeView { // the first connection may try again too, and then takes the place of this one
+		n := state()
+		for start := time.Now(); !n.Online && time.Since(start) < 5*time.Second; n = state() {
+			time.Sleep(10 * time.Millisecond)
+		}
+		return n
+	}
+	if n := back(); n.State == "locked" || n.LockedAt != 0 || !n.Online {
+		t.Errorf("unlocked: %+v", n)
+	}
+
+	// Another machine takes its place. The locked one stays out.
+	call("POST", path+"/lock", nil, 204)
+	for start := time.Now(); hub.get(home.ID) != nil && time.Since(start) < 5*time.Second; time.Sleep(10 * time.Millisecond) {
+	}
+	json.Unmarshal([]byte(call("POST", path+"/link", nil, 200)), &unused)
+	address, code, _ = strings.Cut(unused.Link, "/spoke/")
+	other, err := spoke.Join(t.Context(), address, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connects(other)
+	if n := back(); n.LockedAt != 0 || !n.Online || n.Cameras != 1 {
+		t.Errorf("replaced: %+v", n)
+	}
+	if err := key.Run(t.Context()); !errors.Is(err, spoke.ErrRemoved) {
+		t.Errorf("the replaced machine: %v", err)
+	}
+}
+
 // Somebody who only has the public key sends it, and cannot answer the riddle.
 func TestPublicKeyAloneIsNoKey(t *testing.T) {
 	_, p, _, home, key := otherHome(t)

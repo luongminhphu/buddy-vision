@@ -176,6 +176,9 @@ func TestHomeNews(t *testing.T) {
 	step("still away", time.Hour, false, "")
 	step("back", 2*time.Hour, true, "Nhà ba mẹ đã kết nối lại")
 	step("nothing new", 3*time.Hour, true, "")
+	s.LockedAt = 1
+	step("shut out by an admin", 4*time.Hour, false, "")
+	s.LockedAt = 0
 	quiet := firstRules
 	quiet.TellLost = false
 	s.Online = false

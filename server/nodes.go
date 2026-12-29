@@ -364,7 +364,7 @@ func (a *app) programs(now time.Time) (programs, systems []nodeProgram, err erro
 	if spokeProgram("raspberry-pi.system") != has.System.Sum {
 		has.System.Built = 0
 	}
-	rows, err := a.store.db.Query(`SELECT id, about, update, system_update FROM spokes WHERE joined_at > 0 ORDER BY id`)
+	rows, err := a.store.db.Query(`SELECT id, about, update, system_update FROM spokes WHERE joined_at > 0 AND locked_at = 0 ORDER BY id`)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -938,7 +938,7 @@ func (a *app) nodeNumbers(w http.ResponseWriter, r *request) error {
 
 type nodeView struct {
 	spokeInfo               // ID 0 is this server
-	State     string        `json:"state"` // good, trouble, lost, waiting, or unknown before the first measurement
+	State     string        `json:"state"` // good, trouble, lost, locked, waiting, or unknown before the first measurement
 	Reasons   []string      `json:"reasons"`
 	Health    *spoke.Health `json:"health"`
 	Delay     *float64      `json:"delay"`
@@ -1010,6 +1010,8 @@ func (a *app) listNodes(w http.ResponseWriter, r *request) error {
 		switch {
 		case s.JoinedAt == 0:
 			n.State = "waiting"
+		case s.LockedAt > 0:
+			n.State = "locked"
 		case l == nil:
 			n.State = "lost"
 		}

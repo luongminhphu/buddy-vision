@@ -18,6 +18,7 @@ nonisolated struct Homes: Codable {
         var cameras: [String]
         var rules: Rules? // for admins, and not for home 0
         var own: Bool // it has its own rules
+        var locked: Bool? // an admin shut its machine out
         var title: String { id == 0 ? tr("Nhà có máy chủ") : name }
     }
     var homes: [Home] = []
@@ -117,7 +118,7 @@ struct HomesNews {
     /// News from another home or from a loved one.
     var words: [(mark: Mark, text: String)] {
         rhythm.shared.map { ($0.mark, "\($0.name): \($0.words)") }
-            + homes.homes.filter { $0.id != 0 && !$0.waiting && !$0.online }.map { (.bad, tr("\($0.name) mất kết nối từ \(when($0.lastSeen))")) }
+            + homes.homes.filter { $0.id != 0 && !$0.waiting && $0.locked != true && !$0.online }.map { (.bad, tr("\($0.name) mất kết nối từ \(when($0.lastSeen))")) }
     }
 }
 
@@ -197,7 +198,7 @@ struct HomesView: View {
     private func home(_ home: Homes.Home) -> some View {
         let mine = cameras.filter { home.cameras.contains($0.id) }, lost = mine.count { $0.offline == true }
         return Section {
-            Lamp(mark: home.waiting ? .quiet : home.online ? .good : .bad, text: home.waiting ? tr("Chờ nối lần đầu") : home.online ? tr("Đang kết nối") : tr("Mất kết nối từ \(when(home.lastSeen))"))
+            Lamp(mark: home.waiting || home.locked == true ? .quiet : home.online ? .good : .bad, text: home.waiting ? tr("Chờ nối lần đầu") : home.locked == true ? tr("Đã khoá") : home.online ? tr("Đang kết nối") : tr("Mất kết nối từ \(when(home.lastSeen))"))
             LabeledContent("Camera") {
                 // A home that is cut off says nothing about its cameras.
                 Text(mine.isEmpty ? tr("Chưa có") : !home.online ? tr("\(mine.count) camera, chưa rõ còn chạy không") : lost > 0 ? tr("\(mine.count) camera, \(String(lost)) mất kết nối") : tr("\(mine.count) camera, đều đang chạy"))

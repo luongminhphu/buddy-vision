@@ -220,6 +220,11 @@ enum Guide {
                 "Hub hỏng thì sau khoảng 4 phút Hub phụ tự thay, và quản trị viên nhận thông báo.",
                 "Máy cũ bật lại thì tự thành Hub phụ và chép lại dữ liệu.",
             ]),
+            Topic(id: "lock", name: "Khoá Spoke", question: "Thiết bị ở nhà khác bị lấy mất", tip: "Thiết bị ở nhà khác bị lấy mất? Khoá lại là nó không nối vào đây được nữa. Camera và sự kiện vẫn giữ.", note: "Người lấy thẻ nhớ vẫn có thể đọc mật khẩu camera trên đó, nên hãy đổi mật khẩu camera. Sau khi mở khoá, thiết bị có thể mất tới 10 phút để nối lại.", also: "khoa spoke mat trom lay cap thiet bi bao mat stolen lock revoke thu hoi mo khoa", cover: 1, page: .manage, shots: [
+                "Trong Quản trị, mở chi tiết nơi đó, bấm nút ba chấm rồi Khoá Spoke.",
+                "Thiết bị bị ngắt ngay. Camera, sự kiện và cài đặt vẫn giữ.",
+                "Mất hẳn thì bấm Thay thiết bị để tạo thẻ nhớ mới, rồi đổi mật khẩu các camera ở đó.",
+            ]),
             Topic(id: "sensors", name: "Cảm biến", question: "Theo dõi thiết bị và nhiệt độ ở mỗi nơi", tip: "Hub và Spoke tự hỏi thiết bị trong mạng của mình mỗi 30 giây, và chỉ báo về khi có thay đổi.", note: "Đọc được số đo từ thiết bị trả lời JSON qua HTTP, như Shelly và Tasmota. Zigbee, Modbus và cảm biến cần mật khẩu thì chưa.", also: "sensor kho lanh may in shelly tasmota nha thong minh van phong nha xuong nhiet do", cover: 1, page: .manage, shots: [
                 "Bấm Thêm cảm biến, chọn thiết bị app tìm thấy.",
                 "Theo dõi máy còn hoạt động không, hoặc một số đo như nhiệt độ.",

@@ -21,7 +21,7 @@ nonisolated struct Nodes: Codable {
         var networks: [String]?
         var cameras, joinedAt, lastSeen: Int
         var card: Bool
-        var state: String // good, trouble, lost, waiting, or unknown before the first measurement
+        var state: String // good, trouble, lost, locked, waiting, or unknown before the first measurement
         var reasons: [String]
         var health: Health?
         var delay: Double? // milliseconds
@@ -33,14 +33,17 @@ nonisolated struct Nodes: Codable {
         var alone: Alone? // nil while unknown
         var setup: String // given, waiting or failed
         var setupAt: Int
+        var lockedAt: Int? // 0 unless an admin shut its machine out; an older server says nothing
 
-        static let states = ["lost", "trouble", "waiting", "unknown", "good"]
+        static let states = ["lost", "trouble", "locked", "waiting", "unknown", "good"]
         var title: String { id == 0 ? "Hub" : name }
-        var spoke: Spoke { Spoke(id: id, name: name, online: online, host: host, networks: networks, cameras: cameras, joinedAt: joinedAt, lastSeen: lastSeen, link: "", card: card) }
+        var spoke: Spoke { Spoke(id: id, name: name, online: online, host: host, networks: networks, cameras: cameras, joinedAt: joinedAt, lastSeen: lastSeen, link: "", card: card, lockedAt: lockedAt) }
+        var locked: Bool { (lockedAt ?? 0) > 0 }
         var condition: (String, String) {
             switch state {
             case "lost": (tr("Mất kết nối"), "wifi.slash")
             case "trouble": (tr("Cần xem"), "exclamationmark.triangle")
+            case "locked": (tr("Đã khoá"), "lock")
             case "waiting": (tr("Chờ cắm thiết bị"), "clock")
             case "good": (tr("Ổn định"), "checkmark.circle")
             default: (tr("Chưa đo"), "ellipsis.circle")
@@ -236,7 +239,7 @@ struct ManageView: View {
     /// The card under the map: how it is, what to do about it, and the way to all the rest.
     @ViewBuilder
     private func about(_ node: Nodes.Node, _ sensors: [Nodes.Sensor]) -> some View {
-        let hint = node.state == "lost" ? tr("Kiểm tra điện và dây mạng ở đó. Có mạng là nó tự nối lại.") : node.state == "waiting" ? tr("Chưa có thiết bị nào nối về. Bấm Cài thiết bị để tải thẻ nhớ cho Raspberry Pi.")
+        let hint = node.state == "lost" ? tr("Kiểm tra điện và dây mạng ở đó. Có mạng là nó tự nối lại.") : node.state == "locked" ? tr("Thiết bị ở đó không nối vào được, camera ở đó ngừng.") : node.state == "waiting" ? tr("Chưa có thiết bị nào nối về. Bấm Cài thiết bị để tải thẻ nhớ cho Raspberry Pi.")
             : node.version == "failed" ? node.whyNot : node.system?.version == "failed" ? node.whyNoSystem : node.online && node.health == nil && node.checked > 0 ? tr("Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.") : ""
         VStack(alignment: .leading, spacing: 12) {
             CardHead(title: node.title, words: node.words, symbol: node.condition.1, state: node.state) { choose(nil) }
@@ -282,7 +285,7 @@ struct ManageView: View {
     }
 
     private func updates(_ data: Nodes, _ spokes: [Nodes.Node]) -> some View {
-        let joined = spokes.filter { $0.joinedAt > 0 }, behind = joined.filter { $0.version != "current" || $0.systemBehind }
+        let joined = spokes.filter { $0.joinedAt > 0 && !$0.locked }, behind = joined.filter { $0.version != "current" || $0.systemBehind }
         return Section {
             Toggle("Tự cập nhật", isOn: Binding(get: { data.byItself }, set: { on in
                 self.data?.byItself = on
@@ -318,6 +321,7 @@ private struct NodeView: View {
     @State private var renaming = false
     @State private var removing = false
     @State private var replacing = false
+    @State private var locking = false
     @State private var installing: Spoke?
     @State private var filling: Spoke? // gets cameras
     @State private var updating: Nodes.Update?
@@ -336,7 +340,10 @@ private struct NodeView: View {
                 }
             }
             .navigationTitle(node.title).navigationBarTitleDisplayMode(.inline)
-            .toolbar { if id > 0 { ToolbarItem(placement: .topBarTrailing) { menu(node) } } }
+            .toolbar {
+                if id > 0, node.joinedAt > 0 { ToolbarItem(placement: .topBarTrailing) { Tip("lock") } }
+                if id > 0 { ToolbarItem(placement: .topBarTrailing) { menu(node) } }
+            }
             .refreshable { await load() }
             .task(id: days) {
                 repeat { await load() } while (try? await Task.sleep(for: .seconds(15))) != nil
@@ -351,7 +358,8 @@ private struct NodeView: View {
             } message: { Text(node.cameras > 0 ? "\(node.cameras) camera ở đó cũng bị xoá khỏi Buddy Vision, cùng sự kiện đã lưu. Muốn có lại thì phải cài từ đầu." : "Thiết bị ở đó không nối được nữa. Muốn có lại thì phải cài từ đầu.") }
             .confirmationDialog("Tạo thẻ nhớ cho thiết bị mới?", isPresented: $replacing, titleVisibility: .visible) {
                 Button("Tiếp tục") { link() }
-            } message: { Text("Thiết bị đang dùng vẫn chạy cho tới khi thiết bị mới được cắm. Camera giữ nguyên.") }
+            } message: { Text(node.locked ? "Thiết bị đã khoá không nối lại được nữa. Camera giữ nguyên." : "Thiết bị đang dùng vẫn chạy cho tới khi thiết bị mới được cắm. Camera giữ nguyên.") }
+            .modifier(LocksSpoke(name: node.name, locked: node.locked, asking: $locking) { method in run { try await api.perform(method, "/api/spokes/\(id)/lock") } })
             .sheet(item: $installing, onDismiss: { Task { await load() } }) { InstallView(api: api, home: $0) }
             .sheet(item: $filling, onDismiss: { Task { await load() } }) { AddCamerasView(api: api, home: $0) }
             .updatesSpoke($updating, api: api, error: $error) { await load() }
@@ -367,6 +375,7 @@ private struct NodeView: View {
         Menu {
             Button("Đổi tên", systemImage: "pencil") { name = node.name; renaming = true }
             if node.joinedAt > 0 { Button("Thay thiết bị", systemImage: "arrow.clockwise") { replacing = true } }
+            if node.locked { Button("Mở khoá Spoke", systemImage: "lock.open") { locking = true } } else if node.joinedAt > 0 { Button("Khoá Spoke", systemImage: "lock") { locking = true } }
             Button("Gỡ", systemImage: "trash", role: .destructive) { removing = true }
         } label: { Label("Tuỳ chọn cho \(node.name)", systemImage: "ellipsis") }
     }
@@ -377,6 +386,12 @@ private struct NodeView: View {
         Section {
             Label { Text(node.reasons.isEmpty ? node.condition.0 : node.reasons.joined(separator: ", ")) } icon: { Image(systemName: node.condition.1).foregroundStyle(Monitor.Row.colour(node.state)) }.font(.headline)
             if node.state == "lost" { Text("Lần cuối thấy \(when(node.lastSeen)). Kiểm tra thiết bị ở đó còn điện và còn dây mạng không. Khi có mạng lại, nó tự nối trong vòng một phút.") }
+            if node.state == "locked" {
+                Text("Khoá từ \(when(node.lockedAt ?? 0)).")
+                Text("Thiết bị ở đó không nối vào được, camera ở đó ngừng.")
+                Text("Mất hẳn thiết bị thì bấm Thay thiết bị, rồi đổi mật khẩu các camera ở đó.")
+                Button("Mở khoá Spoke") { locking = true }
+            }
             if node.version == "failed" { failure(node.whyNot) }
             if node.system?.version == "failed" { failure(node.whyNoSystem) }
             if node.state == "waiting" {
@@ -453,6 +468,24 @@ private struct NodeView: View {
         let asked = days
         if let now: Nodes = try? await api.get("/api/nodes") { data = now }
         if let now: Nodes.Past = try? await api.get("/api/nodes/\(id)/history?days=\(asked)"), asked == days { past = now }
+    }
+}
+
+/// Asks before a machine is shut out, and before it is let in again.
+private struct LocksSpoke: ViewModifier {
+    let name: String
+    let locked: Bool
+    @Binding var asking: Bool
+    let perform: (String) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Khoá Spoke ở \(name)?", isPresented: Binding(get: { asking && !locked }, set: { asking = $0 }), titleVisibility: .visible) {
+                Button("Khoá Spoke", role: .destructive) { perform("POST") }
+            } message: { Text("Thiết bị ở đó bị ngắt ngay và không nối lại được, camera ở đó ngừng. Camera, sự kiện và cài đặt vẫn giữ. Bạn mở khoá lại được bất cứ lúc nào.") }
+            .confirmationDialog("Mở khoá Spoke ở \(name)?", isPresented: Binding(get: { asking && locked }, set: { asking = $0 }), titleVisibility: .visible) {
+                Button("Mở khoá Spoke") { perform("DELETE") }
+            } message: { Text("Chỉ mở khoá khi thiết bị đang ở trong tay bạn. Nó tự nối lại trong khoảng 10 phút.") }
     }
 }
 

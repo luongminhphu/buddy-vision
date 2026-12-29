@@ -449,6 +449,29 @@ final class DemoTests: XCTestCase {
     }
 
     @MainActor
+    func testLockSpoke() {
+        let app = launch("-demo")
+        XCTAssertTrue(app.buttons["homes"].appears(within: 10))
+        app.buttons["homes"].tap()
+        row("Quản trị", app).tap()
+        let shop = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Xưởng, ")).firstMatch
+        XCTAssertTrue(shop.appears(within: 5))
+        shop.tap()
+        row("Xem chi tiết", app).tap()
+        let menu = app.buttons["Tuỳ chọn cho Xưởng"].firstMatch
+        XCTAssertTrue(menu.appears(within: 5))
+        menu.tap()
+        app.buttons["Khoá Spoke"].firstMatch.tap()
+        XCTAssertTrue(said("không nối lại được", app).appears(within: 5))
+        shot("156-lock-spoke")
+        app.buttons["Khoá Spoke"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Đã khoá"].firstMatch.appears(within: 5))
+        shot("157-spoke-locked")
+        row("Mở khoá Spoke", app).tap()
+        XCTAssertTrue(said("trong tay bạn", app).appears(within: 5))
+    }
+
+    @MainActor
     func testRewind() {
         let app = launch("-demo")
         app.tabBars.buttons["Camera"].tap()

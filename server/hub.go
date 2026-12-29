@@ -434,13 +434,14 @@ type spokeInfo struct {
 	QR       []byte   `json:"qr"`      // of the link, as a PNG
 	PlaceID  int64    `json:"placeId"` // the site its cameras are put in
 	Since    int64    `json:"onlineSince"`
-	Card     bool     `json:"card"` // the server can make a memory card for a Raspberry Pi
+	Card     bool     `json:"card"`     // the server can make a memory card for a Raspberry Pi
+	LockedAt int64    `json:"lockedAt"` // 0 unless its machine is shut out, see lockSpoke
 }
 
 func (a *app) spokeList() ([]spokeInfo, error) {
 	_, noCard := os.Stat(filepath.Join(spokeDir, "raspberry-pi.rest.gz"))
 	rows, err := a.store.db.Query(`SELECT s.id, s.name, COALESCE(s.place_id, 0), s.about, s.joined_at, s.last_seen,
-		s.code_hash IS NOT NULL AND s.code_until > $1, s.code_until,
+		s.code_hash IS NOT NULL AND s.code_until > $1, s.code_until, s.locked_at,
 		(SELECT count(*) FROM cameras c WHERE c.spoke_id = s.id)
 		FROM spokes s ORDER BY s.name, s.id`, time.Now().Unix())
 	if err != nil {
@@ -450,12 +451,12 @@ func (a *app) spokeList() ([]spokeInfo, error) {
 	list := []spokeInfo{}
 	for rows.Next() {
 		s, about, hello := spokeInfo{Networks: []string{}, Card: noCard == nil}, []byte{}, spoke.Hello{}
-		if err := rows.Scan(&s.ID, &s.Name, &s.PlaceID, &about, &s.JoinedAt, &s.LastSeen, &s.Waiting, &s.Until, &s.Cameras); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.PlaceID, &about, &s.JoinedAt, &s.LastSeen, &s.Waiting, &s.Until, &s.LockedAt, &s.Cameras); err != nil {
 			return nil, err
 		}
 		json.Unmarshal(about, &hello)
 		s.Host, s.OS = hello.Host, hello.OS
-		if l := hub.get(s.ID); l != nil {
+		if l := hub.get(s.ID); l != nil && s.LockedAt == 0 { // a locked one is on its way out
 			hub.mu.Lock()
 			s.Online, s.Since, s.LastSeen = true, l.since.Unix(), time.Now().Unix()
 			if l.networks != nil {
@@ -592,6 +593,39 @@ func (a *app) removeSpoke(w http.ResponseWriter, r *request) error {
 	return nil
 }
 
+// lockSpoke shuts out the machine in a home, for one that was stolen, and keeps the home with its cameras and events. The
+// machine is told the same as after a removal, so also an older program forgets the passwords of the cameras when it calls.
+// A link that nobody used yet ends too: it may have been on that machine.
+func (a *app) lockSpoke(w http.ResponseWriter, r *request) error {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	res, err := a.store.db.Exec(`UPDATE spokes SET locked_at = $1, code_hash = NULL WHERE id = $2 AND joined_at > 0`, time.Now().Unix(), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errNotFound
+	}
+	hub.drop(id) // after the change: whoever connects in between is seen by keepSpoke
+	slog.Info("spoke locked", "by", r.user.ID, "spoke", id)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// unlockSpoke lets the same machine in again. It asks every ten minutes and then gets everything it needs once more.
+func (a *app) unlockSpoke(w http.ResponseWriter, r *request) error {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	res, err := a.store.db.Exec(`UPDATE spokes SET locked_at = 0 WHERE id = $1`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errNotFound
+	}
+	slog.Info("spoke unlocked", "by", r.user.ID, "spoke", id)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
 // joinSpoke trades the code in the link for a key. The code works once, and an older machine's key ends with it.
 func (a *app) joinSpoke(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -614,7 +648,7 @@ func (a *app) joinSpoke(w http.ResponseWriter, r *http.Request) {
 	}
 	var id int64
 	now := time.Now().Unix()
-	err := a.store.db.QueryRow(`UPDATE spokes SET code_hash = NULL, token_hash = $1, public_key = $5, about = $2, joined_at = $3, last_seen = $3
+	err := a.store.db.QueryRow(`UPDATE spokes SET code_hash = NULL, token_hash = $1, public_key = $5, about = $2, joined_at = $3, last_seen = $3, locked_at = 0
 		WHERE code_hash = $4 AND code_until > $3 RETURNING id`, hash, string(about), now, hashToken(in.Code), key).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, r, errNotFound)
@@ -648,7 +682,7 @@ func (a *app) spokeKey(r *http.Request) (id int64, public string, err error) {
 		public = ""
 	}
 	if public != "" {
-		err = a.store.db.QueryRow(`SELECT id FROM spokes WHERE public_key = $1`, public).Scan(&id)
+		err = a.store.db.QueryRow(`SELECT id FROM spokes WHERE public_key = $1 AND locked_at = 0`, public).Scan(&id)
 		if !errors.Is(err, sql.ErrNoRows) {
 			return id, public, err
 		}
@@ -662,7 +696,7 @@ func (a *app) spokeToken(r *http.Request) (id int64, err error) {
 	if !ok {
 		return 0, errNotFound
 	}
-	err = a.store.db.QueryRow(`SELECT id FROM spokes WHERE token_hash = $1`, hashToken(token)).Scan(&id)
+	err = a.store.db.QueryRow(`SELECT id FROM spokes WHERE token_hash = $1 AND locked_at = 0`, hashToken(token)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
@@ -775,7 +809,7 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session, byt
 	// Its key may have been taken back since it was checked.
 	var known bool
 	about, _ := json.Marshal(hello)
-	err := a.store.db.QueryRow(`UPDATE spokes SET last_seen = $1, about = $2 WHERE id = $3 RETURNING TRUE`, time.Now().Unix(), string(about), id).Scan(&known)
+	err := a.store.db.QueryRow(`UPDATE spokes SET last_seen = $1, about = $2 WHERE id = $3 AND locked_at = 0 RETURNING TRUE`, time.Now().Unix(), string(about), id).Scan(&known)
 	if errors.Is(err, sql.ErrNoRows) {
 		session.Close()
 	}

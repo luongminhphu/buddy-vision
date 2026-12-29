@@ -252,6 +252,8 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/spokes/{id}", admin, a.renameSpoke},
 		{"POST /api/spokes/{id}/link", admin, a.renewSpoke},
 		{"DELETE /api/spokes/{id}", admin, a.removeSpoke},
+		{"POST /api/spokes/{id}/lock", admin, a.lockSpoke},
+		{"DELETE /api/spokes/{id}/lock", admin, a.unlockSpoke},
 		{"GET /api/firmware", admin, a.listFirmware},
 		{"GET /api/firmware/upgrades", admin, a.listUpgrades},
 		{"POST /api/cameras/{id}/firmware", admin, a.upgradeOnline},

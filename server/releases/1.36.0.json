@@ -1,0 +1,9 @@
+{
+  "version": "1.36.0",
+  "date": "2026-12-29T15:05:00+07:00",
+  "title": {"vi": "Khoá Spoke khi thiết bị bị lấy mất", "en": "Lock a Spoke when its device is taken"},
+  "new": [
+    {"vi": "Trong Quản trị, mở một nơi rồi bấm Khoá Spoke: thiết bị ở đó bị ngắt ngay và không nối lại được. Camera, sự kiện và cài đặt vẫn giữ.", "en": "In Management, open a place and press Lock Spoke: the device there is cut off at once and can't reconnect. Cameras, events and settings are kept."},
+    {"vi": "Có lại thiết bị thì bấm Mở khoá Spoke. Mất hẳn thì bấm Thay thiết bị.", "en": "Press Unlock Spoke when you have the device back, or Replace the device when it is gone for good."}
+  ]
+}

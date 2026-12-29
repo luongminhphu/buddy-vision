@@ -230,7 +230,7 @@ final class DemoHome {
         case ("DELETE", "diagnosis", _): linked = false
         case ("GET", "homes", _):
             return try json(Homes(homes: [.init(id: 0, name: "", online: true, waiting: false, lastSeen: 0, cameras: cameras.map(\.id), own: false)]
-                + spokes.map { .init(id: $0.id, name: $0.name, online: $0.online, waiting: $0.joinedAt == 0, lastSeen: $0.lastSeen, cameras: [], rules: ownRules ?? rules, own: ownRules != nil) }, rules: rules))
+                + spokes.map { .init(id: $0.id, name: $0.name, online: $0.online, waiting: $0.joinedAt == 0, lastSeen: $0.lastSeen, cameras: [], rules: ownRules ?? rules, own: ownRules != nil, locked: $0.locked) }, rules: rules))
         case (_, "homes", _): // the common rules, or those of the one other home
             let new = body.flatMap { try? JSONDecoder().decode(Homes.Rules.self, from: $0) }
             if id == "rules" { rules = new ?? rules } else { ownRules = new }
@@ -366,9 +366,10 @@ final class DemoHome {
         case ("POST", "nodes", "update"): behind.remove(Int(id) ?? 0)
         case ("GET", "nodes", _):
             func node(_ s: Spoke) -> Nodes.Node {
-                .init(id: s.id, name: s.name, online: s.online, host: s.host, networks: s.networks, cameras: s.cameras, joinedAt: s.joinedAt, lastSeen: s.lastSeen, card: s.card, state: s.joinedAt == 0 ? "waiting" : s.online ? "good" : "lost", reasons: [],
+                let state = s.joinedAt == 0 ? "waiting" : s.locked ? "locked" : s.online ? "good" : "lost"
+                return .init(id: s.id, name: s.name, online: s.online, host: s.host, networks: s.networks, cameras: s.cameras, joinedAt: s.joinedAt, lastSeen: s.lastSeen, card: s.card, state: state, reasons: [],
                       health: s.online ? .init(cpu: 14, memory: 38, disk: 27, temperature: 51, uptime: 19 * 86400) : nil, delay: s.online && s.id > 0 ? 38 : nil, traffic: s.online && s.id > 0 ? 2.4e6 : nil, checked: Self.ago(0),
-                      version: s.joinedAt == 0 ? "" : behind.contains(s.id) ? "waiting" : "current", failure: "", system: s.id == 0 ? nil : .init(built: Self.ago(60 * 24 * 40), version: oldSystem.contains(s.id) ? "waiting" : "current", failure: ""), alone: s.id == 0 || !s.online ? nil : rules.keep ? .init(cameras: 2, flows: 1) : .init(cameras: 0, flows: 0), setup: s.online ? "given" : "waiting", setupAt: s.online ? Self.ago(130) : 0)
+                      version: s.joinedAt == 0 ? "" : behind.contains(s.id) ? "waiting" : "current", failure: "", system: s.id == 0 ? nil : .init(built: Self.ago(60 * 24 * 40), version: oldSystem.contains(s.id) ? "waiting" : "current", failure: ""), alone: s.id == 0 || !s.online ? nil : rules.keep ? .init(cameras: 2, flows: 1) : .init(cameras: 0, flows: 0), setup: s.online ? "given" : "waiting", setupAt: s.online ? Self.ago(130) : 0, lockedAt: s.lockedAt)
             }
             return try json(Nodes(nodes: [node(Spoke(id: 0, name: "", online: true, host: "buddy", networks: ["192.168.1.0/24"], cameras: cameras.count, joinedAt: 1, lastSeen: Self.ago(0), link: "", card: true))] + spokes.map(node), sensors: sensors, byItself: byItself))
         case (_, "nodes", _): byItself = (body.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) })?["byItself"] ?? byItself
@@ -380,6 +381,7 @@ final class DemoHome {
                 sensors.append(one)
             }
         case ("GET", "spokes", _): return try json(spokes)
+        case (_, "spokes", "lock"): if let i = spokes.firstIndex(where: { String($0.id) == id }) { spokes[i].online = method != "POST"; spokes[i].lockedAt = method == "POST" ? Self.ago(0) : 0 }
         case ("DELETE", "spokes", _): spokes.removeAll { String($0.id) == id }
         case ("PUT", "spokes", _): if let i = spokes.firstIndex(where: { String($0.id) == id }) { spokes[i].name = fields?.name ?? spokes[i].name }
         case ("POST", "spokes", _): // a link that leads nowhere

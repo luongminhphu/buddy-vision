@@ -11,6 +11,9 @@ nonisolated struct Spoke: Codable, Identifiable {
     var cameras, joinedAt, lastSeen: Int // joinedAt is 0 until it was installed
     var link: String // shown once, when it is made
     var card: Bool // the server can make a memory card for a Raspberry Pi
+    var lockedAt: Int? // 0 unless an admin shut its machine out; an older server says nothing
+
+    var locked: Bool { (lockedAt ?? 0) > 0 }
 
     // Cameras in another home carry the number of their spoke behind the address: 192.168.1.20.s5.spoke
     /// The home an address is in.

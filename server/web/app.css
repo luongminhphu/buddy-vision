@@ -1033,7 +1033,7 @@ small.off { display: flex; align-items: center; gap: .35rem }
 .overview .state-trouble { --c: var(--look); --on: #38260a; --say: var(--alert-ink) }
 .overview .state-lost { --c: var(--gone); --on: light-dark(#fff, #101a2c); --say: var(--danger) }
 .overview .state-waiting { --c: var(--soon); --on: var(--c); --say: var(--accent) }
-.overview .state-unknown { --c: var(--control); --on: light-dark(#fff, #101a2c); --say: var(--muted) }
+.overview :is(.state-unknown, .state-locked) { --c: var(--control); --on: light-dark(#fff, #101a2c); --say: var(--muted) }
 .overview [class*=state-] > .icon { color: inherit }
 .health { display: flex; flex-wrap: wrap; gap: var(--near); margin-block: -.4rem }
 .health button { border-color: transparent; background: none; color: var(--say); padding: 0 .6rem; font-variant-numeric: tabular-nums }
@@ -1061,7 +1061,7 @@ small.off { display: flex; align-items: center; gap: .35rem }
 .orb.state-lost:not(.hub)::before { background: none; border: 2px solid var(--c); animation: call 2.4s ease-out infinite }
 @keyframes call { 0% { scale: .8; opacity: .8 } 80%, to { scale: 1.7; opacity: 0 } }
 .orb.state-waiting { background: var(--surface); outline: 2px dashed var(--c); outline-offset: -2px }
-.orb.state-waiting::before, .orb.hub::before { content: none }
+.orb:is(.state-waiting, .state-locked, .hub)::before { content: none }
 .orb.hub, .orb.hub:hover { background: #305390; color: #fff; box-shadow: inset 0 0 0 6px #ffffff1a }
 .orb:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px }
 .orb > .icon { width: 44%; height: 44% }

@@ -158,7 +158,7 @@ struct StarMap: View {
     }
 
     private func badge(_ node: Nodes.Node) -> String? {
-        if ["lost", "trouble"].contains(node.state) { return node.condition.1 }
+        if ["lost", "trouble", "locked"].contains(node.state) { return node.condition.1 }
         if node.version == "failed" || node.system?.version == "failed" { return "arrow.triangle.2.circlepath" }
         if monitor?.wrong(at: node.id).isEmpty == false { return "web.camera" }
         if sensors.contains(where: { $0.node == node.id && ["low", "high", "silent"].contains($0.state) }) { return "waveform.path.ecg" }
@@ -217,7 +217,7 @@ struct StarMap: View {
             if state == "lost" {
                 let part = still ? 0.55 : min(1, now.truncatingRemainder(dividingBy: 2.4) / 1.92)
                 context.stroke(circle(0.8 + 0.9 * part), with: .color(paint.opacity(0.8 * (1 - part))), lineWidth: 2)
-            } else if state != "waiting" {
+            } else if !["waiting", "locked"].contains(state) {
                 let pace = state == "trouble" ? 1.4 : 3.2, wave = still ? 0 : (1 - cos(now / pace * 2 * .pi)) / 2
                 context.fill(circle(1.24 + 0.16 * wave), with: .color(paint.opacity(0.22 - 0.12 * wave)))
             }

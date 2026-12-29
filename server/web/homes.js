@@ -150,7 +150,7 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
 
   /* ---------- the page for every day ---------- */
 
-  const online = x => (x.waiting ? condition('wait', tr('Chờ nối lần đầu')) : x.online ? condition('on', tr('Đang kết nối')) : condition('bad', tr`Mất kết nối từ ${when(x.lastSeen)}`));
+  const online = x => (x.waiting ? condition('wait', tr('Chờ nối lần đầu')) : x.locked ? condition('off', tr('Đã khoá')) : x.online ? condition('on', tr('Đang kết nối')) : condition('bad', tr`Mất kết nối từ ${when(x.lastSeen)}`));
   function homeCard(x, reload) {
     const cameras = state.cameras.filter(c => x.cameras.includes(c.id)), lost = cameras.filter(c => c.offline), last = state.events.find(e => x.cameras.includes(e.cameraId)), mine = state.gadgets.filter(g => x.cameras.includes(g.cameraId));
     return h('section', { className: 'card' }, h('h2', {}, icon('house'), nameOf(x)),
@@ -177,7 +177,7 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
 
   /** On the first screen, only when there is news from another home or from a loved one. */
   function strip() {
-    const away = state.homes.homes.filter(x => x.id !== 0 && !x.waiting && !x.online);
+    const away = state.homes.homes.filter(x => x.id !== 0 && !x.waiting && !x.locked && !x.online);
     const words = [...state.rhythm.shared.map(r => [MOODS[r.state], `${r.name}: ${mood(r)}`]), ...away.map(x => ['bad', tr`${x.name} mất kết nối từ ${when(x.lastSeen)}`])];
     if (!words.length && phone.matches && worth()) words.push(['on', far() ? tr('Mọi nhà đang kết nối') : tr('Địa điểm')]); // on a phone nothing else leads there
     return words.length ? [h('a', { className: 'card homes', href: '#/homes' }, icon('house'), h('span', {}, words.map(([mark, text]) => h('span', { className: `lamp ${mark}` }, text))), icon('chevron-right'))] : [];

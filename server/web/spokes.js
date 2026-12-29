@@ -27,8 +27,15 @@ export function spokes(kit) {
     }),
     iconButton('pencil', tr`Đổi tên ${s.name}`, () => rename(s, changed)),
     s.joinedAt > 0 && button('refresh-cw', tr('Thay thiết bị'), async () => {
-      if (await confirm(tr('Tạo thẻ nhớ cho thiết bị mới?'), tr('Tiếp tục'), tr('Thiết bị đang dùng vẫn chạy cho tới khi thiết bị mới được cắm. Camera giữ nguyên.'))) install(await api('POST', `/api/spokes/${s.id}/link`), changed);
-    })];
+      if (await confirm(tr('Tạo thẻ nhớ cho thiết bị mới?'), tr('Tiếp tục'), s.lockedAt ? tr('Thiết bị đã khoá không nối lại được nữa. Camera giữ nguyên.') : tr('Thiết bị đang dùng vẫn chạy cho tới khi thiết bị mới được cắm. Camera giữ nguyên.'))) install(await api('POST', `/api/spokes/${s.id}/link`), changed);
+    }),
+    s.joinedAt > 0 && (s.lockedAt ? button('lock-open', tr('Mở khoá Spoke'), async e => {
+      const c = e.currentTarget;
+      if (await confirm(tr`Mở khoá Spoke ở ${s.name}?`, tr('Mở khoá Spoke'), tr('Chỉ mở khoá khi thiết bị đang ở trong tay bạn. Nó tự nối lại trong khoảng 10 phút.'))) { await run(c, () => api('DELETE', `/api/spokes/${s.id}/lock`), tr('Đã mở khoá. Thiết bị tự nối lại trong khoảng 10 phút.')); changed(); }
+    }) : button('lock', tr('Khoá Spoke'), async e => {
+      const c = e.currentTarget;
+      if (await confirm(tr`Khoá Spoke ở ${s.name}?`, tr('Khoá Spoke'), tr('Thiết bị ở đó bị ngắt ngay và không nối lại được, camera ở đó ngừng. Camera, sự kiện và cài đặt vẫn giữ. Bạn mở khoá lại được bất cứ lúc nào.'))) { await run(c, () => api('POST', `/api/spokes/${s.id}/lock`), tr`Đã khoá Spoke ở ${s.name}`); changed(); }
+    }))];
 
   /** The next step for that home. */
   const main = (s, changed) => (s.online ? button('plus', tr('Thêm camera ở đây'), () => addCameras(s.id), { className: 'primary' })

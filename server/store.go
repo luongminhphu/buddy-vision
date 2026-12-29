@@ -607,6 +607,7 @@ ALTER TABLE people ADD COLUMN IF NOT EXISTS how TEXT NOT NULL DEFAULT '', -- whe
 ALTER TABLE people_answers ADD COLUMN IF NOT EXISTS match REAL, ADD COLUMN IF NOT EXISTS subject_id BIGINT REFERENCES subjects(id) ON DELETE SET NULL; -- whom the app guessed
 CREATE INDEX IF NOT EXISTS people_answers_subject ON people_answers(subject_id);
 CREATE INDEX IF NOT EXISTS people_maybe ON people(maybe_id);
+ALTER TABLE spokes ADD COLUMN IF NOT EXISTS locked_at BIGINT NOT NULL DEFAULT 0; -- when an admin shut its machine out; 0: it may connect
 ALTER TABLE spokes ADD COLUMN IF NOT EXISTS public_key TEXT UNIQUE; -- in the place of token_hash; the spoke alone has the private half
 ALTER TABLE spokes ADD COLUMN IF NOT EXISTS system_update JSONB NOT NULL DEFAULT '{}'; -- as update, for the system on a memory card
 ALTER TABLE spokes ADD COLUMN IF NOT EXISTS update JSONB NOT NULL DEFAULT '{}'; -- the last try to change its program, see nodes.go
