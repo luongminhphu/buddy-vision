@@ -92,9 +92,52 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
         }, { 'aria-label': tr`Nối ${d.name}` });
         return h('li', {}, icon('plug'), h('div', {}, h('strong', {}, d.name), said), join);
       };
-      box.replaceChildren(list.length ? h('ul', { className: 'people' }, list.map(row)) : h('p', { className: 'info' }, tr('Không thấy Shelly hay Tasmota nào trong mạng này. Thiết bị Zigbee cần Zigbee2MQTT, bấm Nối thiết bị khác.')));
+      box.replaceChildren(list.length ? h('ul', { className: 'people' }, list.map(row)) : h('p', { className: 'info' }, tr('Không thấy Shelly hay Tasmota nào trong mạng này. Hãy kiểm tra thiết bị đã có điện và ở cùng mạng.')));
     });
   }
+
+  const PHASES = { asked: tr('Đang chuẩn bị.'), fetching: tr('Đang tải phần mềm Zigbee, có thể mất vài phút.'), starting: tr('Đang khởi động Zigbee.'), gone: tr('Không thấy USB Zigbee. Hãy cắm lại vào máy chủ.') };
+  const newcomers = g => (g.zigbee?.until > Date.now() / 1000 ? g.zigbee.until : 0);
+  const changing = g => newcomers(g) > 0 || g.zigbee?.meeting || ['asked', 'fetching', 'starting'].includes(g.zigbee?.phase);
+
+  /** The Zigbee stick in the server itself: use it, let devices in, stop using it. */
+  function stick(g, turnOn, reload) {
+    const z = g.zigbee;
+    const put = body => api('PUT', '/api/zigbee', body).finally(reload);
+    const row = (name, said, stop, action) => [h('ul', { className: 'people' }, h('li', {}, icon('usb'), h('div', {}, h('strong', {}, name), said), helpLink('zigbee'), stop)), action && h('div', { className: 'row end' }, action)];
+    if (!z.on) {
+      const use = (s, b, adapter) => run(b, async () => { if (!g.on) await turnOn(); await put({ on: true, port: s.port, adapter }); return true; }, tr('Đã nhận. App đang chuẩn bị Zigbee.'));
+      const ask = s => {
+        let chip = 'ember';
+        const el = dialog(tr('Chọn loại chip'), h('div', { className: 'stack' }, h('p', { className: 'muted' }, tr('USB này không tự cho biết chip bên trong. Tên chip thường ghi trên hộp hoặc trang bán hàng.')),
+          field(tr('Chip'), select([['ember', 'Silicon Labs (EFR32, MG21, MG24)'], ['zstack', 'Texas Instruments (CC2652, CC1352)']], chip, v => { chip = v; })),
+          h('div', { className: 'row end' }, button('check', tr('Dùng'), async e => { if (await use(s, e.currentTarget, chip)) el.close(); }, { className: 'primary' }))));
+      };
+      return z.sticks.map(s => row(s.name, h('small', {}, !z.ready ? tr('Cần bộ cập nhật để tải phần mềm Zigbee.') : s.adapter ? tr('USB Zigbee, đang cắm vào máy chủ') : tr('Có thể là USB Zigbee, đang cắm vào máy chủ')), null,
+        !z.ready ? h('a', { className: 'button', href: '#/settings/update' }, tr('Mở Cập nhật'))
+          : button('', g.on ? tr('Dùng') : tr('Bật và dùng'), e => (s.adapter ? use(s, e.currentTarget) : ask(s)), { 'aria-label': `${g.on ? tr('Dùng') : tr('Bật và dùng')} ${s.name}` })));
+    }
+    if (!g.on) return null;
+    const mine = z.sticks.find(s => s.port === z.port), until = newcomers(g), live = z.phase === 'running';
+    const pair = on => e => run(e.currentTarget, () => api('PUT', '/api/zigbee/pairing', { on }).finally(reload));
+    const stop = iconButton('x', tr('Ngừng dùng USB Zigbee'), async e => {
+      const b = e.currentTarget;
+      if (g.things.some(t => t.paired) && !await confirm(tr('Ngừng dùng USB Zigbee?'), tr('Ngừng dùng'), tr('Thiết bị Zigbee ngừng báo cho tới khi bạn dùng lại USB này. Không cần ghép lại.'))) return;
+      run(b, () => put({ on: false }), tr('Đã ngừng dùng USB Zigbee'));
+    });
+    const left = h('strong', {}), tick = () => { const s = Math.max(0, Math.round(until - Date.now() / 1000)); left.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+    if (until) { tick(); const timer = setInterval(() => (left.isConnected ? tick() : clearInterval(timer)), 1000); }
+    return [row(mine?.name ?? tr('USB Zigbee'), h('small', { className: ['gone', 'failed'].includes(z.phase) ? 'failed' : '' }, live ? tr('Zigbee đang chạy') : z.problem || PHASES[z.phase]), stop,
+      z.phase === 'failed' ? button('refresh-cw', tr('Thử lại'), e => run(e.currentTarget, () => put({ on: true, port: z.port, adapter: z.adapter }))) : live && !until && button('plus', tr('Ghép thiết bị'), pair(true))),
+    live && until > 0 && h('div', { className: 'info stack' }, h('p', {}, z.meeting ? tr('Đã thấy một thiết bị mới, đang hỏi thông tin. Để thiết bị gần máy chủ thêm một lát.') : tr('Giữ nút ghép trên thiết bị khoảng 5 giây, tới khi đèn nháy. Thiết bị mới tự hiện trong danh sách bên dưới.')),
+      h('div', { className: 'row between' }, h('span', {}, tr('Còn nhận thiết bị mới'), ' ', left), button('', tr('Xong'), pair(false)))),
+    live && z.failed && h('p', { className: 'failed' }, tr('Thiết bị vừa rồi chưa ghép xong. Đưa lại gần máy chủ, giữ nút ghép rồi thử lại.'))];
+  }
+
+  const forget = (t, reload) => iconButton('trash-2', tr`Gỡ ${t.name}`, async e => {
+    const b = e.currentTarget;
+    if (await confirm(tr`Gỡ ${t.name}?`, tr('Gỡ'), tr('Thiết bị rời mạng Zigbee. Cảm biến và luồng đang dùng thiết bị này sẽ ngừng. Muốn dùng lại thì ghép lại.'), true)) run(b, () => api('POST', '/api/zigbee/remove', { device: t.id }).finally(reload), tr`Đã gỡ ${t.name}`);
+  });
 
   function place(g, only, reload) {
     const put = async on => { const got = await api('PUT', `/api/nodes/${g.node}/gateway`, { on }); if (got.password) passwords.set(g.node, got.password); await reload(); };
@@ -109,12 +152,13 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
     const values = t => t.points.filter(p => p.value !== null).sort((p, q) => (p.measures === 'battery') - (q.measures === 'battery')).slice(0, 4) // the battery is the least news
       .map((p, i) => { const s = p.measures in YES_NO ? now(p) : `${NUMBERS[p.measures][0]} ${now(p)}`; return i && p.measures in YES_NO ? s.toLowerCase() : s; }).join(', ');
     return h('section', { className: 'stack' }, h('label', { className: 'line' }, h('span', {}, only ? tr('Bật cổng thiết bị') : placeName(g.node)), flip), status && h('p', { className: g.on ? 'failed' : 'muted' }, status),
+      g.zigbee && !g.problem && (!g.on || live) && stick(g, () => put(true), reload),
       live && g.things.length > 0 && h('ul', { className: 'people' }, g.things.map(t => {
         const free = t.points.some(p => !added(g, t, p)), some = t.points.some(p => added(g, t, p));
-        return h('li', {}, icon(t.points.some(p => p.switch) ? 'plug' : signOf({ measures: t.points.find(p => p.measures !== 'battery')?.measures })), h('div', {}, h('strong', {}, t.name), h('small', { className: t.online ? '' : 'failed' }, t.online ? values(t) || t.model || tr('Chưa gửi số nào') : tr('Không trả lời'))),
-          free && (some ? iconButton('plus', tr`Thêm phần khác của ${t.name}`, () => add(g, t, reload)) : button('plus', tr('Thêm'), () => add(g, t, reload), { 'aria-label': tr`Thêm ${t.name}` })), !free && h('small', { className: 'suits good' }, icon('check'), tr('Đã thêm')));
+        return h('li', {}, icon(t.points.some(p => p.switch) ? 'plug' : signOf({ measures: t.points.find(p => p.measures !== 'battery')?.measures })), h('div', {}, h('strong', {}, t.name), h('small', { className: t.online ? '' : 'failed' }, t.online ? values(t) || (t.model !== t.name && t.model) || tr('Chưa gửi số nào') : tr('Không trả lời'))),
+          free && (some ? iconButton('plus', tr`Thêm phần khác của ${t.name}`, () => add(g, t, reload)) : button('plus', tr('Thêm'), () => add(g, t, reload), { 'aria-label': tr`Thêm ${t.name}` })), !free && h('small', { className: 'suits good' }, icon('check'), tr('Đã thêm')), t.paired && g.zigbee?.phase === 'running' && forget(t, reload));
       })),
-      live && !g.things.length && h('p', { className: 'muted' }, tr('Chưa có thiết bị nào nối vào. Bấm Tìm trong mạng để app tự cài Shelly và Tasmota.')),
+      live && !g.things.length && h('p', { className: 'muted' }, tr('Chưa có thiết bị nào nối vào. Bấm Tìm trong mạng để app tự cài Shelly và Tasmota.'), ' ', g.zigbee && !g.zigbee.on && !g.zigbee.sticks.length && tr('Có thiết bị Zigbee thì cắm một USB Zigbee vào máy chủ, app tự nhận ra.')),
       live && h('div', { className: 'row end wrap' }, button('webhook', tr('Nối thiết bị khác'), () => connect(g, reload)), button('search', tr('Tìm trong mạng'), look(g, found, reload))), found);
   }
 
@@ -128,7 +172,8 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
       h('p', { className: 'muted' }, tr('Cảm biến và ổ cắm Zigbee, Shelly, Tasmota nối vào đây, ngay trong mạng nhà. Thêm vào app rồi thì dùng được trong Tự động hoá.')),
       ...list.map(g => place(g, list.length === 1, reload)));
     const reload = async () => { await get(); draw(); };
-    const timer = setInterval(() => { if (box.isConnected) reload().catch(() => {}); else clearInterval(timer); }, 8000); // devices come in
+    let ticks = 0;
+    const timer = setInterval(() => { if (!box.isConnected) clearInterval(timer); else if (++ticks % 4 === 0 || list?.some(changing)) reload().catch(() => {}); }, 2000); // devices come in
     return section(box, tr('Cổng thiết bị'), get, draw);
   };
   return { card };

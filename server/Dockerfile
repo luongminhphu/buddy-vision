@@ -77,7 +77,7 @@ FROM alpine:3.23
 ARG WEEK
 RUN apk add --no-cache ffmpeg ca-certificates tini tzdata iptables \
  && adduser -D -u 10001 app \
- && install -d -o 10001 -g 10001 /hub \
+ && install -d -o 10001 -g 10001 /hub /zigbee \
  && install -d -o 10001 -g 10001 -m 700 /backups # a new volume takes over whose it is
 COPY --from=build /buddy-vision /usr/local/bin/buddy-vision
 COPY --from=spokes /spokes /usr/local/share/buddy-spoke

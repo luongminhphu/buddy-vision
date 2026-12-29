@@ -61,8 +61,12 @@ var updateFailures = map[string]string{
 
 // readFacts reads key=value lines. A key may come several times.
 func readFacts(name string) map[string][]string {
+	return factsIn(filepath.Join(updateDir, "state", name))
+}
+
+func factsIn(path string) map[string][]string {
 	facts := map[string][]string{}
-	raw, err := os.ReadFile(filepath.Join(updateDir, "state", name))
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return facts
 	}

@@ -2,7 +2,8 @@
 # Updates Buddy Vision when an admin presses the button in the app. Install it once, as the person who runs docker compose:
 #   sh updater.sh install
 # The server can't do this itself, since whoever controls Docker controls the whole machine. All it can do is leave an empty
-# file in update/ask. That file only says "now": what is installed is always the main branch of this repository.
+# file in update/ask. That file only says "now": what is installed is always the main branch of this repository. A file named
+# zigbee starts the service of that name in compose.yaml, which most homes don't need and so don't download.
 # GitHub builds and tests every version, so this machine, often a Raspberry Pi, only downloads it. It builds one itself only
 # when there is none for its chip, or GitHub's registry does not answer.
 set -eu
@@ -96,6 +97,13 @@ start() { # $1: the commit before
 	git diff --quiet "$1" HEAD -- Caddyfile caddy || docker compose up -d --no-build --force-recreate --no-deps caddy
 }
 
+zigbee() {
+	rm -rf update/ask/zigbee
+	printf 'phase=fetching\nat=%s\n' "$(date +%s)" >$state/zigbee
+	if docker compose --profile zigbee up -d --no-deps zigbee; then phase=started; else phase=failed; fi
+	printf 'phase=%s\nat=%s\n' $phase "$(date +%s)" >$state/zigbee
+}
+
 update() {
 	# Told before the question is gone: in between, the app would read how the update before this one ended.
 	tell fetching
@@ -123,6 +131,10 @@ update() {
 		docker image rm $old >/dev/null 2>&1 || true
 		check || true
 		tell done
+		if [ -s $state/zigbee ]; then # a new version of it may have come along
+			git diff --quiet "$before" HEAD -- zigbee.sh || docker compose --profile zigbee rm -sf zigbee
+			zigbee
+		fi
 		return
 	fi
 	echo "The new version does not answer. Going back to $before." >&2
@@ -194,6 +206,7 @@ UNIT
 case ${1:-} in
 install) install ;;
 run)
+	if [ -e update/ask/zigbee ]; then zigbee; fi
 	if [ -e update/ask/update ]; then
 		update
 	else

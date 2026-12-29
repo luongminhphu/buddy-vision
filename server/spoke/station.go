@@ -91,6 +91,7 @@ type Station struct {
 	Table    func() map[string]string  // the network cards nearby; ARP when nil
 	SetClock func(now time.Time) error // nil where the machine has a clock of its own
 	Hub      bool                      // this is the hub itself, which is never cut off from itself
+	Helper   func() string             // the password of Zigbee2MQTT on this machine; nil where there is none
 
 	mu    sync.Mutex
 	list  []*watched

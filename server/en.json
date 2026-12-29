@@ -999,5 +999,18 @@
   "{0} phát hiện khí gas": "{0} detects gas",
   "Kiểm tra ngay tại chỗ.": "Check on site now.",
   "{0} đã hết báo": "{0} is clear again",
-  "Cảm biến không còn thấy nguy hiểm.": "The sensor no longer detects danger."
+  "Cảm biến không còn thấy nguy hiểm.": "The sensor no longer detects danger.",
+  "Một phần mềm khác trên máy chủ đang dùng USB này. Hãy tắt phần mềm đó, app tự thử lại.": "Another program on the server is using this USB stick. Close that program and the app tries again by itself.",
+  "Zigbee chưa nối được vào cổng thiết bị. App tự thử lại.": "Zigbee could not connect to the device gateway. The app keeps trying by itself.",
+  "USB Zigbee không trả lời. Hãy rút ra, cắm lại rồi thử lại.": "The Zigbee USB stick doesn't answer. Unplug it, plug it back in and try again.",
+  "Máy chủ chưa tải được phần Zigbee. Hãy kiểm tra Internet rồi thử lại.": "The server could not download the Zigbee part. Check the internet connection and try again.",
+  "Hãy bật cổng thiết bị trước.": "Turn on the device gateway first.",
+  "Máy chủ chưa có bộ cập nhật, nên chưa tải được phần Zigbee. Hãy cài bộ cập nhật một lần trong Cài đặt, Cập nhật.": "The server has no updater yet, so it can't download the Zigbee part. Install the updater once in Settings, Updates.",
+  "Không còn thấy USB này. Hãy cắm lại vào máy chủ.": "This USB stick is no longer there. Plug it back into the server.",
+  "Hãy chọn loại chip của USB này.": "Choose the chip of this USB stick.",
+  "Zigbee chưa sẵn sàng. Chờ một lát rồi thử lại.": "Zigbee isn't ready yet. Wait a moment and try again.",
+  "Chưa gỡ được thiết bị này. Hãy thử lại.": "This device could not be removed. Try again.",
+  "Đổi Zigbee": "Changed Zigbee",
+  "Ghép thiết bị Zigbee": "Paired Zigbee devices",
+  "Gỡ thiết bị Zigbee": "Removed a Zigbee device"
 }

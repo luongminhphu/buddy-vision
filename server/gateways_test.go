@@ -37,6 +37,11 @@ func (d mqttDevice) say(topic, payload string) { d.send(0x30, append(mqttText(to
 
 func newMQTTDevice(t *testing.T, password, listens string) mqttDevice {
 	t.Helper()
+	return newMQTTUser(t, spoke.GatewayUser, password, listens)
+}
+
+func newMQTTUser(t *testing.T, user, password, listens string) mqttDevice {
+	t.Helper()
 	var d mqttDevice
 	for start := time.Now(); ; time.Sleep(20 * time.Millisecond) {
 		conn, err := net.Dial("tcp4", "127.0.0.1:"+strconv.Itoa(int(spoke.GatewayPort)))
@@ -49,7 +54,7 @@ func newMQTTDevice(t *testing.T, password, listens string) mqttDevice {
 		}
 	}
 	t.Cleanup(func() { d.conn.Close() })
-	d.send(0x10, append(append(mqttText("MQTT"), 4, 0xC2, 0, 60), mqttText("test", spoke.GatewayUser, password)...))
+	d.send(0x10, append(append(mqttText("MQTT"), 4, 0xC2, 0, 60), mqttText("test", user, password)...))
 	in := bufio.NewReader(d.conn)
 	if answer := make([]byte, 4); true {
 		if _, err := io.ReadFull(in, answer); err != nil || answer[3] != 0 {

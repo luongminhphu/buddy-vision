@@ -64,12 +64,13 @@ func (a *app) askGateway(ctx context.Context, id int64, call spoke.Call, into an
 }
 
 type gatewayView struct {
-	Node    int64  `json:"node"` // 0: this server
-	On      bool   `json:"on"`
-	Online  bool   `json:"online"` // the place answers
-	User    string `json:"user"`
-	Port    int    `json:"port"`
-	Problem string `json:"problem"` // why nothing is known of it
+	Node    int64       `json:"node"` // 0: this server
+	On      bool        `json:"on"`
+	Online  bool        `json:"online"` // the place answers
+	User    string      `json:"user"`
+	Port    int         `json:"port"`
+	Problem string      `json:"problem"` // why nothing is known of it
+	Zigbee  *zigbeeView `json:"zigbee"`  // of the stick in this server; null where there can be none
 	spoke.GatewayState
 }
 
@@ -126,6 +127,7 @@ func (a *app) listGateways(w http.ResponseWriter, r *request) error {
 		})
 	}
 	wg.Wait()
+	list[0].Zigbee = a.zigbeeNow(w, time.Now())
 	writeJSON(w, http.StatusOK, list)
 	return nil
 }
