@@ -7,7 +7,7 @@ const around = new Function(`${code.match(/^export function around\([\s\S]*?^}/m
 const pictureOf = new Function(`${code.match(/^const PLACES = .*$/m)[0]} ${code.match(/^export const pictureOf = .*$/m)[0].replace('export ', '')} return pictureOf;`)();
 
 test('no spoke touches another one, the hub or the edge', () => {
-  for (const [width, height] of [[328, 416], [358, 560], [720, 500], [1100, 640]]) for (let count = 1; count <= 30; count++) {
+  for (const [width, height] of [[328, 416], [358, 560], [720, 500], [1100, 416], [1100, 640]]) for (let count = 1; count <= 30; count++) {
     const star = around(count, width, height), all = [...star.spots.map(s => ({ ...s, size: star.size })), { x: star.x, y: star.y, size: star.hub }];
     for (const [i, a] of all.entries()) {
       assert.ok(a.x >= a.size / 2 && a.x <= width - a.size / 2 && a.y >= a.size / 2 && a.y <= height - a.size / 2, `${count} in ${width}: ${i} over the edge`);

@@ -13,7 +13,7 @@ Giao diện web cho máy tính và điện thoại, cùng ứng dụng iPhone, �
 - **Rewind (Tìm checkpoint)**: khoanh một chỗ trên hình, app tìm ngược trong 24 giờ xem chỗ đó đổi từ lúc nào và mở đúng đoạn video. Cần bản ghi trên camera hoặc đầu ghi, và cần AI.
 - **Nâng cao**: tuỳ chọn riêng mà từng camera báo là có. Hikvision, Annke, Dahua và TP-Link VIGI có thêm công tắc cho tính năng AI, đèn, âm thanh, chữ trên hình và ghi hình.
 - **Firmware**: phiên bản từng camera đang chạy, bản mới do chính camera Hikvision, Annke, Dahua hỏi hãng mỗi ngày, hoặc trang của hãng để lấy file rồi tải lên. Quản trị viên xác nhận từng camera, mỗi lần một camera. Chưa thử trên camera thật.
-- **Giám sát**: chỉ quản trị viên mở được. Khoảng 30 giây một lần, máy chủ đo mỗi camera có trả lời không, nhanh hay chậm, và đang gửi bao nhiêu hình tới máy chủ. Số liệu giữ 7 ngày. Camera có SNMP (nên dùng SNMP 3) còn cho biết tổng lưu lượng gửi và nhận. Máy chủ chỉ đọc qua SNMP, và mật khẩu SNMP được mã hoá như mật khẩu camera.
+- **Sức khoẻ camera** (trang *Quản trị*): chỉ quản trị viên mở được. Khoảng 30 giây một lần, máy chủ đo mỗi camera có trả lời không, nhanh hay chậm, và đang gửi bao nhiêu hình tới máy chủ. Số liệu giữ 7 ngày. Camera có SNMP (nên dùng SNMP 3) còn cho biết tổng lưu lượng gửi và nhận. Máy chủ chỉ đọc qua SNMP, và mật khẩu SNMP được mã hoá như mật khẩu camera.
 - **Router** (Cài đặt, mục Router): nối UniFi bằng tài khoản chỉ xem để biết lưu lượng của mọi camera. Bật nhận NetFlow 9, IPFIX hoặc sFlow từ router để biết camera kết nối tới IP và nước nào. Khi bật, máy chủ mở cổng UDP 2055 trong mạng nhà và chỉ nhận từ địa chỉ router đã nhập. Bản Docker dùng mạng của máy chủ nên không cần khai báo thêm cổng, nhưng tường lửa của máy (như `ufw`) phải cho cổng này đi qua từ router. Đừng mở cổng này ra Internet. Nước được tra ngay trong máy chủ: This site or product includes IP2Location LITE data available from https://lite.ip2location.com.
 
 | Quyền | Người xem | Người vận hành | Quản trị viên |
@@ -23,7 +23,7 @@ Giao diện web cho máy tính và điện thoại, cùng ứng dụng iPhone, �
 | Xoay camera, che riêng tư, chỉnh hình ảnh, hỏi Trợ lý nhà, gán tên | | Có | Có |
 | Luồng video, tính năng AI của camera, rơ-le, khởi động lại | | | Có |
 | Thêm camera, sửa bản đồ, khu vực, lời nhắc, người dùng | | | Có |
-| Giám sát tình trạng và băng thông camera | | | Có |
+| Quản trị: sức khoẻ và băng thông camera | | | Có |
 
 **Khu vực**: chia camera theo địa điểm, toà nhà, tầng, phòng hoặc khoảng sân. Có thể bỏ qua cấp không dùng. Quản trị viên cho mỗi người xem tất cả, vài khu vực, vài camera, hoặc kết hợp cả hai. Máy chủ chặn camera ngoài quyền ở mọi nơi, gồm hình, sự kiện, bản đồ, cảnh báo và thông báo đẩy.
 

@@ -781,36 +781,18 @@ dialog h2 { font-size: var(--head) }
 
 /* how the cameras are doing */
 .monitor { display: grid; gap: var(--gap) }
-.tally { display: flex; flex-wrap: wrap; gap: .35rem 1.5rem }
-.tally li { display: flex; align-items: center; gap: .4rem }
-.tally b, .monitor dd { font-weight: 500; font-variant-numeric: tabular-nums }
+.monitor dd { font-weight: 500; font-variant-numeric: tabular-nums }
 .state-good > .icon, .state-good .who .icon { color: var(--ok) }
-.state-trouble > .icon, .state-trouble .who :is(.icon, small), .gauge .wrong dd { color: var(--alert-ink) }
+.state-trouble > .icon, .state-trouble .who :is(.icon, small) { color: var(--alert-ink) }
 .state-lost > .icon, .state-lost .who :is(.icon, small) { color: var(--danger) }
-.gauge { color: inherit; text-decoration: none; grid-template-rows: auto 1fr auto; padding: 1rem; border: 1px solid transparent; transition: border-color .15s }
-.gauge:hover { border-color: var(--control) }
-.gauge.state-trouble { background: color-mix(in oklab, var(--alert) 13%, var(--surface)); border-color: var(--alert) }
-.gauge.state-lost { background: color-mix(in oklab, var(--danger) 9%, var(--surface)); border-color: var(--danger) }
-.gauge .who { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .5rem; align-items: center; align-content: start; line-height: 1.35 }
-.gauge .who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.gauge .who small { grid-column: 1 / -1 }
-.gauge dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: .15rem; align-content: start }
-.gauge dl > div { display: flex; justify-content: space-between; gap: .5rem; font-size: var(--small) }
-.gauge dt { white-space: nowrap }
-.gauge dd { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.trend { display: grid; gap: .5rem }
-.trend .plot { display: block; height: 40px; border-top: 0 }
-.trend .answered { height: 8px; border-radius: 4px }
 .monitor p.who { display: flex; align-items: center; gap: .5rem }
 .about { display: grid; gap: 1rem }
 .about dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: .75rem 1.25rem } /* the facts across the top, the charts two by two below */
 .about dl > div { display: grid; line-height: 1.35; align-content: start }
 .about dd { text-align: left }
 @media (min-width: 641px) { .about > .row { justify-content: start; grid-template-columns: repeat(auto-fit, 13.5rem) } }
-@media (max-width: 640px) { .gauge { padding: .75rem } .monitor > .fit { gap: var(--near) } .gauge dl > div { font-size: var(--small) } .trend .plot { display: none } }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 420px), 50% - 1.25rem), 1fr)); gap: var(--gap) 2.5rem }
 .even > * { flex: 1 1 8rem }
-.to-monitor { width: 100% }
 .where { display: grid }
 .monitor .where details { border-top: 1px solid var(--line) }
 .monitor .where summary { min-height: 48px; margin-inline: -.6rem; padding: .4rem .6rem; border-radius: 10px; flex-wrap: wrap; gap: 0 1rem }
@@ -1041,7 +1023,7 @@ small.off { display: flex; align-items: center; gap: .35rem }
 }
 
 /* Quản trị: a star, the hub in the middle. A colour and a sign say how each place is, its figures come when one is chosen. */
-.overview { --good: light-dark(#2f8a50, #58bd7c); --look: light-dark(#e0a02c, #f0bd55); --gone: light-dark(#c23b2c, #f0705f); --soon: light-dark(#5a79b0, #8eabdc); display: grid; gap: var(--near) }
+.overview { --good: light-dark(#2f8a50, #58bd7c); --look: light-dark(#e0a02c, #f0bd55); --gone: light-dark(#c23b2c, #f0705f); --soon: light-dark(#5a79b0, #8eabdc); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--near) }
 .overview .state-good { --c: var(--good); --on: light-dark(#fff, #101a2c); --say: light-dark(#2a7746, #74cf94) }
 .overview .state-trouble { --c: var(--look); --on: #38260a; --say: var(--alert-ink) }
 .overview .state-lost { --c: var(--gone); --on: light-dark(#fff, #101a2c); --say: var(--danger) }
@@ -1053,7 +1035,7 @@ small.off { display: flex; align-items: center; gap: .35rem }
 .health button:first-child { margin-left: -.6rem }
 .health button[aria-pressed=true] { background: var(--sunken); color: var(--say); border-color: var(--say) }
 .star { position: relative; padding: 0; overflow: hidden; gap: 0 }
-.heaven { position: relative; height: clamp(26rem, 100dvh - 17rem, 40rem); overflow: hidden }
+.heaven { position: relative; height: clamp(26rem, 100dvh - 25rem, 40rem); overflow: hidden }
 .world { position: absolute; inset: 0; transform-origin: 0 0; transition: transform .5s cubic-bezier(.3, 1.2, .5, 1) }
 .world > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke-linecap: round }
 .cable { stroke: var(--c); stroke-width: 3 }
@@ -1087,19 +1069,22 @@ small.off { display: flex; align-items: center; gap: .35rem }
 .world.one > :not(.on) { opacity: 0; visibility: hidden }
 .world.one > .on > span { display: none }
 .figures { position: absolute; pointer-events: none }
-.figures > div { position: absolute; translate: -50% -50%; display: grid; justify-items: center }
+.ring { display: grid; justify-items: center }
+.figures > .ring { position: absolute; translate: -50% -50% }
+.overview .rings { display: flex; flex-wrap: wrap; gap: var(--near) 1.25rem }
 .figures.fresh > div { animation: bloom .45s cubic-bezier(.3, 1.5, .5, 1) backwards }
 @keyframes bloom { from { scale: .2; opacity: 0 } }
-.figures dt { order: 2; font-size: var(--small); line-height: 1.3; color: var(--muted); white-space: nowrap }
-.figures dd { position: relative; isolation: isolate; width: 78px; height: 78px; display: grid; place-content: center; justify-items: center; font-size: var(--small); font-weight: 600; line-height: 1.3; white-space: nowrap }
-.figures dd > svg:first-child { position: absolute; inset: 0; z-index: -1; fill: none; stroke: var(--good); stroke-width: 5; stroke-linecap: round }
-.figures .wrong dd > svg:first-child { stroke: var(--look) }
-.figures .wrong dd { color: var(--alert-ink) }
-.figures .long dd { font-size: var(--mini) }
-.figures circle:first-child { fill: var(--bg); stroke-opacity: .22 }
-.figures dd > .icon { width: 17px; height: 17px; color: var(--muted) }
-.brief { position: absolute; z-index: 2; width: max-content; max-width: 16rem; padding: .6rem .9rem; border-radius: 14px; background: var(--surface); box-shadow: 0 4px 24px #0003; pointer-events: none; display: grid }
+.ring dt { order: 2; font-size: var(--small); line-height: 1.3; color: var(--muted); white-space: nowrap }
+.ring dd { position: relative; isolation: isolate; width: 78px; height: 78px; display: grid; place-content: center; justify-items: center; font-size: var(--small); font-weight: 600; line-height: 1.3; white-space: nowrap }
+.ring dd > svg:first-child { position: absolute; inset: 0; z-index: -1; fill: none; stroke: var(--good); stroke-width: 5; stroke-linecap: round }
+.ring.wrong dd > svg:first-child { stroke: var(--look) }
+.ring.wrong dd { color: var(--alert-ink) }
+.ring.long dd { font-size: var(--mini) }
+.ring circle:first-child { fill: var(--bg); stroke-opacity: .22 }
+.ring dd > .icon { width: 17px; height: 17px; color: var(--muted) }
+.brief { position: absolute; z-index: 2; width: max-content; max-width: 18rem; padding: .6rem .9rem; border-radius: 14px; background: var(--surface); box-shadow: 0 4px 24px #0003; pointer-events: none; display: grid }
 .brief p { display: flex; gap: .9rem; font-size: var(--small); font-variant-numeric: tabular-nums }
+.brief span { white-space: nowrap }
 .brief span, .overview small { display: flex; align-items: center; gap: .35rem }
 .overview small { color: var(--say); font-weight: 500 }
 .brief .icon, .overview small .icon { width: 1.1em; height: 1.1em }
@@ -1113,6 +1098,15 @@ small.off { display: flex; align-items: center; gap: .35rem }
 .star:not(.beside) > .open { height: 23.5rem }
 .star:not(.beside) > .quiet { height: 12rem }
 .beside > .about-node { position: absolute; right: 1.25rem; top: 50%; translate: 0 -50%; width: 330px; max-height: calc(100% - 2rem); overflow: auto; border: 0; border-radius: var(--r); background: var(--surface); box-shadow: 0 6px 32px #0003 }
+.lit { position: relative }
+.lenses { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr)); gap: var(--near); justify-items: center }
+.lens { display: grid; align-content: start; justify-items: center; gap: .5rem; width: 100%; min-width: 0; padding: .6rem .25rem; border: 0; border-radius: 14px; background: none; font-size: var(--small); font-weight: 600; line-height: 1.2; white-space: normal }
+.lens[aria-expanded=true] { background: var(--sunken) }
+.lens > i { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--c); color: var(--on) }
+.lens > i > .icon { width: 24px; height: 24px }
+.lens > span { max-width: 100%; text-wrap: balance; overflow-wrap: anywhere }
+.lit > .about-node { padding: var(--near) 0 0 }
+.lit > .about-node .button { flex: 0 1 auto }
 .readings { display: flex; flex-wrap: wrap; gap: var(--near) }
 .readings li { max-width: 100% }
 .readings a { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; min-height: 44px; padding: .25rem .9rem; border-radius: 14px; background: var(--sunken); color: inherit; text-decoration: none }
