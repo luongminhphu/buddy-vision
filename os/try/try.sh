@@ -23,7 +23,7 @@ start() { # <command line of the kernel> <more for the emulator>...
   else
     machine=(-M "virt,gic-version=2${extra:-}" -cpu "${cpu:-cortex-a72}" -smp 4 -m 2048 -nic none)
   fi
-  timeout -k 5 "${most:-60}" "${QEMU:-qemu-system-aarch64}" "${machine[@]}" -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/files" -append "$command" "$@" < /dev/null
+  timeout -k 5 "${most:-60}" "${QEMU:-qemu-system-aarch64}" "${machine[@]}" -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/${files:-files}" -append "$command" "$@" < /dev/null
 }
 if [ $# -gt 0 ]; then
   command=$1
@@ -98,6 +98,8 @@ ready='4 processors are ready.*all programs are done'
 kernel=moved extra=,virtualization=on check 'another address, and started as a Raspberry Pi 5 does it' 'once /together' "$ready"
 extra=,memory-backend=m check '16 GB of memory, most of it above 4 GB' 'once bad 10 1; once /together' ' MB of memory, 1[56][0-9]* MB free.*'"$ready" -m 16G -object memory-backend-ram,id=m,size=16G,reserve=off
 check 'memory in two pieces, and little of it' 'once bad 6; once bad 10 1' "$ready" -m 384 -object memory-backend-ram,id=a,size=256M -object memory-backend-ram,id=b,size=128M -numa node,memdev=a -numa node,memdev=b
+python3 "$here/pack.py" "$out/few" bad="$out/bad"
+files=few never='STILL' check 'too little memory for its lists: it says so and writes over nothing' 'once bad 3' "no piece of memory is large enough for the kernel's lists" -m 8
 if "${QEMU:-qemu-system-aarch64}" -M help | grep -q raspi4b; then
   export board=pi4
   check 'Raspberry Pi 4: programs, threads and timers' 'once /together; once waits' "$ready"

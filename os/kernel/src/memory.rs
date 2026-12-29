@@ -226,6 +226,8 @@ pub struct Full;
 pub fn list<T>(count: usize, new: impl Fn(usize) -> T) -> &'static mut [T] {
     let f = FREE.get();
     let pages = up(count * size_of::<T>()) / PAGE;
+    // Or the list would run on into whatever lies behind the piece: the machine's own memory, or the files.
+    assert!(pages * PAGE <= f.fresh.len(), "no piece of memory is large enough for the kernel's lists");
     let at = (f.fresh.start + KOFF) as *mut T;
     f.fresh.start += pages * PAGE;
     f.left -= pages;
