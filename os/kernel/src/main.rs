@@ -67,8 +67,20 @@ macro_rules! read_reg {
 
 /// Nanoseconds since the machine was switched on.
 pub fn since_start() -> u64 {
-    let (count, rate) = (read_reg!("cntvct_el0") as u128, read_reg!("cntfrq_el0") as u128);
-    (count * 1_000_000_000 / rate) as u64
+    // One multiplication: this is asked several times on every way through the kernel, and a division of 128 bits is
+    // a loop in software. The factor is a hair too small, by less than a second in a thousand years.
+    (read_reg!("cntvct_el0") as u128 * *PER_TICK.get() as u128 >> 32) as u64
+}
+
+/// Nanoseconds for each tick of the machine's counter, and ticks for each nanosecond, both times 2^32. Set before the
+/// first question.
+static PER_TICK: program::Cell<u64> = program::Cell::new(0);
+static PER_NS: program::Cell<u64> = program::Cell::new(0);
+
+/// The ticks that pass in so many nanoseconds. A hair too few for a long time; whoever wakes early looks at the clock
+/// and asks again.
+pub fn ticks(ns: u64) -> u64 {
+    (ns as u128 * *PER_NS.get() as u128 >> 32).min(1 << 62) as u64 + 1
 }
 
 /// Nanoseconds since 1970: the machine's own clock counts only seconds, so it is read once, at the start.
@@ -90,6 +102,8 @@ fn panic(info: &PanicInfo) -> ! {
 
 #[unsafe(no_mangle)]
 extern "C" fn main(device_tree: usize) -> ! {
+    let rate = read_reg!("cntfrq_el0") as u128;
+    (*PER_TICK.get(), *PER_NS.get()) = (((1_000_000_000 << 32) / rate) as u64, ((rate << 32) / 1_000_000_000) as u64);
     let machine = tree::read(device_tree + KOFF);
     let seconds = unsafe { (CLOCK as *const u32).read_volatile() as u64 };
     *STARTED.get() = seconds * 1_000_000_000 - since_start();

@@ -65,10 +65,10 @@ pub fn nudge(cpu: usize) {
 /// An interrupt at this time, in nanoseconds since the start.
 pub fn timer(at: u64) {
     let on = at != u64::MAX;
-    let rate = read_reg!("cntfrq_el0") as u128;
+    // From now on, not from the start: so a rounding error cannot grow with the time the machine has run.
+    let count = read_reg!("cntvct_el0") as u64 + crate::ticks(at.saturating_sub(crate::since_start()));
     unsafe {
         if on {
-            let count = (at as u128 * rate).div_ceil(1_000_000_000) as u64;
             asm!("msr cntv_cval_el0, {}", in(reg) count);
         }
         asm!("msr cntv_ctl_el0, {}", "isb", in(reg) on as u64);
