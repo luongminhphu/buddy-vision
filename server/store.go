@@ -610,6 +610,7 @@ ALTER TABLE spokes ADD COLUMN IF NOT EXISTS public_key TEXT UNIQUE; -- in the pl
 ALTER TABLE spokes ADD COLUMN IF NOT EXISTS system_update JSONB NOT NULL DEFAULT '{}'; -- as update, for the system on a memory card
 ALTER TABLE spokes ADD COLUMN IF NOT EXISTS update JSONB NOT NULL DEFAULT '{}'; -- the last try to change its program, see nodes.go
 ALTER TABLE events ADD COLUMN IF NOT EXISTS only_me BOOLEAN NOT NULL DEFAULT FALSE; -- nobody but admins who marked themselves, for certain
+ALTER TABLE diagnosis ADD COLUMN IF NOT EXISTS step TEXT NOT NULL DEFAULT ''; -- how far the copied command came
 `
 
 const (

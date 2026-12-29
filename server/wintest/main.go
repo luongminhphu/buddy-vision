@@ -18,7 +18,11 @@ func main() {
 	http.ListenAndServe("127.0.0.1:18080", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ok := r.Header.Get("Authorization") == "Bearer bvd_TESTKEY"
 		f, _ := os.OpenFile(os.Args[1], os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-		fmt.Fprintln(f, r.Method, r.URL.Path, "key ok:", ok, r.UserAgent())
+		step := ""
+		if r.URL.Path == "/mcp/step" {
+			step = r.FormValue("x") + fmt.Sprint(r.PostForm)
+		}
+		fmt.Fprintln(f, step, r.Method, r.URL.Path, "key ok:", ok, r.UserAgent())
 		f.Close()
 		if !ok {
 			w.Header().Set("WWW-Authenticate", "Bearer")

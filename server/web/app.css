@@ -502,8 +502,8 @@ input[type=file] { padding-block: .55rem }
 .risky { color: var(--danger) }
 .risky:not(.square) { border-color: color-mix(in oklab, var(--danger) 45%, transparent) }
 .row > .told { flex: 1 1 100% }
-.told, .card > .failed { display: flex; gap: .5rem; align-items: flex-start }
-.told .icon, .card > .failed .icon { margin-top: .12em }
+.told, .card > .failed, .guide .failed { display: flex; gap: .5rem; align-items: flex-start }
+.told .icon, .card > .failed .icon, .guide .failed .icon { margin-top: .12em }
 [aria-invalid=true] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger) }
 .sort li > .icon:first-child { color: var(--muted); margin-right: -.25rem }
 .sort li { display: flex; align-items: center; gap: .6rem; min-height: 50px; border-top: 1px solid var(--line); cursor: grab }

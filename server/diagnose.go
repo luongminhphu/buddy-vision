@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -30,14 +31,15 @@ type diagnosis struct {
 	On        bool   `json:"on"`
 	CreatedAt int64  `json:"createdAt"`
 	ExpiresAt int64  `json:"expiresAt"`
-	UsedAt    int64  `json:"usedAt"` // 0: never yet
+	UsedAt    int64  `json:"usedAt"`         // 0: never yet
+	Step      string `json:"step,omitempty"` // how far the copied command came: started, install (failed) or done
 	URL       string `json:"url"`
 	Key       string `json:"key,omitempty"` // only in the answer that made it
 }
 
 func (a *app) getDiagnosis(w http.ResponseWriter, r *request) error {
 	d := diagnosis{URL: a.public + "/mcp"}
-	err := a.store.db.QueryRow(`SELECT created_at, used_at FROM diagnosis`).Scan(&d.CreatedAt, &d.UsedAt)
+	err := a.store.db.QueryRow(`SELECT created_at, used_at, step FROM diagnosis`).Scan(&d.CreatedAt, &d.UsedAt, &d.Step)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -54,7 +56,7 @@ func (a *app) putDiagnosis(w http.ResponseWriter, r *request) error {
 	now := time.Now()
 	key := "bvd_" + rand.Text() + rand.Text()
 	if _, err := a.store.db.Exec(`INSERT INTO diagnosis (id, key_hash, user_id, created_at) VALUES (1, $1, $2, $3)
-		ON CONFLICT (id) DO UPDATE SET key_hash = excluded.key_hash, user_id = excluded.user_id, created_at = excluded.created_at, used_at = 0`,
+		ON CONFLICT (id) DO UPDATE SET key_hash = excluded.key_hash, user_id = excluded.user_id, created_at = excluded.created_at, used_at = 0, step = ''`,
 		hashToken(key), r.user.ID, now.Unix()); err != nil {
 		return err
 	}
@@ -79,6 +81,26 @@ func (s *store) diagnosisUser(key string, now time.Time) (id int64, err error) {
 		err = errNotFound
 	}
 	return
+}
+
+// diagnosisStep hears from the copied command how far it came, so that the page can say what went wrong on that computer.
+func (a *app) diagnosisStep(w http.ResponseWriter, r *http.Request) {
+	key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	step, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 16))
+	if !slices.Contains([]string{"started", "install", "done"}, string(step)) {
+		writeError(w, http.StatusBadRequest, "bad_request", "Yêu cầu không hợp lệ.")
+		return
+	}
+	done, err := a.store.db.Exec(`UPDATE diagnosis SET step = $1 WHERE key_hash = $2 AND created_at > $3`, string(step), hashToken(key), time.Now().Add(-diagnosisLife).Unix())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if n, _ := done.RowsAffected(); n == 0 {
+		writeError(w, http.StatusUnauthorized, "signed_out", "Mã kết nối không đúng hoặc đã hết hạn. Quản trị viên tạo mã mới trong Cài đặt.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // diagnose is the door in front of the tools.

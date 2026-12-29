@@ -28,7 +28,7 @@ function h(tag, props = {}, ...children) {
 
 const button = (name, text, onclick, props = {}) => h('button', { type: 'button', onclick, ...props }, name && icon(name), text && h('span', {}, text));
 const iconButton = (name, label, onclick, props = {}) => button(name, '', onclick, { 'aria-label': label, title: label, className: 'plain square', ...props });
-const copyButton = (label, value, { told, ...props } = {}) => button('copy', label, e => run(e.currentTarget, async () => { try { await navigator.clipboard.writeText(value); } catch { throw new Refused(tr('Trình duyệt không cho sao chép. Hãy chọn chữ rồi sao chép bằng tay.')); } }, tr`Đã sao chép: ${told ?? (value.length < 40 ? value : tr('lệnh kết nối'))}`), props);
+const copyButton = (label, value, { told, ...props } = {}) => button('copy', label, e => run(e.currentTarget, async () => { try { await navigator.clipboard.writeText(value.call?.() ?? value); } catch { throw new Refused(tr('Trình duyệt không cho sao chép. Hãy chọn chữ rồi sao chép bằng tay.')); } }, tr`Đã sao chép: ${told ?? (value.length < 40 ? value : tr('lệnh kết nối'))}`), props);
 const copySign = (label, value) => copyButton('', value, { className: 'plain square', 'aria-label': label, title: label });
 /** "Try again" for something that could not be loaded. When the server is back it is pressed by itself. */
 const again = (load, props) => button('refresh-cw', tr('Thử lại'), () => load(), { 'data-retry': '', ...props });
@@ -3114,7 +3114,14 @@ const diagnosis = box => section(box, tr('Chẩn đoán'), () => api('GET', '/ap
     paste.textContent = windows ? tr('Bấm nút dưới đây, rồi bấm Ctrl+V và Enter trong PowerShell. Lệnh tự cài Claude Code nếu máy chưa có.') : tr('Bấm nút dưới đây, rồi dán vào Terminal và bấm Enter. Lệnh tự cài Claude Code nếu máy chưa có.');
     spare.hidden = true;
   };
-  const waiting = () => wait.replaceChildren(h('span', { className: 'loading' }, tr('Đang chờ Claude kết nối. Trang này tự báo khi xong.')));
+  const waiting = step => {
+    const failed = { install: tr('Lệnh đã chạy nhưng máy này không cài được Claude Code. Hãy cài từ trang của Claude, rồi dán lại lệnh.'), done: tr('Claude Code đã có trên máy này nhưng không kết nối được tới máy chủ. Hãy dán lại lệnh một lần. Nếu vẫn vậy, gửi cho Claude vài dòng cuối trong cửa sổ đó.') }[step];
+    if (wait.dataset.step === (step ?? '')) return;
+    wait.dataset.step = step ?? '';
+    wait.className = failed ? 'failed' : '';
+    wait.replaceChildren(...failed ? [icon('triangle-alert'), h('span', {}, failed, ' ', step === 'install' && h('a', { href: 'https://code.claude.com/docs/en/setup', target: '_blank', rel: 'noopener noreferrer' }, tr('Mở trang cài đặt')))]
+      : [h('span', { className: 'loading' }, step ? tr('Lệnh đang chạy. Máy chưa có Claude Code thì cần thêm vài phút để cài.') : tr('Đang chờ lệnh chạy trên máy tính. Trang này tự báo khi xong.'))]);
+  };
   const copy = button('copy', tr('Chép lệnh kết nối'), async e => {
     const c = e.currentTarget;
     if (!made && connected && !await confirm(tr('Tạo mã mới? Mã đang dùng ngừng hoạt động ngay.'), tr('Tạo mã mới'))) return;
@@ -3130,12 +3137,13 @@ const diagnosis = box => section(box, tr('Chẩn đoán'), () => api('GET', '/ap
     }, tr('Đã chép. Giờ dán vào cửa sổ vừa mở.'));
   }, { className: connected ? '' : 'primary' });
   fill();
-  if (d.on && !connected) waiting();
+  if (d.on && !connected) waiting(d.step);
   const timer = setInterval(async () => {
     if (!wait.isConnected) return clearInterval(timer);
     if (document.hidden || !made && (connected || !d.on)) return;
     const now = await api('GET', '/api/diagnosis').catch(() => {}); // no answer now: asked again in a moment
-    if (!now?.usedAt || !wait.isConnected) return;
+    if (!now || !wait.isConnected) return;
+    if (!now.usedAt) return waiting(now.step);
     clearInterval(timer);
     toast(tr('Claude đã kết nối'));
     diagnosis(box);
@@ -3144,7 +3152,7 @@ const diagnosis = box => section(box, tr('Chẩn đoán'), () => api('GET', '/ap
     h('li', {}, h('strong', {}, tr('Dán lệnh kết nối')), paste, h('div', {}, copy), spare, wait)];
   const ask = tag => h(tag, { className: tag === 'div' ? 'stack' : '' }, h('strong', {}, tr('Hỏi Claude')), h('p', {}, connected ? tr('Bấm nút dưới đây, rồi dán vào PowerShell hoặc Terminal và bấm Enter.') : tr('Khi trang này báo đã kết nối, bấm nút dưới đây, dán vào cùng cửa sổ đó và bấm Enter.')),
     h('p', { className: 'muted' }, tr('Lần đầu, Claude Code mở trình duyệt để bạn đăng nhập tài khoản Claude.')),
-    h('div', {}, copyButton(tr('Chép câu hỏi mẫu'), `claude "${tr('Dùng buddy-vision để tìm lỗi và chỗ chậm nhất trong app đang chạy, rồi đề xuất cách sửa, việc quan trọng trước. Code ở https://github.com/luongminhphu/buddy-vision, nhánh main. Chưa sửa gì khi tôi chưa đồng ý.')}"`, { className: connected ? 'primary' : '', told: tr('câu hỏi mẫu') })));
+    h('div', {}, copyButton(tr('Chép câu hỏi mẫu'), () => askCommand(machine.value, tr('Dùng buddy-vision để tìm lỗi và chỗ chậm nhất trong app đang chạy, rồi đề xuất cách sửa, việc quan trọng trước. Code ở https://github.com/luongminhphu/buddy-vision, nhánh main. Chưa sửa gì khi tôi chưa đồng ý.')), { className: connected ? 'primary' : '', told: tr('câu hỏi mẫu') })));
   const trouble = h('details', {}, h('summary', {}, tr('Không thấy báo đã kết nối?')), h('ul', { className: 'steps' },
     h('li', {}, tr('Cửa sổ phải là của máy tính này. Nếu dòng chữ đầu là tên máy chủ, hãy mở cửa sổ mới.')),
     h('li', {}, tr('Nếu có chữ đỏ về cài đặt, đóng cửa sổ, mở lại rồi dán lần nữa.')),
@@ -3171,9 +3179,13 @@ const FIND_CLAUDE = '$env:Path = "$env:USERPROFILE\\.local\\bin;$env:Path"; $c =
 /** One line that installs Claude Code where it is missing, replaces an older key and calls the server once, so that this page sees it. */
 function connectCommand(machine, { url, key }) {
   const add = `mcp add --transport http --scope user buddy-vision ${url} --header "Authorization: Bearer ${key}"`;
-  if (machine === 'unix') return `export PATH="$HOME/.local/bin:$PATH"; command -v claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash; claude mcp remove --scope user buddy-vision >/dev/null 2>&1; claude ${add} && claude mcp get buddy-vision`;
-  return `${FIND_CLAUDE}; if (!$c) { powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"; ${FIND_CLAUDE} }; if ($c) { & $c mcp remove --scope user buddy-vision *> $null; & $c ${add}; & $c mcp get buddy-vision }`;
+  const step = (curl, name) => `${curl} -s -m 10 -H "Authorization: Bearer ${key}" -d ${name} ${url}/step`; // tells this page how far it came
+  if (machine === 'unix') return `export PATH="$HOME/.local/bin:$PATH"; ${step('curl', 'started')}; command -v claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash; if command -v claude >/dev/null; then claude mcp remove --scope user buddy-vision >/dev/null 2>&1; claude ${add} && claude mcp get buddy-vision; ${step('curl', 'done')}; else ${step('curl', 'install')}; fi`;
+  return `${step('curl.exe', 'started')}; ${FIND_CLAUDE}; if (!$c) { powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"; ${FIND_CLAUDE} }; if ($c) { & $c mcp remove --scope user buddy-vision *> $null; & $c ${add}; & $c mcp get buddy-vision; ${step('curl.exe', 'done')} } else { ${step('curl.exe', 'install')} }`;
 }
+
+/** The sample question. The window may be a new one, which doesn't know yet where Claude Code is. */
+const askCommand = (machine, question) => machine === 'unix' ? `export PATH="$HOME/.local/bin:$PATH"; claude "${question}"` : `${FIND_CLAUDE}; & $c "${question}"`;
 
 /** What each camera runs, and how to update it. Every update is confirmed here by an admin, one camera at a time. */
 /* ---------- the server itself ---------- */

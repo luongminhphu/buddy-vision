@@ -21,7 +21,7 @@ jobs:
           Start-Process "$pwd\stub.exe" $log
           "PS $($PSVersionTable.PSVersion)"
           Get-Command claude* -All | ft Name, Source | Out-String
-          function Try-It($name, $file) { "=== $name"; '' > $log; powershell -NoProfile -ExecutionPolicy Bypass -File $file 2>&1 | Out-String; "--- calls:"; Get-Content $log }
+          function Try-It($name, $file) { "=== $name"; '' > $log; powershell -NoProfile -ExecutionPolicy Bypass -File "$pwd\$file" 2>&1 | Out-String; "--- calls:"; Get-Content $log -Encoding UTF8 }
           $desk = "$env:RUNNER_TEMP\WindowsApps"; mkdir $desk | Out-Null
           Copy-Item C:\Windows\System32\whoami.exe "$desk\claude.exe"
           $clean = $env:Path
@@ -31,4 +31,6 @@ jobs:
           Try-It 'NEW again' new.ps1
           $env:Path = $clean
           Try-It 'OLD, Claude Code installed, no app' old.ps1
+          $env:Path = "$desk;$clean"
+          Try-It 'NEW, both, the app first' new.ps1
           exit 0
