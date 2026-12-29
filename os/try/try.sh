@@ -96,6 +96,12 @@ beside board 4 "$out"/bcm2711*
 beside board 5 "$out"/bcm2712*
 ready='4 processors are ready.*all programs are done'
 kernel=moved extra=,virtualization=on check 'another address, and started as a Raspberry Pi 5 does it' 'once /together' "$ready"
+# What starts the kernel may leave more switched on above it than Linux's rules promise: here, that a look at the
+# debugging registers goes up there, where nobody answers.
+aarch64-linux-gnu-gcc -c -x assembler -o "$out/before.o" - <<< $'mov x1, #0x200\nmsr mdcr_el2, x1\nisb\nadr x1, . + 4084\nbr x1\n.balign 4096'
+aarch64-linux-gnu-objcopy -O binary "$out/before.o" "$out/before"
+cat "$out/before" "$out/kernel" > "$out/trapped"
+kernel=trapped extra=,virtualization=on check 'started above the kernel with traps left on' 'once /together' "$ready"
 extra=,memory-backend=m check '16 GB of memory, most of it above 4 GB' 'once bad 10 1; once /together' ' MB of memory, 1[56][0-9]* MB free.*'"$ready" -m 16G -object memory-backend-ram,id=m,size=16G,reserve=off
 check 'memory in two pieces, and little of it' 'once bad 6; once bad 10 1' "$ready" -m 384 -object memory-backend-ram,id=a,size=256M -object memory-backend-ram,id=b,size=128M -numa node,memdev=a -numa node,memdev=b
 python3 "$here/pack.py" "$out/few" bad="$out/bad"

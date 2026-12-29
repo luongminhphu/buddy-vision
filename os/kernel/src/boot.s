@@ -12,6 +12,15 @@
     mov x1, #0x33ff
     msr cptr_el2, x1
     msr hstr_el2, xzr
+    mrs x1, id_aa64dfr0_el1         // nothing about debugging or counting comes up here either: whatever was there
+    ubfx x1, x1, #8, #4             // before, nobody has set it. As Linux does: all counters are the level below's
+    mov x2, #0
+    cbz x1, 3f
+    cmp x1, #15
+    b.eq 3f
+    mrs x2, pmcr_el0
+    ubfx x2, x2, #11, #5
+3:  msr mdcr_el2, x2
     msr vttbr_el2, xzr
     mov x1, #3                      // and may read the clock
     msr cnthctl_el2, x1
