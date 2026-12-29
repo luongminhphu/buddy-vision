@@ -1,0 +1,8 @@
+{
+  "version": "1.37.1",
+  "date": "2026-12-29T18:32:00+07:00",
+  "title": {"vi": "Mẫu cảm biến báo nguy hiểm giữ đủ cảm biến", "en": "The danger template keeps every sensor"},
+  "fixed": [
+    {"vi": "Mẫu Cảm biến báo nguy hiểm giữ đủ cảm biến rò nước, khói và khí gas khi mở ra xem hoặc sửa. Trước đó app chỉ giữ một loại và bỏ các loại còn lại.", "en": "The template for a sensor that reports danger keeps the leak, smoke and gas sensors when you open or edit it. Before, the app kept one kind and dropped the others."}
+  ]
+}

@@ -43,7 +43,7 @@ jobs:
         run: test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./...
       - name: Web tests
         working-directory: server
-        run: node --test room.test.mjs i18n.test.mjs globals.test.mjs across.test.mjs house.test.mjs manage.test.mjs
+        run: node --test room.test.mjs i18n.test.mjs globals.test.mjs across.test.mjs house.test.mjs manage.test.mjs sensors.test.mjs
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Server tests
         working-directory: server

@@ -24,8 +24,10 @@ export const signOf = x => (x.kind === 'online' ? 'plug' : (YES_NO[x.measures] ?
 export const told = x => ({ high: YES_NO[x.measures][2], ok: YES_NO[x.measures][3] })[x.state];
 /** An open door is no trouble, a leak is. */
 export const alarming = x => x.state === 'silent' || (['low', 'high'].includes(x.state) && (!yesNo(x) || DANGER.includes(x.measures)));
-/** What a flow can wait for, as [state, words]. */
-export const turns = x => (yesNo(x) ? [['high', YES_NO[x.measures][4]], ['ok', YES_NO[x.measures][5]]] : x.kind === 'online' ? [['ok', tr('hoạt động lại')]] : [['high', tr('vượt mức cao')], ['low', tr('xuống dưới mức thấp')], ['ok', tr('về mức bình thường')]]).concat([['silent', tr('không trả lời')]]);
+/** Those to choose from: the ones of a sort, and what is chosen already, such as a flow for leaks, smoke and gas together. */
+export const offered = (sensors, mine, chosen) => sensors.filter(s => sort(s) === mine || chosen.includes(s.id));
+/** What a flow can wait for, as [state, words]. Sensors of several sorts share plainer words. */
+export const turns = (x, ...more) => (more.some(s => sort(s) !== sort(x)) ? [['high', tr('báo có')], ['low', tr('xuống dưới mức thấp')], ['ok', tr('hết báo')]] : yesNo(x) ? [['high', YES_NO[x.measures][4]], ['ok', YES_NO[x.measures][5]]] : x.kind === 'online' ? [['ok', tr('hoạt động lại')]] : [['high', tr('vượt mức cao')], ['low', tr('xuống dưới mức thấp')], ['ok', tr('về mức bình thường')]]).concat([['silent', tr('không trả lời')]]);
 
 export default function gatewayOf({ h, button, iconButton, field, select, api, run, section, confirm, dialog, state, helpLink, copyButton, figure, keepFocus }) {
   const placeName = id => (id === 0 ? tr('Nhà có máy chủ') : state.homes.homes.find(x => x.id === id)?.name ?? tr('Nhà khác'));

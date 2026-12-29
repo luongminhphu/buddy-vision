@@ -2,7 +2,7 @@
 // The parts of the page come from app.js, which hands them over once. The server decides everything; this draws and asks.
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
-import { signOf, sort, turns } from './things.js';
+import { offered, signOf, sort, turns } from './things.js';
 
 const SEES = { person: tr('Người'), vehicle: tr('Xe'), pet: tr('Vật nuôi'), motion: tr('Chuyển động') };
 const GROUPS = { child: [tr('An toàn cho bé'), 'baby'], family: [tr('Gia đình'), 'house'], cafe: [tr('Quán cà phê'), 'coffee'], shop: [tr('Cửa hàng'), 'store'], warehouse: [tr('Kho'), 'warehouse'], school: [tr('Trường học'), 'graduation-cap'] };
@@ -39,7 +39,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       child: () => tr`An toàn cho bé báo: ${(w.alerts?.length ? w.alerts : Object.keys(ALERTS)).map(k => ALERTS[k].toLowerCase()).join(', ')}`,
       arrival: () => tr`Chờ ${w.child ? subjectName(w.child) : tr('bé')} về từ ${w.from} đến ${w.to}${onDays(w.days)}`,
       checkin: () => (where(w) ? tr`Khách quen tới quầy, nhận khuôn mặt ở ${where(w)}` : tr('Khách quen tới quầy')), time: () => tr`Tới ${w.at}${onDays(w.days)}`,
-      sensor: () => { const chosen = sensors.filter(s => w.sensors.includes(s.id)); return `${list(chosen.map(s => s.name)) || '...'} ${chosen.length ? turns(chosen[0]).find(([k]) => k === w.becomes)?.[1] ?? '...' : ''}`.trim(); } })[w.kind](),
+      sensor: () => { const chosen = sensors.filter(s => w.sensors.includes(s.id)); return `${list(chosen.map(s => s.name)) || '...'} ${chosen.length ? turns(...chosen).find(([k]) => k === w.becomes)?.[1] ?? '...' : ''}`.trim(); } })[w.kind](),
     ifs: x => ({ hours: () => tr`từ ${x.from} đến ${x.to}${onDays(x.days)}`, gap: () => tr`cách nhau ít nhất ${length(x.minutes * 60)}`, who: () => { const names = x.subjects?.length ? x.subjects.map(subjectName).join(', ') : tr('ai trong nhà'), time = length(x.minutes * 60); return x.not ? tr`${time} qua không thấy ${names}` : x.here ? tr`${time} qua có thấy ${names} ở cùng camera` : tr`${time} qua có thấy ${names}`; }, ask: () => tr`AI thấy đúng: ${x.text}` })[x.kind](),
     thens: x => ({ notify: () => tr('gửi cảnh báo'), screen: () => tr('hiện lên màn hình quầy'), switch: () => tr`bật ${state.gadgets.find(g => g.id === x.gadget)?.name ?? '...'}`, webhook: () => tr`gửi tới ${x.host || tr('phần mềm khác')}` })[x.kind](),
   };
@@ -229,8 +229,8 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
         sensor: () => {
           const door = h('a', { href: '#/settings/gadgets' }, tr('Nối cảm biến'));
           if (!sensors.length) return [h('p', { className: 'info' }, tr('Chưa có cảm biến nào. Cảm biến cửa, rò nước, khói nối qua cổng thiết bị.'), ' ', door)];
-          const sorts = [...new Set(sensors.map(sort))], mine = sorted.get(x) ?? sort(sensors.find(s => x.sensors.includes(s.id)) ?? sensors[0]), these = sensors.filter(s => sort(s) === mine);
-          const words = turns(these[0]).filter(([k]) => !['low', 'high'].includes(k) || these.some(s => s[k] !== null) || k === x.becomes);
+          const sorts = [...new Set(sensors.map(sort))], mine = sorted.get(x) ?? sort(sensors.find(s => x.sensors.includes(s.id)) ?? sensors[0]), these = offered(sensors, mine, x.sensors);
+          const words = turns(...these).filter(([k]) => !['low', 'high'].includes(k) || these.some(s => s[k] !== null) || k === x.becomes);
           if (!words.some(([k]) => k === x.becomes)) x.becomes = words[0][0];
           x.sensors = x.sensors.filter(id => these.some(s => s.id === id));
           if (these.length === 1) x.sensors = [these[0].id];
