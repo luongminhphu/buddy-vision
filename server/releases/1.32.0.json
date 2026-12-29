@@ -1,0 +1,11 @@
+{
+  "version": "1.32.0",
+  "date": "2026-12-29T09:02:00+07:00",
+  "title": {"vi": "Hub phụ dự phòng", "en": "A second Hub in reserve"},
+  "new": [
+    {"vi": "Thêm được Hub phụ trong Quản trị: một máy thứ hai trong nhà chép mọi thay đổi của Hub ngay khi có.", "en": "You can add a second Hub in Management: another machine at home copies every change of the Hub as it happens."},
+    {"vi": "Chuyển sang Hub phụ bằng một nút khi cần bảo trì. Máy cũ tự trở thành Hub phụ và chuyển ngược lại được.", "en": "Switch to the second Hub with one button when a machine needs service. The old one becomes the second Hub, and you can switch back."},
+    {"vi": "Hub hỏng thì quản trị viên nhận thông báo và email có liên kết để Hub phụ thay ngay.", "en": "When the Hub breaks, admins get a notification and an email with a link that lets the second Hub take over."},
+    {"vi": "Hai Hub dùng chung một địa chỉ trong nhà, nên chuyển Hub không phải sửa router.", "en": "Both Hubs share one address at home, so switching needs no change in the router."}
+  ]
+}

@@ -2,6 +2,7 @@
 // How a home gets connected is in spokes.js. The parts of the page come from app.js, which hands them over once.
 import { icon } from './icons.js';
 import { locale, tr } from './i18n.js';
+import { secondHub } from './second.js';
 
 const LOOKS = { lost: [tr('Mất kết nối'), 'wifi-off'], trouble: [tr('Cần xem'), 'triangle-alert'], waiting: [tr('Chờ cắm thiết bị'), 'history'], unknown: [tr('Chưa đo'), 'ellipsis'], good: [tr('Ổn định'), 'check'] };
 const SENSED = { '': ['off', tr('Chưa đo')], ok: ['on', tr('Bình thường')], low: ['bad', tr('Thấp hơn mức')], high: ['bad', tr('Cao hơn mức')], silent: ['bad', tr('Không trả lời')] };
@@ -37,7 +38,8 @@ const svg = (tag, props, ...children) => {
   return el;
 };
 
-export default function manageOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, helpLink, heading, again, keepFocus, lines, axis, presence, traffic, country, cameraHref, delay, speed, share, figure, links }) {
+export default function manageOf({ copyButton, toast, h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, helpLink, heading, again, keepFocus, lines, axis, presence, traffic, country, cameraHref, delay, speed, share, figure, links }) {
+  const second = secondHub({ h, api, run, button, iconButton, dialog, confirm, field, copyButton, helpLink, when, toast });
   let data; // the last answer, so that going to one node and back shows something at once
   const nameOf = n => (n.id === 0 ? 'Hub' : n.name);
   const percent = v => (v === null || v === undefined ? tr('Chưa rõ') : `${figure(v, 0)}%`), degrees = v => (v === null || v === undefined ? tr('Chưa rõ') : `${figure(v, 0)} °C`);
@@ -309,7 +311,7 @@ export default function manageOf({ h, button, iconButton, field, select, empty, 
 
   /* ---------- one node ---------- */
 
-  function details(n, past, changed) {
+  function details(n, past, changed, pair) {
     const x = n.health, [text, sign] = LOOKS[n.state], given = { given: n.id ? n.setupAt && tr`Đã nhận ${when(n.setupAt)}` : tr('Nằm ở đây'), waiting: tr('Nhận khi nối lại'), failed: tr('Chưa nhận') }[n.setup];
     const rows = [...(n.online ? [n.id > 0 && [tr('Trả lời'), delay(n.delay)], [tr('Bộ xử lý'), percent(x?.cpu)], [tr('Bộ nhớ'), percent(x?.memory)], [tr('Ổ đĩa'), percent(x?.disk)], [tr('Nhiệt độ'), degrees(x?.temperature)]] : []),
       x?.uptime > 0 && [tr('Máy bật được'), long(x.uptime)], n.id > 0 && n.online && [tr('Gửi về Hub'), speed(n.traffic)], [tr('Camera'), String(n.cameras)], n.host && [tr('Máy'), n.host], n.networks.length > 0 && [tr('Mạng ở đó'), n.networks.join(', ')],
@@ -329,7 +331,7 @@ export default function manageOf({ h, button, iconButton, field, select, empty, 
       n.system?.version === 'failed' && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, whyNoSystem(n))),
       n.id > 0 ? h('div', { className: 'row wrap end' }, links.actions(n, changed, () => { location.hash = '#/manage'; }), n.setup === 'failed' && button('refresh-cw', tr('Gửi lại'), async e => { await run(e.currentTarget, () => api('POST', `/api/nodes/${n.id}/setup`), tr('Spoke đã nhận dữ liệu')); changed(); }), updateButton(n, changed), systemButton(n, changed), links.main(n, changed))
         : h('div', { className: 'row end' }, h('a', { className: 'button', href: '#/settings/update' }, tr('Cập nhật máy chủ')))),
-    n.state !== 'waiting' && sensorCard(list, n.id, changed), charts.length > 0 && h('section', { className: 'card' }, h('h2', {}, icon('history'), tr('Theo thời gian')), h('div', { className: 'charts' }, charts))].filter(Boolean);
+    !n.id && pair.el, n.state !== 'waiting' && sensorCard(list, n.id, changed), charts.length > 0 && h('section', { className: 'card' }, h('h2', {}, icon('history'), tr('Theo thời gian')), h('div', { className: 'charts' }, charts))].filter(Boolean);
   }
 
   /* ---------- the page ---------- */
@@ -337,15 +339,15 @@ export default function manageOf({ h, button, iconButton, field, select, empty, 
   function page(main, id) {
     const box = h('div', { className: 'monitor' }, h('p', { className: 'loading' }, tr('Đang tải'))), one = id !== undefined && id !== '';
     let past, period = '1', asked = 0, measured = 0, turn = 0;
-    const changed = () => reload(true), add = () => links.add(changed), star = !one && starOf(changed, add), cameras = !one && camerasOfAll(), rest = h('div', { className: 'monitor' });
+    const changed = () => reload(true), add = () => links.add(changed), star = !one && starOf(changed, add), cameras = !one && camerasOfAll(), rest = h('div', { className: 'monitor' }), pair = second();
     const draw = () => {
       const n = data.nodes.find(x => String(x.id) === id), spokes = data.nodes.slice(1);
       if (one && n) main.querySelector('h1').textContent = nameOf(n);
-      if (one) return void keepFocus(box, () => box.replaceChildren(...n ? details(n, past, changed) : [empty('router', tr('Không tìm thấy nơi này'), tr('Có thể nó đã bị gỡ.'), h('a', { className: 'button', href: '#/manage' }, tr('Về Quản trị')))]));
+      if (one) return void keepFocus(box, () => box.replaceChildren(...n ? details(n, past, changed, pair) : [empty('router', tr('Không tìm thấy nơi này'), tr('Có thể nó đã bị gỡ.'), h('a', { className: 'button', href: '#/manage' }, tr('Về Quản trị')))]));
       if (!star.el.isConnected) box.replaceChildren(star.el, cameras.el, rest);
       star.update(data.nodes);
       cameras.draw();
-      keepFocus(rest, () => rest.replaceChildren(...spokes.length ? [fit(h('div', {}, sensorCard(data.sensors, undefined, changed), versions(spokes, changed)), 320)] : [h('p', { className: 'muted' }, tr('Chưa có Spoke nào. Cắm một Raspberry Pi 4 ở nhà, văn phòng hoặc nhà xưởng khác, nó tự nối về đây.')), sensorCard(data.sensors, undefined, changed)]));
+      keepFocus(rest, () => rest.replaceChildren(pair.el, ...spokes.length ? [fit(h('div', {}, sensorCard(data.sensors, undefined, changed), versions(spokes, changed)), 320)] : [h('p', { className: 'muted' }, tr('Chưa có Spoke nào. Cắm một Raspberry Pi 4 ở nhà, văn phòng hoặc nhà xưởng khác, nó tự nối về đây.')), sensorCard(data.sensors, undefined, changed)]));
     };
     // The cameras are measured every half minute, and the map does not wait for them.
     const measure = async () => {
@@ -358,6 +360,7 @@ export default function manageOf({ h, button, iconButton, field, select, empty, 
       const mine = ++turn;
       asked = Date.now();
       measure();
+      if (!+id) pair.load();
       try {
         const [, history] = await Promise.all([load(), one ? api('GET', `/api/nodes/${encodeURIComponent(id)}/history?days=${period}`) : undefined]);
         if (mine !== turn || !box.isConnected) return;

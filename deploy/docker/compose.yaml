@@ -14,6 +14,7 @@ services:
     volumes:
       - socket:/var/run/postgresql
       - backups:/backups
+      - hub:/hub # what this machine knows about the other hub, when there are two
       # How it asks updater.sh for a new version, and hears how that goes.
       - ./update/ask:/update/ask
       - ./update/state:/update/state:ro
@@ -21,6 +22,26 @@ services:
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  # Two hubs share one address at home. This puts it on the machine that leads, and may do nothing else: the server has no
+  # right to change the network. It stays idle while there is only one hub.
+  address:
+    image: ghcr.io/luongminhphu/buddy-vision
+    command: [address]
+    restart: unless-stopped
+    network_mode: host
+    user: root
+    environment:
+      BV_BIND: ${BV_BIND:-}
+    volumes:
+      - hub:/hub:ro
+    depends_on: [server]
+    healthcheck: {disable: true}
+    read_only: true
+    tmpfs: [/run]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW]
     security_opt: [no-new-privileges:true]
 
   # No network: only the server reaches it, through the shared socket. That is why it needs no password.
@@ -35,6 +56,10 @@ services:
     volumes:
       - db:/var/lib/postgresql
       - socket:/var/run/postgresql
+      - hub:/hub:ro
+      - ./db.sh:/db.sh:ro
+    entrypoint: [sh, /db.sh] # takes the copy on a second hub, and starts PostgreSQL as always
+    command: [postgres]
     stop_grace_period: 1m
 
   # Only for Xiaomi cameras added before the app could sign in to Xiaomi itself: docker compose --profile xiaomi up -d
@@ -67,5 +92,6 @@ volumes:
   db:
   backups:
   socket:
+  hub:
   go2rtc:
   caddy:

@@ -27,6 +27,9 @@ func main() {
 }
 
 func start() error {
+	if len(os.Args) == 2 && os.Args[1] == "address" {
+		return keepAddress() // it needs no key, see sharedaddress.go
+	}
 	key, err := base64.StdEncoding.DecodeString(os.Getenv("BV_SECRET_KEY"))
 	if err != nil || len(key) != 32 {
 		return errors.New("BV_SECRET_KEY must be 32 bytes in base64: openssl rand -base64 32")
@@ -34,6 +37,14 @@ func start() error {
 	database := os.Getenv("BV_DATABASE_URL")
 	if database == "" {
 		return errors.New("set BV_DATABASE_URL to a PostgreSQL address, such as postgres://user:password@host/name")
+	}
+	pair, err := openPair()
+	if err != nil {
+		return fmt.Errorf("read %s: %w", hubDir, err)
+	}
+	public := strings.TrimSuffix(os.Getenv("BV_PUBLIC_URL"), "/")
+	if len(os.Args) == 1 && pair.follows() {
+		return follow(pair, database, public, key)
 	}
 	st, err := openStore(database, key)
 	if err != nil {
@@ -63,11 +74,10 @@ func start() error {
 		return errNotFound
 	}
 
-	public := strings.TrimSuffix(os.Getenv("BV_PUBLIC_URL"), "/")
 	if !strings.HasPrefix(public, "https://") {
 		return errors.New("BV_PUBLIC_URL must be the https:// address the app uses")
 	}
-	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, channelNews: map[string]channelNews{}, silent: map[string]string{}, shots: map[string]*shot{}, rain: map[int64]*rainWatch{}, shrinking: make(chan struct{}, 2), learning: make(chan struct{}, 1), learned: map[string]sunView{}, openFaces: openFaces, lenses: make(chan struct{}, 1)}
+	a := &app{store: st, pair: pair, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, channelNews: map[string]channelNews{}, silent: map[string]string{}, shots: map[string]*shot{}, rain: map[int64]*rainWatch{}, shrinking: make(chan struct{}, 2), learning: make(chan struct{}, 1), learned: map[string]sunView{}, openFaces: openFaces, lenses: make(chan struct{}, 1)}
 	a.people.prepare()
 	a.loadAI()
 	a.public = public
@@ -104,6 +114,10 @@ func start() error {
 		return errors.New("BV_ADMINS must name at least one admin, such as google:you@gmail.com")
 	}
 
+	if a.outranked(context.Background()) {
+		return a.stepDown() // and start again as the second
+	}
+
 	a.live = newLiveManager()
 	defer a.live.close()
 
@@ -135,6 +149,7 @@ func start() error {
 	go spoke.Steady(ctx, a.watchAddress)
 	go spoke.Steady(ctx, a.watchActivity)
 	go spoke.Steady(ctx, a.watchFirmware)
+	go spoke.Steady(ctx, a.watchPair)
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
 	slog.Info("listening", "addr", srv.Addr, "url", public)
@@ -149,6 +164,9 @@ func start() error {
 	select {
 	case <-flowsKept: // the last reports from the router are written
 	case <-shutdown.Done():
+	}
+	if rest := a.pair.after.Load(); rest != nil {
+		(*rest)()
 	}
 	return err
 }

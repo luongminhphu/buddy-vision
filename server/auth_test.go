@@ -53,7 +53,7 @@ func testStore(t *testing.T) *store {
 func testApp(t *testing.T) *app {
 	t.Helper()
 	st := testStore(t)
-	a := &app{store: st, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, channelNews: map[string]channelNews{}, silent: map[string]string{}, shots: map[string]*shot{}, rain: map[int64]*rainWatch{}, shrinking: make(chan struct{}, 2), learning: make(chan struct{}, 1), learned: map[string]sunView{}, openFaces: openFaces, lenses: make(chan struct{}, 1), live: newLiveManager()}
+	a := &app{store: st, pair: &pair{}, auth: newAuth(), conns: map[string]cachedConn{}, missed: map[string]int{}, channelNews: map[string]channelNews{}, silent: map[string]string{}, shots: map[string]*shot{}, rain: map[int64]*rainWatch{}, shrinking: make(chan struct{}, 2), learning: make(chan struct{}, 1), learned: map[string]sunView{}, openFaces: openFaces, lenses: make(chan struct{}, 1), live: newLiveManager()}
 	t.Cleanup(a.live.close)
 	return a
 }
@@ -510,7 +510,7 @@ func TestNothingAnswersStrangers(t *testing.T) {
 			}
 			continue
 		}
-		if method, route, _ := strings.Cut(path[1], " "); strings.HasPrefix(route, "/spoke") { // a code or a spoke's key opens these
+		if method, route, _ := strings.Cut(path[1], " "); strings.HasPrefix(route, "/spoke") || strings.HasPrefix(route, "/hub/") && route != "/hub/state" { // a code or a spoke's key opens these
 			if status, body := p.api(method, regexp.MustCompile(`\{\w+\}`).ReplaceAllString(route, "x"), "x", map[string]string{"code": "x"}); status != 404 && status != 410 {
 				t.Errorf("%s with a wrong key: %d %v", path[1], status, body)
 			}
@@ -522,7 +522,7 @@ func TestNothingAnswersStrangers(t *testing.T) {
 			}
 			continue
 		}
-		if !slices.Contains([]string{"GET /healthz", "GET /api/info", "GET /auth/{provider}/start", "GET /auth/{provider}/callback", "POST /auth/code",
+		if !slices.Contains([]string{"GET /healthz", "GET /api/info", "GET /hub/state", "GET /auth/{provider}/start", "GET /auth/{provider}/callback", "POST /auth/code",
 			"POST /auth/email/send", "POST /auth/email/code", "POST /auth/passkey/check", "POST /api/session", "POST /api/language", "GET /live/{ticket}/{file}", "GET /"}, path[1]) {
 			t.Errorf("%s is open to everyone: is that meant?", path[1])
 		}

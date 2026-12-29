@@ -265,7 +265,7 @@ button.eye[aria-pressed=true] { background: var(--accent); color: var(--on-accen
 .big-steps { display: grid; gap: 1.1rem; padding-left: 1.6rem }
 .big-steps li::marker { font-weight: 600; color: var(--accent) }
 .big-steps p { color: var(--muted) }
-.big-steps .button { margin-top: .6rem }
+.big-steps :is(.button, button) { margin-top: .6rem }
 .camera { display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 25vw, 640px); gap: var(--gap); align-items: start }
 .camera > * { min-width: 0 }
 @media (641px <= width <= 1180px) {
@@ -1112,3 +1112,17 @@ small.off { display: flex; align-items: center; gap: .35rem }
 .readings a { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; min-height: 44px; padding: .25rem .9rem; border-radius: 14px; background: var(--sunken); color: inherit; text-decoration: none }
 .readings a:hover { box-shadow: inset 0 0 0 1px var(--control) }
 @media (prefers-reduced-motion: reduce) { .overview *, .overview ::before { animation: none !important } }
+
+/* ---------- the second hub ---------- */
+.two-hubs { display: grid; grid-template-columns: minmax(0, 8rem) minmax(2rem, 14rem) minmax(0, 8rem); align-items: start; justify-content: center; text-align: center }
+.machine { display: grid; justify-items: center; line-height: 1.35; overflow-wrap: anywhere }
+.machine > i { position: relative; display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: .4rem; border-radius: 50%; background: var(--c); color: var(--on) }
+.machine > i > .icon { width: 28px; height: 28px }
+.machine.state-waiting > i { background: none; outline: 2px dashed var(--c); outline-offset: -2px }
+.machine b { position: absolute; right: -8px; bottom: -4px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--surface); color: var(--say); border: 2px solid var(--c) }
+.machine b .icon { width: 14px; height: 14px }
+.machine small { color: var(--muted) }
+.two-hubs > span { height: 5px; margin-top: 30px; background: radial-gradient(circle, var(--c) 2.4px, transparent 2.6px) 0 / 24px 5px repeat-x; opacity: .35 }
+.two-hubs > .flows { opacity: 1; animation: across 1.6s linear infinite }
+@keyframes across { to { background-position-x: 24px } }
+@media (prefers-reduced-motion: reduce) { .two-hubs > .flows { animation: none } }

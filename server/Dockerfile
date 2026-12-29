@@ -75,8 +75,9 @@ FROM alpine:3.23
 # tini reaps ffmpeg children; tzdata lets TZ set the clock that "Trợ lý nhà" reasons with.
 # CI passes the week, so that a kept layer still gets the newest security fixes.
 ARG WEEK
-RUN apk add --no-cache ffmpeg ca-certificates tini tzdata \
+RUN apk add --no-cache ffmpeg ca-certificates tini tzdata iptables \
  && adduser -D -u 10001 app \
+ && install -d -o 10001 -g 10001 /hub \
  && install -d -o 10001 -g 10001 -m 700 /backups # a new volume takes over whose it is
 COPY --from=build /buddy-vision /usr/local/bin/buddy-vision
 COPY --from=spokes /spokes /usr/local/share/buddy-spoke

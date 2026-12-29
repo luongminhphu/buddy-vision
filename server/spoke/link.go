@@ -2,6 +2,7 @@ package spoke
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -114,9 +115,15 @@ type Config struct {
 // Roots is only for the tests: normally the hub must have a certificate that this machine trusts anyway.
 var Roots *x509.CertPool
 
-func client() *http.Client {
+func client() *http.Client { return ClientAt("") }
+
+// ClientAt goes to that machine whatever the address says, which still has to fit its certificate. "" follows the address.
+func ClientAt(at string) *http.Client {
+	dialer := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 15 * time.Second}
 	return &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSHandshakeTimeout: 15 * time.Second,
-		DialContext: (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 15 * time.Second}).DialContext,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			return dialer.DialContext(ctx, network, cmp.Or(at, address))
+		},
 		// The certificate is always checked. There is no way to switch that off, nor to use an older TLS.
 		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: Roots}},
 		// The code and the key are for this hub alone.
@@ -165,7 +172,7 @@ func secure(hub string) error {
 
 // Join makes a key that only this spoke has, and gives the hub its public half with the code, which works once.
 func Join(ctx context.Context, hub, code string) (Config, error) {
-	c := Config{Hub: strings.TrimSuffix(hub, "/"), Key: newKey()}
+	c := Config{Hub: strings.TrimSuffix(hub, "/"), Key: NewKey()}
 	if err := secure(c.Hub); err != nil {
 		return c, err
 	}
@@ -257,15 +264,20 @@ type link struct {
 
 // call opens one connection to the hub. The first of them has part "".
 func (l *link) call(ctx context.Context, part string) (session *yamux.Session, answer http.Header, err error) {
-	header := l.headers()
+	header := l.Headers()
 	about, _ := json.Marshal(l.hello)
 	header.Set("X-Spoke", string(about))
 	if part != "" {
 		header.Set(PartHeader, part)
 	}
+	return l.Dial(ctx, "/spoke/link", "", header)
+}
+
+// Dial opens a connection to the hub, in which both sides can ask, and proves the key.
+func (c Config) Dial(ctx context.Context, path, at string, header http.Header) (session *yamux.Session, answer http.Header, err error) {
 	dial, stop := context.WithTimeout(ctx, 30*time.Second)
 	defer stop()
-	ws, resp, err := websocket.Dial(dial, l.Hub+"/spoke/link", &websocket.DialOptions{HTTPClient: client(), HTTPHeader: header})
+	ws, resp, err := websocket.Dial(dial, c.Hub+path, &websocket.DialOptions{HTTPClient: ClientAt(at), HTTPHeader: header})
 	if err != nil {
 		if resp != nil && resp.StatusCode == http.StatusGone {
 			err = ErrRemoved
@@ -273,7 +285,7 @@ func (l *link) call(ctx context.Context, part string) (session *yamux.Session, a
 		return nil, nil, err
 	}
 	if resp.Header.Get(ProveHeader) != "" {
-		if err := l.prove(dial, ws); err != nil {
+		if err := c.prove(dial, ws); err != nil {
 			ws.CloseNow()
 			return nil, nil, err
 		}

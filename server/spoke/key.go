@@ -27,7 +27,8 @@ const signed = "buddy-spoke connects\n"
 
 const riddle = 32
 
-func newKey() string {
+// NewKey makes a private one.
+func NewKey() string {
 	return base64.StdEncoding.EncodeToString(func() []byte { b := make([]byte, ed25519.SeedSize); rand.Read(b); return b }())
 }
 
@@ -52,12 +53,13 @@ func (c Config) Public() string {
 // place of the token.
 func (c Config) WithKey() Config {
 	if c.Public() == "" {
-		c.Key = newKey()
+		c.Key = NewKey()
 	}
 	return c
 }
 
-func (c Config) headers() http.Header {
+// Headers tell the hub who calls.
+func (c Config) Headers() http.Header {
 	header := http.Header{}
 	if c.Token != "" {
 		header.Set("Authorization", "Bearer "+c.Token)

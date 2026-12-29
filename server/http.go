@@ -26,6 +26,7 @@ import (
 
 type app struct {
 	store       *store
+	pair        *pair // the other hub, if there is one
 	auth        *auth
 	live        *liveManager
 	providersMu sync.Mutex
@@ -117,6 +118,10 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /spoke-program/{target}", a.spokeUpdate)
 	mux.HandleFunc("POST /spoke/join", a.joinSpoke)
 	mux.HandleFunc("GET /spoke/link", a.linkSpoke)
+	mux.HandleFunc("GET /hub/state", a.hubState)
+	mux.HandleFunc("GET /hub/{code}/install.sh", a.secondScript) // as with a spoke
+	mux.HandleFunc("POST /hub/join", a.joinPair)
+	mux.HandleFunc("GET /hub/link", a.linkPair)
 	mux.HandleFunc("POST /imou/{key}", a.hookImou) // the key is the permission
 	mux.HandleFunc("GET /imou/{key}", a.hookImou)
 	mux.Handle("GET /", webUI())
@@ -238,6 +243,10 @@ func (a *app) routes() http.Handler {
 		{"POST /api/sensors", admin, a.saveSensor},
 		{"PUT /api/sensors/{id}", admin, a.saveSensor},
 		{"DELETE /api/sensors/{id}", admin, a.removeSensor},
+		{"GET /api/second", admin, a.getSecond},
+		{"POST /api/second", admin, a.addSecond},
+		{"DELETE /api/second", admin, a.removeSecond},
+		{"POST /api/second/switch", admin, a.switchHubs},
 		{"GET /api/spokes", admin, a.listSpokes},
 		{"POST /api/spokes", admin, a.addSpoke},
 		{"PUT /api/spokes/{id}", admin, a.renameSpoke},
