@@ -1,0 +1,14 @@
+{
+  "version": "1.30.0",
+  "date": "2026-12-29T07:37:00+07:00",
+  "title": {"vi": "Quản trị bằng hình", "en": "Management as a picture"},
+  "new": [
+    {"vi": "Quản trị là một sơ đồ hình sao: Hub ở giữa, các nhà quanh nó. Màu của mỗi nhà cho biết ổn định, cần xem hay mất kết nối, và các chấm chạy trên đường nối cho thấy nơi đó đang nối về.", "en": "Management is now a star map: the Hub in the middle, your homes around it. The colour of each one says if it is fine, needs a look or is offline, and dots running along the line show that it is connected."},
+    {"vi": "Rê chuột để xem nhanh, bấm vào Hub hoặc một nhà để thông số nở ra quanh nó, kèm cảm biến và nút cập nhật ở đó.", "en": "Point at a place for a quick look, or press the Hub or a home and its figures open up around it, with the sensors and the update button for that place."},
+    {"vi": "Bấm vào một biểu tượng tình trạng ở đầu trang để làm nổi những nơi đang như vậy.", "en": "Press a condition at the top of the page to light up the places in that state."}
+  ],
+  "better": [
+    {"vi": "Mỗi nơi có hình riêng theo tên: nhà, kho, xưởng, văn phòng.", "en": "Each place gets its own picture from its name: home, warehouse, factory, office."},
+    {"vi": "Ít chữ hơn: cảm biến và phiên bản Spoke gọn lại dưới sơ đồ.", "en": "Less text: sensors and Spoke versions are kept short below the map."}
+  ]
+}

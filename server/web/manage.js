@@ -9,19 +9,33 @@ const UNITS = [[/(tC|temperature|temp)$/i, '°C'], [/(rh|humidity|percent)$/i, '
 /** The unit that a device most likely means, from what it calls the number. */
 export const unitOf = path => UNITS.find(([x]) => x.test(path))?.[1] ?? '';
 
+const PLACES = [[/xưởng|nhà máy|factory|plant|workshop/i, 'factory'], [/(^|\s)kho(\s|$)|warehouse|depot/i, 'warehouse'], [/văn phòng|công ty|chi nhánh|cửa hàng|quán|office|branch|company|shop|store/i, 'building-2'], [/vườn|trang trại|garden|farm/i, 'trees']];
+/** The picture for a place, from the name that people gave it. */
+export const pictureOf = name => PLACES.find(([x]) => x.test(name.normalize()))?.[1] ?? 'house';
+
 /**
- * The lines from the hub to every spoke, as corners. The first row hangs under the hub, later rows hang on a line at the
- * left edge, so no line runs across a card. One column hangs on that line altogether.
+ * A star: the hub in the middle and `count` spokes around it, in up to three rings so that they never touch.
+ * Every spot is the middle of a circle `size` wide, `angle` is where it stands seen from the hub.
  */
-export function wires(hub, tiles) {
-  const first = tiles[0]?.top, single = tiles.length > 1 && tiles.every(t => t.left === tiles[0].left), x = hub.left + hub.width / 2, edge = single ? 6 : -12;
-  return tiles.map(t => {
-    const middle = t.left + t.width / 2, over = t.top - 10;
-    if (single) return [[edge, hub.top + hub.height / 2], [edge, t.top + t.height / 2], [t.left, t.top + t.height / 2]];
-    if (t.top === first) return [[x, hub.top + hub.height], [x, over], [middle, over], [middle, t.top]];
-    return [[x, hub.top + hub.height], [x, first - 10], [edge, first - 10], [edge, over], [middle, over], [middle, t.top]];
+export function around(count, width, height) {
+  const narrow = width < 600, rings = [[1], [1, .64], [1, .76, .52]][count <= 8 ? 0 : count <= 18 ? 1 : 2], size = (narrow ? [54, 38, 30] : [70, 52, 44])[rings.length - 1], hub = size * 1.1 + 24;
+  const x = width / 2, y = height / 2 - 14, across = Math.min(x - size / 2 - (narrow ? 20 : 48), height * .75), up = y - size / 2 - (narrow ? 30 : 32);
+  const spots = Array.from({ length: count }, (_, i) => {
+    const angle = (i + .5) / count * 2 * Math.PI - Math.PI / 2, far = rings[i % rings.length];
+    return { angle, x: x + Math.cos(angle) * across * far, y: y + Math.sin(angle) * up * far };
   });
+  const nearest = Math.min(...spots.flatMap((a, i) => spots.slice(i + 1).map(b => Math.hypot(a.x - b.x, a.y - b.y))));
+  return { x, y, size: Math.min(size, nearest - 2), hub, spots };
 }
+
+/** Part of a circle around 0, 0. */
+const arc = (r, from, to) => `M${[from, to].map(a => `${r * Math.cos(a)} ${r * Math.sin(a)}`).join(`A${r} ${r} 0 ${to - from > Math.PI ? 1 : 0} 1 `)}`;
+const svg = (tag, props, ...children) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(props)) el.setAttribute(key, value);
+  el.append(...children);
+  return el;
+};
 
 export default function manageOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, helpLink, heading, again, keepFocus, lines, axis, delay, speed, figure, links }) {
   let data; // the last answer, so that going to one node and back shows something at once
@@ -34,33 +48,97 @@ export default function manageOf({ h, button, iconButton, field, select, empty, 
 
   /* ---------- the map ---------- */
 
-  function tile(n) {
-    const [text, sign] = LOOKS[n.state], x = n.health, watching = sensorsOf(n);
-    const facts = n.online ? [n.delay !== null && [tr('Trả lời'), delay(n.delay), n.delay >= 500], x && [tr('Bộ xử lý'), percent(x.cpu), x.cpu >= 90], x && [tr('Bộ nhớ'), percent(x.memory), x.memory >= 90], x && [tr('Ổ đĩa'), percent(x.disk), x.disk >= 90]].filter(Boolean) : [];
-    return h('a', { className: `card gauge node state-${n.state}`, href: `#/manage/${n.id}` },
-      h('span', { className: 'who' }, icon(n.id ? 'router' : 'server'), h('strong', {}, nameOf(n)), h('small', {}, icon(sign), n.reasons.join(', ') || (n.state === 'lost' ? tr`Mất kết nối từ ${when(n.lastSeen)}` : text))),
-      facts.length > 0 && h('dl', {}, facts.map(([what, value, wrong]) => h('div', { className: wrong ? 'wrong' : '' }, h('dt', {}, what), h('dd', {}, value)))),
-      h('small', { className: 'has' }, h('span', {}, icon('cctv'), tr`${n.cameras} camera`), h('span', {}, icon('activity'), tr`${watching.length} cảm biến`)));
+  const says = n => n.reasons.join(', ') || (n.state === 'lost' ? tr`Mất kết nối từ ${when(n.lastSeen)}` : LOOKS[n.state][0]);
+  const wrongSensor = n => sensorsOf(n).some(x => ['low', 'high', 'silent'].includes(x.state));
+
+  /** What is measured there: a picture, a name, the value, how full its ring is, and if it is too much. */
+  function measures(n) {
+    const x = n.health, spokes = data.nodes.slice(1), there = spokes.filter(s => s.online).length;
+    if (!n.online) return [];
+    return [...x ? [['cpu', tr('Bộ xử lý'), x.cpu, percent, 90], ['memory-stick', tr('Bộ nhớ'), x.memory, percent, 90], ['hard-drive', tr('Ổ đĩa'), x.disk, percent, 90], ['thermometer', tr('Nhiệt độ'), x.temperature, degrees, 80]].filter(m => m[2] !== null && m[2] !== undefined).map(([sign, name, v, text, limit]) => [sign, name, text(v), v, v >= limit]) : [],
+      ...n.id ? [n.delay !== null && ['gauge', tr('Trả lời'), delay(n.delay), n.delay / 5, n.delay >= 500]] : [spokes.length > 0 && ['activity', tr('Đang nhận'), speed(spokes.reduce((sum, s) => sum + (s.traffic ?? 0), 0)), 100], spokes.length > 0 && ['router', tr('Đang nối'), `${there}/${spokes.length}`, there / spokes.length * 100]],
+      ['cctv', 'Camera', String(n.cameras), 100]].filter(Boolean);
   }
 
-  function network(nodes, add) {
-    const [hub, ...spokes] = nodes, top = h('div', { className: 'hub' }, tile(hub));
-    const first = !spokes.length && h('section', { className: 'card node to-come' }, h('p', {}, tr('Chưa có Spoke nào. Cắm một Raspberry Pi 4 ở nhà, văn phòng hoặc nhà xưởng khác, nó tự nối về đây.')), h('div', { className: 'row' }, button('plus', tr('Thêm nhà'), add)));
-    const below = fit(h('div', {}, first || spokes.map(tile)), 230), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('aria-hidden', 'true');
-    const box = h('div', { className: 'network' }, svg, top, below);
-    const draw = () => {
-      const at = box.getBoundingClientRect(), place = el => { const r = el.getBoundingClientRect(); return { left: Math.round(r.left - at.left), top: Math.round(r.top - at.top), width: r.width, height: r.height }; };
-      svg.replaceChildren(...wires(place(top.firstChild), [...below.children].map(place)).map((corners, i) => {
-        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', `M${corners.map(c => c.join(' ')).join('L')}`);
-        path.setAttribute('class', spokes[i]?.state ?? 'waiting');
-        return path;
-      }));
+  /** The hub and its spokes as a star. Colour and sign say how each one is, pointing at one or pressing it says more. */
+  function starOf(changed, add) {
+    let nodes = [], open = null, only = '', drawn = '';
+    const tally = h('div', { className: 'health', role: 'group', 'aria-label': tr('Lọc theo tình trạng') }), world = h('div', { className: 'world' }), figures = h('dl', { className: 'figures' }), tip = h('div', { className: 'brief', hidden: true }), card = h('div', { className: 'about-node', hidden: true });
+    const stage = h('div', { className: 'heaven', onclick: e => { if (!e.target.closest('button')) choose(null); } }, world, figures, tip);
+    const el = h('section', { className: 'card star', 'aria-label': tr('Sơ đồ Hub và các Spoke'), onkeydown: e => { if (e.key === 'Escape' && open !== null) { e.stopPropagation(); choose(null); } } }, stage, card);
+    const choose = id => {
+      const before = open;
+      [open, only, drawn] = [id === before ? null : id, '', ''];
+      tip.hidden = true;
+      draw();
+      if (open !== null) card.querySelector('h2').focus({ preventScroll: true });
+      else world.querySelector(`[data-node="${before}"]`)?.focus({ preventScroll: true });
     };
-    new ResizeObserver(draw).observe(box); // ends with the box
-    below.className += ' spokes';
-    return box;
+
+    const badge = n => {
+      const sign = ['lost', 'trouble'].includes(n.state) ? LOOKS[n.state][1] : n.version === 'failed' || n.system?.version === 'failed' ? 'refresh-cw' : wrongSensor(n) ? 'activity' : n.version === 'waiting' || n.version === 'updating' || systemBehind(n) ? 'arrow-down' : '';
+      return sign && h('i', { className: `flag${sign === 'arrow-down' ? ' fresh' : n.state === 'lost' ? '' : ' look'}` }, icon(sign));
+    };
+    const brief = (n, to) => {
+      const list = measures(n).filter(([sign]) => ['cpu', 'thermometer', n.id ? 'gauge' : 'activity'].includes(sign)), at = to.getBoundingClientRect(), box = stage.getBoundingClientRect();
+      tip.replaceChildren(h('strong', {}, nameOf(n)), h('small', { className: `state-${n.state}` }, icon(LOOKS[n.state][1]), says(n)), ...list.length ? [h('p', {}, list.map(([sign, , text]) => h('span', {}, icon(sign), text)))] : []);
+      tip.hidden = false;
+      const over = at.top - box.top - tip.offsetHeight - 8;
+      tip.style.left = `${Math.max(8, Math.min(box.width - tip.offsetWidth - 8, at.left - box.left + at.width / 2 - tip.offsetWidth / 2))}px`;
+      tip.style.top = `${over < 4 ? at.bottom - box.top + 8 : over}px`;
+    };
+    const spot = (n, at, size, crowded) => {
+      const show = e => { if (open === null && (e.type === 'focus' ? e.target.matches(':focus-visible') : e.pointerType === 'mouse')) brief(n, e.currentTarget); }, hide = () => { tip.hidden = true; };
+      return h('button', { type: 'button', className: `orb state-${n.state}${n.id ? '' : ' hub'}${open === n.id || only === n.state ? ' on' : ''}`, 'data-node': n.id, 'aria-label': `${nameOf(n)}, ${says(n)}`, 'aria-expanded': String(open === n.id), style: `left:${at.x}px;top:${at.y}px;width:${size}px;height:${size}px`, onclick: () => choose(n.id), onpointerenter: show, onfocus: show, onpointerleave: hide, onblur: hide },
+        icon(n.id ? pictureOf(n.name) : 'server'), badge(n), n.id > 0 && !(crowded && n.state === 'good') && h('span', {}, n.name));
+    };
+
+    /** Dots run to the hub while a spoke is connected, a lost one has a broken line. */
+    function wire(n, at, star) {
+      const far = Math.hypot(star.x - at.x, star.y - at.y), [dx, dy] = [(star.x - at.x) / far, (star.y - at.y) / far], from = star.size / 2 + 6, to = far - star.hub / 2 - 15, half = (from + to) / 2, point = t => `${at.x + dx * t} ${at.y + dy * t}`, line = (a, b, name) => svg('path', { d: `M${point(a)}L${point(b)}`, class: name });
+      const parts = n.state === 'lost' ? [line(from, Math.max(from, half - 11), 'cable'), line(Math.min(to, half + 11), to, 'cable'), svg('path', { d: 'M-5-5 5 5M5-5-5 5', class: 'cable', transform: `translate(${point(half)})` })] : n.online ? [line(from, to, 'cable faint'), line(from, to, 'running')] : [line(from, to, 'cable none')];
+      return svg('g', { class: `state-${n.state}${[n.id, 0].includes(open) || only === n.state ? ' on' : ''}` }, ...parts);
+    }
+
+    function draw() {
+      const width = stage.clientWidth, height = stage.clientHeight, node = nodes.find(n => n.id === open);
+      if (!node) open = null;
+      const spokes = nodes.slice(1), star = around(Math.max(1, spokes.length), width, height), looks = JSON.stringify([width, height, open, only, nodes.map(n => [n.id, n.name, n.state, n.reasons, n.version, n.system?.version, wrongSensor(n)])]);
+      el.classList.toggle('beside', width >= 760);
+      stage.className = `heaven${node ? measures(node).length ? ' open' : ' open quiet' : ''}`;
+      if (stage.clientHeight !== height) return draw();
+      if (width && looks !== drawn) { // the same picture is left alone, so that its movement goes on
+        const fresh = drawn === '', turn = Math.PI / Math.max(1, spokes.length);
+        drawn = looks;
+        world.className = `world${node ? ' one' : only ? ' some' : ''}`;
+        keepFocus(world, () => world.replaceChildren(svg('svg', { 'aria-hidden': 'true' }, ...spokes.map((n, i) => wire(n, star.spots[i], star)), ...spokes.length ? [] : [wire({ id: -1, state: 'waiting' }, star.spots[0], star)],
+          svg('g', { transform: `translate(${star.x} ${star.y})`, class: 'halo' }, ...spokes.map((n, i) => svg('path', { d: arc(star.hub / 2 + 8, star.spots[i].angle - turn + .05, star.spots[i].angle + (spokes.length > 1 ? turn - .05 : turn - .06)), class: `state-${n.state}` })))),
+        spot(nodes[0], star, star.hub), ...spokes.map((n, i) => spot(n, star.spots[i], star.size, spokes.length > 8)),
+        ...spokes.length ? [] : [h('button', { type: 'button', className: 'orb state-waiting', style: `left:${star.spots[0].x}px;top:${star.spots[0].y}px;width:${star.size}px;height:${star.size}px`, onclick: add }, icon('plus'), h('span', {}, tr('Thêm nhà')))]));
+        const beside = width >= 760, x = beside ? (width - 350) / 2 : width / 2, y = height / 2, at = node && (node.id ? star.spots[spokes.indexOf(node)] : star), scale = node?.id ? 1.3 : 1;
+        world.style.transform = node ? `translate(${x - at.x * scale}px,${y - at.y * scale}px) scale(${scale})` : '';
+        figures.className = `figures${fresh ? ' fresh' : ''}`;
+        Object.assign(figures.style, { left: `${x}px`, top: `${y - 10}px` });
+      }
+      const list = node ? measures(node) : [], far = Math.min((width >= 760 ? width - 350 : width) / 2 - 42, height / 2 - 66, 190);
+      figures.replaceChildren(...list.map(([sign, name, text, part, wrong], i) => {
+        const a = i / list.length * 2 * Math.PI - Math.PI / 2;
+        return h('div', { className: `${wrong ? 'wrong' : ''}${text.length > 7 ? ' long' : ''}`, style: `left:${Math.cos(a) * far}px;top:${Math.sin(a) * far}px;animation-delay:${i * 45}ms` }, h('dt', {}, name), h('dd', {}, svg('svg', { viewBox: '-39 -39 78 78', 'aria-hidden': 'true' }, svg('circle', { r: 36 }), svg('circle', { r: 36, pathLength: 100, 'stroke-dasharray': `${Math.max(1, Math.min(100, part))} 101`, transform: 'rotate(-90)' })), icon(sign), text));
+      }));
+      keepFocus(card, () => card.replaceChildren(...node ? about(node) : []));
+      card.hidden = !node;
+      keepFocus(tally, () => tally.replaceChildren(...Object.keys(LOOKS).toReversed().map(s => { const count = nodes.filter(n => n.state === s).length; return count > 0 && h('button', { type: 'button', className: `state-${s}`, title: LOOKS[s][0], 'aria-label': `${LOOKS[s][0]}: ${count}`, 'aria-pressed': String(only === s), onclick: () => { [only, open] = [only === s ? '' : s, null]; draw(); } }, icon(LOOKS[s][1]), h('b', {}, count)); }).filter(Boolean)));
+    }
+
+    const about = n => {
+      const list = sensorsOf(n), hint = n.state === 'lost' ? tr('Kiểm tra điện và dây mạng ở đó. Có mạng là nó tự nối lại.') : n.state === 'waiting' ? tr('Chưa có thiết bị nào nối về. Bấm Cài thiết bị để tải thẻ nhớ cho Raspberry Pi.') : n.version === 'failed' ? whyNot(n) : n.system?.version === 'failed' ? whyNoSystem(n) : n.online && !n.health && n.checked > 0 ? tr('Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.') : '';
+      return [h('header', {}, h('div', {}, h('h2', { tabIndex: -1 }, nameOf(n)), h('small', { className: `state-${n.state}` }, icon(LOOKS[n.state][1]), says(n))), iconButton('x', tr('Đóng'), () => choose(open))),
+        hint && h('p', {}, hint), list.length > 0 && h('ul', {}, list.map(x => h('li', {}, icon(x.kind === 'online' ? 'plug' : 'activity'), x.name, h('span', { className: `lamp ${mark(x)}` }, reading(x))))),
+        h('div', { className: 'row wrap' }, n.state === 'waiting' ? links.main(n, changed) : [updateButton(n, changed) || systemButton(n, changed), h('a', { className: 'button', href: `#/manage/${n.id}` }, tr('Xem chi tiết'))])].filter(Boolean);
+    };
+
+    new ResizeObserver(() => { tip.hidden = true; draw(); }).observe(stage); // ends with the stage
+    return { el: h('div', { className: 'overview' }, tally, el), update: list => { nodes = list; draw(); } };
   }
 
   /* ---------- versions ---------- */
@@ -80,24 +158,24 @@ export default function manageOf({ h, button, iconButton, field, select, empty, 
     if (await confirm(tr`Cập nhật hệ điều hành ở ${n.name}?`, tr('Cập nhật'), tr('Spoke khởi động lại để thử bản mới, camera ở đó ngắt vài phút. Nếu bản mới không nối về đây trong 10 phút, Spoke tự quay lại bản cũ.'))) { await run(c, () => api('POST', `/api/nodes/${n.id}/system`), tr('Đã bắt đầu cập nhật')); changed(); }
   }, { 'aria-label': tr`Cập nhật hệ điều hành ở ${n.name}` });
 
+  /** Who still waits for a new version shows on the map. */
   function versions(spokes, changed) {
-    const joined = spokes.filter(n => n.joinedAt > 0), behind = joined.filter(n => n.version !== 'current' || systemBehind(n)), on = h('input', { type: 'checkbox', className: 'switch', checked: data.byItself, onchange: async () => { await run(on, () => api('PUT', '/api/nodes/updates', { byItself: on.checked })); changed(); } });
+    const on = h('input', { type: 'checkbox', className: 'switch', checked: data.byItself, onchange: async () => { await run(on, () => api('PUT', '/api/nodes/updates', { byItself: on.checked })); changed(); } }), joined = spokes.filter(n => n.joinedAt > 0), behind = joined.filter(n => n.version !== 'current' || systemBehind(n)).length;
     return h('section', { className: 'card' }, h('h2', {}, icon('refresh-cw'), tr('Cập nhật Spoke')),
-      h('p', { className: 'muted' }, tr('Bản mới của Spoke đi kèm bản mới của máy chủ. Một nhà cập nhật trước, chạy ổn thì các nhà còn lại mới cập nhật theo. Hệ điều hành của Raspberry Pi chỉ tự cập nhật từ 2 giờ tới 5 giờ sáng.')),
       h('label', { className: 'line' }, h('span', {}, tr('Tự cập nhật')), on),
-      !joined.length ? '' : !behind.length ? h('p', { className: 'told ok' }, icon('check'), h('span', {}, tr('Mọi Spoke đang chạy bản mới nhất.')))
-        : h('ul', { className: 'people' }, behind.map(n => {
-          const program = n.version !== 'current', failed = (program ? n.version : n.system.version) === 'failed';
-          return h('li', {}, icon('router'), h('div', {}, h('strong', {}, n.name), h('small', { className: failed ? 'failed' : '' }, program ? (failed ? whyNot(n) : VERSIONS[n.version]) : failed ? whyNoSystem(n) : `${tr('Hệ điều hành')}: ${VERSIONS[n.system.version].toLowerCase()}`)), program ? updateButton(n, changed) : systemButton(n, changed, true));
-        })));
+      joined.length > 0 && h('p', { className: `told${behind ? '' : ' ok'}` }, icon(behind ? 'arrow-down' : 'check'), h('span', {}, behind ? tr`${behind} nơi chờ bản mới. Một nhà cập nhật trước, chạy ổn thì các nhà khác mới theo.` : tr('Mọi Spoke đang chạy bản mới nhất.'))));
   }
 
   /* ---------- sensors ---------- */
 
-  function sensorRow(x, changed, place) {
-    const [mark, text] = SENSED[x.state], node = data.nodes.find(n => n.id === x.node), old = x.at > 0 && Date.now() / 1000 - x.at > 900;
-    const value = x.kind === 'online' ? (x.state === 'ok' ? tr('Đang hoạt động') : text) : x.state === 'silent' || !x.state ? text : `${amount(x.value, x.unit)}${x.state === 'ok' ? '' : `, ${text.toLowerCase()}`}`;
-    return h('li', {}, icon(x.kind === 'online' ? 'plug' : 'activity'), h('div', {}, h('strong', {}, x.name), h('small', {}, h('span', { className: `lamp ${old ? 'off' : mark}` }, old ? tr`${value}, đo ${when(x.at)}` : value), place && node ? `. ${nameOf(node)}` : '')),
+  const old = x => x.at > 0 && Date.now() / 1000 - x.at > 900, mark = x => (old(x) ? 'off' : SENSED[x.state][0]);
+  function reading(x) {
+    const text = SENSED[x.state][1], value = x.kind === 'online' ? (x.state === 'ok' ? tr('Đang hoạt động') : text) : x.state === 'silent' || !x.state ? text : `${amount(x.value, x.unit)}${x.state === 'ok' ? '' : `, ${text.toLowerCase()}`}`;
+    return old(x) ? tr`${value}, đo ${when(x.at)}` : value;
+  }
+
+  function sensorRow(x, changed) {
+    return h('li', {}, icon(x.kind === 'online' ? 'plug' : 'activity'), h('div', {}, h('strong', {}, x.name), h('small', {}, h('span', { className: `lamp ${mark(x)}` }, reading(x)))),
       iconButton('pencil', tr`Sửa ${x.name}`, () => editSensor(x, changed)),
       iconButton('trash-2', tr`Gỡ ${x.name}`, async e => { const c = e.currentTarget; if (await confirm(tr`Gỡ ${x.name}?`, tr('Gỡ'), tr('Số đã ghi của cảm biến này cũng bị xoá.'))) { await run(c, () => api('DELETE', `/api/sensors/${x.id}`), tr('Đã gỡ cảm biến')); changed(); } }));
   }
@@ -160,8 +238,8 @@ export default function manageOf({ h, button, iconButton, field, select, empty, 
   }
 
   const sensorCard = (list, nodeID, changed) => h('section', { className: 'card' }, h('h2', {}, icon('activity'), tr('Cảm biến'), helpLink('sensors')),
-    h('p', { className: 'muted' }, tr('Hub và Spoke tự theo dõi thiết bị trong mạng của mình: máy còn chạy không, kho lạnh bao nhiêu độ. Có chuyện thì quản trị viên nhận thông báo.')),
-    list.length > 0 && h('ul', { className: 'people' }, list.map(x => sensorRow(x, changed, nodeID === undefined))),
+    nodeID !== undefined && h('p', { className: 'muted' }, tr('Hub và Spoke tự theo dõi thiết bị trong mạng của mình: máy còn chạy không, kho lạnh bao nhiêu độ. Có chuyện thì quản trị viên nhận thông báo.')),
+    list.length > 0 && (nodeID === undefined ? h('ul', { className: 'readings' }, list.map(x => h('li', {}, h('a', { href: `#/manage/${x.node}` }, icon(x.kind === 'online' ? 'plug' : 'activity'), h('span', {}, x.name), h('small', { className: `lamp ${mark(x)}` }, reading(x)))))) : h('ul', { className: 'people' }, list.map(x => sensorRow(x, changed)))),
     h('div', { className: 'row end' }, button('plus', tr('Thêm cảm biến'), () => addSensor(nodeID, changed))));
 
   /* ---------- one node ---------- */
@@ -194,14 +272,14 @@ export default function manageOf({ h, button, iconButton, field, select, empty, 
   function page(main, id) {
     const box = h('div', { className: 'monitor' }, h('p', { className: 'loading' }, tr('Đang tải'))), one = id !== undefined && id !== '';
     let past, period = '1', asked = 0, turn = 0;
-    const changed = () => reload(true), add = () => links.add(changed);
+    const changed = () => reload(true), add = () => links.add(changed), star = !one && starOf(changed, add), rest = h('div', { className: 'monitor' });
     const draw = () => {
       const n = data.nodes.find(x => String(x.id) === id), spokes = data.nodes.slice(1);
       if (one && n) main.querySelector('h1').textContent = nameOf(n);
-      const order = Object.keys(LOOKS), nodes = [data.nodes[0], ...spokes.toSorted((a, b) => order.indexOf(a.state) - order.indexOf(b.state))], load = spokes.reduce((sum, x) => sum + (x.traffic ?? 0), 0);
-      keepFocus(box, () => box.replaceChildren(...(one ? n ? details(n, past, changed) : [empty('router', tr('Không tìm thấy nơi này'), tr('Có thể nó đã bị gỡ.'), h('a', { className: 'button', href: '#/manage' }, tr('Về Quản trị')))]
-        : [h('ul', { className: 'tally' }, order.map(s => { const count = data.nodes.filter(x => x.state === s).length; return count > 0 && h('li', { className: `state-${s}` }, icon(LOOKS[s][1]), h('b', {}, count), LOOKS[s][0]); }), spokes.length > 0 && h('li', {}, icon('activity'), h('b', {}, speed(load)), tr('Hub đang nhận'))),
-          network(nodes, add), sensorCard(data.sensors, undefined, changed), versions(spokes, changed)])));
+      if (one) return void keepFocus(box, () => box.replaceChildren(...n ? details(n, past, changed) : [empty('router', tr('Không tìm thấy nơi này'), tr('Có thể nó đã bị gỡ.'), h('a', { className: 'button', href: '#/manage' }, tr('Về Quản trị')))]));
+      if (!star.el.isConnected) box.replaceChildren(star.el, rest);
+      star.update(data.nodes);
+      keepFocus(rest, () => rest.replaceChildren(...spokes.length ? [fit(h('div', {}, sensorCard(data.sensors, undefined, changed), versions(spokes, changed)), 320)] : [h('p', { className: 'muted' }, tr('Chưa có Spoke nào. Cắm một Raspberry Pi 4 ở nhà, văn phòng hoặc nhà xưởng khác, nó tự nối về đây.')), sensorCard(data.sensors, undefined, changed)]));
     };
     const reload = async force => {
       if (!force && (document.querySelector('dialog[open]') || box.querySelector('.tip:not([hidden])'))) return;
@@ -213,7 +291,7 @@ export default function manageOf({ h, button, iconButton, field, select, empty, 
         past = history;
         draw();
       } catch (error) {
-        if (mine === turn && !box.querySelector('.card')) box.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, again(() => reload(true))));
+        if (mine === turn && !data) box.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, again(() => reload(true))));
       }
     };
     const pick = one && select([['1', tr('24 giờ qua')], ['7', tr('7 ngày qua')]], period, v => { period = v; reload(true); }, { 'aria-label': tr('Khoảng thời gian') });

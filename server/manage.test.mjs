@@ -2,19 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const wires = new Function(`${readFileSync(new URL('web/manage.js', import.meta.url), 'utf8').match(/^export function wires\([\s\S]*?^}/m)[0].replace('export ', '')}; return wires;`)();
-const at = (left, top) => ({ left, top, width: 100, height: 80 });
+const code = readFileSync(new URL('web/manage.js', import.meta.url), 'utf8');
+const around = new Function(`${code.match(/^export function around\([\s\S]*?^}/m)[0].replace('export ', '')}; return around;`)();
+const pictureOf = new Function(`${code.match(/^const PLACES = .*$/m)[0]} ${code.match(/^export const pictureOf = .*$/m)[0].replace('export ', '')} return pictureOf;`)();
 
-test('every wire starts at the hub, ends at its place and never crosses another card', () => {
-  const hub = at(110, 0);
-  for (const tiles of [[at(0, 110), at(110, 110), at(220, 110)], [at(0, 110), at(110, 110), at(0, 220), at(110, 220)], [at(0, 110), at(0, 220)]]) {
-    for (const [i, line] of wires(hub, tiles).entries()) {
-      const [x, y] = line.at(-1), t = tiles[i];
-      assert.ok(x >= t.left && x <= t.left + t.width && y >= t.top && y <= t.top + t.height);
-      line.slice(1).forEach(([x2, y2], n) => {
-        const [x1, y1] = line[n];
-        for (const c of tiles) assert.ok(Math.max(x1, x2) <= c.left || Math.min(x1, x2) >= c.left + c.width || Math.max(y1, y2) <= c.top || Math.min(y1, y2) >= c.top + c.height || c.left === 0 && Math.max(x1, x2) <= 6, `wire ${i} over a card`);
-      });
+test('no spoke touches another one, the hub or the edge', () => {
+  for (const [width, height] of [[328, 416], [358, 560], [720, 500], [1100, 640]]) for (let count = 1; count <= 30; count++) {
+    const star = around(count, width, height), all = [...star.spots.map(s => ({ ...s, size: star.size })), { x: star.x, y: star.y, size: star.hub }];
+    for (const [i, a] of all.entries()) {
+      assert.ok(a.x >= a.size / 2 && a.x <= width - a.size / 2 && a.y >= a.size / 2 && a.y <= height - a.size / 2, `${count} in ${width}: ${i} over the edge`);
+      for (const b of all.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= (a.size + b.size) / 2, `${count} in ${width}: two touch`);
     }
   }
+});
+
+test('the picture follows from the name', () => {
+  for (const [name, picture] of [['Kho Đồng Nai', 'warehouse'], ['Nhà máy Bình Dương', 'factory'], ['Văn phòng Quận 3', 'building-2'], ['Nhà ba mẹ', 'house'], ['Khoa', 'house']]) assert.equal(pictureOf(name), picture);
 });
