@@ -56,6 +56,11 @@ func (d *device) say(topic, payload string) {
 
 func connect(t *testing.T, password, listens, will string) (d *device, accepted bool) {
 	t.Helper()
+	return connectAs(t, GatewayUser, password, listens, will)
+}
+
+func connectAs(t *testing.T, user, password, listens, will string) (d *device, accepted bool) {
+	t.Helper()
 	conn, err := net.Dial("tcp4", netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), GatewayPort).String())
 	if err != nil {
 		return nil, false
@@ -63,7 +68,7 @@ func connect(t *testing.T, password, listens, will string) (d *device, accepted 
 	t.Cleanup(func() { conn.Close() })
 	d = &device{t: t, conn: conn}
 	pk := packets.Packet{FixedHeader: packets.FixedHeader{Type: packets.Connect}, ProtocolVersion: 4, Connect: packets.ConnectParams{ProtocolName: []byte("MQTT"), Clean: true, Keepalive: 60, ClientIdentifier: listens,
-		UsernameFlag: true, PasswordFlag: true, Username: []byte(GatewayUser), Password: []byte(password)}}
+		UsernameFlag: true, PasswordFlag: true, Username: []byte(user), Password: []byte(password)}}
 	if will != "" {
 		pk.Connect.WillFlag, pk.Connect.WillTopic, pk.Connect.WillPayload = true, will, []byte("false")
 	}
@@ -146,8 +151,12 @@ func freePort(t *testing.T) {
 }
 
 func gatewayStation(t *testing.T, setup Setup) *Station {
+	return stationWith(t, setup, nil)
+}
+
+func stationWith(t *testing.T, setup Setup, helper func() string) *Station {
 	freePort(t)
-	s := &Station{Path: filepath.Join(t.TempDir(), "setup.json"), Table: func() map[string]string { return nil }}
+	s := &Station{Helper: helper, Path: filepath.Join(t.TempDir(), "setup.json"), Table: func() map[string]string { return nil }}
 	set := func(setup Setup) {
 		raw, _ := json.Marshal(setup)
 		if err := s.Set(raw); err != nil {

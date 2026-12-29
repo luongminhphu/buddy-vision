@@ -153,7 +153,7 @@ jobs:
           docker exec bv nice -n 10 bv-face /usr/local/share/buddy-face people < /dev/null
           docker exec bv go2rtc --version
           docker exec bv sh -c 'touch /backups/x && rm /backups/x'
-          sh -n deploy/docker/updater.sh && sh -n deploy/docker/db.sh
+          sh -n deploy/docker/updater.sh && sh -n deploy/docker/db.sh && sh -n deploy/docker/zigbee.sh
       - run: kubectl kustomize deploy/k8s > /dev/null
       # A home server takes only an image named after a commit alone, which "publish" makes once everything has passed.
       - name: Keep the image for the next job

@@ -82,7 +82,7 @@ func (a *app) watchNodes(ctx context.Context) {
 	a.nodes.mu.Lock()
 	a.nodes.started = time.Now()
 	a.nodes.mu.Unlock()
-	a.nodes.station.Hub = true
+	a.nodes.station.Hub, a.nodes.station.Helper = true, func() string { return fact(zigbeeSettings(), "key") }
 	a.giveSetupHere()
 	go spoke.Steady(ctx, a.nodes.station.Run)
 	go spoke.Steady(ctx, func(ctx context.Context) {
@@ -92,6 +92,7 @@ func (a *app) watchNodes(ctx context.Context) {
 	})
 	var sampled time.Time
 	for {
+		followStick()
 		a.measureHub()
 		hub.each(func(l *spokeLink) {
 			a.measureSpoke(ctx, l)

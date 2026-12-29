@@ -1,13 +1,13 @@
 {
   "version": "1.38.0",
-  "date": "2026-12-29T18:35:00+07:00",
-  "title": {"vi": "Nắng mưa nằm trong Tự động hoá", "en": "Sun and rain are part of Automations"},
+  "date": "2026-12-29T18:47:00+07:00",
+  "title": {"vi": "Zigbee ngay trong app", "en": "Zigbee right in the app"},
   "new": [
-    {"vi": "Luồng có thêm khối Khi tên Nắng mưa: chạy khi có vẻ mưa mà đồ còn phơi, khi một chỗ bắt đầu có nắng, hoặc khi chỗ đó hết nắng.", "en": "Flows have a new When block, Sun and rain: it starts when it seems to rain on washing left outside, when the sun reaches a place, or when it leaves."},
-    {"vi": "Có mẫu làm sẵn báo khi chỗ phơi bắt đầu có nắng. Mẫu này không cần AI.", "en": "A ready-made flow tells you when the sun reaches the washing line. It needs no AI."}
+    {"vi": "Cắm một USB Zigbee vào máy chủ, app tự nhận ra trong Cài đặt, Thiết bị, Cổng thiết bị. Bấm Bật và dùng là xong, không phải tự cài Zigbee2MQTT.", "en": "Plug a Zigbee USB stick into the server and the app finds it in Settings, Devices, Device gateway. Press Turn on and use, with no need to install Zigbee2MQTT yourself."},
+    {"vi": "Bấm Ghép thiết bị để thêm cảm biến cửa, rò nước, ổ cắm Zigbee của nhiều hãng, và gỡ chúng ngay tại đó.", "en": "Press Pair device to add Zigbee door sensors, leak sensors and sockets of many makes, and remove them in the same place."},
+    {"vi": "Trợ giúp có chủ đề Zigbee bằng hình.", "en": "Help has a Zigbee topic with pictures."}
   ],
   "better": [
-    {"vi": "Lời nhắc khi mưa và các vùng nắng của mọi camera nằm chung ở Cài đặt, Tự động hoá, Thời tiết hôm nay. Những gì bạn đã đặt được giữ nguyên.", "en": "Rain reminders and the sun areas of every camera are together in Settings, Automations, Weather today. What you had set is kept."},
-    {"vi": "Trang camera vẫn hiện nắng mưa của camera đó, kèm nút mở chỗ sửa.", "en": "The camera page still shows its sun and rain, with a button to the place to edit them."}
+    {"vi": "Rút USB ra cắm sang cổng khác thì app tự nối lại, không phải ghép lại thiết bị.", "en": "If you move the stick to another USB port the app reconnects by itself, with no need to pair devices again."}
   ]
 }

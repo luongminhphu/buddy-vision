@@ -1,0 +1,13 @@
+{
+  "version": "1.39.0",
+  "date": "2026-12-29T19:02:00+07:00",
+  "title": {"vi": "Nắng mưa nằm trong Tự động hoá", "en": "Sun and rain are part of Automations"},
+  "new": [
+    {"vi": "Luồng có thêm khối Khi tên Nắng mưa: chạy khi có vẻ mưa mà đồ còn phơi, khi một chỗ bắt đầu có nắng, hoặc khi chỗ đó hết nắng.", "en": "Flows have a new When block, Sun and rain: it starts when it seems to rain on washing left outside, when the sun reaches a place, or when it leaves."},
+    {"vi": "Có mẫu làm sẵn báo khi chỗ phơi bắt đầu có nắng. Mẫu này không cần AI.", "en": "A ready-made flow tells you when the sun reaches the washing line. It needs no AI."}
+  ],
+  "better": [
+    {"vi": "Lời nhắc khi mưa và các vùng nắng của mọi camera nằm chung ở Cài đặt, Tự động hoá, Thời tiết hôm nay. Những gì bạn đã đặt được giữ nguyên.", "en": "Rain reminders and the sun areas of every camera are together in Settings, Automations, Weather today. What you had set is kept."},
+    {"vi": "Trang camera vẫn hiện nắng mưa của camera đó, kèm nút mở chỗ sửa.", "en": "The camera page still shows its sun and rain, with a button to the place to edit them."}
+  ]
+}

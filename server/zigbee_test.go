@@ -1,0 +1,225 @@
+package main
+
+import (
+	"encoding/json"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
+)
+
+// plugIn makes a USB serial port as Linux shows one in /sys.
+func plugIn(t *testing.T, port, vendor, product, maker, name string) {
+	t.Helper()
+	usb := filepath.Join(filepath.Dir(ttyDir), "usb", port)
+	inside := filepath.Join(usb, "1-1:1.0", port)
+	tty := filepath.Join(ttyDir, port)
+	os.RemoveAll(tty)
+	for _, dir := range []string{inside, tty} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for file, text := range map[string]string{"idVendor": vendor, "idProduct": product, "manufacturer": maker, "product": name, "serial": "a1\nb2"} {
+		os.WriteFile(filepath.Join(usb, file), []byte(text+"\n"), 0o644)
+	}
+	if err := os.Symlink(inside, filepath.Join(tty, "device")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func zigbeeHome(t *testing.T) {
+	oldZigbee, oldTTY, oldUpdate := zigbeeDir, ttyDir, updateDir
+	t.Cleanup(func() { zigbeeDir, ttyDir, updateDir = oldZigbee, oldTTY, oldUpdate })
+	zigbeeDir, ttyDir, updateDir = t.TempDir(), filepath.Join(t.TempDir(), "tty"), t.TempDir()
+	for _, dir := range []string{"ask", "state"} {
+		os.Mkdir(filepath.Join(updateDir, dir), 0o755)
+	}
+}
+
+func TestFindSticks(t *testing.T) {
+	zigbeeHome(t)
+	if got := findSticks(); len(got) != 0 {
+		t.Error("no USB at all:", got)
+	}
+	for _, c := range []struct {
+		vendor, product, maker, name string
+		adapter                      string
+		found                        bool
+	}{
+		{"10c4", "ea60", "ITEAD", "SONOFF Zigbee 3.0 USB Dongle Plus V2", "ember", true},
+		{"10c4", "ea60", "ITead", "Sonoff Zigbee 3.0 USB Dongle Plus", "zstack", true},
+		{"10c4", "ea60", "SMLIGHT", "SMLIGHT SLZB-07", "ember", true},
+		{"1cf1", "0030", "dresden elektronik", "ConBee II", "deconz", true},
+		{"1a86", "7523", "", "USB Serial", "", true}, // may be one, the admin has to say
+		{"046d", "c52b", "Logitech", "USB Receiver", "", false},
+	} {
+		plugIn(t, "ttyUSB0", c.vendor, c.product, c.maker, c.name)
+		got := findSticks()
+		if (len(got) == 1) != c.found || c.found && (got[0].Adapter != c.adapter || got[0].Port != "/dev/ttyUSB0" || !strings.Contains(got[0].Name, c.name) || strings.ContainsAny(got[0].id, "\n=")) {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+}
+
+func TestZigbeeFromTheApp(t *testing.T) {
+	zigbeeHome(t)
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := spoke.GatewayPort
+	spoke.GatewayPort = uint16(l.Addr().(*net.TCPAddr).Port)
+	l.Close()
+	a, p, token, _, _ := otherHome(t)
+	a.nodes.station.Helper = func() string { return fact(zigbeeSettings(), "key") } // as watchNodes does
+	t.Cleanup(func() { a.nodes.station.Forget(); spoke.GatewayPort = port })
+	call := func(method, path string, in any, want int) string {
+		t.Helper()
+		status, body := p.api(method, path, token, in)
+		if status != want {
+			t.Fatalf("%s %s: %d %s", method, path, status, body)
+		}
+		return body
+	}
+	phase := func(want string) zigbeeView {
+		t.Helper()
+		var list []gatewayView
+		body := call("GET", "/api/gateways", nil, 200)
+		if json.Unmarshal([]byte(body), &list); len(list) != 2 || list[0].Zigbee == nil || list[1].Zigbee != nil || list[0].Zigbee.Phase != want {
+			t.Fatalf("want %q: %s", want, body)
+		}
+		if key := fact(zigbeeSettings(), "key"); key != "" && strings.Contains(body, key) {
+			t.Error("the key is told")
+		}
+		return *list[0].Zigbee
+	}
+	state := func(path, text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	helper, heard := filepath.Join(updateDir, "state", "zigbee"), filepath.Join(zigbeeDir, "said")
+	on := map[string]any{"on": true, "port": "/dev/ttyUSB0"}
+
+	plugIn(t, "ttyUSB0", "10c4", "ea60", "Silicon Labs", "CP2102")
+	if z := phase(""); z.Ready || z.On || len(z.Sticks) != 1 {
+		t.Errorf("%+v", z)
+	}
+	call("PUT", "/api/zigbee", on, 422) // the gateway is off
+	call("PUT", "/api/nodes/0/gateway", map[string]bool{"on": true}, 200)
+	call("PUT", "/api/zigbee", on, 422) // no updater
+	state(filepath.Join(updateDir, "state", "versions"), "checked="+strconv.FormatInt(time.Now().Unix(), 10)+"\n")
+	call("PUT", "/api/zigbee", on, 400) // which chip?
+	call("PUT", "/api/zigbee", map[string]any{"on": true, "port": "/dev/ttyUSB0", "adapter": "ember\nkey=x"}, 400)
+	call("PUT", "/api/zigbee", map[string]any{"on": true, "port": "/dev/sda"}, 422)
+	if phase("").On {
+		t.Error("on after refusals")
+	}
+	on["adapter"] = "zstack"
+	call("PUT", "/api/zigbee", on, 202)
+	key := fact(zigbeeSettings(), "key")
+	if set := zigbeeSettings(); len(key) < 20 || fact(set, "port") != "/dev/ttyUSB0" || fact(set, "adapter") != "zstack" || fact(set, "baud") != "115200" || fact(set, "flow") != "false" {
+		t.Error(set)
+	}
+	phase("asked")
+	os.Remove(filepath.Join(updateDir, "ask", "zigbee")) // as the updater does
+	state(helper, "phase=fetching\n")
+	phase("fetching")
+	state(helper, "phase=failed\n")
+	if z := phase("failed"); !strings.Contains(z.Problem, "Internet") {
+		t.Error(z.Problem)
+	}
+	state(helper, "phase=started\n")
+	phase("starting")
+	at := strconv.FormatInt(time.Now().Unix()+1, 10)
+	state(heard, "state=ended\nat="+at+"\nerror=\tzh: Error: Resource temporarily unavailable, cannot lock port\n")
+	if z := phase("failed"); !strings.Contains(z.Problem, "phần mềm khác") {
+		t.Error(z.Problem)
+	}
+
+	call("PUT", "/api/zigbee/pairing", map[string]bool{"on": true}, 502)
+	z := newMQTTUser(t, spoke.HelperUser, key, spoke.HelperTopic+"/bridge/request/#")
+	z.say(spoke.HelperTopic+"/bridge/state", `{"state":"online"}`)
+	for start := time.Now(); !a.nodes.station.Zigbee().Online; time.Sleep(10 * time.Millisecond) {
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("never online")
+		}
+	}
+	phase("running")
+	go func() {
+		<-z.heard
+		z.say(spoke.HelperTopic+"/bridge/info", `{"permit_join":true,"permit_join_end":`+strconv.FormatInt(time.Now().Add(time.Minute).UnixMilli(), 10)+`}`)
+	}()
+	call("PUT", "/api/zigbee/pairing", map[string]bool{"on": true}, 204)
+	call("POST", "/api/zigbee/remove", map[string]string{"device": "zigbee/0x1"}, 502)
+
+	// Put into another socket it gets another name, and is still the same.
+	os.RemoveAll(filepath.Join(ttyDir, "ttyUSB0"))
+	followStick()
+	if fact(zigbeeSettings(), "port") != "/dev/ttyUSB0" {
+		t.Error("it follows a stick that isn't there")
+	}
+	plugIn(t, "ttyUSB1", "10c4", "ea60", "Silicon Labs", "CP2102")
+	followStick()
+	if set := zigbeeSettings(); fact(set, "port") != "/dev/ttyUSB1" || fact(set, "adapter") != "zstack" || fact(set, "key") != key {
+		t.Error(set)
+	}
+
+	call("PUT", "/api/zigbee", map[string]bool{"on": false}, 204)
+	call("PUT", "/api/zigbee", map[string]bool{"on": false}, 204)
+	if len(zigbeeSettings()) != 0 {
+		t.Error("still on")
+	}
+
+	// Only admins.
+	a.store.putUser("google", "op@gmail.com", operator)
+	u, err := a.store.signIn("google", "op@gmail.com", "o", "Op")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _ = a.store.createSession(u.ID)
+	call("PUT", "/api/zigbee", on, 403)
+	call("PUT", "/api/zigbee/pairing", map[string]bool{"on": true}, 403)
+	call("POST", "/api/zigbee/remove", map[string]string{"device": "zigbee/0x1"}, 403)
+}
+
+// The helper outside downloads and starts the service when it is asked to, and tells how that went.
+func TestUpdaterStartsZigbee(t *testing.T) {
+	script, err := os.ReadFile("../deploy/docker/updater.sh")
+	if err != nil {
+		t.Skip("only the server is here")
+	}
+	for exit, want := range []string{"started", "failed"} {
+		dir := t.TempDir()
+		for name, text := range map[string]string{
+			"updater.sh":        string(script),
+			"update/ask/zigbee": "",
+			"update/state/x":    "",
+			"bin/git":           "#!/bin/sh\n",
+			"bin/docker":        "#!/bin/sh\ncase \"$*\" in 'compose --profile zigbee up'*) grep phase \"$HOME/update/state/zigbee\" >\"$HOME/seen\"; exit " + strconv.Itoa(exit) + " ;; esac\n",
+		} {
+			os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755)
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run := exec.Command("sh", filepath.Join(dir, "updater.sh"), "run")
+		run.Env = []string{"HOME=" + dir, "PATH=" + filepath.Join(dir, "bin") + ":/usr/bin:/bin"}
+		out, _ := run.CombinedOutput() // looking for a new version fails with this Git
+		seen, _ := os.ReadFile(filepath.Join(dir, "seen"))
+		if got, _ := os.ReadFile(filepath.Join(dir, "update", "state", "zigbee")); string(seen) != "phase=fetching\n" || !strings.HasPrefix(string(got), "phase="+want+"\n") {
+			t.Errorf("%s: %q then %q\n%s", want, seen, got, out)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "update", "ask", "zigbee")); err == nil {
+			t.Error("the question is still there")
+		}
+	}
+}

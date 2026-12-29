@@ -15,6 +15,7 @@ services:
       - socket:/var/run/postgresql
       - backups:/backups
       - hub:/hub # what this machine knows about the other hub, when there are two
+      - zigbee-ask:/zigbee # what it wants of the service "zigbee"
       # How it asks updater.sh for a new version, and hears how that goes.
       - ./update/ask:/update/ask
       - ./update/state:/update/state:ro
@@ -62,6 +63,37 @@ services:
     command: [postgres]
     stop_grace_period: 1m
 
+  # Speaks with Zigbee devices through a USB stick. updater.sh downloads and starts it when an admin turns Zigbee on in the app.
+  # It is a program of its own, under GPL-3.0. Of all in /dev it can open only serial ports: 188 is ttyUSB, 166 is ttyACM.
+  zigbee:
+    image: koenkk/zigbee2mqtt:2.14.4
+    profiles: [zigbee]
+    restart: unless-stopped
+    network_mode: host
+    entrypoint: [/sbin/tini, --, sh, /zigbee.sh]
+    environment:
+      ZIGBEE2MQTT_DATA: /data
+      Z2M_ONBOARD_NO_SERVER: 1
+      ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED: "false" # its own page has no password
+      ZIGBEE2MQTT_CONFIG_AVAILABILITY_ENABLED: "true"
+      ZIGBEE2MQTT_CONFIG_MQTT_SERVER: mqtt://127.0.0.1:1883 # the device gateway of the server
+      ZIGBEE2MQTT_CONFIG_MQTT_USER: zigbee
+      ZIGBEE2MQTT_CONFIG_MQTT_BASE_TOPIC: buddy-zigbee
+      ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_OUTPUT: '["console"]' # no files, for the sake of memory cards
+      ZIGBEE2MQTT_CONFIG_ADVANCED_LOG_LEVEL: warning
+    volumes:
+      - ./zigbee.sh:/zigbee.sh:ro
+      - zigbee:/data # the network key and the paired devices
+      - zigbee-ask:/ask
+      - /dev:/host/dev:ro # the whole of it, so that a stick may come and go
+    device_cgroup_rules: ["c 188:* rw", "c 166:* rw"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE] # to open the port, whoever it belongs to on this machine
+    security_opt: [no-new-privileges:true]
+    logging: {options: {max-size: 5m, max-file: "2"}}
+
   # Only for Xiaomi cameras added before the app could sign in to Xiaomi itself: docker compose --profile xiaomi up -d
   go2rtc:
     image: alexxit/go2rtc
@@ -95,3 +127,5 @@ volumes:
   hub:
   go2rtc:
   caddy:
+  zigbee:
+  zigbee-ask:

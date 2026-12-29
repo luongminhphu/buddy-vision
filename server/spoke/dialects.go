@@ -20,14 +20,17 @@ type dialect interface {
 	order(t *Thing, p *Point, on bool) (topic, payload string)
 }
 
-func allDialects() []dialect {
-	return []dialect{&zigbee{bases: map[string]map[string]string{}}, &tasmota{bases: map[string]*tasmotaDevice{}}, &shelly{}}
+func allDialects(helper *zigbeeHelper) []dialect {
+	return []dialect{&zigbee{bases: map[string]map[string]string{}, helper: helper}, &tasmota{bases: map[string]*tasmotaDevice{}}, &shelly{}}
 }
 
 /* ---------- Zigbee2MQTT ---------- */
 
 // zigbee knows, for each Zigbee2MQTT, its devices by the names people gave them.
-type zigbee struct{ bases map[string]map[string]string }
+type zigbee struct {
+	bases  map[string]map[string]string
+	helper *zigbeeHelper
+}
 
 type expose struct {
 	Type     string          `json:"type"`
@@ -64,6 +67,9 @@ func (z *zigbee) points(t *Thing, list []expose) (ids []string) {
 }
 
 func (z *zigbee) hear(b *book, topic string, payload []byte) bool {
+	if about, ok := strings.CutPrefix(topic, HelperTopic+"/bridge/"); ok {
+		z.helper.hear(about, payload)
+	}
 	if base, ok := strings.CutSuffix(topic, "/bridge/devices"); ok {
 		var list []struct {
 			Address    string `json:"ieee_address"`
@@ -83,9 +89,13 @@ func (z *zigbee) hear(b *book, topic string, payload []byte) bool {
 			if d.Address == "" || d.Type == "Coordinator" || d.Definition == nil {
 				continue
 			}
-			t := b.thing("zigbee/"+d.Address, d.Name, d.Definition.Vendor+" "+d.Definition.Model, base+"/"+d.Name)
+			model := d.Definition.Vendor + " " + d.Definition.Model
+			t := b.thing("zigbee/"+d.Address, d.Name, model, base+"/"+d.Name)
 			if t == nil {
 				continue
+			}
+			if t.Paired = base == HelperTopic; d.Name == d.Address { // nobody gave it a name yet
+				t.Name = cut(model)
 			}
 			ids := z.points(t, d.Definition.Exposes)
 			t.Points = slices.DeleteFunc(t.Points, func(p Point) bool { return !slices.Contains(ids, p.ID) })

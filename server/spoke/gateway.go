@@ -72,6 +72,7 @@ type Thing struct {
 	Online bool    `json:"online"`
 	Heard  int64   `json:"heard"`
 	Points []Point `json:"points"`
+	Paired bool    `json:"paired"` // here, with the Zigbee stick of this machine, so it can be removed here too
 
 	address string // where the dialect sends orders
 }
@@ -106,6 +107,7 @@ var GatewayPort uint16 = 1883
 
 type gateway struct {
 	password string
+	helper   func() string // of Zigbee2MQTT on this machine, see zigbee.go; "" for none
 	stop     context.CancelFunc
 	left     chan struct{}      // closed when it is gone
 	news     func(thing string) // something was measured; called without mu
@@ -116,12 +118,14 @@ type gateway struct {
 	since    time.Time
 	things   map[string]*Thing
 	dialects []dialect
+	zigbee   zigbeeHelper
 }
 
 // openGateway starts one, once the one before has let go of the port, and tries again until it can listen.
-func openGateway(password string, before *gateway, news func(thing string)) *gateway {
+func openGateway(password string, helper func() string, before *gateway, news func(thing string)) *gateway {
 	ctx, stop := context.WithCancel(context.Background())
-	g := &gateway{password: password, stop: stop, left: make(chan struct{}), news: news, things: map[string]*Thing{}, dialects: allDialects(), since: time.Now()}
+	g := &gateway{password: password, helper: helper, stop: stop, left: make(chan struct{}), news: news, things: map[string]*Thing{}, since: time.Now()}
+	g.dialects = allDialects(&g.zigbee)
 	if before != nil {
 		before.stop()
 	}
@@ -155,18 +159,31 @@ func (g *gateway) keep(ctx context.Context) {
 type doorman struct {
 	mqtt.HookBase
 	password string
+	helper   func() string
 }
 
 func (d *doorman) ID() string { return "doorman" }
 func (d *doorman) Provides(b byte) bool {
 	return b == mqtt.OnConnectAuthenticate || b == mqtt.OnACLCheck
 }
-func (d *doorman) OnConnectAuthenticate(_ *mqtt.Client, pk packets.Packet) bool {
-	return string(pk.Connect.Username) == GatewayUser && subtle.ConstantTimeCompare(pk.Connect.Password, []byte(d.password)) == 1
+func (d *doorman) OnConnectAuthenticate(cl *mqtt.Client, pk packets.Packet) bool {
+	want := d.password
+	if string(pk.Connect.Username) == HelperUser {
+		from, err := netip.ParseAddrPort(cl.Net.Remote)
+		if want = ""; err == nil && from.Addr().Unmap().IsLoopback() && d.helper != nil {
+			want = d.helper()
+		}
+	} else if string(pk.Connect.Username) != GatewayUser {
+		return false
+	}
+	return want != "" && subtle.ConstantTimeCompare(pk.Connect.Password, []byte(want)) == 1
 }
 
-// shortcut: whoever is let in may say and hear everything here; give each device its own password when strangers bring theirs.
-func (d *doorman) OnACLCheck(*mqtt.Client, string, bool) bool { return true }
+// The helper keeps to its own corner. shortcut: whoever else is let in may say and hear everything here; give each device its
+// own password when strangers bring theirs.
+func (d *doorman) OnACLCheck(cl *mqtt.Client, topic string, _ bool) bool {
+	return string(cl.Properties.Username) != HelperUser || strings.HasPrefix(topic, HelperTopic+"/")
+}
 
 func (g *gateway) run(ctx context.Context) error {
 	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{Port: int(GatewayPort)})
@@ -179,7 +196,7 @@ func (g *gateway) run(ctx context.Context) error {
 	capabilities.MaximumSessionExpiryInterval = 3600
 	broker := mqtt.New(&mqtt.Options{InlineClient: true, Capabilities: capabilities, Logger: slog.New(slog.DiscardHandler)})
 	defer broker.Close()
-	if err := errors.Join(broker.AddHook(&doorman{password: g.password}, nil), broker.Serve(),
+	if err := errors.Join(broker.AddHook(&doorman{password: g.password, helper: g.helper}, nil), broker.Serve(),
 		broker.Subscribe("#", 1, func(_ *mqtt.Client, _ packets.Subscription, pk packets.Packet) { g.hear(pk.TopicName, pk.Payload) })); err != nil {
 		return err
 	}
@@ -397,7 +414,7 @@ func (s *Station) door(password string) {
 		return
 	}
 	if password != "" {
-		s.gateway = openGateway(password, s.gateway, func(thing string) { s.arrived(thing, time.Now()) })
+		s.gateway = openGateway(password, s.Helper, s.gateway, func(thing string) { s.arrived(thing, time.Now()) })
 	} else if s.gateway != nil {
 		s.gateway.stop()
 		s.gateway = nil
