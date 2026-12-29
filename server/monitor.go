@@ -133,6 +133,7 @@ type monitored struct {
 	ID       string    `json:"id"`
 	Name     string    `json:"name"`
 	Host     string    `json:"host"`
+	Node     int64     `json:"node"`    // the spoke it is behind, 0 for this server's own network
 	State    string    `json:"state"`   // good, trouble, lost, or unknown before the first check
 	Reasons  []string  `json:"reasons"` // what is wrong, in words
 	Bridged  bool      `json:"bridged"` // reached through a program on the server, so that is what was measured
@@ -197,7 +198,7 @@ func (a *app) monitored(ctx context.Context, w http.ResponseWriter, now time.Tim
 	}
 	out := []monitored{}
 	for _, c := range list {
-		m := monitored{ID: c.ID, Name: c.Name, Host: plainHost(hostOf(c.URL)), Points: points[c.ID], Reasons: []string{}}
+		m := monitored{ID: c.ID, Name: c.Name, Host: plainHost(hostOf(c.URL)), Node: homeOf(c), Points: points[c.ID], Reasons: []string{}}
 		if m.Points == nil {
 			m.Points = []point{}
 		}

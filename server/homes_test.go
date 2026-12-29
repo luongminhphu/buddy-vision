@@ -99,6 +99,9 @@ func TestHomeRules(t *testing.T) {
 	})
 	a, p, token, home, _ := otherHome(t)
 	a.store.saveCamera(camera{ID: "far", Name: "Sân ba mẹ", URL: "http://" + spokeHost("192.168.1.2", home.ID) + "/", Username: "u"})
+	if cams, _, err := a.monitored(t.Context(), nil, time.Now(), time.Hour); err != nil || len(cams) != 1 || cams[0].Node != home.ID {
+		t.Fatalf("the figures of a camera must name its home: %v %v", cams, err)
+	}
 	list := func(token string) (out struct {
 		Homes []homeInfo
 		Rules *homeRules

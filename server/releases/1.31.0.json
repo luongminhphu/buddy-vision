@@ -1,0 +1,14 @@
+{
+  "version": "1.31.0",
+  "date": "2026-12-29T08:41:00+07:00",
+  "title": {"vi": "Giám sát nằm trong Quản trị", "en": "Monitor is now part of Management"},
+  "new": [
+    {"vi": "Quản trị có phần Sức khoẻ camera: mỗi camera là một vòng tròn, màu cho biết ổn định, cần xem hay mất kết nối. Camera có vấn đề đứng đầu.", "en": "Management now has Camera health: every camera is a circle whose colour says if it is fine, needs a look or is offline. Those with a problem come first."},
+    {"vi": "Rê chuột để xem nhanh, bấm vào một camera để thấy tốc độ trả lời, kết nối và lưu lượng. Xem chi tiết có biểu đồ.", "en": "Point at a camera for a quick look, or press it to see how fast it answers, its connection and its traffic. See details has the charts."},
+    {"vi": "Trên sơ đồ, Hub hoặc nhà nào có camera cần xem sẽ mang dấu camera. Bấm vào đó là thấy tên camera và lý do.", "en": "On the map, the Hub or a home with a camera that needs a look carries a camera sign. Press it to see which camera and why."}
+  ],
+  "better": [
+    {"vi": "Menu gọn hơn một mục: Giám sát đã gộp vào Quản trị. Địa chỉ cũ vẫn mở được.", "en": "One menu item fewer: Monitor has moved into Management. The old address still works."},
+    {"vi": "Trang chi tiết của từng camera ít chữ hơn, thông số ít dùng được gập lại.", "en": "The page of each camera has less text, and the figures you seldom need are folded away."}
+  ]
+}

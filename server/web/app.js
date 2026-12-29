@@ -301,11 +301,11 @@ const flowsInNav = () => flows.pinned.length > 0 && (!phone.matches || tabs().le
 
 function drawNav() {
   if (!nav) return;
-  const here = { camera: 'cameras', known: 'events', ...can('admin') && { counter: 'settings' }, ...phone.matches && { monitor: 'cameras', homes: 'home', manage: 'home', children: 'home', counter: 'settings', ...!flowsInNav() && { flows: 'home' } } }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
+  const here = { camera: 'cameras', known: 'events', ...can('admin') && { counter: 'settings', monitor: 'manage' }, ...phone.matches && { monitor: 'home', homes: 'home', manage: 'home', children: 'home', counter: 'settings', ...!flowsInNav() && { flows: 'home' } } }[location.hash.split(/[/?]/)[1]] ?? (location.hash.split(/[/?]/)[1] || tabs()[0]);
   const waiting = standing().filter(a => !a.takenBy).length;
   const link = (id, [text, name]) => h('a', { href: `#/${id}`, 'aria-current': here === id ? 'page' : undefined }, icon(name), h('span', {}, text), id === tabs()[0] && h('b', { className: 'count', hidden: !waiting, 'aria-label': tr`${waiting} việc cần xem` }, waiting));
   nav.replaceChildren(...[h('a', { href: '#/', className: 'brand' }, logo(36), h('span', {}, 'Buddy Vision')),
-    ...tabs().map(t => link(t, SCREENS[t])), children.worth() && !phone.matches ? link('children', [tr('An toàn cho bé'), 'baby']) : '', homes.worth() && !phone.matches ? link('homes', [tr('Địa điểm'), 'map-pin']) : '', can('admin') && !phone.matches ? [link('monitor', [tr('Giám sát'), 'activity']), link('manage', [tr('Quản trị'), 'network'])] : '', flowsInNav() ? link('flows', [tr('Tự động hoá'), 'workflow']) : '', !can('admin') && flows.used && !phone.matches ? link('counter', [tr('Màn hình quầy'), 'monitor']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings'])].flat());
+    ...tabs().map(t => link(t, SCREENS[t])), children.worth() && !phone.matches ? link('children', [tr('An toàn cho bé'), 'baby']) : '', homes.worth() && !phone.matches ? link('homes', [tr('Địa điểm'), 'map-pin']) : '', can('admin') && !phone.matches ? link('manage', [tr('Quản trị'), 'network']) : '', flowsInNav() ? link('flows', [tr('Tự động hoá'), 'workflow']) : '', !can('admin') && flows.used && !phone.matches ? link('counter', [tr('Màn hình quầy'), 'monitor']) : '', h('div', { className: 'gap' }), look(), link('help', [tr('Trợ giúp'), 'circle-help']), link('settings', [tr('Cài đặt'), 'settings'])].flat());
   document.getElementById('look').replaceChildren(look()); // on a phone it is at the top, the bar below is full
 }
 
@@ -1326,7 +1326,7 @@ function cameras(at = '') {
   addEventListener('floated', pressed);
   const small = state.layout.tile === 'compact', size = button('layout-dashboard', small ? tr('Ô lớn') : tr('Ô nhỏ'), async () => { menu.hidePopover(); await arrange(l => { l.tile = small ? 'large' : 'compact'; }); route(); });
   const menu = h('div', { className: 'menu', popover: 'auto' }, size, phone.matches && afloat, can('admin') && button('map-pin', tr('Khu vực'), () => { menu.hidePopover(); managePlaces(); }),
-    phone.matches && can('admin') && button('activity', tr('Giám sát'), () => { location.hash = '#/monitor'; }));
+    phone.matches && can('admin') && button('network', tr('Quản trị'), () => { location.hash = '#/manage'; }));
   main.replaceChildren(...[heading([tr('Camera'), helpLink('add')], dead, list.length > 6 && find, nodes.length > 0 && area,
     list.length > 0 && h('span', { className: 'asked' }, playAll, helpLink('play-all')),
     afloat && !phone.matches && h('span', { className: 'asked' }, afloat, helpLink('several')),
@@ -1419,7 +1419,7 @@ const country = code => code ? countryNames.of(code) : tr('Chưa rõ nước');
 /** Where a camera sends to on the internet. Without reports from the router nothing is known, and that is what it says. */
 function whereTo(c, data, open) {
   const f = data.flows, hours = Math.round((data.until - data.from) / 3600);
-  if (!f) return;
+  if (!f) return h('section', { className: 'where' }, h('h3', {}, tr('Kết nối ra Internet')), h('p', { className: 'muted' }, tr('Chưa biết camera gửi dữ liệu tới IP hay nước nào, vì dữ liệu đó đi thẳng qua router.'), ' ', h('a', { href: '#/settings/router' }, tr('Nhận dữ liệu từ router'))));
   const none = !c.tracked ? tr('Chưa nhận ra card mạng của camera này, nên chưa ghép được với dữ liệu của router.')
     : !f.hours ? tr('Chưa có dữ liệu từ router, nên chưa biết camera này gửi đi đâu.')
       : tr`Router chưa báo kết nối Internet nào của camera này. Router có gửi dữ liệu trong ${f.hours} trên ${hours} giờ.`;
@@ -1429,74 +1429,49 @@ function whereTo(c, data, open) {
       h('summary', {}, h('span', {}, h('strong', {}, country(d.country)), d.abroad && h('small', { className: 'abroad' }, tr('Nước ngoài'))), h('small', {}, tr`Gửi ${volume(d.sent)}, nhận ${volume(d.received)}`)),
       h('ul', {}, d.top.map(x => h('li', {}, h('code', {}, x.ip), h('small', {}, tr`Gửi ${volume(x.sent)}, nhận ${volume(x.received)}, lần cuối ${when(x.last)}`)))),
       d.addresses > d.top.length && h('small', {}, tr`Và ${d.addresses - d.top.length} địa chỉ khác`));
-  }) : h('p', { className: 'muted' }, none));
+  }) : h('p', { className: 'muted' }, none), h('p', { className: 'muted' }, [tr('Kết nối ra Internet do router báo, chỉ tính IPv4. Nước được tra trong máy chủ này theo địa chỉ IP, nên có thể sai với dịch vụ có máy chủ ở nhiều nước.'),
+    f.sampled > 1 && tr`Router chỉ báo khoảng 1 trong ${f.sampled} kết nối, nên có thể sót.`].filter(Boolean).join(' ')));
 }
 
-/** What the last answer said, so that going from all cameras to one and back shows something at once. */
-let monitored;
 const flow = c => c.source || c.points.some(p => p.sent !== null) ? [{ key: 'sent', name: 'one', text: tr('Gửi') }, { key: 'received', name: 'two', text: tr('Nhận') }] : [{ key: 'video', name: 'one', text: tr('Hình tới máy chủ') }];
 
-/** The figures of one camera at a glance. What is wrong is marked where it stands. */
-function gauge(c, data) {
-  const [text, name] = CONDITIONS[c.state], traffic = flow(c), counted = traffic.length > 1, abroad = c.destinations.filter(d => d.abroad);
-  const where = !c.destinations.length ? c.tracked && data.flows?.hours ? tr('Chưa thấy') : tr('Chưa rõ') : !abroad.length ? c.destinations.some(d => !d.country) ? tr('Chưa rõ nước') : tr('Trong nước') : country(abroad[0].country) + (abroad.length > 1 ? `, +${abroad.length - 1}` : '');
-  const facts = [[tr('Trả lời'), delay(c.answer), c.answer > 500], [tr('Có kết nối'), share(c.up), c.up !== null && c.up < .99], counted ? [tr('Gửi đi'), speed(c.sent)] : [tr('Hình'), speed(c.video)],
-    ...c.signal ? [['Wi-Fi', `${c.signal} dBm`, c.signal < -75]] : [], ...data.flows ? [['Internet', where, abroad.length > 0]] : []];
-  return h('a', { className: `card gauge state-${c.state}`, href: `#/monitor/${encodeURIComponent(c.id)}` },
-    h('span', { className: 'who' }, icon(name), h('strong', {}, c.name), h('small', {}, c.reasons.join(', ') || text)),
-    h('dl', {}, facts.map(([what, value, wrong]) => h('div', { className: wrong ? 'wrong' : '' }, h('dt', {}, what), h('dd', {}, value)))),
-    c.points.length > 0 && h('span', { className: 'trend', 'aria-hidden': 'true' }, h('span', { className: 'plot' }, curves(c.points, data.from, data.until, traffic)), presenceStrip(c.points, data.from, data.until)));
-}
-
+/** One camera over time. All of them together are on the page Quản trị, see manage.js. */
 function monitor(id) {
-  let period = monitored?.period ?? '1', asked = 0, turn = 0;
+  if (!id) return void location.replace('#/manage'); // where all cameras were until 1.30
+  let period = state.monitored?.period ?? '1', asked = 0, turn = 0;
   const open = new Set(), box = h('div', { className: 'monitor' }, h('p', { className: 'loading' }, tr('Đang tải')));
   const pick = select([['1', tr('24 giờ qua')], ['7', tr('7 ngày qua')]], period, v => { period = v; load(); }, { 'aria-label': tr('Khoảng thời gian') });
   const details = (c, data) => {
     const [text, name] = CONDITIONS[c.state], traffic = flow(c), counted = traffic.length > 1;
-    const rows = [[tr('Trả lời'), delay(c.answer)], [tr('Có kết nối'), share(c.up)], [tr('Hình tới máy chủ'), speed(c.video)],
-      ...counted ? [[tr('Camera gửi đi'), speed(c.sent)], [tr('Camera nhận về'), speed(c.received)], ...c.source ? [[tr('Lưu lượng đo bởi'), c.source === 'snmp' ? 'SNMP' : 'UniFi']] : [], ...c.signal ? [[tr('Sóng Wi-Fi'), `${c.signal >= -60 ? tr('Tốt') : c.signal >= -70 ? tr('Vừa') : tr('Yếu')}, ${c.signal} dBm`]] : [], ...c.snmp?.uptime ? [[tr('Bật liên tục từ'), when(now() - c.snmp.uptime)]] : []] : [],
-      [tr('Địa chỉ'), c.host], [tr('Đo lần cuối'), c.checked ? when(c.checked) : tr('Chưa đo')]];
+    const rows = [[tr('Địa chỉ'), c.host], [tr('Đo lần cuối'), c.checked ? when(c.checked) : tr('Chưa đo')], ...counted ? [[tr('Hình tới máy chủ'), speed(c.video)], ...c.source ? [[tr('Lưu lượng đo bởi'), c.source === 'snmp' ? 'SNMP' : 'UniFi']] : [], ...c.snmp?.uptime ? [[tr('Bật liên tục từ'), when(now() - c.snmp.uptime)]] : []] : []];
     const charts = c.points.length > 0 && [h('section', {}, h('div', { className: 'scale' }, h('h3', {}, tr('Kết nối')), h('small', { className: 'series' }, [['up', tr('Có kết nối')], ['none', tr('Bị mất')], ['blank', tr('Không đo')]].map(([key, text]) => h('span', {}, h('i', { className: key }), text)))), presenceStrip(c.points, data.from, data.until), axis(data.from, data.until)),
       c.points.some(p => traffic.some(s => p[s.key] !== null)) && h('section', {}, h('h3', {}, counted ? tr('Lưu lượng của camera') : tr('Hình tới máy chủ')), lines(c.points, data.from, data.until, traffic, speed), axis(data.from, data.until)),
       c.points.some(p => p.answer !== null) && h('section', {}, h('h3', {}, tr('Thời gian trả lời')), lines(c.points, data.from, data.until, [{ key: 'answer', name: 'one', text: tr('Trả lời') }], delay), axis(data.from, data.until)), whereTo(c, data, open)];
     return h('section', { className: `card state-${c.state}` }, h('p', { className: 'who' }, icon(name), h('strong', {}, c.reasons.join(', ') || text)),
-      h('div', { className: 'about' }, h('dl', {}, rows.map(([what, value]) => h('div', {}, h('dt', {}, what), h('dd', {}, value)))),
+      h('div', { className: 'about overview' }, manage.rings(c), manage.abroadLine(c),
         c.state === 'lost' && h('p', {}, h('a', { href: '#/help/camera-lost' }, tr('Camera báo không kết nối được: thử từng bước'))),
         c.bridged && h('p', { className: 'muted' }, tr('Camera này đi qua một cầu nối trên máy chủ, nên số liệu kết nối là của cầu nối.')),
         c.snmp?.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, c.snmp.error)),
+        !counted && !data.router && h('p', { className: 'muted' }, tr('Nhà dùng UniFi thì biết được lưu lượng của mọi camera, kể cả camera không có SNMP.'), ' ', h('a', { href: '#/settings/router' }, tr('Kết nối UniFi'))),
+        h('details', { open: open.has('more'), ontoggle: e => { e.currentTarget.open ? open.add('more') : open.delete('more'); } }, h('summary', {}, tr('Thông số khác')), h('dl', {}, rows.map(([what, value]) => h('div', {}, h('dt', {}, what), h('dd', {}, value))))),
         h('div', { className: 'row wrap even' }, h('a', { className: 'button', href: cameraHref(c.id) }, tr('Mở camera')), !c.bridged && button('', c.snmp ? tr('Sửa SNMP') : tr('Thiết lập SNMP'), () => editSNMP(c, load)))),
       h('div', { className: 'charts' }, charts || h('p', { className: 'muted' }, tr('Chưa có số liệu. Lần đo đầu tiên có trong vòng một phút.'))));
   };
-  const overview = data => {
-    const order = Object.keys(CONDITIONS), list = data.cameras.toSorted((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || a.name.localeCompare(b.name, locale));
-    const f = data.flows, abroad = list.filter(c => c.destinations.some(d => d.abroad)).length, settings = text => h('a', { href: '#/settings/router' }, text);
-    const count = (state, name, text) => { const n = list.filter(c => c.state === state).length; return n > 0 && h('li', { className: `state-${state}` }, icon(name), h('b', {}, n), text); };
-    return [h('ul', { className: 'tally' }, order.map(x => count(x, CONDITIONS[x][1], CONDITIONS[x][0])), h('li', {}, icon('activity'), h('b', {}, speed(list.reduce((sum, c) => sum + (c.video ?? 0), 0))), tr('máy chủ đang nhận')),
-      abroad > 0 && h('li', {}, icon('globe'), h('b', {}, abroad), tr('có kết nối ra nước ngoài'))),
-    fit(h('div', {}, list.map(c => gauge(c, data))), phone.matches ? 160 : 230),
-      data.router?.error ? h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, data.router.error, ' ', h('a', { href: '#/settings/router' }, tr('Mở cài đặt router'))))
-        : !data.router && h('p', { className: 'muted' }, tr('Nhà dùng UniFi thì biết được lưu lượng của mọi camera, kể cả camera không có SNMP.'), ' ', h('a', { href: '#/settings/router' }, tr('Kết nối UniFi'))),
-      f?.error && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, f.error, ' ', settings(tr('Mở cài đặt router')))),
-      f ? h('p', { className: 'muted' }, [tr('Kết nối ra Internet do router báo, chỉ tính IPv4. Nước được tra trong máy chủ này theo địa chỉ IP, nên có thể sai với dịch vụ có máy chủ ở nhiều nước.'),
-        f.sampled > 1 && tr`Router chỉ báo khoảng 1 trong ${f.sampled} kết nối, nên có thể sót.`].filter(Boolean).join(' '))
-        : h('p', { className: 'muted' }, tr('Chưa biết camera gửi dữ liệu tới IP hay nước nào, vì dữ liệu đó đi thẳng qua router.'), ' ', settings(tr('Nhận dữ liệu từ router')))].filter(Boolean);
-  };
   const draw = () => {
-    const { data } = monitored, c = data.cameras.find(x => x.id === id);
-    keepFocus(box, () => box.replaceChildren(...!data.cameras.length ? [noCameras()] : !id ? overview(data) : [c ? details(c, data) : empty('cctv', tr('Không tìm thấy camera'), tr('Có thể camera đã bị xoá.'), h('a', { className: 'button', href: '#/monitor' }, tr('Xem mọi camera')))]));
+    const { data } = state.monitored, c = data.cameras.find(x => x.id === id);
+    keepFocus(box, () => box.replaceChildren(c ? details(c, data) : empty('cctv', tr('Không tìm thấy camera'), tr('Có thể camera đã bị xoá.'), h('a', { className: 'button', href: '#/manage' }, tr('Về Quản trị')))));
   };
   const load = async () => {
     const mine = ++turn;
     asked = now();
-    try { const got = await api('GET', `/api/monitor?days=${period}`); if (mine === turn) { monitored = { period, data: got }; draw(); } } catch (error) {
-      if (mine === turn && !monitored) box.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, again(load)));
+    try { const got = await api('GET', `/api/monitor?days=${period}`); if (mine === turn) { state.monitored = { period, data: got }; draw(); } } catch (error) {
+      if (mine === turn && !state.monitored) box.replaceChildren(empty('wifi-off', tr('Chưa tải được dữ liệu'), error.message, again(load)));
     }
   };
-  const title = id ? [state.cameras.find(c => c.id === id)?.name ?? tr('Giám sát')] : [tr('Giám sát'), helpLink('monitor')], top = heading(title, pick), back = id ? ['#/monitor', tr('Về Giám sát')] : ['#/cameras', tr('Về Camera')];
-  if (id || phone.matches) top.firstChild.replaceWith(h('div', { className: 'row' }, h('a', { className: 'button plain square', href: back[0], 'aria-label': back[1], title: back[1] }, icon('arrow-left')), h('h1', {}, title)));
+  const title = state.cameras.find(c => c.id === id)?.name ?? 'Camera', top = heading(title, pick);
+  top.firstChild.replaceWith(h('div', { className: 'row' }, h('a', { className: 'button plain square', href: '#/manage', 'aria-label': tr('Về Quản trị'), title: tr('Về Quản trị') }, icon('arrow-left')), h('h1', {}, title)));
   main.replaceChildren(top, box);
-  if (monitored) draw();
+  if (state.monitored) draw();
   load();
   return { tick: () => { if (now() - asked > 29 && !box.querySelector('.tip:not([hidden])')) load(); } };
 }
@@ -3006,7 +2981,7 @@ const router = box => section(box, tr('Kết nối UniFi'), () => api('GET', '/a
   const show = v => { settle(account); account.hidden = v !== 'account'; byKey.hidden = v === 'account'; user.required = !account.hidden; password.required = user.required && !d?.username; key.required = !byKey.hidden && !(d && !d.username); }, was = d && !d.username ? 'key' : 'account', way = select([['account', tr('Tài khoản chỉ xem')], ['key', 'API key']], was, show);
   show(was);
   box.replaceChildren(...[h('h2', {}, icon('router'), tr('Kết nối UniFi'), helpLink('unifi')),
-    h('p', { className: 'muted' }, tr('Dành cho nhà dùng UniFi. UniFi đếm lưu lượng của từng thiết bị trong nhà, nên trang Giám sát biết mỗi camera gửi và nhận bao nhiêu. Máy chủ chỉ đọc, không đổi gì trong UniFi.'), d && [' ', h('a', { href: '#/monitor' }, tr('Mở Giám sát'))]),
+    h('p', { className: 'muted' }, tr('Dành cho nhà dùng UniFi. UniFi đếm lưu lượng của từng thiết bị trong nhà, nên trang Quản trị biết mỗi camera gửi và nhận bao nhiêu. Máy chủ chỉ đọc, không đổi gì trong UniFi.'), d && [' ', h('a', { href: '#/manage' }, tr('Mở Quản trị'))]),
     !d && h('dl', {}, condition('off', tr('Chưa kết nối'))),
     d && h('dl', {}, condition(d.error ? 'bad' : 'on', d.error ? tr('Không đọc được') : tr('Đã kết nối')), h('dt', {}, tr('Địa chỉ')), h('dd', {}, d.address), h('dt', {}, tr('Đọc lần cuối')), h('dd', {}, d.checked ? when(d.checked) : tr('Chưa đọc')), !d.error && [h('dt', {}, tr('Nhận ra camera')), h('dd', {}, tr`${d.seen} trên ${state.cameras.length}`)]),
     d?.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
@@ -3053,7 +3028,7 @@ const flowSource = box => section(box, tr('Camera gửi tới nước nào'), as
   const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'], codes = letters.flatMap(x => letters.map(y => x + y)).filter(x => !/^(ZZ|EU|EZ|UN|QO|XA|XB)$/.test(x) && countryNames.of(x) !== x && new Intl.Locale(`und-${x}`).region === x).map(x => [x, countryNames.of(x)]).sort((x, y) => x[1].localeCompare(y[1], locale));
   const home = select(d ? codes : [['', tr('Chọn nước')], ...codes], d ? new Intl.Locale(`und-${d.country}`).region : /Ho_Chi_Minh|Saigon/.test(Intl.DateTimeFormat().resolvedOptions().timeZone) ? 'VN' : '', () => {}, { required: true });
   box.replaceChildren(...[h('h2', {}, icon('map-pin'), tr('Camera gửi tới nước nào'), helpLink('abroad')),
-    h('p', { className: 'muted' }, tr('Dành cho router gửi được NetFlow, như UniFi, Aruba, Cisco IOS XE và Meraki. Router Omada như ER605 thì chưa. Nước được tra ngay tại đây, không gửi địa chỉ nào ra ngoài.'), d && [' ', h('a', { href: '#/monitor' }, tr('Mở Giám sát'))]),
+    h('p', { className: 'muted' }, tr('Dành cho router gửi được NetFlow, như UniFi, Aruba, Cisco IOS XE và Meraki. Router Omada như ER605 thì chưa. Nước được tra ngay tại đây, không gửi địa chỉ nào ra ngoài.'), d && [' ', h('a', { href: '#/manage' }, tr('Mở Quản trị'))]),
     !d && h('dl', {}, condition('off', tr('Chưa nhận dữ liệu'))),
     d && h('dl', {}, condition(d.error ? 'bad' : d.last ? 'on' : 'wait', d.error ? tr('Không nhận được') : d.last ? tr('Đang nhận dữ liệu') : tr('Đang chờ router gửi')), h('dt', {}, tr('IP của router')), h('dd', {}, d.address), h('dt', {}, tr('Nhận lần cuối')), h('dd', {}, d.last ? when(d.last) : tr('Chưa nhận được gì')), d.sampled > 1 && [h('dt', {}, tr('Router báo')), h('dd', {}, tr`1 trong ${d.sampled} kết nối`)]),
     d?.error && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, d.error)),
@@ -3753,7 +3728,7 @@ const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/u
 
 // Down here, since it takes what is defined above.
 const children = childrenOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, clock, now, plain, refresh, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, standing, alertCard, flows: () => flows });
-const manage = manageOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, helpLink, heading, again, keepFocus, lines, axis, delay, speed, figure, links });
+const manage = manageOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, helpLink, heading, again, keepFocus, lines, axis, presence: presenceStrip, traffic: flow, country, cameraHref, delay, speed, share, figure, links });
 const homes = homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone });
 const takeFaces = facesOf({ h, button, api, run, confirm, dialog });
 const people = peopleOf({ h, button, iconButton, api, run, confirm, dialog, when, state, can, helpLink, cameraName, sortedCameras, subjectForm, takeFaces });
