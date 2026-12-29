@@ -329,11 +329,18 @@ impl All {
         }
     }
 
+    /// The space of the thread that asks. Only threads in it wait for the same word: the page of a word may have gone
+    /// to another program while a thread still waited there, and that one must not take a stranger's wake-up.
+    fn space_here(&self) -> usize {
+        self.cpus[cpu::number()].thread.map_or(usize::MAX, |t| self.programs[self.threads[t].program].space)
+    }
+
     /// Wakes those who wait for a word, the longest waiting first.
     /// shortcut: looks at all threads there ever were at once, a table by address when there are hundreds
     pub fn wake(&mut self, word: usize, bits: u32, most: usize) -> usize {
+        let space = self.space_here();
         for n in 0..most {
-            let waits = |t: &Thread| matches!(t.state, State::Word(w, b) if w == word && b & bits != 0);
+            let waits = |t: &Thread| matches!(t.state, State::Word(w, b) if w == word && b & bits != 0) && self.programs[t.program].space == space;
             let Some(t) = (0..self.used).filter(|i| waits(&self.threads[*i])).min_by_key(|i| self.threads[*i].asked) else { return n };
             (self.threads[t].frame.x[0], self.threads[t].until) = (0, 0);
             self.ready(t);
@@ -343,9 +350,9 @@ impl All {
 
     /// Lets some of those who wait for one word wait for another.
     pub fn move_waiters(&mut self, from: usize, to: usize, most: usize) -> usize {
-        let mut n = 0;
+        let (mut n, space) = (0, self.space_here());
         for t in self.threads[..self.used].iter_mut() {
-            if let State::Word(w, b) = t.state && w == from && n < most {
+            if let State::Word(w, b) = t.state && w == from && n < most && self.programs[t.program].space == space {
                 t.state = State::Word(to, b);
                 n += 1;
             }

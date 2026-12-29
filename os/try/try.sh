@@ -21,9 +21,9 @@ if [ $# -gt 0 ]; then
   start "$command"
   exit
 fi
-for c in bad waits fuzz space long undone; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
+for c in bad waits fuzz space long undone words; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
 (cd "$here/together" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/together" .)
-python3 "$here/pack.py" "$out/files" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" together="$out/together" input="$here/bad.c"
+python3 "$here/pack.py" "$out/files" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" together="$out/together" input="$here/bad.c"
 failed=0
 check() { # <what is tried> <command line> <what it must say> <more for the emulator>...
   name=$1 command=$2 must=$3
@@ -47,6 +47,7 @@ stopped 'makes a page writable that all programs share' 11 'shared pages writabl
 for seed in 1 2 3; do check "memory comes, moves and goes at random, $seed" "once bad 10 $seed" '60000 fine'; done
 check 'programs and threads wait for one another' 'once waits' '^right'
 check 'a program ends while another processor still gives back memory' 'once space all 100000 600000' 'STILL RUNNING'
+check 'a wake-up is not taken by another program' 'once words' 'all woke'
 check 'a mistake in the middle of a call reaches the handler' 'once undone' 'handled'
 for how in 1 2 3 4; do check "much memory at once, $how" "once long $how" '^fine'; done
 check 'a program in Go, with children, threads and timers' 'once /together' 'all fine'
