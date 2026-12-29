@@ -224,6 +224,12 @@ pub struct All {
     port_at: u64, // when the serial port is fed again; 0 while nothing waits for it
 }
 
+/// The state a program begins in. A processor that can be told so (a Pi 5, not a Pi 4) may read memory ahead of a write
+/// it has not finished yet, as it does for programs under Linux; with the bit off it waits, and every program is slower.
+pub fn first_state() -> usize {
+    if read_reg!("id_aa64pfr1_el1") >> 4 & 15 != 0 { 1 << 12 } else { 0 }
+}
+
 static ALL: Cell<Option<All>> = Cell::new(None);
 
 pub fn all() -> &'static mut All {
@@ -802,7 +808,7 @@ impl All {
             }
         }
         self.programs[p].set_name(path.as_bytes());
-        self.threads[t].frame = Frame { x: [0; 31], sp, at: entry, state: 0 };
+        self.threads[t].frame = Frame { x: [0; 31], sp, at: entry, state: first_state() };
         say!("starting {command}");
         self.ready(t);
     }
@@ -1048,7 +1054,7 @@ impl All {
             f.x[i] = get(MACHINE + 8 + i * 8);
         }
         (f.sp, f.at) = (get(MACHINE + 256), get(MACHINE + 264));
-        f.state = get(MACHINE + 272) & 0xf000_0000; // only the results of comparisons: never more rights
+        f.state = get(MACHINE + 272) & 0xf000_0000 | first_state(); // only the results of comparisons: never more rights
         let control = get(FLOATS + 8) as u64;
         own.floats.control = [control & 0xffff_ffff, control >> 32];
         for i in 0..32 {

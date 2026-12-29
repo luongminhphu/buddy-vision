@@ -902,6 +902,6 @@ fn become_another(all: &mut All, t: usize, f: &mut Frame, a: [usize; 6]) -> Resu
     let own = &mut all.threads[t];
     (own.other_stack, own.clear) = ((0, 0), 0);
     unsafe { asm!("msr tpidr_el0, xzr") };
-    *f = Frame { x: [0; 31], sp, at: entry, state: 0 };
+    *f = Frame { x: [0; 31], sp, at: entry, state: crate::turns::first_state() };
     Ok(SET)
 }

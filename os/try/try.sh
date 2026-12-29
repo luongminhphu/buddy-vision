@@ -33,7 +33,7 @@ if [ $# -gt 0 ]; then
   exit
 fi
 build trying --features try --config profile.release.overflow-checks=true --config profile.release.debug-assertions=true # the same kernel, with ways to break it and a check of its own lists on every visit
-for c in bad waits fuzz space long undone words broken killed turns; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
+for c in bad waits fuzz space long undone words broken killed turns ahead; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
 (cd "$here/together" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/together" .)
 # What the maker of the Raspberry Pi says about its boards, with what the board's own software adds at the start.
 trees=https://raw.githubusercontent.com/raspberrypi/firmware/9e4cd2592a1012a79b70e1abe6ed71953c4a0c37/boot
@@ -53,7 +53,7 @@ done
 rustc=$(cd "$here/../kernel" && rustup which rustc)
 "$rustc" --edition 2024 -o "$out/boards" "$here/boards.rs"
 python3 -c 'import sys; [sys.stdout.buffer.write(bytes([i % 251]) * 4096) for i in range(16384)]' > "$out/many"
-python3 "$here/pack.py" "$out/files" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" together="$out/together" input="$here/bad.c"
+python3 "$here/pack.py" "$out/files" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" ahead="$out/ahead" together="$out/together" input="$here/bad.c"
 # The same kernel, for a machine that puts it elsewhere: not on a border of 2 MB, and across one.
 python3 -c 'import struct, sys; b = bytearray(open(sys.argv[1], "rb").read()); b[8:16] = struct.pack("<Q", 0x3ff000); open(sys.argv[2], "wb").write(b)' "$out/kernel" "$out/moved"
 count=0
@@ -118,6 +118,7 @@ fi
 check 'a program ends while another processor still gives back memory' 'once space all 100000 600000' 'STILL RUNNING'
 check 'a wake-up is not taken by another program' 'once words' 'all woke'
 for cpu in cortex-a72 cortex-a76; do cpu=$cpu check "programs are ended while their threads begin to wait, $cpu" 'once killed 60; once killed 60' 'all killed'; done
+cpu=cortex-a76 check 'programs run as fast as under Linux on the processor of a Pi 5' 'once ahead' 'ahead: 1000 1000 1000 1000'
 check 'a mistake in the middle of a call reaches the handler' 'once undone' 'handled'
 for how in 1 2 3 4 5 6; do check "much memory at once, $how" "once long $how" '\|fine'; done
 check 'a program in Go, with children, threads and timers' 'once /together' 'all fine'
