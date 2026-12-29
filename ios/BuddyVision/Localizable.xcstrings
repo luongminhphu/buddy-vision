@@ -1359,12 +1359,12 @@
     }
    }
   },
-  "App có thể nhầm, nên tên app đoán luôn chờ bạn xác nhận. Không thấy rõ mặt thì chỉ nhận ra theo quần áo trong ngày. Những ngày sau app chỉ gợi ý tên theo dáng và quần áo đã thấy, nên người mặc đồ mới có thể không được gợi ý. Gợi ý này không tắt cảnh báo và không chạy luồng nào. Khuôn mặt chỉ được nhớ khi người đó đồng ý, trẻ em thì bố mẹ đồng ý. Đừng dùng để mở cửa hay thay người trông trẻ.": {
+  "App có thể nhầm, nên tên app đoán luôn chờ bạn xác nhận. Không thấy rõ mặt thì chỉ nhận ra theo quần áo trong ngày. Chỉ thấy chân hoặc một phần người thì app vẫn báo có người, nhưng không đoán tên. Những ngày sau app chỉ gợi ý tên theo dáng và quần áo đã thấy, nên người mặc đồ mới có thể không được gợi ý. Gợi ý này không tắt cảnh báo và không chạy luồng nào. Khuôn mặt chỉ được nhớ khi người đó đồng ý, trẻ em thì bố mẹ đồng ý. Đừng dùng để mở cửa hay thay người trông trẻ.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The app can be wrong, so a guessed name always waits for you to confirm it. Without a clear face it goes by clothes, within the day only. On later days it only suggests a name by build and clothes it has seen, so somebody in new clothes may not be suggested. A suggestion silences no alert and starts no flow. A face is remembered only when that person agrees, or a parent agrees for a child. Don't use it to open doors or to replace somebody watching a child."
+      "value": "The app can be wrong, so a guessed name always waits for you to confirm it. Without a clear face it goes by clothes, within the day only. When only legs or a part of somebody shows, it still reports a person but guesses no name. On later days it only suggests a name by build and clothes it has seen, so somebody in new clothes may not be suggested. A suggestion silences no alert and starts no flow. A face is remembered only when that person agrees, or a parent agrees for a child. Don't use it to open doors or to replace somebody watching a child."
      }
     }
    }

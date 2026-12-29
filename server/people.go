@@ -42,6 +42,7 @@ const (
 	clearerLook = 0.05                // than anybody else's
 
 	personLeast    = 80               // pixels high, below that nobody can be told apart
+	cutOff         = .02              // of the picture's height: who starts above that has the head outside, give or take what bv-face is off
 	peopleLooks    = 3                // pictures after one event
 	childLooks     = 8                // while a flow waits for a child there: it comes in within seconds, and rarely faces the camera at once
 	peopleBusy     = 15 * time.Second // no more pictures of an event after that
@@ -63,6 +64,22 @@ type personSeen struct {
 type sceneSeen struct {
 	People []personSeen
 	Faces  []face
+	Height float64 `json:"-"` // of the picture, 0 when it is not known
+}
+
+// partly tells whether only a part of somebody is there, most often the legs: the head is outside the picture, or what
+// shows is wider than high. Such a part looks like that of anybody in similar trousers. A face says that the head is there.
+func (s sceneSeen) partly(p personSeen) bool {
+	if p.Y >= s.Height*cutOff && p.Height >= p.Width {
+		return false
+	}
+	return !slices.ContainsFunc(s.Faces, func(f face) bool { return f.Width >= smallFace && p.holds(f) })
+}
+
+// holds tells whether a face is where the head of this person is.
+func (p personSeen) holds(f face) bool {
+	cx, cy := f.X+f.Width/2, f.Y+f.Height/2
+	return cx > p.X && cx < p.X+p.Width && cy > p.Y && cy < p.Y+p.Height/2
 }
 
 // cameraLook is what others at the same camera wait for.
@@ -118,7 +135,7 @@ func openScenes(ctx context.Context) (sceneReader, func(), error) {
 }
 
 // see looks at one picture, and leaves bv-face running for the next.
-func (p *peopleWatch) see(jpeg []byte, want byte) (sceneSeen, error) {
+func (p *peopleWatch) see(picture []byte, want byte) (sceneSeen, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.look == nil {
@@ -139,12 +156,15 @@ func (p *peopleWatch) see(jpeg []byte, want byte) (sceneSeen, error) {
 	}
 	started := time.Now()
 	stuck := time.AfterFunc(time.Minute, p.stop) // ends the read below
-	got, err := p.look(jpeg, want)
+	got, err := p.look(picture, want)
 	stuck.Stop()
 	p.note(time.Since(started), err)
 	if err != nil {
 		end()
 		return got, err
+	}
+	if size, err := jpeg.DecodeConfig(bytes.NewReader(picture)); err == nil {
+		got.Height = float64(size.Height)
 	}
 	var timer *time.Timer
 	timer = time.AfterFunc(peopleRest, func() {
@@ -362,19 +382,19 @@ type spotted struct {
 	numbers []float64 // of that face; only kept for somebody who agreed
 }
 
-// tellApart finds out who the people in a picture are. Two of them are never the same person.
+// tellApart finds out who the people in a picture are. Two of them are never the same person. Those who are too far away or
+// only partly there are left out: a wrong name would also be passed on to everybody who looks like them later that day.
 func tellApart(got sceneSeen, known []knownFace, looks, old []lookSeen) []spotted {
 	list := []spotted{}
 	groups, names := map[int64]bool{}, map[int64]bool{}
 	for _, p := range got.People {
-		if p.Height < personLeast {
+		if p.Height < personLeast || got.partly(p) {
 			continue
 		}
 		x := spotted{personSeen: p}
 		var mine, small *face
 		for i, f := range got.Faces { // from large to small
-			cx, cy := f.X+f.Width/2, f.Y+f.Height/2
-			if f.Width < smallFace || f.Turned > mostTurned || cx <= p.X || cx >= p.X+p.Width || cy <= p.Y || cy >= p.Y+p.Height/2 {
+			if f.Width < smallFace || f.Turned > mostTurned || !p.holds(f) {
 				continue
 			}
 			if f.Width < leastFace {
@@ -645,12 +665,13 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 		}
 		somebody = somebody || len(got.People) > 0
 		list := tellApart(got, known, looks, old)
-		doubt = doubt || len(list) < len(got.People) // somebody too far away to tell
+		doubt = doubt || len(list) < len(got.People) // somebody too far away to tell, or only partly there
+		legs := slices.ContainsFunc(got.People, func(p personSeen) bool { return p.Height >= personLeast && got.partly(p) })
+		if e.Kind == "motion" && (len(list) > 0 || legs) {
+			a.foundPerson(ctx, &e, len(mes) > 0)
+		}
 		if len(list) == 0 {
 			continue
-		}
-		if e.Kind == "motion" {
-			a.foundPerson(ctx, &e, len(mes) > 0)
 		}
 		whole, err := jpeg.Decode(bytes.NewReader(picture))
 		if err != nil {

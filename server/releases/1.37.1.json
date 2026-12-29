@@ -1,0 +1,8 @@
+{
+  "version": "1.37.1",
+  "date": "2026-12-29T17:11:00+07:00",
+  "title": {"vi": "Không còn đoán tên từ ảnh chỉ thấy chân", "en": "No more names guessed from a picture of legs"},
+  "fixed": [
+    {"vi": "Khi camera chỉ thấy chân hoặc một phần người, app vẫn báo có người nhưng không đoán tên, và không dùng ảnh đó để nhận ra người khác.", "en": "When a camera sees only legs or a part of somebody, the app still reports a person but guesses no name, and does not use that picture to recognise others."}
+  ]
+}

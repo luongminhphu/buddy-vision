@@ -56,6 +56,34 @@ func TestTellApart(t *testing.T) {
 	}
 }
 
+// Legs look like those of anybody in similar trousers. They name nobody, and nobody is compared with them later.
+func TestLegsHaveNoName(t *testing.T) {
+	red := []float32{1, 0, 0}
+	for name, c := range map[string]struct {
+		x, y, width, height float64
+		face                float64 // its width
+		want                int
+	}{
+		"a whole person":                   {100, 100, 100, 300, 0, 1},
+		"right below the edge":             {100, 25, 100, 300, 0, 1},
+		"the head is outside":              {100, 0, 100, 300, 0, 0},
+		"nearly outside":                   {100, 15, 100, 300, 0, 0},
+		"at the top, with a face":          {100, 0, 100, 300, 50, 1},
+		"a face too small to tell":         {100, 0, 100, 300, 20, 0},
+		"wider than high":                  {100, 400, 200, 120, 0, 0},
+		"close to the camera, with a face": {100, 300, 500, 400, 90, 1},
+		"sitting":                          {100, 300, 150, 200, 0, 1},
+	} {
+		scene := sceneSeen{People: []personSeen{{X: c.x, Y: c.y, Width: c.width, Height: c.height, Look: red}}, Height: 1000}
+		if c.face > 0 {
+			scene.Faces = []face{{X: c.x + 20, Y: c.y + 5, Width: c.face, Height: c.face, Numbers: []float64{1, 0}}}
+		}
+		if got := tellApart(scene, nil, []lookSeen{{7, 1, red}}, nil); len(got) != c.want {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
 func TestLookedLike(t *testing.T) {
 	old := []lookSeen{{1, 1, []float32{1, 0}}, {2, 1, []float32{.6, .8}}, {3, 2, []float32{0, 1}}}
 	for name, c := range map[string]struct {
@@ -383,6 +411,13 @@ func TestPeople(t *testing.T) {
 	if e := seen("motion"); e.Kind != "person" || runs("người") != 1 || runs("chuyển động khi vắng") != 1 {
 		t.Error("a person was not made of a movement:", e, runs("người"), runs("chuyển động khi vắng"))
 	}
+	// Legs alone: still a person, but nobody to be named or compared with.
+	whole := scene
+	scene = sceneSeen{People: []personSeen{{X: 10, Y: 0, Width: 80, Height: 200, Look: []float32{1, 0}}}}
+	if e := seen("motion"); e.Kind != "person" || people(viewer).Groups[0].Count != 1 {
+		t.Error("legs:", e, people(viewer).Groups)
+	}
+	scene = whole
 	seen("person")
 	if slices.Contains(asked, true) {
 		t.Error("faces were read though nobody agreed to it")
