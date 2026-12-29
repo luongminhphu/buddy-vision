@@ -1903,7 +1903,7 @@ function camera(id, params) {
     sun?.tick();
     if (lid) lid.tick();
     minis.forEach(m => m.cover());
-    for (const el of [look, shoot]) if (el) el.hidden = !!covered(id);
+    for (const el of [look, shooting]) if (el) el.hidden = !!covered(id);
     if (shut !== JSON.stringify(covered(id))) {
       shut = JSON.stringify(covered(id));
       player.cover();
@@ -1933,12 +1933,8 @@ function camera(id, params) {
       if (await confirm(tr`Xoá ${cam.name}?`, tr('Xoá camera'), tr('Sự kiện và vị trí trên bản đồ cũng bị xoá.'), true)) run(control, async () => { await api('DELETE', path); await reloadCameras(); location.hash = '#/cameras'; }, tr('Đã xoá camera'));
     }, { className: 'risky' }));
   const look = can('operator') && button('scan-search', 'Rewind', () => rewind(cam), { className: 'labelled', title: tr('Tìm checkpoint: một chỗ trên hình đã thay đổi lúc nào') }),
-    shoot = button('camera', tr('Chụp ảnh'), e => run(e.currentTarget, async () => {
-        const url = URL.createObjectURL(await (await api('GET', `${path}/snapshot`)).blob());
-        h('a', { href: url, download: `${cam.name} ${new Date().toLocaleString('sv').replaceAll(':', '-')}.jpg` }).click();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-      }, tr('Đã lưu ảnh vào thư mục tải về')), { className: 'labelled' });
-  const tools = h('div', { className: 'row tools' }, beside && h('div', { className: 'asked' }, beside, helpLink('several')), replay, look, shoot,
+    shooting = h('div', { className: 'asked shoot' }, button('camera', tr('Chụp ảnh'), e => run(e.currentTarget, () => takePicture(cam, player)), { className: 'labelled' }), helpLink('snapshot'));
+  const tools = h('div', { className: 'row tools' }, beside && h('div', { className: 'asked' }, beside, helpLink('several')), replay, look, shooting,
       can('admin') && button('ellipsis', tr('Khác'), null, { className: 'labelled', popoverTargetElement: menu }), can('admin') && menu);
   const top = h('header', { className: 'top' }, h('div', { className: 'row named' }, h('a', { className: 'button plain square', href: '#/cameras', 'aria-label': tr('Về danh sách camera'), title: tr('Về danh sách camera') }, icon('arrow-left')), h('div', {}, h('h1', {}, cam.name), h('div', { className: 'row' }, placeOf(cam) > 0 && h('a', { className: 'where', href: `#/cameras/${cam.placeId}` }, placePath(cam.placeId).join(', ')), cam.environment && h('small', {}, ENVIRONMENTS[cam.environment]))), badge));
   const stage = h('div', { className: 'stage' }, h('div', {}, player.el, shelf), back.el), resized = () => {
@@ -2104,7 +2100,41 @@ function livePlayer(path, repair, small, id, win = window) {
     const next = JSON.stringify(covered(id));
     if (next !== shut) { shut = next; if (!at) play(profile); }
   };
-  return { el, video, play, replay, position, cover, wake: () => { if (stuck || retries) at ? replay(position(), end, next) : play(profile); }, playing: () => shown && !video.paused, stop: () => { turn = -1; win.clearInterval(watch); win.clearTimeout(retry); win.clearTimeout(waits); hls?.destroy(); video.removeAttribute('src'); video.load(); } };
+  /** What is on the screen now as a JPEG, null when there is no picture. It takes no time, unlike asking the camera. */
+  const grab = async () => {
+    if (!shown || video.readyState < 2 || !video.videoWidth) return null;
+    const height = video.videoHeight, width = el.classList.contains('wide') ? Math.round(height * 16 / 9) : video.videoWidth; // some light pictures are squeezed
+    const canvas = h('canvas', { width, height });
+    canvas.getContext('2d').drawImage(video, 0, 0, width, height);
+    return new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.92));
+  };
+  /** When the picture on the screen was taken, in milliseconds. */
+  const taken = () => (at ? position() * 1000 : shown && video.paused && paused ? paused : Date.now());
+  return { el, video, play, replay, position, grab, taken, cover, wake: () => { if (stuck || retries) at ? replay(position(), end, next) : play(profile); }, playing: () => shown && !video.paused, stop: () => { turn = -1; win.clearInterval(watch); win.clearTimeout(retry); win.clearTimeout(waits); hls?.destroy(); video.removeAttribute('src'); video.load(); } };
+}
+
+function savePicture(file) {
+  const url = URL.createObjectURL(file);
+  h('a', { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  toast(tr('Đã lưu ảnh vào thư mục tải về'));
+}
+
+/** Takes the picture on the screen, or asks the camera while nothing plays. A phone sends it on at once, a computer saves it. */
+async function takePicture(cam, player) {
+  const at = player.taken(), seen = await player.grab();
+  if (!seen && player.position()) return toast(tr('Bản ghi chưa hiện hình. Hãy đợi một chút rồi chụp lại.'), true); // the camera only has the picture of now
+  const picture = seen ?? await (await api('GET', `/api/cameras/${encodeURIComponent(cam.id)}/snapshot`)).blob();
+  const file = new File([picture], `${cam.name} ${new Date(at).toLocaleString('sv')}.jpg`.replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '-'), { type: 'image/jpeg' });
+  if (!matchMedia('(pointer: coarse)').matches || !navigator.canShare?.({ files: [file] })) return savePicture(file);
+  const send = () => navigator.share({ files: [file] });
+  try { await send(); } catch (error) {
+    if (error.name === 'AbortError') return; // closed without sending
+    // After a wait for the camera the phone wants another tap.
+    const url = URL.createObjectURL(file), el = dialog(tr('Ảnh vừa chụp'), h('div', { className: 'stack' }, h('img', { className: 'taken', src: url, alt: tr`Hình từ ${cam.name}` }), h('div', { className: 'row end' },
+      button('file-down', tr('Lưu ảnh'), () => { savePicture(file); el.close(); }),
+      button('share', tr('Chia sẻ'), () => send().then(() => el.close(), error => { if (error.name !== 'AbortError') toast(tr('Điện thoại không mở được bảng chia sẻ. Hãy bấm Lưu ảnh.'), true); }), { className: 'primary' }))), () => URL.revokeObjectURL(url));
+  }
 }
 
 /** `first` may do something else than playing on; it returns true when it did not. */

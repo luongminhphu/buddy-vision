@@ -272,7 +272,7 @@ button.eye[aria-pressed=true] { background: var(--accent); color: var(--on-accen
   .stage > .tools { flex-wrap: nowrap }
   .stage > .tools > * { flex: 1 1 auto }
   .stage { min-width: 0 }
-  .stage > .tools > .asked { min-width: 11rem }
+  .stage > .tools > .asked:has(select) { min-width: 11rem }
   .stage > .tools > button { min-width: 0; padding-inline: .5rem }
   .stage > .tools :is(select, .button, button) { width: 100% }
 }
@@ -601,6 +601,8 @@ h2 > .ask-tip:has(+ a) { margin-inline: -.6rem auto }
   @keyframes hint { from { opacity: 0; translate: 0 12px } }
 }
 
+.taken { display: block; width: 100%; border-radius: var(--r) }
+
 /* dialogs */
 dialog { border: 0; border-radius: 20px; padding: 0 1.5rem 1.5rem; width: min(620px, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); background: var(--surface); color: var(--ink); box-shadow: 0 24px 80px rgb(0 0 0 / .35) }
 dialog::backdrop { background: rgb(20 26 38 / .5) }
@@ -702,7 +704,9 @@ dialog h2 { font-size: var(--head) }
   .menu-list a { min-height: 60px }
   .tools > div:has(select), .tools > select { flex: 1 0 100%; min-width: 0 }
   .tools div select { width: 100% }
-  .labelled { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 0; min-height: 52px; padding: .3rem .25rem; font-size: var(--mini) }
+  .tools:has(> .shoot) { column-gap: .25rem }
+  .shoot:not([hidden]) { display: contents }
+  .labelled { flex: 1 1 auto; min-width: 0; flex-direction: column; gap: 0; min-height: 52px; padding: .3rem .25rem; font-size: var(--mini) }
   .home > .top { flex-wrap: nowrap; gap: var(--near) }
   .home > .top { align-items: flex-start; margin-bottom: 1rem }
   .home > .top > .logo + div { min-height: 44px; align-content: center }

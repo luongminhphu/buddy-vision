@@ -1,0 +1,12 @@
+{
+  "version": "1.35.0",
+  "date": "2026-12-29T10:15:00+07:00",
+  "title": {"vi": "Chụp ảnh camera và gửi ngay", "en": "Take a camera picture and send it at once"},
+  "new": [
+    {"vi": "Trên điện thoại, bấm Chụp ảnh là bảng chia sẻ mở ra ngay, để gửi qua Zalo, tin nhắn, email hoặc lưu vào máy.", "en": "On a phone, Snapshot opens the share sheet at once, to send the picture by message or email or to save it."},
+    {"vi": "App iPhone có nút Chụp ảnh ở trang camera.", "en": "The iPhone app has a Snapshot button on the camera's page."}
+  ],
+  "better": [
+    {"vi": "Chụp ảnh trên web lấy đúng hình đang xem, kể cả khi Xem lại, và không phải chờ camera.", "en": "Snapshot on the web takes the very picture you are watching, in Playback too, without waiting for the camera."}
+  ]
+}

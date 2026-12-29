@@ -151,6 +151,10 @@ enum Guide {
                 "Bấm khung nhỏ để đổi lên hình lớn, bấm dấu x để đóng.",
                 "Cửa sổ nổi luôn nằm trên ứng dụng khác, tới 2 camera.",
             ]),
+            Topic(id: "snapshot", name: "Chụp ảnh", question: "Chụp và gửi ảnh từ camera", tip: "Chụp một ảnh từ camera. Trên điện thoại, bảng chia sẻ mở ra ngay để gửi hoặc lưu.", note: "Trên máy tính, ảnh được lưu vào thư mục tải về. Ảnh đã gửi đi thì app không lấy lại được.", also: "chia se share gui anh zalo messenger luu hinh snapshot", cover: 1, shots: [
+                "Mở camera, bấm Chụp ảnh.",
+                "Chọn nơi gửi trong bảng chia sẻ, hoặc lưu ảnh vào máy.",
+            ]),
             Topic(id: "replay", question: "Xem lại hình đã ghi", tip: "Phát hình đã ghi trên thẻ nhớ của camera hoặc đầu ghi.", note: "Hình nằm trên thẻ nhớ hoặc đầu ghi. Máy chủ không giữ bản sao.", also: "playback the nho ban ghi", cover: 1, shots: [
                 "Mở camera, bấm Xem lại.",
                 "Chọn ngày, rồi bấm vào thanh thời gian. Vạch vàng là lúc có sự kiện.",

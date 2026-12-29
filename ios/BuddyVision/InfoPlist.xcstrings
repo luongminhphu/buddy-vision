@@ -48,6 +48,22 @@
      }
     }
    }
+  },
+  "NSPhotoLibraryAddUsageDescription": {
+   "localizations": {
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Buddy Vision lưu ảnh chụp từ camera vào thư viện ảnh khi bạn chọn."
+     }
+    },
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Buddy Vision saves camera pictures to your photo library when you choose to."
+     }
+    }
+   }
   }
  },
  "version": "1.0"

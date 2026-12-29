@@ -5821,6 +5821,16 @@
     }
    }
   },
+  "Chọn nơi gửi trong bảng chia sẻ, hoặc lưu ảnh vào máy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose where to send it in the share sheet, or save it on the phone."
+     }
+    }
+   }
+  },
   "Chọn sáng tối, màu và logo, rồi xếp các mục theo ý bạn.": {
    "localizations": {
     "en": {
@@ -5967,6 +5977,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Take a picture"
+     }
+    }
+   }
+  },
+  "Chụp một ảnh từ camera. Trên điện thoại, bảng chia sẻ mở ra ngay để gửi hoặc lưu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Takes a picture from the camera. On a phone the share sheet opens at once, to send or save it."
+     }
+    }
+   }
+  },
+  "Chụp và gửi ảnh từ camera": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Take and send a camera picture"
+     }
+    }
+   }
+  },
+  "Chụp ảnh": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Snapshot"
      }
     }
    }
@@ -12555,6 +12595,16 @@
     }
    }
   },
+  "Mở camera, bấm Chụp ảnh.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open a camera and press Snapshot."
+     }
+    }
+   }
+  },
   "Mở camera, bấm Xem lại.": {
    "localizations": {
     "en": {
@@ -16917,6 +16967,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "On this iPhone"
+     }
+    }
+   }
+  },
+  "Trên máy tính, ảnh được lưu vào thư mục tải về. Ảnh đã gửi đi thì app không lấy lại được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "On a computer the picture goes to your downloads. The app can't take back a picture you sent."
      }
     }
    }

@@ -2606,5 +2606,15 @@
 "Máy cũ bật lại thì tự thành Hub phụ và chép lại dữ liệu.": "When the old machine is back, it becomes the second Hub by itself and copies the data again.",
 "Đang chờ máy cũ nối lại để làm Hub phụ.": "Waiting for the old machine to come back as the second Hub.",
 "Đang thử bản mới trên Hub phụ. Camera vẫn chạy.": "Trying the new version on the second Hub. The cameras still run.",
-"Có Hub phụ thì bản mới chạy thử ở đó trước, rồi hai máy đổi vai. Bản mới hỏng thì máy cũ chạy tiếp.": "With a second Hub, the new version is tried there first, and then the two trade places. If it is broken, the old machine goes on."
+"Có Hub phụ thì bản mới chạy thử ở đó trước, rồi hai máy đổi vai. Bản mới hỏng thì máy cũ chạy tiếp.": "With a second Hub, the new version is tried there first, and then the two trade places. If it is broken, the old machine goes on.",
+"Ảnh vừa chụp": "Picture just taken",
+"Bản ghi chưa hiện hình. Hãy đợi một chút rồi chụp lại.": "The recording has no picture yet. Wait a moment and try again.",
+"Lưu ảnh": "Save picture",
+"Chia sẻ": "Share",
+"Điện thoại không mở được bảng chia sẻ. Hãy bấm Lưu ảnh.": "The phone couldn't open the share sheet. Press Save picture.",
+"Chụp và gửi ảnh từ camera": "Take and send a camera picture",
+"Chụp một ảnh từ camera. Trên điện thoại, bảng chia sẻ mở ra ngay để gửi hoặc lưu.": "Takes a picture from the camera. On a phone the share sheet opens at once, to send or save it.",
+"Trên máy tính, ảnh được lưu vào thư mục tải về. Ảnh đã gửi đi thì app không lấy lại được.": "On a computer the picture goes to your downloads. The app can't take back a picture you sent.",
+"Mở camera, bấm Chụp ảnh.": "Open a camera and press Snapshot.",
+"Chọn nơi gửi trong bảng chia sẻ, hoặc lưu ảnh vào máy.": "Choose where to send it in the share sheet, or save it on the phone."
 }

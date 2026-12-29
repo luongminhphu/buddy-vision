@@ -448,6 +448,21 @@ final class DemoTests: XCTestCase {
     }
 
     @MainActor
+    func testShareSnapshot() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Camera"].tap()
+        XCTAssertTrue(app.staticTexts["Cổng"].firstMatch.appears(within: 10))
+        app.staticTexts["Cổng"].firstMatch.tap()
+        let take = app.buttons["Chụp ảnh"].firstMatch
+        XCTAssertTrue(take.appears(within: 5))
+        take.tap()
+        let sheet = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'ActivityListView' OR label CONTAINS '.jpg' OR label BEGINSWITH 'Cổng 20'")).firstMatch
+        XCTAssertTrue(sheet.appears(within: 15))
+        sleep(1)
+        shot("155-share-snapshot")
+    }
+
+    @MainActor
     func testRewind() {
         let app = launch("-demo")
         app.tabBars.buttons["Camera"].tap()

@@ -29,6 +29,8 @@ struct CameraView: View {
     @Environment(\.verticalSizeClass) private var height
     @State private var editing = false
     @State private var removing = false
+    @State private var taking = false
+    @State private var taken: Taken? // the picture on its way out
     @State private var error: Error?
 
     var body: some View {
@@ -62,6 +64,7 @@ struct CameraView: View {
                 if let i = events.firstIndex(where: { $0.id == event.id }) { events[i] = event }
             }) { _ in }
         }
+        .sheet(item: $taken, onDismiss: Taken.clear) { ShareSheet(file: $0.id).ignoresSafeArea().presentationDetents([.medium, .large]) }
         .sheet(isPresented: $rewinding) { RewindView(api: api, camera: camera, found: found) { (found, playback) = ($0, true) } }
         .sheet(isPresented: $editing) { EditCameraView(api: api, camera: camera) { camera = $0; Task { await load() } } }
         .confirmationDialog("Xoá \(camera.name)? Sự kiện và vị trí trên bản đồ cũng bị xoá.", isPresented: $removing, titleVisibility: .visible) {
@@ -161,6 +164,10 @@ struct CameraView: View {
         if session.role != .viewer, camera.private == nil {
             Button { rewinding = true } label: { tool("Rewind", "viewfinder") }.buttonStyle(.bordered)
         }
+        if camera.private == nil {
+            Button { take() } label: { tool(tr("Chụp ảnh"), "camera") }.buttonStyle(.bordered).disabled(taking)
+            Tip("snapshot")
+        }
         if cameras.count > 1 {
             Menu {
                 ForEach(cameras.filter { $0.id != camera.id }) { other in
@@ -225,6 +232,16 @@ struct CameraView: View {
         }
     }
 
+    /// Asks the camera for a picture and opens the share sheet with it.
+    private func take() {
+        let camera = camera
+        taking = true
+        Task {
+            defer { taking = false }
+            do { taken = try Taken(await api.data("GET", "/api/cameras/\(camera.id)/snapshot"), of: camera.name) } catch where !error.isCancellation { self.error = error } catch {}
+        }
+    }
+
     private func covered(_ id: String, _ cover: Cover?) {
         if camera.id == id, camera.private != cover {
             camera.private = cover
@@ -266,6 +283,36 @@ struct CameraView: View {
         guard let all: [Watch] = try? await api.get("/api/watches") else { return }
         rain = all.filter { $0.kind == "laundry" && ($0.cameraId == camera.id || $0.fromCameraId == camera.id) }
     }
+}
+
+/// A picture as a file, so what receives it sees the camera and the time in its name.
+private struct Taken: Identifiable {
+    let id: URL
+    private static let folder = FileManager.default.temporaryDirectory.appending(path: "snapshots", directoryHint: .isDirectory)
+
+    init(_ picture: Data, of camera: String) throws {
+        Self.clear()
+        try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        let time = Date.now.formatted(Date.ISO8601FormatStyle(dateTimeSeparator: .space, timeZone: .current).year().month().day().time(includingFractionalSeconds: false))
+        id = Self.folder.appending(path: "\(camera) \(time)".components(separatedBy: CharacterSet(charactersIn: "/\\:")).joined(separator: "-") + ".jpg")
+        try picture.write(to: id, options: [.atomic, .completeFileProtection])
+    }
+
+    /// Pictures of the home do not stay behind.
+    static func clear() { try? FileManager.default.removeItem(at: folder) }
+}
+
+private struct ShareSheet: UIViewControllerRepresentable {
+    let file: URL
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        sheet.completionWithItemsHandler = { activity, done, _, _ in if done || activity == nil { dismiss() } }
+        return sheet
+    }
+
+    func updateUIViewController(_ sheet: UIActivityViewController, context: Context) {}
 }
 
 nonisolated private struct LiveRequest: Encodable { var profile: String, light: Bool }
