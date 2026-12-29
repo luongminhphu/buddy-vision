@@ -8,3 +8,4 @@ deploy/docker/update/
 /server/server
 /server/camera/target/
 /server/face/target/
+/os/kernel/target/

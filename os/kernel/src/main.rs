@@ -1,0 +1,93 @@
+//! The kernel of Buddy OS. It starts the machine, gives one program its memory, files and clock, and speaks the part of
+//! Linux's language for ARM that Buddy Vision's programs use, so that they run unchanged.
+#![no_std]
+#![no_main]
+
+use core::arch::{asm, global_asm};
+use core::fmt::{self, Write};
+use core::panic::PanicInfo;
+
+mod files;
+mod memory;
+mod program;
+mod random;
+mod tree;
+
+global_asm!(include_str!("boot.s"));
+
+/// Physical memory appears at this distance.
+pub const KOFF: usize = 0xffff_ff80_0000_0000;
+
+const UART: usize = KOFF + 0x900_0000; // shortcut: where QEMU has them, read the device tree before a Raspberry Pi
+const CLOCK: usize = KOFF + 0x901_0000;
+
+pub struct Console;
+
+impl Console {
+    pub fn put(&self, bytes: &[u8]) {
+        for &b in bytes {
+            // The serial port takes a byte when bit 5 of its flags is clear.
+            unsafe {
+                while ((UART + 0x18) as *const u32).read_volatile() & 1 << 5 != 0 {}
+                (UART as *mut u32).write_volatile(b as u32);
+            }
+        }
+    }
+}
+
+impl Write for Console {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        self.put(s.as_bytes());
+        Ok(())
+    }
+}
+
+#[macro_export]
+macro_rules! say {
+    ($($x:tt)*) => {{
+        use core::fmt::Write;
+        let us = $crate::since_start() / 1000;
+        let _ = writeln!($crate::Console, "[buddy] {}.{:03} ms {}", us / 1000, us % 1000, format_args!($($x)*));
+    }};
+}
+
+#[macro_export]
+macro_rules! read_reg {
+    ($name:literal) => {{
+        let x: usize;
+        unsafe { core::arch::asm!(concat!("mrs {}, ", $name), out(reg) x) };
+        x
+    }};
+}
+
+/// Nanoseconds since the machine was switched on.
+pub fn since_start() -> u64 {
+    let (count, rate) = (read_reg!("cntvct_el0") as u128, read_reg!("cntfrq_el0") as u128);
+    (count * 1_000_000_000 / rate) as u64
+}
+
+/// Seconds since 1970, by the machine's own clock.
+pub fn date() -> u64 {
+    unsafe { (CLOCK as *const u32).read_volatile() as u64 }
+}
+
+pub fn power_off() -> ! {
+    unsafe { asm!("hvc #0", in("x0") 0x8400_0008u64, options(noreturn)) }
+}
+
+#[panic_handler]
+fn panic(info: &PanicInfo) -> ! {
+    say!("the kernel stops: {info}");
+    power_off()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn main(device_tree: usize) -> ! {
+    let machine = tree::read(device_tree + KOFF);
+    say!("Buddy OS, {} MB of memory", machine.memory.len() >> 20);
+    memory::start(&machine);
+    random::seed(machine.seed);
+    files::start(machine.files.clone());
+    say!("memory and files are ready");
+    program::start(machine.command)
+}
