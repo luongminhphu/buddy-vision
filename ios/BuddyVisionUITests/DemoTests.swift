@@ -1033,6 +1033,66 @@ final class DemoTests: XCTestCase {
         shot("187-no-second-hub")
     }
 
+    /// Smart devices that connect to the server, and a flow that one of them starts.
+    @MainActor
+    func testDeviceGateway() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Cài đặt"].tap()
+        setting("Thiết bị thông minh", app)
+        let look = row("Tìm trong mạng", app)
+        XCTAssertTrue(app.staticTexts["Đã thêm"].firstMatch.exists)
+        shot("190-gateway")
+        look.tap()
+        let join = app.buttons["Nối Tasmota"]
+        XCTAssertTrue(join.appears(within: 5))
+        dig(join, app)
+        join.tap()
+        XCTAssertTrue(said("192.168.1.5", app).appears(within: 5))
+        app.buttons["Chuyển"].firstMatch.tap()
+        XCTAssertTrue(said("Đã cài.", app).appears(within: 5))
+        shot("191-gateway-found")
+
+        row("Nối thiết bị khác", app).tap()
+        XCTAssertTrue(said("mqtt://192.168.1.10:1883", app).appears(within: 5))
+        app.buttons["Tạo mật khẩu mới"].tap()
+        XCTAssertTrue(app.buttons["Tạo"].appears(within: 5))
+        app.buttons["Tạo"].tap()
+        XCTAssertTrue(app.staticTexts["mau-mat-khau-moi"].appears(within: 5))
+        shot("192-gateway-other")
+        app.buttons["Đóng"].firstMatch.tap()
+
+        let room = app.buttons["Thêm Phòng ngủ"]
+        for _ in 0 ..< 4 where !room.isHittable { app.swipeDown() }
+        room.tap()
+        XCTAssertTrue(app.staticTexts["Dùng những gì"].appears(within: 5))
+        shot("193-gateway-add")
+        app.buttons["Thêm"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Thêm phần khác của Phòng ngủ"].appears(within: 10)) // the battery wasn't chosen
+        app.navigationBars.buttons.firstMatch.tap()
+
+        setting("Tự động hoá", app)
+        row("Tạo luồng", app).tap()
+        app.buttons["Chọn khối Khi"].firstMatch.tap()
+        app.buttons["Cảm biến báo"].firstMatch.tap()
+        XCTAssertTrue(said("Cảm biến nào", app).appears(within: 5))
+        shot("194-sensor-flow")
+        said("Loại cảm biến", app).tap()
+        app.buttons["Cửa"].firstMatch.tap()
+        XCTAssertTrue(said("mở ra", app).appears(within: 5))
+        XCTAssertTrue(said("Cửa chính", app).exists)
+        shot("195-door-flow")
+        app.buttons["Huỷ"].firstMatch.tap()
+        if app.buttons["Bỏ thay đổi"].appears(within: 2) { app.buttons["Bỏ thay đổi"].tap() }
+
+        // An open door is a word, not a limit that was passed.
+        app.tabBars.buttons["Nhà"].tap()
+        app.buttons["homes"].tap()
+        row("Quản trị", app).tap()
+        for _ in 0 ..< 8 where !said("Đang mở", app).exists { app.swipeUp() }
+        XCTAssertTrue(said("Đang mở", app).exists)
+        shot("196-door-sensor")
+    }
+
     @MainActor
     func testHomes() {
         let app = launch("-demo")
@@ -1130,7 +1190,7 @@ final class DemoTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
 
         setting("Thiết bị thông minh", app)
-        app.buttons["Tìm thiết bị"].tap()
+        row("Tìm trên camera", app).tap()
         let add = app.buttons["Thêm 2 của Cổng"]
         XCTAssertTrue(add.appears(within: 5))
         add.tap()

@@ -93,7 +93,13 @@ final class DemoHome {
     private var spokes = [Spoke(id: 1, name: tr("Nhà nghỉ Đà Lạt"), online: false, host: "raspberrypi", networks: ["192.168.5.0/24"], cameras: 0, joinedAt: DemoHome.ago(9000), lastSeen: DemoHome.ago(45), link: "", card: true),
                           Spoke(id: 2, name: tr("Xưởng"), online: true, host: "raspberrypi", networks: ["192.168.8.0/24"], cameras: 0, joinedAt: DemoHome.ago(20000), lastSeen: DemoHome.ago(0), link: "", card: true)]
     private var sensors = [Nodes.Sensor(id: 1, node: 2, name: tr("Kho lạnh"), kind: "number", address: "192.168.8.40", path: "/rpc/Shelly.GetStatus", field: "temperature:0.tC", unit: "°C", low: 1, high: 8, state: "high", value: 9.2, at: DemoHome.ago(0)),
-                           Nodes.Sensor(id: 2, node: 0, name: tr("Máy in"), address: "192.168.1.60", state: "ok", at: DemoHome.ago(0))]
+                           Nodes.Sensor(id: 2, node: 0, name: tr("Máy in"), address: "192.168.1.60", state: "ok", at: DemoHome.ago(0)),
+                           Nodes.Sensor(id: 3, node: 0, name: tr("Cửa chính"), kind: "device", address: "z1", field: "contact", measures: "contact", high: 0.5, state: "high", value: 1, at: DemoHome.ago(0))]
+    private var gates = [Gateway(node: 0, on: true, online: true, user: "buddy", port: 1883, problem: "", listening: true, busy: false, address: "192.168.1.10", things: [
+        .init(id: "z1", name: tr("Cửa chính"), model: "Aqara MCCGQ11LM", online: true, points: [.init(id: "contact", measures: "contact", unit: "", value: 1, switch: false)]),
+        .init(id: "z2", name: tr("Phòng ngủ"), model: "Sonoff SNZB-02D", online: true, points: [.init(id: "battery", measures: "battery", unit: "%", value: 86, switch: false), .init(id: "temperature", measures: "temperature", unit: "°C", value: 27.4, switch: false), .init(id: "humidity", measures: "humidity", unit: "%", value: 61, switch: false)]),
+        .init(id: "s1", name: tr("Ổ cắm quạt"), model: "Shelly Plug S", online: true, points: [.init(id: "switch:0", measures: "onOff", unit: "", value: 0, switch: true), .init(id: "power", measures: "power", unit: "W", value: 0, switch: false)]),
+    ]), Gateway(node: 1, on: false, online: false, user: "buddy", port: 1883, problem: "", listening: false, busy: false, address: "", things: []), Gateway(node: 2, on: false, online: true, user: "buddy", port: 1883, problem: "", listening: false, busy: false, address: "192.168.8.2", things: [])]
     private var byItself = true
     private var second = SecondHub.News(possible: true, state: "ready", machine: "192.168.1.10", at: "192.168.1.11", host: "buddy-2", percent: 100, seen: DemoHome.ago(0))
     private var behind: Set = [2] // homes whose spoke has an older version
@@ -271,7 +277,7 @@ final class DemoHome {
             let seen = people.groups.filter { $0.cameras.contains("gate") }
             return try json(Flow.Day(from: Self.ago(150), to: Self.ago(0), children: [.init(id: 40, name: tr("Bi"))], cameras: [
                 .init(cameraId: "gate", events: 3, people: seen.count, faces: seen.count, child: seen.count { $0.subjectId == 40 }, groups: seen.map(\.id))]))
-        case ("GET", "automations", _): return try json(Flow.Shelf(automations: flows, templates: shelf, ai: true, unwatched: ["yard"]))
+        case ("GET", "automations", _): return try json(Flow.Shelf(automations: flows, templates: shelf, ai: true, unwatched: ["yard"], sensors: sensors))
         case ("PUT", "automations", "skips"):
             guard let i = flows.firstIndex(where: { String($0.id) == id }), let body else { break }
             flows[i].skips = try JSONDecoder().decode([Skip].self, from: body)
@@ -364,6 +370,13 @@ final class DemoHome {
         case ("POST", "nodes", "numbers"): return try json([Nodes.Number(path: "/rpc/Shelly.GetStatus", field: "wifi.rssi", value: -58), .init(path: "/rpc/Shelly.GetStatus", field: "temperature:0.tC", value: 4.2)])
         case ("POST", "nodes", "system"): oldSystem.remove(Int(id) ?? 0)
         case ("POST", "nodes", "update"): behind.remove(Int(id) ?? 0)
+        case ("GET", "gateways", _): return try json(gates)
+        case ("GET", "nodes", "gateway"): return try json([Gateway.Joinable(address: "192.168.1.71", name: "Shelly Plug", make: "Shelly", state: "free", server: ""), .init(address: "192.168.1.72", name: "Tasmota", make: "Tasmota", state: "elsewhere", server: "192.168.1.5")])
+        case ("PUT", "nodes", "gateway"):
+            let wish = body.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) }, first = gates.first { String($0.node) == id }?.listening == false
+            if let i = gates.firstIndex(where: { String($0.node) == id }) { (gates[i].on, gates[i].listening) = (wish?["on"] == true, gates[i].listening || wish?["on"] == true) }
+            return try json(["password": first || wish?["renew"] == true ? "mau-mat-khau-moi" : ""])
+        case ("POST", "nodes", "gateway"): break
         case ("GET", "nodes", _):
             func node(_ s: Spoke) -> Nodes.Node {
                 let state = s.joinedAt == 0 ? "waiting" : s.locked ? "locked" : s.online ? "good" : "lost"
@@ -377,7 +390,7 @@ final class DemoHome {
         case (_, "sensors", _):
             guard let body, var one = try? JSONDecoder().decode(Nodes.Sensor.self, from: body) else { break }
             if let i = sensors.firstIndex(where: { $0.id == one.id }) { sensors[i] = one } else {
-                (one.id, one.state, one.value, one.at) = ((sensors.map(\.id).max() ?? 0) + 1, "ok", one.kind == "number" ? 4.2 : nil, Self.ago(0))
+                (one.id, one.state, one.value, one.at) = ((sensors.map(\.id).max() ?? 0) + 1, "ok", one.kind == "number" ? 4.2 : gates.flatMap(\.things).first { $0.id == one.address }?.points.first { $0.id == one.field }?.value, Self.ago(0))
                 sensors.append(one)
             }
         case ("GET", "spokes", _): return try json(spokes)

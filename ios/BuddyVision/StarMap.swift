@@ -161,7 +161,7 @@ struct StarMap: View {
         if ["lost", "trouble", "locked"].contains(node.state) { return node.condition.1 }
         if node.version == "failed" || node.system?.version == "failed" { return "arrow.triangle.2.circlepath" }
         if monitor?.wrong(at: node.id).isEmpty == false { return "web.camera" }
-        if sensors.contains(where: { $0.node == node.id && ["low", "high", "silent"].contains($0.state) }) { return "waveform.path.ecg" }
+        if sensors.contains(where: { $0.node == node.id && $0.alarming }) { return "waveform.path.ecg" }
         return ["waiting", "updating"].contains(node.version) || node.systemBehind ? "arrow.down" : nil
     }
 

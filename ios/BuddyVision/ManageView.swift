@@ -88,11 +88,12 @@ nonisolated struct Nodes: Codable {
         var id = 0
         var node = 0
         var name = ""
-        var kind = "online" // the device is there, or number: one figure that it tells
+        var kind = "online" // the device is there; number: one figure that it tells; or device: at the gateway
         var mac = "" // finds the device again at a new address
         var address = ""
         var path = ""
         var field = ""
+        var measures: String? // of a device, see Measure
         var unit = ""
         var low, high: Double?
         var state = "" // ok, low, high, silent, or empty before the first reading
@@ -100,6 +101,7 @@ nonisolated struct Nodes: Codable {
         var at = 0
 
         var words: String {
+            let yesOrNo = yesNo ? Measure.yesNo(measures) : nil
             let said = switch state {
             case "ok": kind == "online" ? tr("Đang hoạt động") : tr("Bình thường")
             case "low": tr("Thấp hơn mức")
@@ -107,11 +109,11 @@ nonisolated struct Nodes: Codable {
             case "silent": tr("Không trả lời")
             default: tr("Chưa đo")
             }
-            let now = kind == "online" || state.isEmpty || state == "silent" ? said : state == "ok" ? Nodes.amount(value, unit) : "\(Nodes.amount(value, unit)), \(said.lowercased())"
+            let now = if let yesOrNo, ["ok", "high"].contains(state) { state == "ok" ? yesOrNo.no : yesOrNo.yes } else if kind == "online" || state.isEmpty || state == "silent" { said } else { state == "ok" ? Nodes.amount(value, unit) : "\(Nodes.amount(value, unit)), \(said.lowercased())" }
             return old ? tr("\(now), đo \(when(at))") : now
         }
         var old: Bool { at > 0 && Int(Date().timeIntervalSince1970) - at > 900 }
-        var mark: Mark { old || state.isEmpty ? .quiet : state == "ok" ? .good : .bad }
+        var mark: Mark { old || state.isEmpty ? .quiet : alarming ? .bad : yesNo && state == "ok" ? .quiet : .good }
     }
 
     var nodes: [Node]
@@ -336,7 +338,7 @@ private struct NodeView: View {
                 if id == 0 { SecondHubSection(api: api, second: second) }
                 if node.state != "waiting" {
                     SensorSection(data: data, node: id, work: $work)
-                    if let past { charts(past, data.sensors.filter { $0.node == id && $0.kind == "number" }) }
+                    if let past { charts(past, data.sensors.filter { $0.node == id && $0.counts }) }
                 }
             }
             .navigationTitle(node.title).navigationBarTitleDisplayMode(.inline)
@@ -607,12 +609,12 @@ private struct SensorForm: View {
                 if !new || next.kind == "online" || !numbers.isEmpty {
                     Section {
                         LabeledContent("Tên gọi") { TextField("Kho lạnh", text: $next.name).multilineTextAlignment(.trailing) }
-                        if next.kind == "number" {
+                        if next.counts {
                             LabeledContent("Đơn vị") { TextField("°C" as String, text: $next.unit).multilineTextAlignment(.trailing).autocorrectionDisabled() }
                             LabeledContent("Báo khi thấp hơn") { TextField("Không", text: $low).multilineTextAlignment(.trailing).keyboardType(.numbersAndPunctuation) }
                             LabeledContent("Báo khi cao hơn") { TextField("Không", text: $high).multilineTextAlignment(.trailing).keyboardType(.numbersAndPunctuation) }
                         }
-                    } footer: { if next.kind == "number" { Text("Để trống nếu không cần.") } }
+                    } footer: { if next.counts { Text("Để trống nếu không cần.") } }
                 }
                 Section { GoButton(title: "Lưu", busy: busy, action: save).disabled(busy || !ready) }
             }
@@ -647,6 +649,7 @@ private struct SensorForm: View {
             }
             .pickerStyle(.inline).labelsHidden()
         } header: { Text("Theo dõi gì") } footer: { if next.kind == "number" { Text("Dùng được với thiết bị trả lời JSON qua HTTP trong mạng, như Shelly và Tasmota.") } }
+        Section { NavigationLink("Mở cổng thiết bị") { SettingsPage(api: api, now: .gadgets) } } footer: { Text("Cảm biến cửa, rò nước, khói và thiết bị Zigbee thì nối qua cổng thiết bị.") }
         if next.kind == "number" {
             Section {
                 Button { read() } label: { if busy { ProgressView() } else { Text("Đọc thử") } }.disabled(busy || address.isEmpty)
@@ -667,7 +670,7 @@ private struct SensorForm: View {
     /// A limit that isn't a number must not be dropped in silence.
     private var ready: Bool {
         !next.name.trimmingCharacters(in: .whitespaces).isEmpty && (!new || !address.isEmpty && (next.kind == "online" || !numbers.isEmpty))
-            && (next.kind == "online" || [low, high].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty || Self.figure($0) != nil })
+            && (!next.counts || [low, high].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty || Self.figure($0) != nil })
     }
 
     private static func figure(_ text: String) -> Double? { Double(text.trimmingCharacters(in: .whitespaces).replacing(",", with: ".")) }

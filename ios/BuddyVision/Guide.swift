@@ -225,7 +225,7 @@ enum Guide {
                 "Thiết bị bị ngắt ngay. Camera, sự kiện và cài đặt vẫn giữ.",
                 "Mất hẳn thì bấm Thay thiết bị để tạo thẻ nhớ mới, rồi đổi mật khẩu các camera ở đó.",
             ]),
-            Topic(id: "sensors", name: "Cảm biến", question: "Theo dõi thiết bị và nhiệt độ ở mỗi nơi", tip: "Hub và Spoke tự hỏi thiết bị trong mạng của mình mỗi 30 giây, và chỉ báo về khi có thay đổi.", note: "Đọc được số đo từ thiết bị trả lời JSON qua HTTP, như Shelly và Tasmota. Zigbee, Modbus và cảm biến cần mật khẩu thì chưa.", also: "sensor kho lanh may in shelly tasmota nha thong minh van phong nha xuong nhiet do", cover: 1, page: .manage, shots: [
+            Topic(id: "sensors", name: "Cảm biến", question: "Theo dõi thiết bị và nhiệt độ ở mỗi nơi", tip: "Hub và Spoke tự hỏi thiết bị trong mạng của mình mỗi 30 giây, và chỉ báo về khi có thay đổi.", note: "Đọc được số đo từ thiết bị trả lời JSON qua HTTP, như Shelly và Tasmota. Cảm biến Zigbee, cửa, rò nước và khói thì nối qua Cổng thiết bị. Modbus thì chưa.", also: "sensor kho lanh may in shelly tasmota nha thong minh van phong nha xuong nhiet do", cover: 1, page: .manage, shots: [
                 "Bấm Thêm cảm biến, chọn thiết bị app tìm thấy.",
                 "Theo dõi máy còn hoạt động không, hoặc một số đo như nhiệt độ.",
                 "Vượt mức bạn đặt hoặc thiết bị im lặng thì quản trị viên nhận thông báo.",
@@ -276,9 +276,16 @@ enum Guide {
                 "Bật luồng. Gạt Hiện ở trang Nhà nếu muốn mở nhanh hằng ngày.",
             ]),
             Topic(id: "gadgets", name: "Thiết bị thông minh", question: "Tự bật đèn, còi khi có người", tip: "Camera thấy người thì đèn hoặc còi tự bật, ở cùng nhà hay nhà khác. Khoá cửa không bao giờ tự mở.", note: "Camera không báo lại đèn có sáng thật không. App ghi lệnh bật tắt gần nhất nó đã gửi.", also: "nha thong minh relay ngo ra tu dong", page: .gadgets, shots: [
-                "Bấm Tìm thiết bị, rồi chọn đây là đèn, còi hay khoá.",
+                "Bấm Tìm trên camera, rồi chọn đây là đèn, còi hay khoá.",
                 "Mở một lời nhắc, chọn thiết bị ở ô Bật thêm.",
                 "Camera thấy người, đèn bật rồi tự tắt.",
+            ]),
+            Topic(id: "gateway", name: "Cổng thiết bị", question: "Nối cảm biến cửa, rò nước, khói", tip: "Thiết bị của nhiều hãng nối vào một chỗ, ngay trong mạng nhà, rồi dùng chung trong Tự động hoá.", note: "Zigbee cần một USB Zigbee và phần mềm Zigbee2MQTT chạy ở nhà bạn. Shelly đời đầu, Matter, Modbus và khoá cửa thì chưa nối được. Đừng dùng cảm biến khói qua app để thay chuông báo cháy.", also: "gateway mqtt zigbee zigbee2mqtt shelly tasmota sonoff aqara cam bien cua ro nuoc khoi nhiet do o cam thong minh nha thong minh", cover: 1, page: .gadgets, shots: [
+                "Vào Thiết bị thông minh, gạt bật Cổng thiết bị cho nhà cần dùng.",
+                "Shelly và Tasmota: bấm Tìm trong mạng, rồi bấm Nối. App tự cài phần còn lại.",
+                "Zigbee: bấm Nối thiết bị khác, chép ba dòng sang phần MQTT của Zigbee2MQTT.",
+                "Thiết bị hiện ra với số đang đo. Bấm Thêm để dùng.",
+                "Trong Tự động hoá, chọn Cảm biến báo ở ô Khi. Cửa mở ban đêm thì đèn sáng và bạn nhận tin.",
             ]),
             Topic(id: "rules", name: "Quy tắc", question: "Đặt quy tắc cho nhiều nhà", tip: "Đặt một lần cho mọi nhà từ xa. Nhà nào cần khác thì đặt riêng.", also: "hub spoke nha tu xa chi nhanh cua hang", page: .rules, shots: [
                 "Quy tắc chung áp cho mọi nhà, kể cả nhà thêm sau.",

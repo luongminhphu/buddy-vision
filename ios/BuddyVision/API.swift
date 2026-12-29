@@ -83,7 +83,7 @@ final class API {
     private static func patience(_ path: String) -> TimeInterval {
         if path.hasPrefix("/api/backups") || path == "/api/update" { return 1800 }
         if path.hasPrefix("/api/scans") || path.contains("/firmware?") { return 300 }
-        return ["/api/ask", "/api/discover", "/api/gadgets/found", "/api/ai", "/api/mail", "/api/address"].contains(path) || path.hasPrefix("/api/channels") || path.hasPrefix("/api/xiaomi") || path.hasSuffix("/refresh") ? 130 : 35
+        return ["/api/ask", "/api/discover", "/api/gadgets/found", "/api/ai", "/api/mail", "/api/address"].contains(path) || path.hasPrefix("/api/channels") || path.hasPrefix("/api/xiaomi") || path.contains("/gateway/") || path.hasSuffix("/refresh") ? 130 : 35
     }
 
     private static let boundary = UUID().uuidString

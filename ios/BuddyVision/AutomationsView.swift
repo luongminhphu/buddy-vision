@@ -17,7 +17,7 @@ nonisolated struct Skip: Codable, Equatable {
 
 nonisolated struct Flow: Codable, Identifiable, Equatable {
     nonisolated struct Trigger: Codable, Equatable {
-        var kind: String // seen, recognised, child, arrival, checkin or time
+        var kind: String // seen, recognised, stranger, child, arrival, checkin, sensor or time
         var cameras: [String] = []
         var places: [Int] = []
         var sees: [String] = []
@@ -31,6 +31,8 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         var days: [Int] = [] // 0 is Sunday, empty for every day
         var around: String? // stranger: indoor or outdoor for every camera there, now and later; else the chosen ones
         var stays: Int? // stranger: minutes they have to be around, 0 tells at once
+        var sensors: [Int]?
+        var becomes: String? // sensor: ok, low, high or silent; of a yes or no, high is yes
         var me: String? // seen, recognised: skip or run when only an admin who marked themselves is there
     }
     nonisolated struct Condition: Codable, Equatable, Identifiable {
@@ -102,7 +104,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         var child: Bool? // which child has to be chosen first
         var automation: Flow?
     }
-    nonisolated struct Shelf: Codable { var automations: [Flow]; var templates: [Ready]; var ai: Bool; var unwatched: [String]?; var people: Bool? }
+    nonisolated struct Shelf: Codable { var automations: [Flow]; var templates: [Ready]; var ai: Bool; var unwatched: [String]?; var people: Bool?; var sensors: [Nodes.Sensor]? }
     nonisolated struct Draft: Codable { var automation: Flow; var notes: [String] }
     nonisolated struct Outcome: Codable { var kind, failed: String }
     nonisolated struct Done: Codable { var done: [Outcome] }
@@ -135,7 +137,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
 
     static let sees = ["person", "vehicle", "pet", "motion"]
     static let childAlerts = ["child_avoid", "child_stranger", "child_unseen", "child_bedtime"], arrivals = ["home_seen", "home_late"]
-    static let whens = ["seen", "recognised", "stranger", "child", "arrival", "checkin", "time"], conditions = ["hours", "gap", "who", "ask"], actions = ["notify", "screen", "switch", "webhook"]
+    static let whens = ["seen", "recognised", "stranger", "child", "arrival", "sensor", "checkin", "time"], conditions = ["hours", "gap", "who", "ask"], actions = ["notify", "screen", "switch", "webhook"]
     static let groups = ["child", "family", "cafe", "shop", "warehouse", "school"]
     static let noAI = ["child", "arrival", "checkin"]
 
@@ -156,6 +158,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         case "stranger": tr("Thấy người chưa quen")
         case "child": tr("An toàn cho bé báo")
         case "arrival": tr("Bé đi học về")
+        case "sensor": tr("Cảm biến báo")
         case "checkin": tr("Khách quen tới quầy")
         case "time": tr("Tới giờ")
         case "hours": tr("Trong khung giờ")
@@ -169,7 +172,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         }
     }
     static func symbol(_ kind: String) -> String {
-        ["seen": "web.camera", "recognised": "person.fill.checkmark", "stranger": "person.fill.questionmark", "who": "person.2", "child": "figure.child", "arrival": "house", "checkin": "cup.and.saucer", "time": "calendar.badge.clock", "hours": "clock", "gap": "timer", "ask": "sparkles",
+        ["seen": "web.camera", "recognised": "person.fill.checkmark", "stranger": "person.fill.questionmark", "who": "person.2", "child": "figure.child", "arrival": "house", "sensor": "waveform.path.ecg", "checkin": "cup.and.saucer", "time": "calendar.badge.clock", "hours": "clock", "gap": "timer", "ask": "sparkles",
          "notify": "bell", "screen": "display", "switch": "lightbulb"][kind] ?? "point.3.connected.trianglepath.dotted"
     }
     static func group(_ id: String) -> String {
@@ -201,6 +204,7 @@ struct Household {
     var children: [Child] = []
     var gadgets: [Gadget] = []
     var able: [Able] = []
+    var sensors: [Nodes.Sensor] = [] // of every place
     var unwatched: [String] = [] // cameras where nobody is looked for
     var recognises = true // whether the server looks for people at all
     var user: Int? // who looks at it
@@ -243,6 +247,9 @@ struct Household {
         case "child": return tr("An toàn cho bé báo: \((when.alerts.isEmpty ? Flow.childAlerts : when.alerts).map { Flow.label($0).lowercased() }.joined(separator: ", "))")
         case "arrival": return tr("Chờ \(subjects.first { $0.id == when.child }?.name ?? children.first { $0.id == when.child }?.name ?? tr("bé")) về từ \(when.from) đến \(when.to)\(Flow.on(when.days))")
         case "checkin": return place.isEmpty ? tr("Khách quen tới quầy") : tr("Khách quen tới quầy, nhận khuôn mặt ở \(place)")
+        case "sensor":
+            let chosen = sensors.filter { when.sensors?.contains($0.id) == true }
+            return "\(chosen.isEmpty ? "..." : names(chosen.map(\.name))) \(chosen.turns.first { $0.state == when.becomes }?.words ?? "...")"
         default: return tr("Tới \(when.at)\(Flow.on(when.days))")
         }
     }
@@ -293,6 +300,17 @@ private struct FitMark: View {
 }
 
 extension Household {
+    /// What sensors of one sort can tell. A limit that none of them has never tells, unless the flow already waits for it.
+    func turns(_ these: [Nodes.Sensor], _ kept: String?) -> [(state: String, words: String)] {
+        these.turns.filter { one in one.state == kept || (one.state != "low" || these.contains { $0.low != nil }) && (one.state != "high" || these.contains { $0.yesNo || $0.high != nil }) }
+    }
+
+    /// Starts a flow anew with another sort of sensor.
+    func choose(_ sort: String, _ when: inout Flow.Trigger) {
+        let these = sensors.filter { $0.sort == sort }
+        (when.sensors, when.becomes) = (these.count == 1 ? these.map(\.id) : [], turns(these, nil).first?.state ?? "high")
+    }
+
     /// The abilities that make a camera tell of this. The server counts line crossing, zones and faces as a person too.
     private static let tells = ["person": ["person", "line", "area", "face"], "vehicle": ["vehicle"], "motion": ["motion"]]
 
@@ -526,7 +544,7 @@ struct AutomationsView: View {
         do {
             home = try await .load(api, session)
             shelf = try await api.get("/api/automations")
-            (home.unwatched, home.recognises) = (shelf?.unwatched ?? [], shelf?.people != false)
+            (home.unwatched, home.recognises, home.sensors) = (shelf?.unwatched ?? [], shelf?.people != false, shelf?.sensors ?? [])
         } catch where !error.isCancellation { self.error = error } catch {}
     }
 
@@ -829,6 +847,7 @@ private struct FlowForm: View {
         if ["seen", "recognised", "stranger", "arrival"].contains(kind), home.cameras.count == 1 { when.cameras = home.cameras.map(\.id) }
         if kind == "arrival" { (when.from, when.to, when.days, flow.ifs) = ("15:30", "17:30", [1, 2, 3, 4, 5], []) }
         if kind == "time" { when.at = "08:00" }
+        if kind == "sensor" { home.choose(home.sensors.first?.sort ?? "", &when) }
         if kind == "stranger" { (when.sure, when.around, when.stays) = (true, "", 0) }
         if Flow.noAI.contains(kind) { flow.ifs.removeAll { $0.kind == "ask" } }
         flow.when = when
@@ -874,7 +893,7 @@ private struct FlowForm: View {
             Lengths(title: "Trong khoảng", value: one.minutes, choices: [2, 5, 10, 30, 60, 240, 480], unit: 60)
             if one.wrappedValue.not == true { Text("Không thấy chưa chắc là vắng nhà: có thể họ ở chỗ không có camera. Có camera đang che riêng tư thì app coi là không biết và không chạy luồng.").font(.subheadline).foregroundStyle(Color.muted) }
         default:
-            if flow.when?.kind == "time" { Picker("Nhìn từ camera", selection: one.cameraId) { ForEach(home.cameras) { Text($0.name).tag($0.id) } } }
+            if ["time", "sensor"].contains(flow.when?.kind) { Picker("Nhìn từ camera", selection: one.cameraId) { ForEach(home.cameras) { Text($0.name).tag($0.id) } } }
             VStack(alignment: .leading) {
                 Text("Câu hỏi có hoặc không").font(.subheadline)
                 TextField("Có hơn ba người đang đứng chờ không?", text: one.text, axis: .vertical)
@@ -916,10 +935,11 @@ private struct FlowForm: View {
             Text("Lời nhắn").font(.subheadline)
             TextField(hint, text: Binding(get: { Flow.shown(one.wrappedValue.text) }, set: { one.wrappedValue.text = Flow.sent($0) }), axis: .vertical)
         }
-        let named = (["recognised"] + Flow.noAI).contains(flow.when?.kind ?? "")
+        let named = (["recognised", "sensor"] + Flow.noAI).contains(flow.when?.kind ?? "")
         Menu {
             ForEach(Flow.fills.filter { named || !["{name}", "{note}"].contains($0.key) }, id: \.key) { fill in Button(fill.label) { one.wrappedValue.text += (one.wrappedValue.text.isEmpty || one.wrappedValue.text.hasSuffix(" ") ? "" : " ") + fill.key } }
         } label: { Label("Chèn vào lời nhắn", systemImage: "plus") }
+        if flow.when?.kind == "sensor" { Text("Tên là tên cảm biến. Ghi chú là số đo, nếu cảm biến đo bằng số.").font(.subheadline).foregroundStyle(Color.muted) }
         if arrival { Text("Ghi chú là cả bản tin: bé đã về cùng ai, chưa thấy bé về, hoặc app không biết.").font(.subheadline).foregroundStyle(Color.muted) }
     }
 
@@ -1011,6 +1031,7 @@ private struct TriggerRows: View {
     @Binding var when: Flow.Trigger
     var face: (Subject) -> Void
     var name: () -> Void
+    @State private var sort: String? // of the sensors to choose from
 
     var body: some View {
         switch when.kind {
@@ -1068,6 +1089,7 @@ private struct TriggerRows: View {
             if !known.isEmpty { Several(title: "Ai thường đưa bé về", none: tr("Chưa chọn"), items: known.map { ($0.id, $0.name, 0) }, chosen: $when.subjects) }
             Several(title: "Báo khi nào", none: tr("Cả hai"), items: Flow.arrivals.map { ($0, Flow.label($0), 0) }, chosen: $when.alerts)
             note("Người đưa bé hiện là chưa nhận ra cho tới khi app nhớ khuôn mặt họ, hoặc bạn bấm tên họ trong ngày. Hôm nào bạn tự đón, bấm Bỏ qua ở luồng này.")
+        case "sensor": sensors
         case "checkin":
             note("Chạy khi nhân viên nhập mã của khách hoặc bấm tên khách ở màn hình quầy. Khách phải đăng ký và đồng ý trước.")
             Several(title: "Camera nhận khuôn mặt khách", none: tr("Chỉ dùng mã"), items: home.cameras.map { ($0.id, $0.name, 0) }, chosen: $when.cameras)
@@ -1114,6 +1136,25 @@ private struct TriggerRows: View {
                 Text("Vẫn chạy").tag("run")
             }
             if !mes.isEmpty { note("Tôi là \(mes.map(\.name).joined(separator: ", ")). App chưa chắc hoặc có người khác thì luồng vẫn chạy.") }
+        }
+    }
+
+    @ViewBuilder
+    private var sensors: some View {
+        let sorts = home.sensors.reduce(into: [String]()) { if !$0.contains($1.sort) { $0.append($1.sort) } }
+        let picked = home.sensors.filter { when.sensors?.contains($0.id) == true }
+        if let mine = sort ?? picked.first?.sort ?? sorts.first {
+            let these = home.sensors.filter { $0.sort == mine || when.sensors?.contains($0.id) == true }, words = home.turns(these, when.becomes) // a flow about any danger has several sorts at once
+            if sorts.count > 1 { Picker("Loại cảm biến", selection: Binding(get: { mine }, set: { sort = $0; home.choose($0, &when) })) { ForEach(sorts, id: \.self) { Text($0).tag($0) } } }
+            Several(title: "Cảm biến nào", none: tr("Chưa chọn"), items: these.map { ($0.id, $0.name, 0) }, chosen: Binding(get: { when.sensors ?? [] }, set: { when.sensors = $0 }))
+            Picker("Khi nó", selection: Binding(get: { when.becomes ?? "" }, set: { when.becomes = $0 })) { ForEach(words, id: \.state) { Text($0.words).tag($0.state) } }
+            if these.contains(where: \.counts), !words.contains(where: { ["high", "low"].contains($0.state) }) {
+                note("Muốn chạy khi số đo vượt mức, hãy đặt mức cao hoặc thấp cho cảm biến trước.")
+                NavigationLink("Mở Quản trị") { ManageView(api: api) }
+            }
+        } else {
+            Text("Chưa có cảm biến nào. Cảm biến cửa, rò nước, khói nối qua cổng thiết bị.")
+            NavigationLink("Nối cảm biến") { SettingsPage(api: api, now: .gadgets) }
         }
     }
 

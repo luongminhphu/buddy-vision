@@ -31,7 +31,9 @@ nonisolated struct Gadget: Codable, Identifiable {
     var isOn: Bool
     var offAt, switchedAt: Int
     var problem: String
-    var key: String { cameraId + option + on } // one that isn't added yet has no number
+    var node: Int? // the home it is in; an older server says nothing
+    var device: String? // at the gateway there, when there is no camera
+    var key: String { cameraId + (device ?? "") + option + on } // one that isn't added yet has no number
 
     static let kinds = ["light", "siren", "lock"]
     static func label(_ kind: String) -> String { kind == "light" ? tr("Đèn") : kind == "siren" ? tr("Còi") : tr("Khoá cửa") }
@@ -206,7 +208,7 @@ struct HomesView: View {
             if let last = events.first(where: { home.cameras.contains($0.cameraId) }), let camera = mine.first(where: { $0.id == last.cameraId }) {
                 NavigationLink { CameraView(api: api, camera: camera) } label: { LabeledContent("Vừa xảy ra", value: "\(last.cameraName), \(when(last.at))") }
             }
-            ForEach(news.gadgets.filter { home.cameras.contains($0.cameraId) }) { GadgetRow(api: api, gadget: $0) { await load() } }
+            ForEach(news.gadgets.filter { $0.cameraId.isEmpty ? $0.node == home.id : home.cameras.contains($0.cameraId) }) { GadgetRow(api: api, gadget: $0) { await load() } }
         } header: { Text(home.title) }
     }
 
@@ -374,7 +376,7 @@ struct GadgetsView: View {
     nonisolated struct Search: Codable { var found: [Gadget]; var silent: [String] }
 
     let api: API
-    @State private var gadgets: [Gadget]?
+    @State private var gates = Gateways()
     @State private var cameras: [Camera] = []
     @State private var offer: Search?
     @State private var searching = false
@@ -386,14 +388,14 @@ struct GadgetsView: View {
 
     var body: some View {
         SoftForm {
-            if let gadgets {
+            if let gadgets = gates.gadgets {
                 Section {
                     ForEach(gadgets) { gadget in
                         HStack {
                             Image(systemName: Gadget.symbol(gadget.kind)).foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
                             VStack(alignment: .leading) {
                                 Text(gadget.name)
-                                Text(verbatim: "\(Gadget.label(gadget.kind)), \(name(gadget.cameraId))").font(.subheadline).foregroundStyle(Color.muted)
+                                Text(verbatim: "\(Gadget.label(gadget.kind)), \(beside(gadget))").font(.subheadline).foregroundStyle(Color.muted)
                             }
                             Spacer()
                             Menu {
@@ -403,13 +405,8 @@ struct GadgetsView: View {
                         }
                     }
                     if gadgets.isEmpty { Text("Chưa có thiết bị nào.") }
-                    GoButton(title: "Tìm thiết bị", busy: searching, action: search).disabled(searching)
-                } footer: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Thiết bị nối vào ngõ ra của camera, hoặc có sẵn trong camera. Lời nhắc bật được chúng, kể cả khi camera thấy người ở nhà khác.")
-                        Text("Khoá, đèn và cảm biến của hệ thống nhà thông minh khác chưa nối được.")
-                    }
-                }
+                    GoButton(title: "Tìm trên camera", busy: searching, action: search).disabled(searching)
+                } footer: { Text("Đèn, còi, khoá nối vào camera, hoặc nối qua cổng thiết bị bên dưới. Lời nhắc và Tự động hoá bật được đèn và còi, kể cả khi camera thấy người ở nhà khác.") }
                 if let offer {
                     Section("Tìm thấy") {
                         ForEach(offer.found, id: \.key) { gadget in
@@ -426,6 +423,7 @@ struct GadgetsView: View {
                         if !offer.silent.isEmpty { Label("Chưa hỏi được: \(offer.silent.map(name).joined(separator: ", "))", systemImage: "exclamationmark.triangle") }
                     }
                 }
+                GatewaySections(api: api, gates: gates, error: $error)
             } else { LoadingOrRetry { await load() } }
         }
         .navigationTitle("Thiết bị thông minh").navigationBarTitleDisplayMode(.inline).tip("gadgets")
@@ -444,15 +442,17 @@ struct GadgetsView: View {
             }
         }
         .task { await load() }
+        .modifier(KeepsGateways(gates: gates, api: api, error: $error))
         .errorAlert($error)
     }
 
     private func name(_ id: String) -> String { cameras.first { $0.id == id }?.name ?? id }
+    private func beside(_ gadget: Gadget) -> String { !gadget.cameraId.isEmpty ? name(gadget.cameraId) : gates.homes.homes.count > 1 ? gates.name(gadget.node ?? 0) : tr("Cổng thiết bị") }
 
     private func load() async {
         do {
             cameras = try await api.get("/api/cameras")
-            gadgets = try await api.get("/api/gadgets")
+            gates.gadgets = try await api.get("/api/gadgets")
         } catch where !error.isCancellation { self.error = error } catch {}
     }
 
@@ -480,10 +480,10 @@ private struct GadgetForm: View {
         NavigationStack {
             SoftForm {
                 Section {
-                    Picker("Đây là", selection: $gadget.kind) { ForEach(Gadget.kinds, id: \.self) { Label(Gadget.label($0), systemImage: Gadget.symbol($0)).tag($0) } }
+                    Picker("Đây là", selection: $gadget.kind) { ForEach(Gadget.kinds.filter { $0 != "lock" || !gadget.cameraId.isEmpty }, id: \.self) { Label(Gadget.label($0), systemImage: Gadget.symbol($0)).tag($0) } }
                     LabeledContent("Tên gọi") { TextField("Đèn sân", text: $name).multilineTextAlignment(.trailing) }
                 } header: {
-                    Text("Nối với camera \(camera). Camera không cho biết dây này nối tới gì, nên bạn hãy chọn.").textCase(nil)
+                    if !gadget.cameraId.isEmpty { Text("Nối với camera \(camera). Camera không cho biết dây này nối tới gì, nên bạn hãy chọn.").textCase(nil) }
                 } footer: {
                     Text(gadget.kind == "light" ? "Người vận hành bấm được, lời nhắc tự bật được." : gadget.kind == "siren" ? "Tự tắt sau nhiều nhất 5 phút." : "Chỉ quản trị viên bấm được. Lời nhắc không bao giờ tự mở khoá.")
                 }
