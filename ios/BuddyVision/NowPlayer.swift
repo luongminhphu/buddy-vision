@@ -11,10 +11,11 @@ import SwiftUI
         var video: AVSampleBufferDisplayLayer { layer as! AVSampleBufferDisplayLayer }
     }
 
-    static let close = 0.12, far = 1.0 // seconds kept in hand: at best, and on an uneven network
+    static let close = 0.12, evenly = 0.5, far = 1.0 // seconds kept in hand: at best, for small pictures, and on an uneven network
 
     let surface = Surface()
     let withSound: Bool
+    let steady: Bool // small pictures, often many at once: light profiles send few frames a second, so they stay a little further behind
     var isMuted: Bool { didSet { sound.isMuted = isMuted } }
     @ObservationIgnored private let sound = AVSampleBufferAudioRenderer()
     @ObservationIgnored private let clock = AVSampleBufferRenderSynchronizer()
@@ -25,7 +26,7 @@ import SwiftUI
     @ObservationIgnored private var calm = 0.0
     @ObservationIgnored private var looked = 0.0
     @ObservationIgnored private var base = Double.infinity
-    @ObservationIgnored private var hand = NowPlayer.close
+    @ObservationIgnored private var hand: Double
     @ObservationIgnored private var late = 0
     @ObservationIgnored private var begins: Pieces.Beginning? // of a recording
     @ObservationIgnored private var first: Double? // picture of it
@@ -39,8 +40,8 @@ import SwiftUI
     }
     private var last: Double { newest["avc1"] ?? newest["hvc1"] ?? 0 }
 
-    init(isMuted: Bool, withSound: Bool? = nil) {
-        (self.isMuted, self.withSound) = (isMuted, withSound ?? !isMuted)
+    init(isMuted: Bool, withSound: Bool? = nil, steady: Bool = false) {
+        (self.isMuted, self.withSound, self.steady, hand) = (isMuted, withSound ?? !isMuted, steady, steady ? Self.evenly : Self.close)
         sound.isMuted = isMuted
         clock.addRenderer(surface.video.sampleBufferRenderer)
         clock.delaysRateChangeUntilHasSufficientMediaData = false
@@ -117,7 +118,7 @@ import SwiftUI
         } else if ahead > hand + (now - begun < 1 ? 0.15 : 1) { // at first comes all since the last whole picture
             jump(to: last - hand)
         } else {
-            let rate: Float = ahead > hand * 1.5 + 0.05 ? 1.1 : ahead < hand / 3 ? 0.95 : 1
+            let rate: Float = ahead > hand * 1.5 + 0.05 ? 1.1 : ahead < hand / 3 ? (steady ? 0.5 : 0.95) : steady && ahead < hand * 0.8 ? 0.9 : 1
             if clock.rate != rate { clock.rate = rate }
         }
         guard now - looked >= 0.5 else { return }
@@ -126,7 +127,7 @@ import SwiftUI
         base = min(base + 0.0001, now - last)
         late = now - last - base > 1.5 ? late + 1 : 0
         if late > 3 { throw Trouble.slow }
-        if now - calm > 20 { (hand, calm) = (max(Self.close, hand * 0.8), now) }
+        if !steady, now - calm > 20 { (hand, calm) = (max(Self.close, hand * 0.8), now) }
     }
 
     private func jump(to time: Double) { clock.setRate(1, time: CMTime(seconds: time, preferredTimescale: 90000)) }

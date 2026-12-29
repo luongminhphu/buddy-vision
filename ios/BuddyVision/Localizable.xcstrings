@@ -6341,6 +6341,16 @@
     }
    }
   },
+  "Có Hub phụ thì bản mới chạy thử ở đó trước, rồi hai máy đổi vai. Bản mới hỏng thì máy cũ chạy tiếp.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "With a second Hub, the new version is tried there first, and then the two trade places. If it is broken, the old machine goes on."
+     }
+    }
+   }
+  },
   "Có ai trong sân không?": {
    "localizations": {
     "en": {
@@ -20091,23 +20101,6 @@
     }
    }
   },
-  "devices": {
-   "extractionState": "manual",
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Devices"
-     }
-    },
-    "vi": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Thiết bị"
-     }
-    }
-   }
-  },
   "giống những lần trước, chờ bạn xác nhận": {
    "localizations": {
     "en": {
@@ -20394,40 +20387,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "other software"
-     }
-    }
-   }
-  },
-  "sign-ins": {
-   "extractionState": "manual",
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Sign-in"
-     }
-    },
-    "vi": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Đăng nhập"
-     }
-    }
-   }
-  },
-  "sites": {
-   "extractionState": "manual",
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Sites"
-     }
-    },
-    "vi": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Địa điểm"
      }
     }
    }
@@ -21148,6 +21107,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Watching"
+     }
+    }
+   }
+  },
+  "Đang thử bản mới trên Hub phụ. Camera vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Trying the new version on the second Hub. The cameras still run."
      }
     }
    }
@@ -23460,6 +23429,57 @@
      "stringUnit": {
       "state": "translated",
       "value": "Where"
+     }
+    }
+   }
+  },
+  "sites": {
+   "extractionState": "manual",
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sites"
+     }
+    },
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Địa điểm"
+     }
+    }
+   }
+  },
+  "devices": {
+   "extractionState": "manual",
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Devices"
+     }
+    },
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Thiết bị"
+     }
+    }
+   }
+  },
+  "sign-ins": {
+   "extractionState": "manual",
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sign-in"
+     }
+    },
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Đăng nhập"
      }
     }
    }

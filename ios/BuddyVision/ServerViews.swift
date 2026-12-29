@@ -49,7 +49,7 @@ nonisolated struct ServerUpdate: Codable {
     var possible: Bool // false in Kubernetes, which has its own way
     var installed: Bool
     var silent: Bool // the helper on the server stopped reporting
-    var phase: String // saving, asked, fetching, building, restarting, done, failed or empty
+    var phase: String // saving, asked, fetching, building, trying (on the second hub), restarting, done, failed or empty
     var progress: Int? // of the download, in percent; 0 when it isn't known
     var reason: String
     var at, running, latest, checkedAt: Int
@@ -60,7 +60,7 @@ nonisolated struct ServerUpdate: Codable {
     var news: [Notes]? // of the versions after this one
     var releases: [Notes]? // of this one and those before
     var isNew: Bool { installed && !changes.isEmpty }
-    var isBusy: Bool { ["saving", "asked", "fetching", "building", "restarting"].contains(phase) }
+    var isBusy: Bool { ["saving", "asked", "fetching", "building", "trying", "restarting"].contains(phase) }
     /// The last update ended well, not long ago.
     var isUpdated: Bool { phase == "done" && !isNew && Date().timeIntervalSince1970 - Double(at) < 86400 }
 }
@@ -209,7 +209,7 @@ private struct UpdateProgress: View {
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var here: Int { now.phase == "saving" ? 0 : now.phase == "restarting" ? 2 : 1 }
+    private var here: Int { now.phase == "saving" ? 0 : ["trying", "restarting"].contains(now.phase) ? 2 : 1 }
     private var share: Double? { now.phase == "fetching" ? now.progress.flatMap { $0 > 0 ? Double(min($0, 100)) / 100 : nil } : nil }
     private var stages: [(String, String)] {
         [(tr("Sao lưu"), "externaldrive"), (now.phase == "building" ? tr("Dựng bản mới") : tr("Tải bản mới"), "arrow.down.circle"), (tr("Khởi động lại"), "arrow.clockwise")]
@@ -226,6 +226,7 @@ private struct UpdateProgress: View {
         case "asked": tr("Đang gọi bộ cập nhật. Camera vẫn chạy.")
         case "fetching": tr("Đang tải bản mới. Camera vẫn chạy.")
         case "building": tr("Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.")
+        case "trying": tr("Đang thử bản mới trên Hub phụ. Camera vẫn chạy.")
         default: tr("Đang chuyển sang bản mới. Camera mất hình khoảng một phút.")
         }
     }

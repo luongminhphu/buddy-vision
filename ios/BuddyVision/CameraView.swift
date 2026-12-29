@@ -498,7 +498,7 @@ struct LivePlayer: View {
 
     /// The same for the fast stream. Returns true also to open the steadier one instead.
     private func watchNow(_ url: URL, _ live: Live, _ retries: inout Int) async throws -> Bool {
-        let fast = NowPlayer(isMuted: muted), start = Date()
+        let fast = NowPlayer(isMuted: muted, steady: small), start = Date()
         if squeezed { fast.surface.video.videoGravity = .resize }
         (self.fast, player) = (fast, nil)
         var lost = false

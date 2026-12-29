@@ -381,6 +381,7 @@ enum Guide {
                 "Từ đó, có bản mới thì bấm Cập nhật.",
                 "Ba vạch cho biết máy chủ đang làm tới bước nào. Xong thì trang tự hiện phiên bản mới.",
                 "Máy chủ sao lưu, cài, rồi tự kiểm tra. Có trục trặc thì quay lại bản cũ.",
+                "Có Hub phụ thì bản mới chạy thử ở đó trước, rồi hai máy đổi vai. Bản mới hỏng thì máy cũ chạy tiếp.",
             ]),
             Topic(id: "backup", name: "Sao lưu", question: "Sao lưu và khôi phục", tip: "Máy chủ tự sao lưu theo lịch bạn chọn. Hãy gửi thêm lên cloud, phòng khi máy chủ hỏng.", note: "Bản sao lưu không có hình quay từ camera và ảnh của sự kiện.", also: "lich gio hang tuan so ban giu mat du lieu backup restore chuyen may chu o dia hong", page: .backup, shots: [
                 "Mỗi đêm có một bản mới, giữ 7 bản gần nhất. Đổi lịch và số bản ở mục Đổi lịch và số bản giữ lại.",

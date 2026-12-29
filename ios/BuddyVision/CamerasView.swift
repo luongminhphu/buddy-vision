@@ -249,6 +249,7 @@ struct Snapshot: View {
             .task(id: [refreshed.description, "\(camera.private?.since ?? 0)"]) {
                 if camera.private != nil { (image, Self.last[camera.id]) = (nil, nil); return }
                 if image == nil, let last = Self.last[camera.id], last.taken.timeIntervalSinceNow > -600 { (image, taken) = last }
+                async let _ = showBefore() // ends with the new picture
                 do {
                     let data = try await api.data("GET", "/api/cameras/\(camera.id)/snapshot?small")
                     let small = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 960, height: 540))
@@ -263,5 +264,14 @@ struct Snapshot: View {
                     problem = error.localizedDescription
                 } catch {}
             }
+    }
+
+    /// The server's last picture, for someone who just opened the app: the camera takes a moment for a new one.
+    private func showBefore() async {
+        guard image == nil, api.demo == nil else { return }
+        var age: Double?
+        guard let data = try? await api.data("GET", "/api/cameras/\(camera.id)/snapshot?last", heard: { age = $0.value(forHTTPHeaderField: "X-Picture-Age").flatMap(Double.init) }),
+              let age, let before = UIImage(data: data), !Task.isCancelled, image == nil, problem == nil else { return }
+        (image, taken) = (before, Date(timeIntervalSinceNow: -age))
     }
 }
