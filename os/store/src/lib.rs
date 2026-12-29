@@ -17,10 +17,10 @@
 //! kernel can do it with interrupts and a test can cut the power anywhere. The user keeps two promises:
 //! what is in a file is written and flushed before `written` is called, and a write is reported as done only when it is.
 //!
-//! shortcut: all names and places in memory, about 270 bytes a file, up to 65536 files; beyond that a tree on the disk
+//! shortcut: all names and places in memory, about 400 bytes a file, up to 65536 files; beyond that a tree on the disk
 //! shortcut: the pieces of a file are a chain, walked from its front; a file in thousands of pieces needs a tree
 #![cfg_attr(not(test), no_std)]
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)] // but for the processor's own sums, in blocks.rs
 
 mod blocks;
 mod records;
@@ -30,8 +30,11 @@ use records::Record;
 
 pub const NONE: u32 = u32::MAX;
 pub const ROOT: u32 = 0;
-/// The longest name. shortcut: Linux takes 255; make the entries longer when a program needs it
-pub const NAME: usize = 96;
+/// The longest name, as on Linux.
+pub const NAME: usize = 255;
+/// What stands at the start of a disk that is to become a store, and of one that is one.
+pub const NEW: &[u8] = b"BUDDYNEW";
+pub const OLD: &[u8] = b"BUDDYSTO";
 pub const FOLDER: u16 = 0o040000;
 pub const FILE: u16 = 0o100000;
 const SORT: u16 = 0o170000;
@@ -60,6 +63,8 @@ pub enum Error {
     Broken,
     /// There is no store on this disk.
     Empty,
+    /// A later kernel made it, in a way that this one does not know.
+    Newer,
 }
 use Error::*;
 
@@ -235,9 +240,11 @@ impl<'a> Store<'a> {
     pub fn make(m: Memory<'a>, shape: Shape, chance: u64, mut write: impl FnMut(u32, &[u8]) -> bool, mut flush: impl FnMut() -> bool) -> Result<Store<'a>, Error> {
         let mut s = Store::new(m, shape)?;
         s.number = chance >> 1 & !1;
-        // First the disk is nothing at all, so that a cut in between does not leave half of the old and half of the new.
+        // First the disk says that it is to be made, so that after a cut in between that begins again.
         let empty = [0; BLOCK];
-        let mut ok = write(0, &empty) && flush();
+        let mut new = empty;
+        new[..NEW.len()].copy_from_slice(NEW);
+        let mut ok = write(0, &new) && flush();
         for area in 0..2 {
             ok = ok && write(shape.area(area), &empty) && write(shape.log(area), &empty);
         }
@@ -385,7 +392,7 @@ impl<'a> Store<'a> {
             }
             Record::Piece { id, at, start, count } => {
                 self.file(id)?;
-                let end = start.checked_add(count).filter(|e| *e <= self.shape.blocks).ok_or(Wrong)?;
+                start.checked_add(count).filter(|e| *e <= self.shape.blocks).ok_or(Wrong)?;
                 at.checked_add(count).ok_or(Wrong)?;
                 if count == 0 || start < self.shape.data() || self.any_used(start, count) {
                     return Err(Wrong);
@@ -459,6 +466,11 @@ impl<'a> Store<'a> {
     /// The most files that there can be.
     pub fn files(&self) -> u32 {
         self.shape.files
+    }
+
+    /// Whether blocks or pieces are on their way back to those that are free: with the running commit, or the next.
+    pub fn more_to_come(&self) -> bool {
+        self.leaving != [NONE; 2]
     }
 
     /// So many blocks can surely get a place, wherever in files they are.
@@ -810,9 +822,11 @@ impl<'a> Store<'a> {
         self.running = Filled::default();
         let first = self.walk.blocks;
         let mut w = self.walk;
+        // Half a buffer at a time: more takes too long at once.
+        let most = self.shape.buffer_blocks().div_ceil(2) as usize * BLOCK;
         while !w.over {
             let n = &self.m.nodes[w.node as usize];
-            let buffer = &mut *self.m.buffers[1];
+            let buffer = &mut self.m.buffers[1][..most];
             if !w.told {
                 let named = [Record::Make { id: w.node, parent: n.parent, mode: n.mode, time: n.time, name: n.name() }, Record::Size { id: w.node, size: n.kept, time: n.time }];
                 // The first folder is there without a word, but its rights are not.

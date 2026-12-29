@@ -1,55 +1,74 @@
 //! How things lie on the disk. This is version 1; a disk in a home once has it, so it never changes: another way of
-//! doing it is another version, and this one stays readable.
+//! doing it is another version or a need (see NEEDS), and this one stays readable.
 use crate::Error;
 
 pub const BLOCK: usize = 4096;
 const VERSION: u32 = 1;
 
-/// What a disk was made for. All other sizes follow from these two.
+/// What a disk was made for. It says so itself, in its first block, so that a later kernel can choose other numbers for
+/// new disks and still read this one.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Shape {
     pub blocks: u32,
     pub files: u32,
+    pieces: u32,
+    commit: u32, // blocks in the largest commit
+    list: u32,   // blocks for all that is known
+    log: u32,
 }
 
+/// What a disk has that a kernel must know to read it. This one knows nothing special yet: what comes later (owners of
+/// files, links, room that is given out before it is written) sets a bit here, and an older kernel leaves the disk alone.
+const NEEDS: u32 = 0;
+
 impl Shape {
-    /// For a disk of a size. A small one gets fewer files, as each costs memory.
+    /// For a disk of a size. A small one gets fewer files, as each costs memory (some 400 bytes with its pieces). A large
+    /// one is for recordings, one file for each 16 MB.
     pub fn new(blocks: u32) -> Option<Shape> {
-        let s = Shape { blocks, files: (blocks / 64).clamp(256, 16384) };
+        let s = Shape::with(blocks, (blocks / 64).clamp(256, 16384).max((blocks / 4096).min(65536)));
         (s.data() < blocks / 2 && blocks <= 1 << 31).then_some(s)
     }
 
+    pub const fn with(blocks: u32, files: u32) -> Shape {
+        let pieces = files * 4;
+        Shape { blocks, files, pieces, commit: 16, list: Self::least_list(files, pieces), log: if files > 4096 { 1024 } else { 128 } }
+    }
+
     pub const fn pieces(&self) -> u32 {
-        self.files * 4
+        self.pieces
     }
 
     /// The blocks in a buffer, which is the largest commit.
     pub const fn buffer_blocks(&self) -> u32 {
-        16
+        self.commit
     }
 
     pub const fn buffer(&self) -> usize {
-        self.buffer_blocks() as usize * BLOCK
+        self.commit as usize * BLOCK
     }
 
     /// The most blocks that everything can take: each file with the longest name, and each piece. A block may stay a
     /// record short of full.
-    pub const fn all(&self) -> u32 {
+    const fn least_list(files: u32, pieces: u32) -> u32 {
         let each = crate::records::LONGEST as u64;
-        let bytes = self.files as u64 * (each + 21) + self.pieces() as u64 * 17;
+        let bytes = files as u64 * (each + 21) + pieces as u64 * 17;
         (bytes / (BLOCK - HEAD - crate::records::LONGEST - 21) as u64) as u32 + 2
     }
 
+    pub const fn all(&self) -> u32 {
+        self.list
+    }
+
     pub const fn log_blocks(&self) -> u32 {
-        if self.files > 4096 { 1024 } else { 128 }
+        self.log
     }
 
     pub const fn area(&self, which: u32) -> u32 {
-        1 + which * (1 + self.all() + self.log_blocks())
+        1 + which * (1 + self.list + self.log)
     }
 
     pub const fn log(&self, which: u32) -> u32 {
-        self.area(which) + 1 + self.all()
+        self.area(which) + 1 + self.list
     }
 
     /// Where the blocks of files begin.
@@ -59,21 +78,37 @@ impl Shape {
 
     pub(crate) fn block(&self) -> [u8; BLOCK] {
         let mut b = [0; BLOCK];
-        b[..8].copy_from_slice(b"BUDDYSTO");
-        b[8..12].copy_from_slice(&VERSION.to_le_bytes());
-        b[12..16].copy_from_slice(&self.blocks.to_le_bytes());
-        b[16..20].copy_from_slice(&self.files.to_le_bytes());
-        let sum = crc(0, &b[..20]);
-        b[20..24].copy_from_slice(&sum.to_le_bytes());
+        b[..8].copy_from_slice(crate::OLD);
+        for (i, x) in [VERSION, NEEDS, self.blocks, self.files, self.pieces, self.commit, self.list, self.log].iter().enumerate() {
+            b[12 + i * 4..16 + i * 4].copy_from_slice(&x.to_le_bytes());
+        }
+        let sum = crc(0, &b[12..SECTOR]);
+        b[8..12].copy_from_slice(&sum.to_le_bytes());
         b
     }
 
     pub(crate) fn read(b: &[u8], disk: u32) -> Result<Shape, Error> {
-        if b.len() < 24 || &b[..8] != b"BUDDYSTO" {
+        if b.len() < SECTOR || &b[..8] != crate::OLD {
             return Err(Error::Empty);
         }
-        let s = Shape { blocks: word(b, 12), files: word(b, 16) };
-        let right = crc(0, &b[..20]) == word(b, 20) && word(b, 8) == VERSION && s.blocks <= disk.min(1 << 31) && (1..=65536).contains(&s.files) && s.data() < s.blocks;
+        if crc(0, &b[12..SECTOR]) != word(b, 8) {
+            return Err(Error::Damaged);
+        }
+        let n = |i: usize| word(b, 12 + i * 4);
+        if n(0) != VERSION || n(1) & !NEEDS != 0 {
+            return Err(Error::Newer);
+        }
+        let s = Shape { blocks: n(2), files: n(3), pieces: n(4), commit: n(5), list: n(6), log: n(7) };
+        // In this order, so that no sum is too large for its number.
+        let right = s.blocks <= disk.min(1 << 31)
+            && (1..=1 << 16).contains(&s.files)
+            && (1..=1 << 20).contains(&s.pieces)
+            && (1..=64).contains(&s.commit)
+            && s.list <= 1 << 20
+            && s.log <= 1 << 20
+            && s.list >= Self::least_list(s.files, s.pieces)
+            && s.log >= 4 * s.commit
+            && s.data() < s.blocks;
         if right { Ok(s) } else { Err(Error::Damaged) }
     }
 }
@@ -138,6 +173,7 @@ pub fn word(b: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
 }
 
+#[cfg(not(target_feature = "crc"))]
 const TABLE: [[u32; 256]; 8] = {
     let mut t = [[0; 256]; 8];
     let mut i = 0;
@@ -163,7 +199,18 @@ const TABLE: [[u32; 256]; 8] = {
     t
 };
 
+/// CRC-32C, by the processor: the kernel is built for ones that can.
+#[cfg(target_feature = "crc")]
+#[allow(unsafe_code)] // the whole program is built for processors that have these two
+pub fn crc(start: u32, bytes: &[u8]) -> u32 {
+    use core::arch::aarch64::{__crc32cb, __crc32cd};
+    let (eights, rest) = bytes.as_chunks::<8>();
+    let x = eights.iter().fold(!start, |x, e| unsafe { __crc32cd(x, u64::from_le_bytes(*e)) });
+    !rest.iter().fold(x, |x, b| unsafe { __crc32cb(x, *b) })
+}
+
 /// CRC-32C, eight bytes at a step.
+#[cfg(not(target_feature = "crc"))]
 pub fn crc(start: u32, bytes: &[u8]) -> u32 {
     let mut x = !start;
     let (eights, rest) = bytes.as_chunks::<8>();

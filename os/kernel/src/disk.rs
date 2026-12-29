@@ -78,6 +78,7 @@ struct Files {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Then {
+    Send,
     Tell(usize),
     End(u64),
 }
@@ -149,7 +150,7 @@ fn code(e: Error) -> isize {
         Error::Wrong => WRONG,
         Error::TooMany | Error::NoRoom => NO_ROOM,
         Error::Busy => AGAIN,
-        Error::Damaged | Error::Broken | Error::Empty => FAILED,
+        Error::Damaged | Error::Broken | Error::Empty | Error::Newer => FAILED,
     }
 }
 
@@ -203,6 +204,7 @@ fn open(mut card: Card, reach: &core::ops::Range<usize>, total: usize) -> Result
     let say = |e: Error| match e {
         Error::Empty => ("there is no place for them on the memory card", ""),
         Error::Damaged => ("what is on the memory card is damaged", ""),
+        Error::Newer => ("a newer Buddy OS made what is on the memory card", ""),
         _ => ("the memory card does not work", ""),
     };
     // What is read at the start comes in larger parts; what is written goes the same way.
@@ -250,7 +252,7 @@ fn open(mut card: Card, reach: &core::ops::Range<usize>, total: usize) -> Result
 
     // Ours is the part that says so, be it the whole card or one of its four partitions.
     // shortcut: no longer lists of partitions (GPT)
-    let ours = |b: &[u8]| b.starts_with(b"BUDDYSTO") || b.starts_with(b"BUDDYNEW");
+    let ours = |b: &[u8]| b.starts_with(store::OLD) || b.starts_with(store::NEW);
     let mut block = [0; PAGE];
     let mut part = 0..pages;
     if pages == 0 || !read(0, &mut block) {
@@ -270,7 +272,7 @@ fn open(mut card: Card, reach: &core::ops::Range<usize>, total: usize) -> Result
     }
     let (start, size) = (part.start, part.len() as u32);
     // "New" stands there only when whoever wrote the card wants it to be empty. Nothing else is ever written over.
-    let new = block.starts_with(b"BUDDYNEW");
+    let new = block.starts_with(store::NEW);
     let shape = if new { Shape::new(size).ok_or(("the place for them on the memory card is too small", ""))? } else { Store::shape(&block, size).map_err(say)? };
 
     let buffers = memory::reachable(2 * shape.buffer(), reach).ok_or(("no memory that the card can reach", ""))?;
@@ -490,7 +492,9 @@ impl Disk {
     /// Asks for blocks of a file, unless they are there. True when all of them are.
     fn want(&mut self, file: u32, from: u32, count: u32) -> Result<bool, isize> {
         let (mut all, mut missed) = (true, None);
+        let mut run = (None, 0); // where the store has the block, and how many go on like that
         for block in from..from + count {
+            run = if run.1 > 1 { (run.0.map(|p: u32| p + 1), run.1 - 1) } else { (None, 0) };
             if let Some(i) = self.find(file, block) {
                 self.pages[i as usize].used = true;
                 match self.pages[i as usize].state {
@@ -501,7 +505,12 @@ impl Disk {
                     }
                     _ => {}
                 }
-            } else if let (Some(place), _) = self.store.at(file, block) {
+                continue;
+            }
+            if run.1 == 0 {
+                run = self.store.at(file, block);
+            }
+            if let Some(place) = run.0 {
                 all = false;
                 if self.new_page(file, block, place, State::Wanted).is_none() {
                     self.more_pages();
@@ -605,8 +614,11 @@ impl Disk {
         };
         let new = (first..=last).filter(placeless).count();
         if new > 0 && self.placeless + new + 64 > self.store.sure() as usize {
-            // Perhaps some comes free: what programs gave back is free after the next round.
-            if self.store.is_clean() && self.step == Step::Idle && self.changed_count == 0 {
+            // Perhaps some comes free: what programs gave back is free after the next commit, and pieces become one
+            // when they are kept. Nothing else is worth waiting for.
+            let (free, _) = self.store.room();
+            let pieces = self.changed_count > 0 && self.store.sure() < free;
+            if !self.store.more_to_come() && !pieces {
                 return Err(NO_ROOM);
             }
             self.more_pages();
@@ -950,6 +962,7 @@ impl Disk {
                         (self.flying, self.read_last) = (Flying::Store, false);
                     }
                     Io::Nothing => match then {
+                        Then::Send => self.step = Step::Pages,
                         Then::Tell(i) => self.step = Step::Tell(i),
                         Then::End(commit) => match self.store.is_kept(commit) {
                             Ok(true) => self.ends(),
@@ -1051,7 +1064,13 @@ impl Disk {
                     n += 1;
                 }
                 let Ok((start, n)) = self.store.allocate(file, block, n) else {
-                    self.breaks(); // write() makes sure that there is room
+                    // write() makes sure that there is room, but files that are cut need some of it for a while.
+                    if self.store.more_to_come() {
+                        self.store.commit();
+                        self.step = Step::Store(Then::Send);
+                    } else {
+                        self.breaks();
+                    }
                     return true;
                 };
                 for k in 0..n {

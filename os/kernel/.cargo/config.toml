@@ -2,4 +2,4 @@
 target = "aarch64-unknown-none-softfloat"
 
 [target.aarch64-unknown-none-softfloat]
-rustflags = ["-Clink-arg=-Tkernel.ld", "-Crelocation-model=static"]
+rustflags = ["-Clink-arg=-Tkernel.ld", "-Crelocation-model=static", "-Ctarget-feature=+crc"] # every Raspberry Pi from the 3 on has it

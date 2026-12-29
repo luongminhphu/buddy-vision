@@ -1,8 +1,9 @@
-//! Targeted tests of the reviewer.
+//! Targeted tests, each for something that chance alone did not find; and measurements at full size, which are run by
+//! name: try.sh --ignored big
 use super::tests::*;
 use super::*;
 
-const SMALL: Shape = Shape { blocks: 700, files: 30 };
+const SMALL: Shape = Shape::with(700, 30);
 
 /// A file grows in memory only, is cut to a size between what is kept and what programs see, and the power goes.
 #[test]
@@ -41,7 +42,6 @@ fn halves_of_two_commits_with_the_same_first_block() {
     let m = s.create(ROOT, b"m", FILE, 0).unwrap();
     let v = s.create(ROOT, b"v", FILE, 0).unwrap();
     finish(&mut s, &mut disk);
-    let base = disk.clone();
     // A: 580 changes of rights fill the first block exactly; v gets a block of data in the second.
     for _ in 0..580 {
         s.set_mode(m, 0o600).unwrap();
@@ -86,7 +86,6 @@ fn halves_of_two_commits_with_the_same_first_block() {
         disk.read(at, &mut got);
     }
     println!("v has {size} bytes; its block holds what was written to {}; w is {}", if got[..] == fill(2, 0)[..] { "w" } else if got[..] == fill(1, 0)[..] { "v" } else { "nobody" }, if s.find(ROOT, b"w").is_some() { "there" } else { "not there" });
-    let _ = base;
     assert_eq!(size, 0, "no commit was ever whole after the first cut");
 }
 
@@ -206,10 +205,12 @@ fn big_cameras() {
         }
         let (free, all) = s.room();
         println!("{cameras} cameras, files of {} MB, on 1 TB: no room after {} GB in {made} files; {} of {} GB are free, {} of {} pieces; {} MB of log and lists written", segment >> 8, written >> 18, free >> 18, all >> 18, s.free_pieces, shape.pieces(), log_blocks >> 8);
+        assert!(segment < 65536 || free < all / 100);
     }
 }
 
 #[test]
+#[ignore]
 fn big_times() {
     let (mut s, mut a, shape) = big(1 << 28);
     println!("1 TB: {} files, {} pieces, list {} blocks, log {} blocks, files begin at block {}; a Node is {} bytes, a Piece {}; map {} MB", shape.files, shape.pieces(), shape.all(), shape.log_blocks(), shape.data(), size_of::<Node>(), size_of::<Piece>(), shape.blocks / 8 >> 20);
@@ -242,7 +243,7 @@ fn big_times() {
 
     // Everything there can be: 16383 files, 4 pieces each.
     let mut ids = vec![];
-    while let Ok(id) = s.create(ROOT, format!("{:096}", ids.len()).as_bytes(), FILE, 0) {
+    while let Ok(id) = s.create(ROOT, format!("{:0255}", ids.len()).as_bytes(), FILE, 0) {
         ids.push(id);
         if ids.len() % 100 == 0 { run(&mut s, &mut a); }
     }
@@ -258,7 +259,7 @@ fn big_times() {
     println!("{} files, {} pieces free", ids.len(), s.free_pieces);
     let (_, t) = us(|| s.too_long());
     println!("  too_long(): {t} us");
-    let (_, t) = us(|| s.find(ROOT, format!("{:096}", 9999).as_bytes()));
+    let (_, t) = us(|| s.find(ROOT, format!("{:0255}", 9999).as_bytes()));
     println!("  find(): {t} us");
     // a commit that is a whole buffer
     let mut k = 0;
@@ -302,6 +303,7 @@ fn big_times() {
 
 /// One file of nearly a terabyte in one piece: what the start reads.
 #[test]
+#[ignore]
 fn big_open() {
     let (mut s, mut a, shape) = big(1 << 28);
     let f = s.create(ROOT, b"one", FILE, 0).unwrap();
@@ -319,6 +321,7 @@ fn big_open() {
 
 /// The life of the app: cameras record side by side, a database grows slowly, the oldest recording goes when room is short.
 #[test]
+#[ignore]
 fn big_years() {
     let (mut s, mut a, shape) = big(1 << 24); // 64 GB
     let cameras = 4;
@@ -378,6 +381,7 @@ fn big_years() {
 }
 
 #[test]
+#[ignore]
 fn big_sum() {
     let b = vec![7u8; 16 * BLOCK];
     let mut best = u128::MAX;
@@ -503,7 +507,7 @@ fn grown_written_cut() {
 fn records_that_mean_harm() {
     let c = &mut Chance(77);
     let (mut opened, mut refused) = (0, 0);
-    let long = [b'x'; 200];
+    let long = [b'x'; 256];
     for round in 0..6000 {
         let mut disk = Disk::new(SMALL.blocks);
         let mut s = make(&mut disk, SMALL, 7);
@@ -518,7 +522,7 @@ fn records_that_mean_harm() {
             let id = if wild { [0, 3, 29, 30, 31, u32::MAX][c.below(6) as usize] } else { [1, 2, 4][c.below(3) as usize] };
             let parent = if wild { [1, 2, 30, u32::MAX][c.below(4) as usize] } else { [0, 3][c.below(2) as usize] };
             let mode = if wild { [0, 0o120000, 0o7777, c.next() as u16][c.below(4) as usize] } else { FILE };
-            let name: &[u8] = if wild { [&b""[..], b".", b"..", b"a/b", &long[..97], &long[..]][c.below(6) as usize] } else { [&b"e"[..], b"f", &long[..96]][c.below(3) as usize] };
+            let name: &[u8] = if wild { [&b""[..], b".", b"..", b"a/b", &long[..]][c.below(5) as usize] } else { [&b"e"[..], b"f", &long[..255]][c.below(3) as usize] };
             let mut word = |c: &mut Chance| {
                 used += 40;
                 [0, 1, 2, 3, 30, used, used, used, 1 << 31, u32::MAX - 1, u32::MAX, c.next() as u32][c.below(12) as usize]

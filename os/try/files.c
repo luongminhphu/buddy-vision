@@ -209,6 +209,31 @@ out:
     must(!unlink("/t/full"));
     sync();
     must(!statfs("/t", &t) && t.f_bfree >= before);
+    // As many pieces as there can be, then files are cut while some of them have no place yet.
+    int small[100];
+    for (int i = 0; i < 100; i++) {
+        sprintf(name, "/t/small%d", i);
+        must((small[i] = open(name, O_CREAT | O_RDWR, 0644)) >= 0 && write(small[i], a, 12288) == 12288);
+    }
+    sync();
+    f = open("/t/holes", O_CREAT | O_RDWR, 0644);
+    n = 0;
+    while (n < 100000 && pwrite(f, a, 4096, n * 8192) == 4096) n++;
+    k = errno;
+    if (n < 100000) must(k == ENOSPC);
+    long most = n;
+    must(!ftruncate(f, 0));
+    sync();
+    for (n = 0; n < most - 6; n++) must(pwrite(f, a, 4096, n * 8192) == 4096);
+    for (int i = 0; i < 100; i++) must(!ftruncate(small[i], 4096 + i));
+    sync();
+    must(!fsync(f) && pread(f, b, 4096, (n - 1) * 8192) == 4096 && !memcmp(a, b, 4096));
+    for (int i = 0; i < 100; i++) must(pread(small[i], b, 9000, 0) == 4096 + i && !memcmp(a, b, 4096 + i));
+    for (int i = 0; i < 100; i++) close(small[i]);
+    printf("%ld pieces in one file\n", n);
+    close(f);
+    must(!unlink("/t/holes"));
+    sync();
     f = open("/t/again", O_CREAT | O_WRONLY, 0644);
     must(write(f, a, 1 << 20) == 1 << 20);
     close(f);

@@ -140,7 +140,7 @@ struct Seen {
 /// Programs that do anything, and the power goes at any moment, again and again on the same disk.
 fn life(seed: u64, seen: &mut Seen) {
     let c = &mut Chance(seed);
-    let shape = Shape { blocks: 600 + c.below(200) as u32, files: 30 };
+    let shape = Shape::with(600 + c.below(200) as u32, 30);
     let mut disk = Disk::new(shape.blocks);
     let mut s = make(&mut disk, shape, c.next());
     let mut now = Files::new();
@@ -380,7 +380,7 @@ fn the_power_goes_at_any_moment() {
     assert!(rounds < 300 || seen.lost > 50 && seen.alls > 50 && seen.busy > 50 && seen.full > 50 && seen.long > 10);
 }
 
-const SMALL: Shape = Shape { blocks: 700, files: 30 };
+const SMALL: Shape = Shape::with(700, 30);
 
 /// Every single moment of making a file safe the way programs do it: the old one is there, or the new one.
 #[test]
@@ -485,6 +485,53 @@ fn damage_is_told() {
     assert_eq!(all(&open(&disk, SMALL).unwrap()).len(), 4);
 }
 
+/// A block with a good sum that is not the one that belongs there: from elsewhere, or from before.
+#[test]
+fn a_block_that_is_not_the_right_one() {
+    let mut disk = Disk::new(SMALL.blocks);
+    let mut s = make(&mut disk, SMALL, 7);
+    for i in 0..3 {
+        s.create(ROOT, &[b'a' + i], FILE, 0).unwrap();
+        finish(&mut s, &mut disk);
+    }
+    let area = (s.number % 2) as u32;
+    let whole = all(&open(&disk, SMALL).unwrap()).len();
+    for (block, of_log) in [(SMALL.log(area) + 2, true), (SMALL.area(area) + 1, false)] {
+        for field in [4, 8, 12, 16, 20, 28] { // number (two words), place, first, count, before
+            if !of_log && matches!(field, 16 | 20) {
+                continue; // says nothing there
+            }
+            let mut bad = disk.clone();
+            let b = &mut bad.now[block as usize * BLOCK..][..BLOCK];
+            b[field] ^= 2;
+            let sum = blocks::crc(0, &b[4..]);
+            b[..4].copy_from_slice(&sum.to_le_bytes());
+            if !of_log {
+                // Its head knows that sum, so only the field itself is wrong.
+                let head = &mut bad.now[SMALL.area(area) as usize * BLOCK..][..SECTOR];
+                head[28..32].copy_from_slice(&sum.to_le_bytes());
+                let sum = blocks::crc(0, &head[4..]);
+                head[..4].copy_from_slice(&sum.to_le_bytes());
+            }
+            match open(&bad, SMALL) {
+                Ok(s) => assert!(of_log && all(&s).len() < whole, "block {block}, field {field}"),
+                Err(e) => assert_eq!(e, Damaged),
+            }
+        }
+    }
+}
+
+/// A disk of a later kernel is left alone.
+#[test]
+fn a_newer_disk() {
+    let mut b = SMALL.block();
+    assert_eq!(Shape::read(&b, 700), Ok(SMALL));
+    b[16] = 1; // it needs something
+    let sum = blocks::crc(0, &b[12..SECTOR]);
+    b[8..12].copy_from_slice(&sum.to_le_bytes());
+    assert_eq!(Shape::read(&b, 700), Err(Newer));
+}
+
 /// Anything may be on a disk, with good sums too. It is read or refused; it never brings the kernel down.
 #[test]
 fn rubbish_is_refused() {
@@ -545,7 +592,7 @@ fn rubbish_is_refused() {
 /// All files and all pieces that there can be, with the longest names, fit where everything is written.
 #[test]
 fn everything_fits() {
-    let shape = Shape { blocks: 4000, files: 300 };
+    let shape = Shape::with(4000, 300);
     let mut disk = Disk::new(shape.blocks);
     let mut s = make(&mut disk, shape, 7);
     let mut n = 0u32;
