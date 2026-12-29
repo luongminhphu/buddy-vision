@@ -107,6 +107,7 @@ extern "C" fn main(device_tree: usize) -> ! {
     let machine = tree::read(device_tree + KOFF);
     let seconds = unsafe { (CLOCK as *const u32).read_volatile() as u64 };
     *STARTED.get() = seconds * 1_000_000_000 - since_start();
+    unsafe { (SHARED_STARTED, SHARED_PER_TICK) = (*STARTED.get(), *PER_TICK.get()) };
     say!("Buddy OS, {} MB of memory", machine.memory.len() >> 20);
     memory::start(&machine);
     random::seed(machine.seed);
@@ -129,4 +130,6 @@ extern "C" fn second() -> ! {
 
 unsafe extern "C" {
     fn begin() -> !;
+    static mut SHARED_STARTED: u64; // the page in boot.s where programs read the clock themselves
+    static mut SHARED_PER_TICK: u64;
 }

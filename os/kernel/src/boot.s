@@ -197,6 +197,72 @@ load_floats:
     msr fpcr, x2
     ret
 
+// A page that every program finds in its memory, in the form of the small library that Linux puts there. With it a
+// program reads the clock without asking the kernel: Go does so several times for every goroutine it wakes.
+.section .data
+.balign 4096
+.global SHARED
+SHARED:
+    .ascii "\x7f""ELF"                               // a library for 64 bit ARM, with two program headers
+    .byte 2, 1, 1, 0
+    .quad 0
+    .short 3, 183
+    .long 1
+    .quad 0, 64, 0
+    .long 0
+    .short 64, 56, 2, 0, 0, 0
+    .long 1, 5                                      // the whole page, to read and to run
+    .quad 0, 0, 0, 4096, 4096, 4096
+    .long 2, 4                                      // where the tables are
+    .quad 3f - SHARED, 3f - SHARED, 3f - SHARED, 4f - 3f, 4f - 3f, 8
+3:  .quad 4, 5f - SHARED, 5, 8f - SHARED, 6, 6f - SHARED, 10, 9f - 8f, 11, 24
+    .quad 0x6ffffff0, 51f - SHARED, 0x6ffffffc, 7f - SHARED, 0x6ffffffd, 1, 0, 0
+4:
+5:  .long 1, 2, 1, 0, 0                             // one chain with the one name
+51: .short 0, 2
+    .balign 8
+6:  .quad 0, 0, 0                                   // the names: none, then the clock
+    .long 81f - 8f
+    .byte 0x12, 0
+    .short 1
+    .quad shared_clock - SHARED, 99f - shared_clock
+7:  .short 1, 0, 2, 1                               // the version that programs ask for
+    .long 0x75fcb89, 20, 0
+    .long 82f - 8f, 0
+8:  .byte 0
+81: .asciz "__kernel_clock_gettime"
+82: .asciz "LINUX_2.6.39"
+9:
+    .balign 8
+.global SHARED_STARTED, SHARED_PER_TICK             // set once at the start, as main.rs has them
+SHARED_STARTED: .quad 0
+SHARED_PER_TICK: .quad 0
+shared_clock:                                       // x0: which clock, x1: where the seconds and nanoseconds go
+    cmp w0, #1                                      // since the start
+    b.eq 1f
+    cbnz w0, 2f                                     // neither that nor the date: the kernel knows
+    ldr x9, SHARED_STARTED
+    b 3f
+1:  mov x9, #0
+3:  mrs x10, cntvct_el0
+    ldr x11, SHARED_PER_TICK
+    mul x12, x10, x11
+    umulh x13, x10, x11
+    extr x12, x13, x12, #32
+    add x12, x12, x9
+    mov x13, #0xca00
+    movk x13, #0x3b9a, lsl #16                      // 1 000 000 000
+    udiv x14, x12, x13
+    msub x12, x14, x13, x12
+    stp x14, x12, [x1]
+    mov w0, #0
+    ret
+2:  mov x8, #113
+    svc #0
+    ret
+99:
+    .balign 4096
+
 .section .bss
 .balign 4096
 .global BOOT_TABLE

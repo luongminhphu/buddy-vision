@@ -44,6 +44,10 @@ static RETURN_CODE: Code = {
     Code(code)
 };
 
+unsafe extern "C" {
+    static SHARED: u8;
+}
+
 /// What a program is started with: its arguments, then its environment, each ending with a zero.
 pub struct Words {
     pub bytes: [u8; 1 << 16],
@@ -133,9 +137,11 @@ fn fill(space: &mut Space, elf: &'static [u8], words: &Words) -> Option<Result<(
 }
 
 fn stack(space: &mut Space, words: &Words, seen: usize, entry: usize, size: usize, count: usize) -> Option<usize> {
-    space.add(Piece { start: RETURN, end: TOP, may: READ | RUN }).ok()?;
+    let shared = RETURN - PAGE; // the page with the clock, see boot.s
+    space.add(Piece { start: shared, end: TOP, may: READ | RUN }).ok()?;
     space.show(RETURN, &RETURN_CODE as *const _ as usize - KOFF, READ | RUN)?;
-    let top = RETURN - PAGE; // nothing in between
+    space.show(shared, &raw const SHARED as usize - KOFF, READ | RUN)?;
+    let top = shared - PAGE; // nothing in between
     space.add(Piece { start: top - STACK, end: top, may: READ | WRITE }).ok()?;
     let mut luck = [0; 16];
     random::fill(&mut luck);
@@ -143,7 +149,7 @@ fn stack(space: &mut Space, words: &Words, seen: usize, entry: usize, size: usiz
     space.put(luck_at, &luck)?;
     let mut word = luck_at - words.size;
     space.put(word, &words.bytes[..words.size])?;
-    let about = [(3, seen), (4, size), (5, count), (6, PAGE), (9, entry), (11, 0), (12, 0), (13, 0), (14, 0), (16, abilities()), (17, 100), (23, 0), (25, luck_at), (31, word), (0, 0)];
+    let about = [(3, seen), (4, size), (5, count), (6, PAGE), (9, entry), (11, 0), (12, 0), (13, 0), (14, 0), (16, abilities()), (17, 100), (23, 0), (25, luck_at), (31, word), (33, shared), (0, 0)];
     let sp = (word - (1 + words.count + 2 + about.len() * 2) * 8) & !15;
     let mut at = sp;
     let mut push = |x: usize| {
