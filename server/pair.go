@@ -62,7 +62,9 @@ type pairState struct {
 	Seen    int64  `json:"seen"`
 	Code    string `json:"code"` // hash of the one in the link that adds a second
 	Until   int64  `json:"until"`
-	Took    bool   `json:"took"` // it took over by itself, and the admins have not heard yet
+	Took    bool   `json:"took"`   // it took over by itself, and the admins have not heard yet
+	Own     bool   `json:"own"`    // it gave the lead away, and its database still holds everything until then
+	Update  bool   `json:"update"` // the lead was given away for an update, which has not proved itself yet
 }
 
 type pair struct {
@@ -79,6 +81,8 @@ type secondStatus struct {
 	At      string `json:"at"`
 	Version string `json:"version"`
 	Ready   bool   `json:"ready"` // its copy is complete, and it can lead
+
+	Update updateState `json:"update"` // how its own update goes
 }
 
 // leaderStatus is what the leader says when it asks for that.
@@ -240,7 +244,12 @@ func (a *app) watchPair(ctx context.Context) {
 			return
 		}
 		s := a.pair.now()
-		if s.Took {
+		if s.Update { // this machine still leads, or again: the other one did not run
+			if err := a.pair.change(func(s *pairState) { s.Took, s.Own, s.Update = false, false, false }); err == nil {
+				a.saveBeforeUpdate("failed", "second")
+				a.tellAdmins(message{title: "Chưa cập nhật được", body: updateFailures["second"], link: "/#/settings/update"})
+			}
+		} else if s.Took {
 			if err := a.pair.change(func(s *pairState) { s.Took = false }); err == nil {
 				a.tellAdmins(message{title: "Hub phụ đã tự thay", body: "Hub chính không trả lời nên Hub phụ đang chạy thay. Kiểm tra điện và dây mạng của máy cũ. Bật lại thì nó tự thành Hub phụ.", link: "/#/manage"})
 			}
@@ -492,7 +501,7 @@ func (a *app) handOver(session *yamux.Session) error {
 }
 
 func (a *app) stepAside(term int64) error {
-	return a.pair.change(func(s *pairState) { s.Second, s.Term = true, term })
+	return a.pair.change(func(s *pairState) { s.Second, s.Term, s.Own = true, term, true })
 }
 
 /* ---------- for the admin ---------- */
@@ -659,6 +668,9 @@ func (a *app) switchHubs(w http.ResponseWriter, r *request) error {
 	if v.State != "ready" || session == nil {
 		return pairRefusal("Hub phụ chưa sẵn sàng. Chờ bản sao đầy đủ rồi thử lại.")
 	}
+	if a.updateNow().running() {
+		return updateRefusal("Máy chủ đang cập nhật.")
+	}
 	a.mu.Lock()
 	busy := a.upgrade != nil
 	a.mu.Unlock()
@@ -672,12 +684,100 @@ func (a *app) switchHubs(w http.ResponseWriter, r *request) error {
 	}
 	slog.Info("the second hub takes over", "by", r.user.ID)
 	w.WriteHeader(http.StatusAccepted)
-	time.AfterFunc(time.Second, func() {
-		a.leave(func() {
-			if err := a.handOver(session); err != nil {
-				slog.Error("the lead was not handed over", "err", err)
-			}
-		})
-	})
+	time.AfterFunc(time.Second, func() { a.giveLead(session, false) })
 	return nil
+}
+
+func (a *app) giveLead(session *yamux.Session, update bool) {
+	a.leave(func() {
+		err := a.pair.change(func(s *pairState) { s.Update = update })
+		if err == nil {
+			err = a.handOver(session)
+		}
+		if err != nil {
+			slog.Error("the lead was not handed over", "err", err)
+		}
+	})
+}
+
+/* ---------- updates ---------- */
+
+// With a second that is ready, the new version is first tried there. That one then takes the lead, and this machine updates
+// itself once it follows. If the new version does not run as the leader, this one leads again, see watchLeader.
+
+// updateSecond says whether the second began to update. It doesn't when it can't, and then this machine updates as if it were alone.
+func (a *app) updateSecond(ctx context.Context) bool {
+	v, err := a.secondNow(ctx)
+	a.pair.mu.Lock()
+	session := a.pair.session
+	a.pair.mu.Unlock()
+	if err != nil || v.State != "ready" || session == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := spoke.Tell(ctx, session, "update", nil); err != nil {
+		slog.Warn("the second hub does not update", "err", err)
+		return false
+	}
+	return true
+}
+
+func (a *app) followUpdate(ctx context.Context) {
+	defer spoke.Caught()
+	began, heard := time.Now(), time.Now()
+	for ; ; sleep(ctx, 3*time.Second) {
+		if ctx.Err() != nil {
+			return
+		}
+		if time.Since(heard) > brokenAfter || time.Since(began) > updateLimit {
+			a.saveBeforeUpdate("failed", "silent")
+			return
+		}
+		a.pair.mu.Lock()
+		session := a.pair.session
+		a.pair.mu.Unlock()
+		if session == nil { // it starts again with the new version
+			continue
+		}
+		soon, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := a.askSecond(soon, session)
+		cancel()
+		if err != nil {
+			continue
+		}
+		a.pair.mu.Lock()
+		u := a.pair.told.Update
+		a.pair.mu.Unlock()
+		switch u.Phase {
+		case "failed":
+			a.saveBeforeUpdate("failed", "kept")
+			a.mu.Lock()
+			a.saving.detail = u.Reason
+			a.mu.Unlock()
+			return
+		case "done":
+			a.mu.Lock()
+			busy := a.upgrade != nil
+			a.saving.Phase = "trying"
+			a.mu.Unlock()
+			if v, err := a.secondNow(ctx); err != nil || v.State != "ready" || busy {
+				if busy {
+					heard = time.Now()
+				}
+				continue
+			}
+			a.saveBeforeUpdate("restarting", "")
+			sleep(ctx, 3*time.Second) // so that open pages hear it before the server is gone
+			a.giveLead(session, true)
+			return
+		}
+		heard = time.Now()
+		if u.Phase == "restarting" {
+			u.Phase = "trying" // only there; the cameras go on here
+		}
+		a.mu.Lock()
+		a.saving.Phase, a.saving.Progress = u.Phase, u.Progress
+		a.mu.Unlock()
+	}
 }

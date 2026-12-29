@@ -39,6 +39,7 @@ const (
 	takeWithin  = 10 * time.Second // to catch up with the leader's last change
 	freeFor     = 30 * time.Second // the shared address is here before this machine leads by itself
 	againAfter  = time.Hour        // between two whole copies, or two updates
+	provenAfter = 2 * time.Minute  // connected to the new leader, before what this machine has from its own lead goes
 )
 
 type second struct {
@@ -47,6 +48,7 @@ type second struct {
 
 	mu      sync.Mutex
 	session *yamux.Session
+	since   time.Time // when that began
 	removed bool      // the leader doesn't know this machine any more
 	expired bool      // the code of the installation
 	ready   bool      // a whole copy is here
@@ -219,7 +221,7 @@ func (s *second) once(ctx context.Context, at string) error {
 	defer context.AfterFunc(ctx, func() { session.Close() })()
 	slog.Info("connected to the leading hub")
 	s.mu.Lock()
-	s.session, s.removed = session, false
+	s.session, s.since, s.removed = session, time.Now(), false
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
@@ -251,6 +253,12 @@ func (s *second) serve(ctx context.Context, stream net.Conn) {
 		if err = json.Unmarshal(call.Data, &order); err == nil {
 			err = s.lead(ctx, order)
 		}
+	case "update":
+		if !readUpdate(time.Now()).Installed {
+			err = errors.New("no update helper")
+		} else {
+			err = os.WriteFile(filepath.Join(updateDir, "ask", "update"), nil, 0o644)
+		}
 	default:
 		err = errors.New("unknown call")
 	}
@@ -273,7 +281,7 @@ func (s *second) status(raw json.RawMessage) (json.RawMessage, error) {
 	s.leader = leader
 	ready := s.ready
 	s.mu.Unlock()
-	return json.Marshal(secondStatus{Host: host, At: ownAddress(), Version: appVersion, Ready: ready})
+	return json.Marshal(secondStatus{Host: host, At: ownAddress(), Version: appVersion, Ready: ready, Update: readUpdate(time.Now())})
 }
 
 // carryCopies takes the replication's connections, which the database makes to a socket beside its own, to the leader.
@@ -319,7 +327,7 @@ func (s *second) watchCopy(ctx context.Context) {
 	var asked, still time.Time // the last whole copy asked for; since when no changes come in
 	for ; ctx.Err() == nil; sleep(ctx, 5*time.Second) {
 		s.mu.Lock()
-		linked := s.session != nil
+		linked, since := s.session != nil, s.since
 		s.mu.Unlock()
 		var copying, flowing bool
 		err := s.store.db.QueryRowContext(ctx, `SELECT pg_is_in_recovery(), EXISTS (SELECT FROM pg_stat_wal_receiver WHERE status = 'streaming')`).Scan(&copying, &flowing)
@@ -344,6 +352,15 @@ func (s *second) watchCopy(ctx context.Context) {
 		}
 		if copying && (time.Since(still) < brokenAfter || time.Since(asked) < againAfter) {
 			continue
+		}
+		if s.pair.now().Own {
+			if time.Since(since) < provenAfter {
+				continue
+			}
+			if err := s.pair.change(func(p *pairState) { p.Own, p.Update = false, false }); err != nil {
+				slog.Error("no copy asked for", "err", err)
+				continue
+			}
 		}
 		if asked.IsZero() || copying {
 			if err := writeSafely(filepath.Join(hubDir, "copy"), []byte(rand.Text()), 0o644); err != nil {
@@ -398,13 +415,13 @@ func (s *second) take(ctx context.Context, term int64, alone bool) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer cancel()
 	var done bool
-	if err := s.store.db.QueryRowContext(ctx, `SELECT pg_promote(true, 15)`).Scan(&done); err != nil {
+	if err := s.store.db.QueryRowContext(ctx, `SELECT CASE WHEN pg_is_in_recovery() THEN pg_promote(true, 15) ELSE true END`).Scan(&done); err != nil {
 		return err
 	}
 	if !done {
 		return errors.New("the database does not open")
 	}
-	if err := s.pair.change(func(p *pairState) { p.Second, p.Term, p.Took = false, term, alone }); err != nil {
+	if err := s.pair.change(func(p *pairState) { p.Second, p.Term, p.Took, p.Own = false, term, alone, false }); err != nil {
 		return err
 	}
 	slog.Info("this hub leads now", "term", term)
@@ -419,19 +436,19 @@ func (s *second) watchLeader(ctx context.Context) {
 	var updated, free time.Time
 	for ; ctx.Err() == nil; sleep(ctx, pairEvery) {
 		s.mu.Lock()
-		linked, removed, ready, ticket, leader, flowed := s.session != nil, s.removed, s.ready, s.ticket, s.leader, s.flowed
+		linked, since, removed, ready, ticket, leader, flowed := s.session != nil, s.since, s.removed, s.ready, s.ticket, s.leader, s.flowed
 		if linked && ticket != "" {
 			s.ticket = ""
 		}
 		s.mu.Unlock()
-		if linked && leader.Version != "" && compareVersions(leader.Version, appVersion) > 0 && time.Since(updated) > againAfter {
+		if linked && leader.Version != "" && compareVersions(leader.Version, appVersion) > 0 && time.Since(since) > provenAfter && time.Since(updated) > againAfter {
 			updated = time.Now()
 			if err := os.WriteFile(filepath.Join(updateDir, "ask", "update"), nil, 0o644); err != nil {
 				slog.Error("update helper not asked", "err", err)
 			}
 		}
 		state := s.pair.now()
-		if linked || removed || !ready || state.PeerKey == "" || state.Address == "" {
+		if linked || removed || !ready && !state.Own || state.PeerKey == "" || state.Address == "" {
 			free = time.Time{}
 			last = time.Now()
 			hold("", "")
@@ -454,7 +471,7 @@ func (s *second) watchLeader(ctx context.Context) {
 		}
 		// The address is only taken when nobody answers there. People then reach this machine.
 		hold(state.Address, "spare")
-		if flowed.Before(last.Add(-time.Minute)) || !holds(state.Address) || !alive(ctx) {
+		if !state.Own && flowed.Before(last.Add(-time.Minute)) || !holds(state.Address) || !alive(ctx) {
 			free = time.Time{} // the copy may be old, the leader may still be there, or this machine is the one that is cut off
 			continue
 		}
