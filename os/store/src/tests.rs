@@ -133,6 +133,7 @@ struct Seen {
     alls: u32,
     busy: u32,
     full: u32,
+    long: u32,
 }
 
 /// Programs that do anything, and the power goes at any moment, again and again on the same disk.
@@ -318,6 +319,18 @@ fn life(seed: u64, seen: &mut Seen) {
         s = open(&disk, shape).unwrap_or_else(|e| panic!("seed {seed}: {e:?}"));
         s.check();
         seen.cuts += 1;
+        if c.below(2) == 0 {
+            while let Some(id) = s.too_long() {
+                seen.long += 1;
+                let size = s.node(id).unwrap().size;
+                while s.cut(id, size, 5) == Err(Busy) {
+                    finish(&mut s, &mut disk);
+                }
+            }
+            finish(&mut s, &mut disk);
+            s = open(&disk, shape).unwrap();
+            assert!(all(&s).iter().all(|i| { let end = s.node(*i).unwrap().size.div_ceil(BLOCK as u64) as u32; s.at(*i, end) == (None, u32::MAX - end) }));
+        }
         let from = (kept - first) as usize;
         let which = (from..states.len()).find(|i| same(&s, &disk, &states[*i], true).is_ok());
         let which = which.unwrap_or_else(|| panic!("seed {seed}: {:?}", same(&s, &disk, &states[from], true)));
@@ -361,8 +374,8 @@ fn the_power_goes_at_any_moment() {
     let rounds = std::env::var("ROUNDS").map_or(300, |r| r.parse().unwrap());
     let from = std::env::var("SEED").map_or(0, |r| r.parse().unwrap());
     (from..from + rounds).for_each(|seed| life(seed, &mut seen));
-    println!("{} cuts, {} lost a commit that was on its way, {} full writes, {} times busy, {} times full", seen.cuts, seen.lost, seen.alls, seen.busy, seen.full);
-    assert!(rounds < 300 || seen.lost > 50 && seen.alls > 50 && seen.busy > 50 && seen.full > 50);
+    println!("{} cuts, {} lost a commit that was on its way, {} full writes, {} times busy, {} times full, {} too long", seen.cuts, seen.lost, seen.alls, seen.busy, seen.full, seen.long);
+    assert!(rounds < 300 || seen.lost > 50 && seen.alls > 50 && seen.busy > 50 && seen.full > 50 && seen.long > 10);
 }
 
 const SMALL: Shape = Shape { blocks: 700, files: 30 };
@@ -428,9 +441,12 @@ fn two_halves_are_no_commit() {
             }
             s.create(ROOT, b"last", FILE, round).unwrap();
             s.commit();
-            let Io::Write { at, bytes } = s.next() else { panic!() };
-            assert!(bytes.len() >= 4 * BLOCK);
-            disk.write(at, bytes);
+            for _ in 0..c.below(4) {
+                step(&mut s, &mut disk);
+            }
+            if let Io::Write { at, bytes } = s.next() {
+                disk.write(at, bytes);
+            }
             disk.cut(c);
             let mut s = open(&disk, SMALL).unwrap();
             if let Some(id) = s.find(ROOT, b"last") {
@@ -441,10 +457,9 @@ fn two_halves_are_no_commit() {
             }
             assert_eq!(all(&s).len(), 0);
             s.check();
-            finish(&mut s, &mut disk);
         }
     }
-    assert!(whole > 50, "{whole}");
+    assert!((50..290).contains(&whole), "{whole}");
 }
 
 /// What no cut can do is told, and never made good by something older.
@@ -510,10 +525,11 @@ fn rubbish_is_refused() {
             // The head and the log know the sum of the list: make them fit too.
             let head = SMALL.area(area) as usize * BLOCK;
             bad.now[head + 28..head + 32].copy_from_slice(&sum.to_le_bytes());
-            let sum = blocks::crc(0, &bad.now[head + 4..head + BLOCK]);
+            let sum = blocks::crc(0, &bad.now[head + 4..head + SECTOR]);
             bad.now[head..head + 4].copy_from_slice(&sum.to_le_bytes());
         }
         if let Ok(s) = open(&bad, SMALL) {
+            s.too_long();
             s.check();
             opened += 1;
         }

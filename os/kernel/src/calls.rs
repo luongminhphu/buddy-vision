@@ -1,15 +1,17 @@
 //! What programs ask for, by Linux's numbers for 64 bit ARM.
 use crate::memory::{AT_ONCE, Full, PAGE, Piece, READ, RUN, TOP, WRITE, up};
 use crate::program::*;
-use crate::things::{self, Kind};
+use crate::things::{self, AT_END, DISK, FOLDER, Kind, LISTED, MAY_READ, MAY_WRITE};
 use crate::turns::{All, Frame, PROGRAMS, THREADS, HOLDS, Held, Life, State, blockable, keep_floats};
-use crate::{KOFF, cpu, date, files, random, say, since_start};
+use crate::{KOFF, cpu, date, disk, files, random, say, since_start};
 use core::arch::asm;
 
 /// How much one call copies at most. Nobody else gets into the kernel meanwhile, and programs ask again for the rest.
 const LONG: usize = 256 << 10;
 /// The call waits. It is made again once something changed that the thread wants.
 const LATER: isize = -10_000;
+/// Rights that no new file gets.
+const MASK: usize = 0o022;
 /// The registers are already as they should be.
 const SET: isize = -10_001;
 /// The thread waits, and whoever wakes it leaves the answer.
@@ -119,14 +121,167 @@ fn text(all: &mut All, t: usize, at: usize, to: &mut [u8]) -> Result<usize, isiz
     }
 }
 
-/// A path as the files are named: from the start, without "/" or "./" before it.
+/// A path as the files that come with the system are named: from the start, without "/" or "./" before it.
 fn path<'a>(all: &mut All, t: usize, at: usize, to: &'a mut [u8; 256]) -> Result<&'a [u8], isize> {
     let n = text(all, t, at, to)?;
-    let mut path = &to[..n];
+    Ok(short(&to[..n]))
+}
+
+fn short(mut path: &[u8]) -> &[u8] {
     while let Some(rest) = path.strip_prefix(b"/").or_else(|| path.strip_prefix(b"./")) {
         path = rest;
     }
-    Ok(path)
+    path
+}
+
+const HERE: i32 = -100; // the folder that a program is in, which is always the first
+
+/// What a path of a program leads to.
+enum Way<'a> {
+    Shipped(&'static [u8]),
+    /// On the memory card: the folder, the name in it, and what is there now. Without a name it is a folder itself.
+    Kept(u32, &'a [u8], Option<u32>),
+}
+
+/// Follows a path, from a folder that the program holds or from the first one. What comes with the system hides what the
+/// card has by the same name.
+fn way<'a>(all: &mut All, t: usize, from: usize, at: usize, to: &'a mut [u8; 256]) -> Result<Way<'a>, isize> {
+    let n = text(all, t, at, to)?;
+    let path = &to[..n];
+    if path.is_empty() {
+        return Err(NO_FILE);
+    }
+    let mut here = store::ROOT;
+    if path[0] != b'/' && from as i32 != HERE {
+        let Kind::Kept { file, how, .. } = things::all().thing(held(all, t, from)?).kind else { return Err(NO_FOLDER) };
+        if how & FOLDER == 0 {
+            return Err(NO_FOLDER);
+        }
+        here = file;
+    } else if let Some(data) = files::find(short(path)) {
+        return Ok(Way::Shipped(data));
+    }
+    let store = disk::get().ok_or(NO_FILE)?.store();
+    let mut names = path.split(|b| *b == b'/').filter(|n| !n.is_empty() && *n != b".").peekable();
+    while let Some(name) = names.next() {
+        let folder = store.node(here).map_err(|_| NO_FILE)?;
+        if !folder.is_folder() {
+            return Err(NO_FOLDER);
+        }
+        let there = if name == b".." { Some(folder.parent).filter(|p| *p != store::NONE) } else { store.find(here, name) };
+        if names.peek().is_none() && name != b".." {
+            return Ok(Way::Kept(here, name, there));
+        }
+        here = there.ok_or(NO_FILE)?;
+    }
+    Ok(Way::Kept(here, b"", Some(here)))
+}
+
+/// The file at a path on the card.
+fn kept(all: &mut All, t: usize, from: usize, at: usize) -> Result<u32, isize> {
+    match way(all, t, from, at, &mut [0; 256])? {
+        Way::Kept(_, _, file) => file.ok_or(NO_FILE),
+        Way::Shipped(_) => Err(READ_ONLY),
+    }
+}
+
+/// The card's answer. When it has none yet, the call waits.
+fn card<T>(all: &mut All, t: usize, answer: Result<T, isize>) -> Result<T, isize> {
+    answer.map_err(|e| if e == AGAIN { later(all, t, DISK) } else { e })
+}
+
+fn the_disk() -> Result<&'static mut disk::Disk, isize> {
+    disk::get().ok_or(READ_ONLY)
+}
+
+fn read_kept(all: &mut All, t: usize, file: u32, from: u64, at: usize, size: usize) -> Result<usize, isize> {
+    let space = all.space(t);
+    let answer = the_disk()?.read(file, from, size.min(LONG), |done, bytes, n| {
+        let at = at.checked_add(done)?;
+        match bytes {
+            Some(bytes) => space.put(at, bytes),
+            None => space.put(at, &[0; PAGE][..n]),
+        }
+    });
+    card(all, t, answer)
+}
+
+fn write_kept(all: &mut All, t: usize, file: u32, to: u64, at: usize, size: usize) -> Result<usize, isize> {
+    let space = all.space(t);
+    let answer = the_disk()?.write(file, to, size.min(LONG), |done, bytes| space.get(at.checked_add(done)?, bytes));
+    card(all, t, answer)
+}
+
+/// Reads or writes a file of the card where the program is in it, and goes on from there.
+fn kept_here(all: &mut All, t: usize, thing: usize, write: bool, at: usize, size: usize) -> Result<usize, isize> {
+    let Kind::Kept { file, at: from, how } = things::all().thing(thing).kind else { return Err(BAD_NUMBER) };
+    if how & if write { MAY_WRITE } else { MAY_READ } == 0 {
+        return Err(if how & FOLDER != 0 { IS_FOLDER } else { BAD_NUMBER });
+    }
+    let from = if write && how & AT_END != 0 { the_disk()?.store().node(file).map_or(0, |n| n.size) } else { from };
+    let n = if write { write_kept(all, t, file, from, at, size)? } else { read_kept(all, t, file, from, at, size)? };
+    if let Kind::Kept { at, .. } = &mut things::all().thing(thing).kind {
+        *at = from + n as u64;
+    }
+    Ok(n)
+}
+
+/// Reads or writes a file of the card, all that a program asked for, a part in each visit. At a place, or where it is.
+#[allow(clippy::too_many_arguments)]
+fn all_kept(all: &mut All, t: usize, f: &mut Frame, thing: usize, write: bool, at: usize, size: usize, place: Option<usize>) -> Result<isize, isize> {
+    let done = all.threads[t].done;
+    let (at, rest) = (at.wrapping_add(done), size - done.min(size));
+    let n = match place.map(|p| p.checked_add(done).filter(|p| *p <= isize::MAX as usize)) {
+        Some(place) => part_at(all, t, thing, write, place.ok_or(WRONG)?, at, rest),
+        None => kept_here(all, t, thing, write, at, rest),
+    };
+    match n {
+        Ok(n) if n > 0 && done + n < size => Ok(go_on(all, t, f, done + n)),
+        Ok(n) => Ok((done + n) as isize),
+        Err(LATER) => Err(LATER),
+        Err(_) if done > 0 => Ok(done as isize),
+        Err(e) => Err(e),
+    }
+}
+
+/// Lists what is in a folder of the card, as much as there is room for.
+fn list(all: &mut All, t: usize, thing: usize, at: usize, size: usize) -> Result<isize, isize> {
+    let Kind::Kept { file: folder, at: from, how } = things::all().thing(thing).kind else { return Err(NO_FOLDER) };
+    if how & FOLDER == 0 {
+        return Err(NO_FOLDER);
+    }
+    let (space, store) = (all.space(t), the_disk()?.store());
+    let (mut from, mut done) = (from, 0);
+    loop {
+        let (file, name, next) = match from {
+            0 => (folder, &b"."[..], 1),
+            1 => (store.node(folder).map_err(|_| NO_FILE)?.parent.min(folder), &b".."[..], 2),
+            _ => {
+                let after = from.checked_sub(LISTED).map(|f| f as u32);
+                let Some(file) = store.list(folder, after) else { break };
+                (file, store.node(file).map_err(|_| NO_FILE)?.name(), LISTED + file as u64)
+            }
+        };
+        let long = (19 + name.len() + 1).next_multiple_of(8);
+        if done + long > size.min(LONG) {
+            if done == 0 {
+                return Err(WRONG);
+            }
+            break;
+        }
+        let mut entry = [0; 20 + store::NAME + 8];
+        entry[..8].copy_from_slice(&(file as u64 + 1).to_le_bytes());
+        entry[8..16].copy_from_slice(&next.to_le_bytes());
+        entry[16..18].copy_from_slice(&(long as u16).to_le_bytes());
+        entry[18] = if store.node(file).is_ok_and(|n| n.is_folder()) { 4 } else { 8 };
+        entry[19..19 + name.len()].copy_from_slice(name);
+        space.put(at.checked_add(done).ok_or(BAD_ADDRESS)?, &entry[..long]).ok_or(BAD_ADDRESS)?;
+        (from, done) = (next, done + long);
+    }
+    if let Kind::Kept { at, .. } = &mut things::all().thing(thing).kind {
+        *at = from;
+    }
+    Ok(done as isize)
 }
 
 /// Goes over a program's memory page by page, until one is not used up. Waits only when nothing was done at all.
@@ -156,12 +311,18 @@ fn each_page(all: &mut All, t: usize, thing: usize, at: usize, size: usize, may:
 
 fn read(all: &mut All, t: usize, number: usize, at: usize, size: usize) -> Result<isize, isize> {
     let thing = held(all, t, number)?;
+    if let Kind::Kept { .. } = things::all().thing(thing).kind {
+        return kept_here(all, t, thing, false, at, size).map(|n| n as isize);
+    }
     each_page(all, t, thing, at, size.min(LONG), WRITE, |page| things::all().read(thing, page))
 }
 
 /// Writes what there is room for now.
 fn write(all: &mut All, t: usize, number: usize, at: usize, size: usize) -> Result<isize, isize> {
     let thing = held(all, t, number)?;
+    if let Kind::Kept { .. } = things::all().thing(thing).kind {
+        return kept_here(all, t, thing, true, at, size).map(|n| n as isize);
+    }
     if things::all().would_cut(thing, size) {
         return Err(if things::all().thing(thing).patient { later(all, t, things::all().waits_for(thing)) } else { AGAIN });
     }
@@ -194,8 +355,27 @@ fn write_all(all: &mut All, t: usize, number: usize, at: usize, size: usize) -> 
     }
 }
 
+/// Reads or writes a file at a place, wherever the program is in it.
+fn part_at(all: &mut All, t: usize, thing: usize, write: bool, place: usize, at: usize, size: usize) -> Result<usize, isize> {
+    match things::all().thing(thing).kind {
+        Kind::Kept { file, how, .. } if how & if write { MAY_WRITE } else { MAY_READ } != 0 => {
+            if write { write_kept(all, t, file, place as u64, at, size) } else { read_kept(all, t, file, place as u64, at, size) }
+        }
+        Kind::Kept { how, .. } => Err(if how & FOLDER != 0 { IS_FOLDER } else { BAD_NUMBER }),
+        _ => Err(-29),
+    }
+}
+
 /// What Linux tells about a file: only its kind, rights and size are real.
 fn about(all: &mut All, t: usize, at: usize, kind: Kind) -> Result<isize, isize> {
+    if let Kind::Kept { file, .. } = kind {
+        let n = *the_disk()?.store().node(file).map_err(|_| NO_FILE)?;
+        let mut about = [0; 16];
+        let (s, ns) = ((n.time / 1_000_000_000) as usize, (n.time % 1_000_000_000) as usize);
+        (about[0], about[1], about[2], about[6], about[7], about[8]) = (1, file as usize + 1, (n.is_named() as usize) << 32 | n.mode as usize, n.size as usize, PAGE, n.size.div_ceil(512) as usize);
+        (about[9], about[10], about[11], about[12], about[13], about[14]) = (s, ns, s, ns, s, ns); // shortcut: one time for all three
+        return put(all, t, at, &about);
+    }
     let (mode, size) = match kind {
         Kind::File { data, .. } => (0o100555, data.len()),
         Kind::FromPipe(_) | Kind::ToPipe(_) => (0o010600, 0),
@@ -232,15 +412,51 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
     Ok(match number {
         /* ---------- things held by number ---------- */
         56 => {
-            let mut to = [0; 256];
-            let path = path(all, t, a[1], &mut to)?;
-            let kind = match (path, files::find(path)) {
-                (b"dev/null", _) => Kind::Nothing,
-                (_, Some(data)) if a[2] & 3 == 0 => Kind::File { data, at: 0 },
-                (_, Some(_)) => return Err(-30), // nothing here can be written
-                _ => return Err(NO_FILE),
+            let (mut to, flags) = ([0; 256], a[2]);
+            let kind = if path(all, t, a[1], &mut to)? == b"dev/null" {
+                Kind::Nothing
+            } else {
+                match way(all, t, a[0], a[1], &mut to)? {
+                    Way::Shipped(data) if flags & 3 == 0 => Kind::File { data, at: 0 },
+                    Way::Shipped(_) => return Err(READ_ONLY),
+                    Way::Kept(folder, name, there) => {
+                        let (makes, disk) = (flags & 0x40 != 0, the_disk()?);
+                        let file = match there {
+                            Some(_) if makes && flags & 0x80 != 0 => return Err(-17),
+                            Some(file) => file,
+                            None if makes => {
+                                let made = disk.create(folder, name, store::FILE | (a[3] & 0o777 & !MASK) as u16);
+                                card(all, t, made)?
+                            }
+                            None => return Err(NO_FILE),
+                        };
+                        let is_folder = disk.store().node(file).is_ok_and(|n| n.is_folder());
+                        if is_folder && (flags & 3 != 0 || makes) {
+                            return Err(IS_FOLDER);
+                        }
+                        if !is_folder && flags & 0x4000 != 0 {
+                            return Err(NO_FOLDER);
+                        }
+                        if flags & 0x200 != 0 && flags & 3 != 0 {
+                            let cut = disk.resize(file, 0);
+                            card(all, t, cut)?;
+                        }
+                        let how = match flags & 3 {
+                            _ if is_folder => FOLDER,
+                            0 => MAY_READ,
+                            1 => MAY_WRITE,
+                            _ => MAY_READ | MAY_WRITE,
+                        };
+                        disk.store().hold(file);
+                        Kind::Kept { file, at: 0, how: how | if flags & 0x400 != 0 { AT_END } else { 0 } }
+                    }
+                }
             };
-            let thing = things::all().new(kind, a[2] & 0x800 == 0)?;
+            let thing = things::all().new(kind, flags & 0x800 == 0).inspect_err(|_| {
+                if let (Kind::Kept { file, .. }, Some(disk)) = (kind, disk::get()) {
+                    disk.let_go(file);
+                }
+            })?;
             hold(all, t, thing, a[2] & 0x8_0000 != 0, 0)?
         }
         57 => {
@@ -280,6 +496,8 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                     let way = match thing.kind {
                         Kind::File { .. } | Kind::FromPipe(_) => 0,
                         Kind::ToPipe(_) => 1,
+                        Kind::Kept { how, .. } if how & MAY_WRITE == 0 => 0,
+                        Kind::Kept { how, .. } => (how & MAY_READ == 0) as isize | if how & MAY_READ != 0 { 2 } else { 0 } | if how & AT_END != 0 { 0x400 } else { 0 },
                         _ => 2,
                     };
                     way | if thing.patient { 0 } else { 0x800 }
@@ -308,22 +526,55 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         }
         62 => {
             let thing = held(all, t, a[0])?;
-            let Kind::File { data, at } = &mut things::all().thing(thing).kind else { return Err(-29) };
-            let from = [0, *at, data.len()].get(a[2]).copied().ok_or(WRONG)?;
-            *at = from.checked_add_signed(a[1] as isize).ok_or(WRONG)?;
-            *at as isize
+            let go = |at: usize, end: usize| [0, at, end].get(a[2]).and_then(|from| from.checked_add_signed(a[1] as isize)).filter(|to| *to <= isize::MAX as usize).ok_or(WRONG);
+            match &mut things::all().thing(thing).kind {
+                Kind::File { data, at } => {
+                    *at = go(*at, data.len())?;
+                    *at as isize
+                }
+                Kind::Kept { file, at, .. } => {
+                    let size = the_disk()?.store().node(*file).map_or(0, |n| n.size);
+                    *at = go(*at as usize, size as usize)? as u64;
+                    *at as isize
+                }
+                _ => return Err(-29),
+            }
         }
-        63 => read(all, t, a[0], a[1], a[2])?,
-        64 => write_all(all, t, a[0], a[1], a[2])?,
+        63 => {
+            let thing = held(all, t, a[0])?;
+            match things::all().thing(thing).kind {
+                Kind::Kept { .. } => all_kept(all, t, f, thing, false, a[1], a[2], None)?,
+                _ => read(all, t, a[0], a[1], a[2])?,
+            }
+        }
+        64 | 68 => {
+            let thing = held(all, t, a[0])?;
+            match things::all().thing(thing).kind {
+                Kind::Kept { .. } => all_kept(all, t, f, thing, true, a[1], a[2], (number == 68).then_some(a[3]))?,
+                _ if number == 68 => return Err(-29),
+                _ => write_all(all, t, a[0], a[1], a[2])?,
+            }
+        }
         // shortcut: 66 may write less than was asked where Linux would wait; programs ask again for the rest
-        65 | 66 => {
+        65 | 66 | 69 | 70 => {
             let mut sum = 0;
             for i in 0..a[2].min(1024) {
                 let part = a[1].wrapping_add(i * 16);
                 let done = get(all, t, part).and_then(|at| Ok((at, get(all, t, part.wrapping_add(8))?)));
                 let done = done.and_then(|(at, size)| match size {
                     0 => Ok((0, 0)),
-                    _ => Ok((if number == 65 { read(all, t, a[0], at, size)? } else { write(all, t, a[0], at, size)? }, size)),
+                    _ => {
+                        let n = match number {
+                            65 => read(all, t, a[0], at, size)?,
+                            66 => write(all, t, a[0], at, size)?,
+                            _ => {
+                                let place = a[3].checked_add(sum as usize).filter(|p| *p <= isize::MAX as usize).ok_or(WRONG)?;
+                                let thing = held(all, t, a[0])?;
+                                part_at(all, t, thing, number == 70, place, at, size)? as isize
+                            }
+                        };
+                        Ok((n, size))
+                    }
                 });
                 match done {
                     Ok((n, size)) => {
@@ -340,7 +591,11 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         }
         67 => {
             let thing = held(all, t, a[0])?;
-            let Kind::File { data, .. } = things::all().thing(thing).kind else { return Err(-29) };
+            let data = match things::all().thing(thing).kind {
+                Kind::File { data, .. } => data,
+                Kind::Kept { .. } => return all_kept(all, t, f, thing, false, a[1], a[2], Some(a[3])),
+                _ => return Err(-29),
+            };
             let rest = &data[a[3].min(data.len())..];
             let n = rest.len().min(a[2]).min(LONG);
             space.put(a[1], &rest[..n]).ok_or(BAD_ADDRESS)?;
@@ -357,12 +612,129 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 let thing = held(all, t, a[0])?;
                 return about(all, t, a[2], things::all().thing(thing).kind);
             }
-            about(all, t, a[2], Kind::File { data: files::find(path).ok_or(NO_FILE)?, at: 0 })?
+            let kind = match way(all, t, a[0], a[1], &mut to)? {
+                Way::Shipped(data) => Kind::File { data, at: 0 },
+                Way::Kept(_, _, file) => Kind::Kept { file: file.ok_or(NO_FILE)?, at: 0, how: 0 },
+            };
+            about(all, t, a[2], kind)?
         }
         48 | 439 => {
-            let mut to = [0; 256];
-            files::find(path(all, t, a[1], &mut to)?).map(|_| 0).ok_or(NO_FILE)?
+            match way(all, t, a[0], a[1], &mut [0; 256])? {
+                Way::Kept(_, _, None) => return Err(NO_FILE),
+                Way::Shipped(_) if a[2] & 2 != 0 => return Err(READ_ONLY),
+                _ => 0,
+            }
         }
+
+        /* ---------- files on the memory card ---------- */
+        34 => match way(all, t, a[0], a[1], &mut [0; 256])? {
+            Way::Kept(_, _, Some(_)) | Way::Shipped(_) => return Err(-17),
+            Way::Kept(folder, name, None) => {
+                let made = the_disk()?.create(folder, name, store::FOLDER | (a[2] & 0o777 & !MASK) as u16);
+                card(all, t, made)?;
+                0
+            }
+        },
+        35 => {
+            let (file, disk) = (kept(all, t, a[0], a[1])?, the_disk()?);
+            match (disk.store().node(file).is_ok_and(|n| n.is_folder()), a[2] & 0x200 != 0) {
+                (true, false) => return Err(IS_FOLDER),
+                (false, true) => return Err(NO_FOLDER),
+                _ => {}
+            }
+            let gone = disk.remove(file);
+            card(all, t, gone)?;
+            0
+        }
+        38 | 276 => {
+            let file = kept(all, t, a[0], a[1])?;
+            let mut to = [0; 256];
+            let Way::Kept(folder, name, there) = way(all, t, a[2], a[3], &mut to)? else { return Err(READ_ONLY) };
+            if number == 276 && a[4] & !1 != 0 {
+                return Err(WRONG);
+            }
+            if number == 276 && a[4] & 1 != 0 && there.is_some() {
+                return Err(-17);
+            }
+            let renamed = the_disk()?.rename(file, folder, name);
+            card(all, t, renamed)?;
+            0
+        }
+        45 | 46 => {
+            let file = if number == 45 {
+                kept(all, t, HERE as usize, a[0])?
+            } else {
+                match things::all().thing(held(all, t, a[0])?).kind {
+                    Kind::Kept { file, how, .. } if how & MAY_WRITE != 0 => file,
+                    _ => return Err(WRONG),
+                }
+            };
+            if a[1] > isize::MAX as usize {
+                return Err(WRONG);
+            }
+            let cut = the_disk()?.resize(file, a[1] as u64);
+            card(all, t, cut)?;
+            0
+        }
+        52 | 53 => {
+            let (file, mode) = if number == 53 {
+                (kept(all, t, a[0], a[1])?, a[2])
+            } else {
+                match things::all().thing(held(all, t, a[0])?).kind {
+                    Kind::Kept { file, .. } => (file, a[1]),
+                    _ => return Err(READ_ONLY),
+                }
+            };
+            let set = the_disk()?.set_mode(file, (mode & 0o7777) as u16);
+            card(all, t, set)?;
+            0
+        }
+        // Whose file it is: there is one user. shortcut: 88, the time of a file, is not taken over from a program
+        54 | 88 if a[1] != 0 => {
+            kept(all, t, a[0], a[1])?;
+            0
+        }
+        55 | 88 => {
+            held(all, t, a[0])?;
+            0
+        }
+        61 => {
+            let thing = held(all, t, a[0])?;
+            list(all, t, thing, a[1], a[2])?
+        }
+        43 | 44 => {
+            if number == 43 {
+                way(all, t, HERE as usize, a[0], &mut [0; 256])?;
+            } else {
+                held(all, t, a[0])?;
+            }
+            let (free, whole) = the_disk()?.room();
+            let files = the_disk()?.store().files();
+            put(all, t, a[1], &[0x4275_6464, PAGE, whole as usize, free as usize, free as usize, files as usize, files as usize, 0, store::NAME, PAGE, 0, 0, 0, 0, 0])?
+        }
+        81..=83 => {
+            let what = if number == 81 {
+                None
+            } else {
+                match things::all().thing(held(all, t, a[0])?).kind {
+                    Kind::Kept { file, how, .. } => Some((how & FOLDER == 0).then_some(file)),
+                    Kind::File { .. } => return Ok(0),
+                    _ => return Err(WRONG),
+                }
+            };
+            let Some(disk) = disk::get() else { return Ok(0) };
+            // The round that it waits for is noted; when a signal comes in between, it asks again for another.
+            if all.threads[t].done == 0 {
+                let round = if let Some(file) = what { disk.keep(file) } else { disk.keep_all() };
+                all.threads[t].done = card(all, t, round)? as usize;
+            }
+            match all.threads[t].done as u64 {
+                0 => 0,
+                round if disk.is_over(round)? => 0,
+                _ => return Err(later(all, t, DISK)),
+            }
+        }
+        166 => MASK as isize, // shortcut: nobody can change it
         17 => {
             space.put(a[0], b"/\0").ok_or(BAD_ADDRESS)?;
             2

@@ -1,6 +1,6 @@
 //! The processors: starting them, waking one another, the timer, and the lock that lets one at a time into the kernel.
 //! shortcut: one lock for the whole kernel. Programs themselves run side by side; split it when a measurement says so.
-use crate::{Ask, KOFF, ask, memory, ns, program::Cell, read_reg, since_start, tree::Machine};
+use crate::{Ask, KOFF, ask, disk, memory, ns, program::Cell, read_reg, since_start, tree::Machine};
 use core::fmt;
 use core::arch::asm;
 use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::*};
@@ -116,9 +116,22 @@ pub fn heard() {
         }
         if which & 0x3ff == TIMER {
             timer(u64::MAX, u64::MAX);
+        } else if which & 0x3ff >= 32 {
+            disk::heard(); // no other device has a driver yet
         }
         write(own + 0x10, which);
     }
+}
+
+/// A device may call from now on, by its line. One processor hears it, the first.
+pub fn listen(line: usize) {
+    let shared = CONTROLLER.get().0;
+    let (byte, bits) = (line & 3, |at: usize| unsafe { ((shared + at) as *const u32).read_volatile() });
+    for (at, x) in [(0x400, 0xa0), (0x800, CALLED.get()[0] & 0xff)] {
+        let at = at + (line & !3);
+        write(shared + at, bits(at) & !(0xff << (byte * 8)) | x << (byte * 8));
+    }
+    write(shared + 0x100 + line / 32 * 4, 1 << (line % 32));
 }
 
 /// Makes another processor enter the kernel.

@@ -4,7 +4,7 @@
 //! call that has to wait is simply made again once something changed.
 use crate::memory::{self, PAGE, READ, RUN, Space, WRITE};
 use crate::program::{Cell, RETURN, WORDS, load};
-use crate::{calls, cpu, files, power_off, read_reg, say, since_start, things};
+use crate::{calls, cpu, disk, files, power_off, read_reg, say, since_start, things};
 use core::arch::asm;
 
 pub const THREADS: usize = 512;
@@ -530,13 +530,14 @@ impl All {
 
     /// When the kernel has to be back for its own work.
     fn soon(&self, now: u64) -> u64 {
-        let port = if self.port_at > 0 { self.port_at } else { NEVER };
+        let port = if self.port_at > 0 { self.port_at } else { NEVER }.min(disk::until());
         if self.emptying > 0 { port.min(now + PORT_AGAIN) } else { port }
     }
 
     /// Looks at the clock and at what changed.
     fn news(&mut self) {
         let now = since_start();
+        disk::tick(now);
         self.feed_port(now);
         let changed = core::mem::take(&mut things::all().changed);
         if changed != 0 {
@@ -732,6 +733,9 @@ impl All {
             }
         }
         assert!(self.spaces.iter().zip(users).all(|(s, n)| s.users == n), "users of a space");
+        if crate::trying::now_and_then() && let Some(d) = disk::get() {
+            d.audit();
+        }
         let (things, pages) = things::all().in_use();
         assert!(things <= held, "a thing that nobody holds");
         if self.emptying == 0 {
@@ -991,7 +995,7 @@ impl All {
         if core::mem::take(&mut own.again) {
             let done = core::mem::take(&mut own.done);
             match f.x[8] {
-                64 if done > 0 => (f.x[0], f.at) = (done, f.at + 4),
+                63 | 64 | 67 | 68 if done > 0 => (f.x[0], f.at) = (done, f.at + 4),
                 22 | 73 => (f.x[0], f.at) = (-4isize as usize, f.at + 4),
                 _ => {}
             }

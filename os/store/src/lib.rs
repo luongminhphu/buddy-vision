@@ -168,6 +168,7 @@ pub struct Store<'a> {
     asked: u64,     // and so many somebody waits for
     walk: Walk,
     broken: bool,
+    turn_away: bool, // half of a commit is where the next one would go: it goes to the other area
 }
 
 /// How far writing everything has come.
@@ -195,7 +196,7 @@ impl<'a> Store<'a> {
         }
         let mut s = Store {
             m, shape, free_node: 0, free_piece: 0, free: 0, free_pieces: 0, look: shape.data(), leaving: [NONE; 2], clock: 1, number: 0, end: 0, last: 0,
-            pending: Filled::default(), running: Filled::default(), work: Work::Idle, committed: 0, asked: 0, walk: START, broken: false,
+            pending: Filled::default(), running: Filled::default(), work: Work::Idle, committed: 0, asked: 0, walk: START, broken: false, turn_away: false,
         };
         s.clear();
         Ok(s)
@@ -295,6 +296,9 @@ impl<'a> Store<'a> {
                 }
                 let ours = |h: &Header| h.number == s.number && h.place == blocks::LOG_PLACE + first + i && h.first == first && h.before == sum && h.count > 0;
                 let Some(h) = Header::read(&block).filter(ours) else {
+                    // Half of a commit begins here. If the next one were written over it and cut short too, the parts could
+                    // make the old one whole, long after its blocks went to other files.
+                    s.turn_away |= i > 0 || Header::claims(&block, s.number);
                     s.nothing_after(first, &mut read, &mut block)?;
                     break 'log;
                 };
@@ -422,14 +426,41 @@ impl<'a> Store<'a> {
         (i != NONE).then_some(i)
     }
 
+    /// What `list` gives before something in the same folder.
+    pub fn before(&self, id: u32) -> Option<u32> {
+        self.node(id).ok().map(|n| n.before).filter(|b| *b != NONE)
+    }
+
     /// Blocks that are free, and all there are for files.
     pub fn room(&self) -> (u32, u32) {
         (self.free, self.shape.blocks - self.shape.data())
     }
 
+    /// The most files that there can be.
+    pub fn files(&self) -> u32 {
+        self.shape.files
+    }
+
     /// So many blocks can surely get a place, wherever in files they are.
     pub fn sure(&self) -> u32 {
         self.free.min(self.free_pieces)
+    }
+
+    /// The first file that has blocks behind its end. A cut between two commits can leave them; `cut` to its own size takes
+    /// them away, so that zeros are there when the file grows.
+    pub fn too_long(&self) -> Option<u32> {
+        let long = |n: &Node| {
+            let mut i = n.piece;
+            while i != NONE {
+                let p = &self.m.pieces[i as usize];
+                if (p.at as u64 + p.count as u64) * BLOCK as u64 >= n.size + BLOCK as u64 {
+                    return true;
+                }
+                i = p.next;
+            }
+            false
+        };
+        self.m.nodes.iter().position(|n| n.mode != 0 && long(n)).map(|i| i as u32)
     }
 
     /// Whether the disk has a file's whole size.
@@ -686,7 +717,7 @@ impl<'a> Store<'a> {
             Work::Head => Work::HeadFlush,
             Work::HeadFlush => {
                 self.number += 1;
-                self.end = 0;
+                (self.end, self.turn_away) = (0, false);
                 self.kept();
                 return;
             }
@@ -714,7 +745,7 @@ impl<'a> Store<'a> {
 
     fn begin(&mut self) {
         // The next commit may be a whole buffer, so there must always be room for one more.
-        if self.end + 2 * self.shape.buffer_blocks() > self.shape.log_blocks() {
+        if self.end + 2 * self.shape.buffer_blocks() > self.shape.log_blocks() || self.turn_away {
             return self.begin_all();
         }
         self.m.buffers.swap(0, 1);

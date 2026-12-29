@@ -239,6 +239,33 @@ pub fn list<T>(count: usize, new: impl Fn(usize) -> T) -> &'static mut [T] {
     unsafe { core::slice::from_raw_parts_mut(at, count) }
 }
 
+/// Memory for good that a device can reach by itself, in one piece: its physical address. Called before any page is
+/// taken, so what is free is still in pieces.
+pub fn reachable(size: usize, within: &Range<usize>) -> Option<usize> {
+    let f = FREE.get();
+    let fits = |r: &&mut Range<usize>| r.start >= within.start && r.start + size <= r.end.min(within.end);
+    let r = core::iter::once(&mut f.fresh).chain(f.more.iter_mut()).find(fits)?;
+    r.start += up(size);
+    f.left -= up(size) / PAGE;
+    Some(r.start - up(size))
+}
+
+/// What a device reads or writes by itself does not go through the caches on a Raspberry Pi: what is in them goes to
+/// memory first, and is forgotten before anyone looks at what the device has written.
+pub fn share(at: *const u8, size: usize, forget: bool) {
+    let start = at as usize & !63;
+    for line in (start..at as usize + size).step_by(64) {
+        unsafe {
+            if forget {
+                asm!("dc civac, {}", in(reg) line);
+            } else {
+                asm!("dc cvac, {}", in(reg) line);
+            }
+        }
+    }
+    unsafe { asm!("dsb sy") };
+}
+
 static NOTHING: Cell<Table> = Cell::new(Table([0; 512]));
 
 /// This processor sees no program's memory any more.

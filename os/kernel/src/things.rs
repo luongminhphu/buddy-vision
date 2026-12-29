@@ -1,5 +1,5 @@
 //! What a program holds by number: files, the console, pipes between programs, counters, and lists of things to watch.
-use crate::Console;
+use crate::{Console, disk};
 use crate::memory::{self, PAGE};
 use crate::program::{AGAIN, BAD_NUMBER, Cell, FULL, NOT_ALLOWED, NO_MEMORY, NO_READER, WRONG};
 
@@ -28,7 +28,17 @@ pub enum Kind {
     ToPipe(usize),
     Count(u64),
     Watch(usize),
+    /// A file or a folder of the memory card. In a folder, `at` says what was listed last.
+    Kept { file: u32, at: u64, how: u8 },
 }
+
+// What may be done with a Kept.
+pub const MAY_READ: u8 = 1;
+pub const MAY_WRITE: u8 = 2;
+pub const AT_END: u8 = 4;
+pub const FOLDER: u8 = 8;
+/// In a folder: 0 and 1 are itself and the one above, and what is in it comes from here on, by its number.
+pub const LISTED: u64 = 1 << 62;
 
 pub struct Thing {
     pub kind: Kind,
@@ -71,10 +81,12 @@ pub struct All {
 /// The bit of the console, and the one for programs that end.
 pub const CONSOLE: u128 = 1 << 126;
 pub const PROGRAM: u128 = 1 << 127;
+/// And the one for the memory card.
+pub const DISK: u128 = 1 << 125;
 
 /// Everything else shares the other bits, so a thread is now and then woken for nothing, but never missed.
 fn bit(i: usize) -> u128 {
-    1 << (i % 126)
+    1 << (i % 125)
 }
 
 static ALL: Cell<Option<All>> = Cell::new(None);
@@ -122,6 +134,7 @@ impl All {
         match self.things[i].kind {
             Kind::FromPipe(p) | Kind::ToPipe(p) => bit(p),
             Kind::Console => CONSOLE,
+            Kind::Kept { .. } => DISK,
             // Whatever is on the list, and the list itself, as another thread may add to it.
             Kind::Watch(w) => self.watches[w].iter().flatten().fold(bit(i), |all, w| all | self.waits_for(w.thing)),
             _ => bit(i),
@@ -187,12 +200,27 @@ impl All {
                 self.pipes[p].writers = false;
                 p
             }
+            Kind::Kept { file, .. } => {
+                if let Some(d) = disk::get() {
+                    d.let_go(file);
+                }
+                return;
+            }
             _ => return,
         };
         self.pipes[p].changes += 1;
         self.changed |= bit(p);
         if !self.pipes[p].readers && !self.pipes[p].writers {
             self.pipes[p].pages.iter().for_each(|p| memory::give(*p));
+        }
+    }
+
+    /// Something leaves its folder. Who lists that folder and has come to it goes on from what is before it.
+    pub fn left_folder(&mut self, file: u32, before: Option<u32>) {
+        for t in self.things.iter_mut().filter(|t| t.users > 0) {
+            if let Kind::Kept { at, .. } = &mut t.kind && *at == LISTED + file as u64 {
+                *at = before.map_or(LISTED - 1, |b| LISTED + b as u64);
+            }
         }
     }
 

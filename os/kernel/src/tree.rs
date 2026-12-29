@@ -23,6 +23,17 @@ pub struct Cpu {
     pub waits_at: Option<usize>, // it looks there for the address where it shall go on; else the machine's software starts it
 }
 
+/// The controller of the slot for the memory card (or of the memory that is soldered in its place).
+#[derive(Clone, PartialEq, Debug)]
+pub struct Card {
+    pub at: usize,
+    pub more: Option<usize>, // registers of a Raspberry Pi 5's own
+    pub line: usize,         // its interrupt, as the controller counts
+    pub clock: Option<usize>, // in Hz, when the tree says it
+    pub reach: Range<usize>, // the memory it can read and write by itself
+    pub shift: usize,        // it finds that memory at an address larger by this
+}
+
 /// A list of a few things, as there is no memory to give yet.
 #[derive(Clone, Debug)]
 pub struct Few<T, const N: usize>([Option<T>; N]);
@@ -43,6 +54,10 @@ impl<T, const N: usize> Few<T, N> {
     pub fn iter(&self) -> impl Iterator<Item = &T> {
         self.0.iter().flatten()
     }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.0.iter_mut().flatten()
+    }
 }
 
 /// Addresses are physical.
@@ -60,6 +75,7 @@ pub struct Machine {
     pub clock: Option<usize>,   // PL031
     pub watchdog: Option<usize>, // of a Raspberry Pi
     pub random: Option<usize>, // its source of random numbers
+    pub card: Option<Card>,
     pub ask: Ask,
     pub cpus: Few<Cpu, 16>,
 }
@@ -184,6 +200,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
         clock: None,
         watchdog: None,
         random: None,
+        card: None,
         ask: Ask::Nobody,
         cpus: Few::new(),
     };
@@ -256,6 +273,24 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             m.watchdog = first();
         } else if node.is("brcm,bcm2711-rng200") {
             m.random = first();
+        } else if m.card.is_none() && (node.is("brcm,bcm2711-emmc2") || node.is("brcm,bcm2712-sdhci")) {
+            // The first one: the other of a Raspberry Pi 5 is for its radio.
+            let mut p = places(way).map(|r| r.start);
+            let (at, more) = (p.next(), p.next());
+            let line = node.get("interrupts").filter(|i| i.len() >= 8).map(|i| 32 * (number(&i[..4]) == 0) as usize + number(&i[4..8]));
+            let bus = &above[above.len() - 1];
+            let cells = [bus.cells("#address-cells", 2), above[above.len() - 2].cells("#address-cells", 2), bus.cells("#size-cells", 1)];
+            let (mut reach, mut shift) = (0..1 << 32, 0);
+            if let Some(r) = bus.get("dma-ranges").filter(|r| r.len() >= cells.iter().sum()) {
+                let (there, here) = (number(&r[..cells[0]]), number(&r[cells[0]..cells[0] + cells[1]]));
+                shift = there.wrapping_sub(here);
+                // It counts with 32 bits.
+                let size = number(&r[cells[0] + cells[1]..cells.iter().sum()]).min((1usize << 32).saturating_sub(there));
+                reach = here..here + size;
+            }
+            if let (Some(at), Some(line)) = (at, line) {
+                m.card = Some(Card { at, more, line, clock: node.get("clocks").map(number), reach, shift });
+            }
         } else if !port.is_empty() && port.split(|&c| c == b'/').eq(way.iter().map(|n| n.name)) {
             m.port = match first() {
                 Some(at) if node.is("arm,pl011") => Some(Port::Pl011(at)),
@@ -264,5 +299,15 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             };
         }
     });
+    // The clock is another node. Only one that never changes says how fast it is.
+    if let Some(card) = &mut m.card {
+        let which = card.clock.take();
+        walk(all, |way| {
+            let node = way[way.len() - 1];
+            if which.is_some() && node.is("fixed-clock") && node.get("phandle").map(number) == which {
+                card.clock = node.get("clock-frequency").map(number);
+            }
+        });
+    }
     m
 }

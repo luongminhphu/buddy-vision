@@ -94,10 +94,24 @@ pub const HEAD: usize = 36;
 pub const HEAD_PLACE: u32 = u32::MAX;
 pub const LOG_PLACE: u32 = 1 << 31;
 
+/// So much of a block arrives as a whole, or not at all.
+const SECTOR: usize = 512;
+
 impl Header {
+    /// A head is there or not, never in between, so its sum is only over what arrives as a whole. Else a second one that
+    /// is cut short could complete a first one, for a list that is gone by then.
+    fn summed(place: u32) -> usize {
+        if place == HEAD_PLACE { SECTOR } else { BLOCK }
+    }
+
+    /// Whether a block says that it belongs to an area, be it whole or not.
+    pub fn claims(b: &[u8], number: u64) -> bool {
+        word(b, 4) as u64 | (word(b, 8) as u64) << 32 == number
+    }
+
     pub fn read(b: &[u8]) -> Option<Header> {
         let h = Header { sum: word(b, 0), number: word(b, 4) as u64 | (word(b, 8) as u64) << 32, place: word(b, 12), first: word(b, 16), count: word(b, 20), used: word(b, 24), before: word(b, 28) };
-        (word(b, 32) == u32::from_le_bytes(*b"LOG1") && h.used as usize <= BLOCK - HEAD && crc(0, &b[4..BLOCK]) == h.sum).then_some(h)
+        (word(b, 32) == u32::from_le_bytes(*b"LOG1") && h.used as usize <= BLOCK - HEAD && crc(0, &b[4..Self::summed(h.place)]) == h.sum).then_some(h)
     }
 
     /// Writes it in front of what is there, and gives the sum.
@@ -106,7 +120,7 @@ impl Header {
             b[4 + i * 4..8 + i * 4].copy_from_slice(&x.to_le_bytes());
         }
         b[HEAD + self.used as usize..BLOCK].fill(0);
-        let sum = crc(0, &b[4..BLOCK]);
+        let sum = crc(0, &b[4..Self::summed(self.place)]);
         b[..4].copy_from_slice(&sum.to_le_bytes());
         sum
     }

@@ -3,8 +3,12 @@ name = "buddy-kernel"
 version = "0.1.0"
 edition = "2024"
 
+[dependencies]
+store = { path = "../store" }
+
 [features]
-try = [] # only for os/try: ways to break the kernel on purpose, and a check of its lists again and again
+emulated = [] # only for os/try: the controller of the memory card that an emulator can play sits on a PCI bus
+try = ["emulated"] # only for os/try: ways to break the kernel on purpose, and a check of its lists again and again
 
 [profile.release]
 panic = "abort"

@@ -28,7 +28,10 @@ pub const AGAIN: isize = -11;
 pub const NO_MEMORY: isize = -12;
 pub const BAD_ADDRESS: isize = -14;
 pub const WRONG: isize = -22;
+pub const NO_FOLDER: isize = -20;
+pub const IS_FOLDER: isize = -21;
 pub const FULL: isize = -24;
+pub const READ_ONLY: isize = -30;
 pub const NO_READER: isize = -32;
 pub const NOT_HERE: isize = -38;
 

@@ -9,7 +9,11 @@ use core::fmt::{self, Write};
 use tree::{Ask, Port};
 
 mod calls;
+mod card;
 mod cpu;
+mod disk;
+#[cfg(feature = "emulated")]
+mod emulated;
 mod fall;
 mod files;
 mod memory;
@@ -168,6 +172,7 @@ pub fn date() -> u64 {
 static STARTED: program::Cell<u64> = program::Cell::new(0);
 
 pub fn power_off() -> ! {
+    disk::finish();
     Console.all_out();
     finish(true)
 }
@@ -216,7 +221,8 @@ extern "C" fn main(tree: usize, loaded: usize) -> ! {
     let head = unsafe { core::slice::from_raw_parts((tree + KOFF) as *const u8, 8) };
     let size = u32::from_be_bytes(head[4..].try_into().unwrap()) as usize;
     assert!(head[..4] == [0xd0, 0x0d, 0xfe, 0xed] && size <= 1 << 21, "no device tree");
-    let machine = tree::read(unsafe { core::slice::from_raw_parts(head.as_ptr(), size) }, tree);
+    #[allow(unused_mut)]
+    let mut machine = tree::read(unsafe { core::slice::from_raw_parts(head.as_ptr(), size) }, tree);
     *ASK.get() = machine.ask;
     memory::start(&machine, loaded);
     *PORT.get() = machine.port.map(|p| match p {
@@ -236,8 +242,11 @@ extern "C" fn main(tree: usize, loaded: usize) -> ! {
     files::start(machine.files.clone());
     random::check();
     things::start();
-    turns::start(machine.command);
     cpu::start(&machine);
+    #[cfg(feature = "emulated")]
+    emulated::find(&mut machine);
+    disk::start(&machine, size);
+    turns::start(machine.command);
     cpu::lock(); // the others are in the kernel from here on
     let count = cpu::start_others(&machine);
     turns::all().cpu_count = count;
