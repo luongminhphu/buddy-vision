@@ -14,6 +14,7 @@ const TURN: u64 = 10_000_000; // ns
 const SHORT: u64 = 1_000_000; // the turn of a thread that others wait for; shorter, and threads that wake one another only take turns
 const SPARE: usize = 16 << 20;
 const NEVER: u64 = u64::MAX;
+const PORT_AGAIN: u64 = 250_000; // ns: a serial port sends three bytes in this time
 
 /// What a thread has in its registers.
 #[repr(C)]
@@ -135,6 +136,7 @@ pub struct All {
     next_id: usize,
     asked: u64,
     earliest: u64,
+    port_at: u64, // when the serial port is fed again; 0 while nothing waits for it
 }
 
 static ALL: Cell<Option<All>> = Cell::new(None);
@@ -165,6 +167,7 @@ pub fn start(command: &'static str) {
         next_id: 1,
         asked: 0,
         earliest: 0,
+        port_at: 0,
     });
 }
 
@@ -338,7 +341,20 @@ impl All {
     }
 
     /// Looks at the clock and at what changed.
+    /// What waits for the serial port goes out a little at a time, by the clock.
+    fn feed_port(&mut self, now: u64) {
+        if now >= self.port_at {
+            self.port_at = if crate::Console.flow() { now + PORT_AGAIN } else { 0 };
+            things::all().changed |= crate::Console.room_again();
+        }
+        if self.port_at > 0 {
+            self.earliest = self.earliest.min(self.port_at);
+        }
+    }
+
     fn news(&mut self) {
+        let now = since_start();
+        self.feed_port(now);
         if core::mem::take(&mut things::all().changed) {
             for t in 0..self.used {
                 if self.threads[t].state == State::Change {
@@ -353,11 +369,10 @@ impl All {
                 self.end(p, 9, format_args!("it holds the most and memory runs out"));
             }
         }
-        let now = since_start();
         if now < self.earliest {
             return;
         }
-        self.earliest = NEVER;
+        self.earliest = if self.port_at > 0 { self.port_at } else { NEVER };
         for t in 0..self.used {
             let own = &mut self.threads[t];
             let waits = matches!(own.state, State::Word(..) | State::Time | State::Change);
@@ -449,6 +464,7 @@ impl All {
                 self.spaces[self.cpus[me].space - 1].leave();
             }
             (self.cpus[me].space, self.cpus[me].idle) = (0, true);
+            self.feed_port(since_start()); // the kernel may have said something since the look at the clock
             cpu::timer(self.earliest);
             cpu::unlock();
             unsafe { asm!("dsb sy", "wfi") };

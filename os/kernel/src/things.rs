@@ -198,10 +198,10 @@ impl All {
 
     pub fn write(&mut self, i: usize, from: &[u8]) -> Result<usize, isize> {
         match &mut self.things[i].kind {
-            Kind::Console => {
-                Console.put(from);
-                Ok(from.len())
-            }
+            Kind::Console => match Console.later(from) {
+                0 if !from.is_empty() => Err(AGAIN), // until the port has taken some: the scheduler says so
+                n => Ok(n),
+            },
             Kind::Nothing => Ok(from.len()),
             Kind::ToPipe(p) => {
                 let p = &mut self.pipes[*p];

@@ -28,15 +28,73 @@ const CLOCK: usize = KOFF + 0x901_0000;
 
 pub struct Console;
 
+/// What waits for the serial port, as a ring. The port takes some 11 bytes in a millisecond, and nobody may wait for it
+/// inside the kernel: every other program would stand still for as long.
+struct Waiting {
+    bytes: [u8; WAITING_SIZE],
+    from: usize,
+    size: usize,
+    refused: bool, // a program found no room and waits for some
+}
+
+const WAITING_SIZE: usize = 1 << 14;
+static WAITING: program::Cell<Waiting> = program::Cell::new(Waiting { bytes: [0; WAITING_SIZE], from: 0, size: 0, refused: false });
+
 impl Console {
-    pub fn put(&self, bytes: &[u8]) {
-        for &b in bytes {
-            // The serial port takes a byte when bit 5 of its flags is clear.
-            unsafe {
-                while ((UART + 0x18) as *const u32).read_volatile() & 1 << 5 != 0 {}
-                (UART as *mut u32).write_volatile(b as u32);
+    fn full(&self) -> bool {
+        // The serial port takes a byte when bit 5 of its flags is clear.
+        unsafe { ((UART + 0x18) as *const u32).read_volatile() & 1 << 5 != 0 }
+    }
+
+    fn out(&self, b: u8) {
+        unsafe { (UART as *mut u32).write_volatile(b as u32) }
+    }
+
+    /// Hands the port what it takes now. True when something still waits: then the scheduler comes back soon.
+    /// shortcut: fed by the clock, not by the port's own interrupt, which every board has elsewhere
+    pub fn flow(&self) -> bool {
+        let w = WAITING.get();
+        // At most as many at a time as a real port holds: an emulated one is never full.
+        for _ in 0..16 {
+            if w.size == 0 || self.full() {
+                break;
             }
+            self.out(w.bytes[w.from % WAITING_SIZE]);
+            (w.from, w.size) = (w.from.wrapping_add(1), w.size - 1);
         }
+        w.size > 0
+    }
+
+    /// Takes in what there is room for and says how much. It goes out in the background.
+    pub fn later(&self, bytes: &[u8]) -> usize {
+        let w = WAITING.get();
+        let n = bytes.len().min(WAITING_SIZE - w.size);
+        for &b in &bytes[..n] {
+            w.bytes[w.from.wrapping_add(w.size) % WAITING_SIZE] = b;
+            w.size += 1;
+        }
+        w.refused |= n == 0 && !bytes.is_empty();
+        self.flow();
+        n
+    }
+
+    /// True once, when a program was refused and half of the ring is free again.
+    pub fn room_again(&self) -> bool {
+        let w = WAITING.get();
+        w.refused && w.size <= WAITING_SIZE / 2 && core::mem::take(&mut w.refused)
+    }
+
+    /// The kernel's own words. They are never lost: when there is no room, the port is waited for.
+    pub fn put(&self, bytes: &[u8]) {
+        if self.later(bytes) < bytes.len() {
+            self.all_out();
+            self.put(bytes);
+        }
+    }
+
+    /// Waits until everything has gone out: before the machine is switched off.
+    pub fn all_out(&self) {
+        while self.flow() {}
     }
 }
 
@@ -91,6 +149,7 @@ pub fn date() -> u64 {
 static STARTED: program::Cell<u64> = program::Cell::new(0);
 
 pub fn power_off() -> ! {
+    Console.all_out();
     unsafe { asm!("hvc #0", in("x0") 0x8400_0008u64, options(noreturn)) }
 }
 
@@ -116,9 +175,11 @@ extern "C" fn main(device_tree: usize) -> ! {
     things::start();
     turns::start(machine.command);
     let count = cpu::start_others();
+    cpu::lock(); // the others are in the kernel from here on
     turns::all().cpu_count = count;
     memory::leave();
     say!("{count} processors are ready");
+    cpu::unlock();
     unsafe { begin() }
 }
 
