@@ -2,7 +2,7 @@
 # Starts the kernel in an emulator with programs that misbehave, and checks that each is stopped and the kernel goes on.
 # Needs: qemu-system-aarch64 (or another in $QEMU; it plays a Raspberry Pi 4 from version 9 on), aarch64-linux-gnu-gcc,
 # Go, python3, the device tree compiler, the Internet, and rustup, which gets the right Rust by itself.
-#   try.sh                          the checks
+#   try.sh                          the checks; only=<words> takes those that have them in their name or command
 #   try.sh "<program> <arguments> <<input>" <name>=<file>...   one program of your own, with the files it needs
 set -euo pipefail
 export LC_ALL=C # programs say random bytes, and a search must not stop at them
@@ -22,9 +22,9 @@ start() { # <command line of the kernel> <more for the emulator>...
   if [ "${board:-}" = pi4 ]; then
     machine=(-M raspi4b -dtb "$out/pi4.dtb" -monitor none -serial null -serial stdio)
   else
-    machine=(-M "virt,gic-version=2${extra:-}" -cpu "${cpu:-cortex-a72}" -smp 4 -m 2048 -nic none)
+    machine=(-M "virt,gic-version=2,highmem-ecam=off${extra:-}" -cpu "${cpu:-cortex-a72}" -smp 4 -m 2048 -nic none)
   fi
-  timeout -k 5 "${most:-200}" "${QEMU:-qemu-system-aarch64}" "${machine[@]}" -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/${files:-files}" -append "$command" "$@" < /dev/null
+  timeout -k 5 ${signal:+-s $signal} "${most:-200}" "${QEMU:-qemu-system-aarch64}" "${machine[@]}" -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/${files:-files}" -append "$command" "$@" < /dev/null
 }
 if [ $# -gt 0 ]; then
   command=$1
@@ -34,7 +34,9 @@ if [ $# -gt 0 ]; then
   exit
 fi
 build trying --features try --config profile.release.overflow-checks=true --config profile.release.debug-assertions=true # the same kernel, with ways to break it and a check of its own lists on every visit
-for c in bad waits fuzz space long undone words broken killed turns ahead copies random; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
+build emulated --features emulated # the same kernel as the first, which also finds the memory card of the emulator
+for c in files bad waits fuzz space long undone words broken killed turns ahead copies random; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
+mv "$out/files" "$out/files_c" # "files" is what the machine gets
 (cd "$here/together" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/together" .)
 # What the maker of the Raspberry Pi says about its boards, with what the board's own software adds at the start.
 trees=https://raw.githubusercontent.com/raspberrypi/firmware/9e4cd2592a1012a79b70e1abe6ed71953c4a0c37/boot
@@ -56,13 +58,57 @@ done
 rustc=$(cd "$here/../kernel" && rustup which rustc)
 "$rustc" --edition 2024 -o "$out/boards" "$here/boards.rs"
 python3 -c 'import sys; [sys.stdout.buffer.write(bytes([i % 251]) * 4096) for i in range(16384)]' > "$out/many"
-python3 "$here/pack.py" "$out/files" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" ahead="$out/ahead" copies="$out/copies" random="$out/random" together="$out/together" input="$here/bad.c"
+python3 "$here/pack.py" "$out/files" files="$out/files_c" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" ahead="$out/ahead" copies="$out/copies" random="$out/random" together="$out/together" input="$here/bad.c"
 # The same kernel, for a machine that puts it elsewhere: not on a border of 2 MB, and across one.
 python3 -c 'import struct, sys; b = bytearray(open(sys.argv[1], "rb").read()); b[8:16] = struct.pack("<Q", 0x3ff000); open(sys.argv[2], "wb").write(b)' "$out/kernel" "$out/moved"
 count=0
+store() { if said=$("$here/../store/try.sh" 2>&1); then echo 'ok   files outlive thousands of cuts of the power'; else echo 'FAIL the store'; echo "$said"; fi; }
+card_once() {
+  card once 32
+  kernel=trying check_now 'files do what Linux promises' 'once /files' 'files: all fine.*all programs are done' $(slot once)
+  kernel=emulated cpu=cortex-a76 check_now 'and do so again on the same card, on the processor of a Pi 5' 'once /files; once /together' 'files: all fine.*all programs are done' $(slot once)
+}
+card_fails() {
+  card fails 64
+  kernel=trying check_now 'a card that fails now and then, and then for good' 'once /files fail' 'failing: all fine.*all programs are done' $(slot fails) -m 1024
+  kernel=trying check_now 'what it had before is there afterwards' 'once /files failed' 'failed: all fine' $(slot fails)
+}
+card_partition() { # one that belongs to others is never written to
+  card part 32 'something else'
+  python3 - "$out/part" <<< 'import sys, struct
+f = open(sys.argv[1], "r+b")
+f.seek(20 << 20); f.write(b"others" * 100000)
+f.seek(446); f.write(struct.pack("<8sII8sII", bytes(8), 2048, 1000, bytes(8), 8192, 32768) + bytes(32) + b"\x55\xaa")'
+  before=$(cksum < "$out/part")
+  kernel=trying check_now 'a card without a place for files' 'once /files look' 'no files are kept: there is no place.*all programs are done' $(slot part)
+  if [ "$before" = "$(cksum < "$out/part")" ]; then echo 'ok   and nothing was written to it'; else echo 'FAIL the card of others was written to'; fi
+  printf BUDDYNEW | dd of="$out/part" bs=1M seek=4 conv=notrunc status=none
+  rest() { cat <(head -c 4M "$out/part") <(tail -c +$(((20 << 20) + 1)) "$out/part") | cksum; }
+  before=$(rest)
+  kernel=trying check_now 'a part of a card' 'once /files' 'of 1[45] MB are free.*files: all fine.*all programs are done' $(slot part)
+  if [ "$before" = "$(rest)" ]; then echo 'ok   and nothing beside it was written to'; else echo 'FAIL something beside that part was written to'; fi
+  printf xx | dd of="$out/part" bs=1 seek=$((4 * 1048576 + 10)) conv=notrunc status=none
+  before=$(cksum < "$out/part")
+  kernel=trying check_now 'a damaged card is told of, and left as it is' 'once /files look' 'what is on the memory card is damaged.*all programs are done' $(slot part)
+  [ "$before" = "$(cksum < "$out/part")" ] || echo 'FAIL the damaged card was written to'
+}
+card_cut() {
+  card cut 32
+  last=0
+  for round in 1 2 3 4 5 6 7 8; do
+    said=$(signal=KILL most=$((2 + RANDOM % 3)).$((RANDOM % 1000)) kernel=trying start "once /files torture $RANDOM" $(slot cut) 2>&1 | tr -d '\0\r' || true)
+    said_kept=$(grep -a '^kept [0-9]*$' <<< "$said" | tail -1 | cut -d' ' -f2)
+    last=${said_kept:-$last}
+    said=$said$(kernel=trying start 'once /files look' $(slot cut) | tr -d '\0\r' || true)
+    found=$(sed -n 's/^found \([0-9]*\),.*/\1/p' <<< "$said")
+    if [ "${found:-0}" -lt "$last" ] || grep -q 'wrong\|NOT AS\|a mistake' <<< "$said"; then echo "FAIL a cut of the power: $last were kept, ${found:-none} are there"; echo "$said"; return; fi
+  done
+  if [ "$last" -gt 0 ]; then echo "ok   the power goes in the middle of writing, 8 times: all $last that were kept are there"; else echo 'FAIL nothing was written before the power went'; echo "$said"; fi
+}
 most_jobs=$((($(nproc) + 1) / 2)) # each has four processors: more at once take turns on the real ones and only wait
 # Several emulators at once. What each has to say comes at the end, in order.
 beside() {
+  [[ $* =~ ${only:-} ]] || return 0
   while [ "$(jobs -rp | wc -l)" -ge "$most_jobs" ]; do wait -n || true; done
   count=$((count + 1))
   "$@" > "$out/said$(printf %03d $count)" 2>&1 &
@@ -143,9 +189,9 @@ most=5 check 'a program that fails starts again, later each time' 'bad 1' 'start
 # One instruction is one nanosecond here, so the number is the same on every computer. Only when the computer is busy may
 # the clock jump in the middle of a visit: then a second look decides.
 visit() { beside visit_now "$1"; }
-visit_now() {
+visit_now() { # <command line> <more for the emulator>...
   for look in 1 2; do
-    said=$(start "$1" -smp 1 -icount shift=0 | tr -d "\0\r" || true)
+    said=$(start "$@" -smp 1 -icount shift=0 | tr -d "\0\r" || true)
     took=$(sed -n 's/.*visit to the kernel took \([0-9]*\) us.*/\1/p' <<< "$said")
     [ "${took:-9999}" -gt 250 ] || break
   done
@@ -156,6 +202,21 @@ most_jobs=$(nproc)
 for command in 'once waits' 'once /together' 'once bad 10 1' 'once bad 6' 'once long 1' 'once long 2' 'once long 3' 'once long 4' 'once long 5' 'once long 6'; do visit "$command"; done
 wait
 most_jobs=$((($(nproc) + 1) / 2))
+# Files on a memory card. QEMU's Raspberry Pi has none that works, so it is on the bus of the other machine: the same
+# standard, the same driver.
+card() { # <name> <megabytes, a power of two> [<what stands at its start>]
+  truncate -s 0 "$out/$1" && truncate -s "$2M" "$out/$1" && printf %s "${3-BUDDYNEW}" | dd of="$out/$1" conv=notrunc status=none
+}
+slot() { echo "-device sdhci-pci,sd-spec-version=3,capareg=0x157834b4 -drive id=card,if=none,format=raw,file=$out/$1 -device sd-card,drive=card"; }
+beside store
+beside card_once
+beside card_fails
+beside card_partition
+beside card_cut
+for one in 0 300; do card "random$one" 32; kernel=trying check "random calls with files, one page in $one refused" "once /fuzz 3 $one 5; once /fuzz 3 $one 5" 'MB are free, .*all programs are done' $(slot "random$one"); done
+wait
+card quick 32
+kernel=emulated visit_now 'once /files' $(slot quick) > "$out/said998"
 # Mistakes of the kernel itself: it starts again and says why, whatever state it was in.
 broken() { kernel=trying again= never='it went on' most=${4:-4} check "the kernel $1" "once broken $2" "last start ended in a mistake, 2 in a row: .*$3"; }
 broken 'never comes back from a call: another processor notices' 1 'in call 9001 for 5.*kernel is stuck' 15

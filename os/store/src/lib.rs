@@ -443,7 +443,7 @@ impl<'a> Store<'a> {
 
     /// So many blocks can surely get a place, wherever in files they are.
     pub fn sure(&self) -> u32 {
-        self.free.min(self.free_pieces)
+        self.free.min(self.free_pieces.saturating_sub(1))
     }
 
     /// The first file that has blocks behind its end. A cut between two commits can leave them; `cut` to its own size takes
@@ -564,9 +564,10 @@ impl<'a> Store<'a> {
         if size > self.node(id)?.size {
             return Err(Wrong);
         }
-        // Two pieces may come out of one, never more. This must not fail once the record is said.
+        // Two pieces may come out of one, never more. One is always kept for that (see `allocate`): without it a full disk
+        // could not be tidied. It comes back with the next commit.
         if self.free_piece == NONE {
-            return Err(TooMany);
+            return Err(Busy);
         }
         if self.node(id)?.is_named() {
             self.say(&[Record::Cut { id, size, time }])?;
@@ -601,6 +602,9 @@ impl<'a> Store<'a> {
         let (there, room) = self.at(id, at);
         if there.is_some() || want == 0 {
             return Err(Wrong);
+        }
+        if self.free_pieces < 2 {
+            return Err(NoRoom);
         }
         // Best right behind what comes before it in the file.
         let mut near = NONE;

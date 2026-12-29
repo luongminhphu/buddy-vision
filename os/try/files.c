@@ -2,6 +2,7 @@
 //   files                 tries everything once
 //   files torture <seed>  writes for ever; what it says is kept must be there the next time
 //   files look            says whether it is
+//   files fail            with a card that fails, which only the kernel for trying can do; the card is of no use then
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -72,6 +73,11 @@ static void *beside(void *x) {
         close(f);
         if (i % 7 == 0) must(!unlink(name));
     }
+    return 0;
+}
+
+static void *waits(void *f) {
+    fails(fsync((long)f), EIO);
     return 0;
 }
 
@@ -264,9 +270,54 @@ static void look(void) {
     printf(bad ? "NOT AS IT SHOULD BE\n" : "found %u, %ld lines\n", last, lines);
 }
 
+static void card_fails(int times) { syscall(9007, times); }
+
+static void failing(void) {
+    int f = open("/large", O_CREAT | O_RDWR, 0644);
+    fill(a, 1, 0, sizeof a);
+    card_fails(3); // the fourth time it works
+    must(write(f, a, sizeof a) == sizeof a && !fsync(f));
+    // More than the memory for files, so that the start has to come from the card again.
+    int g = open("/more", O_CREAT | O_RDWR, 0644);
+    for (int i = 0; i < 12; i++) must(write(g, a, sizeof a) == sizeof a && !fsync(g));
+    card_fails(3);
+    must(pread(f, b, 100000, 0) == 100000 && !memcmp(a, b, 100000));
+    card_fails(4); // many pages at once do not work, each alone does
+    must(pread(f, b, 100000, 1 << 20) == 100000 && !memcmp(a + (1 << 20), b, 100000));
+    card_fails(4);
+    fails(pread(f, b, 100, 3 << 19), EIO);
+    must(pread(f, b, 100, 3 << 19) == 100 && !memcmp(a + (3 << 19), b, 100)); // asked again, it tries again
+    must(pwrite(f, "new", 3, 0) == 3 && !fsync(f));
+    // What it does not take ends the keeping, for everyone who waits; what is there can still be read.
+    must(pwrite(f, "lost", 4, 0) == 4);
+    pthread_t all[6];
+    card_fails(4);
+    for (long i = 0; i < 6; i++) pthread_create(all + i, 0, waits, (void *)(long)f);
+    for (int i = 0; i < 6; i++) pthread_join(all[i], 0);
+    card_fails(0);
+    fails(write(f, a, 10), EIO);
+    fails(open("/other", O_CREAT | O_WRONLY, 0644), EIO);
+    fails(rename("/more", "/large"), EIO);
+    fails(unlink("/more"), EIO);
+    fails(ftruncate(g, 0), EIO);
+    must(pread(f, b, 100000, 2 << 20) == 100000 && !memcmp(a + (2 << 20), b, 100000));
+    must(pread(g, b, sizeof b, 0) == sizeof b && !memcmp(a, b, sizeof b));
+    puts(bad ? "NOT AS IT SHOULD BE" : "failing: all fine");
+}
+
+static void failed(void) {
+    int f = open("/large", O_RDONLY);
+    fill(a, 1, 0, sizeof a);
+    must(read(f, b, sizeof b) == sizeof b && (!memcmp(b, "new", 3) || !memcmp(b, "los", 3)) && !memcmp(b + 4, a + 4, sizeof a - 4));
+    must(!mkdir("/works", 0755) && !rmdir("/works"));
+    puts(bad ? "NOT AS IT SHOULD BE" : "failed: all fine");
+}
+
 int main(int n, char **v) {
     setvbuf(stdout, 0, _IOLBF, 0);
     if (n > 2) torture(atoi(v[2]));
+    else if (n > 1 && !strcmp(v[1], "fail")) failing();
+    else if (n > 1 && !strcmp(v[1], "failed")) failed();
     else if (n > 1) look();
     else once();
     return bad > 0;

@@ -12,7 +12,9 @@ It learns from the device tree what the machine is: how much memory it has and w
 
 A real board needs from its `config.txt`: `enable_uart=1` for the serial port, and the files at a whole page (`initramfs <file> 0x20000000`). There the date is 1970 until there is a network.
 
-What there is not: disk, network, USB, users or rights for each program, copies of a whole program (`fork`), and so no camera, database or web app yet.
+Files that programs write are on the memory card, and stay whole whenever the power goes: a change is there or it is not, and `fsync` returns when it is. The card needs no repair afterwards. Tried with a hundred thousand simulated cuts, and with the emulator stopped in the middle of writing. The kernel uses a card, or one of its first four partitions, only if it begins with `BUDDYSTO` (one it made) or `BUDDYNEW` (make one here); it never writes to anything else. QEMU's Raspberry Pi has no card slot that works, so the driver is tried with the same standard controller on another machine. Not yet: the fastest modes of a card, memory that is soldered on a board, names longer than 96 letters, more than 16384 files.
+
+What there is not: network, USB, users or rights for each program, copies of a whole program (`fork`), and so no camera, database or web app yet.
 
     os/try/try.sh    builds the kernel, starts it with programs that behave and that do not, and checks the outcome
 
@@ -28,7 +30,10 @@ GitHub runs the same after each change. Among other things it counts how long on
 - `kernel/src/turns.rs` programs, threads, services, signals, and who runs when
 - `kernel/src/things.rs` what programs hold by number: files, pipes, counters, lists of things to watch
 - `kernel/src/calls.rs` what programs ask for
+- `kernel/src/card.rs` the memory card's controller
+- `kernel/src/disk.rs` pages of files in memory, and when they go to the card
+- `store/` which files there are and where, on the card and in memory; it knows nothing of the kernel and is tried on any computer with `store/try.sh`
 - `kernel/src/program.rs` loading a program
-- `kernel/src/files.rs` files, from the archive that `try/pack.py` makes
+- `kernel/src/files.rs` the files that come with the kernel, from the archive that `try/pack.py` makes
 
 One rule for everything here: the app never needs a call that only Buddy OS has. The same programs run in Docker, so Linux shows what the right answer is.

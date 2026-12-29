@@ -323,7 +323,8 @@ fn life(seed: u64, seen: &mut Seen) {
             while let Some(id) = s.too_long() {
                 seen.long += 1;
                 let size = s.node(id).unwrap().size;
-                while s.cut(id, size, 5) == Err(Busy) {
+                while let Err(e) = s.cut(id, size, 5) {
+                    assert_eq!(e, Busy);
                     finish(&mut s, &mut disk);
                 }
             }
@@ -448,7 +449,7 @@ fn two_halves_are_no_commit() {
                 disk.write(at, bytes);
             }
             disk.cut(c);
-            let mut s = open(&disk, SMALL).unwrap();
+            let s = open(&disk, SMALL).unwrap();
             if let Some(id) = s.find(ROOT, b"last") {
                 let own = s.find(ROOT, &[b'a' + s.node(id).unwrap().time as u8]).unwrap();
                 assert_eq!(s.node(own).unwrap().mode, FILE | s.node(id).unwrap().time as u16);
@@ -550,15 +551,15 @@ fn everything_fits() {
     while let Ok(id) = s.create(ROOT, format!("{n:0NAME$}").as_bytes(), FILE, 0) {
         n += 1;
         for i in 0..5 {
-            if s.allocate(id, i * 2, 1).is_err() {
+            if s.allocate(id, i * 3, 2).is_err() {
                 break;
             }
         }
-        s.grow(id, 9 * 4096, 0);
-        s.written(id, s.moment(), 9 * 4096, 0).unwrap();
+        s.grow(id, 14 * 4096, 0);
+        s.written(id, s.moment(), 14 * 4096, 0).unwrap();
         finish(&mut s, &mut disk);
     }
-    assert_eq!((n, s.free_piece, s.free_node), (299, NONE, NONE));
+    assert_eq!((n, s.free_pieces, s.free_node), (299, 1, NONE));
     s.begin_all();
     while s.work != Work::Idle {
         assert!(s.walk.blocks <= shape.all(), "{}", s.walk.blocks);
@@ -566,6 +567,13 @@ fn everything_fits() {
     }
     println!("{} of {} blocks", s.walk.blocks, shape.all());
     assert_eq!(all(&open(&disk, shape).unwrap()).len(), 299);
+    // Files can still be made shorter, in the middle of a piece, one with each commit.
+    let ids: Vec<_> = all(&s).into_iter().filter(|i| s.at(*i, 1).0.is_some()).collect();
+    s.cut(ids[0], 4096, 0).unwrap();
+    assert_eq!(s.cut(ids[1], 4096, 0), Err(Busy));
+    finish(&mut s, &mut disk);
+    s.cut(ids[1], 4096, 0).unwrap();
+    s.check();
 }
 
 #[test]

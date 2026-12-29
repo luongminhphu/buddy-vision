@@ -46,7 +46,7 @@ pub struct Card {
     asked: Option<(bool, u32, usize)>, // write, from which page, how many
     tries: u32,
     until: u64,
-    resting: bool, // after a mistake, until the card is ready again
+    resting: u64, // after a mistake, until the card is ready again: when to look at it next; or 0
 }
 
 /// How a request ended.
@@ -127,7 +127,7 @@ impl Card {
     pub fn start(m: &tree::Card) -> Result<Card, &'static str> {
         let list = memory::reachable(PAGE, &m.reach).ok_or("no memory that it can reach")?;
         let at = memory::device(m.at, 0x100);
-        let mut c = Card { at, list, shift: m.shift, base: 0, speed: usize::MAX, name: 0, by_block: false, pages: 0, asked: None, tries: 0, until: 0, resting: false };
+        let mut c = Card { at, list, shift: m.shift, base: 0, speed: usize::MAX, name: 0, by_block: false, pages: 0, asked: None, tries: 0, until: 0, resting: 0 };
         if let Some(more) = m.more {
             // Pi 5: which of its two ways to take the time suits a card.
             let pins = (memory::device(more, 0x200) + 0x44) as *mut u32;
@@ -218,7 +218,7 @@ impl Card {
 
     /// Stands where a card was.
     pub const fn nothing() -> Card {
-        Card { at: 0, list: 0, shift: 0, base: 0, speed: 0, name: 0, by_block: false, pages: 0, asked: None, tries: 0, until: 0, resting: false }
+        Card { at: 0, list: 0, shift: 0, base: 0, speed: 0, name: 0, by_block: false, pages: 0, asked: None, tries: 0, until: 0, resting: 0 }
     }
 
     pub fn about(&self) -> &'static str {
@@ -246,7 +246,7 @@ impl Card {
 
     fn go(&mut self) {
         let Some((write, from, count)) = self.asked else { return };
-        (self.until, self.resting) = (since_start() + PATIENCE, false);
+        (self.until, self.resting) = (since_start() + PATIENCE, 0);
         self.write(NEWS, !0);
         self.write(SIZE, (count as u32 * 8) << 16 | 512);
         self.write(LIST, (self.list + self.shift) as u32);
@@ -258,17 +258,23 @@ impl Card {
 
     /// When the kernel has to look at it again without a call from it.
     pub fn until(&self) -> u64 {
-        if self.asked.is_some() { self.until } else { u64::MAX }
+        if self.asked.is_none() { u64::MAX } else if self.resting > 0 { self.resting } else { self.until }
     }
 
     /// Looks how far it is. After the end nothing is asked any more.
     pub fn look(&mut self) -> End {
         let Some((write, from, _)) = self.asked else { return End::NotYet };
-        let news = self.read(NEWS);
+        #[allow(unused_mut)]
+        let mut news = self.read(NEWS);
+        #[cfg(feature = "try")]
+        if self.resting == 0 && news & (DONE | BAD) == DONE && crate::trying::card_fails() {
+            news |= 1 << 21;
+        }
         let now = since_start();
-        if self.resting {
+        if self.resting > 0 {
             // It may still be busy with the part that it got.
             if self.read(STATE) & 1 << 20 == 0 && now < self.until {
+                self.resting = now + 1_000_000;
                 return End::NotYet;
             }
             self.go();
@@ -297,7 +303,7 @@ impl Card {
             self.speed += 1;
             let _ = self.set_clock(SPEEDS[self.speed]);
         }
-        (self.resting, self.until) = (true, now + 1_000_000_000);
+        (self.resting, self.until) = (now + 1_000_000, now + 1_000_000_000);
         End::NotYet
     }
 }

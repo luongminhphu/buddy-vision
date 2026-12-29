@@ -12,6 +12,14 @@ pub fn refuses() -> bool {
     *one_in > 0 && (*asked >> 33) % *one_in == 0
 }
 
+/// So many times the card did not do what it did.
+static CARD: Cell<usize> = Cell::new(0);
+
+pub fn card_fails() -> bool {
+    let left = core::mem::replace(CARD.get(), CARD.get().saturating_sub(1));
+    left > 0
+}
+
 /// True on every 16th visit: a list that went wrong stays wrong.
 pub fn now_and_then() -> bool {
     static VISITS: Cell<usize> = Cell::new(0);
@@ -33,6 +41,7 @@ pub fn call(number: usize, x: usize) -> isize {
             let _ = Console.write_str("");
             panic!("{}", Again) // a mistake while it tells of a mistake
         }
+        9007 => *CARD.get() = x,
         _ => {}
     }
     0
