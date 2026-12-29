@@ -12,7 +12,7 @@ trap 'rm -rf "$out"' EXIT
 start() { # <command line of the kernel> <more for the emulator>...
   command=$1
   shift
-  timeout "${most:-120}" qemu-system-aarch64 -M virt,gic-version=2 -cpu cortex-a72 -smp 4 -m 2048 -nographic -no-reboot -kernel "$out/kernel" -initrd "$out/files" -append "$command" "$@" < /dev/null
+  timeout "${most:-120}" qemu-system-aarch64 -M virt,gic-version=2 -cpu cortex-a72 -smp 4 -m 2048 -nic none -nographic -no-reboot -kernel "$out/kernel" -initrd "$out/files" -append "$command" "$@" < /dev/null
 }
 if [ $# -gt 0 ]; then
   command=$1
@@ -52,7 +52,7 @@ most=300 check 'random calls' 'once /fuzz 40' '40 children'
 most=5 check 'a program that fails starts again, later each time' 'bad 1' 'starts again in 400 ms'
 # One instruction is one nanosecond here, so the number is the same on every computer.
 visit() {
-  said=$(start "$1" -smp 1 -icount shift=0 | tr -d '\r')
+  said=$(start "$1" -smp 1 -icount shift=0 | tr -d "\0\r" || true)
   took=$(sed -n 's/.*visit to the kernel took \([0-9]*\) us.*/\1/p' <<< "$said")
   if [ "${took:-9999}" -le 250 ]; then echo "ok   nobody waits longer than $took us for the kernel: $1"; else echo "FAIL the kernel was busy for $took us: $1"; echo "$said"; failed=1; fi
 }
