@@ -3,6 +3,7 @@
   "date": "2026-12-29T15:00:00+07:00",
   "title": {"vi": "Nút trong khung xem camera không còn đè nhau", "en": "Buttons on the camera's picture no longer overlap"},
   "better": [
-    {"vi": "Trên máy tính, nút phóng hình trở lại cỡ nhỏ, nên không che nút Cửa sổ nổi, chất lượng hình và nút con mắt.", "en": "On a computer, the zoom button is small again, so it no longer covers Floating window, the picture quality and the eye button."}
+    {"vi": "Trên máy tính, nút phóng hình trở lại cỡ nhỏ, nên không che nút Cửa sổ nổi, chất lượng hình và nút con mắt.", "en": "On a computer, the zoom button is small again, so it no longer covers Floating window, the picture quality and the eye button."},
+    {"vi": "Ở cửa sổ hẹp và máy tính bảng, chữ trên nút Xem lại và Rewind không còn tràn ra ngoài.", "en": "In a narrow window and on a tablet, the words on Playback and Rewind no longer spill out of their buttons."}
   ]
 }

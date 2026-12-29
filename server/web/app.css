@@ -276,7 +276,8 @@ button.eye[aria-pressed=true] { background: var(--accent); color: var(--on-accen
   .stage > .tools > button { min-width: 0; padding-inline: .5rem }
   .stage > .tools :is(select, .button, button) { width: 100% }
 }
-@media (641px <= width <= 860px) { .stage > .tools > button svg { display: none } } /* the words need the room */
+@media (641px <= width <= 860px) { .stage > .tools > button svg, .stage > .tools > .shoot > .labelled svg { display: none } } /* the words need the room */
+@media (641px <= width <= 760px) { .stage > .tools { flex-wrap: wrap } .stage > .tools > .asked:has(select) { flex: 1 0 100% } .stage > .tools > .labelled { width: auto } }
 .seen { display: grid; gap: var(--gap); min-width: 0 }
 @media (min-width: 1181px) { .seen { position: sticky; top: 1.5rem } } /* the picture stays in sight while its options scroll */
 .side { display: grid; gap: var(--gap) }
