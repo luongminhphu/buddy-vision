@@ -1,4 +1,5 @@
-//! The kernel of Buddy OS. It starts the machine, gives one program its memory, files and clock, and speaks the part of
+//! The kernel of Buddy OS. It starts the machine, gives programs their memory, files,
+//! clock and turns on the processors, and speaks the part of
 //! Linux's language for ARM that Buddy Vision's programs use, so that they run unchanged.
 #![no_std]
 #![no_main]
@@ -7,11 +8,15 @@ use core::arch::{asm, global_asm};
 use core::fmt::{self, Write};
 use core::panic::PanicInfo;
 
+mod calls;
+mod cpu;
 mod files;
 mod memory;
 mod program;
 mod random;
+mod things;
 mod tree;
+mod turns;
 
 global_asm!(include_str!("boot.s"));
 
@@ -66,10 +71,12 @@ pub fn since_start() -> u64 {
     (count * 1_000_000_000 / rate) as u64
 }
 
-/// Seconds since 1970, by the machine's own clock.
+/// Nanoseconds since 1970: the machine's own clock counts only seconds, so it is read once, at the start.
 pub fn date() -> u64 {
-    unsafe { (CLOCK as *const u32).read_volatile() as u64 }
+    *STARTED.get() + since_start()
 }
+
+static STARTED: program::Cell<u64> = program::Cell::new(0);
 
 pub fn power_off() -> ! {
     unsafe { asm!("hvc #0", in("x0") 0x8400_0008u64, options(noreturn)) }
@@ -84,10 +91,28 @@ fn panic(info: &PanicInfo) -> ! {
 #[unsafe(no_mangle)]
 extern "C" fn main(device_tree: usize) -> ! {
     let machine = tree::read(device_tree + KOFF);
+    let seconds = unsafe { (CLOCK as *const u32).read_volatile() as u64 };
+    *STARTED.get() = seconds * 1_000_000_000 - since_start();
     say!("Buddy OS, {} MB of memory", machine.memory.len() >> 20);
     memory::start(&machine);
     random::seed(machine.seed);
     files::start(machine.files.clone());
-    say!("memory and files are ready");
-    program::start(machine.command)
+    random::check();
+    things::start();
+    turns::start(machine.command);
+    let count = cpu::start_others();
+    turns::all().cpu_count = count;
+    memory::leave();
+    say!("{count} processors are ready");
+    unsafe { begin() }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn second() -> ! {
+    memory::join();
+    unsafe { begin() }
+}
+
+unsafe extern "C" {
+    fn begin() -> !;
 }

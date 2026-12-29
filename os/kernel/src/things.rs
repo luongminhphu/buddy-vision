@@ -1,0 +1,299 @@
+//! What a program holds by number: files, the console, pipes between programs, counters, and lists of things to watch.
+use crate::Console;
+use crate::memory::{self, PAGE};
+use crate::program::{AGAIN, BAD_NUMBER, Cell, FULL, NOT_ALLOWED, NO_MEMORY, NO_READER, WRONG};
+
+const THINGS: usize = 1024;
+const PIPES: usize = 256;
+const WATCHES: usize = 16;
+const WATCHED: usize = 64; // shortcut: per list; a server with many connections needs more, and a faster way than looking at all
+
+pub const IN: u32 = 1;
+pub const OUT: u32 = 4;
+const FAILED: u32 = 8;
+const ENDED: u32 = 16;
+const ONLY_CHANGES: u32 = 1 << 31;
+const ONCE: u32 = 1 << 30;
+
+#[derive(Clone, Copy)]
+pub enum Kind {
+    Free,
+    File { data: &'static [u8], at: usize },
+    Console,
+    Nothing,
+    FromPipe(usize),
+    ToPipe(usize),
+    Count(u64),
+    Watch(usize),
+}
+
+pub struct Thing {
+    pub kind: Kind,
+    pub users: usize,
+    pub patient: bool, // whether a program waits when there is nothing to do
+}
+
+struct Pipe {
+    pages: [usize; 16],
+    read: usize, // bytes since the start; what is between read and written waits in the pages, as in a ring
+    written: usize,
+    readers: bool,
+    writers: bool,
+    changes: u32,
+}
+
+const RING: usize = 16 * PAGE;
+
+#[derive(Clone, Copy)]
+struct Watched {
+    number: usize, // the program's
+    thing: usize,
+    what: u32,
+    word: u64,
+    seen: u32,
+}
+
+pub struct All {
+    things: &'static mut [Thing],
+    pipes: &'static mut [Pipe],
+    watches: &'static mut [[Option<Watched>; WATCHED]],
+    counts: u32,
+    pub changed: bool, // since the scheduler last looked
+}
+
+static ALL: Cell<Option<All>> = Cell::new(None);
+
+pub fn all() -> &'static mut All {
+    ALL.get().as_mut().unwrap()
+}
+
+pub fn start() {
+    *ALL.get() = Some(All {
+        things: memory::list(THINGS, |_| Thing { kind: Kind::Free, users: 0, patient: true }),
+        pipes: memory::list(PIPES, |_| Pipe { pages: [0; 16], read: 0, written: 0, readers: false, writers: false, changes: 0 }),
+        watches: memory::list(WATCHES, |_| [None; WATCHED]),
+        counts: 0,
+        changed: false,
+    });
+}
+
+impl All {
+    pub fn new(&mut self, kind: Kind, patient: bool) -> Result<usize, isize> {
+        let i = self.things.iter().position(|t| t.users == 0).ok_or(FULL)?;
+        self.things[i] = Thing { kind, users: 1, patient };
+        Ok(i)
+    }
+
+    pub fn thing(&mut self, i: usize) -> &mut Thing {
+        &mut self.things[i]
+    }
+
+    /// Its two ends: to read from, to write to.
+    pub fn pipe(&mut self, patient: bool) -> Result<[usize; 2], isize> {
+        let i = self.pipes.iter().position(|p| !p.readers && !p.writers).ok_or(FULL)?;
+        let from = self.new(Kind::FromPipe(i), patient)?;
+        let to = self.new(Kind::ToPipe(i), patient).inspect_err(|_| self.things[from].users = 0)?;
+        let mut pages = [0; 16];
+        for k in 0..16 {
+            match memory::take() {
+                Some(page) => pages[k] = page,
+                None => {
+                    pages[..k].iter().for_each(|p| memory::give(*p));
+                    (self.things[from].users, self.things[to].users) = (0, 0);
+                    return Err(NO_MEMORY);
+                }
+            }
+        }
+        let changes = self.pipes[i].changes + 1;
+        self.pipes[i] = Pipe { pages, read: 0, written: 0, readers: true, writers: true, changes };
+        Ok([from, to])
+    }
+
+    pub fn watch(&mut self) -> Result<usize, isize> {
+        let busy = |i: usize| self.things.iter().any(|t| t.users > 0 && matches!(t.kind, Kind::Watch(w) if w == i));
+        let i = (0..WATCHES).find(|i| !busy(*i)).ok_or(FULL)?;
+        self.watches[i] = [None; WATCHED];
+        self.new(Kind::Watch(i), true)
+    }
+
+    pub fn close(&mut self, i: usize) {
+        self.things[i].users -= 1;
+        if self.things[i].users > 0 {
+            return;
+        }
+        for w in self.watches.iter_mut().flatten() {
+            if w.is_some_and(|w| w.thing == i) {
+                *w = None;
+            }
+        }
+        let p = match self.things[i].kind {
+            Kind::FromPipe(p) => {
+                self.pipes[p].readers = false;
+                p
+            }
+            Kind::ToPipe(p) => {
+                self.pipes[p].writers = false;
+                p
+            }
+            _ => return,
+        };
+        self.pipes[p].changes += 1;
+        self.changed = true;
+        if !self.pipes[p].readers && !self.pipes[p].writers {
+            self.pipes[p].pages.iter().for_each(|p| memory::give(*p));
+        }
+    }
+
+    /// Reads into one piece of memory. 0 is the end; AGAIN means that there is nothing yet.
+    pub fn read(&mut self, i: usize, to: &mut [u8]) -> Result<usize, isize> {
+        match &mut self.things[i].kind {
+            Kind::File { data, at } => {
+                let rest = &data[(*at).min(data.len())..];
+                let n = to.len().min(rest.len());
+                to[..n].copy_from_slice(&rest[..n]);
+                *at += n;
+                Ok(n)
+            }
+            Kind::FromPipe(p) => {
+                let p = &mut self.pipes[*p];
+                let n = to.len().min(p.written - p.read);
+                if n == 0 && p.writers && !to.is_empty() {
+                    return Err(AGAIN);
+                }
+                ring(&p.pages, p.read, n, |at, page| to[at..at + page.len()].copy_from_slice(page));
+                p.read += n;
+                p.changes += (n > 0) as u32;
+                self.changed |= n > 0;
+                Ok(n)
+            }
+            Kind::Count(n) => {
+                if to.len() < 8 {
+                    return Err(WRONG);
+                }
+                if *n == 0 {
+                    return Err(AGAIN);
+                }
+                to[..8].copy_from_slice(&n.to_le_bytes());
+                *n = 0;
+                self.counts += 1;
+                self.changed = true;
+                Ok(8)
+            }
+            Kind::Nothing => Ok(0),
+            _ => Err(BAD_NUMBER),
+        }
+    }
+
+    pub fn write(&mut self, i: usize, from: &[u8]) -> Result<usize, isize> {
+        match &mut self.things[i].kind {
+            Kind::Console => {
+                Console.put(from);
+                Ok(from.len())
+            }
+            Kind::Nothing => Ok(from.len()),
+            Kind::ToPipe(p) => {
+                let p = &mut self.pipes[*p];
+                if !p.readers {
+                    return Err(NO_READER);
+                }
+                let n = from.len().min(RING - (p.written - p.read));
+                if n == 0 && !from.is_empty() {
+                    return Err(AGAIN);
+                }
+                ring(&p.pages, p.written, n, |at, page| page.copy_from_slice(&from[at..at + page.len()]));
+                p.written += n;
+                p.changes += 1;
+                self.changed |= n > 0;
+                Ok(n)
+            }
+            Kind::Count(n) => {
+                let more = u64::from_le_bytes(from.get(..8).ok_or(WRONG)?.try_into().unwrap());
+                *n = n.checked_add(more).filter(|n| *n < u64::MAX).ok_or(AGAIN)?;
+                self.counts += 1;
+                self.changed = true;
+                Ok(8)
+            }
+            _ => Err(BAD_NUMBER),
+        }
+    }
+
+    /// What can be done with it now, and a number that moves whenever that may have changed.
+    pub fn ready(&self, i: usize) -> (u32, u32) {
+        match &self.things[i].kind {
+            Kind::FromPipe(p) => {
+                let p = &self.pipes[*p];
+                ((if p.written > p.read { IN } else { 0 }) | if p.writers { 0 } else { ENDED }, p.changes)
+            }
+            Kind::ToPipe(p) => {
+                let p = &self.pipes[*p];
+                ((if RING - (p.written - p.read) >= PAGE { OUT } else { 0 }) | if p.readers { 0 } else { FAILED }, p.changes)
+            }
+            Kind::Count(n) => (if *n > 0 { IN | OUT } else { OUT }, self.counts),
+            Kind::Watch(_) => (0, 0),
+            _ => (IN | OUT, 0),
+        }
+    }
+
+    fn list(&mut self, i: usize) -> Result<&mut [Option<Watched>; WATCHED], isize> {
+        match self.things[i].kind {
+            Kind::Watch(w) => Ok(&mut self.watches[w]),
+            _ => Err(WRONG),
+        }
+    }
+
+    /// Adds (1), removes (2) or changes (3) what a list watches.
+    pub fn set_watch(&mut self, list: usize, how: usize, number: usize, thing: usize, what: u32, word: u64) -> Result<(), isize> {
+        if !matches!(self.things[thing].kind, Kind::FromPipe(_) | Kind::ToPipe(_) | Kind::Count(_)) {
+            return Err(NOT_ALLOWED);
+        }
+        let seen = self.ready(thing).1.wrapping_sub(1); // whatever is there now counts as new
+        let list = self.list(list)?;
+        let there = list.iter().position(|w| w.is_some_and(|w| w.number == number && w.thing == thing));
+        let new = Some(Watched { number, thing, what, word, seen });
+        match (how, there) {
+            (1, Some(_)) => return Err(-17),
+            (1, None) => *list.iter_mut().find(|w| w.is_none()).ok_or(-28isize)? = new,
+            (2, Some(i)) => list[i] = None,
+            (3, Some(i)) => list[i] = new,
+            (2 | 3, None) => return Err(-2),
+            _ => return Err(WRONG),
+        }
+        self.changed = true;
+        Ok(())
+    }
+
+    /// Tells which of the watched things are ready, up to a number of them.
+    pub fn watched(&mut self, list: usize, most: usize, mut tell: impl FnMut(usize, u32, u64) -> Option<()>) -> Result<Option<usize>, isize> {
+        self.list(list)?;
+        let mut n = 0;
+        for i in 0..WATCHED {
+            let Some(mut w) = self.list(list)?[i] else { continue };
+            let (now, changes) = self.ready(w.thing);
+            let now = now & (w.what | FAILED | ENDED);
+            if n == most || now == 0 || w.what & ONLY_CHANGES != 0 && w.seen == changes {
+                continue;
+            }
+            if tell(n, now, w.word).is_none() {
+                return Ok(None);
+            }
+            w.seen = changes;
+            if w.what & ONCE != 0 {
+                w.what = 0;
+            }
+            self.list(list)?[i] = Some(w);
+            n += 1;
+        }
+        Ok(Some(n))
+    }
+}
+
+/// Hands over the pages of a ring from a place on, piece by piece, each with its place in the whole.
+fn ring(pages: &[usize; 16], from: usize, size: usize, mut f: impl FnMut(usize, &mut [u8])) {
+    let mut done = 0;
+    while done < size {
+        let at = (from + done) % RING;
+        let n = (PAGE - at % PAGE).min(size - done);
+        f(done, unsafe { core::slice::from_raw_parts_mut((pages[at / PAGE] + at % PAGE + crate::KOFF) as *mut u8, n) });
+        done += n;
+    }
+}

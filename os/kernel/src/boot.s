@@ -1,16 +1,7 @@
 // The first instructions. They look like a Linux image, so QEMU and the Raspberry Pi's own starter can load them.
-.section .head, "ax"
-.global _start
-_start:
-    b 1f
-    .long 0
-    .quad 0x200000                  // from the start of memory
-    .quad __size
-    .quad 0b1010                    // little endian, 4 KB pages
-    .quad 0, 0, 0
-    .ascii "ARM\x64"
-    .long 0
-1:  mov x20, x0                     // the device tree
+.macro drop                         // to the level where kernels run, with x0 kept in x20
+    mov x20, x0
+    msr daifset, #0xf
     mrs x1, CurrentEL
     cmp x1, #(2 << 2)
     b.ne 2f
@@ -25,7 +16,46 @@ _start:
     adr x1, 2f
     msr elr_el2, x1
     eret
-2:  msr daifset, #0xf
+2:
+.endm
+
+.macro translate                    // with the table in x1
+    mov x2, #0xff                   // 0: memory, 1: devices
+    msr mair_el1, x2
+    ldr x2, =0x2b5193519            // 39 bit addresses, 4 KB pages, 40 bit memory
+    msr tcr_el1, x2
+    msr ttbr0_el1, x1
+    msr ttbr1_el1, x1
+    mov x2, #(3 << 20)              // programs may use the vector registers; the kernel never does
+    msr cpacr_el1, x2
+    mov x2, #3                      // and read the clock
+    msr cntkctl_el1, x2
+    dsb sy
+    tlbi vmalle1
+    dsb sy
+    isb
+    mrs x2, sctlr_el1
+    mov x3, #0x1005                 // translation and both caches
+    orr x2, x2, x3
+    ldr x3, =0x405c000              // programs may clean caches, clear memory by the line, and wait for events
+    orr x2, x2, x3
+    bic x2, x2, #(1 << 19)
+    msr sctlr_el1, x2
+    isb
+.endm
+
+.section .head, "ax"
+.global _start
+_start:
+    b 1f
+    .long 0
+    .quad 0x200000                  // from the start of memory
+    .quad __size
+    .quad 0b1010                    // little endian, 4 KB pages
+    .quad 0, 0, 0
+    .ascii "ARM\x64"
+    .long 0
+1:  drop
     adrp x1, __bss
     add x1, x1, :lo12:__bss
     adrp x2, __end
@@ -48,30 +78,29 @@ _start:
     add x4, x4, #1
     cmp x4, #4
     b.ne 5b
-    mov x2, #0xff                   // 0: memory, 1: devices
-    msr mair_el1, x2
-    ldr x2, =0x2b5193519            // 39 bit addresses, 4 KB pages, 40 bit memory
-    msr tcr_el1, x2
-    msr ttbr0_el1, x1
-    msr ttbr1_el1, x1
-    mov x2, #(3 << 20)              // programs may use the vector registers; the kernel never does
-    msr cpacr_el1, x2
-    dsb sy
-    tlbi vmalle1
-    dsb sy
-    isb
-    mrs x2, sctlr_el1
-    mov x3, #0x1005                 // translation and both caches
-    orr x2, x2, x3
-    bic x2, x2, #(1 << 19)
-    msr sctlr_el1, x2
-    isb
+    translate
     ldr x1, =STACK_TOP
     mov sp, x1
     ldr x1, =VECTORS
     msr vbar_el1, x1
     mov x0, x20
+    msr tpidr_el1, xzr              // the number of this processor
     ldr x1, =main
+    br x1
+
+.global _second                     // the other processors, with their number in x0
+_second:
+    drop
+    adrp x1, BOOT_TABLE
+    add x1, x1, :lo12:BOOT_TABLE
+    translate
+    ldr x1, =STACK_TOP
+    sub x1, x1, x20, lsl #16
+    mov sp, x1
+    ldr x1, =VECTORS
+    msr vbar_el1, x1
+    msr tpidr_el1, x20
+    ldr x1, =second
     br x1
 .ltorg
 
@@ -114,6 +143,7 @@ save:
     stp x2, x3, [sp, #256]
     mov x1, sp
     bl trap
+restore:
     ldp x2, x3, [sp, #256]
     msr elr_el1, x2
     msr spsr_el1, x3
@@ -137,23 +167,41 @@ save:
     add sp, sp, #288
     eret
 
-.global enter_program               // entry, stack
-enter_program:
-    msr elr_el1, x0
-    msr sp_el0, x1
-    msr spsr_el1, xzr
-    ldr x2, =STACK_TOP
-    mov sp, x2
-    .irp r, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30
-    mov x\r, xzr
+.global begin                       // this processor starts to take turns
+begin:
+    sub sp, sp, #288
+    mov x0, sp
+    bl take_turns
+    b restore
+
+.arch_extension fp
+.arch_extension simd
+.global keep_floats                 // 32 registers of 16 bytes, then two of 8
+keep_floats:
+    .irp r, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    str q\r, [x0, #(\r * 16)]
     .endr
-    eret
+    mrs x1, fpsr
+    mrs x2, fpcr
+    add x0, x0, #512
+    stp x1, x2, [x0]
+    ret
+.global load_floats
+load_floats:
+    .irp r, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    ldr q\r, [x0, #(\r * 16)]
+    .endr
+    add x0, x0, #512
+    ldp x1, x2, [x0]
+    msr fpsr, x1
+    msr fpcr, x2
+    ret
 
 .section .bss
 .balign 4096
 .global BOOT_TABLE
 BOOT_TABLE: .skip 4096
 .balign 4096
-.skip 65536
+.skip 262144                        // 64 KB for each processor
 .global STACK_TOP
 STACK_TOP:

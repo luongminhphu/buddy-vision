@@ -1,5 +1,5 @@
 //! Memory: which pieces are free, and what a program sees at which address.
-use crate::{KOFF, program::Cell, tree::Machine};
+use crate::{KOFF, cpu, program::Cell, tree::Machine};
 use core::arch::asm;
 use core::ops::Range;
 
@@ -13,6 +13,7 @@ const PROGRAM: usize = 1 << 6;
 const FIXED: usize = 1 << 7; // cannot be written
 const NOT_BY_KERNEL: usize = 1 << 53; // cannot be run by the kernel
 const NOT_BY_PROGRAM: usize = 1 << 54;
+const OF_ONE: usize = 1 << 11; // this program's only, so the processor keeps it apart by the program's number
 const OWN: usize = 1 << 55; // the page goes back when it is unmapped; one of a file does not
 const PLACE: usize = 0xffff_ffff_f000;
 
@@ -81,7 +82,7 @@ pub fn left() -> usize {
 }
 
 /// A page of zeros, by its physical address.
-fn take() -> Option<usize> {
+pub fn take() -> Option<usize> {
     let f = FREE.get();
     let page = if f.chain != 0 {
         let page = f.chain;
@@ -101,7 +102,7 @@ fn take() -> Option<usize> {
     Some(page)
 }
 
-fn give(page: usize) {
+pub fn give(page: usize) {
     let f = FREE.get();
     unsafe { *((page + KOFF) as *mut usize) = f.chain };
     (f.chain, f.left) = (page, f.left + 1);
@@ -115,27 +116,159 @@ pub struct Piece {
     pub may: u32,
 }
 
-const PIECES: usize = 8192;
+const PIECES: usize = 4096;
 
-/// What one program sees.
+/// What one program sees, or two while one starts the other.
 pub struct Space {
     top: usize,
-    pieces: [Piece; PIECES], // in order, never touching
+    number: usize,
+    pieces: &'static mut [Piece], // in order, never touching
     count: usize,
+    pub users: usize,
+    on: u32,    // the processors that see it now, one bit each
+    known: u32, // those whose translations of it are right
+    pub heap: usize,
+    pub heap_end: usize,
     pub used: usize, // pages of its own
     pub most: usize,
 }
 
 pub struct Full;
 
+/// Memory for the kernel's own lists, which is never given back.
+pub fn list<T>(count: usize, new: impl Fn(usize) -> T) -> &'static mut [T] {
+    let f = FREE.get();
+    let pages = up(count * size_of::<T>()) / PAGE;
+    let at = (f.fresh.start + KOFF) as *mut T;
+    f.fresh.start += pages * PAGE;
+    f.left -= pages;
+    for i in 0..count {
+        unsafe { at.add(i).write(new(i)) };
+    }
+    unsafe { core::slice::from_raw_parts_mut(at, count) }
+}
+
+static NOTHING: Cell<Table> = Cell::new(Table([0; 512]));
+
+/// This processor sees no program's memory any more.
+pub fn leave() {
+    see(NOTHING.get() as *const _ as usize - KOFF);
+}
+
+fn see(table: usize) {
+    unsafe { asm!("msr ttbr0_el1, {}", "isb", in(reg) table) };
+}
+
+/// The other processors take over the kernel's table.
+pub fn join() {
+    leave();
+    let table = &KERNEL.get()[0] as *const _ as usize - KOFF;
+    unsafe { asm!("msr ttbr1_el1, {}", "isb", "tlbi vmalle1", "dsb nsh", "isb", in(reg) table) };
+}
+
 impl Space {
-    pub const fn new() -> Space {
-        Space { top: 0, pieces: [Piece { start: 0, end: 0, may: 0 }; PIECES], count: 0, used: 0, most: 0 }
+    pub fn new(i: usize) -> Space {
+        let pieces = list(PIECES, |_| Piece { start: 0, end: 0, may: 0 });
+        Space { top: 0, number: i + 1, pieces, count: 0, users: 0, on: 0, known: 0, heap: 0, heap_end: 0, used: 0, most: 0 }
     }
 
-    pub fn open(&mut self) {
-        self.top = take().expect("memory for a program");
-        unsafe { asm!("dsb ishst", "msr ttbr0_el1, {}", "isb", "tlbi vmalle1", "dsb ish", "isb", in(reg) self.top) };
+    pub fn open(&mut self) -> Option<()> {
+        self.top = take()?;
+        (self.count, self.users, self.used, self.most) = (0, 1, 0, 0);
+        Some(())
+    }
+
+    /// This processor sees this space from now on.
+    pub fn enter(&mut self) {
+        let me = 1 << cpu::number();
+        unsafe {
+            asm!("dsb ishst");
+            if self.known & me == 0 {
+                asm!("tlbi aside1, {}", "dsb nsh", in(reg) self.number << 48);
+            }
+        }
+        (self.on, self.known) = (self.on | me, self.known | me);
+        see(self.number << 48 | self.top);
+    }
+
+    /// And no more.
+    pub fn leave(&mut self) {
+        self.on &= !(1 << cpu::number());
+        leave();
+    }
+
+    /// Gives everything back. No processor may see it any more.
+    pub fn close(&mut self) {
+        assert_eq!(self.on, 0, "a space in use");
+        self.known = 0;
+        unsafe { asm!("dsb ishst", "tlbi aside1is, {}", "dsb ish", "isb", in(reg) self.number << 48) };
+        let table = |at: usize| unsafe { &*((at + KOFF) as *const [usize; 512]) };
+        for &second in table(self.top).iter().filter(|e| **e != 0) {
+            for &third in table(second & PLACE).iter().filter(|e| **e != 0) {
+                table(third & PLACE).iter().filter(|e| **e & OWN != 0).for_each(|e| give(e & PLACE));
+                give(third & PLACE);
+            }
+            give(second & PLACE);
+        }
+        give(self.top);
+        (self.top, self.count, self.used) = (0, 0, 0);
+    }
+
+    /// The program's memory from an address to the end of that page, as the kernel sees it. None when the program may
+    /// not use it this way itself. The kernel never follows a program's pointer in any other way.
+    pub fn page(&mut self, at: usize, may: u32) -> Option<&'static mut [u8]> {
+        if at >= TOP || !self.piece(at).is_some_and(|p| p.may & may == may) {
+            return None;
+        }
+        let there = self.entry(at, false).map_or(0, |e| *e);
+        let e = if there & 0b11 != 0 { there } else { self.touch(at, may).then(|| *self.entry(at, false).unwrap())? };
+        let within = at % PAGE;
+        Some(unsafe { core::slice::from_raw_parts_mut(((e & PLACE) + within + KOFF) as *mut u8, PAGE - within) })
+    }
+
+    pub fn get(&mut self, at: usize, to: &mut [u8]) -> Option<()> {
+        let mut done = 0;
+        while done < to.len() {
+            let from = self.page(at.checked_add(done)?, READ)?;
+            let n = from.len().min(to.len() - done);
+            to[done..done + n].copy_from_slice(&from[..n]);
+            done += n;
+        }
+        Some(())
+    }
+
+    pub fn put(&mut self, at: usize, from: &[u8]) -> Option<()> {
+        let mut done = 0;
+        while done < from.len() {
+            let to = self.page(at.checked_add(done)?, WRITE)?;
+            let n = to.len().min(from.len() - done);
+            to[..n].copy_from_slice(&from[done..done + n]);
+            done += n;
+        }
+        Some(())
+    }
+
+    /// Whether nothing is between two addresses.
+    pub fn is_free(&self, r: &Range<usize>) -> bool {
+        self.pieces().get(self.after(r.start)).is_none_or(|p| p.start >= r.end)
+    }
+
+    /// Empties pages without unmapping them: they read as zero afterwards.
+    pub fn forget(&mut self, r: Range<usize>) {
+        // First out of sight, then flushed, then free. The page waits in the entry with its valid bits off.
+        let mut any = false;
+        self.each(r.clone(), |_, _, e| (*e, any) = (*e & !0b11, true));
+        if !any {
+            return;
+        }
+        self.flush(r.clone());
+        self.each(r, |s, _, e| {
+            if *e & OWN != 0 {
+                give(*e & PLACE);
+                s.used -= 1;
+            }
+            *e = 0;
+        });
     }
 
     fn pieces(&self) -> &[Piece] {
@@ -231,7 +364,7 @@ impl Space {
                 if !make {
                     return None;
                 }
-                *e = take()? | 0b11; // shortcut: these pages stay until the program ends, give them back once programs come and go
+                *e = take()? | 0b11; // stays until the program ends
             }
             table = *e & PLACE;
         }
@@ -240,7 +373,7 @@ impl Space {
 
     fn bits(may: u32) -> usize {
         // Never both: what a program can write it cannot run.
-        USED | PROGRAM | NOT_BY_KERNEL | if may & WRITE == 0 { FIXED } else { 0 } | if may & (RUN | WRITE) == RUN { 0 } else { NOT_BY_PROGRAM }
+        USED | PROGRAM | OF_ONE | NOT_BY_KERNEL | if may & WRITE == 0 { FIXED } else { 0 } | if may & (RUN | WRITE) == RUN { 0 } else { NOT_BY_PROGRAM }
     }
 
     /// Shows a page of a file at an address.
@@ -272,7 +405,11 @@ impl Space {
         let mut at = r.start;
         while at < r.end {
             match self.entry(at, false) {
-                None => at = (at | ((1 << 21) - 1)) + 1, // nothing in these 2 MB
+                None => {
+                    // Nothing in these 2 MB, or not even in this 1 GB.
+                    let empty = unsafe { *((self.top + KOFF + (at >> 30 & 511) * 8) as *const usize) } == 0;
+                    at = (at | ((1 << if empty { 30 } else { 21 }) - 1)) + 1;
+                }
                 Some(e) => {
                     if *e != 0 {
                         f(self, at, e);
@@ -283,16 +420,20 @@ impl Space {
         }
     }
 
-    /// Forgets old translations before their pages can go to someone else.
-    fn flush(r: Range<usize>) {
+    /// Forgets old translations before their pages can go to someone else. Processors that do not see this space now
+    /// are not disturbed: they forget all of it when they come back.
+    fn flush(&mut self, r: Range<usize>) {
+        let me = 1 << cpu::number();
+        let alone = self.on & !me == 0;
+        self.known &= self.on | me;
+        let number = self.number << 48;
         unsafe {
             asm!("dsb ishst");
-            if r.len() > 64 * PAGE {
-                asm!("tlbi vmalle1is");
-            } else {
-                for at in r.step_by(PAGE) {
-                    asm!("tlbi vaale1is, {}", in(reg) at >> 12);
-                }
+            match (r.len() > 64 * PAGE, alone) {
+                (true, true) => asm!("tlbi aside1, {}", in(reg) number),
+                (true, false) => asm!("tlbi aside1is, {}", in(reg) number),
+                (false, true) => r.step_by(PAGE).for_each(|at| asm!("tlbi vae1, {}", in(reg) number | at >> 12)),
+                (false, false) => r.step_by(PAGE).for_each(|at| asm!("tlbi vae1is, {}", in(reg) number | at >> 12)),
             }
             asm!("dsb ish", "isb");
         }
@@ -304,16 +445,7 @@ impl Space {
         let (from, to) = (self.after(r.start), self.pieces().partition_point(|p| p.start < r.end));
         self.pieces.copy_within(to..self.count, from);
         self.count -= to - from;
-        // First out of sight, then flushed, then free. The page waits in the entry with its valid bits off.
-        self.each(r.clone(), |_, _, e| *e &= !0b11);
-        Self::flush(r.clone());
-        self.each(r, |s, _, e| {
-            if *e & OWN != 0 {
-                give(*e & PLACE);
-                s.used -= 1;
-            }
-            *e = 0;
-        });
+        self.forget(r);
         Ok(())
     }
 
@@ -340,7 +472,7 @@ impl Space {
             let kept = *e & (PLACE | OWN);
             *e = if may == 0 { kept | 1 << 10 } else { kept | Self::bits(may) };
         });
-        Self::flush(r);
+        self.flush(r);
         Ok(())
     }
 
@@ -355,7 +487,7 @@ impl Space {
             }
             None => whole = None,
         });
-        Self::flush(from);
+        self.flush(from);
         whole
     }
 }
