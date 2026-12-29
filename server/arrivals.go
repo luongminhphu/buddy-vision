@@ -110,6 +110,7 @@ func (s *store) recognitions(id, since, event int64, usual []int64) ([]sighting,
 
 // cameBySight tells the ways home that the server itself recognised somebody.
 func (a *app) cameBySight(e event, subjectID int64) {
+	defer spoke.Caught()
 	if at := time.Unix(e.At, 0); time.Since(at) <= labelsFresh {
 		a.arrived(child{ID: subjectID, local: true}, sighting{ID: e.ID, CameraID: e.CameraID}, at)
 	}
@@ -117,6 +118,7 @@ func (a *app) cameBySight(e event, subjectID int64) {
 
 // arrived is told of every certain sighting, or for a local child of an event by its id. It counts in the hours, and later that day when the child was missed before.
 func (a *app) arrived(c child, x sighting, now time.Time) {
+	defer spoke.Caught()
 	list, err := a.store.automations()
 	if err != nil {
 		slog.Error("automations", "err", err)
@@ -376,6 +378,7 @@ func (a *app) getArrivalDay(w http.ResponseWriter, r *request) error {
 
 // endArrival runs when the hours are over.
 func (a *app) endArrival(x automation, due time.Time) {
+	defer spoke.Caught()
 	kids, err := a.awaited(x.When)
 	if err != nil {
 		slog.Error("children", "err", err)

@@ -82,9 +82,11 @@ func (a *app) watchNodes(ctx context.Context) {
 	a.nodes.started = time.Now()
 	a.nodes.mu.Unlock()
 	a.giveSetupHere()
-	go a.nodes.station.Run(ctx)
-	go a.nodes.station.Send(ctx, func(_ context.Context, _ string, data any) (json.RawMessage, error) {
-		return nil, a.saveReadings(0, data.([]spoke.Reading), time.Now())
+	go spoke.Steady(ctx, a.nodes.station.Run)
+	go spoke.Steady(ctx, func(ctx context.Context) {
+		a.nodes.station.Send(ctx, func(_ context.Context, _ string, data any) (json.RawMessage, error) {
+			return nil, a.saveReadings(0, data.([]spoke.Reading), time.Now())
+		})
 	})
 	var sampled time.Time
 	for {
@@ -458,6 +460,7 @@ func (a *app) beginUpdate(ctx context.Context, p nodeProgram, now time.Time) err
 		call.Do, limit = "system", spoke.SystemTakes
 	}
 	go func() {
+		defer spoke.Caught()
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
 		defer cancel()
 		_, err := l.ask(ctx, call)
@@ -569,6 +572,7 @@ func (a *app) setupFor(id int64, follows bool) (setup spoke.Setup, err error) {
 
 // giveSetup makes what a spoke has the same as what it should have. Without force it sends only what is new.
 func (a *app) giveSetup(ctx context.Context, l *spokeLink, force bool) {
+	defer spoke.Caught()
 	l.giving.Lock() // one at a time, or an older one could arrive last
 	defer l.giving.Unlock()
 	hub.mu.Lock()
@@ -611,6 +615,7 @@ func (a *app) giveSetupHere() {
 
 // giveSetupTo tells one place, if it is there now. Otherwise it gets it when it connects.
 func (a *app) giveSetupTo(id int64) {
+	defer spoke.Caught()
 	if id == 0 {
 		a.giveSetupHere()
 	} else if l := hub.get(id); l != nil {

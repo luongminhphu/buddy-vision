@@ -64,7 +64,7 @@ func Ask(ctx context.Context, q Question) []Answer {
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
 	}
-	var wg sync.WaitGroup
+	var wg Group
 	var mu sync.Mutex
 	var list []Answer
 	hear := func(conn *net.UDPConn) {
@@ -132,7 +132,7 @@ func last(p netip.Prefix) netip.Addr {
 
 // Open lists the addresses and ports that accept a connection.
 func Open(ctx context.Context, ports []uint16) []string {
-	var wg sync.WaitGroup
+	var wg Group
 	var mu sync.Mutex
 	list := []string{}
 	slots := make(chan struct{}, 256)

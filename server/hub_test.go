@@ -337,7 +337,8 @@ func TestMakersSayWhatTheyAre(t *testing.T) {
 func TestMessagesBetweenHubAndSpoke(t *testing.T) {
 	got := make(chan string, 2)
 	oldConnected := spoke.Connected
-	t.Cleanup(func() { spoke.Connected = oldConnected; delete(spokeCalls, "hello") })
+	t.Cleanup(func() { spoke.Connected = oldConnected; delete(spokeCalls, "hello"); delete(spokeCalls, "broken") })
+	spokeCalls["broken"] = func(*app, context.Context, int64, json.RawMessage) (any, error) { panic("a mistake") }
 	setPolicy(t, func(data json.RawMessage) error {
 		if data[0] == '[' { // the home's own rules, sent as it connects, are an object
 			got <- string(data)
@@ -345,6 +346,9 @@ func TestMessagesBetweenHubAndSpoke(t *testing.T) {
 		return nil
 	})
 	spoke.Connected = func(ctx context.Context, tell func(context.Context, string, any) (json.RawMessage, error)) {
+		if _, err := tell(ctx, "broken", nil); err == nil { // our mistake there costs this answer, and not the connection
+			t.Error("a broken part answered")
+		}
 		answer, err := tell(ctx, "hello", 7)
 		if _, unknown := tell(ctx, "nonsense", nil); err != nil || unknown == nil {
 			t.Error(err, unknown)

@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Imou cameras keep their person detection closed on the home network, so it goes through Imou's Open Platform, with an
@@ -332,7 +334,7 @@ func (a *app) matchImou(ctx context.Context, x imouAccount) error {
 		return err
 	}
 	serials := make([]string, len(cameras))
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	for i, c := range cameras {
 		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(ctx, imouWait)

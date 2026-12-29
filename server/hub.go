@@ -122,7 +122,7 @@ func (h *spokeLinks) addMACs(macs map[string]string) {
 
 // each asks all connected homes at once.
 func (h *spokeLinks) each(f func(*spokeLink)) {
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	for _, l := range h.all() {
 		wg.Go(func() { f(l) })
 	}
@@ -274,12 +274,14 @@ func forPlayer(ctx context.Context, addr string) (string, error) {
 	}
 	context.AfterFunc(ctx, func() { l.Close() })
 	go func() {
+		defer spoke.Caught()
 		for {
 			player, err := l.Accept()
 			if err != nil {
 				return
 			}
 			go func() {
+				defer spoke.Caught()
 				defer player.Close()
 				device, err := dialCamera(forVideo(ctx), 5*time.Second, target)
 				if err != nil {
@@ -353,7 +355,7 @@ func (h *spokeLinks) discover(ctx context.Context) (list []discovered) {
 }
 
 func (h *spokeLinks) discoverIn(ctx context.Context, l *spokeLink) []discovered {
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	var list, scanned []discovered
 	var makers map[string]discovered
 	wg.Go(func() { list = l.announced(ctx) })
@@ -395,7 +397,7 @@ func (l *spokeLink) scan(ctx context.Context) (list []discovered) {
 		}
 	}
 	var mu sync.Mutex
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	slots := make(chan struct{}, 24)
 	for host := range hosts {
 		slots <- struct{}{}
@@ -726,6 +728,7 @@ func (a *app) linkSpoke(w http.ResponseWriter, r *http.Request) {
 
 // keepVideo makes that the way for pictures as long as both connections last.
 func (h *spokeLinks) keepVideo(l *spokeLink, session *yamux.Session) {
+	defer spoke.Caught()
 	h.mu.Lock()
 	old := l.video
 	l.video = session
@@ -757,6 +760,8 @@ func (c *countedConn) Read(p []byte) (int, error) {
 }
 
 func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session, bytes *atomic.Int64) {
+	defer spoke.Caught()
+	defer session.Close()
 	l := &spokeLink{id: id, session: session, ticket: rand.Text(), since: time.Now(), hello: hello, bytes: bytes}
 	hub.mu.Lock()
 	old := hub.links[id]
@@ -778,6 +783,7 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session, byt
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
+		defer spoke.Caught()
 		hub.lookAt(ctx, l, false)
 		a.giveRules(ctx, l)
 		a.giveSetup(ctx, l, true)
@@ -801,6 +807,7 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session, byt
 var spokeCalls = map[string]func(a *app, ctx context.Context, spokeID int64, data json.RawMessage) (any, error){}
 
 func (a *app) hearSpoke(ctx context.Context, l *spokeLink) {
+	defer spoke.Caught()
 	slots := make(chan struct{}, 4) // a spoke gone mad must not take all the memory
 	for {
 		stream, err := l.session.Accept()
@@ -809,6 +816,7 @@ func (a *app) hearSpoke(ctx context.Context, l *spokeLink) {
 		}
 		slots <- struct{}{}
 		go func() {
+			defer spoke.Caught()
 			defer func() { stream.Close(); <-slots }()
 			call, err := spoke.ReadCall(stream)
 			if err != nil {

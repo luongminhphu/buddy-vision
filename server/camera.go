@@ -17,6 +17,7 @@ import (
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/h264"
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/h265"
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/mpeg4audio"
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // bv-camera (camera/, in Rust) reads a camera's video without holding a frame back. ffmpeg waits for the next
@@ -183,6 +184,7 @@ func newPhoneSound(ctx context.Context, kind string, rate, channels int, out *ou
 	}
 	p := &phoneSound{in: in, chunks: make(chan []byte, 100), start: make(chan int64, 1), silence: silence, rate: int64(max(1, rate*channels)), done: make(chan struct{})}
 	go func() { // a converter that hangs must not stop the picture
+		defer spoke.Caught()
 		for chunk := range p.chunks {
 			if _, err := in.Write(chunk); err != nil {
 				break
@@ -193,6 +195,7 @@ func newPhoneSound(ctx context.Context, kind string, rate, channels int, out *ou
 		}
 	}()
 	go func() {
+		defer spoke.Caught()
 		defer close(p.done)
 		defer cmd.Wait()
 		read := bufio.NewReader(aac)

@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // "Lần ngược": the household marks a spot in the picture, and the server walks back through the recordings to find
@@ -397,8 +399,13 @@ func (a *app) startLookback(w http.ResponseWriter, r *request) error {
 	s.mu.Unlock()
 
 	go func() {
+		defer spoke.Caught()
 		defer cancel()
-		state, err := a.runLookback(ctx, conn, l, sp, in.Until > 0)
+		var state string
+		err := spoke.Attempt(func() (err error) {
+			state, err = a.runLookback(ctx, conn, l, sp, in.Until > 0)
+			return err
+		})
 		var known apiError
 		s.update(l, func() {
 			switch {

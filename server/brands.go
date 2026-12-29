@@ -118,7 +118,7 @@ var onvifPorts = []string{"80", "2020", "8000", "8080", "8899", "5000"}
 // findService looks for an ONVIF service on the usual ports of a host, then for plain video. It sends no password.
 func findService(ctx context.Context, host string) (string, bool) {
 	found := make([]string, len(onvifPorts))
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	for i, port := range onvifPorts {
 		wg.Go(func() {
 			addr := net.JoinHostPort(host, port)
@@ -157,7 +157,7 @@ func findService(ctx context.Context, host string) (string, bool) {
 // and works where multicast does not, such as inside Kubernetes.
 func scanNetwork(ctx context.Context, network netip.Prefix) []discovered {
 	var mu sync.Mutex
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	list := []discovered{}
 	slots := make(chan struct{}, 128) // 512 addresses in about 8 seconds
 	for ip := network.Masked().Addr(); network.Contains(ip); ip = ip.Next() {

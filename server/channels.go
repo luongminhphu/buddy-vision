@@ -16,6 +16,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Alerts can also go to email, a Teams channel and a Discord channel. Only words are sent, never pictures.
@@ -46,6 +48,7 @@ func (a *app) tell(except int64, write func(scope) message) {
 			continue
 		}
 		go func() {
+			defer spoke.Caught()
 			err := a.deliverTo(c, m)
 			for _, wait := range []time.Duration{5 * time.Second, time.Minute} {
 				if err == nil {

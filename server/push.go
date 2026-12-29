@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 var deviceToken = regexp.MustCompile(`^[0-9a-f]{64,200}$`)
@@ -100,6 +101,7 @@ func (p *pusher) send(st *store, except int64, write func(scope) message) {
 		return
 	}
 	go func() {
+		defer spoke.Caught()
 		list, err := st.devices(except)
 		if err != nil {
 			slog.Error("push devices", "err", err)

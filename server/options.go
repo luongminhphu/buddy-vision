@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // option is one Advanced control. The app draws it from Kind alone, so a camera can offer
@@ -153,6 +155,7 @@ func (s *store) oldOptions(id string) (bool, error) {
 
 // renewOptions reads the list again while people use the one from an earlier build. When it can't, the next look tries again.
 func (a *app) renewOptions(ctx context.Context, id string, was time.Time) {
+	defer spoke.Caught()
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	at := time.Now()

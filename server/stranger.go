@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"slices"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Somebody the app can't name: a stranger, or one of the household it could not make out. Flows with the trigger "stranger" hear
@@ -69,6 +71,7 @@ func stayed(seen []unknownSeen, cameraID string, event, at int64) time.Duration 
 
 // unknownPerson starts the flows about strangers. clear: a face was seen well and is nobody's.
 func (a *app) unknownPerson(ctx context.Context, e event, clear bool) {
+	defer spoke.Caught()
 	if a.hidden(e.CameraID) != nil {
 		return
 	}

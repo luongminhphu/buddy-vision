@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Lights, sirens and locks: what one camera sees can switch something on in another home. For now they are the ones
@@ -160,7 +162,7 @@ func (a *app) switchOffDue(ctx context.Context, now time.Time) {
 		slog.Error("gadgets", "err", err)
 		return
 	}
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	for _, g := range list {
 		if g.OffAt != 0 && g.OffAt <= now.Unix() {
 			wg.Go(func() {
@@ -175,12 +177,14 @@ func (a *app) switchOffDue(ctx context.Context, now time.Time) {
 
 // react switches on what a watch asks for.
 func (a *app) react(w watch, kinds ...string) {
+	defer spoke.Caught()
 	for _, x := range w.Switches {
 		g, err := a.store.gadget(x.Gadget)
 		if err != nil || !slices.Contains(kinds, g.Kind) || g.IsOn && g.OffAt == 0 { // somebody wants it on for longer
 			continue
 		}
 		go func() {
+			defer spoke.Caught()
 			ctx, cancel := context.WithTimeout(context.Background(), gadgetWait)
 			defer cancel()
 			a.turn(ctx, g, true, x.Seconds, time.Now())
@@ -250,7 +254,7 @@ func (a *app) findGadgets(w http.ResponseWriter, r *request) error {
 	defer cancel()
 	found, silent := []gadget{}, []string{}
 	var mu sync.Mutex
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	slots := make(chan struct{}, 8)
 	for _, c := range cameras {
 		wg.Go(func() {

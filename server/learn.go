@@ -10,6 +10,8 @@ import (
 	"math"
 	"slices"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // How recognising gets better from day to day. A guess that somebody confirms teaches the app a face it was unsure about.
@@ -81,6 +83,7 @@ func (s *store) learnFace(id, group int64, numbers []float64, source string, now
 
 // learnConfirmed reads the faces of a group after somebody said who it is.
 func (a *app) learnConfirmed(ctx context.Context, group, id int64) {
+	defer spoke.Caught()
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	known, err := a.store.knownFaces(household)
@@ -136,6 +139,7 @@ func (a *app) learnLabel(ctx context.Context, e event, id int64) error {
 
 // lookAgain looks for the person in the picture of an event, now that somebody said that one is there.
 func (a *app) lookAgain(ctx context.Context, e event, id int64) {
+	defer spoke.Caught()
 	if !a.findsPeople(e.CameraID) {
 		return
 	}

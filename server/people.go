@@ -21,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Who is in the picture. Whatever a camera reports, bv-face looks for people on this machine, so that cameras which only
@@ -490,6 +492,7 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 		if len(mes) == 0 { // the same people, most likely
 			if somebody {
 				go func() {
+					defer spoke.Caught()
 					if <-other.done; !other.told {
 						a.unknownPerson(ctx, e, false)
 					}

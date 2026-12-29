@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // An admin can say which of the known people they are. When nobody but them was seen, and that is certain, no alert is sent.
@@ -69,6 +71,7 @@ func (a *app) surelyMe(x spotted, m me, at int64) (yes bool) {
 
 // waitForMe finds out who it was before anybody is told.
 func (a *app) waitForMe(ctx context.Context, saw occurrence) {
+	defer spoke.Caught()
 	early := saw
 	early.held = true
 	go a.automate(early) // the flows that want to run for an admin too

@@ -271,7 +271,7 @@ func (s *Station) Look(ctx context.Context, now time.Time) {
 		asked bool
 	}
 	answers := make([]answer, len(list))
-	var wg sync.WaitGroup
+	var wg Group
 	slots := make(chan struct{}, 8)
 	for i, w := range list {
 		at, known := whereIs(cards, w.Sensor)

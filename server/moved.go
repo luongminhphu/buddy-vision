@@ -26,7 +26,11 @@ var arpTable = func() map[string]string {
 // announced asks all cameras on the network to say who they are. Tests replace it.
 var announced = func(ctx context.Context) ([]discovered, error) {
 	elsewhere := make(chan []discovered, 1)
-	go func() { elsewhere <- hub.announced(ctx) }()
+	go func() {
+		defer spoke.Caught()
+		defer close(elsewhere)
+		elsewhere <- hub.announced(ctx)
+	}()
 	list, err := discover(ctx)
 	return append(list, <-elsewhere...), err
 }
@@ -218,6 +222,7 @@ func (s *store) moveCamera(id, from, to, mac string) error {
 func wakeNetwork(ctx context.Context) {
 	looked := make(chan struct{})
 	go func() {
+		defer spoke.Caught()
 		defer close(looked)
 		hub.look(ctx, true)
 	}()

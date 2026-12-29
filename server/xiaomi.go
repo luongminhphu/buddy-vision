@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/AlexxIT/go2rtc/pkg/xiaomi"
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Xiaomi cameras have neither ONVIF nor RTSP. go2rtc, a program of its own in the server's image, speaks their language
@@ -235,7 +236,7 @@ func askXiaomi(account, token string) ([]xiaomiCamera, error) {
 		return nil, err
 	}
 	var mu sync.Mutex
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	var list []xiaomiCamera
 	var failed error
 	answered := false
@@ -430,11 +431,11 @@ func (a *app) watchXiaomi(ctx context.Context) {
 	if !hasBridge() {
 		return
 	}
-	go func() {
+	go spoke.Steady(ctx, func(ctx context.Context) {
 		for sleep(ctx, 15*time.Minute) {
 			a.followXiaomi()
 		}
-	}()
+	})
 	var last string
 	var stop func()
 	for {
@@ -467,6 +468,7 @@ func runBridge(ctx context.Context, config []byte) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
+		defer spoke.Caught()
 		defer close(done)
 		for ctx.Err() == nil {
 			started := time.Now()

@@ -26,6 +26,7 @@ import (
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/mpeg4audio"
 	"github.com/bluenviron/mediacommon/v2/pkg/formats/mpegts"
 	tscodecs "github.com/bluenviron/mediacommon/v2/pkg/formats/mpegts/codecs"
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 const (
@@ -111,11 +112,11 @@ type stream struct {
 
 func newLiveManager() *liveManager {
 	m := &liveManager{streams: map[string]*stream{}, tickets: map[string]*ticket{}, reader: map[string]reader{}, tallies: map[string]*tally{}}
-	go func() {
+	go spoke.Steady(context.Background(), func(context.Context) {
 		for range time.Tick(5 * time.Second) {
 			m.reap(time.Now())
 		}
-	}()
+	})
 	return m
 }
 
@@ -229,6 +230,7 @@ func (m *liveManager) touch(t *ticket) *stream {
 		t.played = s
 	}
 	go func() {
+		defer spoke.Caught()
 		defer close(s.done)
 		defer cancel()
 		err := m.pull(ctx, t.key, s, t.source)

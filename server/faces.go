@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Regulars who agreed to it are recognised by their face, at the cameras a flow of the counter names. bv-face (face/, in
@@ -317,6 +319,7 @@ func (a *app) removeFaces(w http.ResponseWriter, r *request) error {
 
 // seekRegulars looks at who came, for as long as somebody faces the camera.
 func (a *app) seekRegulars(ctx context.Context, cameraID, kind string) {
+	defer spoke.Caught()
 	if kind != "motion" && !slices.Contains(peopleKinds, kind) || !a.greets(cameraID) {
 		return
 	}

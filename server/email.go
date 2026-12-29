@@ -17,6 +17,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Sign-in with a code sent by email. The code proves the mailbox, as Google proves an account,
@@ -154,6 +156,7 @@ func (a *app) sendEmailCode(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("no code sent: too many in a short time", "provider", "email")
 	} else {
 		go func() {
+			defer spoke.Caught()
 			if err := a.sendMail(to, code, language); err != nil {
 				slog.Error("sign-in code not sent", "err", err)
 			}

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/luongminhphu/buddy-vision/server/onvif"
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // Playback reads what the camera's memory card or the recorder keeps: this server stores no video.
@@ -366,12 +367,14 @@ func replayAt(ctx context.Context, addr, from string, lasts time.Duration) (stri
 	context.AfterFunc(ctx, func() { l.Close() })
 	device := *u
 	go func() {
+		defer spoke.Caught()
 		for {
 			player, err := l.Accept()
 			if err != nil {
 				return
 			}
 			go func() {
+				defer spoke.Caught()
 				if err := relayReplay(ctx, player, &device, from, lasts); err != nil && ctx.Err() == nil {
 					slog.Info("replay relay ended", "err", err)
 				}
@@ -396,6 +399,7 @@ func relayReplay(ctx context.Context, player net.Conn, u *url.URL, from string, 
 	defer device.Close()
 	defer context.AfterFunc(ctx, func() { player.Close(); device.Close() })()
 	go func() {
+		defer spoke.Caught()
 		io.Copy(player, device)
 		player.Close()
 	}()

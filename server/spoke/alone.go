@@ -155,7 +155,7 @@ type alone struct {
 func (s *Station) Serve(ctx context.Context, tell func(ctx context.Context, do string, data any) (json.RawMessage, error)) {
 	s.link(true)
 	defer s.link(false)
-	go func() {
+	go Steady(ctx, func(ctx context.Context) {
 		for {
 			if err := s.box().Send(ctx, tell); err != nil && ctx.Err() == nil {
 				slog.Info("events not sent", "err", err)
@@ -166,7 +166,7 @@ func (s *Station) Serve(ctx context.Context, tell func(ctx context.Context, do s
 				return
 			}
 		}
-	}()
+	})
 	s.Send(ctx, tell)
 }
 
@@ -264,8 +264,8 @@ func (s *Station) step(ctx context.Context, now time.Time, jumped bool) {
 			}
 			here, stop := context.WithCancel(ctx)
 			x.running[c] = stop
-			go s.listen(here, c)
-			go s.listenMaker(here, c)
+			go Steady(here, func(ctx context.Context) { s.listen(ctx, c) })
+			go Steady(here, func(ctx context.Context) { s.listenMaker(ctx, c) })
 		}
 	}
 	if len(s.cameras) > 0 && x.linked && now.Sub(x.learned) >= saveEvery {
@@ -307,6 +307,7 @@ func (f Flow) fits(at time.Time, unsure bool) bool {
 
 // noticed is told of everything that a camera detects while the hub is away.
 func (s *Station) noticed(ctx context.Context, c Camera, kind string) {
+	defer Caught()
 	now := time.Now()
 	s.mu.Lock()
 	x := &s.alone
@@ -356,6 +357,7 @@ func (s *Station) begin(ctx context.Context, f Flow, camera string, now time.Tim
 	m.Ran[f.ID] = now.Unix()
 	s.remember()
 	go func() {
+		defer Caught()
 		// Written down before and after: the power may go in between.
 		e := Event{Camera: camera, Kind: "run", At: now.Unix(), Run: &Run{Flow: f.ID, Switched: []Switched{}}}
 		var err error
@@ -363,7 +365,7 @@ func (s *Station) begin(ctx context.Context, f Flow, camera string, now time.Tim
 			slog.Error("run not kept", "err", err)
 		}
 		var mu sync.Mutex
-		var wg sync.WaitGroup
+		var wg Group
 		for _, x := range f.Switches {
 			wg.Go(func() {
 				offAt, err := s.switchOn(context.WithoutCancel(ctx), x)
@@ -450,6 +452,7 @@ func (s *Station) switchOn(ctx context.Context, x Switch) (offAt int64, err erro
 
 // switchOff tries again until it is off, slowly when a wrong password could lock the account.
 func (s *Station) switchOff(ctx context.Context, gadget int64) {
+	defer Caught()
 	one := s.lock(gadget)
 	if !one.TryLock() {
 		return
@@ -505,6 +508,7 @@ func (s *Station) adopt(list []Gadget) {
 // learns while it is sure by how much each of their clocks is wrong.
 
 func (s *Station) learnClocks(ctx context.Context, list []Camera) {
+	defer Caught()
 	defer func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -525,6 +529,7 @@ func (s *Station) learnClocks(ctx context.Context, list []Camera) {
 }
 
 func (s *Station) askClocks(ctx context.Context, list []Camera) {
+	defer Caught()
 	for _, c := range list {
 		ahead, err := s.clockOf(ctx, c)
 		if err != nil {

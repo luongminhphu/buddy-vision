@@ -42,7 +42,7 @@ var makerQuestions = []struct {
 func askMakers(ctx context.Context, ask netAsker) map[string]discovered {
 	found := map[string]discovered{}
 	var mu sync.Mutex
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	for _, m := range makerQuestions {
 		wg.Go(func() {
 			for _, answer := range ask(ctx, m.q()) {
@@ -278,7 +278,7 @@ func describe(ctx context.Context, list []discovered, makers map[string]discover
 			list = append(list, discovered{URL: url(ip), Maker: maker, MAC: mac, Closed: true})
 		}
 	}
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	for i := range list {
 		d := &list[i]
 		wg.Go(func() {

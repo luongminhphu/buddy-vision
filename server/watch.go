@@ -181,6 +181,7 @@ func (a *app) raise(w watch, text string, now time.Time) {
 // onEvent runs the watches that wait for a camera to see something.
 // onlyMe: nobody but an admin who marked themselves, so nobody is told and only lights go on.
 func (a *app) onEvent(ctx context.Context, cameraID, kind string, now time.Time, onlyMe bool) {
+	defer spoke.Caught()
 	list, err := a.store.watches()
 	if err != nil {
 		slog.Error("house watch", "err", err)

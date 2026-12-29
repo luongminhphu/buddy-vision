@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/luongminhphu/buddy-vision/server/onvif"
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // A wrong or interrupted firmware update can break a camera for good. So nothing here starts by itself: an admin
@@ -680,7 +681,7 @@ func (a *app) listFirmware(w http.ResponseWriter, r *request) error {
 	rows := make([]firmwareRow, len(list))
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	for i, c := range list {
 		var ok bool
 		if rows[i], ok = saved[c.ID]; !ok || a.upgrading(c.ID) {
@@ -1019,20 +1020,23 @@ func (a *app) startUpgrade(w http.ResponseWriter, r *request, u upgrade, data []
 		a.mu.Unlock()
 	}
 	go func() {
+		defer spoke.Caught()
 		defer release()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*firmwareWork+firmwareWait)
 		defer cancel()
-		var err error
-		if data == nil {
-			err = f.online(ctx, report)
-		} else {
-			err = f.upload(ctx, data, report)
-		}
 		version := ""
-		if err == nil {
-			report("restarting", 0)
-			version, err = awaitFirmware(ctx, cam, started.From)
-		}
+		err := spoke.Attempt(func() (err error) {
+			if data == nil {
+				err = f.online(ctx, report)
+			} else {
+				err = f.upload(ctx, data, report)
+			}
+			if err == nil {
+				report("restarting", 0)
+				version, err = awaitFirmware(ctx, cam, started.From)
+			}
+			return err
+		})
 		state, message := "done", ""
 		if err != nil {
 			state, message = "failed", upgradeMessage(err)

@@ -8,8 +8,9 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 const sameEventWithin = 15 * time.Second // cameras repeat a detection while it lasts
@@ -42,7 +43,7 @@ func (a *app) watchEvents(ctx context.Context) {
 			}
 			camCtx, cancel := context.WithCancel(ctx)
 			running[cam.ID] = watcher{cam, cancel}
-			go a.watchCamera(camCtx, cam.ID)
+			go spoke.Steady(camCtx, func(ctx context.Context) { a.watchCamera(ctx, cam.ID) })
 		}
 		for id, w := range running {
 			if !seen[id] && err == nil {
@@ -97,7 +98,7 @@ func (a *app) noticed(ctx context.Context, id, kind string) {
 
 func (a *app) watchCamera(ctx context.Context, id string) {
 	found := func(kind string) { a.noticed(ctx, id, kind) }
-	go a.watchMaker(ctx, id, found)
+	go spoke.Steady(ctx, func(ctx context.Context) { a.watchMaker(ctx, id, found) })
 	for wait := 5 * time.Second; ; wait = min(wait*2, 5*time.Minute) {
 		started := time.Now()
 		err := a.pullEvents(ctx, id, found)
@@ -124,6 +125,7 @@ func (a *app) watchCamera(ctx context.Context, id string) {
 
 // picture keeps what the camera saw when it reported an event, and finds out who it was. onlyMe is as in seekPeople.
 func (a *app) picture(ctx context.Context, cameraID string, id int64, kind string, at time.Time, looks bool) (onlyMe bool) {
+	defer spoke.Caught()
 	e := event{ID: id, CameraID: cameraID, Kind: kind, At: at.Unix()}
 	seen := a.keepPicture(ctx, e)
 	named := false
@@ -147,9 +149,12 @@ func (a *app) keepPicture(ctx context.Context, e event) []byte {
 	whole, _, err := conn.snapshot(ctx)
 	data := whole
 	if err == nil {
-		a.shrinking <- struct{}{}
-		data, err = shrink(ctx, data, 960, 8) // kept by the thousand
-		<-a.shrinking
+		err = spoke.Attempt(func() (err error) {
+			a.shrinking <- struct{}{}
+			defer func() { <-a.shrinking }()
+			data, err = shrink(ctx, data, 960, 8) // kept by the thousand
+			return err
+		})
 	}
 	if err == nil {
 		err = a.store.addEventPicture(e.ID, data)
@@ -171,7 +176,7 @@ func (a *app) watchHealth(ctx context.Context) {
 			slog.Error("camera health", "err", err)
 		}
 		hub.look(ctx, false)
-		var wg sync.WaitGroup
+		var wg spoke.Group
 		samples := make([]*sample, len(list))
 		for i, c := range list {
 			if !a.upgrading(c.ID) { // it restarts on purpose

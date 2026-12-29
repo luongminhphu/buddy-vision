@@ -1,0 +1,10 @@
+{
+  "version": "1.30.1",
+  "date": "2026-12-29T08:26:00+07:00",
+  "title": {"vi": "Hub và Spoke chịu lỗi tốt hơn", "en": "A Hub and Spokes that withstand faults"},
+  "better": [
+    {"vi": "Một tính năng gặp lỗi không còn làm dừng cả Hub: phần đó tự chạy lại, còn camera, thông báo và các nhà khác vẫn hoạt động.", "en": "A fault in one feature no longer stops the whole Hub: that part starts again by itself, while cameras, notifications and other homes keep working."},
+    {"vi": "Hub bị treo sẽ tự nhận ra sau vài phút và tự khởi động lại.", "en": "A Hub that hangs notices it within a few minutes and starts again by itself."},
+    {"vi": "Spoke vẫn giữ kết nối với Hub khi phần cảm biến hoặc tự động hoá ở đó gặp lỗi, nên vẫn cập nhật từ xa được.", "en": "A Spoke stays connected to the Hub when its sensors or automations run into a fault, so it can still be updated from afar."}
+  ]
+}

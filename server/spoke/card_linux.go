@@ -92,6 +92,7 @@ func OnTrial() {
 		return
 	}
 	go func() {
+		defer Caught()
 		for {
 			var now syscall.Sysinfo_t
 			if syscall.Sysinfo(&now) == nil && time.Duration(now.Uptime)*time.Second > trialLasts {

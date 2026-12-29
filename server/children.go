@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // An toàn cho bé: when a camera a parent chose sees movement, the AI looks for the household's small children in the
@@ -356,6 +358,7 @@ func (s *store) childrenAt(cameraID string) ([]child, error) {
 
 // seekChildren runs on every detection of a camera, and looks on for as long as something moves or a child is in view.
 func (a *app) seekChildren(ctx context.Context, cameraID, kind string) {
+	defer spoke.Caught()
 	if kind != "motion" && !slices.Contains(peopleKinds, kind) { // cameras often miss that a small child is a person
 		return
 	}

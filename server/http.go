@@ -538,6 +538,7 @@ func (a *app) conn(ctx context.Context, id string) (*onvifConn, error) {
 		late = false
 		a.conns[id] = cachedConn{cached.conn, time.Now().Add(time.Minute)} // one at a time
 		go func() {
+			defer spoke.Caught()
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			if _, err := a.open(ctx, id); err != nil {
@@ -807,6 +808,8 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 	}
 	scanned := make(chan []discovered, 1)
 	go func() {
+		defer spoke.Caught()
+		defer close(scanned)
 		var all []discovered
 		for _, network := range networks {
 			all = append(all, scanNetwork(r.Context(), network)...)
@@ -815,10 +818,14 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 	}()
 	makers := make(chan map[string]discovered, 1)
 	go func() {
+		defer spoke.Caught()
+		defer close(makers)
 		makers <- askMakers(r.Context(), func(ctx context.Context, q spoke.Question) []spoke.Answer { return spoke.Ask(ctx, q) })
 	}()
 	elsewhere := make(chan []discovered, 1)
 	go func() {
+		defer spoke.Caught()
+		defer close(elsewhere)
 		if in.Spoke != nil {
 			elsewhere <- nil
 			return
@@ -938,6 +945,7 @@ func (a *app) shot(id string, small bool) *shot {
 	s := &shot{started: time.Now(), done: make(chan struct{})}
 	a.shots[key] = s
 	go func() {
+		defer spoke.Caught()
 		defer close(s.done)
 		// Not the request's context: others wait for the same picture.
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

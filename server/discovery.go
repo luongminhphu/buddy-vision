@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 type discovered struct {
@@ -41,7 +43,7 @@ func discover(ctx context.Context) ([]discovered, error) {
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
 	}
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	var mu sync.Mutex
 	list := []discovered{}
 	for _, a := range addrs {

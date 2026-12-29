@@ -359,6 +359,7 @@ var flows struct{ sync.Mutex } // held between looking at the last run and writi
 
 // recognised is told when an event gets a name, from a person or as the AI's guess.
 func (a *app) recognised(e event, subjectID int64, guess bool) {
+	defer spoke.Caught()
 	now := time.Now()
 	if now.Sub(time.Unix(e.At, 0)) > labelsFresh {
 		return
@@ -372,6 +373,7 @@ func (a *app) recognised(e event, subjectID int64, guess bool) {
 
 // automate starts every flow that fits.
 func (a *app) automate(o occurrence) {
+	defer spoke.Caught()
 	list, err := a.store.automations()
 	if err != nil {
 		slog.Error("automations", "err", err)
@@ -386,7 +388,7 @@ func (a *app) automate(o occurrence) {
 		slog.Error("automations", "err", err)
 		return
 	}
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	for _, x := range list {
 		if x.fits(o, areas) {
 			wg.Go(func() { a.start(x, o) })
@@ -397,6 +399,7 @@ func (a *app) automate(o occurrence) {
 
 // start runs one flow unless it is resting, or the AI says no.
 func (a *app) start(x automation, o occurrence) {
+	defer spoke.Caught()
 	camera := a.cameraName(o.cameraID)
 	if rests, err := a.store.rests(x, o); err != nil || rests {
 		if err != nil {
@@ -493,7 +496,7 @@ type outcome struct {
 // perform does everything a flow asks for, side by side, and tells how each went.
 func (a *app) perform(x automation, o occurrence, camera string, test bool) []outcome {
 	done := make([]outcome, len(x.Thens))
-	var wg sync.WaitGroup
+	var wg spoke.Group
 	for i, t := range x.Thens {
 		wg.Go(func() {
 			done[i].Kind = t.Kind
@@ -1648,6 +1651,7 @@ func (a *app) checkIn(w http.ResponseWriter, r *request) error {
 	// A slow webhook doesn't hold up the counter, but the card should be there with the answer.
 	done := make(chan struct{})
 	go func() {
+		defer spoke.Caught()
 		defer close(done)
 		a.automate(occurrence{kind: "checkin", customerID: c.ID, name: c.Name, note: c.Note, at: time.Now()})
 	}()

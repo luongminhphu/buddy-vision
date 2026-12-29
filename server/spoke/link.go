@@ -286,6 +286,7 @@ func (l *link) call(ctx context.Context, part string) (session *yamux.Session, a
 // video keeps a second connection while the first one is there. Video goes through it, so on a slow or lossy line a
 // command to a camera never waits behind pictures. Without it everything goes through the first, as before.
 func (l *link) video(ctx context.Context) {
+	defer Caught()
 	for wait := time.Second; ctx.Err() == nil; wait = min(wait*2, time.Minute) {
 		session, _, err := l.call(ctx, PartVideo)
 		if err == nil {
@@ -321,8 +322,10 @@ func (l *link) once(ctx context.Context) error {
 	}
 	defer context.AfterFunc(ctx, func() { session.Close() })()
 	slog.Info("connected to the hub", "hub", l.Hub)
-	go Connected(ctx, func(ctx context.Context, do string, data any) (json.RawMessage, error) {
-		return Tell(ctx, session, do, data)
+	go Steady(ctx, func(ctx context.Context) {
+		Connected(ctx, func(ctx context.Context, do string, data any) (json.RawMessage, error) {
+			return Tell(ctx, session, do, data)
+		})
 	})
 	for {
 		stream, err := session.Accept()
@@ -339,6 +342,7 @@ func (l *link) once(ctx context.Context) error {
 }
 
 func (l *link) serve(ctx context.Context, stream net.Conn, session *yamux.Session) {
+	defer Caught()
 	defer stream.Close()
 	call, err := ReadCall(stream)
 	if err != nil {
@@ -346,6 +350,7 @@ func (l *link) serve(ctx context.Context, stream net.Conn, session *yamux.Sessio
 	}
 	l.proven.Do(func() { // the hub knows us and asks for something: this system does its work
 		go func() {
+			defer Caught()
 			if err := keepSystem(); err != nil {
 				slog.Error("the new system is not kept", "err", err)
 			}
