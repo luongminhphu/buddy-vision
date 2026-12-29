@@ -1,0 +1,9 @@
+{
+  "version": "1.36.1",
+  "date": "2026-12-29T15:44:00+07:00",
+  "title": {"vi": "Xem được camera mà trình duyệt không phát được", "en": "Watch cameras that your browser can't play"},
+  "fixed": [
+    {"vi": "Camera nén kiểu H.265 mà trình duyệt không hỗ trợ thì app tự chuyển sang hình nhẹ hơn. Vẫn không được thì máy chủ đổi hình sang H.264, nhiều nhất 2 camera cùng lúc.", "en": "When a camera sends H.265 and your browser doesn't support it, the app switches to the lighter picture by itself. If that fails too, the server converts it to H.264, for up to 2 cameras at a time."},
+    {"vi": "Thông báo khi không phát được hình không còn chỉ tới một mục không có trong Nâng cao.", "en": "The message about a picture that can't be played no longer points to a setting that Advanced doesn't have."}
+  ]
+}

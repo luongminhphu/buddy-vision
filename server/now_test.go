@@ -16,6 +16,54 @@ import (
 	"github.com/bluenviron/mediacommon/v2/pkg/formats/fmp4"
 )
 
+// Some browsers do not know H.265. What ffmpeg makes of it for them must be H.264, and not a 4K picture.
+func TestPlainPicture(t *testing.T) {
+	video := ffmpegVideo(t, "-vf", "scale=2560:1440", "-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-x265-params", "keyint=15:log-level=none")
+	cmd := exec.Command("ffmpeg", append(append([]string{"-v", "error", "-i", "pipe:0"}, encoded(true)...), "-c:a", "copy", "-f", "mpegts", "pipe:1")...)
+	cmd.Stdin = bytes.NewReader(video)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &stream{ready: make(chan struct{})}
+	s.serve(bytes.NewReader(out))
+	if kind := s.now.format(); !strings.HasPrefix(kind, "avc1.") {
+		t.Errorf("format %q", kind)
+	}
+	probe := exec.Command("ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", "pipe:0")
+	probe.Stdin = bytes.NewReader(out)
+	if size, err := probe.Output(); err != nil || !strings.HasPrefix(strings.TrimSpace(string(size)), "1280,720") {
+		t.Errorf("size %s, %v", size, err)
+	}
+}
+
+// Converting is hard work, so only a few pictures at a time get it; more people at one of them cost nothing.
+func TestPlainPicturesAreFew(t *testing.T) {
+	m := newLiveManager()
+	defer m.close()
+	from := source{plain: true, address: func(ctx context.Context) (string, error) { <-ctx.Done(); return "", ctx.Err() }}
+	for _, camera := range []string{"a", "b"} {
+		if m.plainFull(camera + "/main/h264") {
+			t.Fatalf("%s: no room", camera)
+		}
+		m.issue("s", camera, plainKey("main"), false, from)
+	}
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal(what)
+			}
+		}
+	}
+	until("two pictures do not fill it", func() bool { return m.plainFull("c/main/h264") })
+	if m.plainFull("a/main/h264") {
+		t.Error("nobody can join a picture that is converted already")
+	}
+	m.drop("a")
+	until("a picture that ended still counts", func() bool { return !m.plainFull("c/main/h264") })
+}
+
 // The first message to a new viewer must play by itself, for both ways to compress and with or without sound.
 func TestNowStreamPlays(t *testing.T) {
 	for name, codec := range map[string][]string{

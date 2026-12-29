@@ -1059,6 +1059,7 @@ func (a *app) startLive(w http.ResponseWriter, r *request) error {
 	var in struct {
 		Profile string
 		Light   bool // the smallest picture, for a weak network
+		Plain   bool // as H.264, for a browser that cannot decode what the camera sends
 	}
 	if !readJSON(w, r.Request, &in) {
 		return nil
@@ -1084,7 +1085,14 @@ func (a *app) startLive(w http.ResponseWriter, r *request) error {
 	if in.Light {
 		p = small
 	}
-	ticket := a.live.issue(r.session, id, p.Token, false, a.liveSource(id, p.Token))
+	key, from := p.Token, a.liveSource(id, p.Token)
+	if in.Plain {
+		slog.Warn("a browser cannot play this camera", "stream", id+"/"+p.Token, "format", a.live.format(id+"/"+p.Token))
+		if key, from.plain = plainKey(p.Token), true; a.live.plainFull(id + "/" + key) {
+			return errPlainBusy
+		}
+	}
+	ticket := a.live.issue(r.session, id, key, false, from)
 	writeJSON(w, http.StatusCreated, map[string]any{"path": "/live/" + ticket + "/index.m3u8", "now": "/live/" + ticket + "/now.mp4", "lightest": p.Token == small.Token,
 		"wide": sameShape(16, 9, first.Width, first.Height)}) // many light profiles squeeze a wide picture into 704 by 576
 	return nil
