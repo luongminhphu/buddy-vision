@@ -43,6 +43,17 @@ Thêm một tính năng, một loại phần cứng hoặc một công nghệ m�
 
 Chỉ giữ một thành phần trung gian có sẵn khi tự viết sẽ kém an toàn hoặc mất tính năng, ví dụ mã hoá, PostgreSQL và ffmpeg. Khi đó ghi lý do một câu cạnh chỗ dùng.
 
+## Buddy OS: một bên viết, một bên phản biện
+
+Áp dụng cho mọi việc trong `os/`: nhân, driver và phần xử lý chuyên biệt cho app.
+
+1. **Opus 5.6 viết** bằng Rust, chạy thử và đo.
+2. **Fable phản biện và tối ưu**, là một agent riêng chỉ nhận mã nguồn và yêu cầu, không nhận kết luận của bên viết. Fable tìm lỗi thật kèm cách tái hiện (an toàn bộ nhớ, khác biệt giữa máy ảo và chip thật, tranh chấp giữa các nhân CPU, chương trình phá nhân), rồi đề xuất tối ưu sát với việc app làm, kèm số đo trước và sau.
+3. **Opus 5.6 kiểm lại từng ý**: ý đúng thì sửa và thêm phép thử để lỗi không quay lại, ý không nhận thì ghi lý do.
+4. Mỗi cột mốc, và mỗi thay đổi ở phần khởi động, bộ nhớ, chia lượt chạy, lệnh hệ thống hoặc driver, phải qua bước 2 và 3 trước khi vào `main`. Sửa lời, tài liệu và phép thử thì không cần.
+
+Thiếu một trong hai model thì báo cho người dùng, không lặng lẽ thay bằng model khác.
+
 ## Thiết kế theo Apple Human Interface Guidelines
 
 Nền chung cho web và iPhone là [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines) (HIG). Trên web, lấy nguyên tắc và số đo của HIG rồi làm theo cách quen thuộc của trình duyệt. Chỗ HIG không nói thì theo [WCAG 2.2](https://www.w3.org/TR/WCAG22/) mức AA, [ISO 9241-110](https://www.iso.org/standard/75258.html) và [hướng dẫn trang cài đặt của Android](https://source.android.com/docs/core/settings/settings-guidelines). Lời người dùng nói trong dự án thắng mọi tài liệu này. Khi cần số hoặc quy tắc chưa có ở đây, mở trang HIG hiện hành, không viết theo trí nhớ.
