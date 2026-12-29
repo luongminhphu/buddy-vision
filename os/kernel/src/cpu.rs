@@ -1,6 +1,7 @@
 //! The processors: starting them, waking one another, the timer, and the lock that lets one at a time into the kernel.
 //! shortcut: one lock for the whole kernel. Programs themselves run side by side; split it when a measurement says so.
-use crate::{KOFF, program::Cell, read_reg};
+use crate::{KOFF, ns, program::Cell, read_reg, since_start};
+use core::fmt;
 use core::arch::asm;
 use core::sync::atomic::{AtomicU32, Ordering::*};
 
@@ -24,10 +25,31 @@ pub fn visit_for(call: usize) {
     VISIT.get().call = call;
 }
 
+impl fmt::Display for Visit {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "call {} for {} us", self.call, ns(read_reg!("cntvct_el0").saturating_sub(self.since)) / 1000)
+    }
+}
+
+/// A processor that waits this long for the kernel, in ns, takes it that the one inside will never leave.
+const STUCK: u64 = 5_000_000_000;
+
 pub fn lock() {
     let mine = NEXT.fetch_add(1, Relaxed);
-    while NOW.load(Acquire) != mine {
+    let mut since = None;
+    loop {
+        // This way of reading makes the processor watch the place: a change of it is the event that ends the wait. So
+        // the one that leaves needs not tell the others, which would cost it more than all else it does to leave.
+        let now: u32;
+        unsafe { asm!("ldaxr {:w}, [{}]", out(reg) now, in(reg) NOW.as_ptr()) };
+        if now == mine {
+            break;
+        }
         unsafe { asm!("wfe") };
+        let now = since_start();
+        if now - *since.get_or_insert(now) > STUCK {
+            panic!("the kernel is stuck");
+        }
     }
     let v = VISIT.get();
     (v.since, v.call) = (read_reg!("cntvct_el0"), 0);
@@ -40,7 +62,6 @@ pub fn unlock() {
         v.longest = (ticks, v.call);
     }
     NOW.store(NOW.load(Relaxed).wrapping_add(1), Release);
-    unsafe { asm!("dsb ishst", "sev") };
 }
 
 pub fn number() -> usize {
@@ -72,7 +93,7 @@ pub fn heard() {
             return;
         }
         if which & 0x3ff == TIMER {
-            timer(u64::MAX);
+            timer(u64::MAX, u64::MAX);
         }
         write(OWN + 0x10, which);
     }
@@ -84,8 +105,19 @@ pub fn nudge(cpu: usize) {
     write(SHARED + 0xf00, 1 << (16 + cpu));
 }
 
-/// An interrupt at this time, in nanoseconds since the start.
-pub fn timer(at: u64) {
+/// For when each processor has asked for an interrupt.
+static ASKED: Cell<[u64; MOST]> = Cell::new([u64::MAX - 1; MOST]);
+
+/// An interrupt for this processor's own purpose, and one for what everybody waits for, in nanoseconds since the start.
+/// The second only when no other processor comes in by then, or each time that passes would interrupt all of them.
+pub fn timer(own: u64, all: u64) {
+    let (asked, me) = (ASKED.get(), number());
+    let another = (0..MOST).any(|c| c != me && asked[c] <= all);
+    let at = if another { own } else { own.min(all) };
+    // Most ways out of the kernel ask for the same as the last one.
+    if core::mem::replace(&mut asked[me], at) == at {
+        return;
+    }
     let on = at != u64::MAX;
     // From now on, not from the start: so a rounding error cannot grow with the time the machine has run.
     let count = read_reg!("cntvct_el0") as u64 + crate::ticks(at.saturating_sub(crate::since_start()));

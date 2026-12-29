@@ -6,16 +6,18 @@
 
 use core::arch::{asm, global_asm};
 use core::fmt::{self, Write};
-use core::panic::PanicInfo;
 
 mod calls;
 mod cpu;
+mod fall;
 mod files;
 mod memory;
 mod program;
 mod random;
 mod things;
 mod tree;
+#[cfg(feature = "try")]
+mod trying;
 mod turns;
 
 global_asm!(include_str!("boot.s"));
@@ -86,15 +88,18 @@ impl Console {
 
     /// The kernel's own words. They are never lost: when there is no room, the port is waited for.
     pub fn put(&self, bytes: &[u8]) {
-        if self.later(bytes) < bytes.len() {
+        let n = self.later(bytes);
+        if n < bytes.len() {
             self.all_out();
-            self.put(bytes);
+            self.later(&bytes[n..]);
         }
     }
 
-    /// Waits until everything has gone out: before the machine is switched off.
+    /// Waits until everything has gone out, but not for ever: a port that takes nothing must not keep the machine from
+    /// starting again.
     pub fn all_out(&self) {
-        while self.flow() {}
+        let since = since_start();
+        while self.flow() && since_start() - since < 3_000_000_000 {}
     }
 }
 
@@ -153,19 +158,13 @@ pub fn date() -> u64 {
 static STARTED: program::Cell<u64> = program::Cell::new(0);
 
 pub fn power_off() -> ! {
+    Console.all_out();
     finish(0x8400_0008)
 }
 
 /// Asks the machine's own software to switch off, or to start again.
 fn finish(how: u64) -> ! {
-    Console.all_out();
     unsafe { asm!("hvc #0", in("x0") how, options(noreturn)) }
-}
-
-#[panic_handler]
-fn panic(info: &PanicInfo) -> ! {
-    say!("the kernel starts again after a mistake: {info}");
-    finish(0x8400_0009)
 }
 
 #[unsafe(no_mangle)]
@@ -178,6 +177,7 @@ extern "C" fn main(device_tree: usize) -> ! {
     unsafe { (SHARED_STARTED, SHARED_PER_TICK) = (*STARTED.get(), *PER_TICK.get()) };
     say!("Buddy OS, {} MB of memory", machine.memory.len() >> 20);
     memory::start(&machine);
+    fall::tell();
     random::seed(machine.seed);
     files::start(machine.files.clone());
     random::check();

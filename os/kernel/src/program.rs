@@ -91,7 +91,7 @@ fn fill(space: &mut Space, elf: &'static [u8], words: &Words) -> Option<Result<(
     if !elf.starts_with(b"\x7fELF\x02\x01") || !(kind == 2 || kind == 3) || number(18, 2)? != 183 {
         return None;
     }
-    let base = if kind == 3 { 0x55_0000_0000 } else { 0 };
+    let base = if kind == 3 { 0x50_0000_0000 + random::pages(1 << 22) } else { 0 };
     let (entry, heads, size, count) = (number(24, 8)?, number(32, 8)?, number(54, 2)?, number(56, 2)?);
     let mut seen = 0; // where the program finds its own heads
     for i in 0..count {
@@ -141,7 +141,7 @@ fn stack(space: &mut Space, words: &Words, seen: usize, entry: usize, size: usiz
     space.add(Piece { start: shared, end: TOP, may: READ | RUN }).ok()?;
     space.show(RETURN, &RETURN_CODE as *const _ as usize - KOFF, READ | RUN)?;
     space.show(shared, &raw const SHARED as usize - KOFF, READ | RUN)?;
-    let top = shared - PAGE; // nothing in between
+    let top = shared - PAGE - random::pages(1 << 16); // nothing in between
     space.add(Piece { start: top - STACK, end: top, may: READ | WRITE }).ok()?;
     let mut luck = [0; 16];
     random::fill(&mut luck);

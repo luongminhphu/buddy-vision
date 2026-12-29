@@ -61,14 +61,15 @@ int main(int n, char **v) {
   struct sigaction s = {.sa_handler = heard};
   sigaction(SIGUSR1, &s, 0);
   t = start(writes_much, 0);
-  nap(20000), pthread_kill((pthread_t)t, SIGUSR1);
+  MUST(poll(&(struct pollfd){p[0], POLLIN}, 1, 5000) == 1); // it has begun
+  nap(50000), pthread_kill((pthread_t)t, SIGUSR1);
   long some = (long)end(t);
   MUST(some > 0 && some < MUCH && read(q[0], c, 8) == 8 && !strcmp(c, "handled"));
   for (long at = 0; at < some;) { long k = read(p[0], b, MUCH); MUST(k > 0); at += k; MUST(at <= some); }
 
   // A signal ends a wait for several things.
   t = start(waits_long, 0);
-  nap(20000), pthread_kill((pthread_t)t, SIGUSR1);
+  nap(200000), pthread_kill((pthread_t)t, SIGUSR1);
   MUST(end(t) == (void *)EINTR && read(q[0], c, 8) == 8);
   MUST(epoll_wait(list, &w, 0, 0) == -1 && errno == EINVAL);
   MUST(syscall(SYS_pipe2, 8, 0) == -1 && errno == EFAULT);

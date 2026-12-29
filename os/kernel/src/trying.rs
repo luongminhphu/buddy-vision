@@ -1,0 +1,53 @@
+//! Ways to break the kernel on purpose, to see that it notices and starts again, or goes on. Only in the kernel that
+//! os/try builds for itself (the feature "try"), never in one that serves a home.
+use crate::{Console, KOFF, program::Cell};
+use core::fmt::Write;
+
+/// One page in so many is refused, as if memory had run out; 0 is none. And how many were asked for.
+static HUNGER: Cell<(usize, usize)> = Cell::new((0, 0));
+
+pub fn refuses() -> bool {
+    let (one_in, asked) = HUNGER.get();
+    *asked = asked.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(0x1405_7b7e_f767_814f);
+    *one_in > 0 && (*asked >> 33) % *one_in == 0
+}
+
+/// True on every 16th visit: a list that went wrong stays wrong.
+pub fn now_and_then() -> bool {
+    static VISITS: Cell<usize> = Cell::new(0);
+    *VISITS.get() += 1;
+    VISITS.get().is_multiple_of(16)
+}
+
+pub fn call(number: usize, x: usize) -> isize {
+    match number {
+        9000 => HUNGER.get().0 = x,
+        9001 => loop {
+            core::hint::spin_loop(); // never leaves the kernel
+        },
+        9002 => return deeper(x) as isize,
+        9003 => panic!("on purpose"),
+        9004 => unsafe { ((KOFF + 0x4020_0000) as *mut u32).write_volatile(0) }, // its own code
+        9005 => return unsafe { (x as *const u32).read_volatile() } as isize,    // a program's memory, the wrong way
+        9006 => {
+            let _ = Console.write_str("");
+            panic!("{}", Again) // a mistake while it tells of a mistake
+        }
+        _ => {}
+    }
+    0
+}
+
+struct Again;
+
+impl core::fmt::Display for Again {
+    fn fmt(&self, _: &mut core::fmt::Formatter) -> core::fmt::Result {
+        panic!("again")
+    }
+}
+
+#[allow(unconditional_recursion)]
+fn deeper(x: usize) -> usize {
+    let room = core::hint::black_box([x; 32]);
+    deeper(room[x % 32] + 1) + room[1]
+}

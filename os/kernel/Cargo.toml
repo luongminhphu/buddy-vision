@@ -3,6 +3,9 @@ name = "buddy-kernel"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+try = [] # only for os/try: ways to break the kernel on purpose, and a check of its lists again and again
+
 [profile.release]
 panic = "abort"
 lto = true

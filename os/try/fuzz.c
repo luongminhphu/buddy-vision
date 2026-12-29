@@ -1,6 +1,7 @@
 /* Asks the kernel for random things with random answers to where, how much and how. Whatever happens to this program, the
    kernel and the others must go on. */
 #define _GNU_SOURCE
+#include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
@@ -10,13 +11,15 @@
 #include <sys/random.h>
 #include <sys/wait.h>
 #include <unistd.h>
-static uint64_t x;
+static __thread uint64_t x;
 static uint64_t r(void) { x ^= x << 13; x ^= x >> 7; return x ^= x << 17; }
+static void *ask(void *);
+/* fuzz <children> [<one page in so many is refused>] */
 int main(int count, char **words) {
   if (count > 1 && atoi(words[1])) { /* starts itself so many times */
     int well = 0;
     for (int i = 0; i < atoi(words[1]); i++) {
-      char *w[] = {"fuzz", 0};
+      char *w[] = {"fuzz", "0", count > 2 ? words[2] : "0", 0};
       int id, how;
       if (posix_spawn(&id, "/fuzz", 0, 0, w, 0) ) return printf("no child\n"), 1;
       int waited = 0;
@@ -29,6 +32,13 @@ int main(int count, char **words) {
     printf("%d children, %d went to their end\n", atoi(words[1]), well);
     return 0;
   }
+  pthread_t other;
+  if (count > 2 && atoi(words[2])) syscall(9000, atol(words[2])); /* only the kernel for trying knows it */
+  pthread_create(&other, 0, ask, 0); /* two at once in the same memory */
+  ask(0);
+  return 0;
+}
+static void *ask(void *none) {
   static const short calls[] = {17,19,20,21,22,23,24,25,48,56,57,59,62,63,64,65,66,67,73,78,79,80,96,98,99,101,113,114,115,
     123,124,129,130,131,132,134,135,139,160,172,173,178,214,215,216,220,221,222,226,233,260,261,278,291,439,999};
   static char room[1 << 16];

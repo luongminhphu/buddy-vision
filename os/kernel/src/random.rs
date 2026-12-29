@@ -1,6 +1,6 @@
 //! Random numbers: ChaCha20, which starts from what the machine gives at power-on. Each answer also replaces the key, so
 //! that a later look into memory does not tell what was handed out before.
-use crate::program::Cell;
+use crate::{memory::PAGE, program::Cell};
 
 static KEY: Cell<[u32; 8]> = Cell::new([0; 8]);
 
@@ -44,6 +44,13 @@ pub fn fill(to: &mut [u8]) {
     for (i, part) in to.chunks_mut(64).enumerate() {
         part.copy_from_slice(&block(&key, i as u32 + 1, [0; 3])[..part.len()]);
     }
+}
+
+/// The size of some whole pages, fewer than a power of two.
+pub fn pages(most: usize) -> usize {
+    let mut b = [0; 8];
+    fill(&mut b);
+    (usize::from_le_bytes(b) & (most - 1)) * PAGE
 }
 
 /// The example of RFC 8439, 2.3.2.

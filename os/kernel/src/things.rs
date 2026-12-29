@@ -5,7 +5,7 @@ use crate::program::{AGAIN, BAD_NUMBER, Cell, FULL, NOT_ALLOWED, NO_MEMORY, NO_R
 
 const THINGS: usize = 1024;
 const PIPES: usize = 256;
-const WATCHES: usize = 64;
+const WATCHES: usize = 64; // as many as there are bits in Thing::watched
 const WATCHED: usize = 64; // shortcut: per list; a server with many connections needs more, and a faster way than looking at all
 
 /// How much one program may make, so that one that goes wrong leaves enough for the others.
@@ -35,7 +35,7 @@ pub struct Thing {
     pub users: usize,
     pub patient: bool, // whether a program waits when there is nothing to do
     maker: usize,
-    watched: bool, // some list had it once
+    watched: u64, // the lists that had it once, one bit each
 }
 
 struct Pipe {
@@ -44,6 +44,7 @@ struct Pipe {
     written: usize,
     readers: bool,
     writers: bool,
+    watched: bool, // some list had one of its ends once
     changes: u32,
 }
 
@@ -84,8 +85,8 @@ pub fn all() -> &'static mut All {
 
 pub fn start() {
     *ALL.get() = Some(All {
-        things: memory::list(THINGS, |_| Thing { kind: Kind::Free, users: 0, patient: true, maker: 0, watched: false }),
-        pipes: memory::list(PIPES, |_| Pipe { pages: [0; 16], read: 0, written: 0, readers: false, writers: false, changes: 0 }),
+        things: memory::list(THINGS, |_| Thing { kind: Kind::Free, users: 0, patient: true, maker: 0, watched: 0 }),
+        pipes: memory::list(PIPES, |_| Pipe { pages: [0; 16], read: 0, written: 0, readers: false, writers: false, watched: false, changes: 0 }),
         watches: memory::list(WATCHES, |_| [None; WATCHED]),
         counts: 0,
         changed: 0,
@@ -94,6 +95,12 @@ pub fn start() {
 }
 
 impl All {
+    /// How many things, and how many pages in pipes, are in use.
+    pub fn in_use(&self) -> (usize, usize) {
+        let open = self.pipes.iter().filter(|p| p.readers || p.writers).count();
+        (self.things.iter().filter(|t| t.users > 0).count(), open * 16)
+    }
+
     pub fn new(&mut self, kind: Kind, patient: bool) -> Result<usize, isize> {
         let sort = |k: &Kind| match k {
             Kind::FromPipe(_) => 1,
@@ -102,7 +109,7 @@ impl All {
         };
         let mine = self.things.iter().filter(|t| t.users > 0 && t.maker == self.maker && sort(&t.kind) == sort(&kind)).count();
         let i = self.things.iter().position(|t| t.users == 0).filter(|_| mine < MOST[sort(&kind)]).ok_or(FULL)?;
-        self.things[i] = Thing { kind, users: 1, patient, maker: self.maker, watched: false };
+        self.things[i] = Thing { kind, users: 1, patient, maker: self.maker, watched: 0 };
         Ok(i)
     }
 
@@ -146,7 +153,7 @@ impl All {
             }
         }
         let changes = self.pipes[i].changes + 1;
-        self.pipes[i] = Pipe { pages, read: 0, written: 0, readers: true, writers: true, changes };
+        self.pipes[i] = Pipe { pages, read: 0, written: 0, readers: true, writers: true, watched: false, changes };
         Ok([from, to])
     }
 
@@ -162,9 +169,12 @@ impl All {
         if self.things[i].users > 0 {
             return;
         }
-        // Looking through all lists takes longer than everything else here, and most things never were on one.
-        for w in self.watches.iter_mut().filter(|_| self.things[i].watched).flatten() {
-            if w.is_some_and(|w| w.thing == i) {
+        // Only the lists that had it: looking through all takes longer than everything else here.
+        let mut lists = self.things[i].watched;
+        while lists != 0 {
+            let list = lists.trailing_zeros() as usize;
+            lists &= lists - 1;
+            for w in self.watches[list].iter_mut().filter(|w| w.is_some_and(|w| w.thing == i)) {
                 *w = None;
             }
         }
@@ -198,14 +208,18 @@ impl All {
             }
             Kind::FromPipe(which) => {
                 let p = &mut self.pipes[*which];
-                let n = to.len().min(p.written - p.read);
+                let (n, room) = (to.len().min(p.written - p.read), RING - (p.written - p.read));
                 if n == 0 && p.writers && !to.is_empty() {
                     return Err(AGAIN);
                 }
                 ring(&p.pages, p.read, n, |at, page| to[at..at + page.len()].copy_from_slice(page));
                 p.read += n;
-                p.changes += (n > 0) as u32;
-                self.changed |= if n > 0 { bit(*which) } else { 0 };
+                // Who waits to write goes on once a page is free, not for every few bytes: whoever waits began when there
+                // was less. (Linux does the same.)
+                if room < PAGE && room + n >= PAGE {
+                    p.changes += 1;
+                    self.changed |= bit(*which);
+                }
                 Ok(n)
             }
             Kind::Count(n) => {
@@ -238,14 +252,15 @@ impl All {
                 if !p.readers {
                     return Err(NO_READER);
                 }
-                let n = from.len().min(RING - (p.written - p.read));
+                let (n, empty) = (from.len().min(RING - (p.written - p.read)), p.written == p.read);
                 if n == 0 && !from.is_empty() {
                     return Err(AGAIN);
                 }
                 ring(&p.pages, p.written, n, |at, page| page.copy_from_slice(&from[at..at + page.len()]));
                 p.written += n;
                 p.changes += 1;
-                self.changed |= if n > 0 { bit(*which) } else { 0 };
+                // Who waits to read began when nothing was there. Only a list may want to hear of each piece.
+                self.changed |= if n > 0 && (empty || p.watched) { bit(*which) } else { 0 };
                 Ok(n)
             }
             Kind::Count(n) => {
@@ -289,8 +304,13 @@ impl All {
             return Err(NOT_ALLOWED);
         }
         let seen = self.ready(thing).1.wrapping_sub(1); // whatever is there now counts as new
-        self.things[thing].watched = true;
+        if let Kind::FromPipe(p) | Kind::ToPipe(p) = self.things[thing].kind {
+            self.pipes[p].watched = true;
+        }
         let which = list;
+        if let Kind::Watch(w) = self.things[which].kind {
+            self.things[thing].watched |= 1 << w;
+        }
         let list = self.list(list)?;
         let there = list.iter().position(|w| w.is_some_and(|w| w.number == number && w.thing == thing));
         let new = Some(Watched { number, thing, what, word, seen });

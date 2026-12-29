@@ -1,5 +1,5 @@
 //! Memory: which pieces are free, and what a program sees at which address.
-use crate::{KOFF, cpu, program::Cell, tree::Machine};
+use crate::{KOFF, cpu, program::Cell, random, tree::Machine};
 use core::arch::asm;
 use core::ops::Range;
 
@@ -44,6 +44,7 @@ unsafe extern "C" {
     static __rodata: u8;
     static __data: u8;
     static __end: u8;
+    static STACKS: u8;
 }
 
 pub fn start(m: &Machine) {
@@ -63,6 +64,11 @@ pub fn start(m: &Machine) {
         third.0[i] = page | USED | NOT_BY_PROGRAM | if page < rodata && page >= image { FIXED } else if page < data && page >= rodata { FIXED | NOT_BY_KERNEL } else { NOT_BY_KERNEL };
     }
     assert!(end >> 21 == image >> 21, "the kernel outgrew 2 MB");
+    // Nothing is below a processor's stack: one that grows too long stops there, and not in the next one's.
+    let stacks = unsafe { place(&STACKS) };
+    for n in 0..cpu::MOST {
+        third.0[(stacks >> 12 & 511) + n * 16] = 0;
+    }
     second.0[(image - base) >> 21] = place(third as *const _ as _) | 0b11;
     first.0[base >> 30] = place(second as *const _ as _) | 0b11;
     unsafe {
@@ -83,6 +89,10 @@ pub fn left() -> usize {
 
 /// A page of zeros, by its physical address.
 pub fn take() -> Option<usize> {
+    #[cfg(feature = "try")]
+    if crate::trying::refuses() {
+        return None;
+    }
     let f = FREE.get();
     let page = if f.chain != 0 {
         let page = f.chain;
@@ -123,6 +133,7 @@ pub const AT_ONCE: usize = 2048;
 /// What one program sees, or two while one starts the other.
 pub struct Space {
     top: usize,
+    below: usize, // where the search for room begins, in every program elsewhere: who breaks in finds nothing by heart
     number: usize,
     pieces: &'static mut [Piece], // in order, never touching
     count: usize,
@@ -171,11 +182,12 @@ pub fn join() {
 impl Space {
     pub fn new(i: usize) -> Space {
         let pieces = list(PIECES, |_| Piece { start: 0, end: 0, may: 0 });
-        Space { top: 0, number: i + 1, pieces, count: 0, users: 0, on: 0, known: 0, heap: 0, heap_end: 0, used: 0, most: 0 }
+        Space { top: 0, below: 0, number: i + 1, pieces, count: 0, users: 0, on: 0, known: 0, heap: 0, heap_end: 0, used: 0, most: 0 }
     }
 
     pub fn open(&mut self) -> Option<()> {
         self.top = take()?;
+        self.below = TOP - (1 << 30) - random::pages(1 << 23);
         (self.count, self.users, self.used, self.most) = (0, 1, 1, 1);
         Some(())
     }
@@ -390,7 +402,7 @@ impl Space {
 
     /// The highest free place of a size.
     pub fn room(&self, size: usize) -> Option<usize> {
-        let mut end = TOP - (1 << 30);
+        let mut end = self.below;
         for p in self.pieces().iter().rev() {
             if p.start >= end {
                 continue;

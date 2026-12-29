@@ -784,6 +784,8 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         }
         // Lists of locks to free after a crash, which nobody shares here; names; the place on the processor; terminals;
         // links; and newer ways to look at files and programs, for which every program has another way.
+        #[cfg(feature = "try")]
+        9000.. => crate::trying::call(number, a[0]),
         71 | 285 | 99 | 167 | 293 | 29 | 78 | 291 | 95 | 434 | 435 | 436 => return Err(if number == 78 { WRONG } else { NOT_HERE }),
         _ => {
             if all.programs[p].asked_unknown(number) {

@@ -28,7 +28,7 @@
     msr ttbr1_el1, x1
     mov x2, #(3 << 20)              // programs may use the vector registers; the kernel never does
     msr cpacr_el1, x2
-    mov x2, #3                      // and read the clock
+    mov x2, #0xf7                   // and read the clock; whoever waits for an event wakes every 65536 ticks at the latest
     msr cntkctl_el1, x2
     dsb sy
     tlbi vmalle1
@@ -40,7 +40,12 @@
     ldr x3, =0x405c000              // programs may clean caches, clear memory by the line, and wait for events
     orr x2, x2, x3
     bic x2, x2, #(1 << 19)
-    msr sctlr_el1, x2
+    mrs x3, id_aa64mmfr1_el1        // where the processor can (a Pi 5, not a Pi 4), it refuses to let the kernel follow
+    ubfx x3, x3, #20, #4            // a program's address by mistake: the kernel has its own way to that memory
+    cbz x3, 9f
+    bic x2, x2, #(1 << 23)          // so on every way in
+    .inst 0xd500419f                // and from now on: msr pan, #1
+9:  msr sctlr_el1, x2
     isb
 .endm
 
@@ -58,7 +63,7 @@ _start:
 1:  drop
     adrp x1, __bss
     add x1, x1, :lo12:__bss
-    adrp x2, __end
+    adrp x2, __kept
 3:  cmp x1, x2
     b.hs 4f
     stp xzr, xzr, [x1], #16
@@ -112,14 +117,25 @@ _second:
     b save
 .endm
 
+.macro fall where                   // a mistake of the kernel. Its stack may be what is wrong, so another is taken
+.balign 128
+    mov x0, #\where
+    mov x1, sp
+    mrs x2, tpidr_el1
+    ldr x3, =LAST_STACKS
+    sub x3, x3, x2, lsl #13
+    mov sp, x3
+    bl fell
+.endm
+
 .section .text
 .balign 2048
 .global VECTORS
 VECTORS:
-    entry 0; entry 1; entry 2; entry 3      // the kernel, on a program's stack: never
-    entry 4; entry 5; entry 6; entry 7      // the kernel
+    fall 0; fall 1; fall 2; fall 3          // the kernel, on a program's stack: never
+    fall 4; fall 5; fall 6; fall 7          // the kernel
     entry 8; entry 9; entry 10; entry 11    // a program
-    entry 12; entry 13; entry 14; entry 15  // 32 bit programs: never
+    fall 12; fall 13; fall 14; fall 15      // 32 bit programs: never
 
 save:
     stp x2, x3, [sp, #16]
@@ -269,6 +285,8 @@ shared_clock:                                       // x0: which clock, x1: wher
 .global BOOT_TABLE
 BOOT_TABLE: .skip 4096
 .balign 4096
-.skip 262144                        // 64 KB for each processor
-.global STACK_TOP
+.global STACKS, STACK_TOP
+STACKS: .skip 262144                // 64 KB for each processor; memory.rs takes the lowest page of each away
 STACK_TOP:
+.skip 32768                         // 8 KB for each, when the first one is of no use any more
+LAST_STACKS:

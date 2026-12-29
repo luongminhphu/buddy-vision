@@ -11,7 +11,11 @@ pub const THREADS: usize = 512;
 pub const PROGRAMS: usize = 32;
 pub const HOLDS: usize = 256;
 const TURN: u64 = 10_000_000; // ns
-const SHORT: u64 = 1_000_000; // the turn of a thread that others wait for; shorter, and threads that wake one another only take turns
+/// A thread that ran for less than QUICK in the current WINDOW mostly waits, and someone waits for it: when it wakes, it
+/// goes before all that compute. They go first once they have waited for PATIENCE, so nobody waits for ever.
+const WINDOW: u64 = 100_000_000;
+const QUICK: u64 = 20_000_000;
+const PATIENCE: u64 = 50_000_000;
 const SPARE: usize = 16 << 20;
 const NEVER: u64 = u64::MAX;
 const PORT_AGAIN: u64 = 250_000; // ns: a serial port sends three bytes in this time
@@ -62,8 +66,11 @@ pub struct Thread {
     pub done: usize, // how much of its call is done, when that goes on later
     pub place: usize, // where that call puts what it moves or maps
     pub again: bool, // it waited, and has yet to make its call again
+    last: usize,    // the processor it ran on, whose caches may still know it
     asked: u64,     // the order in which threads began to wait
     queued: u64,    // when it joined the queue
+    ran: (u64, u64), // for how long, in which window
+    left: u64,      // of its turn, when that was cut for a quick one
     pub program: usize,
     pub id: usize,
     pub blocked: u64, // signals, one bit each
@@ -121,19 +128,87 @@ struct Service {
 struct Cpu {
     thread: Option<usize>,
     idle: bool,
+    since: u64, // when its thread began to run
     turn_ends: u64,
-    short: bool, // its turn was already made short for one that woke
+    quick: bool, // its thread is one of the quick
+    cut: bool,   // its thread makes room for a quick one
     space: usize, // plus 1
 }
 
+/// A thread is in one queue at most, so there is always room.
+struct Queue {
+    list: [usize; THREADS],
+    first: usize,
+    count: usize,
+}
+
+impl Queue {
+    fn push(&mut self, t: usize) {
+        self.list[(self.first + self.count) % THREADS] = t;
+        self.count += 1;
+    }
+
+    fn push_first(&mut self, t: usize) {
+        self.first = (self.first + THREADS - 1) % THREADS;
+        self.list[self.first] = t;
+        self.count += 1;
+    }
+
+    fn pop(&mut self) -> Option<usize> {
+        let t = self.first()?;
+        (self.first, self.count) = ((self.first + 1) % THREADS, self.count - 1);
+        Some(t)
+    }
+
+    fn first(&self) -> Option<usize> {
+        (self.count > 0).then(|| self.list[self.first])
+    }
+}
+
+/// Threads, one bit each.
+type Set = [u64; THREADS / 64];
+
+/// Who waits for what, so that nobody has to ask all threads. A thread is put in when it begins to wait and taken out by
+/// whoever finds that it waits for something else by now: each finder looks at the thread itself, so what is out of date
+/// in here does no harm.
+struct Waiters {
+    change: [Set; 128], // for each bit of what changes
+    word: [Set; 64], // by address, several to a set
+    timed: Set,
+}
+
+fn word_set(word: usize) -> usize {
+    (word >> 2 ^ word >> 8 ^ word >> 14) % 64
+}
+
+fn put_in(set: &mut Set, t: usize) {
+    set[t / 64] |= 1 << (t % 64);
+}
+
+fn take_out(set: &mut Set, t: usize) {
+    set[t / 64] &= !(1 << (t % 64));
+}
+
+/// The numbers of the bits that are set.
+fn ones(set: Set) -> impl Iterator<Item = usize> {
+    set.into_iter().enumerate().flat_map(|(i, mut bits)| {
+        core::iter::from_fn(move || {
+            let n = bits.trailing_zeros() as usize;
+            bits &= bits.wrapping_sub(1);
+            (n < 64).then_some(i * 64 + n)
+        })
+    })
+}
+
 pub struct All {
+    waiters: &'static mut Waiters,
     pub threads: &'static mut [Thread],
     pub programs: &'static mut [Program],
     pub spaces: &'static mut [Space],
     used: usize, // one more than the highest thread there ever was: nobody looks further
-    queue: [usize; THREADS],
-    first: usize,
-    count: usize,
+    quick: Queue,
+    queue: Queue, // all the others that are ready
+    favour_at: u64, // when one of them last went before the quick ones; not more often than once a turn
     cpus: [Cpu; cpu::MOST],
     pub cpu_count: usize,
     services: [Option<Service>; 8],
@@ -141,6 +216,7 @@ pub struct All {
     asked: u64,
     earliest: u64,
     emptying: usize, // spaces that ended and still hold memory
+    pages: usize, // free ones before the first program started; as many must be there after the last
     port_at: u64, // when the serial port is fed again; 0 while nothing waits for it
 }
 
@@ -159,14 +235,14 @@ pub fn start(command: &'static str) {
     }
     let frame = Frame { x: [0; 31], sp: 0, at: 0, state: 0 };
     *ALL.get() = Some(All {
-        threads: memory::list(THREADS, |_| Thread { frame, floats: Floats { v: [0; 32], control: [0; 2] }, own: 0, state: State::Free, until: 0, wants: 0, done: 0, place: 0, again: false, asked: 0, queued: 0, program: 0, id: 0, blocked: 0, waiting: 0, fault: (0, 0), other_stack: (0, 0), clear: 0 }),
+        waiters: &mut memory::list(1, |_| Waiters { change: [[0; 8]; 128], word: [[0; 8]; 64], timed: [0; 8] })[0],
+        threads: memory::list(THREADS, |_| Thread { frame, floats: Floats { v: [0; 32], control: [0; 2] }, own: 0, state: State::Free, until: 0, wants: 0, done: 0, place: 0, again: false, last: 0, asked: 0, queued: 0, ran: (0, 0), left: 0, program: 0, id: 0, blocked: 0, waiting: 0, fault: (0, 0), other_stack: (0, 0), clear: 0 }),
         programs: memory::list(PROGRAMS, |_| Program { life: Life::Free, id: 0, parent: 0, space: 0, held: [None; HOLDS], answers: [[0; 4]; 65], threads: 0, starter: 0, service: None, family: 0, name: [0; 24], started: 0, calls: 0, touched: 0, unknown: [0; 8] }),
         spaces: memory::list(PROGRAMS, Space::new),
         used: 0,
-        queue: [0; THREADS],
-        first: 0,
-        count: 0,
-        cpus: [Cpu { thread: None, idle: false, turn_ends: 0, short: false, space: 0 }; cpu::MOST],
+        quick: Queue { list: [0; THREADS], first: 0, count: 0 },
+        queue: Queue { list: [0; THREADS], first: 0, count: 0 },
+        cpus: [Cpu { thread: None, idle: false, since: 0, turn_ends: 0, quick: false, cut: false, space: 0 }; cpu::MOST],
         cpu_count: 1,
         services,
         next_id: 1,
@@ -174,7 +250,10 @@ pub fn start(command: &'static str) {
         earliest: 0,
         emptying: 0,
         port_at: 0,
+        favour_at: 0,
+        pages: 0,
     });
+    all().pages = memory::left() / PAGE;
 }
 
 #[unsafe(no_mangle)]
@@ -189,7 +268,7 @@ extern "C" fn take_turns(f: &mut Frame) {
 extern "C" fn trap(which: usize, f: &mut Frame) {
     let (why, place) = (read_reg!("esr_el1"), read_reg!("far_el1"));
     if which != 8 && which != 9 {
-        panic!("trap {which} at {:#x}, address {place:#x}, reason {why:#x}", f.at);
+        panic!("the memory reports an error, reason {why:#x}");
     }
     cpu::lock();
     let all = all();
@@ -286,32 +365,62 @@ impl All {
 
     /// Lets a thread run when its turn comes.
     pub fn ready(&mut self, t: usize) {
-        let (woke, now) = (self.threads[t].state != State::Running, since_start());
-        (self.threads[t].state, self.threads[t].queued) = (State::Ready, now);
-        // One that wakes goes before those whose turn was cut short, as it mostly has little to do and someone waits for
-        // it. Not when the first in the queue has waited for a whole turn already, so that nobody waits for ever.
-        if woke && self.count > 0 && now - self.threads[self.queue[self.first]].queued < TURN {
-            self.first = (self.first + THREADS - 1) % THREADS;
-            self.queue[self.first] = t;
-        } else {
-            self.queue[(self.first + self.count) % THREADS] = t;
+        let now = since_start();
+        let own = &mut self.threads[t];
+        let woke = own.state != State::Running;
+        (own.state, own.queued) = (State::Ready, now);
+        if woke {
+            own.left = 0;
         }
-        self.count += 1;
-        if let Some(c) = self.cpus.iter().position(|c| c.idle) {
+        let quick = woke && (own.ran.1 != now / WINDOW || own.ran.0 < QUICK);
+        let last = own.last;
+        if quick {
+            self.quick.push(t);
+        } else if own.left > 0 {
+            self.queue.push_first(t); // it goes on with the rest of its turn
+        } else {
+            self.queue.push(t);
+        }
+        if let Some(c) = self.cpus[last].idle.then_some(last).or_else(|| self.cpus.iter().position(|c| c.idle)) {
             self.cpus[c].idle = false;
             cpu::nudge(c);
-        } else if woke {
-            // Every processor is busy. The thread that has had its turn the longest makes room once it has run for a
-            // short while, or one that wakes would wait for up to a whole turn. A thread whose turn was cut short asks
-            // nobody, so this ends.
-            let busy = |c: &usize| self.cpus[*c].thread.is_some() && !self.cpus[*c].short;
-            if let Some(c) = (0..self.cpu_count).filter(busy).min_by_key(|c| self.cpus[*c].turn_ends) {
-                (self.cpus[c].turn_ends, self.cpus[c].short) = (self.cpus[c].turn_ends.saturating_sub(TURN - SHORT), true);
+        } else if quick {
+            // Every processor is busy: one that computes makes room at once. Best this one, as it is here already, or else
+            // the one where this thread was before.
+            let computes = |c: &usize| self.cpus[*c].thread.is_some() && !self.cpus[*c].quick && !self.cpus[*c].cut;
+            if let Some(c) = [cpu::number(), last].into_iter().find(computes).or_else(|| (0..self.cpu_count).find(computes)) {
+                self.cpus[c].cut = true;
                 if c != cpu::number() {
                     cpu::nudge(c);
                 }
             }
         }
+    }
+
+    /// A thread no longer runs on a processor: how long it did is noted.
+    fn stops(&mut self, c: usize, t: usize) {
+        let now = since_start();
+        let Cpu { since, turn_ends, cut, quick, .. } = self.cpus[c];
+        let own = &mut self.threads[t];
+        let before = if own.ran.1 == now / WINDOW { own.ran.0 } else { 0 };
+        own.ran = (before + now - since, now / WINDOW);
+        own.left = if cut && !quick { turn_ends.saturating_sub(now) } else { 0 };
+        self.cpus[c].thread = None;
+    }
+
+    /// Who runs next.
+    fn next(&mut self) -> Option<usize> {
+        let now = since_start();
+        if self.favour_at + TURN < now && self.queue.first().is_some_and(|t| now - self.threads[t].queued > PATIENCE) {
+            self.favour_at = now;
+            return self.queue.pop();
+        }
+        self.quick.pop().or_else(|| self.queue.pop())
+    }
+
+    /// Whether nobody else wants to run.
+    fn alone(&self) -> bool {
+        self.quick.count + self.queue.count == 0
     }
 
     /// The thread that runs here gives its turn to the others.
@@ -326,7 +435,19 @@ impl All {
         self.asked += 1;
         let own = &mut self.threads[t];
         (own.state, own.until, own.asked) = (state, until, self.asked);
+        match state {
+            State::Change => {
+                let mut wants = own.wants;
+                while wants != 0 {
+                    put_in(&mut self.waiters.change[wants.trailing_zeros() as usize], t);
+                    wants &= wants - 1;
+                }
+            }
+            State::Word(word, _) => put_in(&mut self.waiters.word[word_set(word)], t),
+            _ => {}
+        }
         if until != 0 {
+            put_in(&mut self.waiters.timed, t);
             self.earliest = self.earliest.min(until);
         }
     }
@@ -339,12 +460,20 @@ impl All {
     }
 
     /// Wakes those who wait for a word, the longest waiting first.
-    /// shortcut: looks at all threads there ever were at once, a table by address when there are hundreds
     pub fn wake(&mut self, word: usize, bits: u32, most: usize) -> usize {
-        let space = self.space_here();
+        let (space, set) = (self.space_here(), word_set(word));
+        if self.waiters.word[set].iter().all(|w| *w == 0) {
+            return 0;
+        }
+        for t in ones(self.waiters.word[set]) {
+            if !matches!(self.threads[t].state, State::Word(w, _) if word_set(w) == set) {
+                take_out(&mut self.waiters.word[set], t);
+            }
+        }
+        let there = self.waiters.word[set];
         for n in 0..most {
             let waits = |t: &Thread| matches!(t.state, State::Word(w, b) if w == word && b & bits != 0) && self.programs[t.program].space == space;
-            let Some(t) = (0..self.used).filter(|i| waits(&self.threads[*i])).min_by_key(|i| self.threads[*i].asked) else { return n };
+            let Some(t) = ones(there).filter(|i| waits(&self.threads[*i])).min_by_key(|i| self.threads[*i].asked) else { return n };
             (self.threads[t].frame.x[0], self.threads[t].until) = (0, 0);
             self.ready(t);
         }
@@ -354,9 +483,11 @@ impl All {
     /// Lets some of those who wait for one word wait for another.
     pub fn move_waiters(&mut self, from: usize, to: usize, most: usize) -> usize {
         let (mut n, space) = (0, self.space_here());
-        for t in self.threads[..self.used].iter_mut() {
+        for i in ones(self.waiters.word[word_set(from)]) {
+            let t = &mut self.threads[i];
             if let State::Word(w, b) = t.state && w == from && n < most && self.programs[t.program].space == space {
                 t.state = State::Word(to, b);
+                put_in(&mut self.waiters.word[word_set(to)], i);
                 n += 1;
             }
         }
@@ -381,11 +512,16 @@ impl All {
     /// Looks at the clock and at what changed.
     fn news(&mut self) {
         let now = since_start();
-        self.empty_some();
         self.feed_port(now);
         let changed = core::mem::take(&mut things::all().changed);
         if changed != 0 {
-            for t in 0..self.used {
+            let (mut rest, mut who) = (changed, [0; THREADS / 64]);
+            while rest != 0 {
+                let set = core::mem::take(&mut self.waiters.change[rest.trailing_zeros() as usize]);
+                who.iter_mut().zip(set).for_each(|(w, s)| *w |= s);
+                rest &= rest - 1;
+            }
+            for t in ones(who) {
                 if self.threads[t].state == State::Change && self.threads[t].wants & changed != 0 {
                     self.ready(t);
                 }
@@ -402,10 +538,11 @@ impl All {
             return;
         }
         self.earliest = self.soon(now);
-        for t in 0..self.used {
+        for t in ones(self.waiters.timed) {
             let own = &mut self.threads[t];
             let waits = matches!(own.state, State::Word(..) | State::Time | State::Change);
             if !waits || own.until == 0 {
+                take_out(&mut self.waiters.timed, t);
                 continue;
             }
             if own.until > now {
@@ -431,29 +568,42 @@ impl All {
     /// Chooses who runs next on this processor. Every way out of the kernel goes through here.
     fn leave(&mut self, f: &mut Frame) {
         let me = cpu::number();
+        #[cfg(feature = "try")]
+        if crate::trying::now_and_then() {
+            self.audit();
+        }
         // A thread that began to wait in this call gives up its registers first: whoever wakes it, even the clock a few
         // lines on, leaves its answer in the copy, and that must not be written over afterwards.
-        // (A thread of a program that is ending is not kept: it ends below.)
         let waits = |t: &Thread| matches!(t.state, State::Word(..) | State::Time | State::Change | State::Child(_));
-        if let Some(t) = self.cpus[me].thread && waits(&self.threads[t]) && self.program(t).life == Life::Alive {
-            self.keep(t, f);
-            self.cpus[me].thread = None;
+        if let Some(t) = self.cpus[me].thread && waits(&self.threads[t]) {
+            if self.program(t).life == Life::Alive {
+                self.keep(t, f);
+                self.stops(me, t);
+            } else {
+                // Its program was ended from elsewhere, so it ends below. Until then nobody may wake it: it would stand in
+                // the queue when its place already belongs to another.
+                self.threads[t].state = State::Running;
+            }
         }
+        self.empty_some(); // once in a visit
         loop {
             self.news();
             if let Some(t) = self.cpus[me].thread {
                 let p = self.threads[t].program;
                 let dying = matches!(self.programs[p].life, Life::Dying(_));
                 let state = self.threads[t].state;
-                if !dying && state == State::Running && (self.count == 0 || since_start() < self.cpus[me].turn_ends) {
+                let Cpu { turn_ends, cut, .. } = self.cpus[me];
+                let stays = self.alone() || since_start() < turn_ends && !(cut && self.quick.count > 0);
+                if !dying && state == State::Running && stays {
                     if self.signals(t, f) {
-                        let turn = if self.count > 0 { self.cpus[me].turn_ends } else { NEVER };
-                        cpu::timer(turn.min(self.earliest));
+                        self.cpus[me].cut = false;
+                        let turn = if self.alone() { NEVER } else { turn_ends };
+                        cpu::timer(turn, self.earliest);
                         return;
                     }
                     continue;
                 }
-                self.cpus[me].thread = None;
+                self.stops(me, t);
                 if dying || state == State::Dead {
                     self.threads[t].state = State::Free;
                     self.thread_is_gone(p);
@@ -464,9 +614,9 @@ impl All {
                     }
                 }
             }
-            if self.count > 0 {
-                let t = self.queue[self.first];
-                (self.first, self.count) = ((self.first + 1) % THREADS, self.count - 1);
+            let quick = self.quick.count;
+            if let Some(t) = self.next() {
+                let quick = self.quick.count < quick;
                 let p = self.threads[t].program;
                 if self.threads[t].state == State::Dead {
                     self.threads[t].state = State::Free;
@@ -474,14 +624,16 @@ impl All {
                     continue;
                 }
                 let own = &mut self.threads[t];
-                own.state = State::Running;
+                (own.state, own.last) = (State::Running, me);
                 *f = own.frame;
                 unsafe {
                     load_floats(&own.floats);
                     asm!("msr tpidr_el0, {}", in(reg) own.own);
                 }
                 self.see(self.programs[p].space);
-                (self.cpus[me].thread, self.cpus[me].turn_ends, self.cpus[me].short) = (Some(t), since_start() + TURN, false);
+                let (now, left) = (since_start(), self.threads[t].left);
+                let turn_ends = now + if left > 0 { left } else { TURN };
+                self.cpus[me] = Cpu { thread: Some(t), since: now, turn_ends, quick, cut: false, ..self.cpus[me] };
                 continue;
             }
             if self.emptying > 0 || things::all().changed != 0 {
@@ -490,24 +642,75 @@ impl All {
                 self.see_none();
                 cpu::unlock();
                 cpu::lock();
+                self.empty_some();
                 continue;
             }
             if self.services.iter().flatten().all(|s| s.done) && self.programs.iter().all(|p| p.life == Life::Free) {
                 let (ticks, call) = cpu::VISIT.get().longest;
                 say!("the longest visit to the kernel took {} us, for call {call}", crate::ns(ticks) / 1000);
                 say!("all programs are done; {} MB are free", memory::left() >> 20);
+                let (pages, things) = (self.pages - memory::left() / PAGE, things::all().in_use().0);
+                if pages + things > 0 {
+                    say!("LOST: {pages} pages and {things} things");
+                }
                 power_off();
             }
             // Nothing to do: sleep until an interrupt. It waits at the processor's door, so none is missed.
             self.see_none();
             self.cpus[me].idle = true;
             self.feed_port(since_start()); // the kernel may have said something since the look at the clock
-            cpu::timer(self.earliest);
+            // Now and then it comes in for nothing: that is how it notices when another one is stuck in here.
+            cpu::timer(since_start() + 1_000_000_000, self.earliest);
             cpu::unlock();
             unsafe { asm!("dsb sy", "wfi") };
             cpu::lock();
             self.cpus[me].idle = false;
             cpu::heard();
+        }
+    }
+
+    /// Whether the kernel's lists agree with one another. It may panic: this is only in the kernel that os/try breaks.
+    #[cfg(feature = "try")]
+    fn audit(&self) {
+        let mut queued = [false; THREADS];
+        let both = [&self.quick, &self.queue].into_iter().flat_map(|q| (0..q.count).map(|i| q.list[(q.first + i) % THREADS]));
+        for t in both {
+            assert!(!queued[t], "twice in the queue");
+            assert!(matches!(self.threads[t].state, State::Ready | State::Dead), "in the queue, but not ready");
+            queued[t] = true;
+        }
+        let mut threads = [0; PROGRAMS];
+        for (t, own) in self.threads.iter().enumerate() {
+            if own.state == State::Free {
+                continue;
+            }
+            assert!(t < self.used, "a thread that nobody looks at");
+            threads[own.program] += 1;
+            let runs = self.cpus.iter().any(|c| c.thread == Some(t));
+            let in_set = |s: &Set| s[t / 64] & 1 << (t % 64) != 0;
+            match own.state {
+                State::Ready => assert!(queued[t], "ready, but not in the queue"),
+                State::Running => assert!(runs, "runs nowhere"),
+                State::Word(w, _) => assert!(in_set(&self.waiters.word[word_set(w)]), "waits for a word unseen"),
+                State::Change => assert!((0..128).all(|b| own.wants & 1 << b == 0 || in_set(&self.waiters.change[b])), "waits for a change unseen"),
+                _ => {}
+            }
+            let waits = matches!(own.state, State::Word(..) | State::Time | State::Change);
+            assert!(!waits || own.until == 0 || in_set(&self.waiters.timed) && self.earliest <= own.until, "its time will not come");
+        }
+        let (mut users, mut held) = ([0; PROGRAMS], 0);
+        for (p, own) in self.programs.iter().enumerate() {
+            assert_eq!(own.threads, threads[p], "threads of a program");
+            if matches!(own.life, Life::Alive | Life::Dying(_)) {
+                users[own.space] += 1;
+                held += own.held.iter().flatten().count();
+            }
+        }
+        assert!(self.spaces.iter().zip(users).all(|(s, n)| s.users == n), "users of a space");
+        let (things, pages) = things::all().in_use();
+        assert!(things <= held, "a thing that nobody holds");
+        if self.emptying == 0 {
+            assert_eq!(self.spaces.iter().map(|s| s.used).sum::<usize>() + pages + memory::left() / PAGE, self.pages, "pages");
         }
     }
 
