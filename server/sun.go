@@ -46,6 +46,8 @@ type sunArea struct {
 	H     float64    `json:"h"`
 	Hours []sunHours `json:"hours"`
 	Text  string     `json:"text"`
+
+	states []string // of every picture, once the hours are known
 }
 
 // sunHours are minutes after midnight at home.
@@ -218,7 +220,7 @@ func learnSun(frames []sunFrame, areas []sunArea, now time.Time) (days int) {
 	for k := range areas {
 		a := &areas[k]
 		a.Hours = []sunHours{}
-		parts, state := a.parts(), ""
+		parts, state, states := a.parts(), "", make([]string, len(frames))
 		values := make([]float64, len(parts))
 		type votes struct {
 			sun, shade int
@@ -249,12 +251,14 @@ func learnSun(frames []sunFrame, areas []sunArea, now time.Time) (days int) {
 			default:
 				unsure++
 			}
+			states[f] = state
 		}
 		if len(frames) == 0 || now.Sub(frames[len(frames)-1].at) > 3*sunEvery {
 			state = stale
 		}
 		vague := reversed || unsure*5 > seen
 		if days >= sunDays && !vague {
+			a.states = states
 			joined := false // nothing but sun and unknown since the last stretch
 			for i, s := range slots {
 				switch from := i * sunSlot; {
@@ -330,6 +334,7 @@ func spell(minutes int) string {
 }
 
 func (a *app) watchSun(ctx context.Context) {
+	told := map[string]time.Time{}
 	for sleep(ctx, sunEvery) {
 		now := time.Now()
 		if minute := now.Hour()*60 + now.Minute(); minute < sunMinute || minute >= sunLastMinute {
@@ -349,6 +354,7 @@ func (a *app) watchSun(ctx context.Context) {
 				if err := a.store.addSunFrame(id, sunFrame{time.Now(), grey}); err != nil {
 					slog.Error("sun", "camera", id, "err", err)
 				}
+				a.tellSun(ctx, id, time.Now(), told)
 			}
 		}
 	}

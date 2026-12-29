@@ -38,7 +38,7 @@ const (
 )
 
 type trigger struct {
-	Kind     string   `json:"kind"` // seen | recognised | stranger | child | arrival | checkin | sensor | time
+	Kind     string   `json:"kind"` // seen | recognised | stranger | child | arrival | checkin | sensor | weather | time
 	Cameras  []string `json:"cameras"`
 	Places   []int64  `json:"places"`
 	Sees     []string `json:"sees"`     // seen: person | vehicle | pet | motion
@@ -47,7 +47,8 @@ type trigger struct {
 	Child    int64    `json:"child"`    // child, arrival: 0 for any
 	Alerts   []string `json:"alerts"`   // child, arrival: empty for any
 	Sensors  []int64  `json:"sensors"`  // sensor
-	Becomes  string   `json:"becomes"`  // sensor: ok | low | high | silent; of a yes or no, high is yes
+	Becomes  string   `json:"becomes"`  // sensor: ok | low | high | silent; of a yes or no, high is yes; weather: rain | sun | shade
+	Spots    []string `json:"spots"`    // weather: see weatherSpot
 	At       string   `json:"at"`       // time
 	From     string   `json:"from"`     // arrival
 	To       string   `json:"to"`       // arrival
@@ -115,6 +116,7 @@ type occurrence struct {
 	subjectID  int64
 	customerID int64
 	sensorID   int64
+	spot       string // weather: see weatherSpot
 	becomes    string // the state it got into
 	name, note string
 	guess      bool
@@ -168,7 +170,7 @@ func (s *store) automations() ([]automation, error) {
 // whole leaves no list out, so that the apps never meet a null.
 func (x *automation) whole() {
 	t := &x.When
-	t.Cameras, t.Places, t.Sees, t.Subjects, t.Alerts, t.Days, t.Sensors = orEmpty(t.Cameras), orEmpty(t.Places), orEmpty(t.Sees), orEmpty(t.Subjects), orEmpty(t.Alerts), orEmpty(t.Days), orEmpty(t.Sensors)
+	t.Cameras, t.Places, t.Sees, t.Subjects, t.Alerts, t.Days, t.Sensors, t.Spots = orEmpty(t.Cameras), orEmpty(t.Places), orEmpty(t.Sees), orEmpty(t.Subjects), orEmpty(t.Alerts), orEmpty(t.Days), orEmpty(t.Sensors), orEmpty(t.Spots)
 	x.Ifs, x.Thens, x.Skips = orEmpty(x.Ifs), orEmpty(x.Thens), orEmpty(x.Skips)
 	for i := range x.Ifs {
 		x.Ifs[i].Days, x.Ifs[i].Subjects = orEmpty(x.Ifs[i].Days), orEmpty(x.Ifs[i].Subjects)
@@ -322,6 +324,10 @@ func (x automation) fits(o occurrence, areas map[string][]int64) bool {
 		}
 	case "sensor":
 		if !slices.Contains(t.Sensors, o.sensorID) || t.Becomes != o.becomes {
+			return false
+		}
+	case "weather":
+		if !slices.Contains(t.Spots, o.spot) || t.Becomes != o.becomes {
 			return false
 		}
 	case "checkin":
@@ -750,6 +756,14 @@ func (x *automation) check() error {
 		if !slices.Contains(sensorStates, t.Becomes) {
 			return badRequest("Hãy chọn cảm biến báo gì trong ô Khi.")
 		}
+	case "weather":
+		t.Spots, t.Becomes = was.Spots, was.Becomes
+		if !slices.Contains(weatherStates, t.Becomes) {
+			return badRequest("Hãy chọn trời mưa, có nắng hay hết nắng trong ô Khi.")
+		}
+		if !goodSpots(*t) {
+			return badRequest("Hãy chọn ít nhất một chỗ trong ô Khi.")
+		}
 	case "time":
 		t.At, t.Days = was.At, was.Days
 		if !clockTime.MatchString(t.At) || !goodDays(t.Days) {
@@ -841,6 +855,7 @@ type flowHome struct {
 	children  []child
 	gadgets   []gadget
 	sensors   []sensor
+	spots     []weatherSpot
 	covers    map[string]*cover
 	areas     map[string][]int64
 	ai        bool
@@ -849,7 +864,7 @@ type flowHome struct {
 }
 
 func (a *app) flowHome() (h flowHome, err error) {
-	var errs [8]error
+	var errs [9]error
 	h.cameras, errs[0] = a.store.cameras()
 	h.places, errs[1] = a.store.places()
 	h.subjects, errs[2] = a.store.subjects(scope{all: true})
@@ -858,6 +873,7 @@ func (a *app) flowHome() (h flowHome, err error) {
 	h.covers, errs[5] = a.store.covers(time.Now())
 	h.areas, errs[6] = a.store.areas()
 	h.sensors, errs[7] = a.store.sensors()
+	h.spots, errs[8] = a.store.spots()
 	h.ai = a.mayLook()
 	setup, err := a.store.peopleSetup()
 	h.people, h.unwatched = a.people.open != nil && setup.On, setup.Off
@@ -932,6 +948,10 @@ func (h flowHome) problem(x automation) string {
 		}
 		if !slices.ContainsFunc(list, func(x sensor) bool { return x.can(t.Becomes) }) {
 			return "Cảm biến của luồng này không báo việc đó, hoặc chưa đặt mức cao, mức thấp. Hãy chọn lại, hoặc đặt mức ở trang Quản trị."
+		}
+	case "weather":
+		if len(h.spotsOf(t)) == 0 {
+			return "Chỗ mà luồng này chờ không còn hoặc đã đổi tên. Hãy chọn lại."
 		}
 	case "arrival":
 		switch kids := h.awaited(t); {
@@ -1028,6 +1048,15 @@ func (h flowHome) trouble(x automation) string {
 		if t.Becomes != "silent" && !slices.ContainsFunc(h.chosen(t), func(x sensor) bool { return x.State != "silent" }) {
 			why = "Cảm biến của luồng này không trả lời. Kiểm tra pin hoặc nguồn điện của nó."
 		}
+	case "weather":
+		if t.Becomes != rainComes {
+			break
+		}
+		if !slices.ContainsFunc(h.spotsOf(t), func(x weatherSpot) bool { return x.Enabled }) {
+			why = "Lời nhắc mưa của luồng này đang tắt. Hãy bật ở phần Thời tiết hôm nay."
+		} else if !h.ai {
+			why = "AI đang tắt hoặc chưa quản trị viên nào cho phép gửi hình, nên luồng này chưa chạy."
+		}
 	case "arrival":
 		if c := h.awaited(t)[0]; c.local {
 			why = h.cantTell([]int64{c.ID}, false)
@@ -1049,6 +1078,8 @@ func (h flowHome) trouble(x automation) string {
 			sees = sees || t.looksAt(id, h.areas)
 		case "checkin":
 			sees = slices.Contains(t.Cameras, id)
+		case "weather":
+			sees = slices.ContainsFunc(h.spotsOf(t), func(x weatherSpot) bool { return slices.Contains(x.cameras, id) })
 		case "arrival":
 			sees = slices.ContainsFunc(h.awaited(t), func(c child) bool { return t.watches(id) && c.Cameras[id] != "" })
 		case "child":
@@ -1182,7 +1213,7 @@ func (a *app) listAutomations(w http.ResponseWriter, r *request) error {
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"automations": list, "templates": ready, "ai": a.asker.Load() != nil, "unwatched": h.unwatched, "people": h.people, "sensors": h.sensors})
+	writeJSON(w, http.StatusOK, map[string]any{"automations": list, "templates": ready, "ai": a.asker.Load() != nil, "unwatched": h.unwatched, "people": h.people, "sensors": h.sensors, "spots": h.spots})
 	return nil
 }
 
@@ -1336,8 +1367,11 @@ func (a *app) tryAutomation(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	past, err := a.pastOccurrences(x.When, now.Add(-tryBack))
-	if x.When.Kind == "sensor" {
+	switch x.When.Kind {
+	case "sensor":
 		past, err = a.pastTurns(x.When, now.Add(-tryBack))
+	case "weather":
+		past, err = a.pastWeather(r.Context(), x.When, now.Add(-tryBack), now)
 	}
 	if err != nil {
 		return err
@@ -1468,6 +1502,8 @@ func (a *app) testAutomation(w http.ResponseWriter, r *request) error {
 		o.name, o.note = said(w, "Tên mẫu"), said(w, "gửi thử")
 	case "sensor":
 		o.name, o.note, o.becomes = said(w, "Cảm biến mẫu"), "", x.When.Becomes
+	case "weather":
+		o.name, o.note, o.becomes = said(w, "Dây phơi mẫu"), "", x.When.Becomes
 	case "arrival":
 		o.name, o.note = said(w, "Tên mẫu"), said(w, "Tin mẫu: bé đã về, cùng ai, thấy ở camera nào")
 	}
@@ -1490,9 +1526,9 @@ func (a *app) testAutomation(w http.ResponseWriter, r *request) error {
 /* ---------- in words ---------- */
 
 const draftSystem = `You turn a wish, written in Vietnamese or English by somebody without technical knowledge, into one automation for a camera app. It has one trigger, some conditions and some actions.
-Triggers: seen (cameras report a person, vehicle, pet or motion), recognised (somebody or something with a name is recognised), stranger (a camera sees somebody the app does not recognise as one of the household), child (the child safety feature gives an alert), arrival (a child is brought home, from school for instance: from-to are the hours to expect the child, within one day, hourDays the days; it tells when the child is seen and who is along, or that the child was not seen in time), checkin (staff tap a regular customer or type their code at the counter), sensor (one of the listed sensors gets into the state in becomes: "high" for a yes or a number above its limit, "ok" for a no or a number within its limits, "low" for below, "silent" when it no longer answers; for contact yes is open, for occupancy somebody there, for leak, smoke and gas that there is some), time (at a time of day).
+Triggers: seen (cameras report a person, vehicle, pet or motion), recognised (somebody or something with a name is recognised), stranger (a camera sees somebody the app does not recognise as one of the household), child (the child safety feature gives an alert), arrival (a child is brought home, from school for instance: from-to are the hours to expect the child, within one day, hourDays the days; it tells when the child is seen and who is along, or that the child was not seen in time), checkin (staff tap a regular customer or type their code at the counter), sensor (one of the listed sensors gets into the state in becomes: "high" for a yes or a number above its limit, "ok" for a no or a number within its limits, "low" for below, "silent" when it no longer answers; for contact yes is open, for occupancy somebody there, for leak, smoke and gas that there is some), weather (at one of the listed spots; becomes "rain" when it seems to rain while washing hangs there, only with spots of kind rain, "sun" when the sun gets there or "shade" when it leaves, only with spots of kind sun; it is no forecast and rain without washing outside is not noticed), time (at a time of day).
 Conditions: hours from-to (may cross midnight), gapMinutes (rest between two runs), who (with whoMinutes from 1 to 1440: "seen" when one of whoSubjects, or for an empty list anyone with a name, was seen in that many minutes before, "unseen" when not, "" to leave it out), question (a yes/no question about the camera's picture; only for what the triggers can't tell, never with child, arrival or checkin).
-Actions: notify (a message to the household or staff), screen (a card on the counter's screen), gadget (switch on a light or siren for some seconds). Messages may hold {name}, {note}, {camera} and {time}; {name} and {note} only with recognised, child, arrival, checkin and sensor, where {name} is the sensor and {note} its number. With arrival {note} is the whole news: use it alone as the message.
+Actions: notify (a message to the household or staff), screen (a card on the counter's screen), gadget (switch on a light or siren for some seconds). Messages may hold {name}, {note}, {camera} and {time}; {name} and {note} only with recognised, child, arrival, checkin, sensor and weather, where {name} is the sensor or the spot and {note} the number of the sensor. With arrival {note} is the whole news: use it alone as the message.
 Use only ids from the lists. Days are 0 for Sunday to 6 for Saturday; an empty list is every day. Leave what is not needed as "", 0 or an empty list.
 Regular customers can only be known by checkin: staff tap them, they say their code, or, for those who agreed to it, the listed cameras know their face. The household's own people are known by recognised. No stranger is ever identified. With stranger, around "indoor" or "outdoor" means every such camera, also later ones: then leave cameras empty. stayMinutes, 0 to 120 and only with stranger, waits until somebody has been around one camera for so long; 0 tells at once. It cannot open locks, and other software is reached by a webhook the person adds by hand.
 In "missing", say in one or two short sentences, in the language of the wish, what of the wish could not be built or still has to be chosen. Leave it "" when nothing is missing. Write name and messages in the language of the wish, the name in at most 50 characters.
@@ -1502,7 +1538,7 @@ var draftSchema = func() map[string]any {
 	text, number := map[string]any{"type": "string"}, map[string]any{"type": "integer"}
 	list := func(of map[string]any) map[string]any { return map[string]any{"type": "array", "items": of} }
 	oneOf := func(of []string) map[string]any { return map[string]any{"type": "string", "enum": of} }
-	fields := map[string]any{"name": text, "trigger": oneOf([]string{"seen", "recognised", "stranger", "child", "arrival", "checkin", "sensor", "time"}), "sensors": list(number), "becomes": oneOf(append([]string{""}, sensorStates...)), "who": oneOf([]string{"", "seen", "unseen"}), "whoMinutes": number, "whoSubjects": list(number), "sees": list(oneOf(seenKinds)), "cameras": list(text), "places": list(number), "subjects": list(number),
+	fields := map[string]any{"name": text, "trigger": oneOf([]string{"seen", "recognised", "stranger", "child", "arrival", "checkin", "sensor", "weather", "time"}), "sensors": list(number), "spots": list(text), "becomes": oneOf(slices.Concat([]string{""}, sensorStates, weatherStates)), "who": oneOf([]string{"", "seen", "unseen"}), "whoMinutes": number, "whoSubjects": list(number), "sees": list(oneOf(seenKinds)), "cameras": list(text), "places": list(number), "subjects": list(number),
 		"alerts": list(oneOf(childAlerts)), "at": text, "days": list(number), "from": text, "to": text, "hourDays": list(number), "gapMinutes": number, "around": oneOf([]string{"", indoor, outdoor}), "stayMinutes": number, "question": text, "notify": text, "screen": text, "gadget": number, "seconds": number, "missing": text}
 	return map[string]any{"type": "object", "properties": fields, "required": slices.Sorted(maps.Keys(fields)), "additionalProperties": false}
 }()
@@ -1511,6 +1547,7 @@ type drafted struct {
 	Name, Trigger                          string
 	Sees, Cameras, Alerts                  []string
 	Places, Subjects, Sensors              []int64
+	Spots                                  []string
 	Becomes                                string
 	At, From, To, Question, Notify, Screen string
 	Days, HourDays                         []int
@@ -1560,6 +1597,9 @@ func (a *app) draftAutomation(w http.ResponseWriter, r *request) error {
 	for _, x := range h.sensors {
 		add("sensors", x.ID, x.Name, cmp.Or(x.Measures, x.Kind))
 	}
+	for _, x := range h.spots {
+		add("spots", x.ID, x.Name, x.Kind)
+	}
 	lists, err := json.Marshal(have)
 	if err != nil {
 		return err
@@ -1586,6 +1626,9 @@ func (a *app) draftAutomation(w http.ResponseWriter, r *request) error {
 	}
 	if x.When.Kind == "sensor" && len(x.When.Sensors) == 0 {
 		notes = append(notes, said(w, "Chưa rõ cảm biến nào. Hãy chọn trong ô Khi."))
+	}
+	if x.When.Kind == "weather" && len(x.When.Spots) == 0 {
+		notes = append(notes, said(w, "Chưa rõ chỗ nào. Hãy chọn trong ô Khi."))
 	}
 	if x.When.Kind == "arrival" && len(h.awaited(x.When)) == 0 {
 		notes = append(notes, said(w, "Chưa rõ bé nào. Hãy chọn trong ô Khi."))
@@ -1619,6 +1662,17 @@ func (h flowHome) build(d drafted) automation {
 		for _, s := range h.sensors {
 			if slices.Contains(d.Sensors, s.ID) {
 				x.When.Sensors = append(x.When.Sensors, s.ID)
+			}
+		}
+	}
+	if x.When.Kind == "weather" {
+		x.When.Becomes = d.Becomes
+		if !slices.Contains(weatherStates, d.Becomes) {
+			x.When.Becomes = rainComes
+		}
+		for _, s := range h.spots {
+			if slices.Contains(d.Spots, s.ID) && (s.Kind == rainComes) == (x.When.Becomes == rainComes) {
+				x.When.Spots = append(x.When.Spots, s.ID)
 			}
 		}
 	}
@@ -1872,6 +1926,17 @@ func (h flowHome) templates(seen map[string]bool, ai bool) []readyFlow {
 	if i := slices.IndexFunc(h.gadgets, func(g gadget) bool { return g.Kind == "siren" }); i >= 0 {
 		danger = append(danger, action{Kind: "switch", Gadget: h.gadgets[i].ID, Seconds: 60})
 	}
+	sunny := []string{}
+	for _, x := range h.spots {
+		if x.Kind == sunComes && strings.Contains(plainWords(x.Name), " phoi ") {
+			sunny = append(sunny, x.ID)
+		}
+	}
+	for _, x := range h.spots {
+		if x.Kind == sunComes && len(sunny) == 0 {
+			sunny = append(sunny, x.ID)
+		}
+	}
 	schoolDays := []int{1, 2, 3, 4, 5}
 	var kid int64 // when there is only one it could be
 	if len(h.children) == 1 {
@@ -1914,10 +1979,12 @@ func (h flowHome) templates(seen map[string]bool, ai bool) []readyFlow {
 		{ID: "yard-light", Group: "family", Name: "Bật đèn sân khi có người buổi tối", About: "Từ 18 giờ tới 6 giờ sáng, thấy người thì bật đèn 5 phút.", Automation: &automation{When: sees("person", "san", "cong", "yard", "gate"), Ifs: []condition{hours("18:00", "06:00"), gap(1)}, Thens: []action{{Kind: "switch", Gadget: light.ID, Seconds: 300}}}},
 		{ID: "door-night", Group: "family", Name: "Cửa mở ban đêm", About: "Từ 23 giờ tới 5 giờ, cảm biến cửa báo có cửa vừa mở thì gửi tin ngay.", Automation: &automation{When: becomes(spoke.Contact), Ifs: []condition{hours("23:00", "05:00")}, Thens: []action{notify("{name} vừa mở lúc {time}")}}},
 		{ID: "danger", Group: "family", Name: "Cảm biến báo nguy hiểm", About: "Cảm biến báo rò nước, khói hoặc khí gas thì gửi tin cho mọi người. Có còi thì còi hú một phút.", Automation: &automation{When: becomes(spoke.Leak, spoke.Smoke, spoke.Gas), Thens: danger}},
+		{ID: "rain", Group: "family", Name: "Mưa khi đồ còn phơi", About: "AI nhìn chỗ phơi trong giờ bạn chọn. Có vẻ đang mưa mà đồ còn phơi thì cả nhà được báo để cất.", Href: "#/settings/weather"},
+		{ID: "sun", Group: "family", Name: "Chỗ phơi bắt đầu có nắng", About: "Khi nắng tới chỗ bạn đã vẽ trên camera thì nhắc mang đồ ra phơi. Không cần AI.", Automation: &automation{When: trigger{Kind: "weather", Becomes: sunComes, Spots: sunny}, Ifs: []condition{gap(60)}, Thens: []action{notify("{name} bắt đầu có nắng lúc {time}")}}},
 	}
 	for i := range list {
 		t := &list[i]
-		if t.Href != "" && !slices.ContainsFunc(h.children, func(c child) bool { return c.Enabled }) {
+		if t.Group == "child" && t.Href != "" && !slices.ContainsFunc(h.children, func(c child) bool { return c.Enabled }) {
 			t.Note = follows
 		}
 		t.Child = t.Group == "child" && t.Automation != nil && kid == 0
@@ -1931,6 +1998,8 @@ func (h flowHome) templates(seen map[string]bool, ai bool) []readyFlow {
 			t.Missing, t.Href = "Cần bật dịch vụ AI trước.", "#/settings/ai"
 		} else if x.When.Kind == "sensor" && len(x.When.Sensors) == 0 {
 			t.Missing, t.Href = map[string]string{"door-night": "Cần một cảm biến cửa trước.", "danger": "Cần một cảm biến rò nước, khói hoặc khí gas trước."}[t.ID], "#/settings/gadgets"
+		} else if x.When.Kind == "weather" && len(x.When.Spots) == 0 {
+			t.Missing, t.Href = "Cần vẽ chỗ muốn xem nắng trước.", "#/settings/weather"
 		} else if slices.ContainsFunc(x.Thens, func(d action) bool { return d.Kind == "switch" && d.Gadget == 0 }) {
 			t.Missing, t.Href = "Cần một chiếc đèn trong app trước.", "#/settings/gadgets"
 		} else if t.Group == "child" { // the editor asks for what is still missing
