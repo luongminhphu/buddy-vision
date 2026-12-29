@@ -502,6 +502,13 @@ final class DemoTests: XCTestCase {
         app.buttons["Nâng cao"].firstMatch.tap()
         sleep(1)
         shot("12-advanced-dark")
+        app.tabBars.buttons["Nhà"].tap()
+        app.buttons["homes"].tap()
+        row("Quản trị", app).tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Xưởng, ")).firstMatch.tap()
+        XCTAssertTrue(said("Trả lời, 38 ms", app).appears(within: 5))
+        sleep(1)
+        shot("181-star-dark")
         app = launch("-demo", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL")
         XCTAssertTrue(app.buttons["Trợ lý nhà"].appears(within: 20))
         sleep(3)
@@ -976,9 +983,22 @@ final class DemoTests: XCTestCase {
 
         // Quản trị: the map, one machine with its charts, an update, and a sensor chosen from what was found.
         row("Quản trị", app).tap()
-        XCTAssertTrue(said("Hub đang nhận", app).appears(within: 5))
+        let shop = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Xưởng, ")).firstMatch
+        XCTAssertTrue(shop.appears(within: 5))
         shot("103-manage")
-        row("Xưởng", app).tap()
+        app.buttons["Mất kết nối: 1"].tap()
+        shot("177-star-lit")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Hub, ")).firstMatch.tap()
+        XCTAssertTrue(said("Đang nối, 1/2", app).appears(within: 5))
+        XCTAssertFalse(shop.isHittable)
+        sleep(1) // the figures come one after the other
+        shot("178-star-hub")
+        app.buttons["Đóng"].firstMatch.tap()
+        shop.tap()
+        XCTAssertTrue(said("Trả lời, 38 ms", app).appears(within: 5))
+        sleep(1)
+        shot("179-star-place")
+        row("Xem chi tiết", app).tap()
         XCTAssertTrue(app.staticTexts["Bộ xử lý"].firstMatch.appears(within: 5))
         shot("170-node")
         row("Cập nhật ngay", app).tap()
@@ -1022,6 +1042,14 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Gửi liên kết sang máy tính"].appears(within: 5))
         shot("104-install")
         app.buttons["Đóng"].firstMatch.tap()
+        let new = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ba me, ")).firstMatch
+        XCTAssertTrue(new.appears(within: 5))
+        if app.buttons["Đóng"].firstMatch.appears(within: 1) { app.buttons["Đóng"].firstMatch.tap() } // the place that was open on the map
+        new.tap()
+        XCTAssertTrue(app.buttons["Cài thiết bị"].appears(within: 5))
+        app.buttons["Đóng"].firstMatch.tap()
+        sleep(1)
+        shot("180-star-three")
 
         app.tabBars.buttons["Cài đặt"].tap()
         XCTAssertTrue(app.navigationBars["Cài đặt"].appears(within: 5))

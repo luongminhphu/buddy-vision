@@ -643,28 +643,6 @@
     }
    }
   },
-  "%lld cảm biến": {
-   "localizations": {
-    "en": {
-     "variations": {
-      "plural": {
-       "one": {
-        "stringUnit": {
-         "state": "translated",
-         "value": "%lld sensor"
-        }
-       },
-       "other": {
-        "stringUnit": {
-         "state": "translated",
-         "value": "%lld sensors"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
   "%lld giây": {
    "localizations": {
     "en": {
@@ -755,6 +733,28 @@
      "stringUnit": {
       "state": "translated",
       "value": "%lld days"
+     }
+    }
+   }
+  },
+  "%lld nơi chờ bản mới. Một nhà cập nhật trước, chạy ổn thì các nhà khác mới theo.": {
+   "localizations": {
+    "en": {
+     "variations": {
+      "plural": {
+       "one": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%lld place waits for the new version. One home updates first, the others follow once it runs well."
+        }
+       },
+       "other": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%lld places wait for the new version. One home updates first, the others follow once it runs well."
+        }
+       }
+      }
      }
     }
    }
@@ -2211,16 +2211,6 @@
     }
    }
   },
-  "Bản mới của Spoke đi kèm bản mới của máy chủ. Một nhà cập nhật trước, chạy ổn thì các nhà còn lại mới cập nhật theo. Hệ điều hành của Raspberry Pi chỉ tự cập nhật từ 2 giờ tới 5 giờ sáng.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "New versions of the Spoke come with new versions of the server. One home updates first, and the rest follow once it runs well. The operating system of a Raspberry Pi updates by itself only between 2 and 5 in the morning."
-     }
-    }
-   }
-  },
   "Bản mới không có chữ ký của Buddy Vision nên Spoke không nhận. Bản cũ vẫn chạy.": {
    "localizations": {
     "en": {
@@ -2581,6 +2571,16 @@
     }
    }
   },
+  "Bấm Xem chi tiết để có biểu đồ và cảm biến ở đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press See details for the charts and the sensors there."
+     }
+    }
+   }
+  },
   "Bấm Xem lại để xem bản ghi trên thẻ nhớ của camera.": {
    "localizations": {
     "en": {
@@ -2651,16 +2651,6 @@
     }
    }
   },
-  "Bấm một ô để xem sức khoẻ máy, biểu đồ và cảm biến ở đó.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Press a tile for the machine's health, charts and the sensors there."
-     }
-    }
-   }
-  },
   "Bấm tên của người đó.": {
    "localizations": {
     "en": {
@@ -2677,6 +2667,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Once you press a name, that stranger alert ends by itself. On a new day the app has to learn the new clothes."
+     }
+    }
+   }
+  },
+  "Bấm vào một nơi để thông số nở ra quanh nó. Trên máy tính, rê chuột là thấy nhanh.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press a place and its figures open up around it. On a computer, pointing at it gives a quick look."
      }
     }
    }
@@ -6981,16 +6981,6 @@
     }
    }
   },
-  "Cập nhật Spoke ở %@": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Update the Spoke at %@"
-     }
-    }
-   }
-  },
   "Cập nhật Spoke ở %@?": {
    "localizations": {
     "en": {
@@ -7007,16 +6997,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Update the operating system"
-     }
-    }
-   }
-  },
-  "Cập nhật hệ điều hành ở %@": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Update the operating system at %@"
      }
     }
    }
@@ -8609,16 +8589,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "The Hub and the Spokes watch devices on their own network: is a machine running, how cold is the cold store. Admins are notified when something is wrong."
-     }
-    }
-   }
-  },
-  "Hub đang nhận": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "received by the Hub"
      }
     }
    }
@@ -10443,6 +10413,16 @@
     }
    }
   },
+  "Kiểm tra điện và dây mạng ở đó. Có mạng là nó tự nối lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Check the power and the network cable there. It reconnects by itself once it is online."
+     }
+    }
+   }
+  },
   "Kiểu mã hoá": {
    "localizations": {
     "en": {
@@ -11233,6 +11213,16 @@
     }
    }
   },
+  "Lọc theo tình trạng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Filter by condition"
+     }
+    }
+   }
+  },
   "Lỗi gần đây nằm ở Nhật ký lỗi, lỗi giống nhau được gộp lại.": {
    "localizations": {
     "en": {
@@ -11379,6 +11369,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Counter screen"
+     }
+    }
+   }
+  },
+  "Màu của mỗi nơi cho biết sức khoẻ: xanh là ổn, vàng là cần xem, đỏ là mất kết nối.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The colour of each place tells its health: green is fine, yellow needs a look, red is offline."
      }
     }
    }
@@ -15285,12 +15285,12 @@
     }
    }
   },
-  "Sơ đồ cho thấy nơi nào ổn, nơi nào cần xem.": {
+  "Sơ đồ Hub và các Spoke": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The map shows which places are fine and which need a look."
+      "value": "Map of the Hub and the Spokes"
      }
     }
    }
@@ -19021,6 +19021,16 @@
     }
    }
   },
+  "Xem chi tiết": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "See details"
+     }
+    }
+   }
+  },
   "Xem cũ hơn": {
    "localizations": {
     "en": {
@@ -20807,6 +20817,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Receiving data"
+     }
+    }
+   }
+  },
+  "Đang nối": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Connected"
      }
     }
    }

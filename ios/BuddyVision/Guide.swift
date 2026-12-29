@@ -206,8 +206,9 @@ enum Guide {
         ]),
         Chapter(title: "Giám sát", symbol: "waveform.path.ecg", topics: [
             Topic(id: "manage", name: "Quản trị", question: "Quản lý Hub và các Spoke", tip: "Hub là máy chủ này. Spoke là thiết bị nhỏ ở nơi khác. Đường xanh là nối tốt, đường đứt là mất kết nối.", note: "Spoke cài trên Windows chưa báo được bộ nhớ, ổ đĩa và nhiệt độ. Cập nhật hệ điều hành làm camera ở đó ngắt vài phút, và không thay phần khởi động có sẵn trong Raspberry Pi.", also: "management hub spoke ha tang so do mang suc khoe health zero touch cap nhat tu xa van phong nha xuong", page: .manage, shots: [
-                "Sơ đồ cho thấy nơi nào ổn, nơi nào cần xem.",
-                "Bấm một ô để xem sức khoẻ máy, biểu đồ và cảm biến ở đó.",
+                "Màu của mỗi nơi cho biết sức khoẻ: xanh là ổn, vàng là cần xem, đỏ là mất kết nối.",
+                "Bấm vào một nơi để thông số nở ra quanh nó. Trên máy tính, rê chuột là thấy nhanh.",
+                "Bấm Xem chi tiết để có biểu đồ và cảm biến ở đó.",
                 "Bản mới tới một nơi trước. Nơi đó chạy ổn thì các nơi khác mới theo.",
                 "Hệ điều hành mới được chạy thử. Không ổn thì Spoke tự quay lại bản cũ.",
                 "Quy tắc và cảm biến được gửi tới từng Spoke, nên mất mạng nó vẫn tự làm việc.",

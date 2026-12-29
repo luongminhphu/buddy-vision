@@ -144,6 +144,9 @@ struct ManageView: View {
     let api: API
     @State private var data: Nodes?
     @State private var opened: Int?
+    @State private var chosen: Int? // its figures are open on the map
+    @State private var only = "" // the state that is lit up there
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var adding = false
     @State private var name = ""
     @State private var installing: Spoke?
@@ -153,35 +156,26 @@ struct ManageView: View {
 
     var body: some View {
         SoftForm {
-            if let data, let hub = data.nodes.first {
-                let spokes = data.nodes.dropFirst().sorted { rank($0) < rank($1) }
+            if let data {
+                let spokes = data.nodes.filter { $0.id != 0 }
+                Section { tally(data.nodes) }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 Section {
-                    tally(data.nodes)
-                    if spokes.contains(where: \.online) { count(Monitor.speed(spokes.compactMap(\.traffic).reduce(0, +)), tr("Hub đang nhận"), "waveform.path.ecg") }
-                }
-                Section {
-                    VStack(spacing: 0) {
-                        tile(hub)
-                        ForEach(spokes.indices, id: \.self) { i in
-                            tile(spokes[i]).padding(.top, 14).padding(.leading, 26).background(alignment: .leading) { // a background is always as high as its row
-                                Wire(state: spokes[i].state, rail: spokes[i...].last?.state ?? "", last: i == spokes.count - 1).frame(width: 26).accessibilityHidden(true)
-                            }
+                    VStack(alignment: .leading, spacing: 0) {
+                        StarMap(nodes: data.nodes, sensors: data.sensors, chosen: Binding(get: { chosen }, set: choose), only: only, add: add)
+                        if let node = data.nodes.first(where: { $0.id == chosen }) {
+                            Divider()
+                            about(node, data.sensors.filter { $0.node == node.id }).padding(16)
                         }
                     }
-                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
-                if spokes.isEmpty {
-                    Section {
-                        Text("Chưa có Spoke nào. Cắm một Raspberry Pi 4 ở nhà, văn phòng hoặc nhà xưởng khác, nó tự nối về đây.")
-                        GoButton(title: "Thêm nhà", busy: false) { name = ""; adding = true }
-                    }
-                }
+                .listRowInsets(EdgeInsets())
+                if spokes.isEmpty { Section { Text("Chưa có Spoke nào. Cắm một Raspberry Pi 4 ở nhà, văn phòng hoặc nhà xưởng khác, nó tự nối về đây.") } }
                 SensorSection(data: data, node: nil, work: $work)
                 updates(data, spokes)
             } else { LoadingOrRetry { await load() } }
         }
         .navigationTitle("Quản trị").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Thêm nhà", systemImage: "plus") { name = ""; adding = true } } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Thêm nhà", systemImage: "plus", action: add) } }
         .tip("manage")
         .refreshable { await load() }
         .navigationDestination(item: $opened) { NodeView(api: api, id: $0, data: $data) }
@@ -199,20 +193,63 @@ struct ManageView: View {
         .errorAlert($error)
     }
 
-    private func rank(_ node: Nodes.Node) -> Int { Nodes.Node.states.firstIndex(of: node.state) ?? 3 }
+    private func add() { name = ""; adding = true }
 
+    private func choose(_ id: Int?) { withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.25)) { (chosen, only) = (id, "") } }
+
+    /// How many are in each state; pressing one lights them up on the map.
     private func tally(_ nodes: [Nodes.Node]) -> some View {
-        ForEach(Nodes.Node.states, id: \.self) { state in
-            let some = nodes.filter { $0.state == state }
-            if let first = some.first { count(String(some.count), first.condition.0, first.condition.1, Monitor.Row.colour(state)) }
+        HStack(spacing: 12) {
+            ForEach(Nodes.Node.states.reversed(), id: \.self) { state in
+                let some = nodes.filter { $0.state == state }
+                if let (words, symbol) = some.first?.condition {
+                    Button { withAnimation(reduceMotion ? nil : .default) { (only, chosen) = (only == state ? "" : state, nil) } } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: symbol)
+                            Text(some.count.formatted()).fontWeight(.semibold)
+                            if only == state { Text(words).lineLimit(1) }
+                        }
+                        .foregroundStyle(Monitor.Row.colour(state)).padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
+                        .background { if only == state { Capsule().fill(Color.card).strokeBorder(Monitor.Row.colour(state)) } }
+                        .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("\(words): \(some.count.formatted())").accessibilityAddTraits(only == state ? .isSelected : [])
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .contain).accessibilityLabel("Lọc theo tình trạng")
+    }
+
+    /// The card under the map: how it is, what to do about it, and the way to all the rest.
+    @ViewBuilder
+    private func about(_ node: Nodes.Node, _ sensors: [Nodes.Sensor]) -> some View {
+        let hint = node.state == "lost" ? tr("Kiểm tra điện và dây mạng ở đó. Có mạng là nó tự nối lại.") : node.state == "waiting" ? tr("Chưa có thiết bị nào nối về. Bấm Cài thiết bị để tải thẻ nhớ cho Raspberry Pi.")
+            : node.version == "failed" ? node.whyNot : node.system?.version == "failed" ? node.whyNoSystem : node.online && node.health == nil && node.checked > 0 ? tr("Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.") : ""
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(node.title).font(.headline).accessibilityAddTraits(.isHeader)
+                    Label(node.words, systemImage: node.condition.1).font(.subheadline).foregroundStyle(Monitor.Row.colour(node.state))
+                }
+                Spacer()
+                Button { choose(nil) } label: { Label("Đóng", systemImage: "xmark").labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(.plain).padding(.top, -10).padding(.trailing, -12)
+            }
+            if !hint.isEmpty { Text(hint) }
+            ForEach(sensors) { one in
+                VStack(alignment: .leading, spacing: 2) { Text(one.name); Lamp(mark: one.mark, text: one.words).font(.subheadline) }.accessibilityElement(children: .combine)
+            }
+            if node.state == "waiting" { GoButton(title: "Cài thiết bị", busy: false) { link(node) } } else {
+                if node.mayUpdate { wide(node.version == "failed" ? "Thử lại" : "Cập nhật ngay") { updating = .init(node: node) } }
+                else if node.mayUpdateSystem { wide(node.system?.version == "failed" ? "Thử lại hệ điều hành" : "Cập nhật hệ điều hành") { updating = .init(node: node, system: true) } }
+                wide("Xem chi tiết") { opened = node.id }
+            }
         }
     }
 
-    private func count(_ number: String, _ words: String, _ symbol: String, _ colour: Color = .primary) -> some View {
-        Label { Text("\(Text(number).bold()) \(words)") } icon: { Image(systemName: symbol).foregroundStyle(colour) }
-    }
+    private func wide(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View { Button(action: action) { Text(title).frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered) }
 
-    private func tile(_ node: Nodes.Node) -> some View { Button { opened = node.id } label: { NodeTile(node: node, sensors: data?.sensors.count { $0.node == node.id } ?? 0) }.buttonStyle(.plain) }
+    private func link(_ node: Nodes.Node) { Task { do { installing = try await api.send("POST", "/api/spokes/\(node.id)/link", [String: String]()) } catch { self.error = error } } }
 
     private func updates(_ data: Nodes, _ spokes: [Nodes.Node]) -> some View {
         let joined = spokes.filter { $0.joinedAt > 0 }, behind = joined.filter { $0.version != "current" || $0.systemBehind }
@@ -224,89 +261,15 @@ struct ManageView: View {
                     await load()
                 }
             }))
-            if !joined.isEmpty, behind.isEmpty { Label("Mọi Spoke đang chạy bản mới nhất.", systemImage: "checkmark") }
-            ForEach(behind) { node in
-                let system = node.version == "current", failed = (system ? node.system?.version : node.version) == "failed" // the program first
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(node.name)
-                    Text(system ? failed ? node.whyNoSystem : "\(tr("Hệ điều hành")): \(Nodes.Node.words(node.system?.version ?? "").lowercased())" : failed ? node.whyNot : node.versionWords).font(.subheadline).foregroundStyle(failed ? Color.alertText : Color.muted)
-                    if system ? node.mayUpdateSystem : node.mayUpdate {
-                        Button { updating = .init(node: node, system: system) } label: { Text(failed ? "Thử lại" : "Cập nhật ngay").frame(minHeight: 30) }.buttonStyle(.bordered)
-                            .accessibilityLabel(system ? "Cập nhật hệ điều hành ở \(node.name)" : "Cập nhật Spoke ở \(node.name)")
-                    }
-                }
+            if !joined.isEmpty { // the map shows which ones
+                if behind.isEmpty { Label("Mọi Spoke đang chạy bản mới nhất.", systemImage: "checkmark") }
+                else { Label("\(behind.count) nơi chờ bản mới. Một nhà cập nhật trước, chạy ổn thì các nhà khác mới theo.", systemImage: "arrow.down") }
             }
-        } header: { Text("Cập nhật Spoke") } footer: { Text("Bản mới của Spoke đi kèm bản mới của máy chủ. Một nhà cập nhật trước, chạy ổn thì các nhà còn lại mới cập nhật theo. Hệ điều hành của Raspberry Pi chỉ tự cập nhật từ 2 giờ tới 5 giờ sáng.") }
+        } header: { Text("Cập nhật Spoke") }
     }
 
     private func load(quiet: Bool = false) async {
         do { data = try await api.get("/api/nodes") } catch where !error.isCancellation { if !quiet { self.error = error } } catch {}
-    }
-}
-
-/// The line from the hub down the left edge and across to one spoke. `rail` is the best state from here on, for the part they share.
-private struct Wire: View {
-    var state, rail: String
-    var last: Bool
-
-    var body: some View {
-        let own = Monitor.Row.colour(state), shared = Monitor.Row.colour(rail) // the canvas draws off the main actor
-        Canvas { context, size in
-            let middle = (size.height + 14) / 2 // of the card, which has a gap above it
-            func line(_ state: String, _ colour: Color, _ points: [CGPoint]) {
-                var path = Path()
-                path.addLines(points)
-                let dash: [CGFloat] = state == "lost" ? [6, 6] : ["good", "trouble"].contains(state) ? [] : [2, 6]
-                context.stroke(path, with: .color(colour), style: StrokeStyle(lineWidth: 2.5, lineCap: state == "lost" ? .butt : .round, lineJoin: .round, dash: dash))
-            }
-            if !last { line(rail, shared, [CGPoint(x: 12, y: 0), CGPoint(x: 12, y: size.height)]) }
-            line(state, own, (last ? [CGPoint(x: 12, y: 0)] : []) + [CGPoint(x: 12, y: middle), CGPoint(x: size.width, y: middle)])
-        }
-    }
-}
-
-private struct NodeTile: View {
-    var node: Nodes.Node
-    var sensors: Int
-    @Environment(\.dynamicTypeSize) private var size
-
-    var body: some View {
-        let colour = Monitor.Row.colour(node.state), tinted = ["lost", "trouble"].contains(node.state)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label { Text(node.title).font(.headline) } icon: { Image(systemName: node.id == 0 ? "server.rack" : "wifi.router").foregroundStyle(.tint) }
-                Spacer()
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Color.muted).accessibilityHidden(true)
-            }
-            Label { Text(node.words) } icon: { Image(systemName: node.condition.1) }.font(.subheadline).foregroundStyle(node.state == "good" ? Color.muted : colour)
-            if node.online {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: size.isAccessibilitySize ? 1 : 2), spacing: 4) {
-                    if let delay = node.delay { fact("Trả lời", Monitor.delay(delay), wrong: delay >= 500) }
-                    if let x = node.health {
-                        fact("Bộ xử lý", Nodes.percent(x.cpu), wrong: (x.cpu ?? 0) >= 90)
-                        fact("Bộ nhớ", Nodes.percent(x.memory), wrong: (x.memory ?? 0) >= 90)
-                        fact("Ổ đĩa", Nodes.percent(x.disk), wrong: (x.disk ?? 0) >= 90)
-                    }
-                }
-            }
-            HStack(spacing: 16) {
-                Label("\(node.cameras) camera", systemImage: "web.camera")
-                Label("\(sensors) cảm biến", systemImage: "waveform.path.ecg")
-            }
-            .font(.subheadline).foregroundStyle(Color.muted)
-        }
-        .multilineTextAlignment(.leading).padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background { RoundedRectangle(cornerRadius: 18).fill(Color.card).overlay { if tinted { RoundedRectangle(cornerRadius: 18).fill(colour.opacity(0.08)).strokeBorder(colour) } } }
-        .contentShape(.rect).accessibilityElement(children: .combine)
-    }
-
-    private func fact(_ what: LocalizedStringKey, _ value: String, wrong: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(what).foregroundStyle(Color.muted)
-            Spacer(minLength: 4)
-            Text(value).fontWeight(wrong ? .semibold : .regular).foregroundStyle(wrong ? Monitor.Row.amber : .primary)
-        }
-        .font(.subheadline)
     }
 }
 
