@@ -30,6 +30,7 @@ const (
 	groupLimit             = 16 << 20       // a camera that rarely sends whole pictures must not fill the memory
 	viewerQueue            = 256            // messages, about ten seconds
 	accessCheck            = 5 * time.Second
+	soundWait              = time.Second
 )
 
 // nowFeed copies the frames of one stream to its viewers. A new viewer first gets everything since the last
@@ -235,6 +236,13 @@ func (f *nowFeed) join(sound bool) (*nowViewer, string) {
 	return v, `video/mp4; codecs="` + kind + `"`
 }
 
+// sounding tells whether the newest pictures have sound with them, or never will.
+func (f *nowFeed) sounding() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.kind != "" && f.sound == nil || slices.ContainsFunc(f.group, func(p nowPart) bool { return p.sound })
+}
+
 func (f *nowFeed) keyframe() []byte {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -295,9 +303,16 @@ func (a *app) serveNow(w http.ResponseWriter, r *http.Request, t *ticket, s *str
 	defer cancel()
 	var v *nowViewer
 	var kind string
-	for v == nil {
-		if v, kind = s.now.join(r.URL.Query().Has("sound")); v != nil {
-			break
+	sound := r.URL.Query().Has("sound")
+	if sound {
+		s.heard.Store(time.Now().Unix())
+	}
+	for began := time.Now(); v == nil; {
+		// A browser shows nothing before it has both, and the sound of a quiet camera begins only now.
+		if !sound || s.now.sounding() || time.Since(began) > soundWait {
+			if v, kind = s.now.join(sound); v != nil {
+				break
+			}
 		}
 		select {
 		case <-time.After(10 * time.Millisecond): // only until the camera's first whole picture
@@ -331,6 +346,9 @@ func (a *app) serveNow(w http.ResponseWriter, r *http.Request, t *ticket, s *str
 				return
 			}
 			a.live.used(t)
+			if v.sound {
+				s.heard.Store(time.Now().Unix())
+			}
 		case <-r.Context().Done():
 			return
 		}

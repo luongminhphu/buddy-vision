@@ -1,0 +1,10 @@
+{
+  "version": "1.39.1",
+  "date": "2026-12-29T21:48:45+07:00",
+  "title": {"vi": "Máy chủ nhẹ hơn", "en": "A lighter server"},
+  "better": [
+    {"vi": "Xem trực tiếp tốn ít bộ nhớ và ít sức máy hơn, vì tiếng của camera chỉ được chuyển đổi khi có người bật tiếng.", "en": "Live view takes less memory and less work, because a camera's sound is converted only while someone listens."},
+    {"vi": "Danh sách sự kiện mở nhanh hơn.", "en": "The list of events opens faster."},
+    {"vi": "Sau khi khởi động lại, app trả lời sớm hơn tới khoảng một giây.", "en": "After a restart the app answers up to about a second sooner."}
+  ]
+}

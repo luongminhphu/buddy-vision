@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/luongminhphu/buddy-vision/server/spoke"
@@ -123,7 +124,7 @@ func (s *store) saveOptions(id string, list []option, at time.Time) error {
 		return err
 	}
 	_, err = s.db.Exec(`INSERT INTO camera_options (camera_id, list, scanned_at, build) VALUES ($1, $2, $3, $4)
-		ON CONFLICT (camera_id) DO UPDATE SET list = excluded.list, scanned_at = excluded.scanned_at, build = excluded.build`, id, raw, at.Unix(), s.build)
+		ON CONFLICT (camera_id) DO UPDATE SET list = excluded.list, scanned_at = excluded.scanned_at, build = excluded.build`, id, raw, at.Unix(), s.buildName())
 	return err
 }
 
@@ -145,7 +146,7 @@ func (s *store) forgetOptions(id string) error {
 // oldOptions says whether another build read this list, as this one may know more about the camera. It says so once, so that
 // only one request reads it again.
 func (s *store) oldOptions(id string) (bool, error) {
-	r, err := s.db.Exec(`UPDATE camera_options SET build = $2 WHERE camera_id = $1 AND build <> $2`, id, s.build)
+	r, err := s.db.Exec(`UPDATE camera_options SET build = $2 WHERE camera_id = $1 AND build <> $2`, id, s.buildName())
 	if err != nil {
 		return false, err
 	}
@@ -176,19 +177,28 @@ func (a *app) renewOptions(ctx context.Context, id string, was time.Time) {
 }
 
 // thisBuild tells one build of the server from another.
-func thisBuild() (string, error) {
-	path, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
+var thisBuild = sync.OnceValue(func() string {
 	sum := sha256.New()
-	_, err = io.Copy(sum, f)
-	return hex.EncodeToString(sum.Sum(nil)), err
+	path, err := os.Executable()
+	if err == nil {
+		var f *os.File
+		if f, err = os.Open(path); err == nil {
+			defer f.Close()
+			_, err = io.Copy(sum, f)
+		}
+	}
+	if err != nil {
+		slog.Warn("which build this is stays unknown", "err", err)
+		return ""
+	}
+	return hex.EncodeToString(sum.Sum(nil))
+})
+
+func (s *store) buildName() string {
+	if s.build != "" {
+		return s.build
+	}
+	return thisBuild()
 }
 
 func forRole(list []option, r role) []option {

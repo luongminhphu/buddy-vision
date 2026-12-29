@@ -225,7 +225,10 @@ func TestRecordingPlays(t *testing.T) {
 				return // HLS needs the next whole picture before it can start
 			}
 			rec := httptest.NewRecorder()
-			s.muxer.Handle(rec, httptest.NewRequest("GET", "/video1_stream.m3u8", nil))
+			if s.out.hls == nil {
+				t.Fatal("a recording has to be kept from its beginning")
+			}
+			s.out.hls.Handle(rec, httptest.NewRequest("GET", "/video1_stream.m3u8", nil))
 			if !strings.Contains(rec.Body.String(), "video1_part0.mp4") {
 				t.Errorf("the first pictures are gone: %s", rec.Body)
 			}

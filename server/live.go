@@ -94,8 +94,9 @@ type source struct {
 
 type stream struct {
 	cancel   context.CancelFunc
-	ready    chan struct{} // closed once muxer is set
-	muxer    *gohlslib.Muxer
+	ready    chan struct{} // closed once out is set
+	out      *outlet
+	heard    atomic.Int64 // when somebody last asked for sound, in Unix seconds
 	now      nowFeed
 	began    time.Time // of a recording, zero for live
 	until    time.Time // where it must stop, zero for its end
@@ -521,6 +522,9 @@ func (s *stream) serve(video io.Reader) error {
 	}
 }
 
+// listened tells whether anyone wants the sound. Turning a camera's sound into AAC takes more work than all its pictures.
+func (s *stream) listened() bool { return time.Since(time.Unix(s.heard.Load(), 0)) < streamIdle }
+
 // outlet is where the frames of a stream go: to HLS and to the viewers of now.mp4. Times are in 1/90000 s.
 type outlet struct {
 	s     *stream
@@ -529,30 +533,108 @@ type outlet struct {
 	start int64 // pts of the first picture
 
 	mu     sync.Mutex // converted sound comes by itself
-	hls    *gohlslib.Muxer
+	config *mpeg4audio.AudioSpecificConfig
+	hls    *gohlslib.Muxer // nil while nobody asks for it
+	asked  time.Time       // when somebody last did
 	video  *gohlslib.Track
 	audio  *gohlslib.Track
+	recent []recentPicture // what a new HLS needs to answer at once: one finished segment and what came after it
+	size   int
 	closed bool
 }
 
+type recentPicture struct {
+	at    time.Time
+	pts   int64
+	frame [][]byte
+	whole bool
+}
+
 func (s *stream) outlet(isH265 bool, sound *mpeg4audio.AudioSpecificConfig) (*outlet, error) {
-	o := &outlet{s: s, h265: isH265, first: true, video: &gohlslib.Track{Codec: &codecs.H264{}, ClockRate: videoRate}}
-	if isH265 {
+	o := &outlet{s: s, h265: isH265, first: true, config: sound}
+	if sound != nil {
+		s.now.setSound(*sound)
+	}
+	if !s.began.IsZero() { // a player of a recording needs it from its beginning
+		if _, err := o.forHLS(); err != nil {
+			return nil, err
+		}
+	}
+	s.out = o
+	close(s.ready)
+	return o, nil
+}
+
+// forHLS returns what answers HLS players. It holds several seconds of video, so it exists only while there are such
+// players: nearly everyone watches now.mp4. A new one starts with recent pictures.
+func (o *outlet) forHLS() (*gohlslib.Muxer, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.asked = time.Now()
+	if o.hls != nil {
+		return o.hls, nil
+	}
+	if o.closed {
+		return nil, io.EOF
+	}
+	o.video, o.audio = &gohlslib.Track{Codec: &codecs.H264{}, ClockRate: videoRate}, nil
+	if o.h265 {
 		o.video.Codec = &codecs.H265{}
 	}
 	// Half-second parts put a player about 1.5 s behind the camera, enough to ride out an uneven mobile network.
-	o.hls = &gohlslib.Muxer{Tracks: []*gohlslib.Track{o.video}, PartMinDuration: 500 * time.Millisecond, OnEncodeError: func(err error) { slog.Debug("live stream", "err", err) }}
-	if sound != nil {
-		o.audio = &gohlslib.Track{Codec: &codecs.MPEG4Audio{Config: *sound}, ClockRate: sound.SampleRate}
-		o.hls.Tracks = append(o.hls.Tracks, o.audio)
-		s.now.setSound(*sound)
+	hls := &gohlslib.Muxer{Tracks: []*gohlslib.Track{o.video}, PartMinDuration: 500 * time.Millisecond, OnEncodeError: func(err error) { slog.Debug("live stream", "err", err) }}
+	if o.config != nil {
+		o.audio = &gohlslib.Track{Codec: &codecs.MPEG4Audio{Config: *o.config}, ClockRate: o.config.SampleRate}
+		hls.Tracks = append(hls.Tracks, o.audio)
 	}
-	if err := o.hls.Start(); err != nil {
+	if err := hls.Start(); err != nil {
 		return nil, err
 	}
-	s.muxer = o.hls
-	close(s.ready)
-	return o, nil
+	o.hls = hls
+	for _, p := range o.recent {
+		if err := o.write(p); err != nil {
+			break // the next whole picture starts it
+		}
+	}
+	return hls, nil
+}
+
+// keep remembers a picture and forgets those no longer needed. The caller holds the lock.
+func (o *outlet) keep(p recentPicture) {
+	if o.size > groupLimit {
+		o.recent, o.size = nil, 0
+	}
+	if !p.whole && len(o.recent) == 0 {
+		return
+	}
+	o.recent = append(o.recent, p)
+	o.size += p.bytes()
+	for p.whole {
+		// A segment ends at the first whole picture after a second.
+		next := 1 + slices.IndexFunc(o.recent[1:], func(x recentPicture) bool { return x.whole })
+		if next == 0 || p.pts-o.recent[next].pts < videoRate {
+			return
+		}
+		for _, x := range o.recent[:next] {
+			o.size -= x.bytes()
+		}
+		o.recent = slices.Delete(o.recent, 0, next)
+	}
+}
+
+func (p recentPicture) bytes() (n int) {
+	for _, nal := range p.frame {
+		n += len(nal)
+	}
+	return n
+}
+
+// write hands a picture to HLS. The caller holds the lock.
+func (o *outlet) write(p recentPicture) error {
+	if o.h265 {
+		return o.hls.WriteH265(o.video, p.at, p.pts, p.frame)
+	}
+	return o.hls.WriteH264(o.video, p.at, p.pts, p.frame)
 }
 
 func (o *outlet) close() {
@@ -560,7 +642,9 @@ func (o *outlet) close() {
 	defer o.mu.Unlock()
 	o.closed = true
 	o.s.now.end()
-	o.hls.Close() // answers everyone who still waits
+	if o.hls != nil {
+		o.hls.Close() // answers everyone who still waits
+	}
 }
 
 // clock is when something happened. HLS players show the time of a recording by it: the muxer puts made-up
@@ -598,10 +682,20 @@ func (o *outlet) picture(pts, dts int64, frame [][]byte) error {
 	defer o.mu.Unlock()
 	if o.h265 {
 		o.s.now.writeH265(pts, dts, frame)
-		return o.hls.WriteH265(o.video, o.clock(pts), pts, frame)
+	} else {
+		o.s.now.writeH264(pts, dts, frame)
 	}
-	o.s.now.writeH264(pts, dts, frame)
-	return o.hls.WriteH264(o.video, o.clock(pts), pts, frame)
+	p := recentPicture{o.clock(pts), pts, frame, whole}
+	o.keep(p)
+	if o.hls == nil {
+		return nil
+	}
+	if o.s.began.IsZero() && time.Since(o.asked) > streamIdle {
+		o.hls.Close()
+		o.hls = nil
+		return nil
+	}
+	return o.write(p)
 }
 
 func (o *outlet) sound(pts int64, frames [][]byte) error {
@@ -611,6 +705,9 @@ func (o *outlet) sound(pts int64, frames [][]byte) error {
 		return nil
 	}
 	o.s.now.writeSound(pts, frames)
+	if o.hls == nil {
+		return nil
+	}
 	return o.hls.WriteMPEG4Audio(o.audio, o.clock(pts), pts*int64(o.audio.ClockRate)/videoRate, frames)
 }
 
@@ -650,7 +747,13 @@ func (a *app) serveLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer := &answerWriter{ResponseWriter: w}
-	s.muxer.Handle(answer, r)
+	s.heard.Store(time.Now().Unix()) // HLS always carries the sound
+	hls, err := s.out.forHLS()
+	if err != nil {
+		http.Error(w, "stream failed", http.StatusBadGateway)
+		return
+	}
+	hls.Handle(answer, r)
 	if !answer.started { // a file of an earlier run
 		http.NotFound(w, r)
 	}

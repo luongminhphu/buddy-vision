@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,6 +88,7 @@ func TestServeCamera(t *testing.T) {
 	} {
 		sent := asCamera(t, ffmpegVideo(t, c.codec...), c.phone)
 		s := &stream{ready: make(chan struct{})}
+		s.heard.Store(time.Now().Unix())
 		in, feed := newPipe(sent)
 		ended := make(chan error, 1)
 		go func() { ended <- s.serveCamera(t.Context(), bufio.NewReader(in)) }()
@@ -113,6 +115,55 @@ func TestServeCamera(t *testing.T) {
 		if err := <-ended; err == nil {
 			t.Errorf("%s: ended without a reason", name)
 		}
+	}
+}
+
+// Nobody listens: the pictures come without a converter. HLS, asked for late, starts with the pictures that are there.
+func TestOnlyWhatIsAskedFor(t *testing.T) {
+	sent := asCamera(t, ffmpegVideo(t, "-c:v", "libx264", "-g", "45", "-pix_fmt", "yuv420p"), "pcma")
+	s := &stream{ready: make(chan struct{})}
+	in, feed := newPipe(sent)
+	ended := make(chan error, 1)
+	go func() { ended <- s.serveCamera(t.Context(), bufio.NewReader(in)) }()
+	defer func() { close(feed); <-ended }()
+	<-s.ready
+	group := func() (pictures, sounds int) {
+		s.now.mu.Lock()
+		defer s.now.mu.Unlock()
+		for _, p := range s.now.group {
+			if p.sound {
+				sounds++
+			} else {
+				pictures++
+			}
+		}
+		return pictures, sounds
+	}
+	time.Sleep(500 * time.Millisecond) // six seconds of video, whole pictures at 0 and 3
+	if pictures, sounds := group(); pictures < 2 || sounds > 0 {
+		t.Errorf("%d pictures, %d sounds that nobody asked for", pictures, sounds)
+	}
+	s.out.mu.Lock()
+	if s.out.hls != nil {
+		t.Error("HLS runs for nobody")
+	}
+	s.out.mu.Unlock()
+	hls, err := s.out.forHLS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	hls.Handle(rec, httptest.NewRequestWithContext(ctx, "GET", "/video1_stream.m3u8", nil))
+	if !strings.Contains(rec.Body.String(), "video1_part0.mp4") {
+		t.Errorf("HLS waits for the next whole picture: %s", rec.Body)
+	}
+	s.out.mu.Lock()
+	s.out.asked = time.Now().Add(-2 * streamIdle)
+	s.out.mu.Unlock()
+	if err := s.out.picture(videoRate*100, videoRate*100, testDelta); err != nil || s.out.hls != nil {
+		t.Errorf("HLS goes on for nobody: %v", err)
 	}
 }
 

@@ -340,7 +340,11 @@ func TestServeStream(t *testing.T) {
 	}
 	get := func(name string) string {
 		rec := httptest.NewRecorder()
-		s.muxer.Handle(rec, httptest.NewRequest("GET", "/"+name, nil))
+		hls, err := s.out.forHLS()
+		if err != nil {
+			t.Fatal(err)
+		}
+		hls.Handle(rec, httptest.NewRequest("GET", "/"+name, nil))
 		return rec.Body.String()
 	}
 	if list := get("index.m3u8"); !strings.Contains(list, "avc1") || !strings.Contains(list, "mp4a") {

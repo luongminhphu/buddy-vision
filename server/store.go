@@ -10,7 +10,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -640,7 +643,7 @@ type store struct {
 	db    *sql.DB
 	key   []byte
 	aead  cipher.AEAD
-	build string // which server this is
+	build string // which server this is, when it is not this program: a test
 
 	lookLock sync.Mutex
 	lookOf   map[int64][]float32 // of the people that looks returned last, by their id
@@ -712,11 +715,14 @@ func openStore(url string, key []byte) (*store, error) {
 	db.SetMaxOpenConns(20)
 	db.SetMaxIdleConns(20)
 	db.SetConnMaxIdleTime(5 * time.Minute)
-	for start := time.Now(); ; time.Sleep(time.Second) {
+	for start, said := time.Now(), false; ; time.Sleep(50 * time.Millisecond) {
 		if err = db.Ping(); err == nil || time.Since(start) > startWait {
 			break
 		}
-		slog.Info("waiting for the database", "err", err)
+		if !said {
+			slog.Info("waiting for the database", "err", err)
+			said = true
+		}
 	}
 	if err == nil {
 		_, err = db.Exec(schema)
@@ -821,10 +827,11 @@ func (s *store) deleteCamera(id string) error {
 
 const userColumns = `u.id, u.provider, u.principal, u.role, u.name, u.limited, u.language, u.ai_allowed, u.totp_enc, u.totp_last_step`
 
-func (s *store) scanUser(row *sql.Row) (user, error) {
+// scanUser reads userColumns, and into more what the query asks for after them.
+func (s *store) scanUser(row *sql.Row, more ...any) (user, error) {
 	var u user
 	var enc []byte
-	err := row.Scan(&u.ID, &u.Provider, &u.Principal, &u.Role, &u.Name, &u.Limited, &u.Language, &u.AIAllowed, &enc, &u.TOTPLastStep)
+	err := row.Scan(append([]any{&u.ID, &u.Provider, &u.Principal, &u.Role, &u.Name, &u.Limited, &u.Language, &u.AIAllowed, &enc, &u.TOTPLastStep}, more...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, errNotFound
 	}
@@ -931,10 +938,11 @@ func (s *store) createSession(userID int64) (string, error) {
 
 func (s *store) sessionUser(h string) (user, error) {
 	now := time.Now()
-	u, err := s.scanUser(s.db.QueryRow(`SELECT `+userColumns+` FROM sessions s JOIN users u ON u.id = s.user_id
+	var old bool
+	u, err := s.scanUser(s.db.QueryRow(`SELECT `+userColumns+`, s.last_seen < $4 FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = $1 AND s.last_seen >= $2 AND s.created_at >= $3`,
-		h, now.Add(-sessionIdle).Unix(), now.Add(-sessionAbsolute).Unix()))
-	if err != nil {
+		h, now.Add(-sessionIdle).Unix(), now.Add(-sessionAbsolute).Unix(), now.Add(-time.Hour).Unix()), &old)
+	if err != nil || !old {
 		return u, err
 	}
 	// One write an hour is enough for a 30-day idle limit.
@@ -1004,13 +1012,33 @@ type eventFilter struct {
 
 // events returns up to 50 events, newest first.
 func (s *store) events(f eventFilter) ([]event, error) {
+	// Only the conditions that are asked for: planning them all takes the database longer than finding the events.
+	where, args := []string{"e.at < $1"}, []any{f.until}
+	and := func(condition string, value any) {
+		args = append(args, value)
+		where = append(where, strings.ReplaceAll(condition, "?", "$"+strconv.Itoa(len(args))))
+	}
+	if f.before != math.MaxInt64 {
+		and("COALESCE((e.at, e.id) < (SELECT at, id FROM events WHERE id = ?), e.id < ?)", f.before)
+	}
+	if f.camera != "" {
+		and("e.camera_id = ?", f.camera)
+	}
+	if f.kind != "" {
+		and("e.kind = ?", f.kind)
+	}
+	if !f.scope.all {
+		and("e.camera_id = ANY(?)", f.scope.list())
+	}
+	if f.id != 0 {
+		and("e.id = ?", f.id)
+	}
+	if f.subject != 0 {
+		and("e.id IN (SELECT event_id FROM labels WHERE subject_id = ?)", f.subject)
+	}
 	rows, err := s.db.Query(`SELECT e.id, e.camera_id, c.name, e.kind, e.at, p.event_id IS NOT NULL, e.late_key IS NOT NULL, e.only_me
 		FROM events e JOIN cameras c ON c.id = e.camera_id LEFT JOIN event_pictures p ON p.event_id = e.id
-		WHERE COALESCE((e.at, e.id) < (SELECT at, id FROM events WHERE id = $1), e.id < $1) AND e.at < $2 AND ($3 = '' OR e.camera_id = $4) AND ($5 = '' OR e.kind = $6)
-		AND ($7 OR e.camera_id = ANY($8))
-		AND ($11::BIGINT = 0 OR e.id = $11)
-		AND ($9::BIGINT = 0 OR e.id IN (SELECT event_id FROM labels WHERE subject_id = $10)) ORDER BY e.at DESC, e.id DESC LIMIT 50`,
-		f.before, f.until, f.camera, f.camera, f.kind, f.kind, f.scope.all, f.scope.list(), f.subject, f.subject, f.id)
+		WHERE `+strings.Join(where, " AND ")+` ORDER BY e.at DESC, e.id DESC LIMIT 50`, args...)
 	if err != nil {
 		return nil, err
 	}

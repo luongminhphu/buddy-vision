@@ -227,7 +227,7 @@ func TestOptionsAreAskedOnce(t *testing.T) {
 	if old, err := b.a.store.oldOptions("cam"); err != nil || !old {
 		t.Error("not tried again", err)
 	}
-	if id, err := thisBuild(); err != nil || len(id) != 64 {
-		t.Error(id, err)
+	if id := thisBuild(); len(id) != 64 {
+		t.Error(id)
 	}
 }

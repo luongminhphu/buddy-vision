@@ -61,9 +61,7 @@ func start() (err error) {
 	if err := st.endLostUpgrades(); err != nil {
 		return err
 	}
-	if st.build, err = thisBuild(); err != nil {
-		return err
-	}
+	go thisBuild() // takes a small computer a while, and nobody has to wait for it
 
 	if len(os.Args) > 1 {
 		if len(os.Args) != 3 || os.Args[1] != "reset-mfa" {

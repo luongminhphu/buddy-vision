@@ -102,12 +102,11 @@ func (s *stream) serveCamera(ctx context.Context, in *bufio.Reader) error {
 	defer out.close()
 
 	var phone *phoneSound
-	if convert {
-		if phone, err = newPhoneSound(ctx, about.Audio, about.Rate, about.Channels, out); err != nil {
-			return err
+	defer func() {
+		if phone != nil {
+			phone.close()
 		}
-		defer phone.close()
-	}
+	}()
 	// A camera tells when to show a frame. Players also need when to decode it, which differs with B-frames.
 	dts264, dts265 := h264.NewDTSExtractor(), h265.NewDTSExtractor()
 	var head [13]byte
@@ -141,8 +140,18 @@ func (s *stream) serveCamera(ctx context.Context, in *bufio.Reader) error {
 			if err := out.picture(at, dts, frame); err != nil {
 				return err
 			}
-		case convert:
+		case convert && s.listened():
+			if phone == nil {
+				if phone, err = newPhoneSound(ctx, about.Audio, about.Rate, about.Channels, out); err != nil {
+					return err
+				}
+			}
 			phone.write(at, data)
+		case convert:
+			if phone != nil {
+				go phone.close() // it waits for the converter, and the pictures must not
+				phone = nil
+			}
 		case config != nil:
 			if err := out.sound(at, [][]byte{data}); err != nil {
 				return err
