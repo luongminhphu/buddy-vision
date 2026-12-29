@@ -34,7 +34,9 @@ const (
 	ticketIdle   = 10 * time.Minute // a paused player can resume within this
 	streamWarmup = 20 * time.Second
 	restartAfter = 3 * time.Second
-	warmStreams  = 8 // cameras that send video before anyone opens them
+	warmStreams  = 8               // cameras that send video before anyone opens them
+	plainStreams = 2               // pictures turned into H.264 at a time: each keeps about one processor busy
+	plainWait    = 5 * time.Second // a viewer who seeks leaves the old place only a moment before
 )
 
 // liveManager turns a camera's RTSP into Low-Latency HLS. However many people watch a profile,
@@ -46,6 +48,7 @@ type liveManager struct {
 	tickets map[string]*ticket
 	reader  map[string]reader // streams that need another one than the first
 	tallies map[string]*tally
+	plain   chan struct{} // holds one for every picture being turned into H.264
 }
 
 // tally is what a camera has sent since the server started, for the admins' monitor.
@@ -85,6 +88,7 @@ type source struct {
 	address  func(context.Context) (string, error)
 	keyframe func(context.Context) // asks the camera for a whole picture now; nil when it cannot
 	until    time.Time             // where a recording must stop, zero for its end
+	plain    bool                  // the viewer's browser only knows H.264
 	recorded time.Time             // when a recording starts, zero for live. It is on the camera's card or a recorder, which only ffmpeg asks the right way
 }
 
@@ -96,6 +100,7 @@ type stream struct {
 	began    time.Time // of a recording, zero for live
 	until    time.Time // where it must stop, zero for its end
 	keyframe func()    // nil when the camera cannot be asked
+	plain    bool      // turned into H.264 for a browser, no larger than it needs
 	done     chan struct{}
 	ended    time.Time // set before done is closed
 	lastUsed time.Time
@@ -111,7 +116,7 @@ type stream struct {
 }
 
 func newLiveManager() *liveManager {
-	m := &liveManager{streams: map[string]*stream{}, tickets: map[string]*ticket{}, reader: map[string]reader{}, tallies: map[string]*tally{}}
+	m := &liveManager{streams: map[string]*stream{}, tickets: map[string]*ticket{}, reader: map[string]reader{}, tallies: map[string]*tally{}, plain: make(chan struct{}, plainStreams)}
 	go spoke.Steady(context.Background(), func(context.Context) {
 		for range time.Tick(5 * time.Second) {
 			m.reap(time.Now())
@@ -287,6 +292,29 @@ func (m *liveManager) warm(cameraID, profileToken string, from source) {
 	}
 }
 
+var errPlainBusy = apiError{http.StatusServiceUnavailable, "busy", "Trình duyệt này cần máy chủ đổi kiểu hình, nhưng máy chủ đang đổi cho 2 camera khác. Hãy đóng bớt hình đang xem rồi thử lại sau nửa phút."}
+
+// plainKey is the stream of a camera profile for browsers that only know H.264.
+func plainKey(profileToken string) string { return profileToken + "/h264" }
+
+// plainFull tells whether such a stream would have to wait for another one to end.
+func (m *liveManager) plainFull(key string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.streams[key] == nil && len(m.plain) == cap(m.plain)
+}
+
+// format is how the pictures of a running stream are compressed, as in RFC 6381, or empty.
+func (m *liveManager) format(key string) string {
+	m.mu.Lock()
+	s := m.streams[key]
+	m.mu.Unlock()
+	if s == nil {
+		return ""
+	}
+	return s.now.format()
+}
+
 var errOldFormat = errors.New("no H.264 or H.265 video")
 
 var urlPassword = regexp.MustCompile(`(rtsps?://)[^@\s]*@`)
@@ -310,6 +338,20 @@ func (m *liveManager) pull(ctx context.Context, key string, s *stream, from sour
 	s.began, s.until = from.recorded, from.until
 	if !s.began.IsZero() {
 		by = max(by, byCopy)
+	}
+	if from.plain {
+		select {
+		case m.plain <- struct{}{}:
+			defer func() { <-m.plain }()
+		case <-time.After(plainWait):
+			return errPlainBusy
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		s.plain, by = true, byEncode
+		m.mu.Lock()
+		m.reader[key] = by
+		m.mu.Unlock()
 	}
 	if from.keyframe != nil {
 		s.keyframe = func() { go from.keyframe(ctx) }
@@ -381,6 +423,15 @@ func (w *silence) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// encoded makes ffmpeg write H.264. A modern camera's picture may be 4K, too much work for a small server.
+func encoded(plain bool) []string {
+	video := []string{"-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-g", "30"}
+	if plain {
+		return append([]string{"-vf", "scale='min(1280,iw)':-2"}, video...)
+	}
+	return video
+}
+
 func (s *stream) readOnce(ctx context.Context, encode, sound bool, addr string) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -390,7 +441,7 @@ func (s *stream) readOnce(ctx context.Context, encode, sound bool, addr string) 
 	}
 	video := []string{"-c:v", "copy", "-copyinkf"} // or it hides that the first frames are not whole pictures
 	if encode {
-		video = []string{"-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-g", "30"}
+		video = encoded(s.plain)
 	}
 	args := append([]string{"-v", "error", "-nostdin", "-analyzeduration", "500000"}, rtspInput...)
 	if s.began.IsZero() {

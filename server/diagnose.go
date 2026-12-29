@@ -427,6 +427,7 @@ type cameraState struct {
 
 type streamState struct {
 	Reader  string `json:"reader" jsonschema:"bv-camera, ffmpeg, or ffmpeg encoding, which costs much CPU"`
+	Format  string `json:"format,omitempty" jsonschema:"how the picture is compressed: avc1 is H.264, hvc1 is H.265, which some browsers cannot play"`
 	Ready   bool   `json:"ready"`
 	Viewers int    `json:"viewers"`
 }
@@ -491,7 +492,7 @@ func (m *liveManager) states(now time.Time) map[string][]streamState {
 	defer m.mu.Unlock()
 	list := map[string][]streamState{}
 	for key, s := range m.streams {
-		x := streamState{Reader: map[reader]string{byCamera: "bv-camera", byCopy: "ffmpeg", byEncode: "ffmpeg encoding"}[m.reader[key]], Ready: closed(s.ready) && !closed(s.done)}
+		x := streamState{Reader: map[reader]string{byCamera: "bv-camera", byCopy: "ffmpeg", byEncode: "ffmpeg encoding"}[m.reader[key]], Format: s.now.format(), Ready: closed(s.ready) && !closed(s.done)}
 		for _, t := range m.tickets {
 			if t.key == key && now.Sub(t.lastUsed) < watchingFor {
 				x.Viewers++

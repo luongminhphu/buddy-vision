@@ -1983,6 +1983,7 @@ function livePlayer(path, repair, small, id, win = window) {
   const live = text => { win.clearTimeout(waits); mark.textContent = text; mark.classList.toggle('on', text === tr('Trực tiếp')); mark.hidden = !text || small && text === tr('Trực tiếp'); };
   live('');
   let hls, turn = 0, quick = true, silent = true, held = false, profile = '', lightest = true, saving = false, retries = 0, retry;
+  let plain = false, tried = -Infinity; // the server turns the picture into H.264; when a failed picture was last opened again
   let at = 0, end = 0, paused = 0; // recordings: where this stream starts, where the last one ends, when it was paused
   let origin = 0, next = null; // where in the video the recording starts
   const position = () => (!at ? 0 : hls?.playingDate ? hls.playingDate / 1000 : video.getStartDate?.() > 0 ? video.getStartDate() / 1000 + video.currentTime : origin ? at + Math.max(0, video.currentTime - origin) : at);
@@ -2017,6 +2018,18 @@ function livePlayer(path, repair, small, id, win = window) {
     toast(tr('Mạng đang yếu nên hình được giảm nhẹ để xem mượt hơn'));
     return true;
   };
+  /** The browser cannot decode this. Once more, as decoders do fail by chance, then the light picture, then H.264 from the server. */
+  const unplayable = known => {
+    if (!known && performance.now() - tried > 60000) tried = performance.now();
+    else if (!at && !profile && !lightest && !saving) {
+      saving = true;
+      toast(tr('Trình duyệt không phát được hình nét của camera này, nên app chuyển sang hình nhẹ hơn.'));
+    } else if (!plain) plain = true;
+    else return broken(tr('Trình duyệt này không phát được hình của camera. Hãy cập nhật trình duyệt, hoặc xem bằng trình duyệt khác hay app iPhone.'));
+    if (at) at = position();
+    [quick, slow] = [true, 0];
+    open();
+  };
   const watch = win.setInterval(() => {
     if (!shown || video.paused || win.document.hidden) { still = 0; return; }
     const moved = video.currentTime - last;
@@ -2034,10 +2047,11 @@ function livePlayer(path, repair, small, id, win = window) {
     }
   }, 1000);
   function play(next = '') {
-    [profile, saving, retries, slow, at, quick] = [next, small, 0, 0, 0, true];
+    [profile, saving, retries, slow, at, quick, plain] = [next, small, 0, 0, 0, true, false];
     return open();
   }
   function replay(from, last, then) {
+    if (!at) plain = false; // else one place of the recordings after another, all alike
     [at, end, next, retries, slow, paused, quick] = [from, last, then, 0, 0, 0, true];
     return open();
   }
@@ -2058,7 +2072,7 @@ function livePlayer(path, repair, small, id, win = window) {
     video.poster = at ? '' : `${path}/snapshot?small`;
     if (!retries) say(h('p', { className: 'loading' }, small ? tr('Đang mở') : at ? tr('Đang mở bản ghi') : tr('Đang mở camera')));
     try {
-      const [{ path: url, now: nowUrl, lightest: least, wide, at: start }, { playNow, supported }] = await Promise.all([at ? api('POST', `${path}/playback`, { at: Math.floor(at) }) : api('POST', `${path}/live`, { profile, light: saving }), import('./live.js')]);
+      const [{ path: url, now: nowUrl, lightest: least, wide, at: start }, { playNow, supported }] = await Promise.all([at ? api('POST', `${path}/playback`, { at: Math.floor(at), plain }) : api('POST', `${path}/live`, { profile, light: saving, plain }), import('./live.js')]);
       if (mine !== turn) return;
       lightest = least;
       el.classList.toggle('wide', !!wide);
@@ -2067,6 +2081,7 @@ function livePlayer(path, repair, small, id, win = window) {
         silent = video.muted;
         hls = playNow(video, nowUrl + (silent ? '' : '?sound'), why => {
           if (mine !== turn) return;
+          if (why === 'unknown') return unplayable(true);
           if (why === 'ended' && (at || shown || retries)) return failed(lost);
           if (why !== 'slow' || !lighter()) quick = false; // HLS copes with more browsers and weaker networks
           open();
@@ -2085,7 +2100,7 @@ function livePlayer(path, repair, small, id, win = window) {
         manifestLoadPolicy: { default: { maxTimeToFirstByteMs: 25000, maxLoadTimeMs: 30000, timeoutRetry: null, errorRetry: null } } });
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (!data.fatal || mine !== turn) return;
-        if (data.type === Hls.ErrorTypes.MEDIA_ERROR || data.details === 'manifestIncompatibleCodecsError') broken(tr('Trình duyệt này không phát được kiểu nén của camera. Hãy chọn chất lượng khác hoặc đổi camera sang H.264 ở Nâng cao.'));
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) unplayable(data.details === 'manifestIncompatibleCodecsError');
         else if (at && shown && data.response?.code === 410) finished();
         else failed(lost);
       });

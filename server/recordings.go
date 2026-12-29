@@ -666,7 +666,10 @@ func (a *app) listRecordings(w http.ResponseWriter, r *request) error {
 }
 
 func (a *app) startPlayback(w http.ResponseWriter, r *request) error {
-	var in struct{ At int64 }
+	var in struct {
+		At    int64
+		Plain bool // as H.264, for a browser that cannot decode what was recorded
+	}
 	if !readJSON(w, r.Request, &in) {
 		return nil
 	}
@@ -703,7 +706,7 @@ func (a *app) startPlayback(w http.ResponseWriter, r *request) error {
 			break
 		}
 	}
-	ticket := a.live.issue(r.session, id, "playback", true, source{address: func(ctx context.Context) (string, error) { return list[0].play(ctx, start) }, recorded: start, until: until})
+	ticket := a.live.issue(r.session, id, "playback", true, source{address: func(ctx context.Context) (string, error) { return list[0].play(ctx, start) }, plain: in.Plain, recorded: start, until: until})
 	writeJSON(w, http.StatusCreated, map[string]any{"path": "/live/" + ticket + "/index.m3u8", "now": "/live/" + ticket + "/now.mp4", "at": start.Unix()})
 	return nil
 }

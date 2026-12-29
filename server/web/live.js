@@ -8,7 +8,7 @@ export const supported = !!Source;
 const CLOSE = 0.12, STEADY = 0.5, FAR = 1; // seconds kept in hand: at best, for small pictures, and on an uneven network
 
 /**
- * `lost` is told once why the stream ended: 'type' (this browser cannot), 'slow' (the network cannot) or 'ended'.
+ * `lost` is told once why the stream ended: 'unknown' (this browser does not know the format), 'type' (it cannot decode it), 'slow' (the network cannot) or 'ended'.
  * A recording (`begins` is given) plays from its first picture instead of chasing the newest, and to its last, after
  * which the video itself says 'ended'. begins(seconds) tells where in the video the recording starts.
  * `steady` is for small pictures, often many at once: light profiles send few frames a second, so one that comes late
@@ -54,7 +54,7 @@ export function playNow(video, url, lost, begins, steady) {
         buffer.appendBuffer(all);
       } else if (video.buffered.length && video.currentTime - video.buffered.start(0) > 20) buffer.remove(0, video.currentTime - 5);
       else if (whole && media.readyState === 'open') media.endOfStream();
-    } catch { end('ended'); }
+    } catch { end(video.error?.code === 3 ? 'type' : 'ended'); } // 3: it could not be decoded
   };
   const timer = clock.setInterval(() => {
     const now = performance.now() / 1000, last = newest();
@@ -75,7 +75,7 @@ export function playNow(video, url, lost, begins, steady) {
     const answer = await fetch(url, { signal: stop.signal });
     if (!answer.ok) return end('ended');
     const type = answer.headers.get('Content-Type');
-    if (!Source.isTypeSupported(type)) return end('type');
+    if (!Source.isTypeSupported(type)) return end('unknown');
     await open;
     if (over) return;
     media.duration = Infinity;

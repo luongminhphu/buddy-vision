@@ -60,6 +60,13 @@ type nowViewer struct {
 	parts chan []byte // closed when this viewer has to start over
 }
 
+// format is how the pictures are compressed, empty until the first whole one.
+func (f *nowFeed) format() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.kind
+}
+
 func (f *nowFeed) setSound(c mpeg4audio.AudioSpecificConfig) {
 	f.sound, f.soundOf = &c, codecparams.Marshal(&codecs.MPEG4Audio{Config: c})
 }
