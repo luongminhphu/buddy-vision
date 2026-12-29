@@ -1,6 +1,6 @@
 {
   "version": "1.37.0",
-  "date": "2026-12-29T15:35:00+07:00",
+  "date": "2026-12-29T16:38:00+07:00",
   "title": {"vi": "Hub và Spoke luôn cùng phiên bản", "en": "The Hub and the Spokes stay on the same version"},
   "new": [
     {"vi": "Bản mới không chạy tốt ở một nơi thì Spoke ở đó tự quay lại bản trước, camera vẫn chạy. Có từ lần cập nhật sau bản này.", "en": "When a new version does not work well in one place, the Spoke there goes back to the version before by itself and the cameras keep running. This starts with the update after this one."},
