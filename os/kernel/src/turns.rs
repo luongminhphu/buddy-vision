@@ -125,6 +125,7 @@ pub struct All {
     pub threads: &'static mut [Thread],
     pub programs: &'static mut [Program],
     pub spaces: &'static mut [Space],
+    used: usize, // one more than the highest thread there ever was: nobody looks further
     queue: [usize; THREADS],
     first: usize,
     count: usize,
@@ -154,6 +155,7 @@ pub fn start(command: &'static str) {
         threads: memory::list(THREADS, |_| Thread { frame, floats: Floats { v: [0; 32], control: [0; 2] }, own: 0, state: State::Free, until: 0, asked: 0, queued: 0, program: 0, id: 0, blocked: 0, waiting: 0, fault: (0, 0), other_stack: (0, 0), clear: 0 }),
         programs: memory::list(PROGRAMS, |_| Program { life: Life::Free, id: 0, parent: 0, space: 0, held: [None; HOLDS], answers: [[0; 4]; 65], threads: 0, starter: 0, service: None, family: 0, name: [0; 24], started: 0, calls: 0, touched: 0, unknown: 0 }),
         spaces: memory::list(PROGRAMS, Space::new),
+        used: 0,
         queue: [0; THREADS],
         first: 0,
         count: 0,
@@ -231,6 +233,7 @@ impl All {
     pub fn new_thread(&mut self, program: usize) -> Option<usize> {
         let t = self.threads.iter().position(|t| t.state == State::Free)?;
         let id = self.new_id();
+        self.used = self.used.max(t + 1);
         let own = &mut self.threads[t];
         (own.program, own.id, own.until, own.blocked, own.waiting) = (program, id, 0, 0, 0);
         (own.other_stack, own.clear, own.own) = ((0, 0), 0, 0);
@@ -311,11 +314,11 @@ impl All {
     }
 
     /// Wakes those who wait for a word, the longest waiting first.
-    /// shortcut: looks at all threads, a table by address when there are hundreds
+    /// shortcut: looks at all threads there ever were at once, a table by address when there are hundreds
     pub fn wake(&mut self, word: usize, bits: u32, most: usize) -> usize {
         for n in 0..most {
             let waits = |t: &Thread| matches!(t.state, State::Word(w, b) if w == word && b & bits != 0);
-            let Some(t) = (0..THREADS).filter(|i| waits(&self.threads[*i])).min_by_key(|i| self.threads[*i].asked) else { return n };
+            let Some(t) = (0..self.used).filter(|i| waits(&self.threads[*i])).min_by_key(|i| self.threads[*i].asked) else { return n };
             (self.threads[t].frame.x[0], self.threads[t].until) = (0, 0);
             self.ready(t);
         }
@@ -325,7 +328,7 @@ impl All {
     /// Lets some of those who wait for one word wait for another.
     pub fn move_waiters(&mut self, from: usize, to: usize, most: usize) -> usize {
         let mut n = 0;
-        for t in self.threads.iter_mut() {
+        for t in self.threads[..self.used].iter_mut() {
             if let State::Word(w, b) = t.state && w == from && n < most {
                 t.state = State::Word(to, b);
                 n += 1;
@@ -337,7 +340,7 @@ impl All {
     /// Looks at the clock and at what changed.
     fn news(&mut self) {
         if core::mem::take(&mut things::all().changed) {
-            for t in 0..THREADS {
+            for t in 0..self.used {
                 if self.threads[t].state == State::Change {
                     self.ready(t);
                 }
@@ -355,7 +358,7 @@ impl All {
             return;
         }
         self.earliest = NEVER;
-        for t in 0..THREADS {
+        for t in 0..self.used {
             let own = &mut self.threads[t];
             let waits = matches!(own.state, State::Word(..) | State::Time | State::Change);
             if !waits || own.until == 0 {
@@ -551,7 +554,7 @@ impl All {
             say!("{} ({}) ended: {why}; it ran {ms} ms, made {} calls, touched new memory {} times, held {} MB at most", self.programs[p].name(), self.programs[p].id, self.programs[p].calls, self.programs[p].touched, s.most >> 8);
         }
         self.programs[p].life = Life::Dying(how);
-        for t in 0..THREADS {
+        for t in 0..self.used {
             if self.threads[t].program != p {
                 continue;
             }
@@ -632,8 +635,8 @@ impl All {
     /// Sends a signal to a program: to a thread that listens to it.
     pub fn signal(&mut self, p: usize, signal: usize) {
         let live = |t: &Thread| t.program == p && !matches!(t.state, State::Free | State::Dead);
-        let listens = (0..THREADS).find(|i| live(&self.threads[*i]) && self.threads[*i].blocked & 1 << signal == 0);
-        if let Some(t) = listens.or_else(|| (0..THREADS).find(|i| live(&self.threads[*i]))) {
+        let listens = (0..self.used).find(|i| live(&self.threads[*i]) && self.threads[*i].blocked & 1 << signal == 0);
+        if let Some(t) = listens.or_else(|| (0..self.used).find(|i| live(&self.threads[*i]))) {
             self.signal_thread(t, signal);
         }
     }
