@@ -11,6 +11,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -626,6 +627,9 @@ type store struct {
 	key   []byte
 	aead  cipher.AEAD
 	build string // which server this is
+
+	lookLock sync.Mutex
+	lookOf   map[int64][]float32 // of the people that looks returned last, by their id
 }
 
 type camera struct {

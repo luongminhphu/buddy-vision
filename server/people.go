@@ -229,8 +229,83 @@ type lookSeen struct {
 	numbers        []float32
 }
 
+// looks is asked for at every picture. How somebody looked never changes once it is kept, so it is read and opened only once;
+// who it was may change at any time.
 func (s *store) looks(now time.Time) ([]lookSeen, error) {
-	return s.readLooks(`SELECT group_id, COALESCE(subject_id, 0), look_enc FROM people WHERE at > $1 AND look_enc IS NOT NULL ORDER BY at DESC, id DESC LIMIT 600`, now.Add(-samplesFresh).Unix())
+	s.lookLock.Lock()
+	defer s.lookLock.Unlock()
+	ids, list, err := s.recentPeople(now)
+	if err != nil {
+		return nil, err
+	}
+	kept, missing := make(map[int64][]float32, len(ids)), []int64{}
+	for _, id := range ids {
+		if numbers, ok := s.lookOf[id]; ok {
+			kept[id] = numbers
+		} else {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) > 0 {
+		if err := s.openLooks(missing, kept); err != nil {
+			return nil, err
+		}
+	}
+	s.lookOf = kept // the others are too old or were removed
+	there := list[:0]
+	for i, x := range list {
+		if x.numbers = kept[ids[i]]; x.numbers != nil { // else it was removed just now
+			there = append(there, x)
+		}
+	}
+	return there, nil
+}
+
+// recentPeople leaves out how they looked.
+func (s *store) recentPeople(now time.Time) (ids []int64, list []lookSeen, err error) {
+	rows, err := s.db.Query(`SELECT id, group_id, COALESCE(subject_id, 0) FROM people WHERE at > $1 AND look_enc IS NOT NULL ORDER BY at DESC, id DESC LIMIT 600`, now.Add(-samplesFresh).Unix())
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var x lookSeen
+		if err := rows.Scan(&id, &x.group, &x.subject); err != nil {
+			return nil, nil, err
+		}
+		ids, list = append(ids, id), append(list, x)
+	}
+	return ids, list, rows.Err()
+}
+
+func (s *store) openLooks(ids []int64, into map[int64][]float32) error {
+	rows, err := s.db.Query(`SELECT id, look_enc FROM people WHERE id = ANY($1) AND look_enc IS NOT NULL`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var sealed []byte
+		if err := rows.Scan(&id, &sealed); err != nil {
+			return err
+		}
+		if into[id], err = s.openLook(sealed); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+func (s *store) openLook(sealed []byte) ([]float32, error) {
+	plain, err := s.open(sealed)
+	if err != nil {
+		return nil, err
+	}
+	numbers := make([]float32, len(plain)/4)
+	_, err = binary.Decode(plain, binary.LittleEndian, numbers)
+	return numbers, err
 }
 
 // certainPerson holds for people p whose name comes from the face or from a person.
@@ -255,12 +330,7 @@ func (s *store) readLooks(query string, args ...any) ([]lookSeen, error) {
 		if err := rows.Scan(&x.group, &x.subject, &sealed); err != nil {
 			return nil, err
 		}
-		plain, err := s.open(sealed)
-		if err != nil {
-			return nil, err
-		}
-		x.numbers = make([]float32, len(plain)/4)
-		if _, err := binary.Decode(plain, binary.LittleEndian, x.numbers); err != nil {
+		if x.numbers, err = s.openLook(sealed); err != nil {
 			return nil, err
 		}
 		list = append(list, x)

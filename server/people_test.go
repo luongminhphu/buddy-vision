@@ -74,6 +74,53 @@ func TestLookedLike(t *testing.T) {
 	}
 }
 
+// How people looked is opened once, while who they are is read each time.
+func TestLooksAreOpenedOnce(t *testing.T) {
+	a := testApp(t)
+	a.store.saveCamera(camera{ID: "cam", Name: "Sân", URL: "http://192.168.1.9/"})
+	now := time.Now()
+	add := func(look ...float32) int64 {
+		t.Helper()
+		id, err := a.store.addEvent("cam", "person", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		group, err := a.store.addPerson(event{ID: id, CameraID: "cam", At: now.Unix()}, spotted{personSeen: personSeen{Look: look}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return group
+	}
+	expect := func(when string, want ...lookSeen) {
+		t.Helper()
+		got, err := a.store.looks(now)
+		if err != nil || fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s: %v, not %v, %v", when, got, want, err)
+		}
+		if len(a.store.lookOf) != len(want) {
+			t.Errorf("%s: %d are remembered", when, len(a.store.lookOf))
+		}
+	}
+	do := func(query string, args ...any) {
+		t.Helper()
+		if _, err := a.store.db.Exec(query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect("nobody yet")
+	first := add(1, 0)
+	expect("one", lookSeen{first, 0, []float32{1, 0}})
+	do(`UPDATE people SET look_enc = 'unreadable'`) // so whoever reads it again fails
+	second := add(0, 1)
+	expect("another", lookSeen{second, 0, []float32{0, 1}}, lookSeen{first, 0, []float32{1, 0}})
+	do(`UPDATE people SET group_id = $1 WHERE group_id = $2`, first+100, first)
+	expect("one is in another group", lookSeen{second, 0, []float32{0, 1}}, lookSeen{first + 100, 0, []float32{1, 0}})
+	do(`DELETE FROM people WHERE group_id = $1`, second)
+	expect("one was removed", lookSeen{first + 100, 0, []float32{1, 0}})
+	do(`UPDATE people SET look_enc = NULL`)
+	expect("too old to compare")
+}
+
 // Somebody without a face is suggested on a later day, and nothing happens until a person says yes.
 func TestLongMemory(t *testing.T) {
 	a, f, call := flowHouse(t)
