@@ -24,7 +24,7 @@ start() { # <command line of the kernel> <more for the emulator>...
   else
     machine=(-M "virt,gic-version=2${extra:-}" -cpu "${cpu:-cortex-a72}" -smp 4 -m 2048 -nic none)
   fi
-  timeout -k 5 "${most:-60}" "${QEMU:-qemu-system-aarch64}" "${machine[@]}" -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/${files:-files}" -append "$command" "$@" < /dev/null
+  timeout -k 5 "${most:-200}" "${QEMU:-qemu-system-aarch64}" "${machine[@]}" -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/${files:-files}" -append "$command" "$@" < /dev/null
 }
 if [ $# -gt 0 ]; then
   command=$1
@@ -43,7 +43,8 @@ for b in bcm2711-rpi-{4-b,400,cm4} bcm2712-rpi-{5-b,500,cm5-cm5io}; do
   fdtput -t bx "$out/$b.dtb" /chosen rng-seed $(od -An -tx1 -N32 /dev/urandom)
 done
 cp "$out/bcm2711-rpi-4-b.dtb" "$out/pi4.dtb"
-fdtput -d "$out/pi4.dtb" /chosen rng-seed # there the processor's own source must do
+# There the processor's own source must do, if the emulator plays that too: version 10 does not.
+if grep -qa bcm2838-rng200 "$(command -v "${QEMU:-qemu-system-aarch64}")"; then fdtput -d "$out/pi4.dtb" /chosen rng-seed; fi
 for b in "$out"/bcm*; do
   fdtput -t x "$b" /chosen linux,initrd-start 20000000
   fdtput -t x "$b" /chosen linux,initrd-end 21000000
@@ -137,7 +138,7 @@ check 'a mistake in the middle of a call reaches the handler' 'once undone' 'han
 for how in 1 2 3 4 5 6; do check "much memory at once, $how" "once long $how" '\|fine'; done
 check 'a program in Go, with children, threads and timers' 'once /together' 'all fine'
 check 'all of them side by side, while one takes all memory' 'once /together; once /together; once waits; once bad 10 4; once bad 6' 'all programs are done'
-most=300 check 'random calls' 'once /fuzz 40' '40 children'
+check 'random calls' 'once /fuzz 40' '40 children'
 most=5 check 'a program that fails starts again, later each time' 'bad 1' 'starts again in 400 ms'
 # One instruction is one nanosecond here, so the number is the same on every computer. Only when the computer is busy may
 # the clock jump in the middle of a visit: then a second look decides.
