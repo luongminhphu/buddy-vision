@@ -277,6 +277,40 @@ load_floats:
     msr fpcr, x2
     ret
 
+// Copying, 64 bytes at a step: what goes through a pipe is copied twice, and pictures go to bv-face through pipes. The
+// one that comes with Rust takes 8 at a step, without the vector registers like this one, and three times the
+// instructions. The places may not overlap; any may lie askew.
+.section .text
+.global memcpy
+memcpy:                             // x0: to, x1: from, x2: how much; x0 stays
+    mov x3, x0
+    b 2f
+1:  ldp x4, x5, [x1]
+    ldp x6, x7, [x1, #16]
+    ldp x8, x9, [x1, #32]
+    ldp x10, x11, [x1, #48]
+    stp x4, x5, [x3]
+    stp x6, x7, [x3, #16]
+    stp x8, x9, [x3, #32]
+    stp x10, x11, [x3, #48]
+    add x1, x1, #64
+    add x3, x3, #64
+    sub x2, x2, #64
+2:  cmp x2, #64
+    b.hs 1b
+    b 4f
+3:  ldr x4, [x1], #8
+    str x4, [x3], #8
+    sub x2, x2, #8
+4:  cmp x2, #8
+    b.hs 3b
+    cbz x2, 6f
+5:  ldrb w4, [x1], #1
+    strb w4, [x3], #1
+    subs x2, x2, #1
+    b.ne 5b
+6:  ret
+
 // A page that every program finds in its memory, in the form of the small library that Linux puts there. With it a
 // program reads the clock without asking the kernel: Go does so several times for every goroutine it wakes.
 .section .data
