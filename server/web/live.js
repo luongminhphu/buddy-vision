@@ -5,17 +5,19 @@
 const Source = globalThis.ManagedMediaSource ?? globalThis.MediaSource; // the first is Safari on an iPhone
 export const supported = !!Source;
 
-const CLOSE = 0.12, FAR = 1; // seconds kept in hand: at best, and on an uneven network
+const CLOSE = 0.12, STEADY = 0.5, FAR = 1; // seconds kept in hand: at best, for small pictures, and on an uneven network
 
 /**
  * `lost` is told once why the stream ended: 'type' (this browser cannot), 'slow' (the network cannot) or 'ended'.
  * A recording (`begins` is given) plays from its first picture instead of chasing the newest, and to its last, after
  * which the video itself says 'ended'. begins(seconds) tells where in the video the recording starts.
+ * `steady` is for small pictures, often many at once: light profiles send few frames a second, so one that comes late
+ * stops the picture. They stay a little further behind, and what they once needed in hand they keep.
  */
-export function playNow(video, url, lost, begins) {
+export function playNow(video, url, lost, begins, steady) {
   const page = video.ownerDocument, clock = page.defaultView; // the floating window's own, awake while the app's page is out of sight
   const stop = new AbortController(), media = new Source(), address = URL.createObjectURL(media);
-  let over = false, hand = CLOSE, base = Infinity, late = 0, calm = performance.now(), buffer, queue = [], whole = false;
+  let over = false, hand = steady ? STEADY : CLOSE, base = Infinity, late = 0, calm = performance.now(), buffer, queue = [], whole = false;
   const destroy = () => {
     if (over) return;
     over = true;
@@ -37,7 +39,9 @@ export function playNow(video, url, lost, begins) {
     const ahead = last - video.currentTime, first = video.buffered.start(video.buffered.length - 1);
     if (begins) { if (video.currentTime < video.buffered.start(0)) video.currentTime = video.buffered.start(0); return; }
     if (ahead > hand + 1 || video.currentTime < first) video.currentTime = Math.max(first, last - hand);
-    else video.playbackRate = ahead > hand * 1.5 + 0.05 ? 1.1 : ahead < hand / 3 ? 0.95 : 1;
+    else if (ahead > hand * 1.5 + 0.05) video.playbackRate = 1.1;
+    else if (steady) video.playbackRate = ahead < hand / 3 ? 0.5 : ahead < hand * 0.8 ? 0.9 : 1; // fills up soon after the start, instead of stopping
+    else video.playbackRate = ahead < hand / 3 ? 0.95 : 1;
   };
   const feed = () => {
     if (over || !buffer || buffer.updating) return;
@@ -59,7 +63,7 @@ export function playNow(video, url, lost, begins) {
     base = Math.min(base + 0.0001, now - last);
     late = now - last - base > 1.5 ? late + 1 : 0;
     if (late > 3) return end('slow');
-    if (performance.now() - calm > 20000) [hand, calm] = [Math.max(CLOSE, hand * 0.8), performance.now()];
+    if (!steady && performance.now() - calm > 20000) [hand, calm] = [Math.max(CLOSE, hand * 0.8), performance.now()];
     steer();
   }, 500);
 

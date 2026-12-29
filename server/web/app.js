@@ -1972,7 +1972,8 @@ function livePlayer(path, repair, small, id, win = window) {
   const sound = iconButton('volume-x', tr('Bật tiếng'), () => { video.muted = !video.muted; });
   video.addEventListener('volumechange', () => { sound.replaceChildren(icon(video.muted ? 'volume-x' : 'volume-2')); sound.ariaLabel = sound.title = video.muted ? tr('Bật tiếng') : tr('Tắt tiếng'); });
   if (!small) el.append(h('div', { className: 'controls' }, playButton(video), sound, iconButton('maximize', tr('Toàn màn hình'), () => { if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen(); else video.webkitEnterFullscreen?.(); })));
-  const live = text => { mark.textContent = text; mark.classList.toggle('on', text === tr('Trực tiếp')); mark.hidden = !text || small && text === tr('Trực tiếp'); };
+  let waits; // a picture that stops for a moment is no news
+  const live = text => { win.clearTimeout(waits); mark.textContent = text; mark.classList.toggle('on', text === tr('Trực tiếp')); mark.hidden = !text || small && text === tr('Trực tiếp'); };
   live('');
   let hls, turn = 0, quick = true, silent = true, held = false, profile = '', lightest = true, saving = false, retries = 0, retry;
   let at = 0, end = 0, paused = 0; // recordings: where this stream starts, where the last one ends, when it was paused
@@ -2001,7 +2002,7 @@ function livePlayer(path, repair, small, id, win = window) {
   video.addEventListener('ended', () => { if (at) finished(); });
   video.addEventListener('volumechange', () => { if (!video.muted && silent && hls?.now) at ? replay(position(), end, next) : open(); }); // the fast stream carries sound only for those who listen
   video.addEventListener('play', () => { if (at && paused && Date.now() - paused > 10000) replay(position(), end, next); else if (held) open(); paused = 0; }); // the server lets go of a stream nobody reads
-  video.addEventListener('waiting', () => { if (shown) live(tr('Đang chờ hình')); });
+  video.addEventListener('waiting', () => { win.clearTimeout(waits); waits = win.setTimeout(() => { if (shown && !video.paused) live(tr('Đang chờ hình')); }, 1000); });
   video.addEventListener('pause', () => { if (!shown) return; live(tr('Đã dừng')); paused = Date.now(); if (hls?.now && !at) { hls.destroy(); hls = undefined; held = true; } });
   const lighter = () => {
     if (at || profile || lightest || saving) return false;
@@ -2062,7 +2063,7 @@ function livePlayer(path, repair, small, id, win = window) {
           if (why === 'ended' && (at || shown || retries)) return failed(lost);
           if (why !== 'slow' || !lighter()) quick = false; // HLS copes with more browsers and weaker networks
           open();
-        }, at ? seconds => { origin = seconds; } : undefined);
+        }, at ? seconds => { origin = seconds; } : undefined, small);
         return begin(mine);
       }
       const { default: Hls } = await import('./vendor/hls.js');
@@ -2092,7 +2093,7 @@ function livePlayer(path, repair, small, id, win = window) {
     const next = JSON.stringify(covered(id));
     if (next !== shut) { shut = next; if (!at) play(profile); }
   };
-  return { el, video, play, replay, position, cover, wake: () => { if (stuck || retries) at ? replay(position(), end, next) : play(profile); }, playing: () => shown && !video.paused, stop: () => { turn = -1; win.clearInterval(watch); win.clearTimeout(retry); hls?.destroy(); video.removeAttribute('src'); video.load(); } };
+  return { el, video, play, replay, position, cover, wake: () => { if (stuck || retries) at ? replay(position(), end, next) : play(profile); }, playing: () => shown && !video.paused, stop: () => { turn = -1; win.clearInterval(watch); win.clearTimeout(retry); win.clearTimeout(waits); hls?.destroy(); video.removeAttribute('src'); video.load(); } };
 }
 
 /** `first` may do something else than playing on; it returns true when it did not. */
