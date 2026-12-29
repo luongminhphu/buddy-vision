@@ -27,7 +27,7 @@ nonisolated struct Nodes: Codable {
         var delay: Double? // milliseconds
         var traffic: Double? // bits a second
         var checked: Int
-        var version: String // empty while unknown, current, waiting, updating or failed
+        var version: String // empty while unknown, current, waiting, updating, failed or ahead of the hub
         var failure: String // of the last update, in the program's own words
         var system: System?
         var alone: Alone? // nil while unknown
@@ -50,7 +50,16 @@ nonisolated struct Nodes: Codable {
             }
         }
         var words: String { !reasons.isEmpty ? reasons.joined(separator: ", ") : state == "lost" ? tr("Mất kết nối từ \(when(lastSeen))") : condition.0 }
-        var versionWords: String { Self.words(version) }
+        var versionWords: String {
+            switch version {
+            case "current": tr("Cùng bản với Hub")
+            case "waiting": tr("Lệch bản với Hub, đang chờ")
+            case "updating": tr("Đang cập nhật")
+            case "failed", "ahead": tr("Lệch bản với Hub")
+            default: tr("Chưa rõ")
+            }
+        }
+        /// Of the system on a memory card.
         static func words(_ version: String) -> String {
             switch version {
             case "current": tr("Bản mới nhất")
@@ -61,7 +70,8 @@ nonisolated struct Nodes: Codable {
             }
         }
         var whyNot: String {
-            !online ? tr("Spoke chưa nối lại sau khi cập nhật. Các nhà khác tạm giữ bản cũ.")
+            failure.contains("version before") ? tr("Bản mới không chạy tốt ở đó. Spoke đã tự quay lại bản trước, camera vẫn chạy. Nơi chưa cập nhật tạm giữ bản cũ.")
+                : !online ? tr("Spoke chưa nối lại sau khi cập nhật. Các nhà khác tạm giữ bản cũ.")
                 : failure.contains("not signed") ? tr("Bản mới không có chữ ký của Buddy Vision nên Spoke không nhận. Bản cũ vẫn chạy.")
                 : failure.contains("cannot reach the hub") ? tr("Bản mới không gọi được về máy chủ từ nơi đó. Bản cũ vẫn chạy.") : tr("Bản mới chưa cài được ở đó. Bản cũ vẫn chạy.")
         }
@@ -240,7 +250,7 @@ struct ManageView: View {
     @ViewBuilder
     private func about(_ node: Nodes.Node, _ sensors: [Nodes.Sensor]) -> some View {
         let hint = node.state == "lost" ? tr("Kiểm tra điện và dây mạng ở đó. Có mạng là nó tự nối lại.") : node.state == "locked" ? tr("Thiết bị ở đó không nối vào được, camera ở đó ngừng.") : node.state == "waiting" ? tr("Chưa có thiết bị nào nối về. Bấm Cài thiết bị để tải thẻ nhớ cho Raspberry Pi.")
-            : node.version == "failed" ? node.whyNot : node.system?.version == "failed" ? node.whyNoSystem : node.online && node.health == nil && node.checked > 0 ? tr("Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.") : ""
+            : node.version == "failed" ? node.whyNot : node.version == "ahead" ? tr("Spoke ở đây mới hơn Hub và không giữ bản của Hub để quay lại. Nó vẫn chạy, và sẽ cùng bản khi Hub cập nhật.") : node.system?.version == "failed" ? node.whyNoSystem : node.online && node.health == nil && node.checked > 0 ? tr("Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.") : ""
         VStack(alignment: .leading, spacing: 12) {
             CardHead(title: node.title, words: node.words, symbol: node.condition.1, state: node.state) { choose(nil) }
             if !hint.isEmpty { Text(hint) }
@@ -295,10 +305,10 @@ struct ManageView: View {
                 }
             }))
             if !joined.isEmpty { // the map shows which ones
-                if behind.isEmpty { Label("Mọi Spoke đang chạy bản mới nhất.", systemImage: "checkmark") }
-                else { Label("\(behind.count) nơi chờ bản mới. Một nhà cập nhật trước, chạy ổn thì các nhà khác mới theo.", systemImage: "arrow.down") }
+                if behind.isEmpty { Label("Mọi Spoke cùng bản với Hub.", systemImage: "checkmark") }
+                else { Label("\(behind.count) nơi lệch bản với Hub. Một nơi đổi trước, chạy ổn thì các nơi khác mới theo.", systemImage: "arrow.down") }
             }
-        } header: { Text("Cập nhật Spoke") }
+        } header: { TipHeader("Cập nhật Spoke", "versions") }
     }
 
     private func load(quiet: Bool = false) async {
@@ -393,6 +403,7 @@ private struct NodeView: View {
                 Button("Mở khoá Spoke") { locking = true }
             }
             if node.version == "failed" { failure(node.whyNot) }
+            if node.version == "ahead" { Text("Spoke ở đây mới hơn Hub và không giữ bản của Hub để quay lại. Nó vẫn chạy, và sẽ cùng bản khi Hub cập nhật.").foregroundStyle(Color.muted) }
             if node.system?.version == "failed" { failure(node.whyNoSystem) }
             if node.state == "waiting" {
                 Text("Chưa có thiết bị nào nối về. Bấm Cài thiết bị để tải thẻ nhớ cho Raspberry Pi.")
@@ -503,7 +514,7 @@ private struct UpdatesSpoke: ViewModifier {
                     await done()
                 }
             }
-        } message: { one in Text(one.system ? "Spoke khởi động lại để thử bản mới, camera ở đó ngắt vài phút. Nếu bản mới không nối về đây trong 10 phút, Spoke tự quay lại bản cũ." : "Camera ở đó ngắt trong khoảng một phút. Nếu bản mới không gọi được về đây, Spoke giữ bản cũ.") }
+        } message: { one in Text(one.system ? "Spoke khởi động lại để thử bản mới, camera ở đó ngắt vài phút. Nếu bản mới không nối về đây trong 10 phút, Spoke tự quay lại bản cũ." : "Camera ở đó ngắt trong khoảng một phút. Bản mới không chạy tốt thì Spoke tự quay lại bản trước.") }
     }
 }
 

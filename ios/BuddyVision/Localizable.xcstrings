@@ -737,28 +737,6 @@
     }
    }
   },
-  "%lld nơi chờ bản mới. Một nhà cập nhật trước, chạy ổn thì các nhà khác mới theo.": {
-   "localizations": {
-    "en": {
-     "variations": {
-      "plural": {
-       "one": {
-        "stringUnit": {
-         "state": "translated",
-         "value": "%lld place waits for the new version. One home updates first, the others follow once it runs well."
-        }
-       },
-       "other": {
-        "stringUnit": {
-         "state": "translated",
-         "value": "%lld places wait for the new version. One home updates first, the others follow once it runs well."
-        }
-       }
-      }
-     }
-    }
-   }
-  },
   "%lld phút": {
    "localizations": {
     "en": {
@@ -3867,16 +3845,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Which home the camera is in"
-     }
-    }
-   }
-  },
-  "Camera ở đó ngắt trong khoảng một phút. Nếu bản mới không gọi được về đây, Spoke giữ bản cũ.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Its cameras drop out for about a minute. If the new version can't reach this server, the Spoke keeps the old one."
      }
     }
    }
@@ -12225,16 +12193,6 @@
     }
    }
   },
-  "Mọi Spoke đang chạy bản mới nhất.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Every Spoke runs the latest version."
-     }
-    }
-   }
-  },
   "Mọi bé": {
    "localizations": {
     "en": {
@@ -15861,6 +15819,158 @@
      "stringUnit": {
       "state": "translated",
       "value": "Locked"
+     }
+    }
+   }
+  },
+  "Cùng bản với Hub": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Same version as the Hub"
+     }
+    }
+   }
+  },
+  "Lệch bản với Hub, đang chờ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not the Hub's version yet, waiting"
+     }
+    }
+   }
+  },
+  "Lệch bản với Hub": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not the Hub's version"
+     }
+    }
+   }
+  },
+  "Bản mới không chạy tốt ở đó. Spoke đã tự quay lại bản trước, camera vẫn chạy. Nơi chưa cập nhật tạm giữ bản cũ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The new version did not work well there. The Spoke went back to the version before by itself, and the cameras keep running. Places not updated yet keep the old version for now."
+     }
+    }
+   }
+  },
+  "Spoke ở đây mới hơn Hub và không giữ bản của Hub để quay lại. Nó vẫn chạy, và sẽ cùng bản khi Hub cập nhật.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Spoke here is newer than the Hub and does not have the Hub's version to go back to. It keeps running, and matches again once the Hub is updated."
+     }
+    }
+   }
+  },
+  "Mọi Spoke cùng bản với Hub.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Every Spoke has the same version as the Hub."
+     }
+    }
+   }
+  },
+  "Camera ở đó ngắt trong khoảng một phút. Bản mới không chạy tốt thì Spoke tự quay lại bản trước.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The cameras there are off for about a minute. If the new version does not work well, the Spoke goes back to the version before by itself."
+     }
+    }
+   }
+  },
+  "Hub và Spoke luôn cùng phiên bản": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Hub and the Spokes stay on the same version"
+     }
+    }
+   }
+  },
+  "Hub quyết định phiên bản, mọi Spoke đi theo. Bản mới hỏng ở đâu thì nơi đó tự quay lại bản trước.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Hub decides the version and every Spoke follows. Where a new version fails, that place goes back by itself."
+     }
+    }
+   }
+  },
+  "Trong lúc cập nhật, Hub và Spoke lệch bản nhau một lúc. Mỗi Spoke chỉ giữ một bản trước đó. Việc tự quay lại có từ lần cập nhật sau khi Spoke chạy bản 1.37.0. Nơi mất mạng không bị coi là bản mới hỏng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "During an update the Hub and the Spokes differ for a while. Each Spoke keeps only one earlier version. Going back by itself works from the first update after a Spoke runs 1.37.0. A place without internet does not count as a failed version."
+     }
+    }
+   }
+  },
+  "Hub lên bản mới trước. Một Spoke theo sau, chạy ổn thì các Spoke khác mới theo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Hub updates first. One Spoke follows, and the others only once that one runs well."
+     }
+    }
+   }
+  },
+  "Bản mới không nối được về Hub hoặc tự tắt nhiều lần: Spoke tự quay lại bản trước.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If the new version cannot reach the Hub, or keeps stopping, the Spoke goes back to the version before."
+     }
+    }
+   }
+  },
+  "Hub về bản cũ thì Spoke cũng về theo, nếu còn giữ đúng bản đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When the Hub goes back to an older version, the Spokes follow if they still have it."
+     }
+    }
+   }
+  },
+  "%lld nơi lệch bản với Hub. Một nơi đổi trước, chạy ổn thì các nơi khác mới theo.": {
+   "localizations": {
+    "en": {
+     "variations": {
+      "plural": {
+       "one": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%lld place differs from the Hub. One place changes first, the others follow once it runs well."
+        }
+       },
+       "other": {
+        "stringUnit": {
+         "state": "translated",
+         "value": "%lld places differ from the Hub. One place changes first, the others follow once it runs well."
+        }
+       }
+      }
      }
     }
    }

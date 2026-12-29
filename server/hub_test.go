@@ -228,6 +228,20 @@ func TestOwnKeyAndOwnWayForVideo(t *testing.T) {
 	}
 }
 
+// While a new version goes around, the hub works with the spokes of the version before, and this one too: a spoke that
+// says nothing of what it keeps connects and gets everything as before.
+func TestSpokeFromBeforeSaysLess(t *testing.T) {
+	for text, want := range map[string]string{
+		`{"host":"pi","os":"linux","arch":"arm64","sum":"a","built":5}`:              "",
+		`{"host":"pi","os":"linux","arch":"arm64","sum":"a","before":"b","new":[1]}`: "b", // or one from later says more
+	} {
+		var h spoke.Hello
+		if err := json.Unmarshal([]byte(text), &h); err != nil || h.Sum != "a" || h.Before != want || h.Lost != "" {
+			t.Errorf("%s: %+v %v", text, h, err)
+		}
+	}
+}
+
 // A stolen machine is shut out at once, and the home keeps its cameras. It gets in again only when an admin says so.
 func TestLockedSpokeStaysOut(t *testing.T) {
 	a, p, token, home, key := otherHome(t)

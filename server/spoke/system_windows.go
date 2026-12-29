@@ -1,6 +1,7 @@
 package spoke
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"syscall"
@@ -14,11 +15,16 @@ func ARP() map[string]string {
 	return parseWindowsARP(string(out))
 }
 
+// command opens no window.
+func command(ctx context.Context, program string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, program, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return cmd
+}
+
 // Restart runs the program at that place instead of this one.
 func Restart(program string) error {
-	cmd := exec.Command(program, "run")
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if err := cmd.Start(); err != nil {
+	if err := command(context.Background(), program, "run").Start(); err != nil {
 		return err
 	}
 	os.Exit(0)

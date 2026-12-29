@@ -34,6 +34,8 @@ func main() {
 	switch {
 	case args[0] == "run":
 		err = run(ctx)
+	case args[0] == "watch": // as the version before, see versions.go
+		err = spoke.Watch(ctx)
 	case args[0] == "appliance":
 		err = appliance(ctx)
 	case args[0] == "verify" && len(args) == 3: // in GitHub Actions, before anything signed is given out
@@ -77,6 +79,9 @@ func join(ctx context.Context, hub, code, path string) error {
 }
 
 func run(ctx context.Context) error {
+	if spoke.Trial() {
+		return spoke.StartAgain()
+	}
 	spoke.OnTrial()
 	time.AfterFunc(time.Minute, func() { os.Remove(filepath.Join(filepath.Dir(spoke.ConfigPath()), "starts")) }) // see appliance
 	var station *spoke.Station
@@ -102,11 +107,7 @@ func run(ctx context.Context) error {
 		}
 		err = c.Run(ctx)
 		if errors.Is(err, spoke.ErrUpdated) {
-			path, err := os.Executable()
-			if err != nil {
-				return err
-			}
-			return spoke.Restart(strings.TrimSuffix(path, ".old")) // Linux says where this program is now
+			return spoke.StartAgain()
 		}
 		if !errors.Is(err, spoke.ErrRemoved) {
 			return err

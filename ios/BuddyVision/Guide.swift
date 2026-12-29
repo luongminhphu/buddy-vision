@@ -220,6 +220,11 @@ enum Guide {
                 "Hub hỏng thì sau khoảng 4 phút Hub phụ tự thay, và quản trị viên nhận thông báo.",
                 "Máy cũ bật lại thì tự thành Hub phụ và chép lại dữ liệu.",
             ]),
+            Topic(id: "versions", name: "Cập nhật Spoke", question: "Hub và Spoke luôn cùng phiên bản", tip: "Hub quyết định phiên bản, mọi Spoke đi theo. Bản mới hỏng ở đâu thì nơi đó tự quay lại bản trước.", note: "Trong lúc cập nhật, Hub và Spoke lệch bản nhau một lúc. Mỗi Spoke chỉ giữ một bản trước đó. Việc tự quay lại có từ lần cập nhật sau khi Spoke chạy bản 1.37.0. Nơi mất mạng không bị coi là bản mới hỏng.", also: "phien ban dong bo cap nhat version update rollback quay lai ban cu lech ban", cover: 1, page: .manage, shots: [
+                "Hub lên bản mới trước. Một Spoke theo sau, chạy ổn thì các Spoke khác mới theo.",
+                "Bản mới không nối được về Hub hoặc tự tắt nhiều lần: Spoke tự quay lại bản trước.",
+                "Hub về bản cũ thì Spoke cũng về theo, nếu còn giữ đúng bản đó.",
+            ]),
             Topic(id: "lock", name: "Khoá Spoke", question: "Thiết bị ở nhà khác bị lấy mất", tip: "Thiết bị ở nhà khác bị lấy mất? Khoá lại là nó không nối vào đây được nữa. Camera và sự kiện vẫn giữ.", note: "Người lấy thẻ nhớ vẫn có thể đọc mật khẩu camera trên đó, nên hãy đổi mật khẩu camera. Sau khi mở khoá, thiết bị có thể mất tới 10 phút để nối lại.", also: "khoa spoke mat trom lay cap thiet bi bao mat stolen lock revoke thu hoi mo khoa", cover: 1, page: .manage, shots: [
                 "Trong Quản trị, mở chi tiết nơi đó, bấm nút ba chấm rồi Khoá Spoke.",
                 "Thiết bị bị ngắt ngay. Camera, sự kiện và cài đặt vẫn giữ.",

@@ -294,14 +294,15 @@ const (
 
 type nodeProgram struct {
 	id      int64
-	system  bool // not the program but what it runs on; its sums are the times when a system was made
-	newer   bool // than what this server has
+	system  bool   // not the program but what it runs on; its sums are the times when a system was made
+	newer   bool   // than what this server has
+	before  string // the version that it keeps and can go back to
 	online  bool
 	since   time.Time // when it connected
 	sum     string
 	want    string // "" while this server has no program for that machine
 	try     spokeUpdateTry
-	version string // "" unknown | current | waiting | updating | failed
+	version string // "" unknown | current | waiting | updating | failed | ahead of this server, with no way back
 }
 
 func (p nodeProgram) judged(now time.Time) nodeProgram {
@@ -312,12 +313,16 @@ func (p nodeProgram) judged(now time.Time) nodeProgram {
 	}
 	switch {
 	case p.want == "" || p.sum == "":
-	case p.sum == p.want || p.newer:
+	case p.sum == p.want || p.newer && p.system:
 		p.version = "current"
+	case p.newer && p.before != p.want:
+		p.version = "ahead"
 	case p.try.Sum != p.want:
 		p.version = "waiting"
 	case p.try.Error == "" && took < takes:
 		p.version = "updating"
+	case p.try.Error == ledBack: // trying again turns the cameras off again, so somebody has to want it
+		p.version = "failed"
 	case p.try.Tries < tries && took > updateAgain:
 		p.version = "waiting"
 	default:
@@ -327,7 +332,7 @@ func (p nodeProgram) judged(now time.Time) nodeProgram {
 }
 
 // nextUpdates picks the spokes that get the new program now: first a single one, and the others only when it has been
-// back for a while. When the first one never comes back, nobody else gets it. Every kind of machine has its own program.
+// back for a while. When the first one never comes back, or returned to the version before, nobody else gets it. Every kind of machine has its own program.
 func nextUpdates(list []nodeProgram, now time.Time) (next []int64) {
 	busy, first := 0, map[string]bool{}
 	for _, p := range list {
@@ -335,7 +340,7 @@ func nextUpdates(list []nodeProgram, now time.Time) (next []int64) {
 			busy++
 		}
 		// Somebody is trying it now, has just come back with it, or was lost with it.
-		if p.version == "updating" || p.version == "current" && p.online || p.version == "failed" && !p.online {
+		if p.version == "updating" || p.version == "current" && p.online || p.version == "failed" && (!p.online || p.try.Error == ledBack) {
 			first[p.want] = true
 		}
 	}
@@ -358,6 +363,9 @@ func provenIn(list []nodeProgram, want string, now time.Time) bool {
 
 // wentBack is what the page looks for in the failure of a system.
 const wentBack = "it went back to the old system"
+
+// ledBack is the same for the program.
+const ledBack = "it went back to the version before"
 
 func (a *app) programs(now time.Time) (programs, systems []nodeProgram, err error) {
 	_, has := spokeRelease()
@@ -385,6 +393,7 @@ func (a *app) programs(now time.Time) (programs, systems []nodeProgram, err erro
 			s.online, s.since = p.online, p.since
 		}
 		p.sum, p.want, p.newer = hello.Sum, spokeProgram(hello.OS+"-"+hello.Arch), has.Built > 0 && hello.Built > has.Built
+		p.before = hello.Before
 		programs = append(programs, p.judged(now))
 		if hello.System > 0 {
 			s.sum = strconv.FormatInt(hello.System, 10)
@@ -423,7 +432,7 @@ func (a *app) rollOut(ctx context.Context, now time.Time) error {
 		return err
 	}
 	for _, id := range nextUpdates(systems, now) {
-		if v := programOf(list, id).version; v == "current" || v == "failed" { // one thing at a time
+		if v := programOf(list, id).version; v == "current" || v == "failed" || v == "ahead" { // one thing at a time
 			err = errors.Join(err, a.beginUpdate(ctx, programOf(systems, id), now))
 		}
 	}
@@ -486,6 +495,15 @@ func (a *app) noteUpdate(p nodeProgram, try spokeUpdateTry) error {
 		query = `UPDATE spokes SET system_update = $1 WHERE id = $2`
 	}
 	_, err := a.store.db.Exec(query, strings.ReplaceAll(string(raw), `\u0000`, ""), p.id)
+	return err
+}
+
+// noteLost keeps that a spoke tried the version it was given last, and returned to the one before.
+func (a *app) noteLost(id int64, sum string) error {
+	if sum == "" {
+		return nil
+	}
+	_, err := a.store.db.Exec(`UPDATE spokes SET update = jsonb_set(update, '{error}', to_jsonb($1::TEXT)) WHERE id = $2 AND update->>'sum' = $3 AND update->>'error' = ''`, ledBack, id, sum)
 	return err
 }
 

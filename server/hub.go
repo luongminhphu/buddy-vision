@@ -667,7 +667,7 @@ func (a *app) joinSpoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func trimmed(h spoke.Hello) spoke.Hello {
-	for _, s := range []*string{&h.Host, &h.OS, &h.Arch, &h.Sum} {
+	for _, s := range []*string{&h.Host, &h.OS, &h.Arch, &h.Sum, &h.Before, &h.Lost} {
 		if len(*s) > 100 {
 			*s = strings.ToValidUTF8((*s)[:100], "")
 		}
@@ -812,6 +812,9 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session, byt
 	err := a.store.db.QueryRow(`UPDATE spokes SET last_seen = $1, about = $2 WHERE id = $3 AND locked_at = 0 RETURNING TRUE`, time.Now().Unix(), string(about), id).Scan(&known)
 	if errors.Is(err, sql.ErrNoRows) {
 		session.Close()
+	}
+	if err := a.noteLost(id, hello.Lost); err != nil {
+		slog.Error("spokes not updated", "err", err)
 	}
 	slog.Info("spoke connected", "spoke", id)
 	ctx, cancel := context.WithCancel(context.Background())

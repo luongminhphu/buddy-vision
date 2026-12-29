@@ -26,6 +26,11 @@ func TestUpdatesGoOneHomeFirst(t *testing.T) {
 		p.try = spokeUpdateTry{"new", now.Add(-ago).Unix(), failure, tries}
 		return p
 	}
+	newer := func(id int64, before string) nodeProgram { // than the hub, which went back
+		p := old(id, true)
+		p.newer, p.before = true, before
+		return p
+	}
 	other := old(9, true)
 	other.want = "other machine"
 	for name, c := range map[string]struct {
@@ -41,6 +46,10 @@ func TestUpdatesGoOneHomeFirst(t *testing.T) {
 		"again after an hour":          {[]nodeProgram{tried(old(1, true), 2*time.Hour, "no network", 1)}, []int64{1}},
 		"not for ever":                 {[]nodeProgram{tried(old(1, true), 2*time.Hour, "no network", 3)}, nil},
 		"every kind of machine for it": {[]nodeProgram{old(1, true), old(2, true), other}, []int64{1, 9}},
+		"led back, so nobody else":     {[]nodeProgram{tried(old(1, true), 2*time.Hour, ledBack, 1), old(2, true)}, nil},
+		"unless it works elsewhere":    {[]nodeProgram{tried(old(1, true), 2*time.Hour, ledBack, 1), fresh(2, time.Hour), old(3, true)}, []int64{3}},
+		"down with the hub":            {[]nodeProgram{newer(1, "new"), newer(2, "new")}, []int64{1}},
+		"no way down":                  {[]nodeProgram{newer(1, "another"), newer(2, "")}, nil},
 		"all done":                     {[]nodeProgram{fresh(1, time.Hour)}, nil},
 	} {
 		for i := range c.list {
@@ -183,6 +192,18 @@ func TestNodesFromEndToEnd(t *testing.T) {
 	until("waits for an admin", func() bool { return !page.ByItself && page.Nodes[1].Version == "waiting" })
 	call("POST", "/api/nodes/"+jsonOf(home.ID)+"/update", nil, 202)
 	until("the refusal", func() bool { return page.Nodes[1].Version == "failed" && page.Nodes[1].Failure != "" })
+
+	// It tried the version and returned to the one before. Another version that failed long ago is not this one.
+	want := spokeProgram(target)
+	a.store.db.Exec(`UPDATE spokes SET update = jsonb_build_object('sum', $1::TEXT, 'at', $2::BIGINT, 'error', '', 'tries', 1)`, want, time.Now().Unix())
+	if err := a.noteLost(home.ID, "long ago"); err != nil {
+		t.Fatal(err)
+	}
+	until("on its way", func() bool { return page.Nodes[1].Version == "updating" })
+	if err := a.noteLost(home.ID, want); err != nil {
+		t.Fatal(err)
+	}
+	until("back to the version before", func() bool { return page.Nodes[1].Version == "failed" && page.Nodes[1].Failure == ledBack })
 
 	// The system on a memory card, too. Only the ticket of a connected spoke opens the download.
 	call("POST", "/api/nodes/"+jsonOf(home.ID)+"/system", nil, 400) // there is none

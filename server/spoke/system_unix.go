@@ -3,7 +3,9 @@
 package spoke
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"syscall"
 )
 
@@ -11,6 +13,10 @@ import (
 func ARP() map[string]string {
 	raw, _ := os.ReadFile("/proc/net/arp")
 	return parseARP(string(raw))
+}
+
+func command(ctx context.Context, program string, args ...string) *exec.Cmd {
+	return exec.CommandContext(ctx, program, args...)
 }
 
 // Restart runs the program at that place instead of this one.

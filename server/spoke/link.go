@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -103,6 +102,9 @@ type Hello struct {
 	Built  int64 `json:"built,omitempty"`  // when that was made
 	System int64 `json:"system,omitempty"` // when the system on its memory card was made; 0 on any other machine
 	Failed int64 `json:"failed,omitempty"` // the last system that led back to the old one
+
+	Before string `json:"before,omitempty"` // the version that is kept here, see versions.go
+	Lost   string `json:"lost,omitempty"`   // the last version that led back to that one
 }
 
 // Config is kept beside the program, readable only for the account that runs it.
@@ -146,6 +148,8 @@ func me() Hello {
 	if path, err := os.Executable(); err == nil {
 		h.Sum, _ = Sum(path)
 	}
+	t := running().read()
+	h.Before, h.Lost = t.Before, t.Failed
 	return h
 }
 
@@ -235,7 +239,11 @@ func (c Config) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if errors.Is(err, ErrRemoved) || errors.Is(err, ErrUpdated) {
+		if errors.Is(err, ErrRemoved) {
+			running().unwanted()
+			return err
+		}
+		if errors.Is(err, ErrUpdated) {
 			return err
 		}
 		if time.Since(started) > time.Minute {
@@ -334,6 +342,8 @@ func (l *link) once(ctx context.Context) error {
 	}
 	defer context.AfterFunc(ctx, func() { session.Close() })()
 	slog.Info("connected to the hub", "hub", l.Hub)
+	running().online(true)
+	defer running().online(false)
 	go Steady(ctx, func(ctx context.Context) {
 		Connected(ctx, func(ctx context.Context, do string, data any) (json.RawMessage, error) {
 			return Tell(ctx, session, do, data)
@@ -504,6 +514,11 @@ func (l *link) update(ctx context.Context, call Call) error {
 	if sum == "" || sum == l.refused {
 		return errors.New("this version did not work here before")
 	}
+	kept := running().read()
+	if kept.Trying != "" {
+		return errors.New("the running version has yet to show that it works")
+	}
+	down := sum == kept.Before // the hub went back, and this spoke follows
 	if official != "" || call.Release != nil {
 		r, err := call.Release.Read()
 		if err != nil {
@@ -512,7 +527,7 @@ func (l *link) update(ctx context.Context, call Call) error {
 		if r.Programs[target] != sum {
 			return errors.New("this program is not part of its release")
 		}
-		if r.Built < Built() { // an old one may have a hole that is known by now
+		if r.Built < Built() && !down { // an old one may have a hole that is known by now
 			return errors.New("this version is older than the one here")
 		}
 	}
@@ -528,14 +543,16 @@ func (l *link) update(ctx context.Context, call Call) error {
 		next = strings.TrimSuffix(path, ".exe") + ".new.exe"
 	}
 	defer os.Remove(next) // nothing left to remove when all goes well
-	if err := l.fetch(ctx, target, next, sum, call.Ticket); err != nil {
-		return err
+	if !down || running().bring(next, sum) != nil {
+		if err := l.fetch(ctx, target, next, sum, call.Ticket); err != nil {
+			return err
+		}
 	}
-	if out, err := exec.CommandContext(ctx, next, "check").CombinedOutput(); err != nil {
+	if out, err := command(ctx, next, "check").CombinedOutput(); err != nil {
 		l.refused = sum
 		return fmt.Errorf("the new version cannot reach the hub from here: %v %s", err, out)
 	}
-	return Replace(next, path)
+	return running().take(next, sum)
 }
 
 func (l *link) fetch(ctx context.Context, what, to, sum, ticket string) error {
@@ -557,7 +574,7 @@ func (l *link) fetch(ctx context.Context, what, to, sum, ticket string) error {
 		return err
 	}
 	_, err = io.Copy(f, io.LimitReader(resp.Body, maxProgram))
-	if err = errors.Join(err, f.Close()); err != nil {
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
 	}
 	if got, err := Sum(to); err != nil || got != sum {
@@ -566,18 +583,14 @@ func (l *link) fetch(ctx context.Context, what, to, sum, ticket string) error {
 	return nil
 }
 
-// Replace puts one program in the place of another, which may be running: Windows lets that one be renamed only.
+// Replace puts one program in the place of another for good, which may be running: Windows lets that one be renamed only.
+// It is for an installation. Nothing is kept, and what was on trial no longer is.
 func Replace(next, path string) error {
-	old := path + ".old"
-	os.Remove(old)
-	if err := os.Rename(path, old); err != nil && !os.IsNotExist(err) {
+	if err := swap(next, path); err != nil {
 		return err
 	}
-	if err := os.Rename(next, path); err != nil {
-		os.Rename(old, path)
-		return err
-	}
-	os.Remove(old) // fails on Windows while it runs; the next time does it
+	os.Remove(filepath.Join(filepath.Dir(path), "version.json"))
+	os.Remove(path + ".old") // fails on Windows while it runs; the next time does it
 	return nil
 }
 
