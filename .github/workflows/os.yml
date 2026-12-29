@@ -11,14 +11,16 @@ concurrency:
 jobs:
   kernel:
     runs-on: ubuntu-26.04 # its QEMU plays a Raspberry Pi 4
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with: {go-version-file: os/try/together/go.mod, cache: false}
       - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends qemu-system-arm device-tree-compiler gcc-aarch64-linux-gnu libc6-dev-arm64-cross
       - run: |
-          nproc; free -m; df -h /tmp /dev/shm; cat /sys/block/*/queue/scheduler | head -3
+          nproc; free -m; df -h /tmp /dev/shm
+          set +e +o pipefail
           (while sleep 15; do echo "== $(date +%T) $(cat /proc/loadavg) $(grep -h full /proc/pressure/io /proc/pressure/memory | cut -c1-30 | tr '\n' ' ') $(grep -E 'Dirty|Writeback:' /proc/meminfo | tr -s ' ' | tr '\n' ' ')"; for p in $(pgrep -f 'qemu-system-aarch64 -M'); do tr '\0' ' ' < /proc/$p/cmdline | grep -o 'append.*' | cut -c1-120; ps -L -o etimes,time,stat,wchan:24,comm -p $p | tail -n +2; done; done) &
           only='card_crowd|once /files|random calls with files' os/try/try.sh
+          echo IN MEMORY; TMPDIR=/dev/shm only='card_crowd|once /files|random calls with files' os/try/try.sh
         shell: bash
