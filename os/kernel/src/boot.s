@@ -1,45 +1,57 @@
 // The first instructions. They look like a Linux image, so QEMU and the Raspberry Pi's own starter can load them.
+// It may put them at any page of memory: until translation is on, addresses are only ever taken relative to here.
 .macro drop                         // to the level where kernels run, with x0 kept in x20
     mov x20, x0
     msr daifset, #0xf
     mrs x1, CurrentEL
     cmp x1, #(2 << 2)
     b.ne 2f
-    mov x1, #(1 << 31)              // the level below runs 64 bit code
+    mov x1, #(1 << 31)              // the level below runs 64 bit code, and nothing it does comes back up here
     msr hcr_el2, x1
-    mrs x1, cnthctl_el2
-    orr x1, x1, #3                  // and may read the clock
+    isb
+    mov x1, #0x33ff
+    msr cptr_el2, x1
+    msr hstr_el2, xzr
+    msr vttbr_el2, xzr
+    mov x1, #3                      // and may read the clock
     msr cnthctl_el2, x1
     msr cntvoff_el2, xzr
+    mrs x1, midr_el1
+    msr vpidr_el2, x1
+    mrs x1, mpidr_el1
+    msr vmpidr_el2, x1
+    ldr x1, =CONTROL                // whatever was there before: nobody has set it for the level below
+    msr sctlr_el1, x1
     mov x1, #0x3c5
     msr spsr_el2, x1
     adr x1, 2f
     msr elr_el2, x1
     eret
-2:
+2:  msr mdscr_el1, xzr
 .endm
 
-.macro translate                    // with the table in x1
-    mov x2, #0xff                   // 0: memory, 1: devices
+.equ CONTROL, 0x30d00818            // what must be set, and stacks in steps of 16; no translation and no caches
+.equ CONTROL_ON, CONTROL | 0x1005 | 0x405c000 // both; and programs may clean caches, clear memory by the line, and wait for events
+
+.macro translate                    // with the first tables of BOOT_TABLES
+    adrp x1, BOOT_TABLES
+    msr ttbr0_el1, x1
+    add x1, x1, #(3 * 4096)
+    msr ttbr1_el1, x1
+    mov x2, #0x4ff                  // 0: memory, 1: devices
     msr mair_el1, x2
     ldr x2, =0x2b5193519            // 39 bit addresses, 4 KB pages, 40 bit memory
     msr tcr_el1, x2
-    msr ttbr0_el1, x1
-    msr ttbr1_el1, x1
     mov x2, #(3 << 20)              // programs may use the vector registers; the kernel never does
     msr cpacr_el1, x2
     mov x2, #0xf7                   // and read the clock; whoever waits for an event wakes every 65536 ticks at the latest
     msr cntkctl_el1, x2
     dsb sy
     tlbi vmalle1
+    ic iallu
     dsb sy
     isb
-    mrs x2, sctlr_el1
-    mov x3, #0x1005                 // translation and both caches
-    orr x2, x2, x3
-    ldr x3, =0x405c000              // programs may clean caches, clear memory by the line, and wait for events
-    orr x2, x2, x3
-    bic x2, x2, #(1 << 19)
+    ldr x2, =CONTROL_ON
     mrs x3, id_aa64mmfr1_el1        // where the processor can (a Pi 5, not a Pi 4), it refuses to let the kernel follow
     ubfx x3, x3, #20, #4            // a program's address by mistake: the kernel has its own way to that memory
     cbz x3, 9f
@@ -49,6 +61,11 @@
     isb
 .endm
 
+.macro link table, index, to        // an entry that leads to another table; the index is in a register
+    orr x9, \to, #3
+    str x9, [\table, \index, lsl #3]
+.endm
+
 .section .head, "ax"
 .global _start
 _start:
@@ -56,48 +73,85 @@ _start:
     .long 0
     .quad 0x200000                  // from the start of memory
     .quad __size
-    .quad 0b1010                    // little endian, 4 KB pages
+    .quad 0b1010                    // little endian, 4 KB pages, anywhere in memory
     .quad 0, 0, 0
     .ascii "ARM\x64"
     .long 0
 1:  drop
-    adrp x1, __bss
-    add x1, x1, :lo12:__bss
-    adrp x2, __kept
-3:  cmp x1, x2
-    b.hs 4f
-    stp xzr, xzr, [x1], #16
-    b 3b
-4:  adrp x1, BOOT_TABLE             // four pieces of 1 GB: devices, then memory
-    add x1, x1, :lo12:BOOT_TABLE
-    mov x2, #0x405                  // used, device, a block
-    movk x2, #0x60, lsl #48         // never run
-    str x2, [x1]
-    mov x2, #0x701                  // used, shared, memory, a block
-    mov x3, #0x40000000
-    mov x6, x3
-    mov x4, #1
-5:  orr x5, x2, x3
-    str x5, [x1, x4, lsl #3]
-    add x3, x3, x6
+    // Seven tables. One tree of three shows this page where it is, for the step from there to where the kernel is
+    // linked. The other shows the whole kernel there, and the device tree where all memory will appear: see memory.rs.
+    adrp x1, BOOT_TABLES
+    mov x2, x1
+    add x3, x1, #(7 * 4096)
+3:  stp xzr, xzr, [x2], #16
+    cmp x2, x3
+    b.ne 3b
+    adrp x19, _start
+    mov x10, #0x703                 // used, shared, memory, a page
+    add x2, x1, #4096
+    add x3, x1, #(2 * 4096)
+    ubfx x4, x19, #30, #9
+    link x1, x4, x2
+    ubfx x4, x19, #21, #9
+    link x2, x4, x3
+    ubfx x4, x19, #12, #9
+    orr x5, x19, x10
+    str x5, [x3, x4, lsl #3]
+    add x1, x1, #(3 * 4096)
+    add x2, x1, #4096
+    add x3, x1, #(2 * 4096)
+    mov x4, #511
+    link x1, x4, x2
+    link x2, xzr, x3
+    ldr x6, =__size
+4:  str x5, [x3], #8
+    add x5, x5, #4096
+    subs x6, x6, #4096
+    b.hi 4b
+    add x3, x1, #(3 * 4096)
+    ubfx x4, x20, #30, #9
+    link x1, x4, x3
+    ubfx x4, x20, #21, #9
+    and x5, x20, #~0x1fffff
+    orr x5, x5, x10
+    sub x5, x5, #2                  // a block of 2 MB, and the next one, as the tree may lie across the border
+    str x5, [x3, x4, lsl #3]
     add x4, x4, #1
-    cmp x4, #4
+    and x4, x4, #511
+    add x5, x5, #0x200000
+    str x5, [x3, x4, lsl #3]
+    adrp x1, BOOT_TABLES            // what a cache still holds of that place is older than what was just written
+    add x2, x1, #(7 * 4096)
+    dmb sy
+5:  dc ivac, x1
+    add x1, x1, #64
+    cmp x1, x2
     b.ne 5b
     translate
-    ldr x1, =STACK_TOP
+    ldr x1, =6f
+    br x1
+6:  ldr x1, =__bss
+    ldr x2, =__kept
+7:  cmp x1, x2
+    b.hs 8f
+    stp xzr, xzr, [x1], #16
+    b 7b
+8:  ldr x1, =STACK_TOP
     mov sp, x1
     ldr x1, =VECTORS
     msr vbar_el1, x1
-    mov x0, x20
     msr tpidr_el1, xzr              // the number of this processor
-    ldr x1, =main
-    br x1
+    mov x0, x20
+    mov x1, x19
+    bl main
 
-.global _second                     // the other processors, with their number in x0
-_second:
-    drop
-    adrp x1, BOOT_TABLE
-    add x1, x1, :lo12:BOOT_TABLE
+.global _others                     // where the other processors begin: each has its own place, two instructions long
+_others:
+    .irp n, 1, 2, 3
+    mov x0, #\n
+    b 1f
+    .endr
+1:  drop
     translate
     ldr x1, =STACK_TOP
     sub x1, x1, x20, lsl #16
@@ -105,6 +159,7 @@ _second:
     ldr x1, =VECTORS
     msr vbar_el1, x1
     msr tpidr_el1, x20
+    mov x0, x20
     ldr x1, =second
     br x1
 .ltorg
@@ -280,10 +335,11 @@ shared_clock:                                       // x0: which clock, x1: wher
 99:
     .balign 4096
 
-.section .bss
+.section .boot, "aw", %nobits
 .balign 4096
-.global BOOT_TABLE
-BOOT_TABLE: .skip 4096
+BOOT_TABLES: .skip 28672
+
+.section .bss
 .balign 4096
 .global STACKS, STACK_TOP
 STACKS: .skip 262144                // 64 KB for each processor; memory.rs takes the lowest page of each away

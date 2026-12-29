@@ -6,6 +6,7 @@
 
 use core::arch::{asm, global_asm};
 use core::fmt::{self, Write};
+use tree::{Ask, Port};
 
 mod calls;
 mod cpu;
@@ -25,8 +26,8 @@ global_asm!(include_str!("boot.s"));
 /// Physical memory appears at this distance.
 pub const KOFF: usize = 0xffff_ff80_0000_0000;
 
-const UART: usize = KOFF + 0x900_0000; // shortcut: where QEMU has them, read the device tree before a Raspberry Pi
-const CLOCK: usize = KOFF + 0x901_0000;
+/// The serial port, where the kernel sees it. Its speed is set by whoever started the kernel.
+static PORT: program::Cell<Option<Port>> = program::Cell::new(None);
 
 pub struct Console;
 
@@ -43,13 +44,20 @@ const WAITING_SIZE: usize = 1 << 14;
 static WAITING: program::Cell<Waiting> = program::Cell::new(Waiting { bytes: [0; WAITING_SIZE], from: 0, size: 0, refused: false });
 
 impl Console {
-    fn full(&self) -> bool {
-        // The serial port takes a byte when bit 5 of its flags is clear.
-        unsafe { ((UART + 0x18) as *const u32).read_volatile() & 1 << 5 != 0 }
-    }
-
-    fn out(&self, b: u8) {
-        unsafe { (UART as *mut u32).write_volatile(b as u32) }
+    /// Whether the port took a byte. Without a port everything is taken, and lost.
+    fn out(&self, b: u8) -> bool {
+        let (at, flags, full) = match *PORT.get() {
+            Some(Port::Pl011(at)) => (at, at + 0x18, 1 << 5),
+            Some(Port::Mini(at)) => (at, at + 0x14, 0), // there the bit says that it is not full
+            None => return true,
+        };
+        unsafe {
+            if (flags as *const u32).read_volatile() & 1 << 5 == full {
+                return false;
+            }
+            (at as *mut u32).write_volatile(b as u32);
+        }
+        true
     }
 
     /// Hands the port what it takes now. True when something still waits: then the scheduler comes back soon.
@@ -58,10 +66,9 @@ impl Console {
         let w = WAITING.get();
         // At most as many at a time as a real port holds: an emulated one is never full.
         for _ in 0..16 {
-            if w.size == 0 || self.full() {
+            if w.size == 0 || !self.out(w.bytes[w.from % WAITING_SIZE]) {
                 break;
             }
-            self.out(w.bytes[w.from % WAITING_SIZE]);
             (w.from, w.size) = (w.from.wrapping_add(1), w.size - 1);
         }
         w.size > 0
@@ -95,11 +102,14 @@ impl Console {
         }
     }
 
-    /// Waits until everything has gone out, but not for ever: a port that takes nothing must not keep the machine from
-    /// starting again.
+    /// Waits until everything has gone out, but not for ever: a port that takes nothing is not asked again.
     pub fn all_out(&self) {
         let since = since_start();
-        while self.flow() && since_start() - since < 3_000_000_000 {}
+        while self.flow() {
+            if since_start() - since > 3_000_000_000 {
+                *PORT.get() = None;
+            }
+        }
     }
 }
 
@@ -159,31 +169,76 @@ static STARTED: program::Cell<u64> = program::Cell::new(0);
 
 pub fn power_off() -> ! {
     Console.all_out();
-    finish(0x8400_0008)
+    finish(true)
 }
 
-/// Asks the machine's own software to switch off, or to start again.
-fn finish(how: u64) -> ! {
-    unsafe { asm!("hvc #0", in("x0") how, options(noreturn)) }
+static ASK: program::Cell<Ask> = program::Cell::new(Ask::Nobody);
+static WATCHDOG: program::Cell<Option<usize>> = program::Cell::new(None);
+
+/// Asks the machine's own software (PSCI) for something. Its answer is 0 when it did it.
+pub fn ask(what: [usize; 4]) -> usize {
+    let [mut x0, x1, x2, x3] = what;
+    unsafe {
+        match *ASK.get() {
+            Ask::Hvc => asm!("hvc #0", inout("x0") x0, in("x1") x1, in("x2") x2, in("x3") x3, clobber_abi("C")),
+            Ask::Smc => asm!("smc #0", inout("x0") x0, in("x1") x1, in("x2") x2, in("x3") x3, clobber_abi("C")),
+            Ask::Nobody => return !0,
+        }
+    }
+    x0
+}
+
+/// Switches the machine off, or lets it start again.
+fn finish(off: bool) -> ! {
+    ask([if off { 0x8400_0008 } else { 0x8400_0009 }, 0, 0, 0]);
+    if let Some(at) = *WATCHDOG.get() {
+        // A Raspberry Pi 4 has no such software, but a watchdog that bites after 10 of its ticks, of 15 us each.
+        let (whole, state, time) = ((at + 0x1c) as *mut u32, (at + 0x20) as *mut u32, (at + 0x24) as *mut u32);
+        const KEY: u32 = 0x5a00_0000; // or it takes no notice
+        unsafe {
+            if off {
+                state.write_volatile(state.read_volatile() | KEY | 0x555); // what starts next is told to stay off
+            }
+            time.write_volatile(KEY | 10);
+            whole.write_volatile(whole.read_volatile() & 0xff_ffcf | KEY | 0x20);
+        }
+    }
+    loop {
+        unsafe { asm!("wfe") };
+    }
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn main(device_tree: usize) -> ! {
+extern "C" fn main(tree: usize, loaded: usize) -> ! {
     let rate = read_reg!("cntfrq_el0") as u128;
     (*PER_TICK.get(), *PER_NS.get()) = (((1_000_000_000 << 32) / rate) as u64, ((rate << 32) / 1_000_000_000) as u64);
-    let machine = tree::read(device_tree + KOFF);
-    let seconds = unsafe { (CLOCK as *const u32).read_volatile() as u64 };
-    *STARTED.get() = seconds * 1_000_000_000 - since_start();
+    // boot.s shows at most 4 MB from there on.
+    let head = unsafe { core::slice::from_raw_parts((tree + KOFF) as *const u8, 8) };
+    let size = u32::from_be_bytes(head[4..].try_into().unwrap()) as usize;
+    assert!(head[..4] == [0xd0, 0x0d, 0xfe, 0xed] && size <= 1 << 21, "no device tree");
+    let machine = tree::read(unsafe { core::slice::from_raw_parts(head.as_ptr(), size) }, tree);
+    *ASK.get() = machine.ask;
+    memory::start(&machine, loaded);
+    *PORT.get() = machine.port.map(|p| match p {
+        Port::Pl011(at) => Port::Pl011(memory::device(at, 0x1000)),
+        Port::Mini(at) => Port::Mini(memory::device(at, 0x40)),
+    });
+    *WATCHDOG.get() = machine.watchdog.map(|at| memory::device(at, 0x1000));
+    if let Some(at) = machine.clock {
+        let seconds = unsafe { (memory::device(at, 0x1000) as *const u32).read_volatile() as u64 };
+        *STARTED.get() = seconds * 1_000_000_000 - since_start();
+    } // shortcut: without that clock it is 1970, as on a Raspberry Pi until the network says better
     unsafe { (SHARED_STARTED, SHARED_PER_TICK) = (*STARTED.get(), *PER_TICK.get()) };
-    say!("Buddy OS, {} MB of memory", machine.memory.len() >> 20);
-    memory::start(&machine);
+    let size: usize = machine.memory.iter().map(|r| r.len()).sum();
+    say!("Buddy OS, {} MB of memory, {} MB free", size >> 20, memory::left() >> 20);
     fall::tell();
     random::seed(machine.seed);
     files::start(machine.files.clone());
     random::check();
     things::start();
     turns::start(machine.command);
-    let count = cpu::start_others();
+    cpu::start(&machine);
+    let count = cpu::start_others(&machine);
     cpu::lock(); // the others are in the kernel from here on
     turns::all().cpu_count = count;
     memory::leave();
@@ -193,8 +248,9 @@ extern "C" fn main(device_tree: usize) -> ! {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn second() -> ! {
+extern "C" fn second(n: usize) -> ! {
     memory::join();
+    cpu::here(n);
     unsafe { begin() }
 }
 

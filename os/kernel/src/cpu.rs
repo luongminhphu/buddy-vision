@@ -1,9 +1,9 @@
 //! The processors: starting them, waking one another, the timer, and the lock that lets one at a time into the kernel.
 //! shortcut: one lock for the whole kernel. Programs themselves run side by side; split it when a measurement says so.
-use crate::{KOFF, ns, program::Cell, read_reg, since_start};
+use crate::{Ask, KOFF, ask, memory, ns, program::Cell, read_reg, since_start, tree::Machine};
 use core::fmt;
 use core::arch::asm;
-use core::sync::atomic::{AtomicU32, Ordering::*};
+use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::*};
 
 pub const MOST: usize = 4;
 
@@ -68,10 +68,17 @@ pub fn number() -> usize {
     read_reg!("tpidr_el1")
 }
 
-// The interrupt controller (GIC version 2). shortcut: where QEMU has it, read the device tree before a Raspberry Pi
-const SHARED: usize = KOFF + 0x800_0000;
-const OWN: usize = KOFF + 0x801_0000;
-const TIMER: u32 = 27;
+/// The interrupt controller (GIC version 2): its shared part and each processor's own.
+static CONTROLLER: Cell<(usize, usize)> = Cell::new((0, 0));
+const TIMER: u32 = 27; // on every board with this controller
+
+/// What the controller calls each processor, as one bit. It need not count them as we do.
+static CALLED: Cell<[u32; MOST]> = Cell::new([1, 2, 4, 8]);
+
+pub fn start(m: &Machine) {
+    assert!(m.interrupts[0] != 0, "no interrupt controller that this kernel knows");
+    *CONTROLLER.get() = (memory::device(m.interrupts[0], 0x1000), memory::device(m.interrupts[1], 0x2000));
+}
 
 fn write(at: usize, x: u32) {
     unsafe { (at as *mut u32).write_volatile(x) }
@@ -79,30 +86,40 @@ fn write(at: usize, x: u32) {
 
 /// Each processor calls this for itself.
 pub fn hear() {
-    write(SHARED, 1);
-    write(SHARED + 0x100, 1 << TIMER | 0xffff); // the timer and calls from the others
-    write(OWN + 4, 0xff);
-    write(OWN, 1);
+    let (shared, own) = *CONTROLLER.get();
+    let called = unsafe { ((shared + 0x800) as *const u32).read_volatile() } & 0xff;
+    if called != 0 {
+        CALLED.get()[number()] = called; // a machine with one processor says nothing
+    }
+    write(shared, 1);
+    // The timer and calls from the others: all as urgent as one another, and switched on.
+    for four in [0, 4, 8, 12, TIMER as usize & !3] {
+        write(shared + 0x400 + four, 0xa0a0_a0a0);
+    }
+    write(shared + 0x100, 1 << TIMER | 0xffff);
+    write(own + 4, 0xff);
+    write(own, 1);
 }
 
 /// Takes note of every interrupt that waits. What it means is found out by looking at the clock and the queue.
 pub fn heard() {
+    let own = CONTROLLER.get().1;
     loop {
-        let which = unsafe { ((OWN + 0xc) as *const u32).read_volatile() };
+        let which = unsafe { ((own + 0xc) as *const u32).read_volatile() };
         if which & 0x3ff >= 1020 {
             return;
         }
         if which & 0x3ff == TIMER {
             timer(u64::MAX, u64::MAX);
         }
-        write(OWN + 0x10, which);
+        write(own + 0x10, which);
     }
 }
 
 /// Makes another processor enter the kernel.
 pub fn nudge(cpu: usize) {
     unsafe { asm!("dsb ishst") };
-    write(SHARED + 0xf00, 1 << (16 + cpu));
+    write(CONTROLLER.get().0 + 0xf00, CALLED.get()[cpu] << 16);
 }
 
 /// For when each processor has asked for an interrupt.
@@ -130,18 +147,48 @@ pub fn timer(own: u64, all: u64) {
 }
 
 unsafe extern "C" {
-    static _second: u8;
+    static _others: [[u32; 2]; MOST - 1];
 }
 
-/// Starts the others, and says how many there are in all. They wait for the lock.
-pub fn start_others() -> usize {
-    let entry = &raw const _second as usize - KOFF;
-    for n in 1..MOST {
-        let mut answer = 0xc400_0003usize; // PSCI: switch a processor on
-        unsafe { asm!("hvc #0", inout("x0") answer, in("x1") n, in("x2") entry, in("x3") n) };
-        if answer != 0 {
-            return n;
+/// The processor that is expected now. It answers with 0.
+static EXPECTED: AtomicUsize = AtomicUsize::new(0);
+
+/// Starts the others, and says how many there are in all. They wait for the lock. One that does not come within a while
+/// stays out for good, and its number goes to the next.
+pub fn start_others(m: &Machine) -> usize {
+    let me = {
+        let x = read_reg!("mpidr_el1");
+        x & 0xff_ffff | x >> 32 << 32 // without the bits that are no part of the number
+    };
+    let mut count = 1;
+    for other in m.cpus.iter().filter(|c| c.number != me) {
+        if count == MOST {
+            break;
+        }
+        let entry = memory::place(unsafe { &_others[count - 1] });
+        EXPECTED.store(count, Release);
+        if let Some(at) = other.waits_at {
+            // It looks at that place with its cache off, and sleeps in between.
+            let at = at + KOFF;
+            unsafe {
+                (at as *mut usize).write_volatile(entry);
+                asm!("dc cvac, {}", "dsb sy", "sev", in(reg) at);
+            }
+        } else if m.ask == Ask::Nobody || ask([0xc400_0003, other.number, entry, 0]) != 0 {
+            continue;
+        }
+        let since = since_start();
+        while EXPECTED.load(Acquire) != 0 && since_start() - since < 100_000_000 {}
+        if EXPECTED.compare_exchange(count, 0, AcqRel, Acquire).is_err() {
+            count += 1;
         }
     }
-    MOST
+    count
+}
+
+/// Another processor has come. When nobody expects it any more, it goes no further.
+pub fn here(n: usize) {
+    while EXPECTED.compare_exchange(n, 0, AcqRel, Acquire).is_err() {
+        unsafe { asm!("msr daifset, #0xf", "wfe") };
+    }
 }

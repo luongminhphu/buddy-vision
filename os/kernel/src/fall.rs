@@ -67,7 +67,7 @@ fn panic(info: &PanicInfo) -> ! {
         Ok(_) => {}
         Err(first) if first == me => {
             r.keep(); // a mistake while it told of the first: what was said so far must do
-            finish(0x8400_0009)
+            finish(false)
         }
         Err(_) => loop {
             unsafe { asm!("wfe") }; // another does it
@@ -81,7 +81,7 @@ fn panic(info: &PanicInfo) -> ! {
     r.keep();
     say!("the kernel starts again after a mistake: {} at {}:{}", info.message(), place.0, place.1);
     Console.all_out();
-    finish(0x8400_0009)
+    finish(false)
 }
 
 /// The processor met something in the kernel's own code that it cannot do.

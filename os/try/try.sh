@@ -1,6 +1,7 @@
 #!/bin/bash
 # Starts the kernel in an emulator with programs that misbehave, and checks that each is stopped and the kernel goes on.
-# Needs: qemu-system-aarch64, aarch64-linux-gnu-gcc, Go, python3 and rustup, which gets the right Rust by itself.
+# Needs: qemu-system-aarch64 (or another in $QEMU; it plays a Raspberry Pi 4 from version 9 on), aarch64-linux-gnu-gcc,
+# Go, python3, the device tree compiler, the Internet, and rustup, which gets the right Rust by itself.
 #   try.sh                          the checks
 #   try.sh "<program> <arguments> <<input>" <name>=<file>...   one program of your own, with the files it needs
 set -euo pipefail
@@ -17,7 +18,12 @@ build kernel
 start() { # <command line of the kernel> <more for the emulator>...
   command=$1
   shift
-  timeout -k 5 "${most:-60}" qemu-system-aarch64 -M virt,gic-version=2 -cpu "${cpu:-cortex-a72}" -smp 4 -m 2048 -nic none -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/files" -append "$command" "$@" < /dev/null
+  if [ "${board:-}" = pi4 ]; then
+    machine=(-M raspi4b -dtb "$out/pi4.dtb" -monitor none -serial null -serial stdio)
+  else
+    machine=(-M "virt,gic-version=2${extra:-}" -cpu "${cpu:-cortex-a72}" -smp 4 -m 2048 -nic none)
+  fi
+  timeout -k 5 "${most:-60}" "${QEMU:-qemu-system-aarch64}" "${machine[@]}" -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/files" -append "$command" "$@" < /dev/null
 }
 if [ $# -gt 0 ]; then
   command=$1
@@ -29,8 +35,27 @@ fi
 build trying --features try --config profile.release.overflow-checks=true --config profile.release.debug-assertions=true # the same kernel, with ways to break it and a check of its own lists on every visit
 for c in bad waits fuzz space long undone words broken killed turns; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
 (cd "$here/together" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/together" .)
+# What the maker of the Raspberry Pi says about its boards, with what the board's own software adds at the start.
+trees=https://raw.githubusercontent.com/raspberrypi/firmware/9e4cd2592a1012a79b70e1abe6ed71953c4a0c37/boot
+for b in bcm2711-rpi-{4-b,400,cm4} bcm2712-rpi-{5-b,500,cm5-cm5io}; do
+  curl -sSfL --retry 5 -o "$out/$b.dtb" "$trees/$b.dtb"
+  fdtput -t bx "$out/$b.dtb" /chosen rng-seed $(od -An -tx1 -N32 /dev/urandom)
+done
+cp "$out/bcm2711-rpi-4-b.dtb" "$out/pi4.dtb"
+for b in "$out"/bcm*; do
+  fdtput -t x "$b" /chosen linux,initrd-start 20000000
+  fdtput -t x "$b" /chosen linux,initrd-end 21000000
+  case $b in # 8 and 16 GB
+    *bcm2711*) fdtput -t x "$b" /memory@0 reg 0 0 3b400000 0 40000000 bc000000 1 0 80000000 1 80000000 80000000 ;;
+    *) fdtput -t x "$b" /memory@0 reg 0 0 0 3fc00000 0 40000000 3 c0000000 ;;
+  esac
+done
+rustc=$(cd "$here/../kernel" && rustup which rustc)
+"$rustc" --edition 2024 -o "$out/boards" "$here/boards.rs"
 python3 -c 'import sys; [sys.stdout.buffer.write(bytes([i % 251]) * 4096) for i in range(16384)]' > "$out/many"
 python3 "$here/pack.py" "$out/files" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" together="$out/together" input="$here/bad.c"
+# The same kernel, for a machine that puts it elsewhere: not on a border of 2 MB, and across one.
+python3 -c 'import struct, sys; b = bytearray(open(sys.argv[1], "rb").read()); b[8:16] = struct.pack("<Q", 0x3ff000); open(sys.argv[2], "wb").write(b)' "$out/kernel" "$out/moved"
 count=0
 most_jobs=$((($(nproc) + 1) / 2)) # each has four processors: more at once take turns on the real ones and only wait
 # Several emulators at once. What each has to say comes at the end, in order.
@@ -44,7 +69,7 @@ check_now() { # <what is tried> <command line> <what it must say> <more for the 
   name=$1 command=$2 must=$3
   shift 3
   said=$(start "$command" "$@" | tr -d '\0\r' || true)
-  if grep -qaE "$must" <<< "$said" && ! grep -qaE "STILL HERE|LOST|${never:-a mistake}" <<< "$said"; then echo "ok   $name"; else echo "FAIL $name"; echo "$said"; fi
+  if tr '\n' '|' <<< "$said" | grep -qaE "$must" && ! grep -qaE "STILL HERE|LOST|${never:-a mistake}" <<< "$said"; then echo "ok   $name"; else echo "FAIL $name"; echo "$said"; fi
 }
 # Programs that do what they may not. Each is stopped, and the kernel goes on until all are done.
 stopped() { check "$1" "once bad $2 <input" "$3"; }
@@ -61,15 +86,32 @@ stopped 'makes a page writable that all programs share' 11 'shared pages writabl
 # Programs that do what they should.
 for seed in 1 2 3; do check "memory comes, moves and goes at random, $seed" "once bad 10 $seed" '60000 fine'; done
 most_jobs=1 # these look at the time, so nothing may run beside them
-check 'programs and threads wait for one another' 'once waits' '^right'
-check 'who sleeps is back soon beside threads that only compute' 'once turns' '^soon'
+check 'programs and threads wait for one another' 'once waits' '\|right'
+check 'who sleeps is back soon beside threads that only compute' 'once turns' '\|soon'
 wait
 most_jobs=$((($(nproc) + 1) / 2))
+# Other machines. The kernel is the same file, but for the one that starts elsewhere.
+board() { if "$out/boards" "$@"; then echo "ok   reads the device trees of Raspberry Pi $1"; else echo "FAIL the device trees of Raspberry Pi $1"; fi; }
+beside board 4 "$out"/bcm2711*
+beside board 5 "$out"/bcm2712*
+ready='4 processors are ready.*all programs are done'
+kernel=moved extra=,virtualization=on check 'another address, and started as a Raspberry Pi 5 does it' 'once /together' "$ready"
+extra=,memory-backend=m check '16 GB of memory, most of it above 4 GB' 'once bad 10 1; once /together' ' MB of memory, 1[56][0-9]* MB free.*'"$ready" -m 16G -object memory-backend-ram,id=m,size=16G,reserve=off
+check 'memory in two pieces, and little of it' 'once bad 6; once bad 10 1' "$ready" -m 384 -object memory-backend-ram,id=a,size=256M -object memory-backend-ram,id=b,size=128M -numa node,memdev=a -numa node,memdev=b
+if "${QEMU:-qemu-system-aarch64}" -M help | grep -q raspi4b; then
+  export board=pi4
+  check 'Raspberry Pi 4: programs, threads and timers' 'once /together; once waits' "$ready"
+  kernel=trying check 'Raspberry Pi 4: random calls' 'once /fuzz 8; once /fuzz 8' "$ready"
+  kernel=trying again= never='it went on' most=6 check 'Raspberry Pi 4: starts again by itself after a mistake' 'once broken 3' 'last start ended in a mistake, 2 in a row: .*on purpose'
+  export board=
+else
+  echo 'skip Raspberry Pi 4: this emulator does not play one'
+fi
 check 'a program ends while another processor still gives back memory' 'once space all 100000 600000' 'STILL RUNNING'
 check 'a wake-up is not taken by another program' 'once words' 'all woke'
 for cpu in cortex-a72 cortex-a76; do cpu=$cpu check "programs are ended while their threads begin to wait, $cpu" 'once killed 60; once killed 60' 'all killed'; done
 check 'a mistake in the middle of a call reaches the handler' 'once undone' 'handled'
-for how in 1 2 3 4 5 6; do check "much memory at once, $how" "once long $how" '^fine'; done
+for how in 1 2 3 4 5 6; do check "much memory at once, $how" "once long $how" '\|fine'; done
 check 'a program in Go, with children, threads and timers' 'once /together' 'all fine'
 check 'all of them side by side, while one takes all memory' 'once /together; once /together; once waits; once bad 10 4; once bad 6' 'all programs are done'
 most=300 check 'random calls' 'once /fuzz 40' '40 children'
@@ -95,7 +137,7 @@ broken() { kernel=trying again= never='it went on' most=${4:-4} check "the kerne
 broken 'never comes back from a call: another processor notices' 1 'in call 9001 for 5.*kernel is stuck' 15
 broken 'runs out of stack' 2 'the stack is too short'
 broken 'gives up' 3 'in call 9003.*on purpose'
-broken 'writes to its own code' 4 'address 0xffffff8040200000'
+broken 'writes to its own code' 4 'address 0xffffffffc00'
 broken 'makes a second mistake while it tells of the first' 6 'in call 9006'
 cpu=cortex-a76 broken 'follows the address of a program by mistake, on the processor of a Pi 5' 5 'in call 9005.*trap 4'
 # The kernel looks through its own lists on every visit: nothing is lost, and nobody waits unseen.

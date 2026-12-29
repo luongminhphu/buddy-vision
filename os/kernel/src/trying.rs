@@ -1,6 +1,6 @@
 //! Ways to break the kernel on purpose, to see that it notices and starts again, or goes on. Only in the kernel that
 //! os/try builds for itself (the feature "try"), never in one that serves a home.
-use crate::{Console, KOFF, program::Cell};
+use crate::{Console, program::Cell};
 use core::fmt::Write;
 
 /// One page in so many is refused, as if memory had run out; 0 is none. And how many were asked for.
@@ -27,7 +27,7 @@ pub fn call(number: usize, x: usize) -> isize {
         },
         9002 => return deeper(x) as isize,
         9003 => panic!("on purpose"),
-        9004 => unsafe { ((KOFF + 0x4020_0000) as *mut u32).write_volatile(0) }, // its own code
+        9004 => unsafe { (&raw const VECTORS as *mut u32).write_volatile(0) }, // its own code
         9005 => return unsafe { (x as *const u32).read_volatile() } as isize,    // a program's memory, the wrong way
         9006 => {
             let _ = Console.write_str("");
@@ -36,6 +36,10 @@ pub fn call(number: usize, x: usize) -> isize {
         _ => {}
     }
     0
+}
+
+unsafe extern "C" {
+    static VECTORS: u8;
 }
 
 struct Again;

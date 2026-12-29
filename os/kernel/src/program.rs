@@ -1,5 +1,5 @@
 //! How a program starts: its file, its arguments, and the memory it finds.
-use crate::memory::{PAGE, Piece, READ, RUN, Space, TOP, WRITE, up};
+use crate::memory::{PAGE, Piece, READ, RUN, Space, TOP, WRITE, place, up};
 use crate::{KOFF, files, random, read_reg};
 use core::cell::UnsafeCell;
 
@@ -139,8 +139,8 @@ fn fill(space: &mut Space, elf: &'static [u8], words: &Words) -> Option<Result<(
 fn stack(space: &mut Space, words: &Words, seen: usize, entry: usize, size: usize, count: usize) -> Option<usize> {
     let shared = RETURN - PAGE; // the page with the clock, see boot.s
     space.add(Piece { start: shared, end: TOP, may: READ | RUN }).ok()?;
-    space.show(RETURN, &RETURN_CODE as *const _ as usize - KOFF, READ | RUN)?;
-    space.show(shared, &raw const SHARED as usize - KOFF, READ | RUN)?;
+    space.show(RETURN, place(&RETURN_CODE), READ | RUN)?;
+    space.show(shared, place(&raw const SHARED), READ | RUN)?;
     let top = shared - PAGE - random::pages(1 << 16); // nothing in between
     space.add(Piece { start: top - STACK, end: top, may: READ | WRITE }).ok()?;
     let mut luck = [0; 16];

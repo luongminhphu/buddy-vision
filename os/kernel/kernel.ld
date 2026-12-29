@@ -1,20 +1,22 @@
-/* The kernel runs at the top of the address space. BASE is where the machine puts it in memory. */
+/* The kernel runs in the last 1 GB of the address space, wherever the machine put it in memory. */
 ENTRY(_start)
-KOFF = 0xffffff8000000000;
-BASE = 0x40200000;
+IMAGE = 0xffffffffc0000000;
 SECTIONS {
-  . = KOFF + BASE;
+  . = IMAGE;
   __image = .;
-  .text : AT(ADDR(.text) - KOFF) { KEEP(*(.head)) *(.text .text.*) }
+  .text : AT(ADDR(.text) - IMAGE) { KEEP(*(.head)) *(.text .text.*) }
   . = ALIGN(4096); __rodata = .;
-  .rodata : AT(ADDR(.rodata) - KOFF) { *(.rodata .rodata.*) }
+  .rodata : AT(ADDR(.rodata) - IMAGE) { *(.rodata .rodata.*) }
   . = ALIGN(4096); __data = .;
-  .data : AT(ADDR(.data) - KOFF) { *(.data .data.*) }
-  . = ALIGN(16); __bss = .;
-  .bss (NOLOAD) : AT(ADDR(.bss) - KOFF) { *(.bss .bss.*) *(COMMON) }
+  .data : AT(ADDR(.data) - IMAGE) { *(.data .data.*) }
+  . = ALIGN(4096);
+  .boot (NOLOAD) : AT(ADDR(.boot) - IMAGE) { *(.boot) } /* tables that boot.s clears and fills before all else */
+  __bss = .;
+  .bss (NOLOAD) : AT(ADDR(.bss) - IMAGE) { *(.bss .bss.*) *(COMMON) }
   . = ALIGN(4096); __kept = .;
-  .kept (NOLOAD) : AT(ADDR(.kept) - KOFF) { *(.kept) } /* what a new start does not clear, see fall.rs */
+  .kept (NOLOAD) : AT(ADDR(.kept) - IMAGE) { *(.kept) } /* what a new start does not clear, see fall.rs */
   . = ALIGN(4096); __end = .;
   __size = ABSOLUTE(__end - __image);
+  ASSERT(__size <= 0x200000, "the kernel outgrew 2 MB")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) }
 }

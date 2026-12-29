@@ -1,5 +1,5 @@
 //! Memory: which pieces are free, and what a program sees at which address.
-use crate::{KOFF, cpu, program::Cell, random, tree::Machine};
+use crate::{KOFF, cpu, program::Cell, random, tree::{Few, Machine}};
 use core::arch::asm;
 use core::ops::Range;
 
@@ -25,19 +25,23 @@ pub fn up(n: usize) -> usize {
     (n + PAGE - 1) & !(PAGE - 1)
 }
 
-/// Free pages. Given back ones form a chain through their first bytes; the rest was never used and is still in one piece.
+/// Free pages. Given back ones form a chain through their first bytes; the rest was never used and is still in pieces.
 struct Free {
     chain: usize,
     fresh: Range<usize>,
+    more: Few<Range<usize>, 32>,
     left: usize,
 }
 
-static FREE: Cell<Free> = Cell::new(Free { chain: 0, fresh: 0..0, left: 0 });
+static FREE: Cell<Free> = Cell::new(Free { chain: 0, fresh: 0..0, more: Few::new(), left: 0 });
 
 #[repr(align(4096))]
+#[derive(Clone, Copy)]
 struct Table([usize; 512]);
 
-static KERNEL: Cell<[Table; 3]> = Cell::new([const { Table([0; 512]) }; 3]);
+/// The kernel's own tables. The first is the top; how many others it takes depends on where memory and
+/// devices are. The number is of those others.
+static TABLES: Cell<([Table; 40], usize)> = Cell::new(([Table([0; 512]); 40], 0));
 
 unsafe extern "C" {
     static __image: u8;
@@ -47,40 +51,109 @@ unsafe extern "C" {
     static STACKS: u8;
 }
 
-pub fn start(m: &Machine) {
-    let place = |p: *const u8| p as usize - KOFF;
-    let (image, rodata, data, end) = unsafe { (place(&__image), place(&__rodata), place(&__data), place(&__end)) };
-    // The kernel's own code cannot be changed, and nothing else in memory can be run by it.
-    let block = 0b01 | 1 << 10 | 3 << 8 | NOT_BY_KERNEL | NOT_BY_PROGRAM;
-    let [first, second, third] = KERNEL.get();
-    first.0[0] = 0x405 | NOT_BY_KERNEL | NOT_BY_PROGRAM;
-    for i in 1..4 {
-        first.0[i] = i << 30 | block;
+/// Where the machine put the kernel.
+static LOADED: Cell<usize> = Cell::new(0);
+
+/// The physical address of something that belongs to the kernel itself, not to the memory it gives out.
+pub fn place<T>(p: *const T) -> usize {
+    p as usize - &raw const __image as usize + *LOADED.get()
+}
+
+const DEVICE: usize = 1 << 2;
+
+/// Shows memory to the kernel, in the largest pieces that fit.
+fn map(at: usize, from: Range<usize>, more: usize) {
+    let (tables, count) = TABLES.get();
+    let (mut at, mut from) = (at & !(PAGE - 1), from.start & !(PAGE - 1)..up(from.end));
+    while !from.is_empty() {
+        let mut table = 0;
+        let mut shift = 30;
+        loop {
+            let new = tables.get(*count + 1).map(|t| place(t));
+            let start = place(&tables[0]);
+            let e = &mut tables[table].0[at >> shift & 511];
+            let size = 1 << shift;
+            if shift == 12 || *e == 0 && (at | from.start) % size == 0 && from.len() >= size {
+                *e = from.start | 1 << 10 | 3 << 8 | NOT_BY_PROGRAM | more | if shift == 12 { 0b11 } else { 0b01 };
+                (at, from.start) = (at.wrapping_add(size), from.start + size);
+                break;
+            }
+            if *e == 0 {
+                *e = new.expect("memory is in too many pieces") | 0b11;
+                *count += 1;
+            }
+            assert!(*e & 0b11 == 0b11, "two things at {:#x}", from.start);
+            table = ((*e & PLACE) - start) / PAGE;
+            shift -= 9;
+        }
     }
-    let base = image & !((1 << 30) - 1);
-    for i in 0..512 {
-        second.0[i] = base + (i << 21) | block;
-        let page = (image & !((1 << 21) - 1)) + i * PAGE;
-        third.0[i] = page | USED | NOT_BY_PROGRAM | if page < rodata && page >= image { FIXED } else if page < data && page >= rodata { FIXED | NOT_BY_KERNEL } else { NOT_BY_KERNEL };
+}
+
+/// A device's registers, as the kernel sees them.
+pub fn device(at: usize, size: usize) -> usize {
+    map(at + KOFF, at..at + size, DEVICE | NOT_BY_KERNEL);
+    at + KOFF
+}
+
+/// The whole pages of memory that are left without some of its pieces.
+fn without(memory: &Few<Range<usize>, 16>, taken: &mut [Range<usize>], mut f: impl FnMut(Range<usize>)) {
+    taken.sort_unstable_by_key(|r| r.start);
+    for piece in memory.iter() {
+        let mut start = up(piece.start);
+        for t in taken.iter().filter(|t| !t.is_empty() && t.end > piece.start && t.start < piece.end) {
+            if start < t.start & !(PAGE - 1) {
+                f(start..t.start & !(PAGE - 1));
+            }
+            start = start.max(up(t.end));
+        }
+        if start < piece.end & !(PAGE - 1) {
+            f(start..piece.end & !(PAGE - 1));
+        }
     }
-    assert!(end >> 21 == image >> 21, "the kernel outgrew 2 MB");
+}
+
+/// The kernel sees itself where it is linked, and all memory at KOFF. Nothing can be both written and run, and what the
+/// machine keeps for itself is not there at all.
+pub fn start(m: &Machine, loaded: usize) {
+    *LOADED.get() = loaded;
+    let at = |p: &u8| p as *const u8 as usize;
+    let (image, rodata, data, end, stacks) = unsafe { (at(&__image), at(&__rodata), at(&__data), at(&__end), at(&STACKS)) };
+    let own = |r: Range<usize>, more| map(r.start, r.start - image + loaded..r.end - image + loaded, more);
+    own(image..rodata, FIXED);
+    own(rodata..data, FIXED | NOT_BY_KERNEL);
+    own(data..stacks, NOT_BY_KERNEL);
     // Nothing is below a processor's stack: one that grows too long stops there, and not in the next one's.
-    let stacks = unsafe { place(&STACKS) };
     for n in 0..cpu::MOST {
-        third.0[(stacks >> 12 & 511) + n * 16] = 0;
+        own(stacks + n * 16 * PAGE + PAGE..stacks + (n + 1) * 16 * PAGE, NOT_BY_KERNEL);
     }
-    second.0[(image - base) >> 21] = place(third as *const _ as _) | 0b11;
-    first.0[base >> 30] = place(second as *const _ as _) | 0b11;
+    own(stacks + cpu::MOST * 16 * PAGE..end, NOT_BY_KERNEL);
+
+    let itself = loaded..loaded + (end - image);
+    // Programs see two pages of the kernel, so it may read itself on that way too. It cannot write there.
+    map(KOFF + loaded, itself.clone(), FIXED | NOT_BY_KERNEL);
+    let mut taken = [const { 0..0 }; 80];
+    let hidden = m.hidden.iter().cloned().chain([itself]);
+    let mut count = 0;
+    hidden.for_each(|r| (taken[count], count) = (r, count + 1));
+    without(&m.memory, &mut taken[..count], |r| map(KOFF + r.start, r, NOT_BY_KERNEL));
     unsafe {
-        asm!("dsb ishst", "msr ttbr1_el1, {0}", "isb", "tlbi vmalle1", "dsb ish", "isb", in(reg) place(first as *const _ as _));
+        asm!("dsb ishst", "msr ttbr1_el1, {0}", "isb", "tlbi vmalle1", "dsb ish", "isb", in(reg) place(TABLES.get()));
     }
 
     let f = FREE.get();
-    // The largest hole between what is taken.
-    let mut taken = [m.memory.start..end, m.files.clone(), m.tree.clone(), m.memory.end..m.memory.end];
-    taken.sort_unstable_by_key(|r| r.start);
-    let hole = taken.windows(2).map(|w| up(w[0].end)..w[1].start & !(PAGE - 1)).max_by_key(|r| r.end.saturating_sub(r.start)).unwrap();
-    (f.left, f.fresh) = (hole.len() / PAGE, hole);
+    m.reserved.iter().cloned().chain([m.files.clone(), m.tree.clone()]).for_each(|r| (taken[count], count) = (r, count + 1));
+    without(&m.memory, &mut taken[..count], |r| {
+        f.left += r.len() / PAGE;
+        // The largest comes first: the kernel's lists need one piece.
+        if r.len() > f.fresh.len() {
+            if !f.fresh.is_empty() {
+                f.more.push(f.fresh.clone());
+            }
+            f.fresh = r;
+        } else {
+            f.more.push(r);
+        }
+    });
 }
 
 pub fn left() -> usize {
@@ -98,7 +171,8 @@ pub fn take() -> Option<usize> {
         let page = f.chain;
         f.chain = unsafe { *((page + KOFF) as *const usize) };
         page
-    } else if !f.fresh.is_empty() {
+    } else if let Some(next) = if f.fresh.is_empty() { f.more.pop() } else { Some(f.fresh.clone()) } {
+        f.fresh = next;
         f.fresh.start += PAGE;
         f.fresh.start - PAGE
     } else {
@@ -165,7 +239,7 @@ static NOTHING: Cell<Table> = Cell::new(Table([0; 512]));
 
 /// This processor sees no program's memory any more.
 pub fn leave() {
-    see(NOTHING.get() as *const _ as usize - KOFF);
+    see(place(NOTHING.get()));
 }
 
 fn see(table: usize) {
@@ -175,7 +249,7 @@ fn see(table: usize) {
 /// The other processors take over the kernel's table.
 pub fn join() {
     leave();
-    let table = &KERNEL.get()[0] as *const _ as usize - KOFF;
+    let table = place(TABLES.get());
     unsafe { asm!("msr ttbr1_el1, {}", "isb", "tlbi vmalle1", "dsb nsh", "isb", in(reg) table) };
 }
 

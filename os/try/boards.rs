@@ -1,0 +1,31 @@
+//! Reads the device trees that the maker of the Raspberry Pi gives out, on any computer: boards <4|5> <file>...
+//! The addresses are those of the chips' own descriptions, not what the reader happened to say.
+#[path = "../kernel/src/tree.rs"]
+#[allow(dead_code)]
+mod tree;
+use tree::{Ask, Port};
+
+fn main() {
+    let mut names = std::env::args().skip(1);
+    let four = names.next().unwrap() == "4";
+    for file in names {
+        let all: &'static [u8] = Box::leak(std::fs::read(&file).unwrap().into_boxed_slice());
+        let m = tree::read(all, 0x1000);
+        let cpus: Vec<_> = m.cpus.iter().map(|c| (c.number, c.waits_at)).collect();
+        let memory: Vec<_> = m.memory.iter().cloned().collect();
+        if four {
+            assert_eq!(m.port, Some(Port::Mini(0xfe21_5040)));
+            assert_eq!((m.interrupts, m.watchdog, m.ask), ([0xff84_1000, 0xff84_2000], Some(0xfe10_0000), Ask::Nobody));
+            assert_eq!(cpus, [(0, Some(0xd8)), (1, Some(0xe0)), (2, Some(0xe8)), (3, Some(0xf0))]);
+            assert_eq!(m.reserved.iter().next(), Some(&(0..0x1000))); // where the processors wait
+            assert_eq!(memory, [0..0x3b40_0000, 0x4000_0000..0xfc00_0000, 0x1_0000_0000..0x1_8000_0000, 0x1_8000_0000..0x2_0000_0000]);
+        } else {
+            assert_eq!(m.port, Some(Port::Pl011(0x10_7d00_1000)));
+            assert_eq!((m.interrupts, m.ask), ([0x10_7fff_9000, 0x10_7fff_a000], Ask::Smc));
+            assert_eq!(cpus, [(0, None), (0x100, None), (0x200, None), (0x300, None)]);
+            assert_eq!(m.hidden.iter().next(), Some(&(0..0x8_0000))); // the machine's software
+            assert_eq!(memory, [0..0x3fc0_0000, 0x4000_0000..0x4_0000_0000]);
+        }
+        assert_eq!((m.files, m.seed.len(), m.tree), (0x2000_0000..0x2100_0000, 32, 0x1000..0x1000 + all.len()));
+    }
+}

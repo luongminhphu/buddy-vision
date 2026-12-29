@@ -1,58 +1,264 @@
-//! The device tree: how the machine describes itself.
-use crate::KOFF;
+//! The device tree: how the machine describes itself. This is the one place that differs from board to board: everything
+//! else asks the Machine for an address. It touches nothing but the bytes it is given, so it is tried on any computer
+//! with the trees of real boards (os/try/boards).
 use core::ops::Range;
 
+/// How the machine's own software is asked to switch off, start again, or start a processor.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Ask {
+    Nobody,
+    Hvc,
+    Smc,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Port {
+    Pl011(usize),
+    Mini(usize), // the small one of a Raspberry Pi 4
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Cpu {
+    pub number: usize, // as the machine counts
+    pub waits_at: Option<usize>, // it looks there for the address where it shall go on; else the machine's software starts it
+}
+
+/// A list of a few things, as there is no memory to give yet.
+#[derive(Clone, Debug)]
+pub struct Few<T, const N: usize>([Option<T>; N]);
+
+impl<T, const N: usize> Few<T, N> {
+    pub const fn new() -> Self {
+        Few([const { None }; N])
+    }
+
+    pub fn push(&mut self, x: T) {
+        *self.0.iter_mut().find(|e| e.is_none()).expect("the machine has too many parts") = Some(x);
+    }
+
+    pub fn pop(&mut self) -> Option<T> {
+        self.0.iter_mut().rev().find(|e| e.is_some())?.take()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &T> {
+        self.0.iter().flatten()
+    }
+}
+
+/// Addresses are physical.
+#[derive(Debug)]
 pub struct Machine {
-    pub memory: Range<usize>, // physical, like the others
+    pub memory: Few<Range<usize>, 16>,
+    pub reserved: Few<Range<usize>, 32>, // in use by the machine's software
+    pub hidden: Few<Range<usize>, 32>,   // may not even be mapped
     pub files: Range<usize>,
     pub tree: Range<usize>,
     pub command: &'static str,
     pub seed: &'static [u8],
+    pub port: Option<Port>,
+    pub interrupts: [usize; 2], // the controller's shared part and each processor's own (GIC version 2)
+    pub clock: Option<usize>,   // PL031
+    pub watchdog: Option<usize>, // of a Raspberry Pi
+    pub ask: Ask,
+    pub cpus: Few<Cpu, 16>,
 }
 
 fn number(at: &[u8]) -> usize {
     at.iter().fold(0, |n, &b| n << 8 | b as usize)
 }
 
-/// Reads the tree at a virtual address. A machine that describes itself wrongly cannot start, so this may panic.
-pub fn read(at: usize) -> Machine {
-    let head = unsafe { core::slice::from_raw_parts(at as *const u8, 40) };
-    assert_eq!(number(&head[..4]), 0xd00dfeed, "no device tree");
-    let field = |i: usize| number(&head[i * 4..i * 4 + 4]);
-    let all: &'static [u8] = unsafe { core::slice::from_raw_parts(at as *const u8, field(1)) };
+fn text(b: &[u8]) -> &[u8] {
+    b.split(|&c| c == 0).next().unwrap()
+}
+
+#[derive(Clone, Copy)]
+struct Node<'a> {
+    name: &'a [u8],
+    values: &'a [u8], // from its first value to the end of the tree
+    names: &'a [u8],
+}
+
+const START: usize = 1;
+const END: usize = 2;
+const VALUE: usize = 3;
+const NOTHING: usize = 4;
+
+impl<'a> Node<'a> {
+    fn each(&self) -> impl Iterator<Item = (&'a [u8], &'a [u8])> + use<'a> {
+        let (values, names) = (self.values, self.names);
+        let mut i = 0;
+        core::iter::from_fn(move || {
+            while number(&values[i..i + 4]) == NOTHING {
+                i += 4;
+            }
+            if number(&values[i..i + 4]) != VALUE {
+                return None;
+            }
+            let size = number(&values[i + 4..i + 8]);
+            let value = &values[i + 12..i + 12 + size];
+            let name = text(&names[number(&values[i + 8..i + 12])..]);
+            i = (i + 12 + size + 3) & !3;
+            Some((name, value))
+        })
+    }
+
+    fn get(&self, name: &str) -> Option<&'a [u8]> {
+        self.each().find(|v| v.0 == name.as_bytes()).map(|v| v.1)
+    }
+
+    fn cells(&self, name: &str, default: usize) -> usize {
+        self.get(name).map_or(default, number) * 4
+    }
+
+    fn is(&self, what: &str) -> bool {
+        self.get("compatible").is_some_and(|c| c.split(|&c| c == 0).any(|c| c == what.as_bytes()))
+    }
+
+    fn works(&self) -> bool {
+        self.get("status").is_none_or(|s| matches!(text(s), b"okay" | b"ok"))
+    }
+}
+
+/// Goes through all nodes. Each is shown at the end of the way that leads to it from the root.
+fn walk<'a>(all: &'a [u8], mut f: impl FnMut(&[Node<'a>])) {
+    let field = |i: usize| number(&all[i * 4..i * 4 + 4]);
     let (nodes, names) = (&all[field(2)..], &all[field(3)..]);
-    let text = |b: &'static [u8]| core::str::from_utf8(b.split(|&c| c == 0).next().unwrap()).unwrap_or("");
-    let mut m = Machine { memory: 0..0, files: 0..0, tree: at - KOFF..at - KOFF + all.len(), command: "", seed: &[] };
-    let (mut i, mut node, mut depth) = (0, "", 0);
+    let mut way = [Node { name: &[], values: &[], names }; 16];
+    let (mut depth, mut i) = (0, 0);
     loop {
         let token = number(&nodes[i..i + 4]);
         i += 4;
         match token {
-            1 => {
-                node = text(&nodes[i..]);
+            START => {
+                let name = text(&nodes[i..]);
+                i = (i + name.len() + 4) & !3;
+                way[depth] = Node { name, values: &nodes[i..], names };
                 depth += 1;
-                i = (i + node.len() + 4) & !3;
+                f(&way[..depth]);
             }
-            2 => (node, depth) = ("", depth - 1),
-            3 => {
-                let size = number(&nodes[i..i + 4]);
-                let name = text(&names[number(&nodes[i + 4..i + 8])..]);
-                let value = &nodes[i + 8..i + 8 + size];
-                i = (i + 8 + size + 3) & !3;
-                match (depth, node, name) {
-                    (2, n, "reg") if n.starts_with("memory@") && m.memory.is_empty() => {
-                        let from = number(&value[..8]);
-                        m.memory = from..from + number(&value[8..16]); // shortcut: the first piece, a big Pi has several
-                    }
-                    (2, "chosen", "linux,initrd-start") => m.files.start = number(value),
-                    (2, "chosen", "linux,initrd-end") => m.files.end = number(value),
-                    (2, "chosen", "bootargs") => m.command = text(value),
-                    (2, "chosen", "rng-seed") => m.seed = value,
-                    _ => {}
-                }
-            }
-            9 => return m,
-            _ => {}
+            END => depth -= 1,
+            VALUE => i = (i + 8 + number(&nodes[i..i + 4]) + 3) & !3,
+            NOTHING => {}
+            _ => return,
         }
     }
+}
+
+/// The pieces of the address space that belong to the last node of a way, as the processor sees them. A bus may show its
+/// devices at other addresses than the processor does; what it does not show is left out.
+fn places<'a>(way: &'a [Node<'a>]) -> impl Iterator<Item = Range<usize>> + 'a {
+    let (node, above) = way.split_last().unwrap();
+    let (a, s) = above.last().map_or((8, 4), |p| (p.cells("#address-cells", 2), p.cells("#size-cells", 1)));
+    let reg = node.get("reg").unwrap_or(&[]);
+    reg.chunks_exact((a + s).max(1)).filter_map(move |r| {
+        let (mut at, size) = (number(&r[..a]), number(&r[a..]));
+        for i in (1..above.len()).rev() {
+            let ranges = above[i].get("ranges")?;
+            if ranges.is_empty() {
+                continue;
+            }
+            let (here, there) = (above[i].cells("#address-cells", 2), above[i - 1].cells("#address-cells", 2));
+            let room = above[i].cells("#size-cells", 1);
+            at = ranges.chunks_exact(here + there + room).find_map(|r| {
+                let within = at.checked_sub(number(&r[..here]))?;
+                (within < number(&r[here + there..])).then(|| number(&r[here..here + there]) + within)
+            })?;
+        }
+        (size > 0).then(|| at..at.saturating_add(size))
+    })
+}
+
+/// Reads a tree that lies at a physical address. A machine that describes itself wrongly cannot start, so this may panic.
+pub fn read(all: &'static [u8], at: usize) -> Machine {
+    let mut m = Machine {
+        memory: Few::new(),
+        reserved: Few::new(),
+        hidden: Few::new(),
+        files: 0..0,
+        tree: at..at + all.len(),
+        command: "",
+        seed: &[],
+        port: None,
+        interrupts: [0; 2],
+        clock: None,
+        watchdog: None,
+        ask: Ask::Nobody,
+        cpus: Few::new(),
+    };
+    for r in all[number(&all[16..20])..].chunks_exact(16) {
+        match (number(&r[..8]), number(&r[8..])) {
+            (0, 0) => break,
+            (from, size) => m.reserved.push(from..from + size),
+        }
+    }
+    // Where the words go is said in two steps: which port, by a path or by another name; and what that name stands for.
+    let mut port: &'static [u8] = &[];
+    let mut other_names = None;
+    walk(all, |way| {
+        let node = way[way.len() - 1];
+        match (way.len(), node.name) {
+            (2, b"chosen") => {
+                for (name, value) in node.each() {
+                    match name {
+                        b"linux,initrd-start" => m.files.start = number(value),
+                        b"linux,initrd-end" => m.files.end = number(value),
+                        b"bootargs" => m.command = core::str::from_utf8(text(value)).unwrap_or(""),
+                        b"rng-seed" => m.seed = value,
+                        b"stdout-path" => port = text(value),
+                        _ => {}
+                    }
+                }
+            }
+            (2, b"aliases") => other_names = Some(node),
+            _ => {}
+        }
+    });
+    port = port.split(|&c| c == b':').next().unwrap(); // after it comes the speed, which is set already
+    if !port.starts_with(b"/") {
+        port = other_names.and_then(|n| n.each().find(|v| v.0 == port)).map_or(&[], |v| text(v.1));
+    }
+    walk(all, |way| {
+        let (node, above) = way.split_last().unwrap();
+        if !node.works() {
+            return;
+        }
+        if above.len() == 1 && node.get("device_type") == Some(b"memory\0") {
+            places(way).for_each(|r| m.memory.push(r));
+        }
+        if above.len() == 2 && above[1].name == b"reserved-memory" {
+            let list = if node.get("no-map").is_some() { &mut m.hidden } else { &mut m.reserved };
+            places(way).for_each(|r| list.push(r));
+        }
+        if above.len() == 2 && above[1].name == b"cpus" && node.get("device_type") == Some(b"cpu\0") {
+            let method = node.get("enable-method").or(above[1].get("enable-method")).map_or(&b""[..], text);
+            let waits_at = if method == b"spin-table" { node.get("cpu-release-addr").map(number) } else { None };
+            m.cpus.push(Cpu { number: node.get("reg").map_or(0, number), waits_at });
+        }
+        if above.len() == 1 && node.name.starts_with(b"psci") {
+            m.ask = match node.get("method").map_or(&b""[..], text) {
+                b"hvc" => Ask::Hvc,
+                b"smc" => Ask::Smc,
+                _ => Ask::Nobody,
+            };
+        }
+        let Some(_) = node.get("reg") else { return };
+        let first = || places(way).next().map(|r| r.start);
+        if node.is("arm,gic-400") || node.is("arm,cortex-a15-gic") {
+            let mut p = places(way).map(|r| r.start);
+            if let (Some(shared), Some(own)) = (p.next(), p.next()) {
+                m.interrupts = [shared, own];
+            }
+        } else if node.is("arm,pl031") {
+            m.clock = first();
+        } else if node.is("brcm,bcm2835-pm-wdt") {
+            m.watchdog = first();
+        } else if !port.is_empty() && port.split(|&c| c == b'/').eq(way.iter().map(|n| n.name)) {
+            m.port = match first() {
+                Some(at) if node.is("arm,pl011") => Some(Port::Pl011(at)),
+                Some(at) if node.is("brcm,bcm2835-aux-uart") => Some(Port::Mini(at)),
+                _ => None,
+            };
+        }
+    });
+    m
 }

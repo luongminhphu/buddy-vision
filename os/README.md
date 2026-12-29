@@ -2,11 +2,15 @@
 
 An operating system only for Buddy Vision, with a kernel of its own in Rust.
 
-**State: second milestone.** The kernel starts in an emulator (QEMU `virt`, four Cortex-A72, 2 GB) and runs several programs side by side: `bv-face`, the program that finds people and faces, exactly as the server ships it for ARM, and a Go program that asks it over pipes the way the server does. It has never run on real hardware and serves no home yet; the app goes on in Docker.
+**State: second milestone, and the first piece of the third.** One and the same kernel starts in an emulator as a machine of its own (QEMU `virt`, with the processor of a Raspberry Pi 4 or 5) and as a Raspberry Pi 4 (`raspi4b`), and runs several programs side by side: `bv-face`, the program that finds people and faces, exactly as the server ships it for ARM, and a Go program that asks it over pipes the way the server does. It has never run on real hardware and serves no home yet; the app goes on in Docker.
 
 What there is: programs and threads on four processors, memory given on first touch, rights on every page (nothing can be both written and run), pipes and waiting for several things, signals, clock, random numbers, and about 60 of Linux's calls for ARM. A program that fails is ended with all it started, and starts again. When memory runs out, the program that holds the most ends and the others go on. Programs that mostly wait go before those that compute.
 
 When the kernel itself makes a mistake, the machine starts again at once and the next start says what it was. That holds for a stack that grows too long (nothing is mapped below it) and for a processor that never comes back out of the kernel (the others notice within about five seconds). On a processor that can, which the Pi 5 has and the Pi 4 has not, the kernel cannot follow a program's address by mistake.
+
+It learns from the device tree what the machine is: how much memory it has and where (up to 16 GB, in pieces, without what the machine keeps for itself), its serial port, interrupt controller, clock, and how to start the other processors and start again: by the machine's own software (PSCI) on a Pi 5, by a place in memory and the watchdog on a Pi 4. It runs at whatever address it was loaded. The trees that the maker gives out for six boards of both generations are read correctly; no emulator plays a Pi 5, so there that is all that is known.
+
+A real board needs from its `config.txt`: `enable_uart=1` for the serial port, and the files at a whole page (`initramfs <file> 0x20000000`). There the date is 1970 until there is a network.
 
 What there is not: disk, network, USB, users or rights for each program, copies of a whole program (`fork`), and so no camera, database or web app yet.
 
@@ -18,6 +22,7 @@ GitHub runs the same after each change. Among other things it counts how long on
 
 - `kernel/src/boot.s` first instructions, traps, and the page where programs read the clock
 - `kernel/src/cpu.rs` the processors, their lock, the timer
+- `kernel/src/tree.rs` what the machine says about itself
 - `kernel/src/fall.rs` what happens when the kernel itself is wrong
 - `kernel/src/memory.rs` pages, and what a program sees
 - `kernel/src/turns.rs` programs, threads, services, signals, and who runs when
