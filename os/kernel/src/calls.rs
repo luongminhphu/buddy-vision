@@ -627,6 +627,9 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         98 => {
             let (how, bits) = (a[1] & 0x7f, if matches!(a[1] & 0x7f, 9 | 10) { a[5] as u32 } else { u32::MAX });
             let w = word(all, t, a[0])?;
+            if bits == 0 {
+                return Err(WRONG); // nobody could wake it
+            }
             match how {
                 0 | 9 => {
                     let mut until = 0;
