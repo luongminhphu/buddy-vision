@@ -24,7 +24,6 @@ struct CameraView: View {
     @State private var moment: CameraEvent?
     @State private var sun: Sun?
     @State private var rain: [Watch]?
-    @State private var reminder: Watch?
     @State private var sorting: Sorts.Change?
     @Environment(\.verticalSizeClass) private var height
     @State private var editing = false
@@ -72,7 +71,6 @@ struct CameraView: View {
                 Task { do { try await api.perform("DELETE", "/api/cameras/\(camera.id)"); dismiss() } catch { self.error = error } }
             }
         }
-        .sheet(item: $reminder, onDismiss: { Task { await loadRain() } }) { WatchForm(api: api, cameras: cameras, watch: $0) }
         .modifier(Sorts(api: api, asked: $sorting) {
             await loadOthers()
             if let fresh = cameras.first(where: { $0.id == camera.id }) { camera = fresh }
@@ -210,9 +208,8 @@ struct CameraView: View {
                 } header: { TipHeader("Vừa xảy ra", "recent") }
             }
             if weatherFailed, camera.private == nil, camera.environment != "indoor" { Section("Thời tiết hôm nay") { RetryRow(text: "Chưa tải được thời tiết") { await loadWeather() } } }
-            if camera.private == nil, camera.environment != "indoor", let sun, !sun.areas.isEmpty || rain?.isEmpty == false || session.role == .admin {
-                WeatherSection(api: api, camera: camera, moves: detail?.panTilt == true || detail?.zoom == true, sun: sun, rain: rain,
-                               changed: { self.sun = $0 }, edit: { reminder = $0 }, sort: { sorting = .environments([camera.id: $0]) })
+            if camera.private == nil, camera.environment != "indoor", let sun, !sun.areas.isEmpty || rain?.isEmpty == false {
+                WeatherSection(api: api, sun: sun, rain: rain)
             }
             if alone { Section { RetryRow(text: "Chưa tải được các camera khác") { await loadOthers() } } }
             if let info = detail?.info {

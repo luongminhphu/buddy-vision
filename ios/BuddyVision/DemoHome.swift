@@ -64,6 +64,11 @@ final class DemoHome {
     ]
     private lazy var counter = Counter(cards: [.init(id: 1, flow: tr("Khách quen tới quầy"), text: tr("Chị Lan: cà phê sữa ít đường"), guess: false, at: Self.ago(1))],
                                        customers: [.init(id: 1, name: tr("Chị Lan"), note: tr("cà phê sữa ít đường"), code: "482160")], used: true, checkin: true)
+    private var spots: [Flow.Spot] {
+        let outside = cameras.filter { $0.environment != "indoor" }
+        return watches.filter { $0.kind == "laundry" }.map { Flow.Spot(id: "rain/\($0.id)", kind: "rain", name: $0.name, cameraId: $0.cameraId, enabled: $0.enabled) }
+            + outside.flatMap { camera in (suns[camera.id] ?? []).map { Flow.Spot(id: "sun/\(camera.id)/\($0.name)", kind: "sun", name: $0.name, cameraId: camera.id, enabled: true) } }
+    }
     private var shelf: [Flow.Ready] {
         func ready(_ id: String, _ group: String, _ name: String, _ about: String, note: String = "", asks: Bool = false, _ flow: Flow) -> Flow.Ready {
             var flow = flow
@@ -80,6 +85,9 @@ final class DemoHome {
                   Flow(when: .init(kind: "stranger", around: "indoor", stays: 0), ifs: [.init(kind: "hours", from: "00:00", to: "06:00"), .init(kind: "gap", minutes: 5)], thens: [.init(kind: "notify", text: tr("Có người lạ hoặc chưa nhận ra ở {camera} lúc {time}"))])),
             ready("night-outdoor", "family", tr("Người lảng vảng ngoài nhà ban đêm"), tr("Từ 0 giờ tới 6 giờ, người app không nhận ra ở quanh một camera ngoài trời từ 20 phút thì báo, kể cả khi họ đi ra rồi quay lại."),
                   Flow(when: .init(kind: "stranger", around: "outdoor", stays: 20), ifs: [.init(kind: "hours", from: "00:00", to: "06:00"), .init(kind: "gap", minutes: 30)], thens: [.init(kind: "notify", text: tr("Có người lảng vảng ở {camera} lúc {time}"))])),
+            .init(id: "rain", group: "family", name: tr("Mưa khi đồ còn phơi"), about: tr("AI nhìn chỗ phơi trong giờ bạn chọn. Có vẻ đang mưa mà đồ còn phơi thì cả nhà được báo để cất."), missing: "", note: "", href: "#/settings/weather"),
+            ready("sun", "family", tr("Chỗ phơi bắt đầu có nắng"), tr("Khi nắng tới chỗ bạn đã vẽ trên camera thì nhắc mang đồ ra phơi. Không cần AI."),
+                  Flow(when: .init(kind: "weather", becomes: "sun", spots: spots.first { $0.kind == "sun" }.map { [$0.id] }), ifs: [.init(kind: "gap", minutes: 60)], thens: [.init(kind: "notify", text: tr("{name} bắt đầu có nắng lúc {time}"))])),
             ready("regular", "cafe", tr("Khách quen tới quầy"), tr("Khách đọc mã 6 số, nhân viên bấm tên, hoặc camera nhận ra khuôn mặt khách đã đồng ý. Quầy thấy ngay tên khách và món quen để chuẩn bị."),
                   Flow(when: .init(kind: "checkin"), thens: [.init(kind: "screen", text: "{name}: {note}", minutes: 10)])),
             ready("closed", "shop", tr("Có người sau giờ đóng cửa"), tr("Từ 22 giờ tới 6 giờ sáng, thấy người trong cửa hàng thì báo ngay."),
@@ -277,7 +285,7 @@ final class DemoHome {
             let seen = people.groups.filter { $0.cameras.contains("gate") }
             return try json(Flow.Day(from: Self.ago(150), to: Self.ago(0), children: [.init(id: 40, name: tr("Bi"))], cameras: [
                 .init(cameraId: "gate", events: 3, people: seen.count, faces: seen.count, child: seen.count { $0.subjectId == 40 }, groups: seen.map(\.id))]))
-        case ("GET", "automations", _): return try json(Flow.Shelf(automations: flows, templates: shelf, ai: true, unwatched: ["yard"], sensors: sensors))
+        case ("GET", "automations", _): return try json(Flow.Shelf(automations: flows, templates: shelf, ai: true, unwatched: ["yard"], sensors: sensors, spots: spots))
         case ("PUT", "automations", "skips"):
             guard let i = flows.firstIndex(where: { String($0.id) == id }), let body else { break }
             flows[i].skips = try JSONDecoder().decode([Skip].self, from: body)
@@ -612,6 +620,7 @@ final class DemoHome {
                 (questions[i].answer, questions[i].state, questions[i].answeredAt) = (tr("Đây là câu trả lời mẫu."), "unknown", Self.ago(0))
             }
         case ("DELETE", "questions", _): questions.removeAll { String($0.id) == id }
+        case ("GET", "weather", _): return try json(spots)
         case ("GET", "watches", _): return try json(watches)
         case ("POST", "watches", _), ("PUT", "watches", _):
             guard let body, var watch = try? JSONDecoder().decode(Watch.self, from: body) else { break }

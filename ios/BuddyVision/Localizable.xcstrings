@@ -1061,6 +1061,16 @@
     }
    }
   },
+  "AI nhìn chỗ phơi trong giờ bạn chọn. Có vẻ đang mưa mà đồ còn phơi thì cả nhà được báo để cất.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "AI looks at the washing line during the hours you choose. When it seems to rain on washing left outside, the household is told to bring it in."
+     }
+    }
+   }
+  },
   "AI nhìn và trả lời có": {
    "localizations": {
     "en": {
@@ -1417,6 +1427,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The app needs a token from Cloudflare, which manages the domain."
+     }
+    }
+   }
+  },
+  "App cần ít nhất 3 ngày nắng để học, và báo chậm khoảng 10 phút. Trời nhiều mây thì app coi là không biết.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app needs at least 3 sunny days to learn, and is about 10 minutes late. Under heavy cloud it counts as unknown."
      }
     }
    }
@@ -3001,6 +3021,16 @@
     }
    }
   },
+  "Bắt đầu có nắng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The sun arrives"
+     }
+    }
+   }
+  },
   "Bắt đầu theo dõi": {
    "localizations": {
     "en": {
@@ -3561,6 +3591,16 @@
     }
    }
   },
+  "Camera ngoài trời nhận ra mưa và nắng. Luồng dùng được cả hai trong ô Khi, khối Nắng mưa.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Outdoor cameras recognise rain and sun. Flows can use both in When, with the block Sun and rain."
+     }
+    }
+   }
+  },
   "Camera nhận khuôn mặt khách": {
    "localizations": {
     "en": {
@@ -3627,16 +3667,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "This camera is reached through a bridge on the server, so the connection figures are those of the bridge."
-     }
-    }
-   }
-  },
-  "Camera này ở trong nhà hay ngoài trời? Camera trong nhà sẽ không hiện phần nắng mưa.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Is this camera indoors or outdoors? Indoor cameras don't show sun and rain."
      }
     }
    }
@@ -4411,6 +4441,16 @@
     }
    }
   },
+  "Chưa có camera ngoài trời nào.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No outdoor camera yet."
+     }
+    }
+   }
+  },
   "Chưa có camera nào": {
    "localizations": {
     "en": {
@@ -4467,6 +4507,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "No camera here, so no flow can see this area."
+     }
+    }
+   }
+  },
+  "Chưa có chỗ phơi nào được canh mưa.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No washing line is watched for rain yet."
      }
     }
    }
@@ -5167,6 +5217,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Does nothing by itself yet"
+     }
+    }
+   }
+  },
+  "Chưa vẽ chỗ nào để xem nắng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No place is drawn for the sun yet."
      }
     }
    }
@@ -6061,6 +6121,16 @@
     }
    }
   },
+  "Chỗ phơi bắt đầu có nắng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The sun reaches the washing line"
+     }
+    }
+   }
+  },
   "Chỗ để xe": {
    "localizations": {
     "en": {
@@ -6917,6 +6987,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Probably the same person went from Gate to Front yard, after about 2 minutes"
+     }
+    }
+   }
+  },
+  "Có vẻ mưa mà đồ còn phơi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Seems to rain on washing left outside"
      }
     }
    }
@@ -9533,6 +9613,16 @@
     }
    }
   },
+  "Hết nắng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The sun leaves"
+     }
+    }
+   }
+  },
   "Hệ thống": {
    "localizations": {
     "en": {
@@ -9903,12 +9993,32 @@
     }
    }
   },
+  "Khi nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When exactly"
+     }
+    }
+   }
+  },
   "Khi nó": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "When it"
+     }
+    }
+   }
+  },
+  "Khi nắng tới chỗ bạn đã vẽ trên camera thì nhắc mang đồ ra phơi. Không cần AI.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When the sun reaches the place you drew on the camera, it reminds you to hang the washing out. No AI needed."
      }
     }
    }
@@ -11903,6 +12013,16 @@
     }
    }
   },
+  "Lời nhắc mưa vẫn báo cả nhà như cũ. Luồng này làm thêm việc bạn chọn ở dưới. Mưa lúc không phơi đồ thì app không biết.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The rain reminder still tells the household as before. This flow also does what you choose below. The app doesn't notice rain while no washing is out."
+     }
+    }
+   }
+  },
   "Lời nhắn": {
    "localizations": {
     "en": {
@@ -12501,6 +12621,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Description, such as plate and colour"
+     }
+    }
+   }
+  },
+  "Mưa": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Rain"
+     }
+    }
+   }
+  },
+  "Mưa khi đồ còn phơi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Rain on washing left outside"
      }
     }
    }
@@ -13401,6 +13541,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open Add cameras and choose Add Xiaomi, IMILAB cameras."
+     }
+    }
+   }
+  },
+  "Mở Thời tiết hôm nay": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Weather today"
      }
     }
    }
@@ -14715,6 +14865,16 @@
     }
    }
   },
+  "Nhắc cả nhà khi có vẻ đang mưa mà đồ còn phơi. Tính năng này cần dịch vụ AI.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Tells everyone when it seems to be raining on the laundry. This needs the AI service."
+     }
+    }
+   }
+  },
   "Nhắc cả nhà khi cửa mở quá lâu, đèn còn sáng hoặc có người giao hàng.": {
    "localizations": {
     "en": {
@@ -14735,12 +14895,12 @@
     }
    }
   },
-  "Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở Lời nhắc.": {
+  "Nhắc cửa mở quá lâu hay đèn còn sáng nằm ở Lời nhắc.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "A door open too long, a light left on, or rain on the laundry: those are under Reminders."
+      "value": "Reminders about doors left open or lights left on are in Reminders."
      }
     }
    }
@@ -14775,12 +14935,22 @@
     }
    }
   },
-  "Nhắc khi mưa mà đồ còn phơi": {
+  "Nhắc khi mưa": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Alert when it rains on the laundry"
+      "value": "Alert when it rains"
+     }
+    }
+   }
+  },
+  "Nhắc khi mưa nằm ở Tự động hoá": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The rain reminder is in Automations"
      }
     }
    }
@@ -14935,6 +15105,26 @@
     }
    }
   },
+  "Nắng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sun"
+     }
+    }
+   }
+  },
+  "Nắng mưa": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sun and rain"
+     }
+    }
+   }
+  },
   "Nắng: quản trị viên khoanh tối đa 3 vùng trên camera đứng yên.": {
    "localizations": {
     "en": {
@@ -14961,6 +15151,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "In Settings, under Automations. Pick a template or describe a flow in words, and try it before you turn it on."
+     }
+    }
+   }
+  },
+  "Nằm ở Cài đặt, mục Tự động hoá. Nhắc cất đồ khi mưa, cho biết chỗ nào có nắng lúc nào, và làm khối Khi cho luồng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Settings, Automations. Reminds you to bring washing in when it rains, tells which place has sun when, and serves flows as a When block."
      }
     }
    }
@@ -16495,16 +16695,6 @@
     }
    }
   },
-  "Sửa lời nhắc %@": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Edit the reminder %@"
-     }
-    }
-   }
-  },
   "Sửa theo dõi %@": {
    "localizations": {
     "en": {
@@ -16531,6 +16721,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Edit in Settings"
+     }
+    }
+   }
+  },
+  "Sửa trong Tự động hoá": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Edit in Automations"
+     }
+    }
+   }
+  },
+  "Sửa vùng nắng ở %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Edit sun areas on %@"
      }
     }
    }
@@ -18197,6 +18407,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "In the hours you set, the app tells you who your child came home with, or that time is up and your child wasn't seen. On a day you pick up yourself, press Skip."
+     }
+    }
+   }
+  },
+  "Trong luồng, chọn khối Nắng mưa ở ô Khi: mưa mà đồ còn phơi, bắt đầu có nắng, hoặc hết nắng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In a flow, choose the block Sun and rain in When: rain on washing left outside, the sun arrives, or the sun leaves."
      }
     }
    }
@@ -20091,6 +20311,16 @@
     }
    }
   },
+  "Vẽ trên camera nào?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Draw on which camera?"
+     }
+    }
+   }
+  },
   "Vẽ vùng": {
    "localizations": {
     "en": {
@@ -21171,6 +21401,16 @@
     }
    }
   },
+  "chỗ đã xoá": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "deleted place"
+     }
+    }
+   }
+  },
   "cà phê sữa ít đường": {
    "localizations": {
     "en": {
@@ -21747,6 +21987,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "{time}"
+     }
+    }
+   }
+  },
+  "{name} bắt đầu có nắng lúc {time}": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The sun reached {name} at {time}"
      }
     }
    }
@@ -22881,12 +23131,12 @@
     }
    }
   },
-  "Đây không phải dự báo. Khi nhiều mây, app nói chưa chắc thay vì đoán.": {
+  "Đây không phải dự báo. App chỉ xem mưa khi có đồ đang phơi, và có thể nhầm. Khi nhiều mây, app nói chưa chắc thay vì đoán. Nắng tới hoặc hết thì luồng chạy chậm khoảng 10 phút.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "This is not a forecast. When it is cloudy, the app says it isn't sure instead of guessing."
+      "value": "This is no forecast. The app looks for rain only while washing is out, and can be wrong. Under heavy cloud it says it isn't sure instead of guessing. Flows start about 10 minutes after the sun arrives or leaves."
      }
     }
    }
@@ -24849,6 +25099,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "At cameras"
+     }
+    }
+   }
+  },
+  "Ở chỗ nào": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "At which place"
      }
     }
    }

@@ -54,14 +54,13 @@ struct GuardView: View {
     @State private var gadgets: [Gadget] = []
     @State private var cameras: [Camera] = []
     @State private var editing: Watch?
-    @State private var removing: Watch?
     @State private var error: Error?
 
     var body: some View {
         SoftList {
             Section {
                 if let watches {
-                    ForEach(watches) { row($0) }
+                    ForEach(watches) { WatchRow(api: api, watch: $0, gadgets: gadgets, error: $error, edit: { editing = $0 }, done: load) }
                     if session.role == .admin {
                         Button("Thêm lời nhắc", systemImage: "plus") { editing = Watch(cameraId: cameras.first?.id ?? "") }.disabled(cameras.isEmpty)
                     } else if watches.isEmpty {
@@ -71,57 +70,69 @@ struct GuardView: View {
                     LoadingOrRetry { await load() }
                 }
             }
+            Section { NavigationLink("Nhắc khi mưa nằm ở Tự động hoá") { SettingsPage(api: api, now: .weather) } }
         }
         .navigationTitle("Lời nhắc").tip("reminders")
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { WatchForm(api: api, cameras: cameras, gadgets: gadgets, watch: $0) }
-        .confirmationDialog("Xoá lời nhắc \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { watch in
-            Button("Xoá lời nhắc", role: .destructive) { run { try await api.perform("DELETE", "/api/watches/\(watch.id)") } }
-        }
         .task { await load() }
         .errorAlert($error)
-    }
-
-    private func row(_ watch: Watch) -> some View {
-        HStack {
-            Image(systemName: Watch.symbol(watch.kind)).foregroundStyle(.tint).frame(width: 32).accessibilityHidden(true)
-            VStack(alignment: .leading) {
-                Text(watch.name).font(.headline)
-                Text(watch.enabled ? watch.summary + switched(watch) : tr("Đang tắt")).fixedSize(horizontal: false, vertical: true).font(.subheadline).foregroundStyle(Color.muted)
-            }
-            Spacer()
-            if session.role == .admin {
-                Menu {
-                    Button("Sửa", systemImage: "pencil") { editing = watch }
-                    Button(watch.enabled ? "Tạm tắt" : "Bật lại", systemImage: watch.enabled ? "pause" : "play") {
-                        var next = watch
-                        next.enabled.toggle()
-                        run { try await api.perform("PUT", "/api/watches/\(watch.id)", next) }
-                    }
-                    Button("Xoá", systemImage: "trash", role: .destructive) { removing = watch }
-                } label: {
-                    Label("Tuỳ chọn cho \(watch.name)", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44)
-                }
-            }
-        }
-    }
-
-    private func switched(_ watch: Watch) -> String {
-        (watch.switches ?? []).compactMap { one in gadgets.first { $0.id == one.gadget }.map { tr(", bật \($0.name)") } }.joined()
     }
 
     private func load() async {
         do {
             cameras = try await api.get("/api/cameras")
             gadgets = (try? await api.get("/api/gadgets")) ?? gadgets // an older server has none
-            watches = try await api.get("/api/watches")
+            watches = (try await api.get("/api/watches") as [Watch]).filter { $0.kind != "laundry" }
         } catch where !error.isCancellation { self.error = error } catch {}
+    }
+}
+
+/// One reminder, and what an admin can do with it.
+struct WatchRow: View {
+    let api: API
+    var watch: Watch
+    var gadgets: [Gadget]
+    @Binding var error: Error?
+    var edit: (Watch) -> Void
+    var done: () async -> Void
+    @Environment(Session.self) private var session
+    @State private var removing = false
+
+    var body: some View {
+        HStack {
+            Image(systemName: Watch.symbol(watch.kind)).foregroundStyle(.tint).frame(width: 32).accessibilityHidden(true)
+            VStack(alignment: .leading) {
+                Text(watch.name).font(.headline)
+                Text(watch.enabled ? watch.summary + switched : tr("Đang tắt")).fixedSize(horizontal: false, vertical: true).font(.subheadline).foregroundStyle(Color.muted)
+            }
+            Spacer()
+            if session.role == .admin {
+                Menu {
+                    Button("Sửa", systemImage: "pencil") { edit(watch) }
+                    Button(watch.enabled ? "Tạm tắt" : "Bật lại", systemImage: watch.enabled ? "pause" : "play") {
+                        var next = watch
+                        next.enabled.toggle()
+                        run { try await api.perform("PUT", "/api/watches/\(watch.id)", next) }
+                    }
+                    Button("Xoá", systemImage: "trash", role: .destructive) { removing = true }
+                } label: {
+                    Label("Tuỳ chọn cho \(watch.name)", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44)
+                }
+            }
+        }
+        .confirmationDialog("Xoá lời nhắc \(watch.name)?", isPresented: $removing, titleVisibility: .visible) {
+            Button("Xoá lời nhắc", role: .destructive) { run { try await api.perform("DELETE", "/api/watches/\(watch.id)") } }
+        }
+    }
+
+    private var switched: String {
+        (watch.switches ?? []).compactMap { one in gadgets.first { $0.id == one.gadget }.map { tr(", bật \($0.name)") } }.joined()
     }
 
     private func run(_ work: @escaping () async throws -> Void) {
         Task {
             do { try await work() } catch { self.error = error }
-            await load()
+            await done()
         }
     }
 }
@@ -140,8 +151,10 @@ struct WatchForm: View {
         NavigationStack {
             SoftForm {
                 Section {
-                    Picker("Trông chừng", selection: $watch.kind) {
-                        ForEach(Watch.kinds.filter { ($0 != "route" || cameras.count > 1) && ($0 != "laundry" || !dry.isEmpty) }, id: \.self) { Label(Watch.label($0), systemImage: Watch.symbol($0)).tag($0) }
+                    if watch.kind != "laundry" {
+                        Picker("Trông chừng", selection: $watch.kind) {
+                            ForEach(Watch.kinds.filter { $0 != "route" || cameras.count > 1 }, id: \.self) { Label(Watch.label($0), systemImage: Watch.symbol($0)).tag($0) }
+                        }
                     }
                     LabeledContent(watch.looks || watch.kind == "route" || watch.kind == "laundry" ? "Tên gọi" : "Khu vực") {
                         TextField(example, text: $watch.name).multilineTextAlignment(.trailing)
@@ -178,7 +191,7 @@ struct WatchForm: View {
                 }
                 SwitchingRows(watch: $watch, gadgets: gadgets)
             }
-            .navigationTitle(watch.id == 0 ? "Thêm lời nhắc" : "Sửa lời nhắc")
+            .navigationTitle(watch.kind == "laundry" ? "Nhắc khi mưa" : watch.id == 0 ? "Thêm lời nhắc" : "Sửa lời nhắc")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -198,10 +211,6 @@ struct WatchForm: View {
             }
             .cancels(original != nil && watch != original, busy: busy)
             .onChange(of: watch.kind) {
-                if watch.kind == "laundry" {
-                    (watch.fromCameraId, watch.from, watch.to) = ("", "08:00", "18:00")
-                    if !dry.contains(where: { $0.id == watch.cameraId }), let first = dry.first { watch.cameraId = first.id }
-                }
                 guard watch.kind == "route" else { return }
                 if !(1 ... 60).contains(watch.minutes) || watch.id == 0 { watch.minutes = 5 }
                 if (watch.fromCameraId ?? "").isEmpty { watch.fromCameraId = cameras.first { $0.id != watch.cameraId }?.id }

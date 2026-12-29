@@ -21,7 +21,7 @@ final class DemoTests: XCTestCase {
     @MainActor
     private func setting(_ part: String, _ app: XCUIApplication) {
         let pages = ["Cá nhân hoá": ["Giao diện", "Sắp xếp"], "Tài khoản": ["Hồ sơ", "Người dùng", "Đăng nhập", "Nhật ký hoạt động"], "Thông báo": ["Trên thiết bị này", "Lời nhắc", "Kênh cảnh báo"],
-                     "Tự động hoá": ["Tự động hoá", "An toàn cho bé"], "Địa điểm": ["Quy tắc", "Hoạt động thường nhật"], "Thiết bị": ["Thiết bị thông minh", "Router", "Imou", "Firmware"],
+                     "Tự động hoá": ["Tự động hoá", "Thời tiết hôm nay", "An toàn cho bé"], "Địa điểm": ["Quy tắc", "Hoạt động thường nhật"], "Thiết bị": ["Thiết bị thông minh", "Router", "Imou", "Firmware"],
                      "AI": ["Dịch vụ AI"], "Máy chủ": ["Cập nhật", "Sao lưu", "Nhật ký lỗi", "Chẩn đoán"]]
         guard let page = pages.first(where: { $0.value.contains(part) }) else { return XCTFail("no page has \(part)") }
         row(page.key, app).tap()
@@ -231,12 +231,7 @@ final class DemoTests: XCTestCase {
         app.buttons["Thêm lời nhắc"].tap()
         XCTAssertTrue(app.navigationBars["Thêm lời nhắc"].appears(within: 5))
         shot("18-guard-form")
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Trông chừng")).firstMatch.tap()
-        app.buttons["Đồ đang phơi gặp mưa"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Nhìn mưa từ"].firstMatch.appears(within: 5))
-        shot("36-guard-rain")
         app.buttons["Huỷ"].firstMatch.tap()
-        app.buttons["Bỏ thay đổi"].firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
         setting("Sắp xếp", app)
         XCTAssertTrue(app.switches["Trợ lý nhà"].appears(within: 5))
@@ -303,14 +298,17 @@ final class DemoTests: XCTestCase {
         app.tabBars.buttons["Camera"].tap()
         XCTAssertTrue(app.staticTexts["Sân trước"].firstMatch.appears(within: 10))
         app.staticTexts["Sân trước"].firstMatch.tap()
-        let edit = app.buttons["Vẽ vùng"]
-        // Short drags, so that the hours are not scrolled past.
-        let list = app.collectionViews.firstMatch
-        for _ in 0 ..< 8 where !(edit.exists && edit.isHittable) {
+        // The camera only shows it, short drags so that the hours are not scrolled past.
+        let link = app.buttons["Sửa trong Tự động hoá"], list = app.collectionViews.firstMatch
+        for _ in 0 ..< 8 where !(link.exists && link.isHittable && link.frame.maxY < app.tabBars.firstMatch.frame.minY) {
             list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)), withVelocity: .slow, thenHoldForDuration: 0.2)
         }
-        XCTAssertTrue(app.staticTexts["Còn nắng khoảng 2 giờ 30 phút"].exists)
         shot("40-sun")
+        link.tap()
+        let edit = app.buttons["Sửa vùng nắng ở Sân trước"]
+        XCTAssertTrue(edit.appears(within: 5))
+        XCTAssertTrue(app.staticTexts["Còn nắng khoảng 2 giờ 30 phút"].exists)
+        shot("43-weather-page")
         edit.tap()
         let add = app.buttons["Thêm vùng"]
         XCTAssertTrue(add.appears(within: 5))
@@ -326,13 +324,13 @@ final class DemoTests: XCTestCase {
         app.buttons["Lưu"].tap()
         XCTAssertTrue(app.staticTexts["Gần đây chỗ này không có nắng"].appears(within: 5))
         shot("42-weather")
-        let change = app.buttons["Sửa lời nhắc Dây phơi"]
-        for _ in 0 ..< 6 where !(change.exists && change.isHittable && change.frame.maxY < app.tabBars.firstMatch.frame.minY) {
-            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)), withVelocity: .slow, thenHoldForDuration: 0.2)
-        }
-        change.tap()
+        app.swipeDown()
+        app.buttons["Tuỳ chọn cho Dây phơi"].tap()
+        app.buttons["Sửa"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Nhìn mưa từ"].firstMatch.appears(within: 5))
+        shot("36-guard-rain")
         app.buttons["Huỷ"].firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
         // Indoors there is neither sun nor rain, and what stops is said first.
         app.buttons["Quản lý camera"].tap()
         app.buttons["Xếp vào trong nhà"].tap()
@@ -340,16 +338,12 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(asking.appears(within: 5))
         shot("111-indoor-asked")
         asking.buttons["Xếp vào trong nhà"].tap()
-        XCTAssertTrue(app.buttons["Sửa lời nhắc Dây phơi"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(link.waitForNonExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
-        // The one nobody has sorted yet asks, with the guess marked.
         XCTAssertTrue(app.staticTexts["Phòng khách"].firstMatch.appears(within: 5))
         app.staticTexts["Phòng khách"].firstMatch.tap()
-        let sort = app.buttons["Trong nhà"]
-        for _ in 0 ..< 6 where !(sort.exists && sort.isHittable) { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
-        shot("112-indoor-question")
-        sort.tap()
-        XCTAssertTrue(sort.waitForNonExistence(timeout: 5))
+        app.buttons["Quản lý camera"].tap()
+        app.buttons["Xếp vào trong nhà"].tap()
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Sửa khu vực"].firstMatch.tap()
         // Several cameras at once, and who sees more by it is said first.
@@ -1081,6 +1075,12 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(said("mở ra", app).appears(within: 5))
         XCTAssertTrue(said("Cửa chính", app).exists)
         shot("195-door-flow")
+        app.buttons["Bỏ Cảm biến báo"].tap()
+        app.buttons["Chọn khối Khi"].firstMatch.tap()
+        app.buttons["Nắng mưa"].firstMatch.tap()
+        XCTAssertTrue(said("Mưa lúc không phơi đồ", app).appears(within: 5))
+        XCTAssertTrue(said("Dây phơi", app).exists)
+        shot("200-weather-flow")
         app.buttons["Huỷ"].firstMatch.tap()
         if app.buttons["Bỏ thay đổi"].appears(within: 2) { app.buttons["Bỏ thay đổi"].tap() }
 

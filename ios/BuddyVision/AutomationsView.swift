@@ -17,7 +17,7 @@ nonisolated struct Skip: Codable, Equatable {
 
 nonisolated struct Flow: Codable, Identifiable, Equatable {
     nonisolated struct Trigger: Codable, Equatable {
-        var kind: String // seen, recognised, stranger, child, arrival, checkin, sensor or time
+        var kind: String // seen, recognised, stranger, child, arrival, checkin, sensor, weather or time
         var cameras: [String] = []
         var places: [Int] = []
         var sees: [String] = []
@@ -32,7 +32,8 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         var around: String? // stranger: indoor or outdoor for every camera there, now and later; else the chosen ones
         var stays: Int? // stranger: minutes they have to be around, 0 tells at once
         var sensors: [Int]?
-        var becomes: String? // sensor: ok, low, high or silent; of a yes or no, high is yes
+        var becomes: String? // sensor: ok, low, high or silent; of a yes or no, high is yes; weather: rain, sun or shade
+        var spots: [String]? // weather
         var me: String? // seen, recognised: skip or run when only an admin who marked themselves is there
     }
     nonisolated struct Condition: Codable, Equatable, Identifiable {
@@ -99,12 +100,17 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         var children: [Kid]
         var cameras: [Seen]
     }
+    /// Where rain or sun is known: a rain reminder, or a place drawn on a camera.
+    nonisolated struct Spot: Codable, Identifiable {
+        var id, kind, name, cameraId: String // kind: rain or sun
+        var enabled: Bool
+    }
     nonisolated struct Ready: Codable, Identifiable {
         var id, group, name, about, missing, note, href: String
         var child: Bool? // which child has to be chosen first
         var automation: Flow?
     }
-    nonisolated struct Shelf: Codable { var automations: [Flow]; var templates: [Ready]; var ai: Bool; var unwatched: [String]?; var people: Bool?; var sensors: [Nodes.Sensor]? }
+    nonisolated struct Shelf: Codable { var automations: [Flow]; var templates: [Ready]; var ai: Bool; var unwatched: [String]?; var people: Bool?; var sensors: [Nodes.Sensor]?; var spots: [Spot]? }
     nonisolated struct Draft: Codable { var automation: Flow; var notes: [String] }
     nonisolated struct Outcome: Codable { var kind, failed: String }
     nonisolated struct Done: Codable { var done: [Outcome] }
@@ -137,8 +143,9 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
 
     static let sees = ["person", "vehicle", "pet", "motion"]
     static let childAlerts = ["child_avoid", "child_stranger", "child_unseen", "child_bedtime"], arrivals = ["home_seen", "home_late"]
-    static let whens = ["seen", "recognised", "stranger", "child", "arrival", "sensor", "checkin", "time"], conditions = ["hours", "gap", "who", "ask"], actions = ["notify", "screen", "switch", "webhook"]
+    static let whens = ["seen", "recognised", "stranger", "child", "arrival", "sensor", "weather", "checkin", "time"], conditions = ["hours", "gap", "who", "ask"], actions = ["notify", "screen", "switch", "webhook"]
     static let groups = ["child", "family", "cafe", "shop", "warehouse", "school"]
+    static let weathers = ["rain", "sun", "shade"]
     static let noAI = ["child", "arrival", "checkin"]
 
     static func label(_ kind: String) -> String {
@@ -159,6 +166,10 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         case "child": tr("An toàn cho bé báo")
         case "arrival": tr("Bé đi học về")
         case "sensor": tr("Cảm biến báo")
+        case "weather": tr("Nắng mưa")
+        case "rain": tr("Có vẻ mưa mà đồ còn phơi")
+        case "sun": tr("Bắt đầu có nắng")
+        case "shade": tr("Hết nắng")
         case "checkin": tr("Khách quen tới quầy")
         case "time": tr("Tới giờ")
         case "hours": tr("Trong khung giờ")
@@ -172,7 +183,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         }
     }
     static func symbol(_ kind: String) -> String {
-        ["seen": "web.camera", "recognised": "person.fill.checkmark", "stranger": "person.fill.questionmark", "who": "person.2", "child": "figure.child", "arrival": "house", "sensor": "waveform.path.ecg", "checkin": "cup.and.saucer", "time": "calendar.badge.clock", "hours": "clock", "gap": "timer", "ask": "sparkles",
+        ["seen": "web.camera", "recognised": "person.fill.checkmark", "stranger": "person.fill.questionmark", "who": "person.2", "child": "figure.child", "arrival": "house", "sensor": "waveform.path.ecg", "weather": "cloud.rain", "checkin": "cup.and.saucer", "time": "calendar.badge.clock", "hours": "clock", "gap": "timer", "ask": "sparkles",
          "notify": "bell", "screen": "display", "switch": "lightbulb"][kind] ?? "point.3.connected.trianglepath.dotted"
     }
     static func group(_ id: String) -> String {
@@ -205,6 +216,7 @@ struct Household {
     var gadgets: [Gadget] = []
     var able: [Able] = []
     var sensors: [Nodes.Sensor] = [] // of every place
+    var spots: [Flow.Spot] = []
     var unwatched: [String] = [] // cameras where nobody is looked for
     var recognises = true // whether the server looks for people at all
     var user: Int? // who looks at it
@@ -250,6 +262,7 @@ struct Household {
         case "sensor":
             let chosen = sensors.filter { when.sensors?.contains($0.id) == true }
             return "\(chosen.isEmpty ? "..." : names(chosen.map(\.name))) \(chosen.turns.first { $0.state == when.becomes }?.words ?? "...")"
+        case "weather": return tr("\(Flow.label(when.becomes ?? "rain")) ở \(when.spots?.isEmpty != false ? "..." : names((when.spots ?? []).map { id in spots.first { $0.id == id }?.name ?? tr("chỗ đã xoá") }))")
         default: return tr("Tới \(when.at)\(Flow.on(when.days))")
         }
     }
@@ -309,6 +322,15 @@ extension Household {
     func choose(_ sort: String, _ when: inout Flow.Trigger) {
         let these = sensors.filter { $0.sort == sort }
         (when.sensors, when.becomes) = (these.count == 1 ? these.map(\.id) : [], turns(these, nil).first?.state ?? "high")
+    }
+
+    /// The places where that can be told.
+    func spots(_ becomes: String?) -> [Flow.Spot] { spots.filter { ($0.kind == "rain") == (becomes == "rain") } }
+
+    /// Starts a flow anew with other weather. The same places stay for sun and shade.
+    func choose(weather: String, _ when: inout Flow.Trigger) {
+        let these = spots(weather).map(\.id), kept = (when.spots ?? []).filter(these.contains)
+        (when.becomes, when.spots) = (weather, these.count == 1 ? these : kept)
     }
 
     /// The abilities that make a camera tell of this. The server counts line crossing, zones and faces as a person too.
@@ -455,7 +477,7 @@ struct AutomationsView: View {
                 } header: { Text("Mẫu làm sẵn") }
                 Section {
                     NavigationLink("Lời nhắc") { SettingsPage(api: api, now: .reminders) }
-                } footer: { Text("Nhắc cửa mở quá lâu, đèn còn sáng hay mưa khi đồ còn phơi nằm ở Lời nhắc.") }
+                } footer: { Text("Nhắc cửa mở quá lâu hay đèn còn sáng nằm ở Lời nhắc.") }
             } else { LoadingOrRetry { await load() } }
         }
         .navigationTitle("Tự động hoá").navigationBarTitleDisplayMode(.inline).tip(session.role == .admin ? "automations" : "counter")
@@ -526,7 +548,7 @@ struct AutomationsView: View {
     }
 
     /// Where the web's addresses are in this app. A camera is added in its own tab.
-    private static let pages: [String: Guide.Page] = ["#/children": .child, "#/settings/children": .children, "#/settings/ai": .ai, "#/settings/gadgets": .gadgets, "#/events": .known]
+    private static let pages: [String: Guide.Page] = ["#/children": .child, "#/settings/children": .children, "#/settings/ai": .ai, "#/settings/gadgets": .gadgets, "#/settings/weather": .weather, "#/events": .known]
 
     private func draft() {
         drafting = true
@@ -544,7 +566,7 @@ struct AutomationsView: View {
         do {
             home = try await .load(api, session)
             shelf = try await api.get("/api/automations")
-            (home.unwatched, home.recognises, home.sensors) = (shelf?.unwatched ?? [], shelf?.people != false, shelf?.sensors ?? [])
+            (home.unwatched, home.recognises, home.sensors, home.spots) = (shelf?.unwatched ?? [], shelf?.people != false, shelf?.sensors ?? [], shelf?.spots ?? [])
         } catch where !error.isCancellation { self.error = error } catch {}
     }
 
@@ -848,6 +870,7 @@ private struct FlowForm: View {
         if kind == "arrival" { (when.from, when.to, when.days, flow.ifs) = ("15:30", "17:30", [1, 2, 3, 4, 5], []) }
         if kind == "time" { when.at = "08:00" }
         if kind == "sensor" { home.choose(home.sensors.first?.sort ?? "", &when) }
+        if kind == "weather" { home.choose(weather: "rain", &when) }
         if kind == "stranger" { (when.sure, when.around, when.stays) = (true, "", 0) }
         if Flow.noAI.contains(kind) { flow.ifs.removeAll { $0.kind == "ask" } }
         flow.when = when
@@ -937,7 +960,7 @@ private struct FlowForm: View {
         }
         let named = (["recognised", "sensor"] + Flow.noAI).contains(flow.when?.kind ?? "")
         Menu {
-            ForEach(Flow.fills.filter { named || !["{name}", "{note}"].contains($0.key) }, id: \.key) { fill in Button(fill.label) { one.wrappedValue.text += (one.wrappedValue.text.isEmpty || one.wrappedValue.text.hasSuffix(" ") ? "" : " ") + fill.key } }
+            ForEach(Flow.fills.filter { named || !["{name}", "{note}"].contains($0.key) || $0.key == "{name}" && flow.when?.kind == "weather" }, id: \.key) { fill in Button(fill.label) { one.wrappedValue.text += (one.wrappedValue.text.isEmpty || one.wrappedValue.text.hasSuffix(" ") ? "" : " ") + fill.key } }
         } label: { Label("Chèn vào lời nhắn", systemImage: "plus") }
         if flow.when?.kind == "sensor" { Text("Tên là tên cảm biến. Ghi chú là số đo, nếu cảm biến đo bằng số.").font(.subheadline).foregroundStyle(Color.muted) }
         if arrival { Text("Ghi chú là cả bản tin: bé đã về cùng ai, chưa thấy bé về, hoặc app không biết.").font(.subheadline).foregroundStyle(Color.muted) }
@@ -1090,6 +1113,18 @@ private struct TriggerRows: View {
             Several(title: "Báo khi nào", none: tr("Cả hai"), items: Flow.arrivals.map { ($0, Flow.label($0), 0) }, chosen: $when.alerts)
             note("Người đưa bé hiện là chưa nhận ra cho tới khi app nhớ khuôn mặt họ, hoặc bạn bấm tên họ trong ngày. Hôm nào bạn tự đón, bấm Bỏ qua ở luồng này.")
         case "sensor": sensors
+        case "weather":
+            let these = home.spots(when.becomes), rain = when.becomes == "rain"
+            Picker("Khi nào", selection: Binding(get: { when.becomes ?? "rain" }, set: { home.choose(weather: $0, &when) })) { ForEach(Flow.weathers, id: \.self) { Text(Flow.label($0)).tag($0) } }
+            if !these.isEmpty {
+                Several(title: "Ở chỗ nào", none: tr("Chưa chọn"), items: these.map { one in
+                    let camera = home.cameras.first { $0.id == one.cameraId }?.name ?? one.cameraId
+                    return (one.id, one.name == camera ? one.name : "\(one.name), \(camera)", 0)
+                }, chosen: Binding(get: { when.spots ?? [] }, set: { when.spots = $0 }))
+            }
+            if these.isEmpty { note(rain ? "Chưa có chỗ phơi nào được canh mưa." : "Chưa vẽ chỗ nào để xem nắng.") }
+            else { note(rain ? "Lời nhắc mưa vẫn báo cả nhà như cũ. Luồng này làm thêm việc bạn chọn ở dưới. Mưa lúc không phơi đồ thì app không biết." : "App cần ít nhất 3 ngày nắng để học, và báo chậm khoảng 10 phút. Trời nhiều mây thì app coi là không biết.") }
+            NavigationLink("Mở Thời tiết hôm nay") { SettingsPage(api: api, now: .weather) }
         case "checkin":
             note("Chạy khi nhân viên nhập mã của khách hoặc bấm tên khách ở màn hình quầy. Khách phải đăng ký và đồng ý trước.")
             Several(title: "Camera nhận khuôn mặt khách", none: tr("Chỉ dùng mã"), items: home.cameras.map { ($0.id, $0.name, 0) }, chosen: $when.cameras)

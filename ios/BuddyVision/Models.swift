@@ -239,7 +239,7 @@ nonisolated struct Watch: Codable, Identifiable, Equatable {
 
     nonisolated struct Switching: Codable, Equatable { var gadget, seconds: Int }
 
-    static let kinds = ["door", "shutter", "light", "delivery", "person", "route", "laundry"]
+    static let kinds = ["door", "shutter", "light", "delivery", "person", "route"] // rain is set in Thời tiết hôm nay
     static func label(_ kind: String) -> String {
         switch kind {
         case "door": tr("Cửa, cổng")

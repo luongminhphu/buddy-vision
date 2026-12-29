@@ -1,67 +1,116 @@
 import SwiftUI
 
-/// The sun hours of places drawn on this camera, and the rain reminders that use it.
+/// Sun and rain today at one camera. Everything about it is set in Tự động hoá.
 struct WeatherSection: View {
     let api: API
-    var camera: Camera
-    var moves: Bool // the camera can turn, which starts the learning again
     var sun: Sun
     var rain: [Watch]? // nil until the server has answered
-    var changed: (Sun) -> Void
-    var edit: (Watch) -> Void
-    var sort: (String) -> Void
     @Environment(Session.self) private var session
-    @State private var drawing = false
 
     var body: some View {
         Section {
-            if camera.environment == "", session.role == .admin {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Camera này ở trong nhà hay ngoài trời? Camera trong nhà sẽ không hiện phần nắng mưa.")
-                    HStack {
-                        ForEach(["indoor", "outdoor"], id: \.self) { kind in
-                            let button = Button { sort(kind) } label: { Text(Camera.label(kind)).frame(maxWidth: .infinity, minHeight: 30) }
-                            if camera.environmentGuess == kind { button.prominent() } else { button.buttonStyle(.bordered) }
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-            if sun.areas.isEmpty, session.role == .admin {
-                Text("Vẽ chỗ phơi đồ, chỗ để xe hoặc chậu cây trên hình. Sau vài ngày nắng, Buddy Vision cho biết chỗ đó có nắng lúc nào.").foregroundStyle(Color.muted)
-            }
-            ForEach(sun.areas.indices, id: \.self) { i in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(sun.areas[i].name).font(.headline)
-                    Text(sun.areas[i].text).font(.subheadline).foregroundStyle(Color.muted)
-                    if !sun.areas[i].hours.isEmpty { SunBar(hours: sun.areas[i].hours, minute: sun.minute) }
-                }
-                .padding(.vertical, 4)
-            }
-            if session.role == .admin {
-                Button("Vẽ vùng", systemImage: "square.dashed") { drawing = true }
-                    .sheet(isPresented: $drawing) { SunEditor(api: api, camera: camera, moves: moves, areas: sun.areas, saved: changed) }
-            }
+            SunAreas(sun: sun)
             ForEach(rain ?? []) { watch in
-                HStack {
-                    Image(systemName: Watch.symbol(watch.kind)).foregroundStyle(.tint).frame(width: 32).accessibilityHidden(true)
-                    VStack(alignment: .leading) {
-                        Text(watch.name).font(.headline)
-                        Text(watch.enabled ? watch.summary : tr("Đang tắt")).fixedSize(horizontal: false, vertical: true).font(.subheadline).foregroundStyle(Color.muted)
-                    }
-                    Spacer()
-                    if session.role == .admin {
-                        Button { edit(watch) } label: { Label("Sửa lời nhắc \(watch.name)", systemImage: "pencil").labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
-                            .buttonStyle(.borderless)
-                    }
-                }
+                Label {
+                    Text(watch.name).font(.headline)
+                    Text(watch.enabled ? watch.summary : tr("Đang tắt")).fixedSize(horizontal: false, vertical: true)
+                } icon: { Image(systemName: Watch.symbol(watch.kind)) }
             }
-            if rain?.isEmpty == true, session.role == .admin {
-                Button("Nhắc khi mưa mà đồ còn phơi", systemImage: "cloud.rain") {
-                    edit(Watch(kind: "laundry", cameraId: camera.id, fromCameraId: "", from: "08:00", to: "18:00"))
-                }
-            }
+            if session.role == .admin { NavigationLink("Sửa trong Tự động hoá") { SettingsPage(api: api, now: .weather) } }
         } header: { TipHeader("Thời tiết hôm nay", "weather") }
+    }
+}
+
+/// The places drawn for the sun on one camera: what is known now, and the usual hours.
+private struct SunAreas: View {
+    var sun: Sun
+
+    var body: some View {
+        ForEach(sun.areas.indices, id: \.self) { i in
+            VStack(alignment: .leading, spacing: 6) {
+                Text(sun.areas[i].name).font(.headline)
+                Text(sun.areas[i].text).font(.subheadline).foregroundStyle(Color.muted)
+                if !sun.areas[i].hours.isEmpty { SunBar(hours: sun.areas[i].hours, minute: sun.minute) }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+}
+
+/// Every rain reminder and every place drawn for the sun. Flows can wait for both.
+struct WeatherView: View {
+    private struct Drawing: Identifiable { var camera: Camera; var sun: Sun; var moves: Bool; var id: String { camera.id } }
+
+    let api: API
+    @Environment(Session.self) private var session
+    @State private var cameras: [Camera] = []
+    @State private var gadgets: [Gadget] = []
+    @State private var rains: [Watch]? // nil until the server has answered
+    @State private var suns: [String: Sun] = [:] // by camera, only those with something drawn
+    @State private var editing: Watch?
+    @State private var drawing: Drawing?
+    @State private var opening = false
+    @State private var error: Error?
+
+    var body: some View {
+        let dry = cameras.filter { $0.environment != "indoor" }, free = dry.filter { suns[$0.id] == nil }, admin = session.role == .admin
+        SoftList {
+            if let rains {
+                if admin, dry.isEmpty { Section { Text(tr("Chưa có camera ngoài trời nào.") + " " + tr("Xếp ở trang Camera") + ".") } }
+                Section {
+                    ForEach(rains) { WatchRow(api: api, watch: $0, gadgets: gadgets, error: $error, edit: { editing = $0 }, done: load) }
+                    if rains.isEmpty { Text("Nhắc cả nhà khi có vẻ đang mưa mà đồ còn phơi. Tính năng này cần dịch vụ AI.").foregroundStyle(Color.muted) }
+                    if admin, let first = dry.first {
+                        Button("Nhắc khi mưa", systemImage: "cloud.rain") { editing = Watch(kind: "laundry", cameraId: first.id, fromCameraId: "", from: "08:00", to: "18:00") }
+                    }
+                } header: { Text("Mưa") }
+                Section {
+                    ForEach(cameras.filter { suns[$0.id] != nil }) { camera in
+                        HStack {
+                            Label(camera.name, systemImage: "web.camera")
+                            Spacer()
+                            if admin { Button { draw(camera) } label: { Label("Sửa vùng nắng ở \(camera.name)", systemImage: "pencil").labelStyle(.iconOnly).frame(width: 44, height: 44) }.buttonStyle(.borderless).disabled(opening) }
+                        }
+                        if let sun = suns[camera.id] { SunAreas(sun: sun) }
+                    }
+                    if suns.isEmpty { Text("Vẽ chỗ phơi đồ, chỗ để xe hoặc chậu cây trên hình. Sau vài ngày nắng, Buddy Vision cho biết chỗ đó có nắng lúc nào.").foregroundStyle(Color.muted) }
+                    if admin, free.count == 1 { Button("Vẽ vùng", systemImage: "square.dashed") { draw(free[0]) }.disabled(opening) } else if admin, !free.isEmpty {
+                        Menu { Section("Vẽ trên camera nào?") { ForEach(free) { camera in Button(camera.name) { draw(camera) } } } } label: { Label("Vẽ vùng", systemImage: "square.dashed").frame(maxWidth: .infinity, minHeight: 30, alignment: .leading) }.disabled(opening)
+                    }
+                } header: { Text("Nắng") } footer: { Text("Camera ngoài trời nhận ra mưa và nắng. Luồng dùng được cả hai trong ô Khi, khối Nắng mưa.") }
+            } else { LoadingOrRetry { await load() } }
+        }
+        .navigationTitle("Thời tiết hôm nay").navigationBarTitleDisplayMode(.inline).tip("weather")
+        .sheet(item: $editing, onDismiss: { Task { await load() } }) { WatchForm(api: api, cameras: cameras, gadgets: gadgets, watch: $0) }
+        .sheet(item: $drawing) { one in SunEditor(api: api, camera: one.camera, moves: one.moves, areas: one.sun.areas) { suns[one.id] = $0.areas.isEmpty ? nil : $0 } }
+        .task { await load() }
+        .errorAlert($error)
+    }
+
+    /// What is drawn there, and whether it can turn away from it, is asked anew.
+    private func draw(_ camera: Camera) {
+        opening = true
+        Task {
+            defer { opening = false }
+            do {
+                let sun: Sun = try await api.get("/api/cameras/\(camera.id)/sun"), detail: CameraDetail? = try? await api.get("/api/cameras/\(camera.id)")
+                drawing = Drawing(camera: camera, sun: sun, moves: detail?.panTilt == true || detail?.zoom == true)
+            } catch where !error.isCancellation { self.error = error } catch {}
+        }
+    }
+
+    private func load() async {
+        do {
+            cameras = session.layout.sorted(try await api.get("/api/cameras"))
+            gadgets = (try? await api.get("/api/gadgets")) ?? gadgets
+            let watches: [Watch] = try await api.get("/api/watches")
+            var drawn: Set<String>
+            do { let spots: [Flow.Spot] = try await api.get("/api/weather"); drawn = Set(spots.filter { $0.kind == "sun" }.map(\.cameraId)) }
+            catch let error as APIError where error.code == "server" { drawn = Set(cameras.filter { $0.environment != "indoor" }.map(\.id)) } // an older server doesn't tell
+            var found: [String: Sun] = [:]
+            for id in drawn { let sun: Sun = try await api.get("/api/cameras/\(id)/sun"); if !sun.areas.isEmpty { found[id] = sun } }
+            (suns, rains) = (found, watches.filter { $0.kind == "laundry" })
+        } catch where !error.isCancellation { self.error = error } catch {}
     }
 }
 

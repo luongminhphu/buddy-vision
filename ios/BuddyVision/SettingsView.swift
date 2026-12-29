@@ -49,7 +49,7 @@ struct SettingsGroup {
         SettingsGroup(title: "Cá nhân hoá", symbol: "paintpalette", pages: [.look, .order]),
         SettingsGroup(title: "Tài khoản", symbol: "person.crop.circle", pages: [.account, .users, .signin, .activity]),
         SettingsGroup(title: "Thông báo", symbol: "bell", pages: [.notifications, .reminders, .channels]),
-        SettingsGroup(title: "Tự động hoá", symbol: "point.3.connected.trianglepath.dotted", pages: [.automations, .children]),
+        SettingsGroup(title: "Tự động hoá", symbol: "point.3.connected.trianglepath.dotted", pages: [.automations, .weather, .children]),
         SettingsGroup(title: .sites, symbol: "building.2", pages: [.rules, .rhythm]),
         SettingsGroup(title: .devices, symbol: "web.camera", pages: [.gadgets, .router, .imou, .firmware]),
         SettingsGroup(title: "AI", symbol: "sparkles", pages: [.ai]),
@@ -134,6 +134,7 @@ struct SettingsPage: View {
         case .child: ChildrenView(api: api)
         case .children: ChildSettingsView(api: api)
         case .automations: AutomationsView(api: api)
+        case .weather: WeatherView(api: api)
         case .counter: CounterView(api: api)
         }
     }

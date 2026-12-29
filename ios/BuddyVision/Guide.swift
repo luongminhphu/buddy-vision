@@ -23,7 +23,7 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, manage, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, counter, imou
+        case firmware, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, manage, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, weather, counter, imou
 
         var name: LocalizedStringResource {
             switch self {
@@ -52,11 +52,12 @@ enum Guide {
             case .diagnosis: "Chẩn đoán"
             case .child, .children: "An toàn cho bé"
             case .automations: "Tự động hoá"
+            case .weather: "Thời tiết hôm nay"
             case .counter: "Màn hình quầy"
             }
         }
 
-        func opens(for role: Role) -> Bool { role == .admin || [.known, .notifications, .reminders, .account, .order, .rhythm, .look, .child].contains(self) || role == .operate && [.automations, .counter].contains(self) }
+        func opens(for role: Role) -> Bool { role == .admin || [.known, .notifications, .reminders, .account, .order, .rhythm, .look, .child, .weather].contains(self) || role == .operate && [.automations, .counter].contains(self) }
     }
 
     static func topic(_ id: String) -> Topic? { chapters.lazy.flatMap(\.topics).first { $0.id == id } }
@@ -338,10 +339,11 @@ enum Guide {
                 "App cần 7 ngày để biết giờ thường lệ của nhà.",
                 "Người thân thấy một dòng chữ. Camera không nhìn rõ thì app nói không biết.",
             ]),
-            Topic(id: "weather", question: "Thời tiết hôm nay", tip: "Nhắc cất đồ khi mưa, và cho biết chỗ nào thường có nắng lúc nào.", note: "Đây không phải dự báo. Khi nhiều mây, app nói chưa chắc thay vì đoán.", also: "mua nang phoi do", steps: false, shots: [
+            Topic(id: "weather", question: "Thời tiết hôm nay", tip: "Nằm ở Cài đặt, mục Tự động hoá. Nhắc cất đồ khi mưa, cho biết chỗ nào có nắng lúc nào, và làm khối Khi cho luồng.", note: "Đây không phải dự báo. App chỉ xem mưa khi có đồ đang phơi, và có thể nhầm. Khi nhiều mây, app nói chưa chắc thay vì đoán. Nắng tới hoặc hết thì luồng chạy chậm khoảng 10 phút.", also: "mua nang phoi do troi mua automation", steps: false, page: .weather, shots: [
                 "Mưa: nhắc khi có vẻ đang mưa mà đồ còn phơi. Cần dịch vụ AI.",
                 "Nắng: quản trị viên khoanh tối đa 3 vùng trên camera đứng yên.",
                 "Sau ít nhất 3 ngày nắng, app biết chỗ đó thường có nắng lúc nào.",
+                "Trong luồng, chọn khối Nắng mưa ở ô Khi: mưa mà đồ còn phơi, bắt đầu có nắng, hoặc hết nắng.",
             ]),
             Topic(id: "assistant", name: "Trợ lý nhà", question: "Trợ lý nhà nhìn thấy gì", tip: "Hỏi về nhà bằng lời thường. AI trả lời từ một ảnh camera vừa chụp.", note: "AI có thể nhầm. Đừng dùng thay cho báo động.", also: "ai claude hoi nha api key", page: .ai, shots: [
                 "Hỏi như nói chuyện.",
