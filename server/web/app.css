@@ -881,7 +881,7 @@ dt:has(+ .copied) { align-self: center }
 .sure input { flex: none; width: 24px; height: 24px; accent-color: var(--accent) }
 @media (max-width: 400px) { .controls .magnify .icon { display: none } }
 @media (max-width: 370px) { .top > .row:not(:first-child, #x) { flex-wrap: wrap } .until { flex-wrap: wrap; white-space: normal } }
-.sun .stack > div > button, .sun .row > button { min-width: 11rem }
+:is(.sun .stack > div, .sun .row) > button:not(.square) { min-width: 11rem }
 .tries button { min-height: 44px; padding-inline: .8rem; font-weight: 500 }
 
 /* other homes */

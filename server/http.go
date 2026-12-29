@@ -144,6 +144,7 @@ func (a *app) routes() http.Handler {
 		{"GET /api/cameras/{id}", viewer, a.getCamera},
 		{"GET /api/cameras/{id}/snapshot", viewer, a.getSnapshot},
 		{"GET /api/cameras/{id}/sun", viewer, a.getSun},
+		{"GET /api/weather", viewer, a.listSpots},
 		{"PUT /api/cameras/{id}/sun", admin, a.setSun},
 		{"POST /api/cameras/{id}/live", viewer, a.startLive},
 		{"POST /api/cameras/{id}/warm", viewer, a.warmLive},

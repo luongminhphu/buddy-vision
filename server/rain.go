@@ -95,6 +95,7 @@ func (a *app) lookForRain(ctx context.Context, w watch, now time.Time) {
 	s.asked++
 	if a.washingSince(ctx, w, now) != 0 { // it may have been brought in since the last look
 		a.raise(w, "Có vẻ đang mưa, đồ còn phơi ở "+w.Name, now)
+		go a.automate(occurrence{kind: "weather", cameraID: w.CameraID, spot: rainSpot(w.ID), becomes: rainComes, name: w.Name, at: now})
 	}
 }
 

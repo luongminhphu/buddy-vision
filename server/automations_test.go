@@ -423,7 +423,7 @@ func TestReadyFlows(t *testing.T) {
 		return out
 	}
 	list := read().Templates
-	if len(list) != 24 || list[0].Group != "child" || list[0].Missing != "" || list[0].Automation == nil || !list[0].Child {
+	if len(list) != 26 || list[0].Group != "child" || list[0].Missing != "" || list[0].Automation == nil || !list[0].Child {
 		t.Fatalf("%d flows, the first %+v", len(list), list[0])
 	}
 	a.store.saveChild(child{Name: "Bin", Enabled: true, Cameras: map[string]string{"cam": roleAvoid}}, "test", time.Now())
@@ -432,7 +432,7 @@ func TestReadyFlows(t *testing.T) {
 	saved := 0
 	for _, x := range read().Templates {
 		if x.Automation == nil {
-			if x.ID != "queue" && x.ID != "stranger" && x.ID != "night-indoor" && x.ID != "night-outdoor" && x.ID != "nobody-home" && x.ID != "child-where" && x.ID != "child-path" {
+			if x.ID != "queue" && x.ID != "stranger" && x.ID != "night-indoor" && x.ID != "night-outdoor" && x.ID != "nobody-home" && x.ID != "child-where" && x.ID != "child-path" && x.ID != "rain" && x.ID != "sun" {
 				t.Errorf("%s still misses %q", x.ID, x.Missing)
 			}
 			continue
