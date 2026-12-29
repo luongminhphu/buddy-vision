@@ -3164,13 +3164,15 @@ const diagnosis = box => section(box, tr('Chẩn đoán'), () => api('GET', '/ap
     d.on && h('div', { className: 'row end' }, off)].filter(Boolean));
 });
 
+/** Claude Code on Windows, in $c. Not the Claude app, whose claude.exe has the same name and often comes first; and the .exe or .cmd,
+    because Windows may forbid the .ps1 that npm puts beside them. */
+const FIND_CLAUDE = '$env:Path = "$env:USERPROFILE\\.local\\bin;$env:Path"; $c = (Get-Command claude.exe, claude.cmd -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch "WindowsApps|AnthropicClaude" } | Select-Object -First 1).Source';
+
 /** One line that installs Claude Code where it is missing, replaces an older key and calls the server once, so that this page sees it. */
 function connectCommand(machine, { url, key }) {
   const add = `mcp add --transport http --scope user buddy-vision ${url} --header "Authorization: Bearer ${key}"`;
   if (machine === 'unix') return `export PATH="$HOME/.local/bin:$PATH"; command -v claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash; claude mcp remove --scope user buddy-vision >/dev/null 2>&1; claude ${add} && claude mcp get buddy-vision`;
-  // The .exe or .cmd, because Windows may forbid the .ps1 that npm puts beside them.
-  const find = '$c = (Get-Command claude.exe, claude.cmd -ErrorAction SilentlyContinue | Select-Object -First 1).Source';
-  return `$env:Path = "$env:USERPROFILE\\.local\\bin;$env:Path"; ${find}; if (!$c) { powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"; ${find} }; if ($c) { & $c mcp remove --scope user buddy-vision *> $null; & $c ${add}; & $c mcp get buddy-vision }`;
+  return `${FIND_CLAUDE}; if (!$c) { powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"; ${FIND_CLAUDE} }; if ($c) { & $c mcp remove --scope user buddy-vision *> $null; & $c ${add}; & $c mcp get buddy-vision }`;
 }
 
 /** What each camera runs, and how to update it. Every update is confirmed here by an admin, one camera at a time. */

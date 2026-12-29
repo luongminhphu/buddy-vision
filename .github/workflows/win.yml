@@ -1,0 +1,34 @@
+name: Windows trial
+on:
+  push:
+    branches: [claude/project-thread-wqj42g]
+permissions:
+  contents: read
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with: {fetch-depth: 0}
+      - uses: actions/setup-go@v6
+        with: {go-version-file: server/go.mod}
+      - run: node .github/win.mjs; cd server; go build -o ../stub.exe ./wintest
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $log = "$pwd\calls.txt"
+          Start-Process "$pwd\stub.exe" $log
+          "PS $($PSVersionTable.PSVersion)"
+          Get-Command claude* -All | ft Name, Source | Out-String
+          function Try-It($name, $file) { "=== $name"; '' > $log; powershell -NoProfile -ExecutionPolicy Bypass -File $file 2>&1 | Out-String; "--- calls:"; Get-Content $log }
+          $desk = "$env:RUNNER_TEMP\WindowsApps"; mkdir $desk | Out-Null
+          Copy-Item C:\Windows\System32\whoami.exe "$desk\claude.exe"
+          $clean = $env:Path
+          $env:Path = "$desk;$clean"
+          Try-It 'OLD, only the Claude app present' old.ps1
+          Try-It 'NEW, only the Claude app present' new.ps1
+          Try-It 'NEW again' new.ps1
+          $env:Path = $clean
+          Try-It 'OLD, Claude Code installed, no app' old.ps1
+          exit 0
