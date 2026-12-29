@@ -13,6 +13,8 @@ pub const HOLDS: usize = 256;
 const TURN: u64 = 10_000_000; // ns
 /// A thread that ran for less than QUICK in the current WINDOW mostly waits, and someone waits for it: when it wakes, it
 /// goes before all that compute. They go first once they have waited for PATIENCE, so nobody waits for ever.
+/// One that goes on computing after it woke gives way after SHORT, and has the rest of its turn like the others.
+const SHORT: u64 = 1_000_000;
 const WINDOW: u64 = 100_000_000;
 const QUICK: u64 = 20_000_000;
 const PATIENCE: u64 = 50_000_000;
@@ -384,11 +386,15 @@ impl All {
         if let Some(c) = self.cpus[last].idle.then_some(last).or_else(|| self.cpus.iter().position(|c| c.idle)) {
             self.cpus[c].idle = false;
             cpu::nudge(c);
-        } else if quick {
-            // Every processor is busy: one that computes makes room at once. Best this one, as it is here already, or else
-            // the one where this thread was before.
-            let computes = |c: &usize| self.cpus[*c].thread.is_some() && !self.cpus[*c].quick && !self.cpus[*c].cut;
-            if let Some(c) = [cpu::number(), last].into_iter().find(computes).or_else(|| (0..self.cpu_count).find(computes)) {
+        } else if woke || self.threads[t].left == 0 {
+            // Every processor is busy. For a quick one, a thread that computes makes room at once; for another, one whose
+            // turn is over and that goes on only because nobody wanted its place: its processor would not come in by
+            // itself. (One that only made room for a quick one is back in a moment.) Best this one, as it is here already, or else the one where this thread was before.
+            let gives = |c: &usize| {
+                let c = &self.cpus[*c];
+                c.thread.is_some() && !c.cut && (now >= c.turn_ends || quick && !c.quick)
+            };
+            if let Some(c) = [cpu::number(), last].into_iter().find(gives).or_else(|| (0..self.cpu_count).find(gives)) {
                 self.cpus[c].cut = true;
                 if c != cpu::number() {
                     cpu::nudge(c);
@@ -404,7 +410,13 @@ impl All {
         let own = &mut self.threads[t];
         let before = if own.ran.1 == now / WINDOW { own.ran.0 } else { 0 };
         own.ran = (before + now - since, now / WINDOW);
-        own.left = if cut && !quick { turn_ends.saturating_sub(now) } else { 0 };
+        own.left = if quick && now >= turn_ends && turn_ends > 0 {
+            TURN - SHORT
+        } else if cut && !quick {
+            turn_ends.saturating_sub(now)
+        } else {
+            0
+        };
         self.cpus[c].thread = None;
     }
 
@@ -597,7 +609,7 @@ impl All {
                 if !dying && state == State::Running && stays {
                     if self.signals(t, f) {
                         self.cpus[me].cut = false;
-                        let turn = if self.alone() { NEVER } else { turn_ends };
+                        let turn = if since_start() < turn_ends { turn_ends } else { NEVER }; // see ready()
                         cpu::timer(turn, self.earliest);
                         return;
                     }
@@ -632,7 +644,7 @@ impl All {
                 }
                 self.see(self.programs[p].space);
                 let (now, left) = (since_start(), self.threads[t].left);
-                let turn_ends = now + if left > 0 { left } else { TURN };
+                let turn_ends = now + if quick { SHORT } else if left > 0 { left } else { TURN };
                 self.cpus[me] = Cpu { thread: Some(t), since: now, turn_ends, quick, cut: false, ..self.cpus[me] };
                 continue;
             }

@@ -27,10 +27,10 @@ if [ $# -gt 0 ]; then
   exit
 fi
 build trying --features try --config profile.release.overflow-checks=true --config profile.release.debug-assertions=true # the same kernel, with ways to break it and a check of its own lists on every visit
-for c in bad waits fuzz space long undone words broken killed; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
+for c in bad waits fuzz space long undone words broken killed turns; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
 (cd "$here/together" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/together" .)
 python3 -c 'import sys; [sys.stdout.buffer.write(bytes([i % 251]) * 4096) for i in range(16384)]' > "$out/many"
-python3 "$here/pack.py" "$out/files" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" together="$out/together" input="$here/bad.c"
+python3 "$here/pack.py" "$out/files" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" together="$out/together" input="$here/bad.c"
 count=0
 most_jobs=$((($(nproc) + 1) / 2)) # each has four processors: more at once take turns on the real ones and only wait
 # Several emulators at once. What each has to say comes at the end, in order.
@@ -60,7 +60,11 @@ stopped 'never stops calling itself' 9 'nothing at'
 stopped 'makes a page writable that all programs share' 11 'shared pages writable: -1 -1'
 # Programs that do what they should.
 for seed in 1 2 3; do check "memory comes, moves and goes at random, $seed" "once bad 10 $seed" '60000 fine'; done
+most_jobs=1 # these look at the time, so nothing may run beside them
 check 'programs and threads wait for one another' 'once waits' '^right'
+check 'who sleeps is back soon beside threads that only compute' 'once turns' '^soon'
+wait
+most_jobs=$((($(nproc) + 1) / 2))
 check 'a program ends while another processor still gives back memory' 'once space all 100000 600000' 'STILL RUNNING'
 check 'a wake-up is not taken by another program' 'once words' 'all woke'
 for cpu in cortex-a72 cortex-a76; do cpu=$cpu check "programs are ended while their threads begin to wait, $cpu" 'once killed 60; once killed 60' 'all killed'; done
