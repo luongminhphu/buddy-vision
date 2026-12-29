@@ -1,0 +1,8 @@
+{
+  "version": "1.33.2",
+  "date": "2026-12-29T09:45:00+07:00",
+  "title": {"vi": "Mở app thấy ảnh camera ngay", "en": "Camera pictures as soon as you open the app"},
+  "better": [
+    {"vi": "Khi mở hoặc tải lại app, mỗi camera hiện ngay ảnh gần nhất trong 12 giờ qua kèm giờ chụp, rồi tự đổi sang ảnh mới.", "en": "When you open or reload the app, each camera shows its latest picture from the past 12 hours at once, with the time it was taken, until the new one arrives."}
+  ]
+}

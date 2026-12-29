@@ -39,6 +39,9 @@ func TestPrivacy(t *testing.T) {
 		return body
 	}
 	ask(200, "GET", path+"/snapshot", looks, nil)
+	ask(204, "GET", path+"/snapshot?last", looks, nil)
+	ask(200, "GET", path+"/snapshot?small", looks, nil)
+	ask(200, "GET", path+"/snapshot?last", looks, nil)
 	var live struct{ Path, Now string }
 	json.Unmarshal([]byte(ask(201, "POST", path+"/live", looks, map[string]any{})), &live)
 	events, stop := context.WithCancel(t.Context())
@@ -50,7 +53,7 @@ func TestPrivacy(t *testing.T) {
 	if body := ask(200, "GET", "/api/cameras", looks, nil); !strings.Contains(body, `"by":"Bà operator"`) {
 		t.Error(body)
 	}
-	for _, x := range [][2]string{{"GET", "/snapshot"}, {"GET", "/snapshot?small"}, {"POST", "/live"}, {"POST", "/warm"}} {
+	for _, x := range [][2]string{{"GET", "/snapshot"}, {"GET", "/snapshot?small"}, {"GET", "/snapshot?last"}, {"POST", "/live"}, {"POST", "/warm"}} {
 		if body := ask(423, x[0], path+x[1], looks, map[string]any{}); !strings.Contains(body, "private") {
 			t.Error(body)
 		}
@@ -72,7 +75,38 @@ func TestPrivacy(t *testing.T) {
 
 	ask(403, "DELETE", path+"/privacy", looks, nil)
 	ask(200, "DELETE", path+"/privacy", runs, nil)
+	ask(204, "GET", path+"/snapshot?last", looks, nil) // nothing from before it was covered
 	ask(200, "GET", path+"/snapshot", looks, nil)
+}
+
+func TestLastPicture(t *testing.T) {
+	a := testApp(t)
+	taken := func(ago time.Duration, data string, err error, last *shot) *shot {
+		s := &shot{started: time.Now().Add(-ago), done: make(chan struct{}), data: []byte(data), kind: "image/jpeg", err: err, last: last}
+		close(s.done)
+		return s
+	}
+	busy := &shot{started: time.Now(), done: make(chan struct{}), last: taken(time.Hour, "before", nil, nil)}
+	for _, x := range []struct {
+		name string
+		now  *shot
+		want string
+	}{
+		{"none yet", nil, ""},
+		{"a good one", taken(time.Hour, "good", nil, nil), "good"},
+		{"one on its way", busy, "before"},
+		{"the newest failed", taken(time.Minute, "", errors.New("no answer"), taken(time.Hour, "before", nil, nil)), "before"},
+		{"too old", taken(13*time.Hour, "old", nil, nil), ""},
+	} {
+		a.shots["cam/small"] = x.now
+		got := ""
+		if s := a.lastShot("cam"); s != nil {
+			got = string(s.data)
+		}
+		if got != x.want {
+			t.Errorf("%s: %q, not %q", x.name, got, x.want)
+		}
+	}
 }
 
 func TestPrivacyEndsByItself(t *testing.T) {

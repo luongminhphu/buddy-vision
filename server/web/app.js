@@ -535,7 +535,16 @@ function snapshot(cam) {
   };
   const last = lastPictures.get(cam.id);
   if (last && now() - last.at < 600 && !covered(cam.id)) show(last);
-  let hidden;
+  let hidden, asked;
+  /** The server's last picture, for someone who just opened the app: the camera takes a moment for a new one. */
+  const before = async () => {
+    try {
+      const response = await api('GET', `/api/cameras/${encodeURIComponent(cam.id)}/snapshot?last`);
+      if (response.status !== 200) return;
+      const at = now() - response.headers.get('X-Picture-Age'), blob = await response.blob();
+      if (!asked && !covered(cam.id)) show({ blob, at });
+    } catch { /* the new picture tells what is wrong */ }
+  };
   const load = async () => {
     const cover = covered(cam.id);
     hidden = JSON.stringify(cover);
@@ -548,11 +557,13 @@ function snapshot(cam) {
     if (img.hidden) note.textContent = tr('Đang lấy hình');
     try {
       const blob = await (await api('GET', `/api/cameras/${encodeURIComponent(cam.id)}/snapshot?small`)).blob(), picture = { blob, at: now() };
+      asked = true;
       if (covered(cam.id)) return;
       if (state.user) lastPictures.set(cam.id, picture);
       show(picture);
-    } catch (error) { if (covered(cam.id)) return; lastPictures.delete(cam.id); [img.hidden, note.hidden, note.textContent, time.textContent] = [true, false, error.message, '']; }
+    } catch (error) { asked = true; if (covered(cam.id)) return; lastPictures.delete(cam.id); [img.hidden, note.hidden, note.textContent, time.textContent] = [true, false, error.message, '']; }
   };
+  if (img.hidden && !covered(cam.id)) before();
   load();
   addEventListener('recovered', load);
   const timer = setInterval(() => { if (!document.hidden && !el.hidden) load(); }, 15000);

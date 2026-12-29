@@ -895,6 +895,9 @@ func (a *app) listBrands(w http.ResponseWriter, r *request) error {
 
 func (a *app) getSnapshot(w http.ResponseWriter, r *request) error {
 	id := r.PathValue("id")
+	if r.URL.Query().Has("last") {
+		return a.sendLastShot(w, id)
+	}
 	s := a.shot(id, r.URL.Query().Has("small"))
 	select {
 	case <-s.done:
@@ -908,6 +911,38 @@ func (a *app) getSnapshot(w http.ResponseWriter, r *request) error {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(s.data)
 	return nil
+}
+
+// sendLastShot gives the small picture that is here already, and how many seconds old it is, without asking the camera.
+// Someone who opens the app then sees something while the camera takes a new one.
+func (a *app) sendLastShot(w http.ResponseWriter, id string) error {
+	s := a.lastShot(id)
+	if err := a.hidden(id); err != nil { // last, as it may be covered just now
+		return err
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if s == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+	w.Header().Set("Content-Type", s.kind)
+	w.Header().Set("X-Picture-Age", strconv.Itoa(int(time.Since(s.started).Seconds())))
+	w.Write(s.data)
+	return nil
+}
+
+// lastShot is nil without a picture from the last twelve hours: the app says only the time of day of a picture.
+func (a *app) lastShot(id string) *shot {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := a.shots[id+"/small"]
+	if s != nil && !s.good() {
+		s = s.last
+	}
+	if s == nil || time.Since(s.started) > 12*time.Hour {
+		return nil
+	}
+	return s
 }
 
 // warmLive is told that someone points at this camera, so its video is likely next. Ready beforehand, it opens at once.
@@ -931,6 +966,17 @@ type shot struct {
 	data    []byte
 	kind    string
 	err     error
+	last    *shot // the good one before it, until this one is good; under app.mu
+}
+
+// good tells whether there is a picture by now.
+func (s *shot) good() bool {
+	select {
+	case <-s.done:
+		return s.err == nil
+	default:
+		return false
+	}
 }
 
 // shot returns a picture at most shotAge old. However many people look, the camera is asked once.
@@ -953,6 +999,14 @@ func (a *app) shot(id string, small bool) *shot {
 		}
 	}
 	s := &shot{started: time.Now(), done: make(chan struct{})}
+	if before := a.shots[key]; before != nil && small {
+		if before.good() {
+			before.last = nil // one is enough
+			s.last = before
+		} else {
+			s.last = before.last
+		}
+	}
 	a.shots[key] = s
 	go func() {
 		defer spoke.Caught()
