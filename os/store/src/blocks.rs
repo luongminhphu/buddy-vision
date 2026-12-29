@@ -6,7 +6,8 @@ pub const BLOCK: usize = 4096;
 const VERSION: u32 = 1;
 
 /// What a disk was made for. It says so itself, in its first block, so that a later kernel can choose other numbers for
-/// new disks and still read this one.
+/// new disks and still read this one. That block never changes its order: eight letters, a sum of the 500 bytes that
+/// follow it, the version, what a kernel needs to know, and the numbers. What stands behind them is ignored.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Shape {
     pub blocks: u32,
@@ -95,20 +96,16 @@ impl Shape {
             return Err(Error::Damaged);
         }
         let n = |i: usize| word(b, 12 + i * 4);
-        if n(0) != VERSION || n(1) & !NEEDS != 0 {
+        let (blocks, files) = (n(2), n(3));
+        if n(0) != VERSION || n(1) & !NEEDS != 0 || !(1..=1 << 16).contains(&files) {
             return Err(Error::Newer);
         }
-        let s = Shape { blocks: n(2), files: n(3), pieces: n(4), commit: n(5), list: n(6), log: n(7) };
-        // In this order, so that no sum is too large for its number.
-        let right = s.blocks <= disk.min(1 << 31)
-            && (1..=1 << 16).contains(&s.files)
-            && (1..=1 << 20).contains(&s.pieces)
-            && (1..=64).contains(&s.commit)
-            && s.list <= 1 << 20
-            && s.log <= 1 << 20
-            && s.list >= Self::least_list(s.files, s.pieces)
-            && s.log >= 4 * s.commit
-            && s.data() < s.blocks;
+        // This kernel is only tried with the numbers that it chooses itself.
+        let s = Shape::with(blocks, files);
+        if [n(4), n(5), n(6), n(7)] != [s.pieces, s.commit, s.list, s.log] {
+            return Err(Error::Newer);
+        }
+        let right = blocks <= disk.min(1 << 31) && s.data() < blocks;
         if right { Ok(s) } else { Err(Error::Damaged) }
     }
 }

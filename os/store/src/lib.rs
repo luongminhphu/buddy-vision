@@ -18,6 +18,7 @@
 //! what is in a file is written and flushed before `written` is called, and a write is reported as done only when it is.
 //!
 //! shortcut: all names and places in memory, about 400 bytes a file, up to 65536 files; beyond that a tree on the disk
+//! shortcut: what a file had comes free at once, 30 ms for a terabyte; in parts when files get larger than some GB
 //! shortcut: the pieces of a file are a chain, walked from its front; a file in thousands of pieces needs a tree
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)] // but for the processor's own sums, in blocks.rs
@@ -646,7 +647,7 @@ impl<'a> Store<'a> {
             i = self.m.pieces[i as usize].next;
         }
         let behind = (near != NONE).then(|| self.m.pieces[near as usize]).map(|p| p.start + p.count);
-        // A file that grows keeps as much room behind a new place as it has grown so far, up to 256 MB: files that
+        // A file that grows keeps room behind a new place, four times what it has so far, up to 256 MB: files that
         // are written side by side would else cut one another into pieces of 1 MB, and there are only so many pieces.
         let (start, count) = self.free_run(behind, want.min(room), at.saturating_mul(4).clamp(256, 1 << 16)).ok_or(NoRoom)?;
         self.clock += 1;

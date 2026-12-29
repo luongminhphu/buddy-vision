@@ -73,7 +73,7 @@ impl Card {
     }
 
     /// Waits for something that takes a moment. Only while the machine starts, and after mistakes: then all others wait
-    /// too, so it is a millisecond at most. What takes longer is awaited in `look`.
+    /// too, so each is a millisecond at most. What takes longer is awaited in `look`.
     fn wait_for(&self, ns: u64, f: impl Fn(&Card) -> bool) -> Result<(), &'static str> {
         let until = since_start() + if self.ready { ns.min(1_000_000) } else { ns };
         while !f(self) {
@@ -93,10 +93,10 @@ impl Card {
         wait(20_000);
         self.write(CLOCK, patient | (half & 0xff) << 8 | (half >> 8) << 6 | 1);
         wait(20_000);
-        self.wait_for(100_000_000, |c| c.read(CLOCK) & 2 != 0)?;
-        self.write(CLOCK, patient | (half & 0xff) << 8 | (half >> 8) << 6 | 5);
+        let steady = self.wait_for(100_000_000, |c| c.read(CLOCK) & 2 != 0);
+        self.write(CLOCK, patient | (half & 0xff) << 8 | (half >> 8) << 6 | 5); // in any case: nobody else would
         wait(20_000);
-        Ok(())
+        steady
     }
 
     fn command(&self, which: u32, argument: u32, how: u32) -> Result<u128, &'static str> {
@@ -112,7 +112,8 @@ impl Card {
         self.wait_for(500_000_000, |c| c.read(STATE) & if which == 12 { 1 } else { 3 } == 0)?;
         self.write(NEWS, !0);
         self.write(ARGUMENT, argument);
-        self.write(COMMAND, which << 24 | (answer | checked | (how & 1) << 5) << 16 | how >> 1);
+        let stops = ((which == 12) as u32 * 3) << 6;
+        self.write(COMMAND, which << 24 | (stops | answer | checked | (how & 1) << 5) << 16 | how >> 1);
         self.wait_for(500_000_000, |c| c.read(NEWS) & (ANSWERED | BAD) != 0)?;
         if self.read(NEWS) & BAD != 0 {
             self.forget();

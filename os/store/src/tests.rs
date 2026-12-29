@@ -530,6 +530,11 @@ fn a_newer_disk() {
     let sum = blocks::crc(0, &b[12..SECTOR]);
     b[8..12].copy_from_slice(&sum.to_le_bytes());
     assert_eq!(Shape::read(&b, 700), Err(Newer));
+    let mut b = SMALL.block();
+    b[28] = 1; // another number of pieces
+    let sum = blocks::crc(0, &b[12..SECTOR]);
+    b[8..12].copy_from_slice(&sum.to_le_bytes());
+    assert_eq!(Shape::read(&b, 700), Err(Newer));
 }
 
 /// Anything may be on a disk, with good sums too. It is read or refused; it never brings the kernel down.

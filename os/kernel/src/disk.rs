@@ -133,7 +133,7 @@ pub struct Disk {
     moment: u64,
     begun: u64,
     ended: u64,
-    left: u64, // the last round that had more files to take than it could
+    kept: u64, // what changed up to here is on the card
 
     flying: Flying,
     list: [u32; MOST],
@@ -285,6 +285,10 @@ fn open(mut card: Card, reach: &core::ops::Range<usize>, total: usize) -> Result
     let new = block.starts_with(store::NEW);
     let shape = if new { Shape::new(size).ok_or(("the place for them on the memory card is too small", ""))? } else { Store::shape(&block, size).map_err(say)? };
 
+    let lists = shape.files as usize * (size_of::<Node>() + size_of::<Own>() + 16) + shape.pieces() as usize * size_of::<Piece>() + shape.blocks as usize / 7;
+    if lists > total / 4 {
+        return Err(("too little memory for so large a card", ""));
+    }
     let buffers = memory::reachable(2 * shape.buffer(), reach).ok_or(("no memory that the card can reach", ""))?;
     let buffer = |i: usize| unsafe { core::slice::from_raw_parts_mut((buffers + i * shape.buffer() + KOFF) as *mut u8, shape.buffer()) };
     let files = shape.files as usize;
@@ -318,7 +322,7 @@ fn open(mut card: Card, reach: &core::ops::Range<usize>, total: usize) -> Result
         hand: 0, changed: empty, wanted: empty, changed_count: 0, placeless: 0, order: 0,
         asked: Files { list: [(0, 0); FILES], count: 0 },
         going: Files { list: [(0, 0); FILES], count: 0 },
-        more: false, all: false, latest: NEVER, step: Step::Idle, cursor: NONE, until_order: 0, moment: 0, begun: 0, ended: 0, left: 0,
+        more: false, all: false, latest: NEVER, step: Step::Idle, cursor: NONE, until_order: 0, moment: 0, begun: 0, ended: 0, kept: 0,
         flying: Flying::Nothing, list: [0; MOST], run: 0, told: 0, careful: 0, broken: false,
     };
     // A cut can leave blocks behind the end of a file.
@@ -633,7 +637,7 @@ impl Disk {
             // Perhaps some comes free: what programs gave back is free after the next commit, and pieces become one
             // when they are kept. Nothing else is worth waiting for.
             let (free, _) = self.store.room();
-            let pieces = self.changed_count > 0 && self.store.sure() < free;
+            let pieces = self.placeless > 0 && self.store.sure() < free;
             if !self.store.more_to_come() && !pieces {
                 return Err(NO_ROOM);
             }
@@ -913,25 +917,24 @@ impl Disk {
         Ok(round)
     }
 
-    /// The same for everything there is.
+    /// The same for everything there is. The answer is for `all_kept`.
     pub fn keep_all(&mut self) -> Result<u64, isize> {
         self.works()?;
         if self.step == Step::Idle && self.store.is_clean() && self.changed_count == 0 {
             return Ok(0);
         }
-        let round = self.begun + 1;
+        self.order += 1; // what a round must come to, also when no page is changed
         self.more_pages();
-        Ok(round)
+        Ok(self.order)
     }
 
     pub fn is_over(&self, round: u64) -> Result<bool, isize> {
         if self.ended >= round { Ok(true) } else if self.broken { Err(FAILED) } else { Ok(false) }
     }
 
-    /// When a round that took everything, or one after it, had to leave files to the next one: the round to wait for.
-    /// shortcut: with more than 256 files changing all the time that never ends; remember what was changed before the call
-    pub fn left_to(&self, round: u64) -> Option<u64> {
-        (self.left >= round).then_some(self.left + 1)
+    /// Whether all that was changed before `keep_all` gave this number is kept.
+    pub fn all_kept(&self, order: u64) -> Result<bool, isize> {
+        if self.kept >= order { Ok(true) } else if self.broken { Err(FAILED) } else { Ok(false) }
     }
 
     fn until(&self) -> u64 {
@@ -1043,9 +1046,6 @@ impl Disk {
         self.latest = if left { now } else if all { NEVER } else { self.latest };
         (self.cursor, self.until_order) = (self.changed.first, self.order);
         self.begun += 1;
-        if left {
-            self.left = self.begun;
-        }
         self.step = Step::Pages;
     }
 
@@ -1057,6 +1057,9 @@ impl Disk {
         }
         self.going.count = 0;
         (self.ended, self.step) = (self.begun, Step::Idle);
+        // The first of the list changed before all others. A round leaves files when there are more than it takes.
+        let first = self.changed.first;
+        self.kept = if first == NONE { self.until_order } else { self.until_order.min(self.pages[first as usize].order - 1) };
         if self.changed_count > 0 || !self.store.is_clean() {
             self.soon();
         }

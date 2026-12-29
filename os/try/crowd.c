@@ -67,6 +67,24 @@ static void *reads_on(void *name) {
     }
     return 0;
 }
+static void *rewrites(void *none) {
+    int f = open("/G", O_WRONLY);
+    for (int i = 0; !over; i++) pwrite(f, room, PAGE, i % 64 * PAGE);
+    close(f);
+    return 0;
+}
+static volatile long laps;
+static void *changes_on(void *none) {
+    char name[64];
+    for (int i = 0; !over; i++) {
+        sprintf(name, "/w/%d", i % 600);
+        int f = open(name, O_WRONLY);
+        if (f < 0 || pwrite(f, name, 8, 0) != 8) { must(f >= 0 && !"written"); break; }
+        close(f);
+        laps = (i + 1) / 600;
+    }
+    return 0;
+}
 static void *watches(void *seconds) {
     sleep((long)seconds);
     if (!over) puts("LOST: somebody waits for ever"), _exit(1);
@@ -128,6 +146,29 @@ int main(int count, char **words) {
         sync();
         struct stat s;
         if (!bad) syscall(9003);
+    } else if (!strcmp(what, "pieces")) { // no room is said though others go on to change what has its place
+        syscall(9008, n);
+        pthread_create(&a, 0, rewrites, 0);
+        pthread_create(&b, 0, watches, (void *)60);
+        int f = open("/holes", O_CREAT | O_RDWR, 0644);
+        for (n = 0; pwrite(f, room, PAGE, n * 2 * PAGE) == PAGE; n++);
+        int why = errno;
+        must(why == ENOSPC && n > 1000);
+        printf("%ld pieces\n", n);
+        over = 1;
+        pthread_join(a, 0);
+        must(!close(f) && !unlink("/holes"));
+        sync();
+    } else if (!strcmp(what, "always")) { // sync comes to an end while more files change than a round takes
+        syscall(9008, n);
+        pthread_create(&a, 0, changes_on, 0);
+        pthread_create(&b, 0, watches, (void *)20);
+        while (laps < 1) usleep(1000); // from then on all of it is in memory
+        long before = laps;
+        sync();
+        over = 1;
+        pthread_join(a, 0);
+        printf("%ld laps while sync ran\n", laps - before);
     } else if (!strcmp(what, "counted")) {
         for (int i = 0; i < 600; i++) {
             struct stat s;

@@ -729,18 +729,13 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 }
             };
             let Some(disk) = disk::get() else { return Ok(0) };
-            // The round that it waits for is noted; when a signal comes in between, it asks again for another.
+            // What it waits for is noted; when a signal comes in between, it asks again for another.
             if all.threads[t].done == 0 {
-                let round = if let Some(file) = what { disk.keep(file) } else { disk.keep_all() };
-                all.threads[t].done = card(all, t, round)? as usize;
+                let until = if let Some(file) = what { disk.keep(file) } else { disk.keep_all() };
+                all.threads[t].done = card(all, t, until)? as usize;
             }
-            // Everything: when there were more files than a round takes, also the rounds that follow.
-            let mut round = all.threads[t].done as u64;
-            while round != 0 && disk.is_over(round)? {
-                round = if what.is_none() { disk.left_to(round).unwrap_or(0) } else { 0 };
-            }
-            if round != 0 {
-                all.threads[t].done = round as usize;
+            let until = all.threads[t].done as u64;
+            if until != 0 && !(if what.is_some() { disk.is_over(until)? } else { disk.all_kept(until)? }) {
                 return Err(later(all, t, DISK));
             }
             0
