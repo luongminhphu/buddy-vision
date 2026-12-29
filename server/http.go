@@ -109,6 +109,7 @@ func (a *app) routes() http.Handler {
 	diagnose := a.diagnose()                                 // asks for a key of its own
 	mux.HandleFunc("POST /mcp", diagnose)
 	mux.HandleFunc("GET /mcp", diagnose)
+	mux.HandleFunc("POST /mcp/step", a.diagnosisStep)
 	mux.HandleFunc("GET /spoke/{code}", a.spokePage) // the code in the link, or the spoke's key, is the permission
 	mux.HandleFunc("GET /spoke/{code}/install.sh", a.spokeScript)
 	mux.HandleFunc("GET /spoke/{code}/raspberry-pi", a.spokeCard)

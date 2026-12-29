@@ -75,7 +75,27 @@ func TestDiagnosis(t *testing.T) {
 		return mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(context.Background(),
 			&mcp.StreamableClientTransport{Endpoint: p.srv.URL + "/mcp", HTTPClient: &http.Client{Transport: withKey{key, p.srv.Client().Transport}}, MaxRetries: -1}, nil)
 	}
+	step := func(key, step string, want int) {
+		t.Helper()
+		r, _ := http.NewRequest("POST", p.srv.URL+"/mcp/step", strings.NewReader(step))
+		r.Header.Set("Authorization", "Bearer "+key)
+		answer, err := p.srv.Client().Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		answer.Body.Close()
+		if answer.StatusCode != want {
+			t.Errorf("step %q: %d", step, answer.StatusCode)
+		}
+	}
 	d := made()
+	step("bvd_other", "started", 401)
+	step("", "started", 401)
+	step(d.Key, "<b>anything", 400)
+	step(d.Key, "install", 204)
+	if _, body := p.api("GET", "/api/diagnosis", token, nil); !strings.Contains(body, `"step":"install"`) || !strings.Contains(body, `"usedAt":0`) {
+		t.Errorf("the page doesn't hear of the step: %s", body)
+	}
 	if _, body := p.api("GET", "/api/diagnosis", token, nil); strings.Contains(body, d.Key) || !strings.Contains(body, `"on":true`) {
 		t.Errorf("shown afterwards: %s", body)
 	}
