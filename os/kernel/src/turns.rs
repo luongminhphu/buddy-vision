@@ -362,6 +362,14 @@ impl All {
     /// Chooses who runs next on this processor. Every way out of the kernel goes through here.
     fn leave(&mut self, f: &mut Frame) {
         let me = cpu::number();
+        // A thread that began to wait in this call gives up its registers first: whoever wakes it, even the clock a few
+        // lines on, leaves its answer in the copy, and that must not be written over afterwards.
+        // (A thread of a program that is ending is not kept: it ends below.)
+        let waits = |t: &Thread| matches!(t.state, State::Word(..) | State::Time | State::Change | State::Child(_));
+        if let Some(t) = self.cpus[me].thread && waits(&self.threads[t]) && self.program(t).life == Life::Alive {
+            self.keep(t, f);
+            self.cpus[me].thread = None;
+        }
         loop {
             self.news();
             if let Some(t) = self.cpus[me].thread {
@@ -381,12 +389,7 @@ impl All {
                     self.threads[t].state = State::Free;
                     self.thread_is_gone(p);
                 } else {
-                    let own = &mut self.threads[t];
-                    own.frame = *f;
-                    unsafe {
-                        keep_floats(&mut own.floats);
-                        asm!("mrs {}, tpidr_el0", out(reg) own.own);
-                    }
+                    self.keep(t, f);
                     if state == State::Running {
                         self.ready(t);
                     }
@@ -427,6 +430,16 @@ impl All {
             cpu::lock();
             self.cpus[me].idle = false;
             cpu::heard();
+        }
+    }
+
+    /// Copies out what the thread that runs here has in its registers.
+    fn keep(&mut self, t: usize, f: &Frame) {
+        let own = &mut self.threads[t];
+        own.frame = *f;
+        unsafe {
+            keep_floats(&mut own.floats);
+            asm!("mrs {}, tpidr_el0", out(reg) own.own);
         }
     }
 
