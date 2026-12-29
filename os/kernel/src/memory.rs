@@ -271,6 +271,14 @@ impl Space {
         });
     }
 
+    /// Whether any page in there is not the program's own. Such a page belongs to a file, or to the kernel, and every
+    /// other program sees the same one, so it must never become writable.
+    pub fn borrows(&mut self, r: Range<usize>) -> bool {
+        let mut any = false;
+        self.each(r, |_, _, e| any |= *e & OWN == 0);
+        any
+    }
+
     fn pieces(&self) -> &[Piece] {
         &self.pieces[..self.count]
     }

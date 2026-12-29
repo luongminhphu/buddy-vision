@@ -12,7 +12,7 @@ int main(int c,char**v){int t=atoi(v[1]);char*p;setvbuf(stdout,0,_IONBF,0);
  case 1:*(volatile int*)0=1;break;
  case 2:*(volatile int*)KERNEL=1;break;
  case 3:printf("write from kernel: %zd %d\n",write(1,KERNEL,64),errno);printf("read into kernel: %zd %d\n",read(0,KERNEL,64),errno);
-        printf("across the edge: %zd %d\n",write(1,(void*)0x7ffffff000,8192),errno);printf("wrap: %zd %d\n",write(1,main,-1ul),errno);
+        printf("across the edge: %zd %d\n",write(1,(void*)0x7ffffff000,8192),errno);printf("wrap: %zd %d\n",write(open("/dev/null",1),main,-1ul),errno);
         printf("path: %d %d\n",open(KERNEL,0),errno);printf("munmap kernel: %d %d\n",munmap(KERNEL,4096),errno);
         printf("fixed on kernel: %p %d\n",mmap(KERNEL,4096,3,MAP_FIXED|MAP_PRIVATE|MAP_ANONYMOUS,-1,0),errno);return 0;
  case 4:{unsigned code[]={0xd65f03c0};((void(*)(void))code)();break;}
@@ -34,4 +34,7 @@ int main(int c,char**v){int t=atoi(v[1]);char*p;setvbuf(stdout,0,_IONBF,0);
    ops++;}
   for(int j=0;j<N;j++)if(a[j])munmap(a[j],n[j]);
   printf("%ld fine\n",ops);return 0;}
+ case 11:{/* a file's page, and the kernel's page where signals return, are shared with every program: never writable */
+  int a=mprotect((void*)((unsigned long)main&~4095ul),4096,3),b=mprotect((void*)0x7ffffff000ul,4096,3);
+  printf("shared pages writable: %d %d\n",a,b);*(volatile int*)main=1;break;}
  }printf("STILL HERE\n");return 0;}

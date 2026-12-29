@@ -443,6 +443,10 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             if may & (WRITE | RUN) == WRITE | RUN || !space.allows(r.start, r.len(), 0) {
                 return Err(NO_MEMORY);
             }
+            // shortcut: Linux would hand out a copy of a file's page here; nothing the app runs asks for one
+            if may & WRITE != 0 && space.borrows(r.clone()) {
+                return Err(-13);
+            }
             space.allow(r, may).map_err(full)?;
             0
         }
