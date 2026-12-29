@@ -1093,6 +1093,40 @@ final class DemoTests: XCTestCase {
         shot("196-door-sensor")
     }
 
+    /// The Zigbee stick in the server: use it, let a device in, remove it, stop.
+    @MainActor
+    func testZigbeeStick() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Cài đặt"].tap()
+        setting("Thiết bị thông minh", app)
+        let use = app.buttons["Dùng Sonoff Zigbee 3.0 USB Dongle Plus"]
+        XCTAssertTrue(use.appears(within: 5))
+        dig(use, app)
+        shot("197-zigbee-found")
+        use.tap()
+        let pair = app.buttons["Ghép thiết bị"]
+        XCTAssertTrue(pair.appears(within: 5))
+        XCTAssertTrue(said("Zigbee đang chạy", app).exists)
+        pair.tap()
+        XCTAssertTrue(said("Giữ nút ghép", app).appears(within: 5))
+        shot("198-zigbee-pairing")
+        app.buttons["Xong"].firstMatch.tap()
+        XCTAssertTrue(pair.appears(within: 5))
+        let remove = app.buttons["Gỡ Cảm biến cửa"]
+        dig(remove, app)
+        shot("199-zigbee-paired")
+        remove.tap()
+        XCTAssertTrue(app.buttons["Gỡ"].appears(within: 5))
+        app.buttons["Gỡ"].tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
+        let stop = app.buttons["Ngừng dùng USB Zigbee"]
+        for _ in 0 ..< 4 where !stop.isHittable { app.swipeDown() }
+        stop.tap()
+        XCTAssertTrue(app.buttons["Ngừng dùng"].appears(within: 5))
+        app.buttons["Ngừng dùng"].tap()
+        XCTAssertTrue(use.appears(within: 5))
+    }
+
     @MainActor
     func testHomes() {
         let app = launch("-demo")

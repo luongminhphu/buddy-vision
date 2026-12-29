@@ -1461,6 +1461,16 @@
     }
    }
   },
+  "App nhận ra USB. Bấm Bật và dùng, chờ vài phút cho lần tải đầu tiên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app finds the stick. Press Turn on and use, and allow a few minutes for the first download."
+     }
+    }
+   }
+  },
   "App nhận ra người nhà chính xác dần": {
    "localizations": {
     "en": {
@@ -2451,6 +2461,16 @@
     }
    }
   },
+  "Bấm Ghép thiết bị, rồi giữ nút ghép trên cảm biến tới khi đèn nháy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Pair device, then hold the sensor's pairing button until its light blinks."
+     }
+    }
+   }
+  },
   "Bấm Gửi thử, rồi mở kênh xem tin đã tới chưa.": {
    "localizations": {
     "en": {
@@ -2917,6 +2937,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Switch person detection and the lens cover right here."
+     }
+    }
+   }
+  },
+  "Bật và dùng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn on and use"
      }
     }
    }
@@ -5511,6 +5541,16 @@
     }
    }
   },
+  "Chỉ dùng được USB cắm vào máy chủ, chưa dùng được ở nhà có Spoke. Danh sách ghép nằm trong máy chủ này, không nằm trong bản sao lưu. Đổi máy chủ hoặc đổi USB thì phải ghép lại. Khoá cửa Zigbee chưa điều khiển được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Only a stick in the server works, not yet one in a home with a Spoke. Pairings are kept in this server, not in the backup. After changing the server or the stick, pair again. Zigbee door locks can't be controlled yet."
+     }
+    }
+   }
+  },
   "Chỉ hiện %@ lần gần nhất.": {
    "localizations": {
     "en": {
@@ -5847,6 +5887,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Choose a logo"
+     }
+    }
+   }
+  },
+  "Chọn loại chip": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Choose the chip"
      }
     }
    }
@@ -6431,6 +6481,16 @@
     }
    }
   },
+  "Còn nhận thiết bị mới": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "New devices can join for"
+     }
+    }
+   }
+  },
   "Còn nắng khoảng 2 giờ 30 phút": {
    "localizations": {
     "en": {
@@ -6731,6 +6791,16 @@
     }
    }
   },
+  "Có thiết bị Zigbee thì cắm một USB Zigbee vào máy chủ, app tự nhận ra.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "For Zigbee devices, plug a Zigbee USB stick into the server. The app finds it by itself."
+     }
+    }
+   }
+  },
   "Có thêm: %@": {
    "localizations": {
     "en": {
@@ -6757,6 +6827,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Maybe %@"
+     }
+    }
+   }
+  },
+  "Có thể là USB Zigbee, đang cắm vào máy chủ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Possibly a Zigbee USB stick, plugged into the server"
      }
     }
    }
@@ -7001,6 +7081,16 @@
     }
    }
   },
+  "Cảm biến cửa": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Door sensor"
+     }
+    }
+   }
+  },
   "Cảm biến cửa, rò nước, khói và thiết bị Zigbee thì nối qua cổng thiết bị.": {
    "localizations": {
     "en": {
@@ -7107,6 +7197,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Turn on first at %@"
+     }
+    }
+   }
+  },
+  "Cần bộ cập nhật để tải phần mềm Zigbee.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The updater is needed to download the Zigbee program."
      }
     }
    }
@@ -7261,6 +7361,16 @@
     }
    }
   },
+  "Cắm USB Zigbee vào máy chủ. Dùng dây nối dài thì sóng tốt hơn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Plug the Zigbee USB stick into the server. An extension cable gives a better signal."
+     }
+    }
+   }
+  },
   "Cắm một Raspberry Pi 4 ở nhà đó. Nó tự tìm camera và nối về đây. Không phải chỉnh router.": {
    "localizations": {
     "en": {
@@ -7277,6 +7387,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Plug in a Raspberry Pi at that home. It connects back here by itself, with no router changes."
+     }
+    }
+   }
+  },
+  "Cắm một USB Zigbee vào máy chủ, app tự nhận ra. Cảm biến cửa, rò nước, ổ cắm của nhiều hãng ghép được ngay trong app.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Plug a Zigbee USB stick into the server and the app finds it. Door sensors, leak sensors and sockets of many makes pair right in the app."
      }
     }
    }
@@ -7567,6 +7687,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Timeline"
+     }
+    }
+   }
+  },
+  "Dùng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Use"
      }
     }
    }
@@ -8003,6 +8133,26 @@
     }
    }
   },
+  "Ghép cảm biến Zigbee": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Pair Zigbee sensors"
+     }
+    }
+   }
+  },
+  "Ghép thiết bị": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Pair device"
+     }
+    }
+   }
+  },
   "Gia đình": {
    "localizations": {
     "en": {
@@ -8069,6 +8219,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Keeps white from turning yellow or blue. Automatic is best."
+     }
+    }
+   }
+  },
+  "Giữ nút ghép trên thiết bị khoảng 5 giây, tới khi đèn nháy. Thiết bị mới tự hiện trong danh sách bên dưới.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Hold the device's pairing button for about 5 seconds, until its light blinks. New devices appear in the list below by themselves."
      }
     }
    }
@@ -10453,6 +10613,16 @@
     }
    }
   },
+  "Không dùng nữa thì bấm nút thùng rác để gỡ thiết bị khỏi mạng Zigbee.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When you no longer need a device, press the bin to remove it from the Zigbee network."
+     }
+    }
+   }
+  },
   "Không ghi mật khẩu, mã, khoá hay câu hỏi gửi Trợ lý nhà. Xoá một người thì lịch sử của họ cũng bị xoá.": {
    "localizations": {
     "en": {
@@ -10613,12 +10783,22 @@
     }
    }
   },
-  "Không thấy Shelly hay Tasmota nào trong mạng này. Thiết bị Zigbee cần Zigbee2MQTT, bấm Nối thiết bị khác.": {
+  "Không thấy Shelly hay Tasmota nào trong mạng này. Hãy kiểm tra thiết bị đã có điện và ở cùng mạng.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "No Shelly or Tasmota was found in this network. Zigbee devices need Zigbee2MQTT: press Connect another device."
+      "value": "No Shelly or Tasmota was found in this network. Check that the device has power and is in the same network."
+     }
+    }
+   }
+  },
+  "Không thấy USB Zigbee. Hãy cắm lại vào máy chủ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Zigbee USB stick is missing. Plug it back into the server."
      }
     }
    }
@@ -13075,6 +13255,16 @@
     }
    }
   },
+  "Mở Cập nhật": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open Update"
+     }
+    }
+   }
+  },
   "Mở Dịch vụ AI": {
    "localizations": {
     "en": {
@@ -13931,6 +14121,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Disconnect %@?"
+     }
+    }
+   }
+  },
+  "Ngừng dùng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Stop using"
+     }
+    }
+   }
+  },
+  "Ngừng dùng USB Zigbee": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Stop using the Zigbee USB stick"
+     }
+    }
+   }
+  },
+  "Ngừng dùng USB Zigbee?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Stop using the Zigbee USB stick?"
      }
     }
    }
@@ -16585,6 +16805,26 @@
     }
    }
   },
+  "Thiết bị Zigbee cần thêm một USB Zigbee, xem chủ đề Zigbee. Shelly đời đầu, Matter, Modbus và khoá cửa thì chưa nối được. Đừng dùng cảm biến khói qua app để thay chuông báo cháy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Zigbee devices also need a Zigbee USB stick, see the Zigbee topic. First-generation Shelly, Matter, Modbus and door locks can't be connected yet. Don't use a smoke sensor through the app in place of a fire alarm."
+     }
+    }
+   }
+  },
+  "Thiết bị Zigbee ngừng báo cho tới khi bạn dùng lại USB này. Không cần ghép lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Zigbee devices stop reporting until you use this stick again. No need to pair them again."
+     }
+    }
+   }
+  },
   "Thiết bị bị ngắt ngay. Camera, sự kiện và cài đặt vẫn giữ.": {
    "localizations": {
     "en": {
@@ -16645,6 +16885,16 @@
     }
    }
   },
+  "Thiết bị mới hiện ra. Bấm Thêm và đặt tên để dùng trong Tự động hoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The new device appears. Press Add and name it to use it in Automations."
+     }
+    }
+   }
+  },
   "Thiết bị nào": {
    "localizations": {
     "en": {
@@ -16655,12 +16905,42 @@
     }
    }
   },
+  "Thiết bị rời mạng Zigbee. Cảm biến và luồng đang dùng thiết bị này sẽ ngừng. Muốn dùng lại thì ghép lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The device leaves the Zigbee network. Sensors and automations that use it stop working. To use it again, pair it again."
+     }
+    }
+   }
+  },
   "Thiết bị thông minh": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Smart devices"
+     }
+    }
+   }
+  },
+  "Thiết bị vừa rồi chưa ghép xong. Đưa lại gần máy chủ, giữ nút ghép rồi thử lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The last device didn't finish pairing. Bring it closer to the server, hold its pairing button and try again."
+     }
+    }
+   }
+  },
+  "Thiết bị xa quá thì đặt một ổ cắm Zigbee ở giữa để chuyển tiếp sóng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If a device is too far away, a Zigbee socket in between passes the signal on."
      }
     }
    }
@@ -19471,6 +19751,26 @@
     }
    }
   },
+  "USB Zigbee, đang cắm vào máy chủ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Zigbee USB stick, plugged into the server"
+     }
+    }
+   }
+  },
+  "USB này không tự cho biết chip bên trong. Tên chip thường ghi trên hộp hoặc trang bán hàng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This stick doesn't say which chip is inside. The chip's name is usually on the box or the shop's page."
+     }
+    }
+   }
+  },
   "UniFi không kết nối được": {
    "localizations": {
     "en": {
@@ -20711,22 +21011,12 @@
     }
    }
   },
-  "Zigbee cần một USB Zigbee và phần mềm Zigbee2MQTT chạy ở nhà bạn. Shelly đời đầu, Matter, Modbus và khoá cửa thì chưa nối được. Đừng dùng cảm biến khói qua app để thay chuông báo cháy.": {
+  "Zigbee đang chạy": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Zigbee needs a Zigbee USB stick and the program Zigbee2MQTT running in your home. First-generation Shelly, Matter, Modbus and door locks can't be connected yet. A smoke sensor in the app does not replace a fire alarm."
-     }
-    }
-   }
-  },
-  "Zigbee: bấm Nối thiết bị khác, chép ba dòng sang phần MQTT của Zigbee2MQTT.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Zigbee: press Connect another device and copy the three lines into the MQTT settings of Zigbee2MQTT."
+      "value": "Zigbee is running"
      }
     }
    }
@@ -21641,6 +21931,16 @@
     }
    }
   },
+  "Đang chuẩn bị.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Getting ready."
+     }
+    }
+   }
+  },
   "Đang chép dữ liệu, %@.": {
    "localizations": {
     "en": {
@@ -21991,6 +22291,16 @@
     }
    }
   },
+  "Đang khởi động Zigbee.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Starting Zigbee."
+     }
+    }
+   }
+  },
   "Đang kiểm tra": {
    "localizations": {
     "en": {
@@ -22287,6 +22597,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Loading the home model"
+     }
+    }
+   }
+  },
+  "Đang tải phần mềm Zigbee, có thể mất vài phút.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Downloading the Zigbee program. This can take a few minutes."
      }
     }
    }
@@ -22733,6 +23053,16 @@
     }
    }
   },
+  "Đã có Zigbee2MQTT riêng: bấm Nối thiết bị khác, chép ba dòng sang phần MQTT ở đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If you run your own Zigbee2MQTT: press Connect another device and copy the three lines into its MQTT settings."
+     }
+    }
+   }
+  },
   "Đã cập nhật lên phiên bản %@": {
    "localizations": {
     "en": {
@@ -22949,6 +23279,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Added"
+     }
+    }
+   }
+  },
+  "Đã thấy một thiết bị mới, đang hỏi thông tin. Để thiết bị gần máy chủ thêm một lát.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A new device was found and is telling what it can do. Keep it near the server a little longer."
      }
     }
    }

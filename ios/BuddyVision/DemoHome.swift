@@ -99,7 +99,7 @@ final class DemoHome {
         .init(id: "z1", name: tr("Cửa chính"), model: "Aqara MCCGQ11LM", online: true, points: [.init(id: "contact", measures: "contact", unit: "", value: 1, switch: false)]),
         .init(id: "z2", name: tr("Phòng ngủ"), model: "Sonoff SNZB-02D", online: true, points: [.init(id: "battery", measures: "battery", unit: "%", value: 86, switch: false), .init(id: "temperature", measures: "temperature", unit: "°C", value: 27.4, switch: false), .init(id: "humidity", measures: "humidity", unit: "%", value: 61, switch: false)]),
         .init(id: "s1", name: tr("Ổ cắm quạt"), model: "Shelly Plug S", online: true, points: [.init(id: "switch:0", measures: "onOff", unit: "", value: 0, switch: true), .init(id: "power", measures: "power", unit: "W", value: 0, switch: false)]),
-    ]), Gateway(node: 1, on: false, online: false, user: "buddy", port: 1883, problem: "", listening: false, busy: false, address: "", things: []), Gateway(node: 2, on: false, online: true, user: "buddy", port: 1883, problem: "", listening: false, busy: false, address: "192.168.8.2", things: [])]
+    ], zigbee: .init(sticks: [.init(port: "usb-1", name: "Sonoff Zigbee 3.0 USB Dongle Plus", adapter: "ember")], ready: true, on: false, port: "", adapter: "", phase: "", problem: "", until: 0, meeting: false, failed: false)), Gateway(node: 1, on: false, online: false, user: "buddy", port: 1883, problem: "", listening: false, busy: false, address: "", things: []), Gateway(node: 2, on: false, online: true, user: "buddy", port: 1883, problem: "", listening: false, busy: false, address: "192.168.8.2", things: [])]
     private var byItself = true
     private var second = SecondHub.News(possible: true, state: "ready", machine: "192.168.1.10", at: "192.168.1.11", host: "buddy-2", percent: 100, seen: DemoHome.ago(0))
     private var behind: Set = [2] // homes whose spoke has an older version
@@ -377,6 +377,21 @@ final class DemoHome {
             if let i = gates.firstIndex(where: { String($0.node) == id }) { (gates[i].on, gates[i].listening) = (wish?["on"] == true, gates[i].listening || wish?["on"] == true) }
             return try json(["password": first || wish?["renew"] == true ? "mau-mat-khau-moi" : ""])
         case ("POST", "nodes", "gateway"): break
+        case ("PUT", "zigbee", _):
+            struct Wish: Decodable { var on: Bool }
+            guard let on = body.flatMap({ try? JSONDecoder().decode(Wish.self, from: $0).on }) else { break }
+            if id == "pairing" {
+                gates[0].zigbee?.until = on ? Date.now.timeIntervalSince1970 + 254 : 0
+                if on { gates[0].things.append(.init(id: "z3", name: tr("Cảm biến cửa"), model: "Ikea E2013", online: true, points: [.init(id: "contact", measures: "contact", unit: "", value: 0, switch: false)], paired: true)) }
+            } else {
+                gates[0].zigbee?.on = on
+                gates[0].zigbee?.port = "usb-1"
+                gates[0].zigbee?.phase = on ? "running" : ""
+                for i in gates[0].things.indices where gates[0].things[i].id.hasPrefix("z") { gates[0].things[i].paired = on }
+            }
+        case ("POST", "zigbee", _):
+            let gone = body.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }?["device"]
+            gates[0].things.removeAll { $0.id == gone }
         case ("GET", "nodes", _):
             func node(_ s: Spoke) -> Nodes.Node {
                 let state = s.joinedAt == 0 ? "waiting" : s.locked ? "locked" : s.online ? "good" : "lost"

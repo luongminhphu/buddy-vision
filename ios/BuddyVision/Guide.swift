@@ -280,12 +280,20 @@ enum Guide {
                 "Mở một lời nhắc, chọn thiết bị ở ô Bật thêm.",
                 "Camera thấy người, đèn bật rồi tự tắt.",
             ]),
-            Topic(id: "gateway", name: "Cổng thiết bị", question: "Nối cảm biến cửa, rò nước, khói", tip: "Thiết bị của nhiều hãng nối vào một chỗ, ngay trong mạng nhà, rồi dùng chung trong Tự động hoá.", note: "Zigbee cần một USB Zigbee và phần mềm Zigbee2MQTT chạy ở nhà bạn. Shelly đời đầu, Matter, Modbus và khoá cửa thì chưa nối được. Đừng dùng cảm biến khói qua app để thay chuông báo cháy.", also: "gateway mqtt zigbee zigbee2mqtt shelly tasmota sonoff aqara cam bien cua ro nuoc khoi nhiet do o cam thong minh nha thong minh", cover: 1, page: .gadgets, shots: [
+            Topic(id: "gateway", name: "Cổng thiết bị", question: "Nối cảm biến cửa, rò nước, khói", tip: "Thiết bị của nhiều hãng nối vào một chỗ, ngay trong mạng nhà, rồi dùng chung trong Tự động hoá.", note: "Thiết bị Zigbee cần thêm một USB Zigbee, xem chủ đề Zigbee. Shelly đời đầu, Matter, Modbus và khoá cửa thì chưa nối được. Đừng dùng cảm biến khói qua app để thay chuông báo cháy.", also: "gateway mqtt zigbee zigbee2mqtt shelly tasmota sonoff aqara cam bien cua ro nuoc khoi nhiet do o cam thong minh nha thong minh", cover: 1, page: .gadgets, shots: [
                 "Vào Thiết bị thông minh, gạt bật Cổng thiết bị cho nhà cần dùng.",
                 "Shelly và Tasmota: bấm Tìm trong mạng, rồi bấm Nối. App tự cài phần còn lại.",
-                "Zigbee: bấm Nối thiết bị khác, chép ba dòng sang phần MQTT của Zigbee2MQTT.",
+                "Đã có Zigbee2MQTT riêng: bấm Nối thiết bị khác, chép ba dòng sang phần MQTT ở đó.",
                 "Thiết bị hiện ra với số đang đo. Bấm Thêm để dùng.",
                 "Trong Tự động hoá, chọn Cảm biến báo ở ô Khi. Cửa mở ban đêm thì đèn sáng và bạn nhận tin.",
+            ]),
+            Topic(id: "zigbee", name: "Zigbee", question: "Ghép cảm biến Zigbee", tip: "Cắm một USB Zigbee vào máy chủ, app tự nhận ra. Cảm biến cửa, rò nước, ổ cắm của nhiều hãng ghép được ngay trong app.", note: "Chỉ dùng được USB cắm vào máy chủ, chưa dùng được ở nhà có Spoke. Danh sách ghép nằm trong máy chủ này, không nằm trong bản sao lưu. Đổi máy chủ hoặc đổi USB thì phải ghép lại. Khoá cửa Zigbee chưa điều khiển được.", also: "usb zigbee dongle sonoff aqara ikea tuya smlight conbee zigbee2mqtt cap doi pairing", page: .gadgets, shots: [
+                "Cắm USB Zigbee vào máy chủ. Dùng dây nối dài thì sóng tốt hơn.",
+                "App nhận ra USB. Bấm Bật và dùng, chờ vài phút cho lần tải đầu tiên.",
+                "Bấm Ghép thiết bị, rồi giữ nút ghép trên cảm biến tới khi đèn nháy.",
+                "Thiết bị mới hiện ra. Bấm Thêm và đặt tên để dùng trong Tự động hoá.",
+                "Thiết bị xa quá thì đặt một ổ cắm Zigbee ở giữa để chuyển tiếp sóng.",
+                "Không dùng nữa thì bấm nút thùng rác để gỡ thiết bị khỏi mạng Zigbee.",
             ]),
             Topic(id: "rules", name: "Quy tắc", question: "Đặt quy tắc cho nhiều nhà", tip: "Đặt một lần cho mọi nhà từ xa. Nhà nào cần khác thì đặt riêng.", also: "hub spoke nha tu xa chi nhanh cua hang", page: .rules, shots: [
                 "Quy tắc chung áp cho mọi nhà, kể cả nhà thêm sau.",
