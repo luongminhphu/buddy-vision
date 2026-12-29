@@ -434,10 +434,12 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         }
         216 => {
             let (old, new) = (range(a[0], a[1])?, range(a[0], a[2])?);
-            let piece = space.piece(old.start).filter(|x| x.end >= old.end).ok_or(BAD_ADDRESS)?;
+            let piece = space.piece(old.start).filter(|x| x.end >= old.end || all.threads[t].done > 0).ok_or(BAD_ADDRESS)?; // cut already when it goes on
             if new.len() <= old.len() {
-                if new.end < old.end {
-                    space.drop(new.end..old.end).map_err(full)?;
+                let part = space.part(new.end + all.threads[t].done..old.end);
+                space.drop(part.clone()).map_err(full)?;
+                if part.end < old.end {
+                    return Ok(go_on(all, t, f, part.end - new.end));
                 }
                 return Ok(a[0] as isize);
             }
@@ -471,7 +473,15 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             }
             let wanted = range(a[0], size);
             let to = if flags & 0x10 != 0 {
-                space.drop(wanted?).map_err(full)?;
+                let whole = wanted?;
+                let part = space.part(whole.start + all.threads[t].done..whole.end);
+                space.drop(part.clone()).map_err(full)?;
+                if part.end < whole.end {
+                    return Ok(go_on(all, t, f, part.end - whole.start));
+                }
+                if !space.is_free(&whole) {
+                    return Ok(go_on(all, t, f, 0)); // another thread put something there meanwhile: once more
+                }
                 a[0]
             } else if let Some(r) = wanted.ok().filter(|r| r.start >= PAGE && r.end <= TOP - (1 << 30) && space.is_free(r)) {
                 r.start // where the program would like it
@@ -491,10 +501,14 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 return Err(NO_MEMORY);
             }
             // shortcut: Linux would hand out a copy of a file's page here; nothing the app runs asks for one
-            if may & WRITE != 0 && space.borrows(r.clone()) {
+            let part = space.part(r.start + all.threads[t].done..r.end);
+            if may & WRITE != 0 && space.borrows(part.clone()) {
                 return Err(-13);
             }
-            space.allow(r, may).map_err(full)?;
+            space.allow(part.clone(), may).map_err(full)?;
+            if part.end < r.end {
+                return Ok(go_on(all, t, f, part.end - r.start));
+            }
             0
         }
         // Advice. Only "I no longer need what is in there" changes anything, because it promises zeros.

@@ -225,7 +225,7 @@ impl Space {
                     given += 1;
                 }
                 give(*third & PLACE);
-                (*third, given) = (0, given + 1);
+                (*third, given) = (0, given + 64); // looking through a table that held little takes as long as so many pages
             }
             give(*second & PLACE);
             *second = 0;
@@ -235,16 +235,23 @@ impl Space {
         true
     }
 
-    /// How far one call gets that empties this much, before others have their turn in the kernel.
+    /// How far one call gets that empties this much, before others have their turn in the kernel. Every place it
+    /// looks at counts, not only pages that are there: a program can leave many empty tables behind.
     pub fn part(&mut self, r: Range<usize>) -> Range<usize> {
-        let (mut left, mut end) = (AT_ONCE, r.end);
-        let start = r.start;
-        self.each_until(r, |_, at, _| {
-            left -= 1;
-            end = if left == 0 { at + PAGE } else { end };
-            left > 0
-        });
-        start..end
+        let mut at = r.start;
+        for _ in 0..AT_ONCE {
+            if at >= r.end {
+                break;
+            }
+            at = if self.entry(at, false).is_some() { at + PAGE } else { self.past_gap(at) };
+        }
+        r.start..at.min(r.end)
+    }
+
+    /// The next address that may have a page, when this one has no table: nothing is in these 2 MB, or in this 1 GB.
+    fn past_gap(&self, at: usize) -> usize {
+        let empty = unsafe { *((self.top + KOFF + (at >> 30 & 511) * 8) as *const usize) } == 0;
+        (at | ((1 << if empty { 30 } else { 21 }) - 1)) + 1
     }
 
     /// The program's memory from an address to the end of that page, as the kernel sees it. None when the program may
@@ -457,11 +464,7 @@ impl Space {
         let mut at = r.start;
         while at < r.end {
             match self.entry(at, false) {
-                None => {
-                    // Nothing in these 2 MB, or not even in this 1 GB.
-                    let empty = unsafe { *((self.top + KOFF + (at >> 30 & 511) * 8) as *const usize) } == 0;
-                    at = (at | ((1 << if empty { 30 } else { 21 }) - 1)) + 1;
-                }
+                None => at = self.past_gap(at),
                 Some(e) => {
                     if *e != 0 && !f(self, at, e) {
                         return;

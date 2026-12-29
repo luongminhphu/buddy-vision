@@ -212,6 +212,7 @@ extern "C" fn trap(which: usize, f: &mut Frame) {
             let (signal, sort) = if matches!(kind, 0x20 | 0x24) { (11, 1 + !missing as usize) } else { (4, 1) };
             let own = &mut all.threads[t];
             (own.fault, own.waiting) = ((sort, if signal == 11 { place } else { f.at }), own.waiting | 1 << signal);
+            own.done = 0; // a call that was going on ends here: its signal must not wait for it
             if own.blocked & 1 << signal != 0 || all.program(t).answers[signal][0] <= 1 {
                 let what = if signal == 4 { "a bad instruction" } else if missing { "nothing" } else { "no right" };
                 all.end(all.threads[t].program, signal, format_args!("{what} at {place:#x}, wanted at {:#x}", f.at));
@@ -474,7 +475,9 @@ impl All {
                 continue;
             }
             if self.emptying > 0 || things::all().changed != 0 {
-                // There is work left, for the kernel itself or for a thread. Others may come in before it.
+                // There is work left, for the kernel itself or for a thread. Others may come in before it, and one of
+                // them may end the program whose space this processor last saw: so it sees none while it has no thread.
+                self.see_none();
                 cpu::unlock();
                 cpu::lock();
                 continue;
@@ -486,10 +489,8 @@ impl All {
                 power_off();
             }
             // Nothing to do: sleep until an interrupt. It waits at the processor's door, so none is missed.
-            if self.cpus[me].space > 0 {
-                self.spaces[self.cpus[me].space - 1].leave();
-            }
-            (self.cpus[me].space, self.cpus[me].idle) = (0, true);
+            self.see_none();
+            self.cpus[me].idle = true;
             self.feed_port(since_start()); // the kernel may have said something since the look at the clock
             cpu::timer(self.earliest);
             cpu::unlock();
@@ -508,6 +509,14 @@ impl All {
             keep_floats(&mut own.floats);
             asm!("mrs {}, tpidr_el0", out(reg) own.own);
         }
+    }
+
+    fn see_none(&mut self) {
+        let me = cpu::number();
+        if self.cpus[me].space > 0 {
+            self.spaces[self.cpus[me].space - 1].leave();
+        }
+        self.cpus[me].space = 0;
     }
 
     pub fn see(&mut self, space: usize) {

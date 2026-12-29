@@ -21,9 +21,9 @@ if [ $# -gt 0 ]; then
   start "$command"
   exit
 fi
-for c in bad waits fuzz; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
+for c in bad waits fuzz space long undone; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
 (cd "$here/together" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/together" .)
-python3 "$here/pack.py" "$out/files" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" together="$out/together" input="$here/bad.c"
+python3 "$here/pack.py" "$out/files" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" together="$out/together" input="$here/bad.c"
 failed=0
 check() { # <what is tried> <command line> <what it must say> <more for the emulator>...
   name=$1 command=$2 must=$3
@@ -46,6 +46,9 @@ stopped 'makes a page writable that all programs share' 11 'shared pages writabl
 # Programs that do what they should.
 for seed in 1 2 3; do check "memory comes, moves and goes at random, $seed" "once bad 10 $seed" '60000 fine'; done
 check 'programs and threads wait for one another' 'once waits' '^right'
+check 'a program ends while another processor still gives back memory' 'once space all 100000 600000' 'STILL RUNNING'
+check 'a mistake in the middle of a call reaches the handler' 'once undone' 'handled'
+for how in 1 2 3 4; do check "much memory at once, $how" "once long $how" '^fine'; done
 check 'a program in Go, with children, threads and timers' 'once /together' 'all fine'
 check 'all of them side by side, while one takes all memory' 'once /together; once /together; once waits; once bad 10 4; once bad 6' 'all programs are done'
 most=300 check 'random calls' 'once /fuzz 40' '40 children'
@@ -56,5 +59,5 @@ visit() {
   took=$(sed -n 's/.*visit to the kernel took \([0-9]*\) us.*/\1/p' <<< "$said")
   if [ "${took:-9999}" -le 250 ]; then echo "ok   nobody waits longer than $took us for the kernel: $1"; else echo "FAIL the kernel was busy for $took us: $1"; echo "$said"; failed=1; fi
 }
-for command in 'once waits' 'once /together' 'once bad 10 1' 'once bad 6'; do visit "$command"; done
+for command in 'once waits' 'once /together' 'once bad 10 1' 'once bad 6' 'once long 1' 'once long 2' 'once long 3' 'once long 4'; do visit "$command"; done
 exit $failed
