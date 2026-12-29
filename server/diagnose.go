@@ -88,8 +88,7 @@ func (a *app) diagnosisStep(w http.ResponseWriter, r *http.Request) {
 	key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	step, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 16))
 	if !slices.Contains([]string{"started", "install", "done"}, string(step)) {
-		writeError(w, http.StatusBadRequest, "bad_request", "Yêu cầu không hợp lệ.")
-		return
+		step = nil
 	}
 	done, err := a.store.db.Exec(`UPDATE diagnosis SET step = $1 WHERE key_hash = $2 AND created_at > $3`, string(step), hashToken(key), time.Now().Add(-diagnosisLife).Unix())
 	if err != nil {
@@ -98,6 +97,10 @@ func (a *app) diagnosisStep(w http.ResponseWriter, r *http.Request) {
 	}
 	if n, _ := done.RowsAffected(); n == 0 {
 		writeError(w, http.StatusUnauthorized, "signed_out", "Mã kết nối không đúng hoặc đã hết hạn. Quản trị viên tạo mã mới trong Cài đặt.")
+		return
+	}
+	if step == nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "Yêu cầu không hợp lệ.")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

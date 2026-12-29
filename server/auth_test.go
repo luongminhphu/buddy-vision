@@ -502,10 +502,9 @@ func TestNothingAnswersStrangers(t *testing.T) {
 		}
 	}
 	for _, path := range regexp.MustCompile(`mux\.Handle(?:Func)?\("([^"]+)"`).FindAllStringSubmatch(string(source), -1) {
-		if strings.HasSuffix(path[1], " /mcp") {
+		if method, route, _ := strings.Cut(path[1], " "); strings.HasPrefix(route, "/mcp") {
 			for _, key := range []string{"", "bvd_", "x"} {
-				method, _, _ := strings.Cut(path[1], " ")
-				if status, body := p.api(method, "/mcp", key, nil); status != 401 {
+				if status, body := p.api(method, route, key, nil); status != 401 {
 					t.Errorf("%s with the key %q: %d %v", path[1], key, status, body)
 				}
 			}

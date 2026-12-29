@@ -1,6 +1,6 @@
 {
-  "version": "1.30.2",
-  "date": "2026-12-29T09:10:00+07:00",
+  "version": "1.31.1",
+  "date": "2026-12-29T09:20:00+07:00",
   "title": {"vi": "Kết nối Claude từ máy Windows", "en": "Connect Claude from Windows"},
   "fixed": [
     {"vi": "Lệnh kết nối trong Chẩn đoán không còn nhầm ứng dụng Claude với Claude Code trên máy Windows có cài cả hai hoặc chỉ có ứng dụng.", "en": "The command in Diagnosis no longer mistakes the Claude app for Claude Code on Windows computers that have the app."},
