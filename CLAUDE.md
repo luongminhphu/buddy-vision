@@ -32,7 +32,7 @@ Chỉ cài máy chủ lần đầu, và cứu hộ khi app không mở được,
 
 ## Phần cứng và công nghệ mới có driver riêng, đường đi ngắn nhất
 
-Thêm một tính năng, một loại phần cứng hoặc một công nghệ mới thì viết luôn driver giao tiếp cho nó trong cùng lần làm, sát đúng nhu cầu trao đổi và xử lý của app.
+Thêm một tính năng, một loại phần cứng hoặc một công nghệ mới thì viết bộ driver giao tiếp tương ứng trong cùng lần làm, tối ưu sát nhất với nhu cầu trao đổi, tích hợp và xử lý của app.
 
 - **Nói thẳng**: driver nói trực tiếp giao thức của thiết bị hoặc thư viện. Không đi qua dịch vụ, tiến trình hay container đứng giữa nếu có thể nối thẳng.
 - **Vừa đủ**: chỉ làm những lệnh và dữ liệu app dùng tới, không bọc cả bộ công cụ của hãng.
