@@ -26,7 +26,7 @@ func main() {
 	}
 }
 
-func start() error {
+func start() (err error) {
 	if len(os.Args) == 2 && os.Args[1] == "address" {
 		return keepAddress() // it needs no key, see sharedaddress.go
 	}
@@ -46,6 +46,13 @@ func start() error {
 	if len(os.Args) == 1 && pair.follows() {
 		return follow(pair, database, public, key)
 	}
+	defer func() {
+		// Such as a new version that can't open the data: the other machine leads by now, and this one is of use as the second.
+		if err != nil && len(os.Args) == 1 && (&app{pair: pair, public: public}).outranked(context.Background()) {
+			slog.Error("this hub can't lead, so it follows", "err", err)
+			err = pair.change(func(s *pairState) { s.Second = true })
+		}
+	}()
 	st, err := openStore(database, key)
 	if err != nil {
 		return fmt.Errorf("open the database: %w", err) // pgx leaves the password out

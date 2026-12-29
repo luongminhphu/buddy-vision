@@ -3410,8 +3410,8 @@ const release = (r, open) => h('details', { className: 'release', open }, h('sum
 function updateProgress(title) {
   const names = [['hard-drive', tr('Sao lưu')], ['file-down', tr('Tải bản mới')], ['refresh-cw', tr('Khởi động lại')]];
   const says = { saving: tr('Đang sao lưu dữ liệu hiện tại. Camera vẫn chạy.'), asked: tr('Đang gọi bộ cập nhật. Camera vẫn chạy.'), fetching: tr('Đang tải bản mới. Camera vẫn chạy.'),
-    building: tr('Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.'), restarting: tr('Đang chuyển sang bản mới. Camera mất hình khoảng một phút.'), done: tr('Đã xong. Đang mở bản mới.') };
-  const at = { saving: 0, asked: 1, fetching: 1, building: 1, restarting: 2, done: 3 };
+    building: tr('Chưa có bản dựng sẵn nên máy chủ tự dựng, có thể mất hơn một giờ. Camera vẫn chạy.'), trying: tr('Đang thử bản mới trên Hub phụ. Camera vẫn chạy.'), restarting: tr('Đang chuyển sang bản mới. Camera mất hình khoảng một phút.'), done: tr('Đã xong. Đang mở bản mới.') };
+  const at = { saving: 0, asked: 1, fetching: 1, building: 1, trying: 2, restarting: 2, done: 3 };
   const say = h('p', { role: 'status' }), percent = h('output', { 'aria-hidden': 'true' }), stages = names.map(([name, text]) => h('li', {}, h('i', {}, h('b')), h('span', {}, icon(name), icon('check'), h('span', {}, text))));
   const calm = h('p', { className: 'muted' }, tr('Có thể đóng trang này. Máy chủ vẫn làm tiếp.'));
   const bar = h('ol', { className: 'stages', role: 'progressbar', 'aria-label': title }, stages);
@@ -3438,7 +3438,7 @@ function updates() {
   let seen, waiting = 0; // the answer to "look now" is newer than this
   let progress, sending, lost = 0, ended; // lost: since when the server is silent; ended: when the update before this one did
   const COMMAND = 'cd ~/buddy-vision/deploy/docker && git pull origin main && sh updater.sh install';
-  const running = u => ['saving', 'asked', 'fetching', 'building', 'restarting'].includes(u.phase);
+  const running = u => ['saving', 'asked', 'fetching', 'building', 'trying', 'restarting'].includes(u.phase);
   const install = why => h('div', { className: 'stack' }, h('p', {}, why), h('ol', { className: 'steps' }, h('li', {}, tr('Đăng nhập vào máy chủ như lúc cài đặt.')), h('li', {}, tr('Dán lệnh dưới đây. Máy hỏi mật khẩu của tài khoản máy chủ một lần.'))),
     h('code', { className: 'command' }, COMMAND), h('div', {}, copyButton(tr('Sao chép lệnh'), COMMAND)), h('p', { className: 'muted' }, tr('Nếu code nằm ở thư mục khác, hãy đổi phần đầu của lệnh.')));
   const go = async () => {

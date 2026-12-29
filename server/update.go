@@ -29,7 +29,7 @@ type updateState struct {
 	Possible  bool     `json:"possible"` // false in Kubernetes, which has its own way
 	Installed bool     `json:"installed"`
 	Silent    bool     `json:"silent"`   // the helper stopped reporting
-	Phase     string   `json:"phase"`    // "" | saving | asked | fetching | building | restarting | done | failed
+	Phase     string   `json:"phase"`    // "" | saving | asked | fetching | building | trying | restarting | done | failed
 	Reason    string   `json:"reason"`   // why it failed, in words
 	Progress  int64    `json:"progress"` // of the download, in percent; 0 when it isn't known
 	At        int64    `json:"at"`
@@ -37,6 +37,7 @@ type updateState struct {
 	Latest    int64    `json:"latest"`
 	CheckedAt int64    `json:"checkedAt"`
 	Changes   []string `json:"changes"` // in the latest and not in the running one
+	detail    string   // more about why it failed
 
 	Version  string         `json:"version"`
 	Next     string         `json:"next"`     // of the latest; the same number when nothing changed for the people who use it
@@ -52,6 +53,9 @@ var updateFailures = map[string]string{
 	"back":    "Bản mới không chạy được, nên máy chủ đã tự quay lại bản cũ.",
 	"down":    "Bản mới không chạy được, và chưa quay lại được bản cũ.",
 	"stopped": "Việc cập nhật dừng giữa chừng. Hãy thử lại.",
+	"kept":    "Hub phụ chưa cập nhật được, nên Hub này giữ bản cũ và vẫn chạy.",
+	"silent":  "Hub phụ không trả lời trong lúc cập nhật, nên Hub này giữ bản cũ và vẫn chạy.",
+	"second":  "Bản mới không chạy được trên Hub phụ, nên Hub này chạy lại bằng bản cũ.",
 	"unheard": "Bộ cập nhật trên máy chủ không trả lời.",
 }
 
@@ -119,7 +123,7 @@ func knownReleases() []release {
 }
 
 func (s updateState) running() bool {
-	return slices.Contains([]string{"saving", "asked", "fetching", "building", "restarting"}, s.Phase)
+	return slices.Contains([]string{"saving", "asked", "fetching", "building", "trying", "restarting"}, s.Phase)
 }
 
 func updateRefusal(message string) error {
@@ -129,6 +133,9 @@ func updateRefusal(message string) error {
 func (a *app) getUpdate(w http.ResponseWriter, r *request) error {
 	s := a.updateNow()
 	s.Reason = said(w, s.Reason)
+	if s.detail != "" {
+		s.Reason += " " + said(w, s.detail)
+	}
 	s.Version, s.News, s.Releases = appVersion, notesIn(w, nil), notesIn(w, releases[:min(len(releases), releasesShown)])
 	if known := knownReleases(); len(known) > 0 {
 		s.Next = known[0].Version
@@ -145,7 +152,7 @@ func (a *app) updateNow() updateState {
 	a.mu.Unlock()
 	s := readUpdate(time.Now())
 	if saving.Phase != "" {
-		s.Phase, s.Reason, s.At = saving.Phase, saving.Reason, saving.At
+		s.Phase, s.Reason, s.detail, s.Progress, s.At = saving.Phase, saving.Reason, saving.detail, saving.Progress, saving.At
 	}
 	return s
 }
@@ -183,6 +190,12 @@ func (a *app) startUpdate(w http.ResponseWriter, r *request) error {
 			a.saveBeforeUpdate("failed", "backup")
 			return updateRefusal(updateFailures["backup"])
 		}
+	}
+	if a.updateSecond(r.Context()) {
+		a.saveBeforeUpdate("asked", "")
+		go a.followUpdate(context.WithoutCancel(r.Context())) // ends with the server
+		w.WriteHeader(http.StatusAccepted)
+		return nil
 	}
 	err := askHelper(w, "update")
 	a.saveBeforeUpdate("", "")

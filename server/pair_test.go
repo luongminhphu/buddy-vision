@@ -24,6 +24,9 @@ func ownHubDir(t *testing.T) {
 // The second joins with the code, which works once, proves its key, hears the leader's term, and obeys only newer ones.
 func TestSecondHub(t *testing.T) {
 	ownHubDir(t)
+	oldUpdates := updateDir
+	updateDir = t.TempDir()
+	t.Cleanup(func() { updateDir = oldUpdates })
 	a := testApp(t)
 	p := newPhone(t, a)
 	a.public = p.srv.URL
@@ -64,6 +67,24 @@ func TestSecondHub(t *testing.T) {
 			a.pair.state.Term = 5
 			if err := a.askSecond(t.Context(), session); err != nil {
 				t.Fatal(err)
+			}
+			if _, err := spoke.Tell(t.Context(), session, "update", nil); err == nil {
+				t.Error("it updates without a helper")
+			}
+			for _, folder := range []string{"ask", "state"} {
+				os.MkdirAll(filepath.Join(updateDir, folder), 0o755)
+			}
+			os.WriteFile(filepath.Join(updateDir, "state", "versions"), []byte("checked=1\n"), 0o644)
+			os.WriteFile(filepath.Join(updateDir, "state", "status"), []byte("phase=failed\nreason=back\n"), 0o644)
+			if _, err := spoke.Tell(t.Context(), session, "update", nil); err != nil {
+				t.Error(err)
+			}
+			if err := os.Remove(filepath.Join(updateDir, "ask", "update")); err != nil { // as the helper does
+				t.Error(err)
+			}
+			a.followUpdate(t.Context())
+			if u := a.updateNow(); u.Phase != "failed" || u.Reason != updateFailures["kept"] || u.detail != updateFailures["back"] {
+				t.Errorf("the leader does not say why: %+v", u)
 			}
 			if _, err := spoke.Tell(t.Context(), session, "lead", leadOrder{Term: 5, LSN: "0/0"}); err == nil {
 				t.Error("an old order was obeyed")

@@ -962,5 +962,9 @@
 "Tạo lệnh cài Hub phụ": "Made the install command of a second Hub",
 "Gỡ Hub phụ": "Removed the second Hub",
 "Hub phụ đã tự thay": "The second Hub took over",
-"Hub chính không trả lời nên Hub phụ đang chạy thay. Kiểm tra điện và dây mạng của máy cũ. Bật lại thì nó tự thành Hub phụ.": "The leading Hub did not answer, so the second one runs in its place. Check the power and network cable of the old machine. Once it is on again, it becomes the second Hub by itself."
+"Hub chính không trả lời nên Hub phụ đang chạy thay. Kiểm tra điện và dây mạng của máy cũ. Bật lại thì nó tự thành Hub phụ.": "The leading Hub did not answer, so the second one runs in its place. Check the power and network cable of the old machine. Once it is on again, it becomes the second Hub by itself.",
+"Chưa cập nhật được": "Not updated",
+"Hub phụ chưa cập nhật được, nên Hub này giữ bản cũ và vẫn chạy.": "The second Hub could not update, so this Hub keeps the old version and goes on running.",
+"Hub phụ không trả lời trong lúc cập nhật, nên Hub này giữ bản cũ và vẫn chạy.": "The second Hub stopped answering during the update, so this Hub keeps the old version and goes on running.",
+"Bản mới không chạy được trên Hub phụ, nên Hub này chạy lại bằng bản cũ.": "The new version did not run on the second Hub, so this Hub runs again with the old one."
 }

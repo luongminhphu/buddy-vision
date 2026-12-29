@@ -1,0 +1,12 @@
+{
+  "version": "1.34.0",
+  "date": "2026-12-29T10:04:00+07:00",
+  "title": {"vi": "Cập nhật thử trên Hub phụ trước", "en": "Updates are tried on the second Hub first"},
+  "new": [
+    {"vi": "Khi có Hub phụ, bản mới được tải và chạy thử ở đó trước, rồi Hub phụ lên thay. Camera chỉ ngắt trong lúc hai máy đổi vai.", "en": "With a second Hub, a new version is downloaded and tried there first, and then that Hub takes the lead. The cameras pause only while the two trade places."},
+    {"vi": "Bản mới không chạy được sau khi đổi vai thì máy cũ tự chạy lại bằng bản cũ, và trang Cập nhật cho biết lý do.", "en": "If the new version does not run after they trade places, the old machine runs again with the old version, and the Updates page says why."}
+  ],
+  "better": [
+    {"vi": "Chuyển Hub bằng nút mà máy kia không chạy được thì Hub cũ cũng tự làm việc trở lại.", "en": "When you switch Hubs with the button and the other machine does not run, the old one goes back to work by itself."}
+  ]
+}
