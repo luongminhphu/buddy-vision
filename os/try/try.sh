@@ -105,6 +105,11 @@ aarch64-linux-gnu-gcc -c -x assembler -o "$out/before.o" - <<< $'mov x1, #0x200\
 aarch64-linux-gnu-objcopy -O binary "$out/before.o" "$out/before"
 cat "$out/before" "$out/kernel" > "$out/trapped"
 kernel=trapped extra=,virtualization=on check 'started above the kernel with traps left on' 'once /together' "$ready"
+# Or an interrupt that no driver here answers: the other timer, switched on and asking.
+aarch64-linux-gnu-gcc -c -x assembler -o "$out/on.o" - <<< $'mov x1, #0x08000000\nmov w2, #0x40000000\nstr w2, [x1, #0x100]\nmsr cntp_cval_el0, xzr\nmov x2, #1\nmsr cntp_ctl_el0, x2\nisb\nadr x1, 1f\nbr x1\n.balign 4096\n1:'
+aarch64-linux-gnu-objcopy -O binary "$out/on.o" "$out/on"
+cat "$out/on" "$out/kernel" > "$out/left_on"
+kernel=left_on extra=,virtualization=on check 'started with an interrupt left on that has no driver' 'once /together' "$ready"
 extra=,memory-backend=m check '16 GB of memory, most of it above 4 GB' 'once bad 10 1; once /together' ' MB of memory, 1[56][0-9]* MB free.*'"$ready" -m 16G -object memory-backend-ram,id=m,size=16G,reserve=off
 check 'memory in two pieces, and little of it' 'once bad 6; once bad 10 1' "$ready" -m 384 -object memory-backend-ram,id=a,size=256M -object memory-backend-ram,id=b,size=128M -numa node,memdev=a -numa node,memdev=b
 python3 "$here/pack.py" "$out/few" bad="$out/bad"

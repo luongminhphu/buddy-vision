@@ -100,6 +100,7 @@ pub fn hear() {
     for four in [0, 4, 8, 12, TIMER as usize & !3] {
         write(shared + 0x400 + four, 0xa0a0_a0a0);
     }
+    write(shared + 0x180, !0xffff); // this processor's own lines, which start() does not reach: none but the timer has a driver
     write(shared + 0x100, 1 << TIMER | 0xffff);
     write(own + 4, 0xff);
     write(own, 1);
