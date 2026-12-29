@@ -87,6 +87,8 @@ fn map(at: usize, from: Range<usize>, more: usize) {
             shift -= 9;
         }
     }
+    // Or the processor may look in the tables before the new entries have arrived there, and find nothing.
+    unsafe { asm!("dsb ishst", "isb") };
 }
 
 /// A device's registers, as the kernel sees them.
