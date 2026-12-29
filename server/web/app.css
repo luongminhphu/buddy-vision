@@ -878,7 +878,7 @@ dt:has(+ .copied) { align-self: center }
 .notes { white-space: pre-line; overflow-wrap: anywhere; max-height: 30vh; overflow: auto }
 .sure { flex-direction: row-reverse; justify-content: flex-end }
 .sure input { flex: none; width: 24px; height: 24px; accent-color: var(--accent) }
-@media (max-width: 400px) { .controls .lens .icon { display: none } }
+@media (max-width: 400px) { .controls .magnify .icon { display: none } }
 @media (max-width: 370px) { .top > .row:not(:first-child, #x) { flex-wrap: wrap } .until { flex-wrap: wrap; white-space: normal } }
 .sun .stack > div > button, .sun .row > button { min-width: 11rem }
 .tries button { min-height: 44px; padding-inline: .8rem; font-weight: 500 }

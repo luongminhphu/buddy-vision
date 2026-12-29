@@ -2369,7 +2369,7 @@ function lens(el) {
   const fingers = new Map(), self = { set turn(f) { turn = f; touch(); } };
   let scale = 1, x = 0, y = 0, begin, heading, dragged = false, turn;
   const touch = () => { video.style.touchAction = turn || scale > 1 ? 'none' : 'pan-y'; }; // otherwise a finger scrolls the page
-  const chip = button('zoom-in', '1×', () => set(scale >= 4 ? 1 : scale >= 2 ? 4 : 2), { className: 'lens' });
+  const chip = button('zoom-in', '1×', () => set(scale >= 4 ? 1 : scale >= 2 ? 4 : 2), { className: 'magnify' });
   const set = (next, cx = 0.5, cy = 0.5) => { // cx, cy: the point that stays put, as a share of the picture
     next = Math.min(5, Math.max(1, next));
     const edge = v => Math.min(0, Math.max(1 - next, v));
