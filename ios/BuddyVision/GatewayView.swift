@@ -293,11 +293,15 @@ struct GatewaySections: View {
         let busy = gates.working.contains("zigbee")
         if !zigbee.on {
             ForEach(zigbee.sticks) { one in
-                usb(one.name, !zigbee.ready ? tr("Cần bộ cập nhật để tải phần mềm Zigbee.") : one.adapter.isEmpty ? tr("Có thể là USB Zigbee, đang cắm vào máy chủ") : tr("USB Zigbee, đang cắm vào máy chủ"))
-                if !zigbee.ready { NavigationLink("Mở Cập nhật") { SettingsPage(api: api, now: .update) } } else {
-                    let title = gate.on ? tr("Dùng") : tr("Bật và dùng")
-                    Button { if one.adapter.isEmpty { gates.choosing = one } else { run { try await gates.use(api, one) } } } label: { if busy { ProgressView() } else { Text(title) } }.disabled(busy).accessibilityLabel("\(title) \(one.name)")
+                HStack {
+                    usb(one.name, !zigbee.ready ? tr("Cần bộ cập nhật để tải phần mềm Zigbee.") : one.adapter.isEmpty ? tr("Có thể là USB Zigbee, đang cắm vào máy chủ") : tr("USB Zigbee, đang cắm vào máy chủ"))
+                    Spacer()
+                    if busy { ProgressView() } else if zigbee.ready {
+                        let title = gate.on ? tr("Dùng") : tr("Bật và dùng")
+                        Button(title) { if one.adapter.isEmpty { gates.choosing = one } else { run { try await gates.use(api, one) } } }.buttonStyle(.bordered).frame(minHeight: 44).accessibilityLabel("\(title) \(one.name)")
+                    }
                 }
+                if !zigbee.ready { NavigationLink("Mở Cập nhật") { SettingsPage(api: api, now: .update) } }
             }
         } else if gate.on {
             HStack {
@@ -309,7 +313,7 @@ struct GatewaySections: View {
             if zigbee.live {
                 if let end = zigbee.end {
                     Text(zigbee.meeting ? "Đã thấy một thiết bị mới, đang hỏi thông tin. Để thiết bị gần máy chủ thêm một lát." : "Giữ nút ghép trên thiết bị khoảng 5 giây, tới khi đèn nháy. Thiết bị mới tự hiện trong danh sách bên dưới.")
-                    HStack {
+                    HStack(spacing: 12) {
                         LabeledContent("Còn nhận thiết bị mới") { Text(timerInterval: Date.now ... max(end, .now), countsDown: true).monospacedDigit() }
                         Button("Xong") { run { try await gates.pair(api, false) } }.buttonStyle(.bordered).frame(minHeight: 44).disabled(busy)
                     }

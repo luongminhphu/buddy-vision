@@ -19971,6 +19971,16 @@
     }
    }
   },
+  "USB Zigbee": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Zigbee USB stick"
+     }
+    }
+   }
+  },
   "USB Zigbee, đang cắm vào máy chủ": {
    "localizations": {
     "en": {
@@ -21237,6 +21247,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Yahoo: open your account's security page, create an app password and paste it into Password."
+     }
+    }
+   }
+  },
+  "Zigbee": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Zigbee"
      }
     }
    }

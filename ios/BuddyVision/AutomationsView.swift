@@ -796,8 +796,9 @@ private struct FlowForm: View {
                     Toggle("Hiện ở trang Nhà", isOn: $flow.menu)
                 } header: { Text("Tên luồng") }
                 Section {
-                    if let when = Binding($flow.when) {
-                        title(when.wrappedValue.kind) { flow.when = nil }
+                    if let now = flow.when {
+                        let when = Binding(get: { flow.when ?? now }, set: { if flow.when != nil { flow.when = $0 } }) // Binding($flow.when) crashes when a row asks once more after it was removed
+                        title(now.kind) { flow.when = nil }
                         TriggerRows(api: api, home: home, when: when, face: { facing = $0 }, name: { naming = Subject(kind: "person", faces: 0) })
                     } else {
                         add("Chọn khối Khi", Flow.whens.filter { $0 != "child" || !home.children.isEmpty }) { kind in start(kind) }
