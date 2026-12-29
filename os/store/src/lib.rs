@@ -35,6 +35,8 @@ pub const NAME: usize = 96;
 pub const FOLDER: u16 = 0o040000;
 pub const FILE: u16 = 0o100000;
 const SORT: u16 = 0o170000;
+/// The longest file: every block of it has a number below NONE.
+pub const LARGEST: u64 = (NONE as u64 - 1) * BLOCK as u64;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Error {
@@ -116,6 +118,9 @@ pub struct Memory<'a> {
     pub pieces: &'a mut [Piece],
     pub names: &'a mut [u32],
     pub map: &'a mut [u64], // a bit for each block, 1: in use
+    /// A bit for each word of the map, 1: all of it is in use; and the same for the words of that. A look for a free
+    /// block on a full disk of a terabyte reads a thousand words, not four million.
+    pub full: [&'a mut [u64]; 2],
     pub buffers: [&'a mut [u8]; 2],
 }
 
@@ -190,6 +195,8 @@ impl<'a> Store<'a> {
             && m.pieces.len() >= shape.pieces() as usize
             && m.names.len().is_power_of_two()
             && m.map.len() * 64 >= shape.blocks as usize
+            && m.full[0].len() * 64 >= m.map.len()
+            && m.full[1].len() * 64 >= m.full[0].len()
             && m.buffers.iter().all(|b| b.len() == shape.buffer());
         if !fits {
             return Err(Wrong);
@@ -212,6 +219,9 @@ impl<'a> Store<'a> {
         }
         self.m.names.fill(NONE);
         self.m.map.fill(0);
+        // What is behind the end of a list counts as full.
+        self.m.full.iter_mut().for_each(|f| f.fill(u64::MAX));
+        self.sum_up(0, self.m.map.len());
         (self.free_node, self.free_piece) = (0, 0);
         (self.free, self.free_pieces) = (self.shape.blocks - self.shape.data(), pieces);
         self.mark(0, self.shape.data(), true);
@@ -298,8 +308,10 @@ impl<'a> Store<'a> {
                 let Some(h) = Header::read(&block).filter(ours) else {
                     // Half of a commit begins here. If the next one were written over it and cut short too, the parts could
                     // make the old one whole, long after its blocks went to other files.
-                    s.turn_away |= i > 0 || Header::claims(&block, s.number);
-                    s.nothing_after(first, &mut read, &mut block)?;
+                    // That holds for any part of it, also when its first block is not there: the next one could begin with
+                    // the very same block.
+                    let claimed = s.nothing_after(first, &mut read, &mut block)?;
+                    s.turn_away |= i > 0 || claimed;
                     break 'log;
                 };
                 (sum, count, i) = (h.sum, h.count, i + 1);
@@ -322,8 +334,10 @@ impl<'a> Store<'a> {
 
     /// The log ends in the commit that begins at `first`. One that began later was written when this one was already
     /// flushed: then it is no cut but damage.
-    fn nothing_after(&self, first: u32, read: &mut impl FnMut(u32, &mut [u8]) -> bool, block: &mut [u8; BLOCK]) -> Result<(), Error> {
+    /// True when a block there says that it belongs to this area: something of a commit arrived.
+    fn nothing_after(&self, first: u32, read: &mut impl FnMut(u32, &mut [u8]) -> bool, block: &mut [u8; BLOCK]) -> Result<bool, Error> {
         let area = (self.number % 2) as u32;
+        let mut claimed = false;
         for i in first..(first + 2 * self.shape.buffer_blocks()).min(self.shape.log_blocks()) {
             if !read(self.shape.log(area) + i, block) {
                 return Err(Broken);
@@ -331,8 +345,9 @@ impl<'a> Store<'a> {
             if Header::read(block).is_some_and(|h| h.number == self.number && h.place == blocks::LOG_PLACE + i && h.first > first) {
                 return Err(Damaged);
             }
+            claimed |= Header::claims(block, self.number);
         }
-        Ok(())
+        Ok(claimed)
     }
 
     fn apply_block(&mut self, block: &[u8; BLOCK], h: &Header) -> Result<(), Error> {
@@ -372,7 +387,7 @@ impl<'a> Store<'a> {
                 self.file(id)?;
                 let end = start.checked_add(count).filter(|e| *e <= self.shape.blocks).ok_or(Wrong)?;
                 at.checked_add(count).ok_or(Wrong)?;
-                if count == 0 || start < self.shape.data() || (start..end).any(|b| self.is_used(b)) {
+                if count == 0 || start < self.shape.data() || self.any_used(start, count) {
                     return Err(Wrong);
                 }
                 self.insert(id, Piece { at, start, count, next: NONE, since: 0 })?;
@@ -381,6 +396,9 @@ impl<'a> Store<'a> {
             }
             Record::Size { id, size, time } => {
                 self.file(id)?;
+                if size > LARGEST {
+                    return Err(Wrong);
+                }
                 let n = &mut self.m.nodes[id as usize];
                 (n.size, n.kept, n.time) = (size, size, time);
             }
@@ -388,7 +406,9 @@ impl<'a> Store<'a> {
                 self.file(id)?;
                 self.cut_pieces(id, size)?;
                 let n = &mut self.m.nodes[id as usize];
-                (n.size, n.kept, n.time) = (size, n.kept.min(size), time);
+                // What programs saw above what was kept is gone with the power: the cut can only take away.
+                let kept = n.kept.min(size);
+                (n.size, n.kept, n.time) = (kept, kept, time);
                 self.come_free();
             }
             Record::Mode { id, mode } => {
@@ -614,7 +634,9 @@ impl<'a> Store<'a> {
             i = self.m.pieces[i as usize].next;
         }
         let behind = (near != NONE).then(|| self.m.pieces[near as usize]).map(|p| p.start + p.count);
-        let (start, count) = self.free_run(behind, want.min(room)).ok_or(NoRoom)?;
+        // A file that grows keeps as much room behind a new place as it has grown so far, up to 256 MB: files that
+        // are written side by side would else cut one another into pieces of 1 MB, and there are only so many pieces.
+        let (start, count) = self.free_run(behind, want.min(room), at.saturating_mul(4).clamp(256, 1 << 16)).ok_or(NoRoom)?;
         self.clock += 1;
         self.insert(id, Piece { at, start, count, next: NONE, since: self.clock })?;
         self.mark(start, count, true);
@@ -1071,12 +1093,29 @@ impl<'a> Store<'a> {
         self.m.map[block as usize / 64] >> (block % 64) & 1 != 0
     }
 
+    /// Whether one of these blocks is in use, a word of the map at a time: a file can be a terabyte in one piece.
+    fn any_used(&self, start: u32, count: u32) -> bool {
+        let (mut b, end) = (start as usize, start as usize + count as usize);
+        while b < end {
+            let n = (64 - b % 64).min(end - b);
+            if self.m.map[b / 64] & (u64::MAX >> (64 - n)) << (b % 64) != 0 {
+                return true;
+            }
+            b += n;
+        }
+        false
+    }
+
     fn mark(&mut self, start: u32, count: u32, used: bool) {
         let (mut b, end) = (start as usize, start as usize + count as usize);
         while b < end {
             let n = (64 - b % 64).min(end - b);
             let bits = (u64::MAX >> (64 - n)) << (b % 64);
+            let was = self.m.map[b / 64];
             if used { self.m.map[b / 64] |= bits } else { self.m.map[b / 64] &= !bits }
+            if (was == u64::MAX) != (self.m.map[b / 64] == u64::MAX) {
+                self.sum_up(b / 64, b / 64 + 1);
+            }
             b += n;
         }
         if start >= self.shape.data() {
@@ -1084,30 +1123,62 @@ impl<'a> Store<'a> {
         }
     }
 
+    /// Says again which of these words of the map are full.
+    fn sum_up(&mut self, from: usize, to: usize) {
+        let set = |bits: &mut [u64], i: usize, full: bool| if full { bits[i / 64] |= 1 << (i % 64) } else { bits[i / 64] &= !(1 << (i % 64)) };
+        for w in from..to {
+            set(self.m.full[0], w, self.m.map[w] == u64::MAX);
+        }
+        for v in from / 64..to.div_ceil(64) {
+            set(self.m.full[1], v, self.m.full[0][v] == u64::MAX);
+        }
+    }
+
     /// The first free block from one on.
     fn free_from(&self, from: u32) -> Option<u32> {
-        let mut b = from;
-        while b < self.shape.blocks {
-            let word = !self.m.map[b as usize / 64] >> (b % 64);
-            if word != 0 {
-                b += word.trailing_zeros();
-                return (b < self.shape.blocks).then_some(b);
-            }
-            b = b - b % 64 + 64;
+        if from >= self.shape.blocks {
+            return None;
         }
-        None
+        let w = from as usize / 64;
+        let rest = !self.m.map[w] >> (from % 64);
+        let b = if rest != 0 {
+            from + rest.trailing_zeros()
+        } else {
+            let w = self.not_full_from(w + 1)?;
+            w as u32 * 64 + (!self.m.map[w]).trailing_zeros()
+        };
+        (b < self.shape.blocks).then_some(b)
+    }
+
+    /// The first word of the map from one on that has a free block.
+    fn not_full_from(&self, from: usize) -> Option<usize> {
+        let [first, second] = &self.m.full;
+        let mut v = from / 64;
+        let rest = !*first.get(v)? >> (from % 64);
+        if rest != 0 {
+            return Some(from + rest.trailing_zeros() as usize).filter(|w| *w < self.m.map.len());
+        }
+        v += 1;
+        let rest = !*second.get(v / 64)? >> (v % 64);
+        if rest != 0 {
+            v += rest.trailing_zeros() as usize;
+        } else {
+            let u = (v / 64 + 1..second.len()).find(|u| second[*u] != u64::MAX)?;
+            v = u * 64 + (!second[u]).trailing_zeros() as usize;
+        }
+        let w = v * 64 + (!*first.get(v)?).trailing_zeros() as usize;
+        (w < self.m.map.len()).then_some(w)
     }
 
     /// Free blocks side by side.
-    /// shortcut: looks through the map word by word: on a very full disk of a terabyte that takes milliseconds
-    fn free_run(&mut self, behind: Option<u32>, want: u32) -> Option<(u32, u32)> {
+    fn free_run(&mut self, behind: Option<u32>, want: u32, keep: u32) -> Option<(u32, u32)> {
         let start = match behind.filter(|b| *b < self.shape.blocks && !self.is_used(*b)) {
             Some(b) => b,
             // A new place begins with some room behind it, as files grow.
             None => {
                 let apart = self.look.next_multiple_of(256);
                 let b = self.free_from(apart).or_else(|| self.free_from(self.shape.data()))?;
-                self.look = b.saturating_add(want).min(self.shape.blocks);
+                self.look = b.saturating_add(want.max(keep)).min(self.shape.blocks);
                 b
             }
         };
@@ -1147,6 +1218,9 @@ impl<'a> Store<'a> {
         let used: u64 = self.m.map.iter().map(|w| w.count_ones() as u64).sum();
         assert_eq!(used, seen + self.shape.data() as u64, "blocks");
         assert_eq!(used + self.free as u64, self.shape.blocks as u64, "free blocks");
+        let bit = |bits: &[u64], i: usize| bits[i / 64] >> (i % 64) & 1 != 0;
+        assert!((0..self.m.full[0].len() * 64).all(|w| bit(self.m.full[0], w) == self.m.map.get(w).is_none_or(|m| *m == u64::MAX)), "full words");
+        assert!((0..self.m.full[1].len() * 64).all(|v| bit(self.m.full[1], v) == self.m.full[0].get(v).is_none_or(|f| *f == u64::MAX)), "full words of full words");
         let count = |mut i: u32, next: &dyn Fn(u32) -> u32| {
             let mut n = 0;
             while i != NONE {
@@ -1177,3 +1251,5 @@ fn put(buffer: &mut [u8], f: &mut Filled, records: &[Record]) -> bool {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod probe;

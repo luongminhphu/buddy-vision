@@ -281,6 +281,7 @@ fn open(mut card: Card, reach: &core::ops::Range<usize>, total: usize) -> Result
         pieces: memory::list(shape.pieces() as usize, |_| Piece::FREE),
         names: memory::list((files * 2).next_power_of_two(), |_| NONE),
         map: memory::list((shape.blocks as usize).div_ceil(64), |_| 0),
+        full: [memory::list((shape.blocks as usize).div_ceil(64 * 64), |_| 0), memory::list((shape.blocks as usize).div_ceil(64 * 64 * 64), |_| 0)],
         buffers: [buffer(0), buffer(1)],
     };
     let store = if new {

@@ -3,42 +3,42 @@ use std::collections::BTreeMap;
 
 const SECTOR: usize = 512;
 
-struct Chance(u64);
+pub(super) struct Chance(pub u64);
 impl Chance {
-    fn next(&mut self) -> u64 {
+    pub fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let x = (self.0 ^ self.0 >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
         let x = (x ^ x >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
         x ^ x >> 31
     }
-    fn below(&mut self, n: u64) -> u64 {
+    pub fn below(&mut self, n: u64) -> u64 {
         self.next() % n
     }
 }
 
 /// Remembers what is written since the last flush. When the power goes, any part of that is there, in any order.
 #[derive(Clone)]
-struct Disk {
-    safe: Vec<u8>,
-    now: Vec<u8>,
+pub(super) struct Disk {
+    pub safe: Vec<u8>,
+    pub now: Vec<u8>,
     loose: Vec<usize>, // sectors
 }
 impl Disk {
-    fn new(blocks: u32) -> Disk {
+    pub fn new(blocks: u32) -> Disk {
         let old: Vec<u8> = (0..blocks as usize * BLOCK).map(|i| (i / 7) as u8 | 1).collect();
         Disk { safe: old.clone(), now: old, loose: vec![] }
     }
-    fn write(&mut self, at: u32, b: &[u8]) {
+    pub fn write(&mut self, at: u32, b: &[u8]) {
         let at = at as usize * BLOCK;
         self.now[at..at + b.len()].copy_from_slice(b);
         self.loose.extend(at / SECTOR..(at + b.len()) / SECTOR);
     }
-    fn flush(&mut self) {
+    pub fn flush(&mut self) {
         for s in self.loose.drain(..) {
             self.safe[s * SECTOR..][..SECTOR].copy_from_slice(&self.now[s * SECTOR..][..SECTOR]);
         }
     }
-    fn cut(&mut self, c: &mut Chance) {
+    pub fn cut(&mut self, c: &mut Chance) {
         let share = c.below(5); // nothing, some, all
         let (whole, chance) = (c.below(2) == 0, c.next()); // blocks arrive as a whole, or in pieces
         for s in std::mem::take(&mut self.loose) {
@@ -48,29 +48,30 @@ impl Disk {
         }
         self.now.clone_from(&self.safe);
     }
-    fn read(&self, at: u32, b: &mut [u8]) -> bool {
+    pub fn read(&self, at: u32, b: &mut [u8]) -> bool {
         b.copy_from_slice(&self.now[at as usize * BLOCK..][..b.len()]);
         true
     }
 }
 
-fn memory(shape: Shape) -> Memory<'static> {
+pub(super) fn memory(shape: Shape) -> Memory<'static> {
     // leaked: a test ends soon. Filled with rubbish, as nothing says that it is clean.
     Memory {
         nodes: vec![Node { mode: 7, piece: 3, ..Node::FREE }; shape.files as usize].leak(),
         pieces: vec![Piece { count: 9, ..Piece::FREE }; shape.pieces() as usize].leak(),
         names: vec![5; (shape.files as usize * 2).next_power_of_two()].leak(),
         map: vec![0x5555; (shape.blocks as usize).div_ceil(64)].leak(),
+        full: [vec![0x33; (shape.blocks as usize).div_ceil(64 * 64)].leak(), vec![0x33; (shape.blocks as usize).div_ceil(64 * 64 * 64)].leak()],
         buffers: [vec![0xaa; shape.buffer()].leak(), vec![0xaa; shape.buffer()].leak()],
     }
 }
 
-fn make(disk: &mut Disk, shape: Shape, chance: u64) -> Store<'static> {
+pub(super) fn make(disk: &mut Disk, shape: Shape, chance: u64) -> Store<'static> {
     let d = std::cell::RefCell::new(disk);
     Store::make(memory(shape), shape, chance, |at, b| { d.borrow_mut().write(at, b); true }, || { d.borrow_mut().flush(); true }).unwrap()
 }
 
-fn open(disk: &Disk, shape: Shape) -> Result<Store<'static>, Error> {
+pub(super) fn open(disk: &Disk, shape: Shape) -> Result<Store<'static>, Error> {
     Store::open(memory(shape), shape, |at, b| disk.read(at, b))
 }
 
@@ -88,7 +89,7 @@ fn path(s: &Store, mut id: u32) -> Vec<u8> {
     parts.join(&b'/')
 }
 
-fn all(s: &Store) -> Vec<u32> {
+pub(super) fn all(s: &Store) -> Vec<u32> {
     let mut found = vec![];
     let mut todo = vec![ROOT];
     while let Some(folder) = todo.pop() {
@@ -105,19 +106,19 @@ fn all(s: &Store) -> Vec<u32> {
 }
 
 /// The bytes a block of a file has, the same each time it is written.
-fn fill(tag: u64, block: u32) -> Vec<u8> {
+pub(super) fn fill(tag: u64, block: u32) -> Vec<u8> {
     let mut c = Chance(tag << 20 ^ block as u64);
     (0..BLOCK / 8).flat_map(|_| c.next().to_le_bytes()).collect()
 }
 
-fn finish(s: &mut Store, disk: &mut Disk) {
+pub(super) fn finish(s: &mut Store, disk: &mut Disk) {
     let want = s.commit();
     while !s.is_kept(want).unwrap() {
         step(s, disk);
     }
 }
 
-fn step(s: &mut Store, disk: &mut Disk) {
+pub(super) fn step(s: &mut Store, disk: &mut Disk) {
     match s.next() {
         Io::Nothing => {}
         Io::Write { at, bytes } => disk.write(at, bytes),
