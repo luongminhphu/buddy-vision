@@ -1,6 +1,6 @@
 {
   "version": "1.32.0",
-  "date": "2026-12-29T09:02:00+07:00",
+  "date": "2026-12-29T09:25:00+07:00",
   "title": {"vi": "Hub phụ dự phòng", "en": "A second Hub in reserve"},
   "new": [
     {"vi": "Thêm được Hub phụ trong Quản trị: một máy thứ hai trong nhà chép mọi thay đổi của Hub ngay khi có.", "en": "You can add a second Hub in Management: another machine at home copies every change of the Hub as it happens."},
