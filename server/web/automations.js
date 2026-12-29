@@ -2,6 +2,7 @@
 // The parts of the page come from app.js, which hands them over once. The server decides everything; this draws and asks.
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
+import { signOf, sort, turns } from './things.js';
 
 const SEES = { person: tr('Người'), vehicle: tr('Xe'), pet: tr('Vật nuôi'), motion: tr('Chuyển động') };
 const GROUPS = { child: [tr('An toàn cho bé'), 'baby'], family: [tr('Gia đình'), 'house'], cafe: [tr('Quán cà phê'), 'coffee'], shop: [tr('Cửa hàng'), 'store'], warehouse: [tr('Kho'), 'warehouse'], school: [tr('Trường học'), 'graduation-cap'] };
@@ -12,7 +13,7 @@ const DAYS = [[1, tr('T2')], [2, tr('T3')], [3, tr('T4')], [4, tr('T5')], [5, tr
 /** The blocks of each lane: what it is called, its sign, and how it starts. */
 const BLOCKS = {
   when: { seen: [tr('Camera thấy'), 'cctv', { sees: ['person'], cameras: [], places: [] }], recognised: [tr('Nhận ra ai, cái gì'), 'user-check', { subjects: [], cameras: [], places: [], sure: false }], stranger: [tr('Thấy người chưa quen'), 'user-x', { cameras: [], places: [], sure: true, around: '', stays: 0 }], child: [tr('An toàn cho bé báo'), 'baby', { child: 0, alerts: [] }], arrival: [tr('Bé đi học về'), 'house', { child: 0, cameras: [], subjects: [], alerts: [], from: '15:30', to: '17:30', days: [1, 2, 3, 4, 5] }],
-    checkin: [tr('Khách quen tới quầy'), 'coffee', { cameras: [] }], time: [tr('Tới giờ'), 'calendar-clock', { at: '08:00', days: [] }] },
+    sensor: [tr('Cảm biến báo'), 'activity', { sensors: [], becomes: 'high' }], checkin: [tr('Khách quen tới quầy'), 'coffee', { cameras: [] }], time: [tr('Tới giờ'), 'calendar-clock', { at: '08:00', days: [] }] },
   ifs: { hours: [tr('Trong khung giờ'), 'clock', { from: '22:00', to: '06:00', days: [] }], gap: [tr('Không lặp lại'), 'timer', { minutes: 10 }], who: [tr('Ai vừa được thấy'), 'users', { subjects: [], minutes: 30, not: false, here: false }], ask: [tr('AI nhìn và trả lời có'), 'sparkles', { text: '' }] },
   thens: { notify: [tr('Gửi cảnh báo'), 'bell', { text: '' }], screen: [tr('Hiện lên màn hình quầy'), 'monitor', { text: '', minutes: 10 }], switch: [tr('Bật đèn hoặc còi'), 'lightbulb', { gadget: 0, seconds: 300 }], webhook: [tr('Gửi sang phần mềm khác'), 'webhook', { url: '' }] },
 };
@@ -37,7 +38,8 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       stranger: () => `${tr('Thấy người app không nhận ra')}${[AROUND[w.around]?.toLowerCase(), where(w)].filter(Boolean).map(t => tr` ở ${t}`).join('')}${w.stays ? tr`, quanh quẩn từ ${length(w.stays * 60)}` : ''}`,
       child: () => tr`An toàn cho bé báo: ${(w.alerts?.length ? w.alerts : Object.keys(ALERTS)).map(k => ALERTS[k].toLowerCase()).join(', ')}`,
       arrival: () => tr`Chờ ${w.child ? subjectName(w.child) : tr('bé')} về từ ${w.from} đến ${w.to}${onDays(w.days)}`,
-      checkin: () => (where(w) ? tr`Khách quen tới quầy, nhận khuôn mặt ở ${where(w)}` : tr('Khách quen tới quầy')), time: () => tr`Tới ${w.at}${onDays(w.days)}` })[w.kind](),
+      checkin: () => (where(w) ? tr`Khách quen tới quầy, nhận khuôn mặt ở ${where(w)}` : tr('Khách quen tới quầy')), time: () => tr`Tới ${w.at}${onDays(w.days)}`,
+      sensor: () => { const chosen = sensors.filter(s => w.sensors.includes(s.id)); return `${list(chosen.map(s => s.name)) || '...'} ${chosen.length ? turns(chosen[0]).find(([k]) => k === w.becomes)?.[1] ?? '...' : ''}`.trim(); } })[w.kind](),
     ifs: x => ({ hours: () => tr`từ ${x.from} đến ${x.to}${onDays(x.days)}`, gap: () => tr`cách nhau ít nhất ${length(x.minutes * 60)}`, who: () => { const names = x.subjects?.length ? x.subjects.map(subjectName).join(', ') : tr('ai trong nhà'), time = length(x.minutes * 60); return x.not ? tr`${time} qua không thấy ${names}` : x.here ? tr`${time} qua có thấy ${names} ở cùng camera` : tr`${time} qua có thấy ${names}`; }, ask: () => tr`AI thấy đúng: ${x.text}` })[x.kind](),
     thens: x => ({ notify: () => tr('gửi cảnh báo'), screen: () => tr('hiện lên màn hình quầy'), switch: () => tr`bật ${state.gadgets.find(g => g.id === x.gadget)?.name ?? '...'}`, webhook: () => tr`gửi tới ${x.host || tr('phần mềm khác')}` })[x.kind](),
   };
@@ -46,6 +48,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
   /* ---------- what each camera can do ---------- */
 
   let able = []; // from the server, one for each camera
+  let sensors = []; // of every place
   let unwatched = [], recognises = true; // cameras where nobody is looked for, and whether anybody is
   /** The abilities that make a camera tell of this. The server counts line crossing, zones and faces as a person too. */
   const TELLS = { person: ['person', 'line', 'area', 'face'], vehicle: ['vehicle'], motion: ['motion'], pet: [] };
@@ -129,6 +132,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
     const next = structuredClone(automation), fresh = !next.id, out = h('div', { className: 'trial', role: 'status' });
     const name = h('input', { type: 'text', value: next.name, required: true, maxLength: 60, placeholder: tr('Có người ngoài cổng ban đêm'), oninput: () => { next.name = name.value; } });
     const save = h('button', { className: 'primary' }, fresh ? tr('Lưu và bật') : tr('Lưu'));
+    const sorted = new WeakMap(); // which sort of sensor is being chosen from
     const marks = [], faces = [], lanes = h('div', { className: 'lanes' }), palette = h('div', { className: 'palette' });
     let el;
     const changed = () => { out.replaceChildren(); faces.forEach(f => f()); el?.dispatchEvent(new Event('input')); }; // an old trial says nothing about the new flow
@@ -172,7 +176,8 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
     const pick = (x, key, values, words) => { const all = values.includes(x[key]) ? values : [...values, x[key]]; return select(all.map(v => [String(v), words(v)]), String(x[key]), v => { x[key] = +v; changed(); }); };
     const message = (x, hint) => {
       const text = h('input', { type: 'text', value: shownText(x.text), maxLength: 200, required: true, placeholder: hint, oninput: () => { x.text = sentText(text.value); changed(); } });
-      return h('div', { className: 'message' }, field(tr('Lời nhắn'), text), h('div', { className: 'row wrap' }, h('small', {}, tr('Chèn:')), FILLS.filter(([k]) => !['{name}', '{note}'].includes(k) || ['recognised', ...NO_AI].includes(next.when?.kind)).map(([, word, label]) => button('plus', label, () => { text.setRangeText(word, text.selectionStart, text.selectionEnd, 'end'); x.text = sentText(text.value); changed(); text.focus(); }, { className: 'fill', 'aria-label': tr`Chèn ${label}` }))),
+      return h('div', { className: 'message' }, field(tr('Lời nhắn'), text), h('div', { className: 'row wrap' }, h('small', {}, tr('Chèn:')), FILLS.filter(([k]) => !['{name}', '{note}'].includes(k) || ['recognised', 'sensor', ...NO_AI].includes(next.when?.kind)).map(([, word, label]) => button('plus', label, () => { text.setRangeText(word, text.selectionStart, text.selectionEnd, 'end'); x.text = sentText(text.value); changed(); text.focus(); }, { className: 'fill', 'aria-label': tr`Chèn ${label}` }))),
+        next.when?.kind === 'sensor' && h('small', {}, tr('Tên là tên cảm biến. Ghi chú là số đo, nếu cảm biến đo bằng số.')),
         next.when?.kind === 'arrival' && h('small', {}, tr('Ghi chú là cả bản tin: bé đã về cùng ai, chưa thấy bé về, hoặc app không biết.')));
     };
     /** Who of these the app can't recognise yet, with the way to change that right here. ids is asked again after every change. */
@@ -221,6 +226,18 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
           checks(tr('Camera nhận ra khuôn mặt khách. Để trống thì chỉ dùng mã'), sortedCameras().map(c => [c.id, c.name, 'cctv', x.cameras ??= []])),
           h('p', { className: 'info' }, tr('Chọn camera nhìn thẳng mặt khách ở quầy. App so mặt mọi người tới đó với khách đã đồng ý, rồi quên ngay người khác. Hãy đặt thông báo ở quầy cho khách biết.'))],
         time: () => [field(tr('Lúc'), time(x, 'at')), days(x)],
+        sensor: () => {
+          const door = h('a', { href: '#/settings/gadgets' }, tr('Nối cảm biến'));
+          if (!sensors.length) return [h('p', { className: 'info' }, tr('Chưa có cảm biến nào. Cảm biến cửa, rò nước, khói nối qua cổng thiết bị.'), ' ', door)];
+          const sorts = [...new Set(sensors.map(sort))], mine = sorted.get(x) ?? sort(sensors.find(s => x.sensors.includes(s.id)) ?? sensors[0]), these = sensors.filter(s => sort(s) === mine);
+          const words = turns(these[0]).filter(([k]) => !['low', 'high'].includes(k) || these.some(s => s[k] !== null) || k === x.becomes);
+          if (!words.some(([k]) => k === x.becomes)) x.becomes = words[0][0];
+          x.sensors = x.sensors.filter(id => these.some(s => s.id === id));
+          if (these.length === 1) x.sensors = [these[0].id];
+          return [sorts.length > 1 && field(tr('Loại cảm biến'), select(sorts.map(s => [s, s]), mine, v => { sorted.set(x, v); x.sensors = []; changed(); draw(); })),
+            checks(tr('Cảm biến nào'), these.map(s => [s.id, s.name, signOf(s), x.sensors])), field(tr('Khi nó'), select(words, x.becomes, v => { x.becomes = v; changed(); })),
+            !these.some(s => s.low !== null || s.high !== null) && !words.some(([k]) => k === 'high') && these[0].kind !== 'online' && h('p', { className: 'info' }, tr('Muốn chạy khi số đo vượt mức, hãy đặt mức cao hoặc thấp cho cảm biến trước.'), ' ', h('a', { href: '#/manage' }, tr('Mở Quản trị')))];
+        },
       })[x.kind](),
       ifs: x => ({
         hours: () => [h('div', { className: 'pair' }, field(tr('Từ'), time(x, 'from')), field(tr('Đến'), time(x, 'to'))), days(x)],
@@ -229,14 +246,14 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
           checks(tr('Ai. Để trống là bất kỳ ai đã đặt tên'), state.subjects.filter(s => s.kind === 'person').map(s => [s.id, withMe(s), 'user', x.subjects])), unknownFaces(() => x.subjects.filter(id => !followed(id))),
           !x.not && ['seen', 'recognised', 'stranger'].includes(next.when?.kind) && field(tr('Thấy ở đâu'), select([['', tr('Camera nào cũng được')], ['x', tr('Cùng camera với ô Khi')]], x.here ? 'x' : '', v => { x.here = !!v; changed(); })), field(tr('Trong khoảng'), pick(x, 'minutes', [2, 5, 10, 30, 60, 240, 480], v => length(v * 60))),
           x.not && h('p', { className: 'info' }, tr('Không thấy chưa chắc là vắng nhà: có thể họ ở chỗ không có camera. Có camera đang che riêng tư thì app coi là không biết và không chạy luồng.'))],
-        ask: () => { const text = h('input', { type: 'text', value: x.text, maxLength: 200, required: true, placeholder: tr('Có hơn ba người đang đứng chờ không?'), oninput: () => { x.text = text.value; changed(); } }); return [next.when?.kind === 'time' && field(tr('Nhìn từ camera'), select(sortedCameras().map(c => [c.id, c.name]), x.cameraId ||= sortedCameras()[0]?.id, v => { x.cameraId = v; changed(); })), field(tr('Câu hỏi có hoặc không'), text, state.questions.enabled ? tr('Ảnh hiện tại được gửi tới dịch vụ AI, nhiều nhất 3 phút một lần. AI có thể nhầm.') : tr('AI đang tắt trên máy chủ.'))]; },
+        ask: () => { const text = h('input', { type: 'text', value: x.text, maxLength: 200, required: true, placeholder: tr('Có hơn ba người đang đứng chờ không?'), oninput: () => { x.text = text.value; changed(); } }); return [['time', 'sensor'].includes(next.when?.kind) && field(tr('Nhìn từ camera'), select(sortedCameras().map(c => [c.id, c.name]), x.cameraId ||= sortedCameras()[0]?.id, v => { x.cameraId = v; changed(); })), field(tr('Câu hỏi có hoặc không'), text, state.questions.enabled ? tr('Ảnh hiện tại được gửi tới dịch vụ AI, nhiều nhất 3 phút một lần. AI có thể nhầm.') : tr('AI đang tắt trên máy chủ.'))]; },
       })[x.kind](),
       thens: x => ({
         notify: () => [message(x, tr('Có người ở {camera} lúc {giờ}'))],
         screen: () => [message(x, tr('{tên}: {ghi chú}')), field(tr('Giữ trên màn hình'), pick(x, 'minutes', [2, 5, 10, 30, 60], v => length(v * 60)))],
         switch: () => {
           const usable = state.gadgets.filter(g => g.kind !== 'lock'), g = usable.find(y => y.id === x.gadget) ?? usable[0];
-          if (!g) return [h('p', { className: 'info' }, tr('Chưa có đèn hoặc còi nào nối với app.'), h('a', { href: '#/settings/gadgets' }, tr('Tìm thiết bị')))];
+          if (!g) return [h('p', { className: 'info' }, tr('Chưa có đèn hoặc còi nào nối với app.'), ' ', h('a', { href: '#/settings/gadgets' }, tr('Tìm thiết bị')))];
           x.gadget = g.id;
           if (g.kind === 'siren' && x.seconds > 300) x.seconds = 60;
           return [h('div', { className: 'pair' }, field(tr('Thiết bị', 1), select(usable.map(y => [String(y.id), y.name]), String(g.id), v => { x.gadget = +v; changed(); draw(); })), field(tr('Rồi tắt sau'), pick(x, 'seconds', [30, 60, 300, 900, 3600].filter(s => g.kind !== 'siren' || s <= 300), length)))];
@@ -387,7 +404,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       try { [got, able] = await Promise.all([api('GET', '/api/automations'), api('GET', '/api/capabilities').catch(() => able)]); } catch (error) { return void (out.dataset.drawn ?? out.replaceChildren(empty('wifi-off', tr('Chưa tải được các luồng'), error.message, again(redraw)))); }
       out.dataset.drawn = '';
       const { automations, templates, ai } = got;
-      ({ unwatched, people: recognises } = got);
+      ({ unwatched, sensors, people: recognises } = got);
       const words = h('input', { type: 'text', required: true, maxLength: 500, 'aria-label': tr('Mô tả luồng bằng lời'), placeholder: tr('Có người ở cổng sau 22 giờ thì bật đèn sân và báo cả nhà') }), send = h('button', { className: 'primary' }, icon('sparkles'), h('span', {}, tr('Dựng luồng')));
       const blank = { name: '', enabled: true, ifs: [], thens: [] }, shelf = h('div', { className: 'shelf' }), chips = h('div', { className: 'kinds', role: 'group', 'aria-label': tr('Nhóm mẫu') });
       const showShelf = () => {

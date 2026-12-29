@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -15,16 +16,18 @@ import (
 	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
-// Lights, sirens and locks: what one camera sees can switch something on in another home. For now they are the ones
-// wired to a camera or built into it, which its own commands reach. A camera can't say what hangs on its output, so an
-// admin does. Devices of a smart home system in a spoke's network will be another way to switch, in send below.
+// Lights, sirens and locks: what one camera sees can switch something on in another home. Some are wired to a camera or
+// built into it, and its own commands reach them. A camera can't say what hangs on its output, so an admin does. The others
+// are lights, sockets and sirens at the device gateway of a place, see gateways.go. No lock is among those.
 
 type gadget struct {
 	ID         int64  `json:"id"`
 	Name       string `json:"name"`
 	Kind       string `json:"kind"` // light | siren | lock
 	CameraID   string `json:"cameraId"`
-	Option     string `json:"option"` // one of the camera's Advanced commands
+	Node       int64  `json:"node"`   // the home where it is, 0 for this server's
+	Device     string `json:"device"` // at the gateway there, when CameraID is ""
+	Option     string `json:"option"` // one of the camera's Advanced commands, or what the device calls it
 	On         string `json:"on"`     // its values
 	Off        string `json:"off"`
 	IsOn       bool   `json:"isOn"`  // as this server left it: a camera doesn't say
@@ -46,10 +49,11 @@ const (
 	gadgetsEvery = 5 * time.Second
 )
 
-const gadgetColumns = `SELECT id, name, kind, camera_id, option_id, on_value, off_value, is_on, off_at, switched_at, problem FROM gadgets`
+const gadgetColumns = `SELECT g.id, g.name, g.kind, COALESCE(g.camera_id, ''), COALESCE(g.spoke_id, c.spoke_id, 0), g.device, g.option_id, g.on_value, g.off_value, g.is_on, g.off_at, g.switched_at, g.problem
+	FROM gadgets g LEFT JOIN cameras c ON c.id = g.camera_id`
 
 func (s *store) gadgets() ([]gadget, error) {
-	rows, err := s.db.Query(gadgetColumns + ` ORDER BY name, id`)
+	rows, err := s.db.Query(gadgetColumns + ` ORDER BY g.name, g.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +70,7 @@ func (s *store) gadgets() ([]gadget, error) {
 }
 
 func scanGadget(row interface{ Scan(...any) error }) (g gadget, err error) {
-	err = row.Scan(&g.ID, &g.Name, &g.Kind, &g.CameraID, &g.Option, &g.On, &g.Off, &g.IsOn, &g.OffAt, &g.SwitchedAt, &g.Problem)
+	err = row.Scan(&g.ID, &g.Name, &g.Kind, &g.CameraID, &g.Node, &g.Device, &g.Option, &g.On, &g.Off, &g.IsOn, &g.OffAt, &g.SwitchedAt, &g.Problem)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
@@ -74,12 +78,19 @@ func scanGadget(row interface{ Scan(...any) error }) (g gadget, err error) {
 }
 
 func (s *store) gadget(id int64) (gadget, error) {
-	return scanGadget(s.db.QueryRow(gadgetColumns+` WHERE id = $1`, id))
+	return scanGadget(s.db.QueryRow(gadgetColumns+` WHERE g.id = $1`, id))
 }
 
-// send gives the camera one command. Only the part of its options that holds the command is asked for: a siren should not
+// seesGadget: a camera's gadget goes with the camera. One at a gateway is in no area, so it is for those who see everything.
+func (s scope) seesGadget(g gadget) bool { return s.all || g.CameraID != "" && s.sees(g.CameraID) }
+
+// send gives the camera or the gateway one command. Only the part of its options that holds the command is asked for: a siren should not
 // wait for the picture settings.
 func (a *app) send(ctx context.Context, g gadget, value string) error {
+	if g.Device != "" {
+		order, _ := json.Marshal(spoke.Order{Thing: g.Device, Point: g.Option, On: value == g.On})
+		return a.askGateway(ctx, g.Node, spoke.Call{Do: "switch", Data: order}, nil)
+	}
 	conn, err := a.conn(ctx, g.CameraID)
 	if err != nil {
 		return err
@@ -105,7 +116,7 @@ func (a *app) send(ctx context.Context, g gadget, value string) error {
 
 // turn switches a gadget. The time to switch it off is saved first, so that a restart in between leaves no siren on.
 func (a *app) turn(ctx context.Context, g gadget, on bool, seconds int64, now time.Time) error {
-	defer a.tellHome(g.CameraID) // it switches off what is still on when the connection breaks
+	defer a.tellHome(g.Node) // it switches off what is still on when the connection breaks
 	offAt, value := int64(0), g.Off
 	if on {
 		value = g.On
@@ -120,7 +131,9 @@ func (a *app) turn(ctx context.Context, g gadget, on bool, seconds int64, now ti
 	problem := ""
 	if err != nil {
 		slog.Warn("gadget not switched", "gadget", g.ID, "camera", g.CameraID, "err", err)
-		problem = "Lần bấm gần nhất không tới được camera."
+		if problem = "Lần bấm gần nhất không tới được camera."; g.Device != "" {
+			problem = "Lần bấm gần nhất không tới được thiết bị."
+		}
 	}
 	var saved error
 	switch {
@@ -140,12 +153,10 @@ func (a *app) turn(ctx context.Context, g gadget, on bool, seconds int64, now ti
 	return errors.Join(err, saved)
 }
 
-// tellHome gives the home of a camera what changed there, if it is another home.
-func (a *app) tellHome(cameraID string) {
-	if c, err := a.store.camera(cameraID); err == nil {
-		if l := hub.get(homeOf(c)); l != nil {
-			go a.giveSetup(context.Background(), l, false)
-		}
+// tellHome gives another home what changed there.
+func (a *app) tellHome(id int64) {
+	if l := hub.get(id); l != nil {
+		go a.giveSetup(context.Background(), l, false)
 	}
 }
 
@@ -213,7 +224,7 @@ func (a *app) listGadgets(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
-	list = slices.DeleteFunc(list, func(g gadget) bool { return !r.scope.sees(g.CameraID) })
+	list = slices.DeleteFunc(list, func(g gadget) bool { return !r.scope.seesGadget(g) })
 	for i := range list {
 		list[i].Problem = said(w, list[i].Problem)
 	}
@@ -307,6 +318,9 @@ func (a *app) saveGadget(w http.ResponseWriter, r *request) error {
 	if !slices.Contains([]string{"light", "siren", "lock"}, in.Kind) {
 		return badRequest("Hãy chọn đây là đèn, còi hay khoá cửa.")
 	}
+	if in.Kind == "lock" && (in.Device != "" || in.ID != 0 && a.atGateway(in.ID)) {
+		return badRequest("Khoá cửa qua cổng thiết bị chưa dùng được. Hãy chọn đèn hoặc còi.")
+	}
 	if in.ID != 0 { // which command it is never changes
 		tx, err := a.store.db.Begin()
 		if err != nil {
@@ -327,6 +341,13 @@ func (a *app) saveGadget(w http.ResponseWriter, r *request) error {
 			err = tx.Commit()
 		}
 		if err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+	if in.Device != "" {
+		if err := a.addDeviceGadget(r.Context(), in); err != nil {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -380,7 +401,7 @@ func (a *app) pressGadget(w http.ResponseWriter, r *request) error {
 	}
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	g, err := a.store.gadget(id)
-	if err == nil && !r.scope.sees(g.CameraID) {
+	if err == nil && !r.scope.seesGadget(g) {
 		err = errNotFound
 	}
 	if err != nil {

@@ -3,6 +3,7 @@
 import { icon } from './icons.js';
 import { locale, tr } from './i18n.js';
 import { secondHub } from './second.js';
+import { alarming, signOf, told, yesNo } from './things.js';
 
 const LOOKS = { lost: [tr('Mất kết nối'), 'wifi-off'], trouble: [tr('Cần xem'), 'triangle-alert'], locked: [tr('Đã khoá'), 'lock'], waiting: [tr('Chờ cắm thiết bị'), 'history'], unknown: [tr('Chưa đo'), 'ellipsis'], good: [tr('Ổn định'), 'check'] };
 const SENSED = { '': ['off', tr('Chưa đo')], ok: ['on', tr('Bình thường')], low: ['bad', tr('Thấp hơn mức')], high: ['bad', tr('Cao hơn mức')], silent: ['bad', tr('Không trả lời')] };
@@ -78,7 +79,7 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
   /* ---------- the map ---------- */
 
   const says = n => n.reasons.join(', ') || (n.state === 'lost' ? tr`Mất kết nối từ ${when(n.lastSeen)}` : LOOKS[n.state][0]);
-  const wrongSensor = n => sensorsOf(n).some(x => ['low', 'high', 'silent'].includes(x.state));
+  const wrongSensor = n => sensorsOf(n).some(alarming);
 
   /** What is measured there: a picture, a name, the value, how full its ring is, and if it is too much. */
   function measures(n) {
@@ -235,14 +236,14 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
 
   /* ---------- sensors ---------- */
 
-  const old = x => x.at > 0 && Date.now() / 1000 - x.at > 900, mark = x => (old(x) ? 'off' : SENSED[x.state][0]);
+  const old = x => x.at > 0 && Date.now() / 1000 - x.at > 900, mark = x => (old(x) ? 'off' : yesNo(x) && !alarming(x) ? { high: 'on', ok: 'off' }[x.state] ?? 'off' : SENSED[x.state][0]);
   function reading(x) {
-    const text = SENSED[x.state][1], value = x.kind === 'online' ? (x.state === 'ok' ? tr('Đang hoạt động') : text) : x.state === 'silent' || !x.state ? text : `${amount(x.value, x.unit)}${x.state === 'ok' ? '' : `, ${text.toLowerCase()}`}`;
+    const text = SENSED[x.state][1], value = yesNo(x) ? told(x) ?? text : x.kind === 'online' ? (x.state === 'ok' ? tr('Đang hoạt động') : text) : x.state === 'silent' || !x.state ? text : `${amount(x.value, x.unit)}${x.state === 'ok' ? '' : `, ${text.toLowerCase()}`}`;
     return old(x) ? tr`${value}, đo ${when(x.at)}` : value;
   }
 
   function sensorRow(x, changed) {
-    return h('li', {}, icon(x.kind === 'online' ? 'plug' : 'activity'), h('div', {}, h('strong', {}, x.name), h('small', {}, h('span', { className: `lamp ${mark(x)}` }, reading(x)))),
+    return h('li', {}, icon(signOf(x)), h('div', {}, h('strong', {}, x.name), h('small', {}, h('span', { className: `lamp ${mark(x)}` }, reading(x)))),
       iconButton('pencil', tr`Sửa ${x.name}`, () => editSensor(x, changed)),
       iconButton('trash-2', tr`Gỡ ${x.name}`, async e => { const c = e.currentTarget; if (await confirm(tr`Gỡ ${x.name}?`, tr('Gỡ'), tr('Số đã ghi của cảm biến này cũng bị xoá.'))) { await run(c, () => api('DELETE', `/api/sensors/${x.id}`), tr('Đã gỡ cảm biến')); changed(); } }));
   }
@@ -257,7 +258,7 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
     const el = dialog(tr('Sửa cảm biến'), h('form', { className: 'stack', onsubmit: e => {
       e.preventDefault();
       run(save, async () => { await api('PUT', `/api/sensors/${x.id}`, { ...next, name: name.value, unit: unit.value }); el.close(); changed(); }, tr('Đã lưu cảm biến'));
-    } }, x.kind === 'number' ? [h('div', { className: 'pair' }, field(tr('Tên gọi'), name), field(tr('Đơn vị'), unit)), limits(next)] : field(tr('Tên gọi'), name), h('div', { className: 'row end' }, save)), undefined, { guarded: true });
+    } }, x.kind !== 'online' && !yesNo(x) ? [h('div', { className: 'pair' }, field(tr('Tên gọi'), name), field(tr('Đơn vị'), unit)), limits(next)] : field(tr('Tên gọi'), name), h('div', { className: 'row end' }, save)), undefined, { guarded: true });
   }
 
   /** Where, which device, what of it. The device is chosen from those found there, so nobody has to know an address. */
@@ -300,13 +301,13 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
       e.preventDefault();
       run(save, async () => { await api('POST', '/api/sensors', { ...next, name: name.value, unit: unit.value }); el.close(); changed(); }, tr('Đã thêm cảm biến'));
     } }, places.length > 1 && field(tr('Ở đâu'), select(places.map(n => [String(n.id), nameOf(n)]), String(next.node), v => { next.node = +v; find(); })), which,
-    field(tr('Theo dõi gì'), select([['online', tr('Thiết bị còn hoạt động không')], ['number', tr('Một số đo, như nhiệt độ')]], next.kind, v => { next.kind = v; measure(); })), what, h('div', { className: 'row end' }, save)), () => { turn++; }, { guarded: true });
+    field(tr('Theo dõi gì'), select([['online', tr('Thiết bị còn hoạt động không')], ['number', tr('Một số đo, như nhiệt độ')]], next.kind, v => { next.kind = v; measure(); })), what, h('p', { className: 'info' }, tr('Cảm biến cửa, rò nước, khói và thiết bị Zigbee thì nối qua cổng thiết bị.'), ' ', h('a', { href: '#/settings/gadgets' }, tr('Mở cổng thiết bị'))), h('div', { className: 'row end' }, save)), () => { turn++; }, { guarded: true });
     find();
   }
 
   const sensorCard = (list, nodeID, changed) => h('section', { className: 'card' }, h('h2', {}, icon('activity'), tr('Cảm biến'), helpLink('sensors')),
     nodeID !== undefined && h('p', { className: 'muted' }, tr('Hub và Spoke tự theo dõi thiết bị trong mạng của mình: máy còn chạy không, kho lạnh bao nhiêu độ. Có chuyện thì quản trị viên nhận thông báo.')),
-    list.length > 0 && (nodeID === undefined ? h('ul', { className: 'readings' }, list.map(x => h('li', {}, h('a', { href: `#/manage/${x.node}` }, icon(x.kind === 'online' ? 'plug' : 'activity'), h('span', {}, x.name), h('small', { className: `lamp ${mark(x)}` }, reading(x)))))) : h('ul', { className: 'people' }, list.map(x => sensorRow(x, changed)))),
+    list.length > 0 && (nodeID === undefined ? h('ul', { className: 'readings' }, list.map(x => h('li', {}, h('a', { href: `#/manage/${x.node}` }, icon(signOf(x)), h('span', {}, x.name), h('small', { className: `lamp ${mark(x)}` }, reading(x)))))) : h('ul', { className: 'people' }, list.map(x => sensorRow(x, changed)))),
     h('div', { className: 'row end' }, button('plus', tr('Thêm cảm biến'), () => addSensor(nodeID, changed))));
 
   /* ---------- one node ---------- */
@@ -322,7 +323,7 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
       some('delay') && chart(tr('Thời gian trả lời'), past.points, [{ key: 'delay', name: 'one', text: tr('Trả lời') }], delay),
       some('temperature') && chart(tr('Nhiệt độ máy'), past.points, [{ key: 'temperature', name: 'one', text: tr('Nhiệt độ') }], degrees),
       some('traffic') && chart(tr('Gửi về Hub'), past.points, [{ key: 'traffic', name: 'one', text: tr('Gửi') }], speed),
-      ...list.filter(s => s.kind === 'number' && past.sensors[s.id]?.some(p => p.value !== null)).map(s => chart(s.name, past.sensors[s.id], [{ key: 'value', name: 'one', text: s.name }], v => amount(v, s.unit)))].filter(Boolean) : [];
+      ...list.filter(s => s.kind !== 'online' && !yesNo(s) && past.sensors[s.id]?.some(p => p.value !== null)).map(s => chart(s.name, past.sensors[s.id], [{ key: 'value', name: 'one', text: s.name }], v => amount(v, s.unit)))].filter(Boolean) : [];
     return [h('section', { className: `card state-${n.state}` }, h('p', { className: 'who' }, icon(sign), h('strong', {}, n.reasons.join(', ') || text), n.id > 0 && n.joinedAt > 0 && helpLink('lock')),
       n.state === 'locked' && h('p', { className: 'info', role: 'status' }, tr`Khoá từ ${when(n.lockedAt)}.`, ' ', tr('Thiết bị ở đó không nối vào được, camera ở đó ngừng.'), ' ', tr('Mất hẳn thiết bị thì bấm Thay thiết bị, rồi đổi mật khẩu các camera ở đó.')),
       n.state === 'lost' && h('p', { className: 'info', role: 'status' }, tr`Lần cuối thấy ${when(n.lastSeen)}. Kiểm tra thiết bị ở đó còn điện và còn dây mạng không. Khi có mạng lại, nó tự nối trong vòng một phút.`),

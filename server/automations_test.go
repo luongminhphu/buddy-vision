@@ -423,11 +423,12 @@ func TestReadyFlows(t *testing.T) {
 		return out
 	}
 	list := read().Templates
-	if len(list) != 22 || list[0].Group != "child" || list[0].Missing != "" || list[0].Automation == nil || !list[0].Child {
+	if len(list) != 24 || list[0].Group != "child" || list[0].Missing != "" || list[0].Automation == nil || !list[0].Child {
 		t.Fatalf("%d flows, the first %+v", len(list), list[0])
 	}
 	a.store.saveChild(child{Name: "Bin", Enabled: true, Cameras: map[string]string{"cam": roleAvoid}}, "test", time.Now())
 	a.store.db.Exec(`INSERT INTO gadgets (name, kind, camera_id, option_id, on_value, off_value) VALUES ('Đèn', 'light', 'cam', 'relay/1', 'active', 'inactive')`)
+	a.store.db.Exec(`INSERT INTO sensors (name, kind, mac, address, path, field, measures, unit, high) VALUES ('Cửa', 'device', '', 'zigbee/1', '', 'contact', 'contact', '', 0.5), ('Khói', 'device', '', 'zigbee/2', '', 'smoke', 'smoke', '', 0.5)`)
 	saved := 0
 	for _, x := range read().Templates {
 		if x.Automation == nil {
@@ -444,7 +445,7 @@ func TestReadyFlows(t *testing.T) {
 		}
 		saved++
 	}
-	if saved != 15 {
+	if saved != 17 {
 		t.Errorf("%d saved", saved)
 	}
 }

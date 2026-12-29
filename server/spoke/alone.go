@@ -35,7 +35,9 @@ type Camera struct {
 type Flow struct {
 	ID       int64    `json:"id"`      // negative for a reminder
 	Cameras  []string `json:"cameras"` // when one of these sees
-	Sees     []string `json:"sees"`    // one of these; or, without cameras,
+	Sees     []string `json:"sees"`    // one of these; or
+	Sensors  []int64  `json:"sensors"` // when one of these
+	Becomes  string   `json:"becomes"` // gets into this state, see Reading; or, without any of them,
 	At       string   `json:"at"`      // at this time
 	Days     []int    `json:"days"`    // of these days, 0 is Sunday, empty for every day
 	Hours    []Hours  `json:"hours"`   // and only in all of these
@@ -54,11 +56,12 @@ type Switch struct {
 	Seconds int64 `json:"seconds"`
 }
 
-// Gadget is a light or a siren on a camera, and how the hub left it.
+// Gadget is a light or a siren on a camera or at the gateway, and how the hub left it.
 type Gadget struct {
 	ID     int64  `json:"id"`
 	Camera string `json:"camera"`
-	Option string `json:"option"` // relay/<token>, ptz/aux or device/aux
+	Device string `json:"device"` // the Thing, when it isn't on a camera
+	Option string `json:"option"` // relay/<token>, ptz/aux or device/aux; the Point of a Thing
 	On     string `json:"on"`
 	Off    string `json:"off"`
 	IsOn   bool   `json:"isOn"`
@@ -244,7 +247,7 @@ func (s *Station) step(ctx context.Context, now time.Time, jumped bool) {
 	if jumped {
 		x.unsure = false
 	}
-	cut := !x.linked && now.Sub(x.since) >= AloneAfter
+	cut := s.cut(now)
 	want := map[Camera]bool{}
 	if cut {
 		for _, c := range s.cameras {
@@ -292,6 +295,20 @@ func (s *Station) step(ctx context.Context, now time.Time, jumped bool) {
 	for id, g := range x.memory.Left {
 		if g.OffAt != 0 && g.OffAt <= now.Unix() && (g.Mine || cut) {
 			go s.switchOff(ctx, id)
+		}
+	}
+}
+
+// cut says whether the hub is really gone. The caller holds mu.
+func (s *Station) cut(now time.Time) bool {
+	return !s.alone.linked && !s.Hub && now.Sub(s.alone.since) >= AloneAfter
+}
+
+// sensed starts the flows that wait for a sensor to get into that state. The caller holds mu.
+func (s *Station) sensed(ctx context.Context, sensor int64, state string, now time.Time) {
+	for _, f := range s.flows {
+		if slices.Contains(f.Sensors, sensor) && f.Becomes == state && f.fits(now.In(s.zone()), s.alone.unsure) {
+			s.begin(ctx, f, "", now)
 		}
 	}
 }
@@ -348,7 +365,7 @@ func (s *Station) noticed(ctx context.Context, c Camera, kind string) {
 // begin runs a flow unless it rests. The caller holds mu.
 func (s *Station) begin(ctx context.Context, f Flow, camera string, now time.Time) {
 	m := &s.alone.memory
-	if camera != "" && now.Unix()-m.Ran[f.ID] < f.Rest {
+	if f.At == "" && now.Unix()-m.Ran[f.ID] < f.Rest {
 		return
 	}
 	if m.Ran == nil {
@@ -419,6 +436,9 @@ func (s *Station) find(gadget int64) (g Gadget, c Camera, l left, ok bool) {
 		return g, c, l, false
 	}
 	g = s.gadgets[i]
+	if g.Device != "" {
+		return g, c, s.alone.memory.Left[gadget], true
+	}
 	j := slices.IndexFunc(s.cameras, func(c Camera) bool { return c.ID == g.Camera })
 	if j < 0 {
 		return g, c, l, false
@@ -442,7 +462,7 @@ func (s *Station) switchOn(ctx context.Context, x Switch) (offAt int64, err erro
 	now := time.Now().Unix()
 	offAt = now + x.Seconds
 	s.leave(g.ID, left{now, offAt, true})
-	if err = s.order(ctx, c, g.Option, g.On); err != nil { // the command may have arrived and only the answer been lost
+	if err = s.command(ctx, c, g, true); err != nil { // the command may have arrived and only the answer been lost
 		slog.Warn("gadget not switched on", "gadget", g.ID, "err", err)
 		offAt = now + 10
 		s.leave(g.ID, left{now, offAt, true})
@@ -469,7 +489,7 @@ func (s *Station) switchOff(ctx context.Context, gadget int64) {
 	if l.OffAt == 0 || l.OffAt > now {
 		return
 	}
-	err := s.order(ctx, c, g.Option, g.Off)
+	err := s.command(ctx, c, g, false)
 	switch {
 	case err == nil:
 		l.OffAt = 0
@@ -691,6 +711,17 @@ func (s *Station) picture(ctx context.Context, c Camera) ([]byte, error) {
 		return nil, err
 	}
 	return data, nil
+}
+
+func (s *Station) command(ctx context.Context, c Camera, g Gadget, on bool) error {
+	if g.Device != "" {
+		return s.Order(ctx, g.Device, g.Option, on)
+	}
+	value := g.Off
+	if on {
+		value = g.On
+	}
+	return s.order(ctx, c, g.Option, value)
 }
 
 // order gives a camera the command behind a light or a siren.

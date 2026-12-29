@@ -230,7 +230,7 @@ func (a *app) saveLate(spokeID int64, list []lateEvent, now time.Time) ([]string
 	here, done, seen, ran := camerasIn(cameras, spokeID), []string{}, map[string]int{}, 0
 	for _, e := range list {
 		if e.Run != nil && e.Key != "" && len(e.Key) <= 100 && e.At <= now.Add(time.Minute).Unix() && e.At >= now.Add(-eventRetention).Unix() {
-			isNew, err := a.saveLateRun(e, here, now)
+			isNew, err := a.saveLateRun(e, spokeID, here, now)
 			if err != nil {
 				return done, err
 			}

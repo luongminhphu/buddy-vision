@@ -32,9 +32,9 @@ import (
 // Call is what the hub asks, one on each stream, as one line of JSON. After the answer to "dial" the stream belongs to
 // the connection.
 type Call struct {
-	Do       string          `json:"do"` // dial, ask, open, look, update, system, policy, health, setup or numbers
+	Do       string          `json:"do"` // dial, ask, open, look, update, system, policy, health, setup, numbers, things, joinable, join or switch
 	Address  string          `json:"address,omitempty"`
-	Path     string          `json:"path,omitempty"` // of numbers
+	Path     string          `json:"path,omitempty"` // of numbers; of join: the gateway, when it isn't this machine's own address
 	Question *Question       `json:"question,omitempty"`
 	Ports    []uint16        `json:"ports,omitempty"`
 	Wake     bool            `json:"wake,omitempty"`
@@ -62,6 +62,8 @@ var (
 	Policy = func(json.RawMessage) error { return errors.New("not supported by this spoke") }
 	// Keep gets the Setup of this place, in the same way.
 	Keep = func(json.RawMessage) error { return errors.New("not supported by this spoke") }
+	// Things answers the calls about the device gateway, see Station.Devices.
+	Things = func(context.Context, Call) (any, error) { return nil, errors.New("unknown call") }
 	// Connected runs while there is a connection. With tell it sends something to the hub and gets its answer.
 	Connected = func(ctx context.Context, tell func(ctx context.Context, do string, data any) (json.RawMessage, error)) {
 	}
@@ -422,6 +424,12 @@ func (l *link) serve(ctx context.Context, stream net.Conn, session *yamux.Sessio
 		reply.Data, _ = json.Marshal(HealthOf(filepath.Dir(ConfigPath())))
 	case "numbers":
 		found, err := Numbers(ctx, call.Address, call.Path)
+		if err != nil {
+			reply.Error = err.Error()
+		}
+		reply.Data, _ = json.Marshal(found)
+	case "things", "joinable", "join", "switch":
+		found, err := Things(ctx, call)
 		if err != nil {
 			reply.Error = err.Error()
 		}

@@ -59,6 +59,9 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
 
   /* ---------- lights, sirens and locks ---------- */
 
+  const homeName = id => nameOf(state.homes.homes.find(x => x.id === id) ?? { id });
+  const beside = g => (g.cameraId ? cameraName(g.cameraId) : far() ? homeName(g.node) : tr('Cổng thiết bị'));
+
   const gadgetState = g => g.problem || (g.isOn ? g.offAt ? tr`Đang bật, tự tắt lúc ${clock(g.offAt)}` : tr('Đang bật') : g.switchedAt ? g.kind === 'lock' ? tr`Mở gần nhất ${when(g.switchedAt)}` : tr`Đã tắt ${when(g.switchedAt)}` : tr('Chưa bấm lần nào'));
   function gadgetRow(g, reload) {
     const press = (on, ask) => async e => {
@@ -80,23 +83,22 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
     const el = dialog(g.id ? tr('Sửa thiết bị') : tr('Thêm thiết bị'), h('form', { onsubmit: e => {
       e.preventDefault();
       run(save, async () => { await api(g.id ? 'PUT' : 'POST', g.id ? `/api/gadgets/${g.id}` : '/api/gadgets', { ...next, name: name.value }); el.close(); await done(); }, tr('Đã lưu thiết bị'));
-    } }, h('div', { className: 'stack' }, h('p', { className: 'muted' }, tr`Nối với camera ${cameraName(g.cameraId)}. Camera không cho biết dây này nối tới gì, nên bạn hãy chọn.`),
-      h('div', { className: 'pair' }, field(tr('Đây là'), select(Object.entries(GADGETS).map(([k, [text]]) => [k, text]), next.kind, v => { next.kind = v; say(); })), field(tr('Tên gọi'), name)), hint, h('div', { className: 'row end' }, save))), undefined, { guarded: true });
+    } }, h('div', { className: 'stack' }, g.cameraId && h('p', { className: 'muted' }, tr`Nối với camera ${cameraName(g.cameraId)}. Camera không cho biết dây này nối tới gì, nên bạn hãy chọn.`),
+      h('div', { className: 'pair' }, field(tr('Đây là'), select(Object.entries(GADGETS).filter(([k]) => k !== 'lock' || g.cameraId).map(([k, [text]]) => [k, text]), next.kind, v => { next.kind = v; say(); })), field(tr('Tên gọi'), name)), hint, h('div', { className: 'row end' }, save))), undefined, { guarded: true });
     name.focus();
   }
 
   const gadgets = box => section(box, tr('Thiết bị thông minh'), async () => { state.gadgets = await api('GET', '/api/gadgets'); }, () => {
     const list = state.gadgets, reload = () => gadgets(box), offer = h('div', { className: 'stack' });
-    const find = button('search', tr('Tìm thiết bị'), e => run(e.currentTarget, async () => {
+    const find = button('search', tr('Tìm trên camera'), e => run(e.currentTarget, async () => {
       const { found, silent } = await api('GET', '/api/gadgets/found');
       offer.replaceChildren(...[found.length ? h('ul', { className: 'people' }, found.map(g => h('li', {}, icon('plug'), h('div', {}, h('strong', {}, cameraName(g.cameraId)), h('small', {}, g.option.startsWith('relay/') ? tr`Ngõ ra ${g.name}` : tr`Lệnh ${g.name}`)), button('plus', tr('Thêm'), () => editGadget(g, reload), { 'aria-label': tr`Thêm ${g.name} của ${cameraName(g.cameraId)}` }))))
         : h('p', { className: 'info' }, tr('Không camera nào có thêm ngõ ra hoặc lệnh bật tắt.')), silent.length > 0 && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, tr`Chưa hỏi được: ${silent.map(cameraName).join(', ')}`))].filter(Boolean));
     }));
-    box.replaceChildren(...[h('h2', {}, icon('lightbulb'), tr('Thiết bị thông minh'), helpLink('gadgets')), h('p', { className: 'muted' }, tr('Thiết bị nối vào ngõ ra của camera, hoặc có sẵn trong camera. Lời nhắc bật được chúng, kể cả khi camera thấy người ở nhà khác.')),
-      h('ul', { className: 'people' }, list.map(g => h('li', {}, icon(GADGETS[g.kind][1]), h('div', {}, h('strong', {}, g.name), h('small', {}, `${GADGETS[g.kind][0]}, ${cameraName(g.cameraId)}`)), iconButton('pencil', tr`Sửa ${g.name}`, () => editGadget(g, reload)),
+    box.replaceChildren(...[h('h2', {}, icon('lightbulb'), tr('Thiết bị thông minh'), helpLink('gadgets')), h('p', { className: 'muted' }, tr('Đèn, còi, khoá nối vào camera, hoặc nối qua cổng thiết bị bên dưới. Lời nhắc và Tự động hoá bật được đèn và còi, kể cả khi camera thấy người ở nhà khác.')),
+      h('ul', { className: 'people' }, list.map(g => h('li', {}, icon(GADGETS[g.kind][1]), h('div', {}, h('strong', {}, g.name), h('small', {}, `${GADGETS[g.kind][0]}, ${beside(g)}`)), iconButton('pencil', tr`Sửa ${g.name}`, () => editGadget(g, reload)),
         iconButton('trash-2', tr`Gỡ ${g.name}`, async e => { const c = e.currentTarget; if (await confirm(tr`Gỡ ${g.name}? Lời nhắc sẽ không bật thiết bị này nữa.`, tr('Gỡ'))) { await run(c, () => api('DELETE', `/api/gadgets/${g.id}`), tr('Đã gỡ thiết bị')); reload(); } })))),
-      !list.length && h('p', {}, tr('Chưa có thiết bị nào.')), h('div', { className: 'row end' }, find), offer,
-      h('p', { className: 'info' }, tr('Khoá, đèn và cảm biến của hệ thống nhà thông minh khác chưa nối được.'))].filter(Boolean));
+      !list.length && h('p', {}, tr('Chưa có thiết bị nào.')), h('div', { className: 'row end' }, find), offer].filter(Boolean));
   });
 
   /** In a reminder: what it switches on besides telling the family. */
@@ -152,7 +154,7 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
 
   const online = x => (x.waiting ? condition('wait', tr('Chờ nối lần đầu')) : x.locked ? condition('off', tr('Đã khoá')) : x.online ? condition('on', tr('Đang kết nối')) : condition('bad', tr`Mất kết nối từ ${when(x.lastSeen)}`));
   function homeCard(x, reload) {
-    const cameras = state.cameras.filter(c => x.cameras.includes(c.id)), lost = cameras.filter(c => c.offline), last = state.events.find(e => x.cameras.includes(e.cameraId)), mine = state.gadgets.filter(g => x.cameras.includes(g.cameraId));
+    const cameras = state.cameras.filter(c => x.cameras.includes(c.id)), lost = cameras.filter(c => c.offline), last = state.events.find(e => x.cameras.includes(e.cameraId)), mine = state.gadgets.filter(g => (g.cameraId ? x.cameras.includes(g.cameraId) : g.node === x.id));
     return h('section', { className: 'card' }, h('h2', {}, icon('house'), nameOf(x)),
       h('dl', {}, online(x), h('dt', {}, 'Camera'), h('dd', {}, !cameras.length ? tr('Chưa có') : x.online ? (lost.length ? tr`${cameras.length} camera, ${lost.length} mất kết nối` : tr`${cameras.length} camera, đều đang chạy`) : tr`${cameras.length} camera, chưa rõ còn chạy không`),
         last && [h('dt', {}, tr('Vừa xảy ra')), h('dd', {}, h('a', { href: cameraHref(last.cameraId) }, last.cameraName), `, ${when(last.at)}`)]),

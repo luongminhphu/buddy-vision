@@ -361,6 +361,12 @@ CREATE TABLE IF NOT EXISTS node_samples ( -- how the hub and the spokes were doi
 );
 CREATE INDEX IF NOT EXISTS node_samples_spoke ON node_samples(spoke_id, at);
 CREATE INDEX IF NOT EXISTS node_samples_at ON node_samples(at);
+CREATE TABLE IF NOT EXISTS gateways ( -- where the smart devices of a place connect, see gateways.go
+  spoke_id     BIGINT UNIQUE REFERENCES spokes(id) ON DELETE CASCADE, -- NULL: this server
+  is_on        BOOLEAN NOT NULL,
+  password_enc BYTEA NOT NULL -- stays when it is off: the devices still know it
+);
+CREATE UNIQUE INDEX IF NOT EXISTS gateways_here ON gateways((TRUE)) WHERE spoke_id IS NULL;
 CREATE TABLE IF NOT EXISTS sensors ( -- what the hub or a spoke watches at its place
   id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   spoke_id BIGINT REFERENCES spokes(id) ON DELETE CASCADE, -- NULL: this server
@@ -613,6 +619,13 @@ ALTER TABLE spokes ADD COLUMN IF NOT EXISTS system_update JSONB NOT NULL DEFAULT
 ALTER TABLE spokes ADD COLUMN IF NOT EXISTS update JSONB NOT NULL DEFAULT '{}'; -- the last try to change its program, see nodes.go
 ALTER TABLE events ADD COLUMN IF NOT EXISTS only_me BOOLEAN NOT NULL DEFAULT FALSE; -- nobody but admins who marked themselves, for certain
 ALTER TABLE diagnosis ADD COLUMN IF NOT EXISTS step TEXT NOT NULL DEFAULT ''; -- how far the copied command came
+ALTER TABLE sensors DROP CONSTRAINT IF EXISTS sensors_kind_check, ADD CONSTRAINT sensors_kind_check CHECK (kind IN ('online', 'number', 'device')),
+  ADD COLUMN IF NOT EXISTS measures TEXT NOT NULL DEFAULT ''; -- of a device at the gateway
+ALTER TABLE gadgets ALTER COLUMN camera_id DROP NOT NULL, ADD COLUMN IF NOT EXISTS device TEXT NOT NULL DEFAULT '', -- at a gateway, in the place of a camera; option_id is what it switches
+  ADD COLUMN IF NOT EXISTS spoke_id BIGINT REFERENCES spokes(id) ON DELETE CASCADE, -- where that is; NULL: this server
+  DROP CONSTRAINT IF EXISTS gadgets_on_one, ADD CONSTRAINT gadgets_on_one CHECK ((camera_id IS NULL) = (device <> ''));
+CREATE UNIQUE INDEX IF NOT EXISTS gadgets_device ON gadgets(COALESCE(spoke_id, 0), device, option_id) WHERE device <> '';
+CREATE INDEX IF NOT EXISTS gadgets_spoke ON gadgets(spoke_id);
 `
 
 const (

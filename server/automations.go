@@ -38,7 +38,7 @@ const (
 )
 
 type trigger struct {
-	Kind     string   `json:"kind"` // seen | recognised | stranger | child | arrival | checkin | time
+	Kind     string   `json:"kind"` // seen | recognised | stranger | child | arrival | checkin | sensor | time
 	Cameras  []string `json:"cameras"`
 	Places   []int64  `json:"places"`
 	Sees     []string `json:"sees"`     // seen: person | vehicle | pet | motion
@@ -46,6 +46,8 @@ type trigger struct {
 	Sure     bool     `json:"sure"`     // recognised: not the app's guesses; stranger: only when the face was seen well
 	Child    int64    `json:"child"`    // child, arrival: 0 for any
 	Alerts   []string `json:"alerts"`   // child, arrival: empty for any
+	Sensors  []int64  `json:"sensors"`  // sensor
+	Becomes  string   `json:"becomes"`  // sensor: ok | low | high | silent; of a yes or no, high is yes
 	At       string   `json:"at"`       // time
 	From     string   `json:"from"`     // arrival
 	To       string   `json:"to"`       // arrival
@@ -112,6 +114,8 @@ type occurrence struct {
 	eventID    int64
 	subjectID  int64
 	customerID int64
+	sensorID   int64
+	becomes    string // the state it got into
 	name, note string
 	guess      bool
 	clear      bool          // stranger: the face was seen well
@@ -164,7 +168,7 @@ func (s *store) automations() ([]automation, error) {
 // whole leaves no list out, so that the apps never meet a null.
 func (x *automation) whole() {
 	t := &x.When
-	t.Cameras, t.Places, t.Sees, t.Subjects, t.Alerts, t.Days = orEmpty(t.Cameras), orEmpty(t.Places), orEmpty(t.Sees), orEmpty(t.Subjects), orEmpty(t.Alerts), orEmpty(t.Days)
+	t.Cameras, t.Places, t.Sees, t.Subjects, t.Alerts, t.Days, t.Sensors = orEmpty(t.Cameras), orEmpty(t.Places), orEmpty(t.Sees), orEmpty(t.Subjects), orEmpty(t.Alerts), orEmpty(t.Days), orEmpty(t.Sensors)
 	x.Ifs, x.Thens, x.Skips = orEmpty(x.Ifs), orEmpty(x.Thens), orEmpty(x.Skips)
 	for i := range x.Ifs {
 		x.Ifs[i].Days, x.Ifs[i].Subjects = orEmpty(x.Ifs[i].Days), orEmpty(x.Ifs[i].Subjects)
@@ -314,6 +318,10 @@ func (x automation) fits(o occurrence, areas map[string][]int64) bool {
 		}
 	case "recognised":
 		if len(t.Subjects) > 0 && !slices.Contains(t.Subjects, o.subjectID) || t.Sure && o.guess || o.me && t.Me == "skip" || !t.looksAt(o.cameraID, areas) {
+			return false
+		}
+	case "sensor":
+		if !slices.Contains(t.Sensors, o.sensorID) || t.Becomes != o.becomes {
 			return false
 		}
 	case "checkin":
@@ -514,7 +522,7 @@ func (a *app) perform(x automation, o occurrence, camera string, test bool) []ou
 				if test {
 					waits = nil
 				}
-				message := map[string]any{"id": x.ID, "automation": x.Name, "trigger": x.When.Kind, "at": o.at.Format(time.RFC3339), "camera": camera, "kind": cmp.Or(o.alert, o.sees),
+				message := map[string]any{"id": x.ID, "automation": x.Name, "trigger": x.When.Kind, "at": o.at.Format(time.RFC3339), "camera": camera, "kind": cmp.Or(o.alert, o.sees, o.becomes),
 					"name": o.name, "note": o.note, "text": o.fill(t.Text, camera), "eventId": o.eventID, "guess": o.guess, "test": test}
 				err = a.post(x, i, message)
 				for _, wait := range waits {
@@ -529,7 +537,7 @@ func (a *app) perform(x automation, o occurrence, camera string, test bool) []ou
 				done[i].Failed = known.message
 			} else if err != nil {
 				slog.Warn("automation failed", "id", x.ID, "do", t.Kind, "err", err)
-				done[i].Failed = map[string]string{"switch": "Không bật được thiết bị. Hãy kiểm tra camera nối với nó còn kết nối không."}[t.Kind]
+				done[i].Failed = map[string]string{"switch": "Không bật được thiết bị. Hãy kiểm tra nó, hoặc camera nối với nó, còn kết nối không."}[t.Kind]
 				if done[i].Failed == "" {
 					done[i].Failed = "Máy chủ gặp lỗi. Hãy thử lại sau."
 				}
@@ -571,7 +579,7 @@ func (a *app) tellFlow(x automation, o occurrence, title string, test bool) {
 		body = "App đoán tên này, chưa ai xác nhận."
 	}
 	a.tell(0, func(s scope) message {
-		if o.kind == "checkin" && !s.all { // who comes to the counter is nobody else's business
+		if (o.kind == "checkin" || o.kind == "sensor") && !s.all { // who comes to the counter is nobody else's business, and a sensor is in no area
 			return message{}
 		}
 		m := about(title, body, o.cameraID)(s)
@@ -734,6 +742,14 @@ func (x *automation) check() error {
 		x.Ifs = nil // it has hours of its own
 	case "checkin":
 		t.Cameras = was.Cameras // where faces are looked for, may be none
+	case "sensor":
+		t.Sensors, t.Becomes = was.Sensors, was.Becomes
+		if len(t.Sensors) == 0 || len(t.Sensors) > 100 {
+			return badRequest("Hãy chọn ít nhất một cảm biến trong ô Khi.")
+		}
+		if !slices.Contains(sensorStates, t.Becomes) {
+			return badRequest("Hãy chọn cảm biến báo gì trong ô Khi.")
+		}
 	case "time":
 		t.At, t.Days = was.At, was.Days
 		if !clockTime.MatchString(t.At) || !goodDays(t.Days) {
@@ -773,7 +789,7 @@ func (x *automation) check() error {
 			}
 		case "ask":
 			*c = condition{Kind: c.Kind, Text: strings.TrimSpace(was.Text)}
-			if t.Kind == "time" {
+			if t.Kind == "time" || t.Kind == "sensor" {
 				c.CameraID = was.CameraID
 				if c.CameraID == "" {
 					return badRequest("Hãy chọn camera cho AI nhìn.")
@@ -824,6 +840,7 @@ type flowHome struct {
 	subjects  []subject
 	children  []child
 	gadgets   []gadget
+	sensors   []sensor
 	covers    map[string]*cover
 	areas     map[string][]int64
 	ai        bool
@@ -832,7 +849,7 @@ type flowHome struct {
 }
 
 func (a *app) flowHome() (h flowHome, err error) {
-	var errs [7]error
+	var errs [8]error
 	h.cameras, errs[0] = a.store.cameras()
 	h.places, errs[1] = a.store.places()
 	h.subjects, errs[2] = a.store.subjects(scope{all: true})
@@ -840,6 +857,7 @@ func (a *app) flowHome() (h flowHome, err error) {
 	h.gadgets, errs[4] = a.store.gadgets()
 	h.covers, errs[5] = a.store.covers(time.Now())
 	h.areas, errs[6] = a.store.areas()
+	h.sensors, errs[7] = a.store.sensors()
 	h.ai = a.mayLook()
 	setup, err := a.store.peopleSetup()
 	h.people, h.unwatched = a.people.open != nil && setup.On, setup.Off
@@ -907,6 +925,14 @@ func (h flowHome) problem(x automation) string {
 			}
 			return cameraIdle
 		}
+	case "sensor":
+		list := h.chosen(t)
+		if len(list) == 0 {
+			return "Cảm biến của luồng này không còn. Hãy chọn lại."
+		}
+		if !slices.ContainsFunc(list, func(x sensor) bool { return x.can(t.Becomes) }) {
+			return "Cảm biến của luồng này không báo việc đó, hoặc chưa đặt mức cao, mức thấp. Hãy chọn lại, hoặc đặt mức ở trang Quản trị."
+		}
 	case "arrival":
 		switch kids := h.awaited(t); {
 		case len(kids) == 0 && t.Child == 0:
@@ -941,6 +967,20 @@ func (h flowHome) problem(x automation) string {
 		}
 	}
 	return ""
+}
+
+func (h flowHome) chosen(t trigger) (list []sensor) {
+	for _, x := range h.sensors {
+		if slices.Contains(t.Sensors, x.ID) {
+			list = append(list, x)
+		}
+	}
+	return list
+}
+
+// can says whether a sensor ever gets into that state.
+func (x sensor) can(state string) bool {
+	return state == "ok" || state == "silent" || state == "low" && x.Low != nil || state == "high" && x.High != nil
 }
 
 // waits says why an alert about a child that this flow is for can't come yet: the parents haven't set it.
@@ -984,6 +1024,10 @@ func (h flowHome) trouble(x automation) string {
 		why = cmp.Or(h.cantTell(t.Subjects, false), why)
 	case "stranger":
 		why = cmp.Or(h.strangers(), why)
+	case "sensor":
+		if t.Becomes != "silent" && !slices.ContainsFunc(h.chosen(t), func(x sensor) bool { return x.State != "silent" }) {
+			why = "Cảm biến của luồng này không trả lời. Kiểm tra pin hoặc nguồn điện của nó."
+		}
 	case "arrival":
 		if c := h.awaited(t)[0]; c.local {
 			why = h.cantTell([]int64{c.ID}, false)
@@ -1138,7 +1182,7 @@ func (a *app) listAutomations(w http.ResponseWriter, r *request) error {
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"automations": list, "templates": ready, "ai": a.asker.Load() != nil, "unwatched": h.unwatched, "people": h.people})
+	writeJSON(w, http.StatusOK, map[string]any{"automations": list, "templates": ready, "ai": a.asker.Load() != nil, "unwatched": h.unwatched, "people": h.people, "sensors": h.sensors})
 	return nil
 }
 
@@ -1292,6 +1336,9 @@ func (a *app) tryAutomation(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	past, err := a.pastOccurrences(x.When, now.Add(-tryBack))
+	if x.When.Kind == "sensor" {
+		past, err = a.pastTurns(x.When, now.Add(-tryBack))
+	}
 	if err != nil {
 		return err
 	}
@@ -1378,6 +1425,36 @@ func (a *app) pastOccurrences(t trigger, since time.Time) (list []pastOccurrence
 	return list, rows.Err()
 }
 
+// pastTurns goes through what the chosen sensors told.
+func (a *app) pastTurns(t trigger, since time.Time) (list []pastOccurrence, err error) {
+	h := flowHome{}
+	if h.sensors, err = a.store.sensors(); err != nil {
+		return nil, err
+	}
+	ids := map[int64]sensor{}
+	for _, x := range h.chosen(t) {
+		ids[x.ID] = x
+	}
+	rows, err := a.store.db.Query(`SELECT sensor_id, at, value, before, state FROM (SELECT sensor_id, at, value, state, COALESCE(lag(state) OVER (PARTITION BY sensor_id ORDER BY at), '') AS before
+		FROM sensor_readings WHERE sensor_id = ANY($1) AND at >= $2) x WHERE before <> state AND state = $3 ORDER BY at`, slices.Collect(maps.Keys(ids)), since.Unix(), t.Becomes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, at int64
+		var value *float64
+		var before, state string
+		if err := rows.Scan(&id, &at, &value, &before, &state); err != nil {
+			return nil, err
+		}
+		if x := ids[id]; x.Starts(before, state) {
+			list = append(list, pastOccurrence{occurrence: x.turned(state, value, time.Unix(at, 0))})
+		}
+	}
+	return list, rows.Err()
+}
+
 // testAutomation really does what the flow would do, once, with a sample.
 func (a *app) testAutomation(w http.ResponseWriter, r *request) error {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -1389,6 +1466,8 @@ func (a *app) testAutomation(w http.ResponseWriter, r *request) error {
 	switch o.kind {
 	case "recognised", "child":
 		o.name, o.note = said(w, "Tên mẫu"), said(w, "gửi thử")
+	case "sensor":
+		o.name, o.note, o.becomes = said(w, "Cảm biến mẫu"), "", x.When.Becomes
 	case "arrival":
 		o.name, o.note = said(w, "Tên mẫu"), said(w, "Tin mẫu: bé đã về, cùng ai, thấy ở camera nào")
 	}
@@ -1411,9 +1490,9 @@ func (a *app) testAutomation(w http.ResponseWriter, r *request) error {
 /* ---------- in words ---------- */
 
 const draftSystem = `You turn a wish, written in Vietnamese or English by somebody without technical knowledge, into one automation for a camera app. It has one trigger, some conditions and some actions.
-Triggers: seen (cameras report a person, vehicle, pet or motion), recognised (somebody or something with a name is recognised), stranger (a camera sees somebody the app does not recognise as one of the household), child (the child safety feature gives an alert), arrival (a child is brought home, from school for instance: from-to are the hours to expect the child, within one day, hourDays the days; it tells when the child is seen and who is along, or that the child was not seen in time), checkin (staff tap a regular customer or type their code at the counter), time (at a time of day).
+Triggers: seen (cameras report a person, vehicle, pet or motion), recognised (somebody or something with a name is recognised), stranger (a camera sees somebody the app does not recognise as one of the household), child (the child safety feature gives an alert), arrival (a child is brought home, from school for instance: from-to are the hours to expect the child, within one day, hourDays the days; it tells when the child is seen and who is along, or that the child was not seen in time), checkin (staff tap a regular customer or type their code at the counter), sensor (one of the listed sensors gets into the state in becomes: "high" for a yes or a number above its limit, "ok" for a no or a number within its limits, "low" for below, "silent" when it no longer answers; for contact yes is open, for occupancy somebody there, for leak, smoke and gas that there is some), time (at a time of day).
 Conditions: hours from-to (may cross midnight), gapMinutes (rest between two runs), who (with whoMinutes from 1 to 1440: "seen" when one of whoSubjects, or for an empty list anyone with a name, was seen in that many minutes before, "unseen" when not, "" to leave it out), question (a yes/no question about the camera's picture; only for what the triggers can't tell, never with child, arrival or checkin).
-Actions: notify (a message to the household or staff), screen (a card on the counter's screen), gadget (switch on a light or siren for some seconds). Messages may hold {name}, {note}, {camera} and {time}; {name} and {note} only with recognised, child, arrival and checkin. With arrival {note} is the whole news: use it alone as the message.
+Actions: notify (a message to the household or staff), screen (a card on the counter's screen), gadget (switch on a light or siren for some seconds). Messages may hold {name}, {note}, {camera} and {time}; {name} and {note} only with recognised, child, arrival, checkin and sensor, where {name} is the sensor and {note} its number. With arrival {note} is the whole news: use it alone as the message.
 Use only ids from the lists. Days are 0 for Sunday to 6 for Saturday; an empty list is every day. Leave what is not needed as "", 0 or an empty list.
 Regular customers can only be known by checkin: staff tap them, they say their code, or, for those who agreed to it, the listed cameras know their face. The household's own people are known by recognised. No stranger is ever identified. With stranger, around "indoor" or "outdoor" means every such camera, also later ones: then leave cameras empty. stayMinutes, 0 to 120 and only with stranger, waits until somebody has been around one camera for so long; 0 tells at once. It cannot open locks, and other software is reached by a webhook the person adds by hand.
 In "missing", say in one or two short sentences, in the language of the wish, what of the wish could not be built or still has to be chosen. Leave it "" when nothing is missing. Write name and messages in the language of the wish, the name in at most 50 characters.
@@ -1423,7 +1502,7 @@ var draftSchema = func() map[string]any {
 	text, number := map[string]any{"type": "string"}, map[string]any{"type": "integer"}
 	list := func(of map[string]any) map[string]any { return map[string]any{"type": "array", "items": of} }
 	oneOf := func(of []string) map[string]any { return map[string]any{"type": "string", "enum": of} }
-	fields := map[string]any{"name": text, "trigger": oneOf([]string{"seen", "recognised", "stranger", "child", "arrival", "checkin", "time"}), "who": oneOf([]string{"", "seen", "unseen"}), "whoMinutes": number, "whoSubjects": list(number), "sees": list(oneOf(seenKinds)), "cameras": list(text), "places": list(number), "subjects": list(number),
+	fields := map[string]any{"name": text, "trigger": oneOf([]string{"seen", "recognised", "stranger", "child", "arrival", "checkin", "sensor", "time"}), "sensors": list(number), "becomes": oneOf(append([]string{""}, sensorStates...)), "who": oneOf([]string{"", "seen", "unseen"}), "whoMinutes": number, "whoSubjects": list(number), "sees": list(oneOf(seenKinds)), "cameras": list(text), "places": list(number), "subjects": list(number),
 		"alerts": list(oneOf(childAlerts)), "at": text, "days": list(number), "from": text, "to": text, "hourDays": list(number), "gapMinutes": number, "around": oneOf([]string{"", indoor, outdoor}), "stayMinutes": number, "question": text, "notify": text, "screen": text, "gadget": number, "seconds": number, "missing": text}
 	return map[string]any{"type": "object", "properties": fields, "required": slices.Sorted(maps.Keys(fields)), "additionalProperties": false}
 }()
@@ -1431,7 +1510,8 @@ var draftSchema = func() map[string]any {
 type drafted struct {
 	Name, Trigger                          string
 	Sees, Cameras, Alerts                  []string
-	Places, Subjects                       []int64
+	Places, Subjects, Sensors              []int64
+	Becomes                                string
 	At, From, To, Question, Notify, Screen string
 	Days, HourDays                         []int
 	GapMinutes, Gadget, Seconds            int64
@@ -1477,6 +1557,9 @@ func (a *app) draftAutomation(w http.ResponseWriter, r *request) error {
 			add("gadgets", g.ID, g.Name, g.Kind)
 		}
 	}
+	for _, x := range h.sensors {
+		add("sensors", x.ID, x.Name, cmp.Or(x.Measures, x.Kind))
+	}
 	lists, err := json.Marshal(have)
 	if err != nil {
 		return err
@@ -1500,6 +1583,9 @@ func (a *app) draftAutomation(w http.ResponseWriter, r *request) error {
 	}
 	if x.When.Kind == "seen" && len(x.When.Cameras)+len(x.When.Places) == 0 {
 		notes = append(notes, said(w, "Chưa rõ camera nào. Hãy chọn trong ô Khi."))
+	}
+	if x.When.Kind == "sensor" && len(x.When.Sensors) == 0 {
+		notes = append(notes, said(w, "Chưa rõ cảm biến nào. Hãy chọn trong ô Khi."))
 	}
 	if x.When.Kind == "arrival" && len(h.awaited(x.When)) == 0 {
 		notes = append(notes, said(w, "Chưa rõ bé nào. Hãy chọn trong ô Khi."))
@@ -1528,6 +1614,14 @@ func (h flowHome) build(d drafted) automation {
 	if x.When.Kind == "time" && !clockTime.MatchString(d.At) {
 		x.When.At = "08:00"
 	}
+	if x.When.Kind == "sensor" {
+		x.When.Becomes = cmp.Or(d.Becomes, "high")
+		for _, s := range h.sensors {
+			if slices.Contains(d.Sensors, s.ID) {
+				x.When.Sensors = append(x.When.Sensors, s.ID)
+			}
+		}
+	}
 	if x.When.Kind == "seen" && len(d.Sees) == 0 {
 		x.When.Sees = []string{"person"}
 	}
@@ -1551,7 +1645,7 @@ func (h flowHome) build(d drafted) automation {
 	}
 	if d.Question != "" && h.ai && x.When.Kind != "child" && x.When.Kind != "checkin" {
 		c := condition{Kind: "ask", Text: cut(d.Question, 200)}
-		if x.When.Kind == "time" && len(d.Cameras) > 0 {
+		if (x.When.Kind == "time" || x.When.Kind == "sensor") && len(d.Cameras) > 0 {
 			c.CameraID = d.Cameras[0]
 		}
 		x.Ifs = append(x.Ifs, c)
@@ -1765,6 +1859,19 @@ func (h flowHome) templates(seen map[string]bool, ai bool) []readyFlow {
 	if i := slices.IndexFunc(h.gadgets, func(g gadget) bool { return g.Kind == "light" }); i >= 0 {
 		light = h.gadgets[i]
 	}
+	becomes := func(measures ...string) trigger {
+		t := trigger{Kind: "sensor", Becomes: "high"}
+		for _, x := range h.sensors {
+			if slices.Contains(measures, x.Measures) {
+				t.Sensors = append(t.Sensors, x.ID)
+			}
+		}
+		return t
+	}
+	danger := []action{notify("{name} báo nguy hiểm lúc {time}. Kiểm tra ngay.")}
+	if i := slices.IndexFunc(h.gadgets, func(g gadget) bool { return g.Kind == "siren" }); i >= 0 {
+		danger = append(danger, action{Kind: "switch", Gadget: h.gadgets[i].ID, Seconds: 60})
+	}
 	schoolDays := []int{1, 2, 3, 4, 5}
 	var kid int64 // when there is only one it could be
 	if len(h.children) == 1 {
@@ -1805,6 +1912,8 @@ func (h flowHome) templates(seen map[string]bool, ai bool) []readyFlow {
 		{ID: "nobody-home", Group: "family", Name: "Có người khi vắng nhà", About: "Thấy có người mà 30 phút qua không nhận ra ai trong nhà thì báo ngay.", Automation: &automation{When: sees("person", "cua", "cong", "san", "khach", "gate", "door", "yard", "living"), Ifs: []condition{{Kind: "who", Minutes: 30, Not: true}, gap(10)}, Thens: []action{notify("Có người ở {camera} lúc {time}, 30 phút qua chưa nhận ra ai trong nhà")}}},
 		{ID: "pet", Group: "family", Name: "Vật nuôi ra cổng", About: "Camera ở cổng thấy vật nuôi thì báo để gọi vào.", Automation: &automation{When: sees("pet", "cong", "gate"), Ifs: []condition{gap(5)}, Thens: []action{notify("Vật nuôi đang ở {camera}")}}},
 		{ID: "yard-light", Group: "family", Name: "Bật đèn sân khi có người buổi tối", About: "Từ 18 giờ tới 6 giờ sáng, thấy người thì bật đèn 5 phút.", Automation: &automation{When: sees("person", "san", "cong", "yard", "gate"), Ifs: []condition{hours("18:00", "06:00"), gap(1)}, Thens: []action{{Kind: "switch", Gadget: light.ID, Seconds: 300}}}},
+		{ID: "door-night", Group: "family", Name: "Cửa mở ban đêm", About: "Từ 23 giờ tới 5 giờ, cảm biến cửa báo có cửa vừa mở thì gửi tin ngay.", Automation: &automation{When: becomes(spoke.Contact), Ifs: []condition{hours("23:00", "05:00")}, Thens: []action{notify("{name} vừa mở lúc {time}")}}},
+		{ID: "danger", Group: "family", Name: "Cảm biến báo nguy hiểm", About: "Cảm biến báo rò nước, khói hoặc khí gas thì gửi tin cho mọi người. Có còi thì còi hú một phút.", Automation: &automation{When: becomes(spoke.Leak, spoke.Smoke, spoke.Gas), Thens: danger}},
 	}
 	for i := range list {
 		t := &list[i]
@@ -1820,8 +1929,10 @@ func (h flowHome) templates(seen map[string]bool, ai bool) []readyFlow {
 		x.whole()
 		if _, ok := x.condition("ask"); ok && !ai {
 			t.Missing, t.Href = "Cần bật dịch vụ AI trước.", "#/settings/ai"
-		} else if slices.ContainsFunc(x.Thens, func(d action) bool { return d.Kind == "switch" }) && light.ID == 0 {
-			t.Missing, t.Href = "Cần một chiếc đèn nối với camera và thêm vào app trước.", "#/settings/gadgets"
+		} else if x.When.Kind == "sensor" && len(x.When.Sensors) == 0 {
+			t.Missing, t.Href = map[string]string{"door-night": "Cần một cảm biến cửa trước.", "danger": "Cần một cảm biến rò nước, khói hoặc khí gas trước."}[t.ID], "#/settings/gadgets"
+		} else if slices.ContainsFunc(x.Thens, func(d action) bool { return d.Kind == "switch" && d.Gadget == 0 }) {
+			t.Missing, t.Href = "Cần một chiếc đèn trong app trước.", "#/settings/gadgets"
 		} else if t.Group == "child" { // the editor asks for what is still missing
 			followed := x.When.Kind == "arrival" && kid != 0 && !slices.ContainsFunc(h.awaited(x.When), func(c child) bool { return c.local })
 			switch {

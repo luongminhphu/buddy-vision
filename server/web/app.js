@@ -1,6 +1,7 @@
 import { House, ACTIVE_FOR, addRoom, bounds } from './house.js';
 import { HELP, TIPS, draw as picture, optionTip, topic } from './guide.js';
 import homesOf from './homes.js';
+import gatewayOf from './things.js';
 import manageOf from './manage.js';
 import automationsOf from './automations.js';
 import facesOf from './faces.js';
@@ -2821,7 +2822,7 @@ function settings(id) {
     notifications: () => [thisDevice()],
     account: () => [account(), filled(passkeys)],
     rules: () => [homes.rules()],
-    gadgets: () => [filled(homes.gadgets)],
+    gadgets: () => [filled(homes.gadgets), filled(gateway.card)],
     children: () => [filled(children.settings)],
     rhythm: () => [filled(homes.rhythm)],
     reminders: () => [filled(guard)],
@@ -3800,6 +3801,7 @@ const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/u
 // Down here, since it takes what is defined above.
 const children = childrenOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, clock, now, plain, refresh, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, standing, alertCard, flows: () => flows });
 const manage = manageOf({ copyButton, toast, h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, helpLink, heading, again, keepFocus, lines, axis, presence: presenceStrip, traffic: flow, country, cameraHref, delay, speed, share, figure, links });
+const gateway = gatewayOf({ h, button, iconButton, field, select, api, run, section, confirm, dialog, state, helpLink, copyButton, figure, keepFocus });
 const homes = homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone });
 const takeFaces = facesOf({ h, button, api, run, confirm, dialog });
 const people = peopleOf({ h, button, iconButton, api, run, confirm, dialog, when, state, can, helpLink, cameraName, sortedCameras, subjectForm, takeFaces });

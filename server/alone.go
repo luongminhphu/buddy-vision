@@ -14,9 +14,9 @@ import (
 
 // What a spoke needs to work alone while it is cut off, and what it did meanwhile. The other half is spoke/alone.go.
 
-// aloneFlow is the part of a flow that one home can do by itself: a camera there sees something, or the clock says so, and
-// a light or a siren there goes on. Everything that needs this server is left out, and with it flows that ask for it.
-func (h flowHome) aloneFlow(x automation, cameras []string) (f spoke.Flow, ok bool) {
+// aloneFlow is the part of a flow that one home can do by itself: a camera or a sensor there notices something, or the
+// clock says so, and a light or a siren there goes on. Everything that needs this server is left out, and with it flows that ask for it.
+func (h flowHome) aloneFlow(x automation, home int64, cameras []string) (f spoke.Flow, ok bool) {
 	if !x.Enabled || h.problem(x) != "" {
 		return f, false
 	}
@@ -34,6 +34,15 @@ func (h flowHome) aloneFlow(x automation, cameras []string) (f spoke.Flow, ok bo
 			}
 		}
 		if len(f.Cameras) == 0 {
+			return f, false
+		}
+	case "sensor":
+		for _, x := range h.sensors {
+			if x.SpokeID == home && slices.Contains(t.Sensors, x.ID) {
+				f.Sensors = append(f.Sensors, x.ID)
+			}
+		}
+		if f.Becomes = t.Becomes; len(f.Sensors) == 0 {
 			return f, false
 		}
 	case "time":
@@ -55,14 +64,19 @@ func (h flowHome) aloneFlow(x automation, cameras []string) (f spoke.Flow, ok bo
 	}
 	for _, t := range x.Thens {
 		if t.Kind == "switch" {
-			f.Switches = h.aloneSwitch(f.Switches, t.Gadget, t.Seconds, cameras)
+			f.Switches = h.aloneSwitch(f.Switches, t.Gadget, t.Seconds, home, cameras)
 		}
 	}
 	return f, len(f.Switches) > 0
 }
 
-func (h flowHome) aloneSwitch(list []spoke.Switch, id, seconds int64, cameras []string) []spoke.Switch {
-	if slices.ContainsFunc(h.gadgets, func(g gadget) bool { return g.ID == id && g.Kind != "lock" && slices.Contains(cameras, g.CameraID) }) {
+// aloneIn: one at the gateway of that home, or on a camera that it can reach by itself.
+func (g gadget) aloneIn(home int64, cameras []string) bool {
+	return g.Kind != "lock" && (g.Device != "" && g.Node == home || g.Device == "" && slices.Contains(cameras, g.CameraID))
+}
+
+func (h flowHome) aloneSwitch(list []spoke.Switch, id, seconds, home int64, cameras []string) []spoke.Switch {
+	if slices.ContainsFunc(h.gadgets, func(g gadget) bool { return g.ID == id && g.aloneIn(home, cameras) }) {
 		list = append(list, spoke.Switch{Gadget: id, Seconds: seconds})
 	}
 	return list
@@ -106,7 +120,7 @@ func (a *app) addAlone(id int64, setup *spoke.Setup) error {
 		setup.Cameras[i].Password = c.Password
 	}
 	for _, x := range list {
-		if f, ok := h.aloneFlow(x, ids); ok {
+		if f, ok := h.aloneFlow(x, id, ids); ok {
 			setup.Flows = append(setup.Flows, f)
 		}
 	}
@@ -116,15 +130,15 @@ func (a *app) addAlone(id int64, setup *spoke.Setup) error {
 		}
 		f := spoke.Flow{ID: -w.ID, Cameras: []string{w.CameraID}, Sees: peopleKinds, Hours: []spoke.Hours{{From: w.From, To: w.To}}, Rest: int64(leastGap / time.Second)}
 		for _, x := range w.Switches {
-			f.Switches = h.aloneSwitch(f.Switches, x.Gadget, x.Seconds, ids)
+			f.Switches = h.aloneSwitch(f.Switches, x.Gadget, x.Seconds, id, ids)
 		}
 		if len(f.Switches) > 0 {
 			setup.Flows = append(setup.Flows, f)
 		}
 	}
 	for _, g := range h.gadgets {
-		if g.Kind != "lock" && slices.Contains(ids, g.CameraID) {
-			setup.Gadgets = append(setup.Gadgets, spoke.Gadget{ID: g.ID, Camera: g.CameraID, Option: g.Option, On: g.On, Off: g.Off, IsOn: g.IsOn, OffAt: g.OffAt, At: g.SwitchedAt})
+		if g.aloneIn(id, ids) {
+			setup.Gadgets = append(setup.Gadgets, spoke.Gadget{ID: g.ID, Camera: g.CameraID, Device: g.Device, Option: g.Option, On: g.On, Off: g.Off, IsOn: g.IsOn, OffAt: g.OffAt, At: g.SwitchedAt})
 		}
 	}
 	return nil
@@ -137,8 +151,17 @@ func (a *app) markAlone(h flowHome, list []automation) error {
 		return err
 	}
 	done := map[int64]bool{0: true}
+	homes := []int64{}
 	for _, c := range h.cameras {
-		home := homeOf(c)
+		homes = append(homes, homeOf(c))
+	}
+	for _, x := range h.sensors {
+		homes = append(homes, x.SpokeID)
+	}
+	for _, g := range h.gadgets {
+		homes = append(homes, g.Node)
+	}
+	for _, home := range homes {
 		if done[home] {
 			continue
 		}
@@ -156,7 +179,7 @@ func (a *app) markAlone(h flowHome, list []automation) error {
 		}
 		_, ids := h.aloneCameras(home)
 		for i := range list {
-			if _, ok := h.aloneFlow(list[i], ids); ok {
+			if _, ok := h.aloneFlow(list[i], home, ids); ok {
 				list[i].Alone = true
 			}
 		}
@@ -167,13 +190,13 @@ func (a *app) markAlone(h flowHome, list []automation) error {
 const lateFailed = "Spoke chưa bật được đèn hoặc còi lúc mất mạng."
 
 // saveLateRun writes down what a home did alone, and takes over what it left switched on. isNew: it wasn't sent before.
-func (a *app) saveLateRun(e lateEvent, here []string, now time.Time) (isNew bool, err error) {
+func (a *app) saveLateRun(e lateEvent, home int64, here []string, now time.Time) (isNew bool, err error) {
 	gadgets, err := a.store.gadgets()
 	if err != nil {
 		return false, err
 	}
 	for _, x := range e.Run.Switched {
-		if !slices.ContainsFunc(gadgets, func(g gadget) bool { return g.ID == x.Gadget && slices.Contains(here, g.CameraID) }) {
+		if !slices.ContainsFunc(gadgets, func(g gadget) bool { return g.ID == x.Gadget && g.aloneIn(home, here) }) {
 			continue
 		}
 		// It is switched off once more when that is past already: one command too many is better than a siren that goes on.

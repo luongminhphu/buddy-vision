@@ -1,0 +1,14 @@
+{
+  "version": "1.37.0",
+  "date": "2026-12-29T17:43:00+07:00",
+  "title": {"vi": "Nối cảm biến và ổ cắm thông minh", "en": "Connect smart sensors and sockets"},
+  "new": [
+    {"vi": "Cổng thiết bị trong Cài đặt, Thiết bị: cảm biến cửa, người, rò nước, khói, nhiệt độ và ổ cắm nối thẳng vào Hub hoặc Spoke, ngay trong mạng nhà. Dùng được với Zigbee qua Zigbee2MQTT, Shelly và Tasmota.", "en": "Device gateway in Settings, Devices: door, presence, leak, smoke and temperature sensors and sockets connect straight to the Hub or a Spoke, inside the home network. Works with Zigbee through Zigbee2MQTT, Shelly and Tasmota."},
+    {"vi": "App tự tìm Shelly và Tasmota trong mạng rồi tự cài, chỉ cần bấm Nối.", "en": "The app finds Shelly and Tasmota devices in the network and sets them up when you press Connect."},
+    {"vi": "Tự động hoá có ô Cảm biến báo: cửa mở, có người, rò nước, có khói, hoặc số đo vượt mức thì bật đèn, còi và báo cả nhà. Spoke vẫn làm được khi mất mạng.", "en": "Automations can start with A sensor reports: a door opens, somebody is there, water leaks, there is smoke, or a reading passes its limit. Lights, sirens and alerts follow. A Spoke keeps doing it without internet."},
+    {"vi": "Hai mẫu mới: Cửa mở ban đêm và Cảm biến báo nguy hiểm.", "en": "Two new templates, for a door opened at night and for a sensor that reports danger."}
+  ],
+  "better": [
+    {"vi": "Cảm biến vừa thêm hiện số đo ngay, không phải chờ.", "en": "A sensor you just added shows its reading right away."}
+  ]
+}

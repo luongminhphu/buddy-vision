@@ -36,6 +36,7 @@ const (
 	full            = 90  // percent
 	slowSpoke       = 500 // milliseconds
 	clockOff        = 2 * time.Minute
+	turnFresh       = 2 * time.Minute // what a sensor told later than that starts no flow
 )
 
 // nodeVitals is the last measurement. Its zero value means that there was none.
@@ -81,6 +82,7 @@ func (a *app) watchNodes(ctx context.Context) {
 	a.nodes.mu.Lock()
 	a.nodes.started = time.Now()
 	a.nodes.mu.Unlock()
+	a.nodes.station.Hub = true
 	a.giveSetupHere()
 	go spoke.Steady(ctx, a.nodes.station.Run)
 	go spoke.Steady(ctx, func(ctx context.Context) {
@@ -560,6 +562,9 @@ func (a *app) setupFor(id int64, follows bool) (setup spoke.Setup, err error) {
 			}
 		}
 	}
+	if setup.Gateway, err = a.store.gatewayPassword(id); err != nil {
+		return setup, err
+	}
 	list, err := a.store.sensors()
 	setup.Sensors = []spoke.Sensor{}
 	for _, x := range list {
@@ -654,7 +659,7 @@ type sensor struct {
 }
 
 func (s *store) sensors() ([]sensor, error) {
-	rows, err := s.db.Query(`SELECT id, COALESCE(spoke_id, 0), name, kind, mac, address, path, field, unit, low, high, state, value, at, since FROM sensors ORDER BY name, id`)
+	rows, err := s.db.Query(`SELECT id, COALESCE(spoke_id, 0), name, kind, mac, address, path, field, measures, unit, low, high, state, value, at, since FROM sensors ORDER BY name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -662,7 +667,7 @@ func (s *store) sensors() ([]sensor, error) {
 	list := []sensor{}
 	for rows.Next() {
 		var x sensor
-		if err := rows.Scan(&x.ID, &x.SpokeID, &x.Name, &x.Kind, &x.MAC, &x.Address, &x.Path, &x.Field, &x.Unit, &x.Low, &x.High, &x.State, &x.Value, &x.At, &x.Since); err != nil {
+		if err := rows.Scan(&x.ID, &x.SpokeID, &x.Name, &x.Kind, &x.MAC, &x.Address, &x.Path, &x.Field, &x.Measures, &x.Unit, &x.Low, &x.High, &x.State, &x.Value, &x.At, &x.Since); err != nil {
 			return nil, err
 		}
 		list = append(list, x)
@@ -689,49 +694,64 @@ func (a *app) saveReadings(spokeID int64, list []spoke.Reading, now time.Time) e
 	if err != nil {
 		return err
 	}
-	last := map[int64]spoke.Reading{}
+	changed := map[int64]sensor{} // as they are now; all has them as they were
+	var turns []occurrence
+	list = slices.Clone(list)
+	slices.SortStableFunc(list, func(x, y spoke.Reading) int { return cmp.Compare(x.At, y.At) })
 	tx, err := a.store.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	for _, r := range list {
-		if !slices.ContainsFunc(all, func(x sensor) bool { return x.ID == r.Sensor && x.SpokeID == spokeID }) || !slices.Contains(sensorStates, r.State) ||
+		i := slices.IndexFunc(all, func(x sensor) bool { return x.ID == r.Sensor && x.SpokeID == spokeID })
+		if i < 0 || !slices.Contains(sensorStates, r.State) ||
 			r.At > now.Add(clockOff).Unix() || r.At < now.Add(-readingsKept).Unix() {
 			continue
 		}
 		if _, err := tx.Exec(`INSERT INTO sensor_readings (sensor_id, at, value, state) SELECT id, $2, $3, $4 FROM sensors WHERE id = $1 ON CONFLICT DO NOTHING`, r.Sensor, r.At, r.Value, r.State); err != nil {
 			return err
 		}
-		if r.At >= last[r.Sensor].At {
-			last[r.Sensor] = r
+		x, ok := changed[r.Sensor]
+		if !ok {
+			x = all[i]
 		}
-	}
-	var changed []sensor
-	for id, r := range last {
-		res, err := tx.Exec(`UPDATE sensors SET state = $1, value = $2, at = $3, since = CASE WHEN state = $1 THEN since ELSE $3 END WHERE id = $4 AND at <= $3`, r.State, r.Value, r.At, id)
-		if err != nil {
-			return err
+		if r.At < x.At { // it was sent twice
+			continue
 		}
-		x := all[slices.IndexFunc(all, func(x sensor) bool { return x.ID == id })]
-		if n, _ := res.RowsAffected(); n == 1 && x.State != r.State && now.Unix()-r.At < int64(3*nodeSampleEvery/time.Second) {
-			before := x.State
-			x.State, x.Value, x.At = r.State, r.Value, r.At
-			if before != "" || r.State != "ok" {
-				changed = append(changed, x)
+		if x.State != r.State {
+			if x.Starts(x.State, r.State) && !r.Late && now.Unix()-r.At < int64(turnFresh/time.Second) {
+				turns = append(turns, x.turned(r.State, r.Value, time.Unix(r.At, 0)))
 			}
+			x.State, x.Since = r.State, r.At
+		}
+		x.Value, x.At = r.Value, r.At
+		changed[r.Sensor] = x
+	}
+	for id, x := range changed {
+		if _, err := tx.Exec(`UPDATE sensors SET state = $1, value = $2, at = $3, since = $4 WHERE id = $5 AND at <= $3`, x.State, x.Value, x.At, x.Since, id); err != nil {
+			return err
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	for _, x := range changed {
-		a.tell(0, func(sees scope) message {
-			if !sees.admin {
-				return message{}
-			}
-			return x.news()
-		})
+	for _, was := range all {
+		x, ok := changed[was.ID]
+		if !ok || now.Unix()-x.At >= int64(3*nodeSampleEvery/time.Second) {
+			continue
+		}
+		if m := x.news(was.State); m.title != "" {
+			a.tell(0, func(sees scope) message {
+				if !sees.admin {
+					return message{}
+				}
+				return m
+			})
+		}
+	}
+	for _, o := range turns {
+		go a.automate(o)
 	}
 	return nil
 }
@@ -743,19 +763,40 @@ func measured(v *float64, unit string) string {
 	return strings.TrimSpace(strings.Replace(strconv.FormatFloat(math.Round(*v*10)/10, 'f', -1, 64), ".", ",", 1) + " " + unit)
 }
 
-func (x sensor) news() message {
-	switch x.State {
-	case "low":
-		return message{title: x.Name + " xuống thấp", body: fmt.Sprintf("Đang là %s, thấp hơn mức %s.", measured(x.Value, x.Unit), measured(x.Low, x.Unit))}
-	case "high":
-		return message{title: x.Name + " lên cao", body: fmt.Sprintf("Đang là %s, cao hơn mức %s.", measured(x.Value, x.Unit), measured(x.High, x.Unit))}
-	case "silent":
+// turned is what a flow may wait for.
+func (x sensor) turned(state string, value *float64, at time.Time) occurrence {
+	o := occurrence{kind: "sensor", sensorID: x.ID, becomes: state, name: x.Name, at: at}
+	if !spoke.YesNo(x.Measures) {
+		o.note = measured(value, x.Unit)
+	}
+	return o
+}
+
+// Everybody hears of these without asking. Whether a door that opens is news, a flow says.
+var dangers = map[string]string{spoke.Leak: "phát hiện rò nước", spoke.Smoke: "phát hiện khói", spoke.Gas: "phát hiện khí gas"}
+
+// news is what the admins hear when it was in another state before. It may be nothing.
+func (x sensor) news(before string) message {
+	danger := dangers[x.Measures]
+	switch {
+	case x.State == before || before == "" && x.State == "ok":
+	case x.State == "silent":
 		return message{title: x.Name + " không trả lời", body: "Kiểm tra thiết bị còn điện và còn mạng không."}
-	}
-	if x.Kind == "online" {
+	case x.State == "high" && danger != "":
+		return message{title: x.Name + " " + danger, body: "Kiểm tra ngay tại chỗ."}
+	case before == "silent" && (x.Kind == "online" || spoke.YesNo(x.Measures)):
 		return message{title: x.Name + " đã hoạt động lại", body: "Thiết bị đã có mặt trên mạng."}
+	case danger != "":
+		return message{title: x.Name + " đã hết báo", body: "Cảm biến không còn thấy nguy hiểm."}
+	case spoke.YesNo(x.Measures):
+	case x.State == "low":
+		return message{title: x.Name + " xuống thấp", body: fmt.Sprintf("Đang là %s, thấp hơn mức %s.", measured(x.Value, x.Unit), measured(x.Low, x.Unit))}
+	case x.State == "high":
+		return message{title: x.Name + " lên cao", body: fmt.Sprintf("Đang là %s, cao hơn mức %s.", measured(x.Value, x.Unit), measured(x.High, x.Unit))}
+	default:
+		return message{title: x.Name + " đã về mức bình thường", body: fmt.Sprintf("Đang là %s.", measured(x.Value, x.Unit))}
 	}
-	return message{title: x.Name + " đã về mức bình thường", body: fmt.Sprintf("Đang là %s.", measured(x.Value, x.Unit))}
+	return message{}
 }
 
 var macForm = regexp.MustCompile(`^([0-9a-f]{2}:){5}[0-9a-f]{2}$`)
@@ -778,11 +819,13 @@ func (x sensor) check() error {
 	switch {
 	case x.Name == "" || !fine(x.Name, 60):
 		return badRequest("Hãy đặt tên cho cảm biến.")
-	case !sensorAddress(x.Address) || x.MAC != "" && !macForm.MatchString(x.MAC) || x.Unit != "" && !fine(x.Unit, 12) || !finite(x.Low) || !finite(x.High):
+	case x.Kind != "device" && !sensorAddress(x.Address) || x.MAC != "" && !macForm.MatchString(x.MAC) || x.Unit != "" && !fine(x.Unit, 12) || !finite(x.Low) || !finite(x.High):
 		return badRequest("Dữ liệu gửi lên không hợp lệ.")
 	case x.Kind == "number" && (x.Field == "" || !fine(x.Field, 200) || !strings.HasPrefix(x.Path, "/") || len(x.Path) > 300 || err != nil || path.Host != ""):
 		return badRequest("Hãy chọn số cần theo dõi.")
-	case x.Kind != "number" && x.Kind != "online":
+	case x.Kind == "device" && (!fine(x.Address, 200) || !fine(x.Field, 200) || !slices.Contains(spoke.Measures, x.Measures)):
+		return badRequest("Dữ liệu gửi lên không hợp lệ.")
+	case !slices.Contains([]string{"number", "online", "device"}, x.Kind):
 		return badRequest("Dữ liệu gửi lên không hợp lệ.")
 	case x.Low != nil && x.High != nil && *x.Low >= *x.High:
 		return badRequest("Mức thấp phải nhỏ hơn mức cao.")
@@ -800,6 +843,12 @@ func (a *app) saveSensor(w http.ResponseWriter, r *request) error {
 	if x.Kind == "online" {
 		x.Path, x.Field, x.Unit, x.Low, x.High = "", "", "", nil, nil
 	}
+	if x.Kind != "device" {
+		x.Measures = ""
+	} else if x.MAC, x.Path = "", ""; spoke.YesNo(x.Measures) {
+		half := .5
+		x.Unit, x.Low, x.High = "", nil, &half
+	}
 	if err := x.check(); err != nil {
 		return err
 	}
@@ -807,10 +856,10 @@ func (a *app) saveSensor(w http.ResponseWriter, r *request) error {
 	if id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64); id != 0 {
 		err = a.store.db.QueryRow(`UPDATE sensors SET name = $1, unit = $2, low = $3, high = $4 WHERE id = $5 RETURNING COALESCE(spoke_id, 0)`, x.Name, x.Unit, x.Low, x.High, id).Scan(&x.SpokeID)
 	} else {
-		err = a.store.db.QueryRow(`INSERT INTO sensors (spoke_id, name, kind, mac, address, path, field, unit, low, high)
-			SELECT NULLIF($1::BIGINT, 0), $2, $3, $4, $5, $6, $7, $8, $9, $10 WHERE ($1 = 0 OR EXISTS (SELECT 1 FROM spokes WHERE id = $1))
-			AND (SELECT count(*) FROM sensors WHERE COALESCE(spoke_id, 0) = $1) < $11 RETURNING id`,
-			x.SpokeID, x.Name, x.Kind, x.MAC, x.Address, x.Path, x.Field, x.Unit, x.Low, x.High, nodeSensors).Scan(&x.ID)
+		err = a.store.db.QueryRow(`INSERT INTO sensors (spoke_id, name, kind, mac, address, path, field, measures, unit, low, high)
+			SELECT NULLIF($1::BIGINT, 0), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11 WHERE ($1 = 0 OR EXISTS (SELECT 1 FROM spokes WHERE id = $1))
+			AND (SELECT count(*) FROM sensors WHERE COALESCE(spoke_id, 0) = $1) < $12 RETURNING id`,
+			x.SpokeID, x.Name, x.Kind, x.MAC, x.Address, x.Path, x.Field, x.Measures, x.Unit, x.Low, x.High, nodeSensors).Scan(&x.ID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return badRequest("Nơi này đã có đủ 100 cảm biến.")
 		}

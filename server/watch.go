@@ -301,7 +301,7 @@ func (a *app) listWatches(w http.ResponseWriter, r *request) error {
 	}
 	for i := range list { // one beside a camera that this person may not see stays unmentioned
 		list[i].Switches = slices.DeleteFunc(list[i].Switches, func(s switching) bool {
-			return !slices.ContainsFunc(gadgets, func(g gadget) bool { return g.ID == s.Gadget && r.scope.sees(g.CameraID) })
+			return !slices.ContainsFunc(gadgets, func(g gadget) bool { return g.ID == s.Gadget && r.scope.seesGadget(g) })
 		})
 	}
 	writeJSON(w, http.StatusOK, list)

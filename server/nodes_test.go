@@ -149,7 +149,7 @@ func TestNodesFromEndToEnd(t *testing.T) {
 	if x := page.Sensors[0]; *x.Value != 9.25 || x.Since != now.Unix() || page.Sensors[1].State != "" {
 		t.Errorf("%+v", page.Sensors)
 	}
-	if m := page.Sensors[0].news(); m.title != "Kho lạnh lên cao" || english(m.body) != "Now 9,3 °C, above the limit of 8 °C." {
+	if m := page.Sensors[0].news("ok"); m.title != "Kho lạnh lên cao" || english(m.body) != "Now 9,3 °C, above the limit of 8 °C." {
 		t.Errorf("%+v %s", m, english(m.body))
 	}
 	if err := a.keepNodeSamples(time.Now()); err != nil {

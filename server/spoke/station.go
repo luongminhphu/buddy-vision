@@ -31,14 +31,21 @@ import (
 
 // Sensor is one thing to watch.
 type Sensor struct {
-	ID      int64    `json:"id"`
-	Kind    string   `json:"kind"`    // online: the device is there | number: one that it tells
-	MAC     string   `json:"mac"`     // finds the device again at a new address; may be empty
-	Address string   `json:"address"` // its IPv4 address when it was chosen, with a port if it is an odd one
-	Path    string   `json:"path"`    // number: where it tells it, over HTTP and as JSON
-	Field   string   `json:"field"`   // number: which one, see Numbers
-	Low     *float64 `json:"low"`     // number: what is outside of these is news
-	High    *float64 `json:"high"`
+	ID       int64    `json:"id"`
+	Kind     string   `json:"kind"`     // online: the device is there | number: one that it tells | device: a point of a Thing, see gateway.go
+	MAC      string   `json:"mac"`      // finds the device again at a new address; may be empty
+	Address  string   `json:"address"`  // its IPv4 address when it was chosen, with a port if it is an odd one; device: the Thing
+	Path     string   `json:"path"`     // number: where it tells it, over HTTP and as JSON
+	Field    string   `json:"field"`    // number: which one, see Numbers; device: the Point
+	Measures string   `json:"measures"` // device: what the Point does
+	Low      *float64 `json:"low"`      // what is outside of these is news; a yes is above a High of one half
+	High     *float64 `json:"high"`
+}
+
+// Starts says whether getting from one state into another may start a flow. What was silent and is as usual again is no
+// news, such as a door that is still shut, except where being there is all that is watched.
+func (x Sensor) Starts(was, state string) bool {
+	return was != "" && was != state && (was != "silent" || state != "ok" || x.Kind == "online")
 }
 
 // Reading is what a sensor said. A silent one has no value.
@@ -46,13 +53,15 @@ type Reading struct {
 	Sensor int64    `json:"sensor"`
 	At     int64    `json:"at"`
 	Value  *float64 `json:"value"`
-	State  string   `json:"state"` // ok | low | high | silent
+	State  string   `json:"state"`          // ok | low | high | silent
+	Late   bool     `json:"late,omitempty"` // the spoke was alone, and did what could be done
 }
 
 // Setup is all that the hub wants this place to have. It is kept on the disk, so a restart without internet loses nothing.
 type Setup struct {
 	Rules   json.RawMessage `json:"rules"`
 	Sensors []Sensor        `json:"sensors"`
+	Gateway string          `json:"gateway"` // the password of the device gateway, or "" for none
 
 	// For when it is alone, see alone.go. Without the admin's word there are none of them.
 	Zone    int      `json:"zone"` // the hub's, in seconds from UTC. shortcut: a change to summer time while cut off is missed
@@ -81,6 +90,7 @@ type Station struct {
 	Secret   string                    // what the setup is encrypted with on the disk
 	Table    func() map[string]string  // the network cards nearby; ARP when nil
 	SetClock func(now time.Time) error // nil where the machine has a clock of its own
+	Hub      bool                      // this is the hub itself, which is never cut off from itself
 
 	mu    sync.Mutex
 	list  []*watched
@@ -95,6 +105,7 @@ type Station struct {
 	cameras []Camera
 	flows   []Flow
 	gadgets []Gadget
+	gateway *gateway // nil while it is off
 	alone   alone
 }
 
@@ -111,7 +122,8 @@ type watched struct {
 	misses  int
 	beyond  int // how often in a row it was in another state than told
 	told    time.Time
-	silence int // so many misses make it silent
+	last    int64 // the time of the last reading
+	silence int   // so many misses make it silent
 }
 
 func (s *Station) signal() chan struct{} {
@@ -158,8 +170,12 @@ func (s *Station) Load(unsure bool) {
 
 // Set is the hub's word on what this place has from now on.
 func (s *Station) Set(raw json.RawMessage) error {
-	if err := s.take(raw); err != nil || s.Path == "" {
+	if err := s.take(raw); err != nil {
 		return err
+	}
+	s.arrived("", time.Now())
+	if s.Path == "" {
+		return nil
 	}
 	return replaceFile(s.Path, s.seal(raw))
 }
@@ -216,7 +232,7 @@ func (s *Station) take(raw json.RawMessage) error {
 	list := make([]*watched, 0, len(next.Sensors))
 	for _, x := range next.Sensors {
 		w := &watched{Sensor: x, silence: 3}
-		if x.Kind == "online" {
+		if x.Kind != "number" {
 			w.silence = 6 // a sleeping phone or printer may miss a few
 		}
 		if i := slices.IndexFunc(s.list, func(old *watched) bool { return same(old.Sensor, x) }); i >= 0 {
@@ -225,6 +241,7 @@ func (s *Station) take(raw json.RawMessage) error {
 		list = append(list, w)
 	}
 	s.list, s.rules, s.offset, s.cameras, s.flows, s.gadgets = list, rules, next.Zone, next.Cameras, next.Flows, next.Gadgets
+	s.door(next.Gateway)
 	s.adopt(next.Gadgets)
 	return nil
 }
@@ -273,7 +290,13 @@ func (s *Station) Look(ctx context.Context, now time.Time) {
 	answers := make([]answer, len(list))
 	var wg Group
 	slots := make(chan struct{}, 8)
+	entrance := s.entrance()
 	for i, w := range list {
+		if w.Kind == "device" {
+			v, there, known := entrance.lastWord(w.Sensor, now)
+			answers[i] = answer{v, there, known}
+			continue
+		}
 		at, known := whereIs(cards, w.Sensor)
 		lost = lost || !known
 		if w.Kind == "online" {
@@ -301,16 +324,13 @@ func (s *Station) Look(ctx context.Context, now time.Time) {
 		return
 	}
 	s.mu.Lock()
-	news, changed := false, false
+	news := false
 	for i, w := range list {
-		was := w.state
-		if x := answers[i]; x.asked && slices.Contains(s.list, w) && w.judge(x.value, x.there, now) {
-			r := Reading{w.ID, now.Unix(), x.value, w.state}
-			s.kept, s.fresh = append(s.kept, r), append(s.fresh, r)
-			news, changed = true, changed || w.state != was
+		if x := answers[i]; x.asked && slices.Contains(s.list, w) {
+			news = s.note(ctx, w, x.value, x.there, now) || news
 		}
 	}
-	if !s.alone.linked && (changed || now.Sub(s.wrote) >= reportEvery) {
+	if !s.alone.linked && now.Sub(s.wrote) >= reportEvery {
 		s.write(now)
 	}
 	if over := len(s.kept) - maxReadings; over > 0 {
@@ -321,11 +341,43 @@ func (s *Station) Look(ctx context.Context, now time.Time) {
 	}
 	s.mu.Unlock()
 	if news {
-		select {
-		case s.signal() <- struct{}{}:
-		default:
+		s.nudge()
+	}
+}
+
+func (s *Station) nudge() {
+	select {
+	case s.signal() <- struct{}{}:
+	default:
+	}
+}
+
+// note judges one answer, keeps it for the hub if that should hear of it, and starts what hangs on it while this spoke is
+// alone. The caller holds mu.
+func (s *Station) note(ctx context.Context, w *watched, value *float64, there bool, now time.Time) (news bool) {
+	was := w.state
+	if !there {
+		value = nil
+	}
+	if !w.judge(value, there, now) {
+		return false
+	}
+	cut := s.cut(now)
+	r := Reading{w.ID, max(now.Unix(), w.last+1), value, w.state, cut} // two in one second are two all the same
+	if r.At > now.Unix()+5 {                                           // the clock was set back
+		r.At = now.Unix()
+	}
+	w.last = r.At
+	s.kept, s.fresh = append(s.kept, r), append(s.fresh, r)
+	if w.state != was {
+		if !s.alone.linked {
+			s.write(now)
+		}
+		if cut && w.Starts(was, w.state) {
+			s.sensed(ctx, w.ID, w.state, now)
 		}
 	}
+	return true
 }
 
 // write puts the readings on the disk, together, because memory cards wear out. The caller holds mu.
@@ -370,7 +422,7 @@ func (w *watched) judge(value *float64, there bool, now time.Time) (tell bool) {
 	}
 	if next == was {
 		w.beyond = 0
-	} else if w.beyond++; w.beyond >= 2 || was == "" || next == "silent" || was == "silent" {
+	} else if w.beyond++; w.beyond >= 2 || YesNo(w.Measures) || was == "" || next == "silent" || was == "silent" {
 		w.state, w.beyond = next, 0
 	}
 	if w.state == was && now.Sub(w.told) < reportEvery {
