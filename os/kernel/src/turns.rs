@@ -60,6 +60,8 @@ pub struct Thread {
     pub until: u64, // when it stops waiting; 0 is never
     pub wants: u128, // what it waits for in State::Change, see things.rs
     pub done: usize, // how much of its call is done, when that goes on later
+    pub place: usize, // where that call puts what it moves or maps
+    pub again: bool, // it waited, and has yet to make its call again
     asked: u64,     // the order in which threads began to wait
     queued: u64,    // when it joined the queue
     pub program: usize,
@@ -103,7 +105,7 @@ pub struct Program {
     started: u64,
     pub calls: usize,
     touched: usize,
-    unknown: usize,
+    unknown: [u64; 8], // the numbers of calls it asked for in vain, one bit each
 }
 
 /// A program that the system keeps running.
@@ -157,8 +159,8 @@ pub fn start(command: &'static str) {
     }
     let frame = Frame { x: [0; 31], sp: 0, at: 0, state: 0 };
     *ALL.get() = Some(All {
-        threads: memory::list(THREADS, |_| Thread { frame, floats: Floats { v: [0; 32], control: [0; 2] }, own: 0, state: State::Free, until: 0, wants: 0, done: 0, asked: 0, queued: 0, program: 0, id: 0, blocked: 0, waiting: 0, fault: (0, 0), other_stack: (0, 0), clear: 0 }),
-        programs: memory::list(PROGRAMS, |_| Program { life: Life::Free, id: 0, parent: 0, space: 0, held: [None; HOLDS], answers: [[0; 4]; 65], threads: 0, starter: 0, service: None, family: 0, name: [0; 24], started: 0, calls: 0, touched: 0, unknown: 0 }),
+        threads: memory::list(THREADS, |_| Thread { frame, floats: Floats { v: [0; 32], control: [0; 2] }, own: 0, state: State::Free, until: 0, wants: 0, done: 0, place: 0, again: false, asked: 0, queued: 0, program: 0, id: 0, blocked: 0, waiting: 0, fault: (0, 0), other_stack: (0, 0), clear: 0 }),
+        programs: memory::list(PROGRAMS, |_| Program { life: Life::Free, id: 0, parent: 0, space: 0, held: [None; HOLDS], answers: [[0; 4]; 65], threads: 0, starter: 0, service: None, family: 0, name: [0; 24], started: 0, calls: 0, touched: 0, unknown: [0; 8] }),
         spaces: memory::list(PROGRAMS, Space::new),
         used: 0,
         queue: [0; THREADS],
@@ -212,7 +214,7 @@ extern "C" fn trap(which: usize, f: &mut Frame) {
             let (signal, sort) = if matches!(kind, 0x20 | 0x24) { (11, 1 + !missing as usize) } else { (4, 1) };
             let own = &mut all.threads[t];
             (own.fault, own.waiting) = ((sort, if signal == 11 { place } else { f.at }), own.waiting | 1 << signal);
-            own.done = 0; // a call that was going on ends here: its signal must not wait for it
+            (own.done, own.place, own.again) = (0, 0, false); // a call that was going on ends here: its signal must not wait for it
             if own.blocked & 1 << signal != 0 || all.program(t).answers[signal][0] <= 1 {
                 let what = if signal == 4 { "a bad instruction" } else if missing { "nothing" } else { "no right" };
                 all.end(all.threads[t].program, signal, format_args!("{what} at {place:#x}, wanted at {:#x}", f.at));
@@ -244,7 +246,7 @@ impl All {
         self.used = self.used.max(t + 1);
         let own = &mut self.threads[t];
         (own.program, own.id, own.until, own.done, own.blocked, own.waiting) = (program, id, 0, 0, 0, 0);
-        (own.other_stack, own.clear, own.own) = ((0, 0), 0, 0);
+        (own.other_stack, own.clear, own.own, own.place, own.again) = ((0, 0), 0, 0, 0, false);
         own.floats = Floats { v: [0; 32], control: [0; 2] };
         self.programs[program].threads += 1;
         Some(t)
@@ -331,6 +333,7 @@ impl All {
 
     /// The space of the thread that asks. Only threads in it wait for the same word: the page of a word may have gone
     /// to another program while a thread still waited there, and that one must not take a stranger's wake-up.
+    /// shortcut: programs share no memory yet; when they do, a word in a shared page is everybody's
     fn space_here(&self) -> usize {
         self.cpus[cpu::number()].thread.map_or(usize::MAX, |t| self.programs[self.threads[t].program].space)
     }
@@ -731,12 +734,8 @@ impl All {
     /// Lets the running thread handle what was sent to it. False when that ended the program.
     fn signals(&mut self, t: usize, f: &mut Frame) -> bool {
         while self.threads[t].waiting & !self.threads[t].blocked != 0 {
-            if self.threads[t].done > 0 {
-                if f.x[8] != 64 {
-                    return true; // a call of several visits, which goes on at once: the signal comes after it
-                }
-                // A write that waited says how far it came.
-                (f.x[0], f.at) = (core::mem::take(&mut self.threads[t].done), f.at + 4);
+            if self.threads[t].done > 0 && !self.threads[t].again {
+                return true; // a call of several visits, which goes on at once: the signal comes after it
             }
             if !self.one_signal(t, f) {
                 return false;
@@ -758,6 +757,16 @@ impl All {
                 return false;
             }
             return true;
+        }
+        // A call that waited is made again after the handler, as if nothing had been. But a write says how far it came,
+        // and a wait for several things ends, or its time would begin anew.
+        if core::mem::take(&mut own.again) {
+            let done = core::mem::take(&mut own.done);
+            match f.x[8] {
+                64 if done > 0 => (f.x[0], f.at) = (done, f.at + 4),
+                22 | 73 => (f.x[0], f.at) = (-4isize as usize, f.at + 4),
+                _ => {}
+            }
         }
         // What Linux leaves on the stack: about the signal, then everything the thread had.
         let mut frame = [0u8; KEPT];
@@ -851,9 +860,12 @@ impl Program {
         (self.calls, self.touched, self.started) = (0, 0, since_start());
     }
 
-    /// True the first time in a row, so that a program that keeps asking does not fill the console.
+    /// True the first time, so that a program that keeps asking does not fill the console. Large numbers count as one.
     pub fn asked_unknown(&mut self, number: usize) -> bool {
-        core::mem::replace(&mut self.unknown, number) != number
+        let (word, bit) = (&mut self.unknown[number.min(511) / 64], 1 << number.min(511) % 64);
+        let new = *word & bit == 0;
+        *word |= bit;
+        new
     }
 
     pub fn name(&self) -> &str {

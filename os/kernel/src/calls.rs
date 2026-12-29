@@ -1,5 +1,5 @@
 //! What programs ask for, by Linux's numbers for 64 bit ARM.
-use crate::memory::{Full, PAGE, Piece, READ, RUN, TOP, WRITE, up};
+use crate::memory::{AT_ONCE, Full, PAGE, Piece, READ, RUN, TOP, WRITE, up};
 use crate::program::*;
 use crate::things::{self, Kind};
 use crate::turns::{All, Frame, PROGRAMS, THREADS, HOLDS, Held, Life, State, blockable, keep_floats};
@@ -18,16 +18,19 @@ const TOLD: isize = -10_002;
 pub fn answer(all: &mut All, t: usize, f: &mut Frame) {
     let (number, a) = (f.x[8], [f.x[0], f.x[1], f.x[2], f.x[3], f.x[4], f.x[5]]);
     cpu::visit_for(number);
+    all.threads[t].again = false;
     match ask(all, t, f, number, a).unwrap_or_else(|e| e) {
         LATER => {
             f.at -= 4; // to the instruction that asked
             let until = all.threads[t].until;
+            all.threads[t].again = true;
             all.wait(t, State::Change, until);
         }
         SET | TOLD => {}
         n => {
             f.x[0] = n as usize;
-            (all.threads[t].until, all.threads[t].done) = (0, 0);
+            let own = &mut all.threads[t];
+            (own.until, own.done, own.place) = (0, 0, 0);
         }
     }
 }
@@ -292,8 +295,16 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             let ends = things::all().pipe(a[1] & 0x800 == 0)?;
             let leave = a[1] & 0x8_0000 != 0;
             let from = hold(all, t, ends[0], leave, 0).inspect_err(|_| things::all().close(ends[1]))?;
-            let to = hold(all, t, ends[1], leave, 0)?;
-            put(all, t, a[0], &[from as usize | (to as usize) << 32])?
+            let to = hold(all, t, ends[1], leave, 0);
+            let told = to.and_then(|to| put(all, t, a[0], &[from as usize | (to as usize) << 32]));
+            if told.is_err() {
+                // The program would never learn the numbers.
+                for n in [Ok(from), to].into_iter().flatten() {
+                    let h = all.program(t).held[n as usize].take().unwrap();
+                    things::all().close(h.thing);
+                }
+            }
+            told?
         }
         62 => {
             let thing = held(all, t, a[0])?;
@@ -374,6 +385,9 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         }
         22 => {
             let list = held(all, t, a[0])?;
+            if a[2] as i32 <= 0 {
+                return Err(WRONG);
+            }
             let n = things::all().watched(list, a[2].min(1 << 20), |i, what, word| {
                 space.put(a[1].checked_add(i * 16)?, &(what as u64).to_le_bytes())?;
                 space.put(a[1].checked_add(i * 16 + 8)?, &word.to_le_bytes())
@@ -434,7 +448,10 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         }
         216 => {
             let (old, new) = (range(a[0], a[1])?, range(a[0], a[2])?);
-            let piece = space.piece(old.start).filter(|x| x.end >= old.end || all.threads[t].done > 0).ok_or(BAD_ADDRESS)?; // cut already when it goes on
+            let piece = space.piece(old.start).filter(|x| x.end >= old.end);
+            if piece.is_none() && all.threads[t].done == 0 {
+                return Err(BAD_ADDRESS); // when it goes on, it is cut already
+            }
             if new.len() <= old.len() {
                 let part = space.part(new.end + all.threads[t].done..old.end);
                 space.drop(part.clone()).map_err(full)?;
@@ -449,10 +466,19 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             if a[3] & 1 == 0 {
                 return Err(NO_MEMORY);
             }
-            let to = space.room(new.len()).ok_or(NO_MEMORY)?;
-            space.add(Piece { start: to, end: to + new.len(), may: piece.may }).map_err(full)?;
-            space.carry(old.clone(), to).ok_or(NO_MEMORY)?;
-            space.drop(old).map_err(full)?;
+            let done = all.threads[t].done;
+            if let Some(piece) = piece.filter(|_| done == 0) {
+                let to = space.room(new.len()).ok_or(NO_MEMORY)?;
+                space.add(Piece { start: to, end: to + new.len(), may: piece.may }).map_err(full)?;
+                all.threads[t].place = to;
+            }
+            let to = all.threads[t].place;
+            let part = space.part(old.start + done..old.end);
+            space.carry(part.clone(), to + done).ok_or(NO_MEMORY)?;
+            space.drop(part.clone()).map_err(full)?;
+            if part.end < old.end {
+                return Ok(go_on(all, t, f, part.end - old.start));
+            }
             to as isize
         }
         222 => {
@@ -472,7 +498,9 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 return Err(WRONG);
             }
             let wanted = range(a[0], size);
-            let to = if flags & 0x10 != 0 {
+            let to = if all.threads[t].place != 0 {
+                all.threads[t].place // the rest of a file
+            } else if flags & 0x10 != 0 {
                 let whole = wanted?;
                 let part = space.part(whole.start + all.threads[t].done..whole.end);
                 space.drop(part.clone()).map_err(full)?;
@@ -488,9 +516,20 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             } else {
                 space.room(size).ok_or(NO_MEMORY)?
             };
-            space.add(Piece { start: to, end: to + size, may }).map_err(full)?;
-            for at in (0..size).step_by(PAGE).filter(|_| file.is_some()) {
-                space.show(to + at, file.unwrap().as_ptr() as usize - KOFF + a[5] + at, may).ok_or(NO_MEMORY)?;
+            if all.threads[t].place == 0 {
+                space.add(Piece { start: to, end: to + size, may }).map_err(full)?;
+                all.threads[t].done = 0; // what was there is gone
+            }
+            if let Some(file) = file {
+                let from = all.threads[t].done;
+                let end = size.min(from + AT_ONCE * PAGE);
+                for at in (from..end).step_by(PAGE) {
+                    space.show(to + at, file.as_ptr() as usize - KOFF + a[5] + at, may).ok_or(NO_MEMORY)?;
+                }
+                if end < size {
+                    all.threads[t].place = to;
+                    return Ok(go_on(all, t, f, end));
+                }
             }
             to as isize
         }

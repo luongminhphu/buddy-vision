@@ -30,6 +30,7 @@ static void *waits(void *a) { struct epoll_event v; return (void *)(long)(epoll_
 static void *reads(void *a) { long x = 0; return (void *)(read(*(int *)a, &x, 8) == 8 ? x : -1); }
 static void heard(int s) { char b[8] = "handled"; write(q[1], b, 8); }
 static void *small(void *a) { char b[100]; memset(b, *(char *)a, 100); for (int i = 0; i < 5000; i++) MUST(write(p[1], b, 100) == 100); return 0; }
+static void *waits_long(void *a) { struct epoll_event v; return (void *)(long)(epoll_wait(list, &v, 1, 5000) == -1 ? errno : 0); }
 static void *spin(void *a) { for (volatile long i = 0;; i++); }
 
 int main(int n, char **v) {
@@ -64,6 +65,15 @@ int main(int n, char **v) {
   long some = (long)end(t);
   MUST(some > 0 && some < MUCH && read(q[0], c, 8) == 8 && !strcmp(c, "handled"));
   for (long at = 0; at < some;) { long k = read(p[0], b, MUCH); MUST(k > 0); at += k; MUST(at <= some); }
+
+  // A signal ends a wait for several things.
+  t = start(waits_long, 0);
+  nap(20000), pthread_kill((pthread_t)t, SIGUSR1);
+  MUST(end(t) == (void *)EINTR && read(q[0], c, 8) == 8);
+  MUST(epoll_wait(list, &w, 0, 0) == -1 && errno == EINVAL);
+  MUST(syscall(SYS_pipe2, 8, 0) == -1 && errno == EFAULT);
+  int next = dup(0), after = open("/waits", O_RDONLY);
+  MUST(after == next + 1 && !close(next) && !close(after)); // the ends of that pipe are not left open
 
   // Short writes of several threads never mix.
   t1 = start(small, "a"), t2 = start(small, "b"), t3 = start(small, "c");

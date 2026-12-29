@@ -118,7 +118,7 @@ pub struct Piece {
 
 const PIECES: usize = 4096;
 /// How many pages go back in one visit to the kernel. Nobody else gets in meanwhile.
-const AT_ONCE: usize = 2048;
+pub const AT_ONCE: usize = 2048;
 
 /// What one program sees, or two while one starts the other.
 pub struct Space {
@@ -430,7 +430,10 @@ impl Space {
 
     /// Shows a page of a file at an address.
     pub fn show(&mut self, at: usize, page: usize, may: u32) -> Option<()> {
-        *self.entry(at, true)? = page | Self::bits(may);
+        let e = self.entry(at, true)?;
+        if *e == 0 {
+            *e = page | Self::bits(may); // else another thread was there before the call that maps it was over
+        }
         Some(())
     }
 
