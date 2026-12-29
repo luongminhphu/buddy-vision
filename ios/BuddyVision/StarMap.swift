@@ -42,16 +42,66 @@ nonisolated extension Nodes.Node {
     }
 }
 
+/// A picture, a name and a value, in a ring that is as full as `part` of 100.
+nonisolated struct Figure { var symbol, name, text: String; var part: Double; var wrong = false }
+
+struct FigureRing: View {
+    var one: Figure
+
+    var body: some View {
+        let paint = Nodes.Node.paint(one.wrong ? "trouble" : "good")
+        VStack(spacing: 2) {
+            VStack(spacing: 2) {
+                Image(systemName: one.symbol).font(.system(size: 14)).foregroundStyle(Color.muted)
+                Text(verbatim: one.text).font(one.text.count > 7 ? .caption : .subheadline).fontWeight(.semibold).foregroundStyle(one.wrong ? Color.alertText : .primary).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(6).frame(width: 78, height: 78)
+            .background { Circle().inset(by: 2.5).fill(Color.page).stroke(paint.opacity(0.22), lineWidth: 5) }
+            .overlay { Circle().inset(by: 2.5).trim(to: max(0.01, min(1, one.part / 100))).stroke(paint, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)) }
+            Text(verbatim: one.name).font(.caption).foregroundStyle(Color.muted).lineLimit(1).fixedSize()
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge) // shortcut: a ring doesn't grow, so larger text stops here; the lists of a page have what matters at any size
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(one.name), \(one.text)")
+    }
+}
+
+/// A round picture in the colour of a state. No state is the hub, which keeps the colour of the logo.
+struct Disc: View {
+    static let blue = Color(light: 0x305390, dark: 0x305390)
+    var symbol, state: String
+    var size: CGFloat
+
+    var body: some View {
+        let paint = Nodes.Node.paint(state), waiting = state == "waiting"
+        Image(systemName: symbol).font(.system(size: size * 0.38, weight: .medium))
+            .foregroundStyle(state.isEmpty ? .white : waiting ? paint : state == "trouble" ? Color(light: 0x38260A, dark: 0x38260A) : Color.onAccent)
+            .frame(width: size, height: size)
+            .background(state.isEmpty ? Self.blue : waiting ? Color.card : paint, in: .circle)
+            .overlay { if waiting { Circle().strokeBorder(paint, style: StrokeStyle(lineWidth: 2, dash: [5, 4])) } }
+    }
+}
+
+/// The small sign on a round picture, so that a colour never stands alone.
+struct Flag: View {
+    var symbol, state: String
+
+    var body: some View {
+        let fresh = symbol == "arrow.down"
+        Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(fresh ? .white : state == "lost" ? Monitor.Row.red : Color.alertText)
+            .frame(width: 24, height: 24).background(fresh ? Disc.blue : Color.card, in: .circle)
+            .overlay { Circle().strokeBorder(fresh ? Color.card : Nodes.Node.paint(state == "lost" ? "lost" : "trouble"), lineWidth: 2) }
+            .offset(x: 6, y: -6)
+    }
+}
+
 struct StarMap: View {
     var nodes: [Nodes.Node] // the hub first
     var sensors: [Nodes.Sensor]
+    var monitor: Monitor? // nil until the cameras are known
     @Binding var chosen: Int?
     var only: String // the state that is lit up, or none
     var add: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private struct Figure { var symbol, name, text: String; var part: Double; var wrong = false }
-    private static let blue = Color(light: 0x305390, dark: 0x305390)
 
     var body: some View {
         let node = nodes.first { $0.id == chosen }, figures = node.map(figures) ?? []
@@ -68,14 +118,14 @@ struct StarMap: View {
                         orb(spokes[i], star.spots[i], star.size, spokes.count > 8 && spokes[i].state == "good" ? 0 : room)
                     }
                     if spokes.isEmpty, node == nil {
-                        Button(action: add) { disc("plus", "waiting", star.size) }.buttonStyle(.plain).accessibilityLabel("Thêm nhà").position(star.spots[0])
+                        Button(action: add) { Disc(symbol: "plus", state: "waiting", size: star.size) }.buttonStyle(.plain).accessibilityLabel("Thêm nhà").position(star.spots[0])
                     }
                 }
                 .scaleEffect(scale, anchor: .topLeading)
                 .offset(node == nil ? .zero : CGSize(width: size.width / 2 - at.x * scale, height: size.height / 2 - at.y * scale))
                 ForEach(figures.indices, id: \.self) { i in
                     let angle = Double(i) / Double(figures.count) * 2 * .pi - .pi / 2, far = min(size.width / 2 - 42, size.height / 2 - 58, 190)
-                    ring(figures[i]).position(x: size.width / 2 + CGFloat(cos(angle)) * far, y: size.height / 2 + CGFloat(sin(angle)) * far)
+                    FigureRing(one: figures[i]).position(x: size.width / 2 + CGFloat(cos(angle)) * far, y: size.height / 2 + CGFloat(sin(angle)) * far)
                         .transition(reduceMotion ? .opacity : .asymmetric(insertion: .scale(scale: 0.2).combined(with: .opacity).animation(.spring(duration: 0.45, bounce: 0.3).delay(Double(i) * 0.045)), removal: .opacity))
                 }
             }
@@ -91,9 +141,9 @@ struct StarMap: View {
     private func orb(_ node: Nodes.Node, _ at: CGPoint, _ size: CGFloat, _ room: CGFloat) -> some View {
         let shown = chosen == nil ? only.isEmpty || only == node.state ? 1 : 0.18 : chosen == node.id ? 1 : 0
         return Button { chosen = chosen == node.id ? nil : node.id } label: {
-            disc(node.picture, node.id == 0 ? "" : node.state, size)
+            Disc(symbol: node.picture, state: node.id == 0 ? "" : node.state, size: size)
                 .contentShape(Circle().inset(by: min(0, (size - 44) / 2))) // never less than 44 to press
-                .overlay(alignment: .topTrailing) { if let badge = badge(node) { flag(badge, node.state).offset(x: 6, y: -6) } }
+                .overlay(alignment: .topTrailing) { if let badge = badge(node) { Flag(symbol: badge, state: node.state) } }
                 .overlay(alignment: .top) {
                     if room > 0, chosen == nil {
                         Text(node.name).font(.caption.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2).frame(width: room).fixedSize(horizontal: false, vertical: true).offset(y: size + 8)
@@ -106,28 +156,12 @@ struct StarMap: View {
         .position(at)
     }
 
-    /// No state is the hub, which keeps the colour of the logo.
-    private func disc(_ symbol: String, _ state: String, _ size: CGFloat) -> some View {
-        let paint = Nodes.Node.paint(state), waiting = state == "waiting"
-        return Image(systemName: symbol).font(.system(size: size * 0.38, weight: .medium))
-            .foregroundStyle(state.isEmpty ? .white : waiting ? paint : state == "trouble" ? Color(light: 0x38260A, dark: 0x38260A) : Color.onAccent)
-            .frame(width: size, height: size)
-            .background(state.isEmpty ? Self.blue : waiting ? Color.card : paint, in: .circle)
-            .overlay { if waiting { Circle().strokeBorder(paint, style: StrokeStyle(lineWidth: 2, dash: [5, 4])) } }
-    }
-
     private func badge(_ node: Nodes.Node) -> String? {
         if ["lost", "trouble"].contains(node.state) { return node.condition.1 }
         if node.version == "failed" || node.system?.version == "failed" { return "arrow.triangle.2.circlepath" }
+        if monitor?.wrong(at: node.id).isEmpty == false { return "web.camera" }
         if sensors.contains(where: { $0.node == node.id && ["low", "high", "silent"].contains($0.state) }) { return "waveform.path.ecg" }
         return ["waiting", "updating"].contains(node.version) || node.systemBehind ? "arrow.down" : nil
-    }
-
-    private func flag(_ symbol: String, _ state: String) -> some View {
-        let fresh = symbol == "arrow.down"
-        return Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(fresh ? .white : state == "lost" ? Monitor.Row.red : Color.alertText)
-            .frame(width: 24, height: 24).background(fresh ? Self.blue : Color.card, in: .circle)
-            .overlay { Circle().strokeBorder(fresh ? Color.card : Nodes.Node.paint(state == "lost" ? "lost" : "trouble"), lineWidth: 2) }
     }
 
     // MARK: The figures around the chosen one
@@ -137,25 +171,11 @@ struct StarMap: View {
         let spokes = nodes.dropFirst(), there = spokes.count { $0.online }, x = node.health
         func one(_ symbol: String, _ name: String, _ value: Double?, _ limit: Double, _ text: (Double?) -> String, _ share: Double = 1) -> Figure? { value.map { Figure(symbol: symbol, name: name, text: text($0), part: $0 * share, wrong: $0 >= limit) } }
         var list = [one("cpu", tr("Bộ xử lý"), x?.cpu, 90, Nodes.percent), one("memorychip", tr("Bộ nhớ"), x?.memory, 90, Nodes.percent), one("internaldrive", tr("Ổ đĩa"), x?.disk, 90, Nodes.percent), one("thermometer.medium", tr("Nhiệt độ"), x?.temperature, 80, Nodes.degrees)].compactMap(\.self)
-        if node.id > 0 { list += [one("gauge.with.needle", tr("Trả lời"), node.delay, 500, Monitor.delay, 0.2)].compactMap(\.self) } else if !spokes.isEmpty {
-            list += [Figure(symbol: "waveform.path.ecg", name: tr("Đang nhận"), text: Monitor.speed(spokes.compactMap(\.traffic).reduce(0, +)), part: 100), Figure(symbol: "wifi.router", name: tr("Đang nối"), text: "\(there)/\(spokes.count)", part: Double(there) / Double(spokes.count) * 100)]
-        }
-        return list + [Figure(symbol: "web.camera", name: "Camera", text: node.cameras.formatted(), part: 100)]
-    }
-
-    private func ring(_ one: Figure) -> some View {
-        let paint = Nodes.Node.paint(one.wrong ? "trouble" : "good")
-        return VStack(spacing: 2) {
-            VStack(spacing: 2) {
-                Image(systemName: one.symbol).font(.system(size: 14)).foregroundStyle(Color.muted)
-                Text(verbatim: one.text).font(one.text.count > 7 ? .caption : .subheadline).fontWeight(.semibold).foregroundStyle(one.wrong ? Color.alertText : .primary).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .padding(6).frame(width: 78, height: 78)
-            .background { Circle().inset(by: 2.5).fill(Color.page).stroke(paint.opacity(0.22), lineWidth: 5) }
-            .overlay { Circle().inset(by: 2.5).trim(to: max(0.01, min(1, one.part / 100))).stroke(paint, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)) }
-            Text(verbatim: one.name).font(.caption).foregroundStyle(Color.muted).lineLimit(1).fixedSize()
-        }
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(one.name), \(one.text)")
+        if node.id > 0 { list += [one("gauge.with.needle", tr("Trả lời"), node.delay, 500, Monitor.delay, 0.2)].compactMap(\.self) }
+        if node.id == 0, let monitor { list.append(Figure(symbol: "waveform.path.ecg", name: tr("Đang nhận"), text: Monitor.speed(monitor.cameras.compactMap(\.video).reduce(0, +)), part: 100)) }
+        if node.id == 0, !spokes.isEmpty { list.append(Figure(symbol: "wifi.router", name: tr("Đang nối"), text: "\(there)/\(spokes.count)", part: Double(there) / Double(spokes.count) * 100)) }
+        let lost = monitor?.wrong(at: node.id).count { $0.state == "lost" } ?? 0
+        return list + [Figure(symbol: "web.camera", name: "Camera", text: lost > 0 ? "\(node.cameras - lost)/\(node.cameras)" : node.cameras.formatted(), part: lost > 0 ? Double(node.cameras - lost) / Double(max(1, node.cameras)) * 100 : 100, wrong: lost > 0)]
     }
 
     // MARK: What moves behind them

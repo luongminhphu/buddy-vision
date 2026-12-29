@@ -23,12 +23,11 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, monitor, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, manage, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, counter, imou
+        case firmware, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, manage, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, counter, imou
 
         var name: LocalizedStringResource {
             switch self {
             case .firmware: "Firmware"
-            case .monitor: "Giám sát"
             case .known: "Nhận diện"
             case .notifications: "Trên thiết bị này"
             case .ai: "Dịch vụ AI"
@@ -204,7 +203,7 @@ enum Guide {
                 "Trong Tự động hoá, mỗi luồng tự chọn bỏ qua Tôi hay vẫn chạy.",
             ]),
         ]),
-        Chapter(title: "Giám sát", symbol: "waveform.path.ecg", topics: [
+        Chapter(title: "Quản trị", symbol: "network", topics: [
             Topic(id: "manage", name: "Quản trị", question: "Quản lý Hub và các Spoke", tip: "Hub là máy chủ này. Spoke là thiết bị nhỏ ở nơi khác. Đường xanh là nối tốt, đường đứt là mất kết nối.", note: "Spoke cài trên Windows chưa báo được bộ nhớ, ổ đĩa và nhiệt độ. Cập nhật hệ điều hành làm camera ở đó ngắt vài phút, và không thay phần khởi động có sẵn trong Raspberry Pi.", also: "management hub spoke ha tang so do mang suc khoe health zero touch cap nhat tu xa van phong nha xuong", page: .manage, shots: [
                 "Màu của mỗi nơi cho biết sức khoẻ: xanh là ổn, vàng là cần xem, đỏ là mất kết nối.",
                 "Bấm vào một nơi để thông số nở ra quanh nó. Trên máy tính, rê chuột là thấy nhanh.",
@@ -218,8 +217,9 @@ enum Guide {
                 "Theo dõi máy còn hoạt động không, hoặc một số đo như nhiệt độ.",
                 "Vượt mức bạn đặt hoặc thiết bị im lặng thì quản trị viên nhận thông báo.",
             ]),
-            Topic(id: "monitor", name: "Giám sát", question: "Camera có chạy ổn định không", tip: "Camera nào hay mất kết nối, trả lời chậm hay gửi nhiều dữ liệu.", note: "Số liệu giữ 7 ngày. Nhiều camera gia đình không có SNMP.", also: "bang thong luu luong snmp netflow", page: .monitor, shots: [
-                "Khoảng 30 giây một lần, máy chủ đo từng camera.",
+            Topic(id: "monitor", name: "Sức khoẻ camera", question: "Camera có chạy ổn định không", tip: "Camera nào hay mất kết nối, trả lời chậm hay gửi nhiều dữ liệu.", note: "Số liệu giữ 7 ngày. Nhiều camera gia đình không có SNMP.", also: "giam sat monitor bang thong luu luong snmp netflow", page: .manage, shots: [
+                "Khoảng 30 giây một lần, máy chủ đo từng camera. Camera có vấn đề đứng đầu.",
+                "Bấm vào một camera để thấy tốc độ trả lời, kết nối và lưu lượng. Xem chi tiết có biểu đồ.",
                 "Muốn thấy tổng lưu lượng: bật SNMP trên camera, rồi bấm Thiết lập SNMP.",
                 "Nhà dùng UniFi: kết nối ở Cài đặt, Router để thấy lưu lượng mọi camera.",
             ]),

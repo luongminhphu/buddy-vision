@@ -146,6 +146,11 @@ struct ManageView: View {
     @State private var opened: Int?
     @State private var chosen: Int? // its figures are open on the map
     @State private var only = "" // the state that is lit up there
+    @State private var monitor: Monitor?
+    @State private var unmeasured: String? // why there is no news of the cameras
+    @State private var lens: String? // the camera whose figures are open
+    @State private var health: String? // the camera whose page is open
+    @State private var watching: Camera?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var adding = false
     @State private var name = ""
@@ -161,7 +166,7 @@ struct ManageView: View {
                 Section { tally(data.nodes) }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 Section {
                     VStack(alignment: .leading, spacing: 0) {
-                        StarMap(nodes: data.nodes, sensors: data.sensors, chosen: Binding(get: { chosen }, set: choose), only: only, add: add)
+                        StarMap(nodes: data.nodes, sensors: data.sensors, monitor: monitor, chosen: Binding(get: { chosen }, set: choose), only: only, add: add)
                         if let node = data.nodes.first(where: { $0.id == chosen }) {
                             Divider()
                             about(node, data.sensors.filter { $0.node == node.id }).padding(16)
@@ -170,6 +175,7 @@ struct ManageView: View {
                 }
                 .listRowInsets(EdgeInsets())
                 if spokes.isEmpty { Section { Text("Chưa có Spoke nào. Cắm một Raspberry Pi 4 ở nhà, văn phòng hoặc nhà xưởng khác, nó tự nối về đây.") } }
+                cameras(data.nodes)
                 SensorSection(data: data, node: nil, work: $work)
                 updates(data, spokes)
             } else { LoadingOrRetry { await load() } }
@@ -177,8 +183,10 @@ struct ManageView: View {
         .navigationTitle("Quản trị").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Thêm nhà", systemImage: "plus", action: add) } }
         .tip("manage")
-        .refreshable { await load() }
+        .refreshable { await load(); await measure() }
         .navigationDestination(item: $opened) { NodeView(api: api, id: $0, data: $data) }
+        .navigationDestination(item: $health) { MonitoredCamera(api: api, id: $0, data: monitor) }
+        .navigationDestination(item: $watching) { CameraView(api: api, camera: $0) }
         .alert("Thêm nhà", isPresented: $adding) {
             TextField("Nhà ba mẹ", text: $name)
             Button("Huỷ", role: .cancel) {}
@@ -190,6 +198,7 @@ struct ManageView: View {
         .task {
             repeat { await load(quiet: data != nil) } while (try? await Task.sleep(for: .seconds(15))) != nil
         }
+        .task { repeat { await measure() } while (try? await Task.sleep(for: .seconds(30))) != nil } // the map doesn't wait for the cameras
         .errorAlert($error)
     }
 
@@ -227,29 +236,47 @@ struct ManageView: View {
         let hint = node.state == "lost" ? tr("Kiểm tra điện và dây mạng ở đó. Có mạng là nó tự nối lại.") : node.state == "waiting" ? tr("Chưa có thiết bị nào nối về. Bấm Cài thiết bị để tải thẻ nhớ cho Raspberry Pi.")
             : node.version == "failed" ? node.whyNot : node.system?.version == "failed" ? node.whyNoSystem : node.online && node.health == nil && node.checked > 0 ? tr("Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.") : ""
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(node.title).font(.headline).accessibilityAddTraits(.isHeader)
-                    Label(node.words, systemImage: node.condition.1).font(.subheadline).foregroundStyle(Monitor.Row.colour(node.state))
-                }
-                Spacer()
-                Button { choose(nil) } label: { Label("Đóng", systemImage: "xmark").labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(.plain).padding(.top, -10).padding(.trailing, -12)
-            }
+            CardHead(title: node.title, words: node.words, symbol: node.condition.1, state: node.state) { choose(nil) }
             if !hint.isEmpty { Text(hint) }
+            let wrong = node.online ? monitor?.wrong(at: node.id) ?? [] : []
+            ForEach(wrong.prefix(3)) { row in
+                Button { health = row.id } label: {
+                    VStack(alignment: .leading, spacing: 2) { Text(row.name).foregroundStyle(.tint); Lamp(mark: .bad, text: row.words).font(.subheadline) }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
+            if wrong.count > 3 { Text("Và \(String(wrong.count - 3)) camera khác").font(.subheadline).foregroundStyle(Color.muted) }
             ForEach(sensors) { one in
                 VStack(alignment: .leading, spacing: 2) { Text(one.name); Lamp(mark: one.mark, text: one.words).font(.subheadline) }.accessibilityElement(children: .combine)
             }
             if node.state == "waiting" { GoButton(title: "Cài thiết bị", busy: false) { link(node) } } else {
-                if node.mayUpdate { wide(node.version == "failed" ? "Thử lại" : "Cập nhật ngay") { updating = .init(node: node) } }
-                else if node.mayUpdateSystem { wide(node.system?.version == "failed" ? "Thử lại hệ điều hành" : "Cập nhật hệ điều hành") { updating = .init(node: node, system: true) } }
-                wide("Xem chi tiết") { opened = node.id }
+                if node.mayUpdate { WideButton(title: node.version == "failed" ? "Thử lại" : "Cập nhật ngay") { updating = .init(node: node) } }
+                else if node.mayUpdateSystem { WideButton(title: node.system?.version == "failed" ? "Thử lại hệ điều hành" : "Cập nhật hệ điều hành") { updating = .init(node: node, system: true) } }
+                WideButton(title: "Xem chi tiết") { opened = node.id }
             }
         }
     }
 
-    private func wide(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View { Button(action: action) { Text(title).frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered) }
-
     private func link(_ node: Nodes.Node) { Task { do { installing = try await api.send("POST", "/api/spokes/\(node.id)/link", [String: String]()) } catch { self.error = error } } }
+
+    @ViewBuilder
+    private func cameras(_ places: [Nodes.Node]) -> some View {
+        if let monitor, !monitor.cameras.isEmpty {
+            Section {
+                CameraHealth(monitor: monitor, places: places, chosen: Binding(get: { lens }, set: { id in withAnimation(reduceMotion ? nil : .default) { lens = id } }), watch: watch) { health = $0 }.listRowInsets(EdgeInsets())
+                ForEach([monitor.router?.error, monitor.flows?.error].compactMap(\.self).filter { !$0.isEmpty }, id: \.self) { problem in
+                    Label(problem, systemImage: "exclamationmark.triangle")
+                    NavigationLink("Mở cài đặt router") { RouterView(api: api) }
+                }
+            } header: { TipHeader("Sức khoẻ camera", "monitor") }
+        } else if monitor == nil, let unmeasured { Section("Sức khoẻ camera") { Label(unmeasured, systemImage: "exclamationmark.triangle") } }
+    }
+
+    private func watch(_ id: String) { Task { do { let all: [Camera] = try await api.get("/api/cameras"); watching = all.first { $0.id == id } } catch { self.error = error } } }
+
+    private func measure() async {
+        do { (monitor, unmeasured) = (try await api.get("/api/monitor?days=1"), nil) } catch where !error.isCancellation { unmeasured = error.localizedDescription } catch {}
+    }
 
     private func updates(_ data: Nodes, _ spokes: [Nodes.Node]) -> some View {
         let joined = spokes.filter { $0.joinedAt > 0 }, behind = joined.filter { $0.version != "current" || $0.systemBehind }

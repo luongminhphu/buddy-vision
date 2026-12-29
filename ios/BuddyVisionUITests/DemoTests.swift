@@ -21,7 +21,7 @@ final class DemoTests: XCTestCase {
     @MainActor
     private func setting(_ part: String, _ app: XCUIApplication) {
         let pages = ["Cá nhân hoá": ["Giao diện", "Sắp xếp"], "Tài khoản": ["Hồ sơ", "Người dùng", "Đăng nhập", "Nhật ký hoạt động"], "Thông báo": ["Trên thiết bị này", "Lời nhắc", "Kênh cảnh báo"],
-                     "Tự động hoá": ["Tự động hoá", "An toàn cho bé"], "Địa điểm": ["Quy tắc", "Hoạt động thường nhật"], "Thiết bị": ["Thiết bị thông minh", "Giám sát", "Router", "Imou", "Firmware"],
+                     "Tự động hoá": ["Tự động hoá", "An toàn cho bé"], "Địa điểm": ["Quy tắc", "Hoạt động thường nhật"], "Thiết bị": ["Thiết bị thông minh", "Router", "Imou", "Firmware"],
                      "AI": ["Dịch vụ AI"], "Máy chủ": ["Cập nhật", "Sao lưu", "Nhật ký lỗi", "Chẩn đoán"]]
         guard let page = pages.first(where: { $0.value.contains(part) }) else { return XCTFail("no page has \(part)") }
         row(page.key, app).tap()
@@ -194,20 +194,6 @@ final class DemoTests: XCTestCase {
         setting("Người dùng", app)
         XCTAssertTrue(app.staticTexts["An"].appears(within: 5))
         shot("10-users")
-        app.navigationBars.buttons.firstMatch.tap()
-        setting("Giám sát", app)
-        let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cổng'")).firstMatch
-        XCTAssertTrue(tile.appears(within: 5))
-        shot("77-monitor")
-        tile.tap()
-        XCTAssertTrue(app.staticTexts["Có kết nối"].appears(within: 5))
-        shot("78-monitored-camera")
-        app.buttons["Số liệu chi tiết"].tap()
-        XCTAssertTrue(app.staticTexts["Camera gửi đi"].appears(within: 5))
-        app.buttons["Số liệu chi tiết"].tap()
-        app.swipeUp()
-        shot("79-destinations")
-        app.navigationBars.buttons.firstMatch.tap()
         app.navigationBars.buttons.firstMatch.tap()
         setting("Router", app)
         row("Camera gửi tới nước nào", app).tap()
@@ -967,6 +953,38 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Bi là trẻ em")).firstMatch.appears(within: 5))
         XCTAssertFalse(app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Bi là người lớn")).firstMatch.exists)
         shot("163-child-face")
+    }
+
+    /// The cameras in Quản trị: which need a look, the figures of one, and its page over time.
+    @MainActor
+    func testCameraHealth() {
+        let app = launch("-demo")
+        XCTAssertTrue(app.buttons["homes"].appears(within: 10))
+        app.buttons["homes"].tap()
+        row("Quản trị", app).tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Hub, ")).firstMatch.tap()
+        XCTAssertTrue(said("Hay mất kết nối", app).appears(within: 5)) // the camera that the hub's sign is about
+        sleep(1)
+        shot("182-hub-camera")
+        app.buttons["Đóng"].firstMatch.tap()
+        let gate = row("Cổng, ", app)
+        shot("77-monitor")
+        gate.tap()
+        XCTAssertTrue(said("Nước ngoài, 1", app).appears(within: 5))
+        let more = app.buttons["Xem chi tiết"].firstMatch
+        for _ in 0 ..< 3 where !more.isHittable || more.frame.maxY > app.tabBars.firstMatch.frame.minY { app.swipeUp() }
+        shot("183-camera-figures")
+        more.tap()
+        XCTAssertTrue(app.buttons["Thông số khác"].appears(within: 5))
+        shot("78-monitored-camera")
+        app.buttons["Thông số khác"].tap()
+        XCTAssertTrue(app.staticTexts["192.168.1.21"].appears(within: 5))
+        app.buttons["Mở camera"].tap()
+        XCTAssertTrue(app.buttons["Rewind"].appears(within: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        for _ in 0 ..< 5 { app.swipeUp() }
+        shot("79-destinations")
+        XCTAssertTrue(said("Kết nối ra Internet do router báo", app).exists)
     }
 
     @MainActor

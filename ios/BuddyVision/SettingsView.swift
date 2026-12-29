@@ -51,7 +51,7 @@ struct SettingsGroup {
         SettingsGroup(title: "Thông báo", symbol: "bell", pages: [.notifications, .reminders, .channels]),
         SettingsGroup(title: "Tự động hoá", symbol: "point.3.connected.trianglepath.dotted", pages: [.automations, .children]),
         SettingsGroup(title: .sites, symbol: "building.2", pages: [.rules, .rhythm]),
-        SettingsGroup(title: .devices, symbol: "web.camera", pages: [.gadgets, .monitor, .router, .imou, .firmware]),
+        SettingsGroup(title: .devices, symbol: "web.camera", pages: [.gadgets, .router, .imou, .firmware]),
         SettingsGroup(title: "AI", symbol: "sparkles", pages: [.ai]),
         SettingsGroup(title: "Máy chủ", symbol: "server.rack", pages: [.update, .backup, .domain, .problems, .diagnosis]),
     ]
@@ -115,7 +115,6 @@ struct SettingsPage: View {
         case .manage: ManageView(api: api)
         case .rules: HomeRulesView(api: api)
         case .gadgets: GadgetsView(api: api)
-        case .monitor: MonitorView(api: api)
         case .router: RouterView(api: api)
         case .imou: ImouView(api: api)
         case .firmware: FirmwareView(api: api)

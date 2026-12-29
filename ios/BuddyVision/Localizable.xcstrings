@@ -2671,6 +2671,16 @@
     }
    }
   },
+  "Bấm vào một camera để thấy tốc độ trả lời, kết nối và lưu lượng. Xem chi tiết có biểu đồ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press a camera to see how fast it answers, its connection and its traffic. See details has the charts."
+     }
+    }
+   }
+  },
   "Bấm vào một nơi để thông số nở ra quanh nó. Trên máy tính, rê chuột là thấy nhanh.": {
    "localizations": {
     "en": {
@@ -3391,16 +3401,6 @@
     }
    }
   },
-  "Camera gửi đi": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Camera sends"
-     }
-    }
-   }
-  },
   "Camera hoặc đầu ghi có thể vẫn ghi hình. App chỉ chặn phần xem trong app.": {
    "localizations": {
     "en": {
@@ -3507,16 +3507,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Cameras that recognise faces"
-     }
-    }
-   }
-  },
-  "Camera nhận về": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Camera receives"
      }
     }
    }
@@ -4827,16 +4817,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "The chosen cameras haven't been added. Discard the password you typed?"
-     }
-    }
-   }
-  },
-  "Chưa thấy": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "None seen"
      }
     }
    }
@@ -6441,6 +6421,16 @@
     }
    }
   },
+  "Có kết nối tới %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Connects to %@"
+     }
+    }
+   }
+  },
   "Có mạng lại, sự kiện và ảnh hiện về đúng giờ của chúng, kèm chữ Gửi bù.": {
    "localizations": {
     "en": {
@@ -7783,16 +7773,6 @@
     }
    }
   },
-  "Giám sát": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Monitor"
-     }
-    }
-   }
-  },
   "Giải thích: %@": {
    "localizations": {
     "en": {
@@ -8419,16 +8399,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Sent to the Hub"
-     }
-    }
-   }
-  },
-  "Gửi đi": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Sends"
      }
     }
    }
@@ -9473,12 +9443,12 @@
     }
    }
   },
-  "Khoảng 30 giây một lần, máy chủ đo từng camera.": {
+  "Khoảng 30 giây một lần, máy chủ đo từng camera. Camera có vấn đề đứng đầu.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "About every 30 seconds, the server checks each camera."
+      "value": "About every 30 seconds the server measures each camera. Those with a problem come first."
      }
     }
    }
@@ -12665,6 +12635,16 @@
     }
    }
   },
+  "Mở camera": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open camera"
+     }
+    }
+   }
+  },
   "Mở camera, bấm Chụp ảnh.": {
    "localizations": {
     "en": {
@@ -13395,16 +13375,6 @@
     }
    }
   },
-  "Nhà dùng UniFi thì biết được lưu lượng của mọi camera, kể cả camera không có SNMP.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "With UniFi at home you can see the traffic of every camera, even one without SNMP."
-     }
-    }
-   }
-  },
   "Nhà dùng UniFi: kết nối ở Cài đặt, Router để thấy lưu lượng mọi camera.": {
    "localizations": {
     "en": {
@@ -13571,6 +13541,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Vehicle detection"
+     }
+    }
+   }
+  },
+  "Nhận dữ liệu từ router": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Receive data from the router"
      }
     }
    }
@@ -15275,16 +15255,6 @@
     }
    }
   },
-  "Sóng Wi-Fi": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Wi-Fi signal"
-     }
-    }
-   }
-  },
   "Sơ đồ Hub và các Spoke": {
    "localizations": {
     "en": {
@@ -15401,6 +15371,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "What this sensor recorded is deleted too."
+     }
+    }
+   }
+  },
+  "Sức khoẻ camera": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Camera health"
      }
     }
    }
@@ -16357,6 +16337,16 @@
     }
    }
   },
+  "Thông số khác": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Other figures"
+     }
+    }
+   }
+  },
   "Thông tin": {
    "localizations": {
     "en": {
@@ -17017,16 +17007,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Indoors: from midnight to 6 am it tells you at once about anyone who isn't family."
-     }
-    }
-   }
-  },
-  "Trong nước": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Domestic"
      }
     }
    }
@@ -18091,16 +18071,6 @@
     }
    }
   },
-  "Tốt": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Good"
-     }
-    }
-   }
-  },
   "Tới %@%@": {
    "localizations": {
     "en": {
@@ -18551,6 +18521,16 @@
     }
    }
   },
+  "Và %@ camera khác": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "And %@ other cameras"
+     }
+    }
+   }
+  },
   "Và %@ địa chỉ khác": {
    "localizations": {
     "en": {
@@ -18837,16 +18817,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Home position: where the camera turns back to after you move it."
-     }
-    }
-   }
-  },
-  "Vừa": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Fair"
      }
     }
    }
@@ -19711,16 +19681,6 @@
     }
    }
   },
-  "Yếu": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Weak"
-     }
-    }
-   }
-  },
   "Zoho Mail, cá nhân hoặc gói miễn phí": {
    "localizations": {
     "en": {
@@ -19897,6 +19857,23 @@
      "stringUnit": {
       "state": "translated",
       "value": "all day"
+     }
+    }
+   }
+  },
+  "devices": {
+   "extractionState": "manual",
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Devices"
+     }
+    },
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Thiết bị"
      }
     }
    }
@@ -20111,16 +20088,6 @@
     }
    }
   },
-  "máy chủ đang nhận": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "received by the server"
-     }
-    }
-   }
-  },
   "mã %@": {
    "localizations": {
     "en": {
@@ -20197,6 +20164,40 @@
      "stringUnit": {
       "state": "translated",
       "value": "other software"
+     }
+    }
+   }
+  },
+  "sign-ins": {
+   "extractionState": "manual",
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sign-in"
+     }
+    },
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Đăng nhập"
+     }
+    }
+   }
+  },
+  "sites": {
+   "extractionState": "manual",
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sites"
+     }
+    },
+    "vi": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Địa điểm"
      }
     }
    }
@@ -20947,16 +20948,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Loading the home model"
-     }
-    }
-   }
-  },
-  "Đang tải số liệu": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Loading the figures"
      }
     }
    }
@@ -23159,57 +23150,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Where"
-     }
-    }
-   }
-  },
-  "sites": {
-   "extractionState": "manual",
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Sites"
-     }
-    },
-    "vi": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Địa điểm"
-     }
-    }
-   }
-  },
-  "devices": {
-   "extractionState": "manual",
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Devices"
-     }
-    },
-    "vi": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Thiết bị"
-     }
-    }
-   }
-  },
-  "sign-ins": {
-   "extractionState": "manual",
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Sign-in"
-     }
-    },
-    "vi": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Đăng nhập"
      }
     }
    }
