@@ -2596,13 +2596,13 @@
 "Hub phụ đã sẵn sàng.": "The second Hub is ready.",
 "Hub hỏng thì sao": "What if the Hub breaks",
 "Một máy thứ hai chép mọi thay đổi của Hub ngay lập tức, và thay được khi Hub hỏng.": "A second machine copies every change of the Hub at once, and can take over when the Hub breaks.",
-"Hai máy ở cùng một nhà thì mất điện hoặc mất Internet cả nhà vẫn ngừng cả hai. App chưa tự chuyển: quản trị viên bấm. Cần tên miền trên Cloudflare, hai máy cùng loại chip. File sao lưu nằm riêng ở từng máy.": "With both machines in one home, a power or Internet cut there still stops both. The app does not switch by itself yet: an admin presses the button. It needs a domain on Cloudflare and two machines with the same kind of chip. Backup files stay on each machine.",
+"Hai máy ở cùng một nhà thì mất điện hoặc mất Internet cả nhà vẫn ngừng cả hai. Dữ liệu của vài giây cuối có thể mất khi Hub hỏng đột ngột. Cần tên miền trên Cloudflare, hai máy cùng loại chip. File sao lưu nằm riêng ở từng máy.": "With both machines in one home, a power or Internet cut there still stops both. The last few seconds of data may be lost when the Hub breaks suddenly. It needs a domain on Cloudflare and two machines with the same kind of chip. Backup files stay on each machine.",
 "Trong Quản trị, bấm Thêm Hub phụ. App tạo sẵn lệnh cài cho máy thứ hai.": "In Management, press Add a second Hub. The app prepares the install command for the second machine.",
 "Hub phụ chép mọi thay đổi ngay khi có. Đường xanh là hai máy giống nhau.": "The second Hub copies every change as it happens. A green line means both hold the same.",
 "Mở cổng trong router tới địa chỉ dùng chung. Hub nào đang chạy thì giữ địa chỉ đó.": "Forward the port in your router to the shared address. Whichever Hub is running holds it.",
 "Muốn bảo trì máy đang chạy: bấm Chuyển sang Hub phụ. Camera ngắt khoảng nửa phút.": "To service the running machine, press Switch to the second Hub. Cameras pause for about half a minute.",
-"Hub hỏng thì sau khoảng 3 phút quản trị viên nhận thông báo. Bấm vào để Hub phụ thay.": "If the Hub breaks, admins get a notification after about 3 minutes. Press it to let the second Hub take over.",
-"Sẵn sàng thay": "Ready to help",
+"Hub hỏng thì sau khoảng 4 phút Hub phụ tự thay, và quản trị viên nhận thông báo.": "If the Hub breaks, the second one takes over by itself after about 4 minutes, and admins get a notification.",
+"Đang chạy thay": "Took over",
 "Máy cũ bật lại thì tự thành Hub phụ và chép lại dữ liệu.": "When the old machine is back, it becomes the second Hub by itself and copies the data again.",
 "Đang chờ máy cũ nối lại để làm Hub phụ.": "Waiting for the old machine to come back as the second Hub."
 }

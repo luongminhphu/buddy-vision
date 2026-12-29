@@ -172,3 +172,14 @@ func TestAddressWish(t *testing.T) {
 		}
 	}
 }
+
+func TestAlive(t *testing.T) {
+	for _, at := range routerDoors() {
+		if host := hostOnly(at); host == "" || strings.HasPrefix(host, "0.") {
+			t.Errorf("no router: %q", at)
+		}
+	}
+	if holds("192.0.2.1") || !holds("127.0.0.1") {
+		t.Error("does not know its own addresses")
+	}
+}

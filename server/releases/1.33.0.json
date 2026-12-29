@@ -1,0 +1,12 @@
+{
+  "version": "1.33.0",
+  "date": "2026-12-29T09:34:00+07:00",
+  "title": {"vi": "Hub phụ tự thay khi Hub chính hỏng", "en": "The second Hub takes over by itself"},
+  "new": [
+    {"vi": "Hub chính mất điện, đứt mạng hoặc hỏng thì sau khoảng 4 phút Hub phụ trong nhà tự chạy thay, không phải bấm gì.", "en": "When the leading Hub loses power, its network or breaks, the second Hub at home takes over by itself after about 4 minutes."},
+    {"vi": "Quản trị viên nhận thông báo và email sau khi Hub phụ đã thay. Trường hợp app chưa chắc nên thay thì vẫn gửi liên kết để bạn quyết định.", "en": "Admins get a notification and an email once the second Hub has taken over. When the app is not sure that it should, it still sends a link so you decide."}
+  ],
+  "better": [
+    {"vi": "Hub phụ bị rút dây mạng thì không tự nhận mình là Hub chính.", "en": "A second Hub whose network cable was pulled does not take itself for the leading one."}
+  ]
+}

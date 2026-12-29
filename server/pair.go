@@ -62,6 +62,7 @@ type pairState struct {
 	Seen    int64  `json:"seen"`
 	Code    string `json:"code"` // hash of the one in the link that adds a second
 	Until   int64  `json:"until"`
+	Took    bool   `json:"took"` // it took over by itself, and the admins have not heard yet
 }
 
 type pair struct {
@@ -184,14 +185,20 @@ type pairWord struct {
 }
 
 // peerWord asks the other machine directly. Its certificate shows that it is one of ours.
-func (p *pair) peerWord(ctx context.Context, public string) (word pairWord, err error) {
+func (p *pair) peerWord(ctx context.Context, public string) (pairWord, error) {
+	return askWord(ctx, public, p.now().PeerAt)
+}
+
+func askWord(ctx context.Context, public, at string) (word pairWord, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", public+"/hub/state", nil)
 	if err != nil {
 		return word, err
 	}
-	resp, err := spoke.ClientAt(p.now().PeerAt).Do(req)
+	client := spoke.ClientAt(at)
+	defer client.CloseIdleConnections()
+	resp, err := client.Do(req)
 	if err != nil {
 		return word, err
 	}
@@ -227,13 +234,24 @@ func (a *app) stepDown() error {
 /* ---------- the leader's side ---------- */
 
 func (a *app) watchPair(ctx context.Context) {
-	away, told := time.Now(), false
+	away, told, heard := time.Now(), false, time.Now()
 	for ; ; sleep(ctx, pairEvery) {
 		if ctx.Err() != nil {
 			return
 		}
 		s := a.pair.now()
-		if s.Address != "" {
+		if s.Took {
+			if err := a.pair.change(func(s *pairState) { s.Took = false }); err == nil {
+				a.tellAdmins(message{title: "Hub phụ đã tự thay", body: "Hub chính không trả lời nên Hub phụ đang chạy thay. Kiểm tra điện và dây mạng của máy cũ. Bật lại thì nó tự thành Hub phụ.", link: "/#/manage"})
+			}
+		}
+		if s.PeerKey != "" {
+			if _, err := askWord(ctx, a.public, ownAddress()); err == nil {
+				heard = time.Now()
+			}
+		}
+		// While nobody gets in here, such as when Caddy is broken, the second must be free to take the address.
+		if s.Address != "" && (s.PeerKey == "" || time.Since(heard) < goneAfter/2) {
 			hold(s.Address, "hold")
 		}
 		if s.PeerKey == "" {

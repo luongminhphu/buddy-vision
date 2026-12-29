@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -36,6 +37,7 @@ const (
 	goneAfter   = 3 * time.Minute  // longer than the leader needs to start again after an update
 	brokenAfter = 10 * time.Minute // connected, and still no changes come in
 	takeWithin  = 10 * time.Second // to catch up with the leader's last change
+	freeFor     = 30 * time.Second // the shared address is here before this machine leads by itself
 	againAfter  = time.Hour        // between two whole copies, or two updates
 )
 
@@ -45,10 +47,11 @@ type second struct {
 
 	mu      sync.Mutex
 	session *yamux.Session
-	removed bool   // the leader doesn't know this machine any more
-	expired bool   // the code of the installation
-	ready   bool   // a whole copy is here
-	ticket  string // in the link that lets an admin take over; "" while the leader is there
+	removed bool      // the leader doesn't know this machine any more
+	expired bool      // the code of the installation
+	ready   bool      // a whole copy is here
+	flowed  time.Time // when changes last came in
+	ticket  string    // in the link that lets an admin take over; "" while the leader is there
 	taking  sync.Mutex
 }
 
@@ -324,6 +327,9 @@ func (s *second) watchCopy(ctx context.Context) {
 		if err == nil || !linked { // a database that starts again for a moment changes nothing
 			s.ready = err == nil && copying
 		}
+		if err == nil && copying && flowing && linked {
+			s.flowed = time.Now()
+		}
 		s.mu.Unlock()
 		if err != nil || !linked {
 			still = time.Time{}
@@ -376,11 +382,11 @@ func (s *second) lead(ctx context.Context, order leadOrder) error {
 			break
 		}
 	}
-	return s.take(ctx, order.Term)
+	return s.take(ctx, order.Term, false)
 }
 
 // take makes this machine the leader. It starts again as one right after.
-func (s *second) take(ctx context.Context, term int64) error {
+func (s *second) take(ctx context.Context, term int64, alone bool) error {
 	s.taking.Lock()
 	defer s.taking.Unlock()
 	if !s.pair.now().Second {
@@ -398,7 +404,7 @@ func (s *second) take(ctx context.Context, term int64) error {
 	if !done {
 		return errors.New("the database does not open")
 	}
-	if err := s.pair.change(func(p *pairState) { p.Second, p.Term = false, term }); err != nil {
+	if err := s.pair.change(func(p *pairState) { p.Second, p.Term, p.Took = false, term, alone }); err != nil {
 		return err
 	}
 	slog.Info("this hub leads now", "term", term)
@@ -409,10 +415,11 @@ func (s *second) take(ctx context.Context, term int64) error {
 /* ---------- when the leader is gone ---------- */
 
 func (s *second) watchLeader(ctx context.Context) {
-	last, updated := time.Now(), time.Time{}
+	last := time.Now()
+	var updated, free time.Time
 	for ; ctx.Err() == nil; sleep(ctx, pairEvery) {
 		s.mu.Lock()
-		linked, removed, ready, ticket, leader := s.session != nil, s.removed, s.ready, s.ticket, s.leader
+		linked, removed, ready, ticket, leader, flowed := s.session != nil, s.removed, s.ready, s.ticket, s.leader, s.flowed
 		if linked && ticket != "" {
 			s.ticket = ""
 		}
@@ -425,6 +432,7 @@ func (s *second) watchLeader(ctx context.Context) {
 		}
 		state := s.pair.now()
 		if linked || removed || !ready || state.PeerKey == "" || state.Address == "" {
+			free = time.Time{}
 			last = time.Now()
 			hold("", "")
 			continue
@@ -444,14 +452,71 @@ func (s *second) watchLeader(ctx context.Context) {
 			slog.Warn("the leading hub is gone", "since", last)
 			go s.askAdmins(ctx, "/hub/take/"+ticket)
 		}
-		// People reach this machine now, and see what is going on. The address is only taken when nobody answers there.
+		// The address is only taken when nobody answers there. People then reach this machine.
 		hold(state.Address, "spare")
+		if flowed.Before(last.Add(-time.Minute)) || !holds(state.Address) || !alive(ctx) {
+			free = time.Time{} // the copy may be old, the leader may still be there, or this machine is the one that is cut off
+			continue
+		}
+		if free.IsZero() {
+			free = time.Now()
+		}
+		if time.Since(free) < freeFor {
+			continue
+		}
+		if err := s.take(ctx, state.Term+1, true); err != nil {
+			slog.Error("not taken over", "err", err)
+			free = time.Time{}
+		}
 	}
 }
 
+// holds says whether this machine has that address, which sharedaddress.go takes only when nobody answers there. Two
+// machines at the same home that can't see each other but both see the network would need a switch that hides them.
+func holds(address string) bool {
+	list, _ := net.InterfaceAddrs()
+	return slices.ContainsFunc(list, func(a net.Addr) bool { return strings.HasPrefix(a.String(), address+"/") })
+}
+
+// alive says whether this machine is on the network: the router answers, even if only with a refusal, or the Internet.
+func alive(ctx context.Context) bool {
+	for _, at := range append(routerDoors(), "1.1.1.1:443") {
+		conn, err := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", at)
+		if err == nil {
+			conn.Close()
+			return true
+		}
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			return true
+		}
+	}
+	return false
+}
+
+func routerDoors() []string {
+	raw, _ := os.ReadFile("/proc/net/route")
+	for line := range strings.Lines(string(raw)) {
+		f := strings.Fields(line)
+		if len(f) < 3 || f[1] != "00000000" {
+			continue
+		}
+		var ip [4]byte
+		if n, err := fmt.Sscanf(f[2], "%02x%02x%02x%02x", &ip[3], &ip[2], &ip[1], &ip[0]); err == nil && n == 4 {
+			host := netip.AddrFrom4(ip).String()
+			return []string{host + ":443", host + ":80", host + ":53"}
+		}
+	}
+	return nil
+}
+
+// askAdmins is for when this machine doesn't take over by itself.
 func (s *second) askAdmins(ctx context.Context, link string) {
 	defer spoke.Caught()
-	if !sleep(ctx, 10*time.Second) { // the link leads here once the shared address does
+	sleep(ctx, 2*time.Minute)
+	s.mu.Lock()
+	still := s.ticket != ""
+	s.mu.Unlock()
+	if ctx.Err() != nil || !still || !s.pair.now().Second {
 		return
 	}
 	if err := s.loadMail(); err != nil { // the mailbox is in the copy
@@ -504,7 +569,7 @@ func (s *second) routes() http.Handler {
 			http.Redirect(w, r, r.URL.Path, http.StatusSeeOther)
 			return
 		}
-		if err := s.take(r.Context(), s.pair.now().Term+1); err != nil {
+		if err := s.take(r.Context(), s.pair.now().Term+1, false); err != nil {
 			slog.Error("not taken over", "err", err)
 			s.page(w, r, http.StatusServiceUnavailable, secondPage{"Chưa chuyển được", "Dữ liệu trên Hub phụ chưa mở được. Hãy thử lại sau một phút.", true})
 			return
@@ -524,7 +589,7 @@ func (s *second) routes() http.Handler {
 		case s.expired:
 			p.Text = "Lệnh cài đã hết hạn. Hãy tạo lệnh mới trong Quản trị rồi chạy lại trên máy này."
 		case s.ticket != "":
-			p = secondPage{"Hub chính không trả lời", "Hub phụ sẵn sàng thay. Quản trị viên hãy mở liên kết trong thông báo hoặc email vừa gửi để chuyển.", false}
+			p = secondPage{"Hub chính không trả lời", "Hub phụ đang kiểm tra để tự thay. Nếu nó không tự thay, quản trị viên nhận liên kết qua thông báo và email.", false}
 		case !s.ready:
 			p.Text = "Máy này đang chép dữ liệu từ Hub chính."
 		}
