@@ -13,6 +13,8 @@ pub const HOLDS: usize = 256;
 const TURN: u64 = 10_000_000; // ns
 /// A thread that ran for less than QUICK in the current WINDOW mostly waits, and someone waits for it: when it wakes, it
 /// goes before all that compute. They go first once they have waited for PATIENCE, so nobody waits for ever.
+/// shortcut: each thread is judged for itself, so a program with very many can get several times the share of one that
+/// computes; count by program once programs have a list of what they may.
 /// One that goes on computing after it woke gives way after SHORT, and has the rest of its turn like the others.
 const SHORT: u64 = 1_000_000;
 const WINDOW: u64 = 100_000_000;
@@ -382,6 +384,9 @@ impl All {
             self.queue.push_first(t); // it goes on with the rest of its turn
         } else {
             self.queue.push(t);
+        }
+        if self.cpus[cpu::number()].thread.is_none() && self.quick.count + self.queue.count == 1 {
+            return; // this processor has nothing else to do and takes it on its way out
         }
         if let Some(c) = self.cpus[last].idle.then_some(last).or_else(|| self.cpus.iter().position(|c| c.idle)) {
             self.cpus[c].idle = false;
