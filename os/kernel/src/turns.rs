@@ -434,7 +434,9 @@ impl All {
     /// Who runs next.
     fn next(&mut self) -> Option<usize> {
         let now = since_start();
-        if self.favour_at + TURN < now && self.queue.first().is_some_and(|t| now - self.threads[t].queued > PATIENCE) {
+        // Not twice in a row: on one processor the next choice comes a whole turn after this one, so with "one turn" here
+        // those that compute went first every time, and one that woke never ran again.
+        if self.favour_at + 2 * TURN < now && self.queue.first().is_some_and(|t| now - self.threads[t].queued > PATIENCE) {
             self.favour_at = now;
             return self.queue.pop();
         }

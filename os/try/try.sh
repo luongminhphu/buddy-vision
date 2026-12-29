@@ -88,6 +88,7 @@ for seed in 1 2 3; do check "memory comes, moves and goes at random, $seed" "onc
 most_jobs=1 # these look at the time, so nothing may run beside them
 check 'programs and threads wait for one another' 'once waits' '\|right'
 check 'who sleeps is back soon beside threads that only compute' 'once turns' '\|soon'
+for look in 1 2 3; do check "on one processor a sleeper comes back beside eight busy threads, $look" 'once waits' '\|right' -smp 1; done
 wait
 most_jobs=$((($(nproc) + 1) / 2))
 # Other machines. The kernel is the same file, but for the one that starts elsewhere.
