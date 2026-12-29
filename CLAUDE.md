@@ -30,6 +30,19 @@ Chỉ cài máy chủ lần đầu, và cứu hộ khi app không mở được,
 
 **Khi làm việc với người dùng**, Claude tự chạy, tự kiểm tra và tự sửa mọi thứ làm được từ phía mình. Chỉ nhờ họ khi không còn cách nào khác, gộp lại thành một lần nhờ, kèm đúng một việc phải bấm hoặc một lệnh để dán.
 
+## Phần cứng và công nghệ mới có driver riêng, đường đi ngắn nhất
+
+Thêm một tính năng, một loại phần cứng hoặc một công nghệ mới thì viết luôn driver giao tiếp cho nó trong cùng lần làm, sát đúng nhu cầu trao đổi và xử lý của app.
+
+- **Nói thẳng**: driver nói trực tiếp giao thức của thiết bị hoặc thư viện. Không đi qua dịch vụ, tiến trình hay container đứng giữa nếu có thể nối thẳng.
+- **Vừa đủ**: chỉ làm những lệnh và dữ liệu app dùng tới, không bọc cả bộ công cụ của hãng.
+- **Ít bước nhất**: dữ liệu đi một lần từ nguồn tới nơi dùng. Bỏ các lần chép, đổi định dạng, giải mã, nén lại và hỏi lặp mà kết quả không cần. Việc nặng chỉ chạy khi có người hoặc tính năng đang cần nó.
+- **Một giao diện chung**: phần còn lại của app chỉ biết việc cần làm, như "tìm người" hay "xoay camera", không biết hãng nào. Thêm loại mới là thêm một driver, không sửa nơi gọi.
+- **Hỏng riêng**: driver lỗi, treo hoặc bị rút ra thì app vẫn chạy, báo rõ trong app, và dùng đường dự phòng nếu có.
+- **Có số đo**: đo độ trễ, CPU và bộ nhớ trước và sau. Lớp trung gian nào không chứng minh được lợi ích thì bỏ.
+
+Chỉ giữ một thành phần trung gian có sẵn khi tự viết sẽ kém an toàn hoặc mất tính năng, ví dụ mã hoá, PostgreSQL và ffmpeg. Khi đó ghi lý do một câu cạnh chỗ dùng.
+
 ## Thiết kế theo Apple Human Interface Guidelines
 
 Nền chung cho web và iPhone là [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines) (HIG). Trên web, lấy nguyên tắc và số đo của HIG rồi làm theo cách quen thuộc của trình duyệt. Chỗ HIG không nói thì theo [WCAG 2.2](https://www.w3.org/TR/WCAG22/) mức AA, [ISO 9241-110](https://www.iso.org/standard/75258.html) và [hướng dẫn trang cài đặt của Android](https://source.android.com/docs/core/settings/settings-guidelines). Lời người dùng nói trong dự án thắng mọi tài liệu này. Khi cần số hoặc quy tắc chưa có ở đây, mở trang HIG hiện hành, không viết theo trí nhớ.
