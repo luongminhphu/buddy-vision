@@ -11,6 +11,7 @@ pub const THREADS: usize = 512;
 pub const PROGRAMS: usize = 32;
 pub const HOLDS: usize = 256;
 const TURN: u64 = 10_000_000; // ns
+const SHORT: u64 = 1_000_000; // the turn of a thread that others wait for; shorter, and threads that wake one another only take turns
 const SPARE: usize = 16 << 20;
 const NEVER: u64 = u64::MAX;
 
@@ -57,6 +58,7 @@ pub struct Thread {
     pub state: State,
     pub until: u64, // when it stops waiting; 0 is never
     asked: u64,     // the order in which threads began to wait
+    queued: u64,    // when it joined the queue
     pub program: usize,
     pub id: usize,
     pub blocked: u64, // signals, one bit each
@@ -115,6 +117,7 @@ struct Cpu {
     thread: Option<usize>,
     idle: bool,
     turn_ends: u64,
+    short: bool, // its turn was already made short for one that woke
     space: usize, // plus 1
 }
 
@@ -148,13 +151,13 @@ pub fn start(command: &'static str) {
     }
     let frame = Frame { x: [0; 31], sp: 0, at: 0, state: 0 };
     *ALL.get() = Some(All {
-        threads: memory::list(THREADS, |_| Thread { frame, floats: Floats { v: [0; 32], control: [0; 2] }, own: 0, state: State::Free, until: 0, asked: 0, program: 0, id: 0, blocked: 0, waiting: 0, fault: (0, 0), other_stack: (0, 0), clear: 0 }),
+        threads: memory::list(THREADS, |_| Thread { frame, floats: Floats { v: [0; 32], control: [0; 2] }, own: 0, state: State::Free, until: 0, asked: 0, queued: 0, program: 0, id: 0, blocked: 0, waiting: 0, fault: (0, 0), other_stack: (0, 0), clear: 0 }),
         programs: memory::list(PROGRAMS, |_| Program { life: Life::Free, id: 0, parent: 0, space: 0, held: [None; HOLDS], answers: [[0; 4]; 65], threads: 0, starter: 0, service: None, family: 0, name: [0; 24], started: 0, calls: 0, touched: 0, unknown: 0 }),
         spaces: memory::list(PROGRAMS, Space::new),
         queue: [0; THREADS],
         first: 0,
         count: 0,
-        cpus: [Cpu { thread: None, idle: false, turn_ends: 0, space: 0 }; cpu::MOST],
+        cpus: [Cpu { thread: None, idle: false, turn_ends: 0, short: false, space: 0 }; cpu::MOST],
         cpu_count: 1,
         services,
         next_id: 1,
@@ -262,12 +265,31 @@ impl All {
 
     /// Lets a thread run when its turn comes.
     pub fn ready(&mut self, t: usize) {
-        self.threads[t].state = State::Ready;
-        self.queue[(self.first + self.count) % THREADS] = t;
+        let (woke, now) = (self.threads[t].state != State::Running, since_start());
+        (self.threads[t].state, self.threads[t].queued) = (State::Ready, now);
+        // One that wakes goes before those whose turn was cut short, as it mostly has little to do and someone waits for
+        // it. Not when the first in the queue has waited for a whole turn already, so that nobody waits for ever.
+        if woke && self.count > 0 && now - self.threads[self.queue[self.first]].queued < TURN {
+            self.first = (self.first + THREADS - 1) % THREADS;
+            self.queue[self.first] = t;
+        } else {
+            self.queue[(self.first + self.count) % THREADS] = t;
+        }
         self.count += 1;
         if let Some(c) = self.cpus.iter().position(|c| c.idle) {
             self.cpus[c].idle = false;
             cpu::nudge(c);
+        } else if woke {
+            // Every processor is busy. The thread that has had its turn the longest makes room once it has run for a
+            // short while, or one that wakes would wait for up to a whole turn. A thread whose turn was cut short asks
+            // nobody, so this ends.
+            let busy = |c: &usize| self.cpus[*c].thread.is_some() && !self.cpus[*c].short;
+            if let Some(c) = (0..self.cpu_count).filter(busy).min_by_key(|c| self.cpus[*c].turn_ends) {
+                (self.cpus[c].turn_ends, self.cpus[c].short) = (self.cpus[c].turn_ends.saturating_sub(TURN - SHORT), true);
+                if c != cpu::number() {
+                    cpu::nudge(c);
+                }
+            }
         }
     }
 
@@ -412,7 +434,7 @@ impl All {
                     asm!("msr tpidr_el0, {}", in(reg) own.own);
                 }
                 self.see(self.programs[p].space);
-                (self.cpus[me].thread, self.cpus[me].turn_ends) = (Some(t), since_start() + TURN);
+                (self.cpus[me].thread, self.cpus[me].turn_ends, self.cpus[me].short) = (Some(t), since_start() + TURN, false);
                 continue;
             }
             if self.services.iter().flatten().all(|s| s.done) && self.programs.iter().all(|p| p.life == Life::Free) {
