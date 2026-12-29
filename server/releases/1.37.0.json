@@ -1,6 +1,6 @@
 {
   "version": "1.37.0",
-  "date": "2026-12-29T17:43:00+07:00",
+  "date": "2026-12-29T18:11:00+07:00",
   "title": {"vi": "Nối cảm biến và ổ cắm thông minh", "en": "Connect smart sensors and sockets"},
   "new": [
     {"vi": "Cổng thiết bị trong Cài đặt, Thiết bị: cảm biến cửa, người, rò nước, khói, nhiệt độ và ổ cắm nối thẳng vào Hub hoặc Spoke, ngay trong mạng nhà. Dùng được với Zigbee qua Zigbee2MQTT, Shelly và Tasmota.", "en": "Device gateway in Settings, Devices: door, presence, leak, smoke and temperature sensors and sockets connect straight to the Hub or a Spoke, inside the home network. Works with Zigbee through Zigbee2MQTT, Shelly and Tasmota."},

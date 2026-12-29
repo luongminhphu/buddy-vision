@@ -1069,7 +1069,8 @@ func (a *app) listNodes(w http.ResponseWriter, r *request) error {
 			if n.SetupAt = l.setup.at.Unix(); l.setup.failed != "" {
 				n.Setup = "failed"
 			} else if !l.setup.at.IsZero() {
-				n.Setup, n.Alone = "given", &l.setup.alone
+				alone := l.setup.alone // written again under the lock while this is being sent
+				n.Setup, n.Alone = "given", &alone
 			}
 			hub.mu.Unlock()
 		}
