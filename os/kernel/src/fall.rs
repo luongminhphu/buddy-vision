@@ -26,6 +26,10 @@ impl Record {
     /// Makes it last: from the processor's cache to memory, which is what a new start leaves alone.
     fn keep(&mut self) {
         self.sum = self.sum();
+        self.out();
+    }
+
+    fn out(&self) {
         let from = self as *const _ as usize;
         for line in (from..from + size_of::<Record>()).step_by(64) {
             unsafe { asm!("dc cvac, {}", in(reg) line) };
@@ -53,6 +57,7 @@ pub fn tell() {
         r.times = 0;
     }
     r.sum = !r.sum(); // told once
+    r.out(); // or a start that the cache does not survive, such as after power off by the watchdog, tells it again
 }
 
 /// The processor that ends the machine, plus 1.
