@@ -118,20 +118,23 @@ struct AlertsOffer: View {
     }
 }
 
-/// The cameras a notification is about, or the flow that sent it.
+/// The cameras a notification is about, the flow that sent it, or the page it leads to.
 struct Wanted: Equatable {
     var camera: String?
     var from: String?
     var take: Int? // the alert of the notification on which the person chose "Để tôi lo"
     var skip: Int? // the flow of the notification on which the person chose "Bỏ qua hôm nay"
 
-    /// Nil when the news is neither about one camera nor a flow to skip.
+    var link: String? // a page of the server
+
+    /// Nil when there is nothing to open.
     nonisolated init?(_ info: [AnyHashable: Any], action: String = "") {
         camera = info["camera"] as? String
         from = info["from"] as? String
         take = action == "take" ? info["alert"] as? Int : nil
         skip = action == "skip" ? info["flow"] as? Int : nil
-        if camera?.isEmpty != false, skip == nil { return nil }
+        link = (info["link"] as? String).flatMap { $0.hasPrefix("/") && !$0.hasPrefix("//") ? $0 : nil } // never another site
+        if camera?.isEmpty != false, skip == nil, link == nil { return nil }
     }
 }
 
@@ -142,6 +145,8 @@ struct OpensWanted: ViewModifier {
     @State private var opened: Camera?
     @State private var beside: Camera?
     @State private var skipping: Skippable?
+    @State private var managing = false
+    @Environment(\.openURL) private var openURL
     @State private var error: Error?
     @State private var taken: Error? // why the alert could not be taken, such as somebody else having done so
 
@@ -149,6 +154,10 @@ struct OpensWanted: ViewModifier {
         content
             .task(id: session.wanted) {
                 guard let wanted = session.wanted else { return }
+                if let link = wanted.link {
+                    if link == "/#/manage" { await Session.closeEverything(); managing = true } else if let url = URL(string: link, relativeTo: api.base) { openURL(url) }
+                    return session.wanted = nil
+                }
                 do {
                     if let id = wanted.skip {
                         let flow = try await flow(id)
@@ -178,6 +187,9 @@ struct OpensWanted: ViewModifier {
                 .id(camera.id)
             }
             .sheet(item: $skipping) { SkipView(api: api, flow: $0) }
+            .fullScreenCover(isPresented: $managing) {
+                NavigationStack { ManageView(api: api).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { managing = false } } } }
+            }
             .errorAlert($error)
     }
 

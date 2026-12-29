@@ -978,13 +978,36 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Thông số khác"].appears(within: 5))
         shot("78-monitored-camera")
         app.buttons["Thông số khác"].tap()
-        XCTAssertTrue(app.staticTexts["192.168.1.21"].appears(within: 5))
+        XCTAssertTrue(said("192.168.1.21", app).appears(within: 5))
+        shot("188-camera-more")
         app.buttons["Mở camera"].tap()
         XCTAssertTrue(app.buttons["Rewind"].appears(within: 10))
         app.navigationBars.buttons.firstMatch.tap()
         for _ in 0 ..< 5 { app.swipeUp() }
         shot("79-destinations")
         XCTAssertTrue(said("Kết nối ra Internet do router báo", app).exists)
+    }
+
+    @MainActor
+    func testSecondHub() {
+        let app = launch("-demo")
+        XCTAssertTrue(app.buttons["homes"].appears(within: 10))
+        app.buttons["homes"].tap()
+        row("Quản trị", app).tap()
+        let change = row("Chuyển sang Hub phụ", app)
+        XCTAssertTrue(said("Sẵn sàng thay", app).exists)
+        shot("184-second-hub")
+        change.tap()
+        XCTAssertTrue(app.buttons["Chuyển"].appears(within: 5))
+        shot("185-second-hub-asks")
+        app.buttons["Chuyển"].tap()
+        XCTAssertTrue(app.staticTexts["Đã chuyển sang Hub phụ"].appears(within: 10))
+        shot("186-second-hub-leads")
+        row("Gỡ Hub phụ", app).tap()
+        XCTAssertTrue(app.buttons["Gỡ"].appears(within: 5))
+        app.buttons["Gỡ"].tap()
+        XCTAssertTrue(row("Thêm trên bản web", app).appears(within: 5))
+        shot("187-no-second-hub")
     }
 
     @MainActor

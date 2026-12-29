@@ -212,6 +212,14 @@ enum Guide {
                 "Hệ điều hành mới được chạy thử. Không ổn thì Spoke tự quay lại bản cũ.",
                 "Quy tắc và cảm biến được gửi tới từng Spoke, nên mất mạng nó vẫn tự làm việc.",
             ]),
+            Topic(id: "second", name: "Hub phụ", question: "Hub hỏng thì sao", tip: "Một máy thứ hai chép mọi thay đổi của Hub ngay lập tức, và thay được khi Hub hỏng.", note: "Hai máy ở cùng một nhà thì mất điện hoặc mất Internet cả nhà vẫn ngừng cả hai. Dữ liệu của vài giây cuối có thể mất khi Hub hỏng đột ngột. Cần tên miền trên Cloudflare, hai máy cùng loại chip. File sao lưu nằm riêng ở từng máy.", also: "du phong high availability ha may chu thu hai ban sao failover mat dien hong may dia chi dung chung", cover: 1, page: .manage, shots: [
+                "Trong Quản trị, bấm Thêm Hub phụ. App tạo sẵn lệnh cài cho máy thứ hai.",
+                "Hub phụ chép mọi thay đổi ngay khi có. Đường xanh là hai máy giống nhau.",
+                "Mở cổng trong router tới địa chỉ dùng chung. Hub nào đang chạy thì giữ địa chỉ đó.",
+                "Muốn bảo trì máy đang chạy: bấm Chuyển sang Hub phụ. Camera ngắt khoảng nửa phút.",
+                "Hub hỏng thì sau khoảng 4 phút Hub phụ tự thay, và quản trị viên nhận thông báo.",
+                "Máy cũ bật lại thì tự thành Hub phụ và chép lại dữ liệu.",
+            ]),
             Topic(id: "sensors", name: "Cảm biến", question: "Theo dõi thiết bị và nhiệt độ ở mỗi nơi", tip: "Hub và Spoke tự hỏi thiết bị trong mạng của mình mỗi 30 giây, và chỉ báo về khi có thay đổi.", note: "Đọc được số đo từ thiết bị trả lời JSON qua HTTP, như Shelly và Tasmota. Zigbee, Modbus và cảm biến cần mật khẩu thì chưa.", also: "sensor kho lanh may in shelly tasmota nha thong minh van phong nha xuong nhiet do", cover: 1, page: .manage, shots: [
                 "Bấm Thêm cảm biến, chọn thiết bị app tìm thấy.",
                 "Theo dõi máy còn hoạt động không, hoặc một số đo như nhiệt độ.",

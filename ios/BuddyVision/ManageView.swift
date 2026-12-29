@@ -152,6 +152,7 @@ struct ManageView: View {
     @State private var health: String? // the camera whose page is open
     @State private var watching: Camera?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var second = SecondHub()
     @State private var adding = false
     @State private var name = ""
     @State private var installing: Spoke?
@@ -176,6 +177,7 @@ struct ManageView: View {
                 .listRowInsets(EdgeInsets())
                 if spokes.isEmpty { Section { Text("Chưa có Spoke nào. Cắm một Raspberry Pi 4 ở nhà, văn phòng hoặc nhà xưởng khác, nó tự nối về đây.") } }
                 cameras(data.nodes)
+                SecondHubSection(api: api, second: second)
                 SensorSection(data: data, node: nil, work: $work)
                 updates(data, spokes)
             } else { LoadingOrRetry { await load() } }
@@ -198,6 +200,7 @@ struct ManageView: View {
         .task {
             repeat { await load(quiet: data != nil) } while (try? await Task.sleep(for: .seconds(15))) != nil
         }
+        .modifier(KeepsSecondHub(second: second, api: api, on: true, error: $error))
         .task { repeat { await measure() } while (try? await Task.sleep(for: .seconds(30))) != nil } // the map doesn't wait for the cameras
         .errorAlert($error)
     }
@@ -311,6 +314,7 @@ private struct NodeView: View {
     @State private var past: Nodes.Past?
     @State private var days = 1
     @State private var name = ""
+    @State private var second = SecondHub()
     @State private var renaming = false
     @State private var removing = false
     @State private var replacing = false
@@ -325,6 +329,7 @@ private struct NodeView: View {
         if let data, let node = data.nodes.first(where: { $0.id == id }) {
             SoftForm {
                 about(node)
+                if id == 0 { SecondHubSection(api: api, second: second) }
                 if node.state != "waiting" {
                     SensorSection(data: data, node: id, work: $work)
                     if let past { charts(past, data.sensors.filter { $0.node == id && $0.kind == "number" }) }
@@ -351,6 +356,7 @@ private struct NodeView: View {
             .sheet(item: $filling, onDismiss: { Task { await load() } }) { AddCamerasView(api: api, home: $0) }
             .updatesSpoke($updating, api: api, error: $error) { await load() }
             .worksOnSensors($work, api: api, data: data, error: $error) { await load() }
+            .modifier(KeepsSecondHub(second: second, api: api, on: id == 0, error: $error))
             .errorAlert($error)
         } else {
             ContentUnavailableView("Không tìm thấy nơi này", systemImage: "wifi.router", description: Text("Có thể nó đã bị gỡ."))

@@ -95,6 +95,7 @@ final class DemoHome {
     private var sensors = [Nodes.Sensor(id: 1, node: 2, name: tr("Kho lạnh"), kind: "number", address: "192.168.8.40", path: "/rpc/Shelly.GetStatus", field: "temperature:0.tC", unit: "°C", low: 1, high: 8, state: "high", value: 9.2, at: DemoHome.ago(0)),
                            Nodes.Sensor(id: 2, node: 0, name: tr("Máy in"), address: "192.168.1.60", state: "ok", at: DemoHome.ago(0))]
     private var byItself = true
+    private var second = SecondHub.News(possible: true, state: "ready", machine: "192.168.1.10", at: "192.168.1.11", host: "buddy-2", percent: 100, seen: DemoHome.ago(0))
     private var behind: Set = [2] // homes whose spoke has an older version
     private var oldSystem: Set = [2]
     private var outside = Channels(channels: [.init(kind: "email", on: true, target: "nha@example.com", sentAt: DemoHome.ago(95), error: ""), .init(kind: "teams", on: false, target: "", sentAt: 0, error: ""),
@@ -345,6 +346,11 @@ final class DemoHome {
                 }
             }
         case (_, "rhythm", _): rhythm = body.flatMap { try? JSONDecoder().decode(Rhythm.Choice.self, from: $0) }
+        case ("GET", "second", _): return try json(second)
+        case ("DELETE", "second", _):
+            second = .init(possible: true, state: "none", machine: second.machine, at: "", host: "", percent: 0, seen: 0)
+            return try json(second)
+        case ("POST", "second", _): (second.machine, second.at) = (second.at, second.machine)
         case ("GET", "nodes", "devices"):
             return try json([Nodes.Device(address: "192.168.1.40", mac: "", maker: "Shelly", camera: ""), .init(address: "192.168.1.60", mac: "", maker: "Brother", camera: "")])
         case ("GET", "nodes", "history"):

@@ -3771,6 +3771,16 @@
     }
    }
   },
+  "Camera và thông báo ngắt khoảng nửa phút. Không mất dữ liệu. Máy này trở thành Hub phụ, và bạn chuyển ngược lại được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Cameras and notifications pause for about half a minute. No data is lost. This machine becomes the second Hub, and you can switch back."
+     }
+    }
+   }
+  },
   "Camera vừa thấy ai": {
    "localizations": {
     "en": {
@@ -4061,6 +4071,26 @@
     }
    }
   },
+  "Chuyển sang Hub phụ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Switch to the second Hub"
+     }
+    }
+   }
+  },
+  "Chuyển sang Hub phụ?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Switch to the second Hub?"
+     }
+    }
+   }
+  },
   "Chuyển vào trong nhà thì lời nhắc mưa của camera đó tắt. Vùng nắng đã vẽ được giữ lại.": {
    "localizations": {
     "en": {
@@ -4187,6 +4217,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "No camera supports this"
+     }
+    }
+   }
+  },
+  "Chưa chuyển được, Hub cũ vẫn chạy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not switched. The old Hub is still running."
      }
     }
    }
@@ -7973,6 +8013,26 @@
     }
    }
   },
+  "Gỡ Hub phụ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove the second Hub"
+     }
+    }
+   }
+  },
+  "Gỡ Hub phụ?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove the second Hub?"
+     }
+    }
+   }
+  },
   "Gỡ cài đặt %@ đã lưu ở đây? Máy chủ dùng lại cài đặt trong cấu hình của nó.": {
    "localizations": {
     "en": {
@@ -8413,6 +8473,16 @@
     }
    }
   },
+  "Hai máy ở cùng một nhà thì mất điện hoặc mất Internet cả nhà vẫn ngừng cả hai. Dữ liệu của vài giây cuối có thể mất khi Hub hỏng đột ngột. Cần tên miền trên Cloudflare, hai máy cùng loại chip. File sao lưu nằm riêng ở từng máy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "With both machines in one home, a power or Internet cut there still stops both. The last few seconds of data may be lost when the Hub breaks suddenly. It needs a domain on Cloudflare and two machines with the same kind of chip. Backup files stay on each machine."
+     }
+    }
+   }
+  },
   "Hai mật khẩu chưa giống nhau.": {
    "localizations": {
     "en": {
@@ -8533,12 +8603,62 @@
     }
    }
   },
+  "Hub hỏng thì sao": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "What if the Hub breaks"
+     }
+    }
+   }
+  },
+  "Hub hỏng thì sau khoảng 4 phút Hub phụ tự thay, và quản trị viên nhận thông báo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If the Hub breaks, the second one takes over by itself after about 4 minutes, and admins get a notification."
+     }
+    }
+   }
+  },
   "Hub là máy chủ này. Spoke là thiết bị nhỏ ở nơi khác. Đường xanh là nối tốt, đường đứt là mất kết nối.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "The Hub is this server. A Spoke is a small device in another place. A green line is a good connection, a broken line is a lost one."
+     }
+    }
+   }
+  },
+  "Hub phụ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Second Hub"
+     }
+    }
+   }
+  },
+  "Hub phụ chép mọi thay đổi ngay khi có. Đường xanh là hai máy giống nhau.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The second Hub copies every change as it happens. A green line means both hold the same."
+     }
+    }
+   }
+  },
+  "Hub phụ mất kết nối. Hub này vẫn chạy bình thường.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The second Hub is not connected. This Hub runs as usual."
      }
     }
    }
@@ -10983,6 +11103,16 @@
     }
    }
   },
+  "Lần cuối thấy %@.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Last seen %@."
+     }
+    }
+   }
+  },
   "Lần cuối thấy %@. Kiểm tra thiết bị ở đó còn điện và còn dây mạng không. Khi có mạng lại, nó tự nối trong vòng một phút.": {
    "localizations": {
     "en": {
@@ -11089,6 +11219,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Command %@"
+     }
+    }
+   }
+  },
+  "Lệnh cài phải dán vào máy mới, nên làm trên máy tính tiện hơn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The install command goes into the new machine, so a computer is handier."
      }
     }
    }
@@ -11269,6 +11409,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "AI model"
+     }
+    }
+   }
+  },
+  "Muốn bảo trì máy đang chạy: bấm Chuyển sang Hub phụ. Camera ngắt khoảng nửa phút.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "To service the running machine, press Switch to the second Hub. Cameras pause for about half a minute."
      }
     }
    }
@@ -11613,12 +11763,32 @@
     }
    }
   },
+  "Máy cũ bật lại thì tự thành Hub phụ và chép lại dữ liệu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When the old machine is back, it becomes the second Hub by itself and copies the data again."
+     }
+    }
+   }
+  },
   "Máy in": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Printer"
+     }
+    }
+   }
+  },
+  "Máy đó không nhận dữ liệu mới nữa và không thay được Hub này. Muốn có lại thì phải cài lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "That machine gets no more data and cannot replace this Hub. To have it back, install it again."
      }
     }
    }
@@ -12335,6 +12505,16 @@
     }
    }
   },
+  "Một máy thứ hai chép mọi thay đổi của Hub ngay lập tức, và thay được khi Hub hỏng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A second machine copies every change of the Hub at once, and can take over when the Hub breaks."
+     }
+    }
+   }
+  },
   "Một số camera không cho app khác đọc bản ghi.": {
    "localizations": {
     "en": {
@@ -12691,6 +12871,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open router settings"
+     }
+    }
+   }
+  },
+  "Mở cổng trong router tới địa chỉ dùng chung. Hub nào đang chạy thì giữ địa chỉ đó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Forward the port in your router to the shared address. Whichever Hub is running holds it."
      }
     }
    }
@@ -15275,6 +15465,16 @@
     }
    }
   },
+  "Sẵn sàng thay. Dữ liệu ở hai máy giống nhau.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Ready to take over. Both machines hold the same data."
+     }
+    }
+   }
+  },
   "Sẽ bỏ qua %@": {
    "localizations": {
     "en": {
@@ -16167,6 +16367,16 @@
     }
    }
   },
+  "Thêm một máy giữ bản sao luôn mới. Hub này hỏng thì máy đó thay.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add a machine that always keeps a fresh copy. If this Hub breaks, that one takes its place."
+     }
+    }
+   }
+  },
   "Thêm người": {
    "localizations": {
     "en": {
@@ -16223,6 +16433,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Add device"
+     }
+    }
+   }
+  },
+  "Thêm trên bản web": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Add it on the web"
      }
     }
    }
@@ -16907,6 +17127,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "In Advanced, turn on Motion detection."
+     }
+    }
+   }
+  },
+  "Trong Quản trị, bấm Thêm Hub phụ. App tạo sẵn lệnh cài cho máy thứ hai.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Management, press Add a second Hub. The app prepares the install command for the second machine."
      }
     }
    }
@@ -20422,12 +20652,42 @@
     }
    }
   },
+  "Đang chuyển. Trang này tự nối lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Switching. This page reconnects by itself."
+     }
+    }
+   }
+  },
   "Đang chuẩn bị mô hình. Bản quét lớn có thể mất khoảng một phút.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Preparing the model. A large scan can take about a minute."
+     }
+    }
+   }
+  },
+  "Đang chép dữ liệu, %@.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Copying the data, %@."
+     }
+    }
+   }
+  },
+  "Đang chép dữ liệu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Copying the data."
      }
     }
    }
@@ -20478,6 +20738,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Waiting for your child"
+     }
+    }
+   }
+  },
+  "Đang chờ máy cũ nối lại để làm Hub phụ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Waiting for the old machine to come back as the second Hub."
+     }
+    }
+   }
+  },
+  "Đang chờ máy mới nối về.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Waiting for the new machine to connect."
      }
     }
    }
@@ -21032,6 +21312,16 @@
     }
    }
   },
+  "Đang đuổi theo dữ liệu mới.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Catching up with new data."
+     }
+    }
+   }
+  },
   "Đang đăng nhập": {
    "localizations": {
     "en": {
@@ -21292,6 +21582,16 @@
     }
    }
   },
+  "Đã chuyển sang Hub phụ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Switched to the second Hub"
+     }
+    }
+   }
+  },
   "Đã chọn %lld camera": {
    "localizations": {
     "en": {
@@ -21360,6 +21660,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Pinned"
+     }
+    }
+   }
+  },
+  "Đã gỡ Hub phụ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The second Hub was removed"
      }
     }
    }

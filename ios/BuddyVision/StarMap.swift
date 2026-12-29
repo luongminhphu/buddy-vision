@@ -84,12 +84,13 @@ struct Disc: View {
 /// The small sign on a round picture, so that a colour never stands alone.
 struct Flag: View {
     var symbol, state: String
+    var own = false // the colour is the state's own, not a warning's
 
     var body: some View {
         let fresh = symbol == "arrow.down"
-        Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(fresh ? .white : state == "lost" ? Monitor.Row.red : Color.alertText)
+        Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(fresh ? .white : own ? Monitor.Row.colour(state) : state == "lost" ? Monitor.Row.red : Color.alertText)
             .frame(width: 24, height: 24).background(fresh ? Disc.blue : Color.card, in: .circle)
-            .overlay { Circle().strokeBorder(fresh ? Color.card : Nodes.Node.paint(state == "lost" ? "lost" : "trouble"), lineWidth: 2) }
+            .overlay { Circle().strokeBorder(fresh ? Color.card : Nodes.Node.paint(own || state == "lost" ? state : "trouble"), lineWidth: 2) }
             .offset(x: 6, y: -6)
     }
 }
