@@ -27,11 +27,12 @@ const BAD: u32 = 0xffff_8000;
 
 const SPEEDS: [usize; 3] = [50_000_000, 25_000_000, 12_500_000];
 /// Longer than any card takes for the most that is asked at once.
-const PATIENCE: u64 = 2_000_000_000;
+const PATIENCE: u64 = 3_000_000_000;
 const TRIES: u32 = 4;
 
 /// The most pages that go at once.
-pub const MOST: usize = 128;
+/// shortcut: the caches are cleaned for all of them in one visit to the kernel; measure on a board what that takes
+pub const MOST: usize = 64;
 
 pub struct Card {
     at: usize,
@@ -40,6 +41,7 @@ pub struct Card {
     base: usize, // Hz
     speed: usize, // which of SPEEDS
     name: u32, // the card's, for commands
+    ready: bool,
     by_block: bool, // counts in blocks of 512 bytes, not in bytes
     pub pages: u32,
     // What it does now.
@@ -70,9 +72,10 @@ impl Card {
         }
     }
 
-    /// Waits for something that takes a moment. Only while the machine starts, and after mistakes.
+    /// Waits for something that takes a moment. Only while the machine starts, and after mistakes: then all others wait
+    /// too, so it is a millisecond at most. What takes longer is awaited in `look`.
     fn wait_for(&self, ns: u64, f: impl Fn(&Card) -> bool) -> Result<(), &'static str> {
-        let until = since_start() + ns;
+        let until = since_start() + if self.ready { ns.min(1_000_000) } else { ns };
         while !f(self) {
             if since_start() > until {
                 return Err("the controller does not answer");
@@ -84,10 +87,15 @@ impl Card {
     fn set_clock(&self, hz: usize) -> Result<(), &'static str> {
         let half = self.base.div_ceil(2 * hz).min(1023) as u32;
         let patient = 0xe << 16;
+        // The same place three times, and the clock stands in between: each word gets its time (Pi 4), whatever the
+        // speed was.
         self.write(CLOCK, patient);
+        wait(20_000);
         self.write(CLOCK, patient | (half & 0xff) << 8 | (half >> 8) << 6 | 1);
+        wait(20_000);
         self.wait_for(100_000_000, |c| c.read(CLOCK) & 2 != 0)?;
         self.write(CLOCK, patient | (half & 0xff) << 8 | (half >> 8) << 6 | 5);
+        wait(20_000);
         Ok(())
     }
 
@@ -97,7 +105,8 @@ impl Card {
             0 => (0, 0),
             2 | 9 => (1, 1 << 3),
             41 => (2, 0),
-            7 | 12 => (3, 3 << 3),
+            7 => (3, 3 << 3),
+            12 => (2, 3 << 3), // it is busy afterwards too, but `look` waits for that
             _ => (2, 3 << 3),
         };
         self.wait_for(500_000_000, |c| c.read(STATE) & if which == 12 { 1 } else { 3 } == 0)?;
@@ -127,7 +136,7 @@ impl Card {
     pub fn start(m: &tree::Card) -> Result<Card, &'static str> {
         let list = memory::reachable(PAGE, &m.reach).ok_or("no memory that it can reach")?;
         let at = memory::device(m.at, 0x100);
-        let mut c = Card { at, list, shift: m.shift, base: 0, speed: usize::MAX, name: 0, by_block: false, pages: 0, asked: None, tries: 0, until: 0, resting: 0 };
+        let mut c = Card { at, list, shift: m.shift, base: 0, speed: usize::MAX, name: 0, ready: false, by_block: false, pages: 0, asked: None, tries: 0, until: 0, resting: 0 };
         if let Some(more) = m.more {
             // Pi 5: which of its two ways to take the time suits a card.
             let pins = (memory::device(more, 0x200) + 0x44) as *mut u32;
@@ -149,11 +158,12 @@ impl Card {
         c.set_clock(400_000)?;
         wait(1_000_000); // the card wants 74 beats
         c.command(0, 0, 0)?;
-        c.command(8, 0x1aa, 0)?;
+        // A card of the first standard (most up to 2 GB) does not answer this one, and must not be asked for large blocks.
+        let newer = c.command(8, 0x1aa, 0).is_ok();
         let since = since_start();
         c.by_block = loop {
             c.command(55, 0, 0)?;
-            let answer = c.command(41, 0x40ff_8000, 0)? as u32;
+            let answer = c.command(41, 0x00ff_8000 | (newer as u32) << 30, 0)? as u32;
             if answer & 1 << 31 != 0 {
                 break answer & 1 << 30 != 0;
             }
@@ -178,15 +188,16 @@ impl Card {
         c.command(55, c.name, 0)?;
         c.command(6, 2, 0)?; // four wires
         c.write(HOST, c.read(HOST) | 2);
-        // Twice as fast, if it can.
-        c.speed = 1;
-        if c.switch().is_ok_and(|fast| fast) {
-            c.speed = 0;
+        // Twice as fast, if it can. Until the clock is fast, words are still written slowly.
+        let fast = c.switch().is_ok_and(|fast| fast);
+        if fast {
             c.write(HOST, c.read(HOST) | 4);
         }
-        c.set_clock(SPEEDS[c.speed])?;
+        c.set_clock(SPEEDS[!fast as usize])?;
+        c.speed = !fast as usize;
         c.write(NEWS, !0);
         c.write(NEWS_CALLS, DONE | BAD);
+        c.ready = true;
         Ok(c)
     }
 
@@ -218,7 +229,7 @@ impl Card {
 
     /// Stands where a card was.
     pub const fn nothing() -> Card {
-        Card { at: 0, list: 0, shift: 0, base: 0, speed: 0, name: 0, by_block: false, pages: 0, asked: None, tries: 0, until: 0, resting: 0 }
+        Card { at: 0, list: 0, shift: 0, base: 0, speed: 0, name: 0, ready: false, by_block: false, pages: 0, asked: None, tries: 0, until: 0, resting: 0 }
     }
 
     pub fn about(&self) -> &'static str {
@@ -258,19 +269,37 @@ impl Card {
 
     /// When the kernel has to look at it again without a call from it.
     pub fn until(&self) -> u64 {
+        #[cfg(feature = "emulated")]
+        if let Some((_, _, count)) = self.asked && self.resting == 0 {
+            return self.until - PATIENCE + crate::emulated::card_takes(count);
+        }
         if self.asked.is_none() { u64::MAX } else if self.resting > 0 { self.resting } else { self.until }
     }
 
     /// Looks how far it is. After the end nothing is asked any more.
     pub fn look(&mut self) -> End {
-        let Some((write, from, _)) = self.asked else { return End::NotYet };
         #[allow(unused_mut)]
         let mut news = self.read(NEWS);
+        // What it says when nothing is asked, or while it rests after a mistake, means nothing: but it would call again and
+        // again until it is taken note of (an error of the stop command that it sends by itself can come late).
+        if (self.asked.is_none() || self.resting > 0) && news != 0 {
+            self.write(NEWS, news);
+        }
+        let Some((write, from, _)) = self.asked else { return End::NotYet };
         #[cfg(feature = "try")]
         if self.resting == 0 && news & (DONE | BAD) == DONE && crate::trying::card_fails() {
             news |= 1 << 21;
         }
         let now = since_start();
+        #[cfg(feature = "emulated")]
+        if let Some((_, _, count)) = self.asked && self.resting == 0 {
+            // The emulator's card is done at once. One that takes time says nothing until then.
+            let ready = self.until - PATIENCE + crate::emulated::card_takes(count);
+            self.write(NEWS_CALLS, if now < ready { 0 } else { DONE | BAD });
+            if now < ready {
+                return End::NotYet;
+            }
+        }
         if self.resting > 0 {
             // It may still be busy with the part that it got.
             if self.read(STATE) & 1 << 20 == 0 && now < self.until {

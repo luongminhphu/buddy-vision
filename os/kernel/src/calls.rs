@@ -8,8 +8,12 @@ use core::arch::asm;
 
 /// How much one call copies at most. Nobody else gets into the kernel meanwhile, and programs ask again for the rest.
 const LONG: usize = 256 << 10;
+/// The same for files on the card, where each page costs more.
+const LONG_KEPT: usize = 128 << 10;
 /// The call waits. It is made again once something changed that the thread wants.
 const LATER: isize = -10_000;
+/// How much of a folder one call lists at most: some hundred names.
+const LISTING: usize = 8 << 10;
 /// Rights that no new file gets.
 const MASK: usize = 0o022;
 /// The registers are already as they should be.
@@ -196,7 +200,7 @@ fn the_disk() -> Result<&'static mut disk::Disk, isize> {
 
 fn read_kept(all: &mut All, t: usize, file: u32, from: u64, at: usize, size: usize) -> Result<usize, isize> {
     let space = all.space(t);
-    let answer = the_disk()?.read(file, from, size.min(LONG), |done, bytes, n| {
+    let answer = the_disk()?.read(file, from, size.min(LONG_KEPT), |done, bytes, n| {
         let at = at.checked_add(done)?;
         match bytes {
             Some(bytes) => space.put(at, bytes),
@@ -208,7 +212,7 @@ fn read_kept(all: &mut All, t: usize, file: u32, from: u64, at: usize, size: usi
 
 fn write_kept(all: &mut All, t: usize, file: u32, to: u64, at: usize, size: usize) -> Result<usize, isize> {
     let space = all.space(t);
-    let answer = the_disk()?.write(file, to, size.min(LONG), |done, bytes| space.get(at.checked_add(done)?, bytes));
+    let answer = the_disk()?.write(file, to, size.min(LONG_KEPT), |done, bytes| space.get(at.checked_add(done)?, bytes));
     card(all, t, answer)
 }
 
@@ -263,7 +267,7 @@ fn list(all: &mut All, t: usize, thing: usize, at: usize, size: usize) -> Result
             }
         };
         let long = (19 + name.len() + 1).next_multiple_of(8);
-        if done + long > size.min(LONG) {
+        if done + long > size.min(LISTING) {
             if done == 0 {
                 return Err(WRONG);
             }
@@ -673,7 +677,9 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 return Err(WRONG);
             }
             let cut = the_disk()?.resize(file, a[1] as u64);
-            card(all, t, cut)?;
+            if !card(all, t, cut)? {
+                return Ok(go_on(all, t, f, 1)); // a large cut, in parts
+            }
             0
         }
         52 | 53 => {
@@ -728,11 +734,16 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 let round = if let Some(file) = what { disk.keep(file) } else { disk.keep_all() };
                 all.threads[t].done = card(all, t, round)? as usize;
             }
-            match all.threads[t].done as u64 {
-                0 => 0,
-                round if disk.is_over(round)? => 0,
-                _ => return Err(later(all, t, DISK)),
+            // Everything: when there were more files than a round takes, also the rounds that follow.
+            let mut round = all.threads[t].done as u64;
+            while round != 0 && disk.is_over(round)? {
+                round = if what.is_none() { disk.left_to(round).unwrap_or(0) } else { 0 };
             }
+            if round != 0 {
+                all.threads[t].done = round as usize;
+                return Err(later(all, t, DISK));
+            }
+            0
         }
         166 => MASK as isize, // shortcut: nobody can change it
         17 => {

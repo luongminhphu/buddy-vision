@@ -42,6 +42,7 @@ pub fn call(number: usize, x: usize) -> isize {
             panic!("{}", Again) // a mistake while it tells of a mistake
         }
         9007 => *CARD.get() = x,
+        9008 => *crate::emulated::SLOW.get() = ((x >> 32) as u64 * 1000, (x & 0xffff_ffff) as u64 * 1000), // microseconds: a request << 32 | a page
         _ => {}
     }
     0

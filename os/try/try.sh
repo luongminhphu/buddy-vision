@@ -35,7 +35,7 @@ if [ $# -gt 0 ]; then
 fi
 build trying --features try --config profile.release.overflow-checks=true --config profile.release.debug-assertions=true # the same kernel, with ways to break it and a check of its own lists on every visit
 build emulated --features emulated # the same kernel as the first, which also finds the memory card of the emulator
-for c in files bad waits fuzz space long undone words broken killed turns ahead copies random; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
+for c in files crowd bad waits fuzz space long undone words broken killed turns ahead copies random; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
 mv "$out/files" "$out/files_c" # "files" is what the machine gets
 (cd "$here/together" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/together" .)
 # What the maker of the Raspberry Pi says about its boards, with what the board's own software adds at the start.
@@ -58,7 +58,7 @@ done
 rustc=$(cd "$here/../kernel" && rustup which rustc)
 "$rustc" --edition 2024 -o "$out/boards" "$here/boards.rs"
 python3 -c 'import sys; [sys.stdout.buffer.write(bytes([i % 251]) * 4096) for i in range(16384)]' > "$out/many"
-python3 "$here/pack.py" "$out/files" files="$out/files_c" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" ahead="$out/ahead" copies="$out/copies" random="$out/random" together="$out/together" input="$here/bad.c"
+python3 "$here/pack.py" "$out/files" files="$out/files_c" crowd="$out/crowd" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" ahead="$out/ahead" copies="$out/copies" random="$out/random" together="$out/together" input="$here/bad.c"
 # The same kernel, for a machine that puts it elsewhere: not on a border of 2 MB, and across one.
 python3 -c 'import struct, sys; b = bytearray(open(sys.argv[1], "rb").read()); b[8:16] = struct.pack("<Q", 0x3ff000); open(sys.argv[2], "wb").write(b)' "$out/kernel" "$out/moved"
 count=0
@@ -72,6 +72,20 @@ card_fails() {
   card fails 64
   kernel=trying check_now 'a card that fails now and then, and then for good' 'once /files fail' 'failing: all fine.*all programs are done' $(slot fails) -m 1024
   kernel=trying check_now 'what it had before is there afterwards' 'once /files failed' 'failed: all fine' $(slot fails)
+}
+slow=2147483648040 # 500 us for a request and 40 us for a page: a card that takes time, which the emulator's does not
+card_crowd() { # more in use than the memory for files holds
+  card crowd 256
+  part() { kernel=trying check_now "$1" "once /crowd $2" "crowd: fine" $(slot crowd) -m 512 "${@:3}"; }
+  part 'files fill the memory for them' 'make 4095'
+  part 'a write keeps the rest of a page that went from memory meanwhile' rest
+  part 'and so has the card' look
+  part 'a write that fails shows nobody what was in that memory' 'stale' -smp 1 -icount shift=0
+  part 'one fsync is soon done beside readers that never stop' "beside $slow" -smp 1 -icount shift=0
+  kernel=trying never='it went on' check_now 'all of 600 files are kept when sync is back: the kernel is broken then' "once /crowd many $slow" 'starts again after a mistake: on purpose' $(slot crowd) -m 512 -smp 1 -icount shift=0
+  part 'and they are there' 'counted'
+  part 'readers go on when the card takes nothing more' 'refused'
+  for command in 'long' 'folder'; do kernel=emulated visit_now "once /crowd $command" $(slot crowd); done
 }
 card_partition() { # one that belongs to others is never written to
   card part 32 'something else'
@@ -195,7 +209,7 @@ visit_now() { # <command line> <more for the emulator>...
     took=$(sed -n 's/.*visit to the kernel took \([0-9]*\) us.*/\1/p' <<< "$said")
     [ "${took:-9999}" -gt 250 ] || break
   done
-  if [ "${took:-9999}" -le 250 ]; then echo "ok   nobody waits longer than $took us for the kernel: $1"; else echo "FAIL the kernel was busy for $took us: $1"; echo "$said"; fi
+  if [ "${took:-9999}" -le 250 ] && ! grep -q "wrong at\|NOT AS" <<< "$said"; then echo "ok   nobody waits longer than $took us for the kernel: $1"; else echo "FAIL the kernel was busy for $took us: $1"; echo "$said"; fi
 }
 wait
 most_jobs=$(nproc)
@@ -211,6 +225,7 @@ slot() { echo "-device sdhci-pci,sd-spec-version=3,capareg=0x157834b4 -drive id=
 beside store
 beside card_once
 beside card_fails
+beside card_crowd
 beside card_partition
 beside card_cut
 for one in 0 300; do card "random$one" 32; kernel=trying check "random calls with files, one page in $one refused" "once /fuzz 3 $one 5; once /fuzz 3 $one 5" 'MB are free, .*all programs are done' $(slot "random$one"); done

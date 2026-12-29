@@ -24,10 +24,18 @@ const FILES: usize = 256;
 /// Pages that are read ahead of a program that goes through a file.
 const AHEAD: u32 = 32;
 /// The most pages that wait to be written, so that a look through them stays short.
-const MOST_CHANGED: usize = 8192;
+const MOST_CHANGED: usize = 4096;
 const FAILED: isize = -5;
 const TOO_LARGE: isize = -27;
 const NO_ROOM: isize = -28;
+/// The most pages that a file loses in one visit, and the most files that the store hears of in one.
+const CUT: u64 = 1024;
+const TOLD: usize = 32;
+/// At how many pages a look for a free one stops: a call takes up to 64, and the looks add up.
+const LOOKS: usize = 32;
+/// So many requests of a round go before readers get the card again: who waits for a small round (a database, for
+/// 8 KB) is then done after its own few requests, not after as many large ones of the readers.
+const RUN: u32 = 4;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum State {
@@ -125,10 +133,12 @@ pub struct Disk {
     moment: u64,
     begun: u64,
     ended: u64,
+    left: u64, // the last round that had more files to take than it could
 
     flying: Flying,
     list: [u32; MOST],
-    read_last: bool,
+    run: u32, // requests of a round since the last one for readers
+    told: usize, // files that the store heard of in this visit
     careful: u32, // the card has bad places: so many pages are read one at a time
     broken: bool,
 }
@@ -308,8 +318,8 @@ fn open(mut card: Card, reach: &core::ops::Range<usize>, total: usize) -> Result
         hand: 0, changed: empty, wanted: empty, changed_count: 0, placeless: 0, order: 0,
         asked: Files { list: [(0, 0); FILES], count: 0 },
         going: Files { list: [(0, 0); FILES], count: 0 },
-        more: false, all: false, latest: NEVER, step: Step::Idle, cursor: NONE, until_order: 0, moment: 0, begun: 0, ended: 0,
-        flying: Flying::Nothing, list: [0; MOST], read_last: false, careful: 0, broken: false,
+        more: false, all: false, latest: NEVER, step: Step::Idle, cursor: NONE, until_order: 0, moment: 0, begun: 0, ended: 0, left: 0,
+        flying: Flying::Nothing, list: [0; MOST], run: 0, told: 0, careful: 0, broken: false,
     };
     // A cut can leave blocks behind the end of a file.
     while let Some(id) = d.store.too_long() {
@@ -425,7 +435,7 @@ impl Disk {
     fn new_page(&mut self, file: u32, block: u32, place: u32, state: State) -> Option<u32> {
         let mut found = None;
         // One that was not used since the last time round goes first. The look is short: any will do in the end.
-        for _ in 0..512 {
+        for _ in 0..LOOKS {
             let i = self.hand as u32;
             self.hand = (self.hand + 1) % self.pages.len();
             let used = core::mem::take(&mut self.pages[i as usize].used);
@@ -438,6 +448,9 @@ impl Disk {
                     continue;
                 }
                 State::Clean | State::Bad => self.free(i),
+                // A card that takes nothing more never gets them, and readers must not wait behind them for ever. As
+                // Linux does: what could not be written is forgotten, and fsync has said so.
+                State::Changed if self.broken => self.lose(i),
                 _ => continue,
             }
             found = Some(i);
@@ -522,7 +535,7 @@ impl Disk {
         // Who begins at the start of a file, or goes on where the last read ended, will want what follows.
         let goes_on = from == 0 || self.find(file, from - 1).is_some();
         if let Some(last) = missed && goes_on && self.careful == 0 {
-            for block in last + 1..last + 1 + AHEAD {
+            for block in last + 1..(last + 1).saturating_add(AHEAD) {
                 let (Some(place), None) = (self.store.at(file, block).0, self.find(file, block)) else { break };
                 if self.new_page(file, block, place, State::Wanted).is_none() {
                     break;
@@ -608,9 +621,12 @@ impl Disk {
             self.more_pages();
             return Err(AGAIN);
         }
+        // Behind its end a file has no place on the card: who adds to a long file does not ask the store, which walks
+        // through all the file's pieces for the answer.
+        let beyond = old_size.div_ceil(PAGE as u64) as u32;
         let placeless = |b: &u32| match self.find(file, *b).map(|i| &self.pages[i as usize]) {
             Some(p) => p.place == NONE && p.state != State::Changed,
-            None => self.store.at(file, *b).0.is_none(),
+            None => *b >= beyond || self.store.at(file, *b).0.is_none(),
         };
         let new = (first..=last).filter(placeless).count();
         if new > 0 && self.placeless + new + 64 > self.store.sure() as usize {
@@ -630,17 +646,27 @@ impl Disk {
             let (block, within) = ((now / PAGE as u64) as u32, (now % PAGE as u64) as usize);
             let n = (PAGE - within).min(size - done);
             let there = self.find(file, block);
+            // Whether nothing of what the card has for this page is in memory yet.
+            let fresh = there.is_none_or(|i| self.pages[i as usize].state == State::Wanted);
             let i = match there {
-                Some(i) if matches!(self.pages[i as usize].state, State::Wanted) => {
+                Some(i) if matches!(self.pages[i as usize].state, State::Wanted) && n == PAGE => {
                     // It will be written as a whole: nobody needs what the card has.
                     self.pull(false, i);
                     self.pages[i as usize].state = State::Clean;
                     i
                 }
-                Some(i) if matches!(self.pages[i as usize].state, State::Coming) => return if done > 0 { Ok(done) } else { Err(AGAIN) },
+                Some(i) if matches!(self.pages[i as usize].state, State::Wanted | State::Coming) => return if done > 0 { Ok(done) } else { Err(AGAIN) },
                 Some(i) => i,
                 None => {
-                    let place = self.store.at(file, block).0.unwrap_or(NONE);
+                    debug_assert!(block < beyond || self.store.at(file, block).0.is_none(), "a place behind the end");
+                    let place = if block >= beyond { NONE } else { self.store.at(file, block).0.unwrap_or(NONE) };
+                    if place != NONE && n < PAGE {
+                        // What stays of this page went from memory again, to make room for the others: it comes back first.
+                        if done == 0 {
+                            self.want(file, block, 1)?;
+                        }
+                        return if done > 0 { Ok(done) } else { Err(AGAIN) };
+                    }
                     let Some(i) = self.new_page(file, block, place, State::Clean) else {
                         self.more_pages();
                         return if done > 0 { Ok(done) } else { Err(AGAIN) };
@@ -653,8 +679,8 @@ impl Disk {
                 bytes.fill(0); // a part of a page that was never written
             }
             if from(done, &mut bytes[within..within + n]).is_none() {
-                if there.is_none() {
-                    self.free(i);
+                if fresh {
+                    self.free(i); // it holds what was in this memory before, perhaps of another file
                 }
                 return if done > 0 { Ok(done) } else { Err(BAD_ADDRESS) };
             }
@@ -681,7 +707,8 @@ impl Disk {
         Ok(true)
     }
 
-    pub fn resize(&mut self, file: u32, size: u64) -> Result<(), isize> {
+    /// False when a part is done: the rest takes more visits, so that nobody waits long for the kernel.
+    pub fn resize(&mut self, file: u32, size: u64) -> Result<bool, isize> {
         self.works()?;
         let old = self.store.node(file).map_err(code)?.size;
         if size > (NONE as u64 - 1) * PAGE as u64 {
@@ -695,8 +722,10 @@ impl Disk {
                 self.store.grow(file, size, date());
                 self.ask(file)?;
             }
-            return Ok(());
+            return Ok(true);
         }
+        let whole = size;
+        let size = if size > 0 { size.max((old.saturating_sub(CUT * PAGE as u64)).next_multiple_of(PAGE as u64)) } else { 0 };
         let result = self.store.cut(file, size, date());
         self.heed(result)?;
         for f in self.going.list[..self.going.count].iter_mut().filter(|f| f.0 == file) {
@@ -704,27 +733,18 @@ impl Disk {
         }
         if size == 0 {
             self.void(file);
-            return Ok(());
+            return Ok(true);
         }
-        // shortcut: looks for each page that may be there, or at all pages
         let (keep, last) = (size.div_ceil(PAGE as u64) as u32, old.div_ceil(PAGE as u64) as u32);
-        if (last - keep) as usize > self.pages.len() {
-            for i in 0..self.pages.len() as u32 {
-                if self.pages[i as usize].state != State::Free && self.pages[i as usize].file == self.key(file) && self.pages[i as usize].block >= keep {
-                    self.lose(i);
-                }
-            }
-        } else {
-            for block in keep..last {
-                if let Some(i) = self.find(file, block) {
-                    self.lose(i);
-                }
+        for block in keep..last {
+            if let Some(i) = self.find(file, block) {
+                self.lose(i);
             }
         }
         if size % PAGE as u64 != 0 && let Some(i) = self.find(file, keep - 1) && !matches!(self.pages[i as usize].state, State::Wanted | State::Coming) {
             self.bytes(i)[(size % PAGE as u64) as usize..].fill(0);
         }
-        Ok(())
+        Ok(size == whole)
     }
 
     /// One page of a file goes.
@@ -908,16 +928,31 @@ impl Disk {
         if self.ended >= round { Ok(true) } else if self.broken { Err(FAILED) } else { Ok(false) }
     }
 
+    /// When a round that took everything, or one after it, had to leave files to the next one: the round to wait for.
+    /// shortcut: with more than 256 files changing all the time that never ends; remember what was changed before the call
+    pub fn left_to(&self, round: u64) -> Option<u64> {
+        (self.left >= round).then_some(self.left + 1)
+    }
+
     fn until(&self) -> u64 {
+        if self.told == TOLD && self.flying == Flying::Nothing && matches!(self.step, Step::Tell(_)) {
+            return 0; // at once, after others had their turn
+        }
         if self.step == Step::Idle && !self.broken { self.card.until().min(self.latest) } else { self.card.until() }
     }
 
     /// Gives the card its next work, if it has none.
     fn work(&mut self) {
+        self.told = 0;
         while self.flying == Flying::Nothing {
-            // Who reads waits for it; who writes mostly does not. But a round comes to its end beside any number of readers.
-            if self.wanted.first != NONE && (self.step == Step::Idle || !self.read_last || self.broken) {
-                self.read_last = true;
+            // A round that is due begins beside any number of readers: else those who wait for it wait as long as two
+            // readers keep the card busy in turn.
+            if self.step == Step::Idle && !self.broken && (self.more || since_start() >= self.latest) {
+                self.begin(since_start());
+            }
+            // Readers and a round take turns, so that both come to their end.
+            if self.wanted.first != NONE && (self.step == Step::Idle || self.run >= RUN || self.broken) {
+                self.run = 0;
                 self.fetch();
                 continue;
             }
@@ -925,13 +960,7 @@ impl Disk {
                 return; // what is there can still be read
             }
             match self.step {
-                Step::Idle => {
-                    let now = since_start();
-                    if !self.more && now < self.latest {
-                        return;
-                    }
-                    self.begin(now);
-                }
+                Step::Idle => return,
                 Step::Pages => {
                     if !self.send() {
                         // shortcut: an SD card has what it says it has. A disk with a memory of its own is told here, and in
@@ -942,7 +971,9 @@ impl Disk {
                 Step::Tell(i) if i == self.going.count => {
                     self.step = Step::Store(Then::End(self.store.commit()));
                 }
+                Step::Tell(_) if self.told == TOLD => return, // tick() goes on
                 Step::Tell(i) => {
+                    self.told += 1;
                     let (file, size) = self.going.list[i];
                     let told = if file == NONE { Ok(()) } else { self.store.written(file, self.moment, size, date()) };
                     match told {
@@ -959,7 +990,7 @@ impl Disk {
                     Io::Write { at, bytes } => {
                         let from = bytes.as_ptr() as usize - KOFF;
                         self.card.ask(true, self.start + at, bytes.len() / PAGE, |i| from + i * PAGE);
-                        (self.flying, self.read_last) = (Flying::Store, false);
+                        (self.flying, self.run) = (Flying::Store, self.run + 1);
                     }
                     Io::Nothing => match then {
                         Then::Send => self.step = Step::Pages,
@@ -1012,6 +1043,9 @@ impl Disk {
         self.latest = if left { now } else if all { NEVER } else { self.latest };
         (self.cursor, self.until_order) = (self.changed.first, self.order);
         self.begun += 1;
+        if left {
+            self.left = self.begun;
+        }
         self.step = Step::Pages;
     }
 
@@ -1119,7 +1153,7 @@ impl Disk {
         self.card.ask(write, self.start + place, count, |i| memory + list[i] as usize * PAGE);
         self.flying = Flying::Pages(count);
         if write {
-            self.read_last = false;
+            self.run += 1;
         }
     }
 

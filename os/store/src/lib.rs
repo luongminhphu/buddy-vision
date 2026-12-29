@@ -318,7 +318,7 @@ impl<'a> Store<'a> {
                     // That holds for any part of it, also when its first block is not there: the next one could begin with
                     // the very same block.
                     let claimed = s.nothing_after(first, &mut read, &mut block)?;
-                    s.turn_away |= i > 0 || claimed;
+                    s.turn_away |= claimed;
                     break 'log;
                 };
                 (sum, count, i) = (h.sum, h.count, i + 1);
