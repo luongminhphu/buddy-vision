@@ -1,6 +1,6 @@
 {
-  "version": "1.40.1",
-  "date": "2026-12-30T08:23:25+07:00",
+  "version": "1.41.1",
+  "date": "2026-12-30T09:28:10+07:00",
   "title": {"vi": "Camera mạng yếu báo lại nhanh hơn", "en": "Cameras on weak networks report again sooner"},
   "fixed": [
     {"vi": "Camera bị rớt mạng rồi có lại thì app nghe sự kiện tiếp sau vài giây, không còn phải chờ tới năm phút.", "en": "When a camera loses the network and comes back, the app hears its events again within seconds instead of up to five minutes."},
