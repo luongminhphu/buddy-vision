@@ -91,6 +91,16 @@
     }
    }
   },
+  "%@ giây": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ s"
+     }
+    }
+   }
+  },
   "%@ giờ": {
    "localizations": {
     "en": {
@@ -1191,6 +1201,16 @@
     }
    }
   },
+  "AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "AI turns off unless the server configuration has a key of its own."
+     }
+    }
+   }
+  },
   "AI thấy đúng: %@": {
    "localizations": {
     "en": {
@@ -2221,6 +2241,16 @@
     }
    }
   },
+  "Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You're signed out on every device and can only return if an admin adds you."
+     }
+    }
+   }
+  },
   "Bạn chưa cho phép gửi hình tới dịch vụ AI, nên việc này chưa làm được.": {
    "localizations": {
     "en": {
@@ -2281,6 +2311,16 @@
     }
    }
   },
+  "Bạn phải nhập lại mật khẩu nếu muốn bật lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You will have to enter the passwords again to turn it back on."
+     }
+    }
+   }
+  },
   "Bạn sẽ cần thêm mã từ ứng dụng xác thực.": {
    "localizations": {
     "en": {
@@ -2337,6 +2377,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The recording was cut off. Try again."
+     }
+    }
+   }
+  },
+  "Bản máy chủ này chưa có phần tìm người.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This version of the server can't find people yet."
      }
     }
    }
@@ -2931,12 +2981,12 @@
     }
    }
   },
-  "Bật %@? Còi tự tắt sau 1 phút.": {
+  "Bật %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Turn on %@? The siren stops by itself after 1 minute."
+      "value": "Turn on %@?"
      }
     }
    }
@@ -3261,12 +3311,12 @@
     }
    }
   },
-  "Bỏ ghim %@? Cả nhà không còn thấy câu trả lời này.": {
+  "Bỏ ghim %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Unpin %@? The household will no longer see this answer."
+      "value": "Unpin %@?"
      }
     }
    }
@@ -3437,6 +3487,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Processor"
+     }
+    }
+   }
+  },
+  "Bộ xử lý của máy chủ đang tìm người trong hình. Bạn không cần làm gì thêm.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server's processor finds people in the pictures. There is nothing you need to do."
      }
     }
    }
@@ -4021,6 +4081,16 @@
     }
    }
   },
+  "Camera vẫn xem được, nhưng app không bật tắt được nhận diện người nữa.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The cameras can still be watched, but the app can no longer switch person detection."
+     }
+    }
+   }
+  },
   "Camera vừa thấy ai": {
    "localizations": {
     "en": {
@@ -4267,6 +4337,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Share picture"
+     }
+    }
+   }
+  },
+  "Chip AI": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "AI chip"
+     }
+    }
+   }
+  },
+  "Chip Hailo-8 đang tìm người trong hình.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The Hailo-8 chip finds people in the pictures."
+     }
+    }
+   }
+  },
+  "Chip lỗi thì bộ xử lý tìm người thay ngay. Xem lý do rồi bấm Thử lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "If the chip fails, the processor takes over at once. Read the reason, then press Try again."
      }
     }
    }
@@ -4857,6 +4957,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Couldn't update"
+     }
+    }
+   }
+  },
+  "Chưa dùng được": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not usable yet"
      }
     }
    }
@@ -6611,6 +6721,16 @@
     }
    }
   },
+  "Các camera Xiaomi đã thêm bằng tài khoản này sẽ mất hình.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Xiaomi cameras added with it will lose their picture."
+     }
+    }
+   }
+  },
   "Các nút ở màn hình đăng nhập. Chỉ người bạn đã thêm vào nhà mới vào được, dù bật cách nào.": {
    "localizations": {
     "en": {
@@ -6697,6 +6817,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Siren"
+     }
+    }
+   }
+  },
+  "Còi tự tắt sau 1 phút.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The siren stops by itself after 1 minute."
      }
     }
    }
@@ -6797,6 +6927,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "When there is a new version, Firmware tells you."
+     }
+    }
+   }
+  },
+  "Có chip Hailo-8 thì chip tìm người thay cho bộ xử lý. App tự nhận ra chip và tự tải thứ nó cần.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "With a Hailo-8 chip, the chip finds people in the place of the processor. The app notices the chip and downloads what it needs by itself."
      }
     }
    }
@@ -7291,6 +7431,16 @@
     }
    }
   },
+  "Cả nhà không còn thấy câu trả lời này.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The household will no longer see this answer."
+     }
+    }
+   }
+  },
   "Cả nhà mất kết nối thì gia đình nhận một thông báo, không phải mỗi camera một cái.": {
    "localizations": {
     "en": {
@@ -7397,6 +7547,36 @@
      "stringUnit": {
       "state": "translated",
       "value": "Recent alerts"
+     }
+    }
+   }
+  },
+  "Cảnh báo không còn gửi tới đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Alerts will no longer go there."
+     }
+    }
+   }
+  },
+  "Cảnh báo qua email ngừng gửi, và không ai đăng nhập được bằng mã gửi qua email.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Email alerts stop, and nobody can sign in with a code sent by email."
+     }
+    }
+   }
+  },
+  "Cảnh báo qua email và mã đăng nhập sẽ dùng hộp thư trong cấu hình máy chủ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Email alerts and sign-in codes will use the mailbox in the server's configuration."
      }
     }
    }
@@ -7967,6 +8147,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Use"
+     }
+    }
+   }
+  },
+  "Dùng chip AI để tìm người": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Use an AI chip to find people"
      }
     }
    }
@@ -8673,26 +8863,6 @@
     }
    }
   },
-  "Gỡ %@? Cảnh báo không còn gửi tới đây.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Remove %@? Alerts will no longer go there."
-     }
-    }
-   }
-  },
-  "Gỡ %@? Lời nhắc sẽ không bật thiết bị này nữa.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Remove %@? Reminders will no longer turn it on."
-     }
-    }
-   }
-  },
   "Gỡ Hub phụ": {
    "localizations": {
     "en": {
@@ -8713,12 +8883,12 @@
     }
    }
   },
-  "Gỡ cài đặt %@ đã lưu ở đây? Máy chủ dùng lại cài đặt trong cấu hình của nó.": {
+  "Gỡ cài đặt %@ đã lưu ở đây?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove the %@ settings saved here? The server goes back to those in its configuration."
+      "value": "Remove the %@ settings saved here?"
      }
     }
    }
@@ -8733,22 +8903,22 @@
     }
    }
   },
-  "Gỡ hộp thư đã lưu ở đây? Cảnh báo qua email và mã đăng nhập sẽ dùng hộp thư trong cấu hình máy chủ.": {
+  "Gỡ hộp thư đã lưu ở đây?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove the mailbox saved here? Email alerts and sign-in codes will use the mailbox in the server's configuration."
+      "value": "Remove the mailbox saved here?"
      }
     }
    }
   },
-  "Gỡ hộp thư? Cảnh báo qua email ngừng gửi, và không ai đăng nhập được bằng mã gửi qua email.": {
+  "Gỡ hộp thư?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove the mailbox? Email alerts stop, and nobody can sign in with a code sent by email."
+      "value": "Remove the mailbox?"
      }
     }
    }
@@ -8773,22 +8943,22 @@
     }
    }
   },
-  "Gỡ kết nối Imou? Camera vẫn xem được, nhưng app không bật tắt được nhận diện người nữa.": {
+  "Gỡ kết nối Imou?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Disconnect Imou? The cameras can still be watched, but the app can no longer switch person detection."
+      "value": "Disconnect Imou?"
      }
     }
    }
   },
-  "Gỡ kết nối UniFi? Số liệu đã đo vẫn giữ đủ 7 ngày.": {
+  "Gỡ kết nối UniFi?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Disconnect UniFi? Figures already measured are still kept for 7 days."
+      "value": "Disconnect UniFi?"
      }
     }
    }
@@ -8813,12 +8983,12 @@
     }
    }
   },
-  "Gỡ passkey %@? Máy đó không đăng nhập bằng passkey này được nữa.": {
+  "Gỡ passkey %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove the passkey %@? That device can no longer sign in with it."
+      "value": "Remove the passkey %@?"
      }
     }
    }
@@ -8833,32 +9003,32 @@
     }
    }
   },
-  "Gỡ token đã lưu ở đây? Máy chủ dùng lại token trong cấu hình của nó.": {
+  "Gỡ token đã lưu ở đây?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove the token saved here? The server goes back to the one in its configuration."
+      "value": "Remove the token saved here?"
      }
     }
    }
   },
-  "Gỡ token? Tên miền không còn tự đổi theo IP public.": {
+  "Gỡ token?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove the token? The domain no longer follows the public IP."
+      "value": "Remove the token?"
      }
     }
    }
   },
-  "Gỡ tài khoản Xiaomi này? Các camera Xiaomi đã thêm bằng tài khoản này sẽ mất hình.": {
+  "Gỡ tài khoản Xiaomi này?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove this Xiaomi account? Xiaomi cameras added with it will lose their picture."
+      "value": "Remove this Xiaomi account?"
      }
     }
    }
@@ -8873,12 +9043,12 @@
     }
    }
   },
-  "Gỡ đăng nhập bằng %@? Người đang dùng cách này không đăng nhập lại được.": {
+  "Gỡ đăng nhập bằng %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove signing in with %@? People who use it can't sign in again."
+      "value": "Remove signing in with %@?"
      }
     }
    }
@@ -10303,6 +10473,16 @@
     }
    }
   },
+  "Khoá tự đóng lại sau 10 giây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The lock closes again after 10 seconds."
+     }
+    }
+   }
+  },
   "Khoảng 30 giây một lần, máy chủ đo từng camera. Camera có vấn đề đứng đầu.": {
    "localizations": {
     "en": {
@@ -10369,6 +10549,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Off-limits area: tells you at once when your child gets there alone, such as the way out, the kitchen or the stairs."
+     }
+    }
+   }
+  },
+  "Khu vực và camera bên trong được chuyển lên cấp trên. Người chỉ được xem khu vực này sẽ mất quyền xem camera của nó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The areas and cameras in it move up one level. People who could only see this area lose access to its cameras."
      }
     }
    }
@@ -10753,12 +10943,32 @@
     }
    }
   },
+  "Không chạy": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not running"
+     }
+    }
+   }
+  },
   "Không còn camera nào": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "No camera any more"
+     }
+    }
+   }
+  },
+  "Không còn thấy chip. Hãy tắt máy chủ, cắm chặt lại chip rồi bật lên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The chip can no longer be found. Turn the server off, fit the chip firmly again and turn it on."
      }
     }
    }
@@ -10819,6 +11029,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Nothing can be played on this day; the camera was covered for part of it. Choose another day."
+     }
+    }
+   }
+  },
+  "Không có chip": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No chip"
      }
     }
    }
@@ -11553,6 +11773,16 @@
     }
    }
   },
+  "Logo của bạn được giữ nguyên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Your logo is kept."
+     }
+    }
+   }
+  },
   "Loại": {
    "localizations": {
     "en": {
@@ -12013,6 +12243,26 @@
     }
    }
   },
+  "Lần tới bạn phải đăng nhập lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You will have to sign in again next time."
+     }
+    }
+   }
+  },
+  "Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực. Passkey của họ cũng bị xoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Next time they must scan the QR code again with an authenticator app. Their passkeys are removed too."
+     }
+    }
+   }
+  },
   "Lần tự sao lưu gần nhất không xong. Có thể ổ đĩa của máy chủ đã đầy.": {
    "localizations": {
     "en": {
@@ -12039,6 +12289,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The first time, copy the command under Update and paste it on the server. Only once."
+     }
+    }
+   }
+  },
+  "Lần đầu, máy chủ tự tải tệp cho chip từ Hailo, khoảng 6 MB.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The first time, the server downloads the chip's files from Hailo, about 6 MB."
      }
     }
    }
@@ -12239,6 +12499,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The rain reminder still tells the household as before. This flow also does what you choose below. The app doesn't notice rain while no washing is out."
+     }
+    }
+   }
+  },
+  "Lời nhắc sẽ không bật thiết bị này nữa.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Reminders will no longer turn it on."
      }
     }
    }
@@ -12503,6 +12773,46 @@
     }
    }
   },
+  "Máy chủ có chip Hailo-8, nhưng hệ điều hành chưa giao chip cho app. Bộ xử lý của máy chủ vẫn tìm người như thường.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server has a Hailo-8 chip, but its operating system hasn't handed the chip to the app. The server's processor finds people as usual."
+     }
+    }
+   }
+  },
+  "Máy chủ có một chip Hailo khác loại. App mới dùng được Hailo-8. Bộ xử lý của máy chủ vẫn tìm người như thường.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server has another kind of Hailo chip. The app can only use the Hailo-8 so far. The server's processor finds people as usual."
+     }
+    }
+   }
+  },
+  "Máy chủ dùng lại cài đặt trong cấu hình của nó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server goes back to those in its configuration."
+     }
+    }
+   }
+  },
+  "Máy chủ dùng lại token trong cấu hình của nó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server goes back to the one in its configuration."
+     }
+    }
+   }
+  },
   "Máy chủ gửi một thư thử, và chỉ lưu khi thư đi được.": {
    "localizations": {
     "en": {
@@ -12703,6 +13013,16 @@
     }
    }
   },
+  "Máy đó không đăng nhập bằng passkey này được nữa.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "That device can no longer sign in with it."
+     }
+    }
+   }
+  },
   "Mã 6 số trong ứng dụng xác thực": {
    "localizations": {
     "en": {
@@ -12779,6 +13099,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Confirmation code"
+     }
+    }
+   }
+  },
+  "Mã đang dùng ngừng hoạt động ngay.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The current key stops working at once."
      }
     }
    }
@@ -13475,6 +13805,16 @@
     }
    }
   },
+  "Mỗi ảnh mất": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Time for each picture"
+     }
+    }
+   }
+  },
   "Một app xem được camera của nhiều hãng.": {
    "localizations": {
     "en": {
@@ -13595,12 +13935,12 @@
     }
    }
   },
-  "Mở %@? Khoá tự đóng lại sau 10 giây.": {
+  "Mở %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Open %@? The lock closes again after 10 seconds."
+      "value": "Open %@?"
      }
     }
    }
@@ -13621,6 +13961,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open Buddy Vision to see your cameras."
+     }
+    }
+   }
+  },
+  "Mở Chip AI để xem chip có đang chạy không.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open AI chip to see whether the chip is running."
      }
     }
    }
@@ -14405,6 +14755,16 @@
     }
    }
   },
+  "Người này bị đăng xuất ngay.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "They're signed out at once."
+     }
+    }
+   }
+  },
   "Người quen của bé": {
    "localizations": {
     "en": {
@@ -14501,6 +14861,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Viewer: watches cameras and events, and takes on alerts."
+     }
+    }
+   }
+  },
+  "Người đang dùng cách này không đăng nhập lại được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "People who use it can't sign in again."
      }
     }
    }
@@ -15855,6 +16225,16 @@
     }
    }
   },
+  "Phần này chưa được thử trên chip thật. Mới dùng được Hailo-8. Trên Linux, app chỉ dùng được chip khi hệ điều hành giao chip cho app. Khuôn mặt vẫn do bộ xử lý nhận ra. Tệp của Hailo do máy chủ tải thẳng từ hãng, theo giấy phép của hãng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This hasn't been tried on a real chip yet. Only the Hailo-8 can be used so far. On Linux, the app can only use the chip when the operating system hands it over. Faces are still recognised by the processor. The server downloads Hailo's files straight from the maker, under the maker's licence."
+     }
+    }
+   }
+  },
   "Pin": {
    "localizations": {
     "en": {
@@ -16835,6 +17215,26 @@
     }
    }
   },
+  "Số liệu đã có vẫn giữ đủ 7 ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Existing figures are still kept for 7 days."
+     }
+    }
+   }
+  },
+  "Số liệu đã đo vẫn giữ đủ 7 ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Figures already measured are still kept for 7 days."
+     }
+    }
+   }
+  },
   "Số lần AI đã nhìn hôm nay": {
    "localizations": {
     "en": {
@@ -17121,6 +17521,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Previous event"
+     }
+    }
+   }
+  },
+  "Sự kiện và vị trí trên bản đồ cũng bị xoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Its events and place on the map are deleted too."
      }
     }
    }
@@ -18871,6 +19281,16 @@
     }
    }
   },
+  "Trong lúc đó, bộ xử lý của máy chủ vẫn tìm người như thường.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Meanwhile the server's processor finds people as usual."
+     }
+    }
+   }
+  },
   "Trong nhà": {
    "localizations": {
     "en": {
@@ -19291,6 +19711,16 @@
     }
    }
   },
+  "Tên miền không còn tự đổi theo IP public.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The domain no longer follows the public IP."
+     }
+    }
+   }
+  },
   "Tên người dùng SNMP": {
    "localizations": {
     "en": {
@@ -19307,6 +19737,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Name of the home"
+     }
+    }
+   }
+  },
+  "Tên này và ảnh mẫu cũng bị xoá khỏi mọi sự kiện.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The name and its sample pictures are removed from every event too."
      }
     }
    }
@@ -19891,12 +20331,12 @@
     }
    }
   },
-  "Tắt SNMP của %@? Bạn phải nhập lại mật khẩu nếu muốn bật lại.": {
+  "Tắt SNMP của %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Turn SNMP off for %@? You will have to enter the passwords again to turn it back on."
+      "value": "Turn SNMP off for %@?"
      }
     }
    }
@@ -19951,12 +20391,22 @@
     }
    }
   },
-  "Tắt kết nối? Mã đang dùng ngừng hoạt động ngay.": {
+  "Tắt kết nối?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Turn off the connection? The current key stops working at once."
+      "value": "Turn off the connection?"
+     }
+    }
+   }
+  },
+  "Tắt máy chủ, gắn chip Hailo-8 rồi bật lên. App tự nhận ra chip.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn the server off, fit the Hailo-8 chip and turn it on. The app notices the chip by itself."
      }
     }
    }
@@ -19971,12 +20421,12 @@
     }
    }
   },
-  "Tắt nhận dữ liệu từ router? Số liệu đã có vẫn giữ đủ 7 ngày.": {
+  "Tắt nhận dữ liệu từ router?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Stop receiving data from the router? Existing figures are still kept for 7 days."
+      "value": "Stop receiving data from the router?"
      }
     }
    }
@@ -20396,7 +20846,7 @@
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Automatic"
+      "value": "Auto"
      }
     }
    }
@@ -20827,6 +21277,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Back to live"
+     }
+    }
+   }
+  },
+  "Vị trí camera và mô hình từ tệp GLB vẫn được giữ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Camera positions and models from GLB files are kept."
      }
     }
    }
@@ -21361,52 +21821,12 @@
     }
    }
   },
-  "Xoá %@? Khu vực và camera bên trong được chuyển lên cấp trên. Người chỉ được xem khu vực này sẽ mất quyền xem camera của nó.": {
+  "Xoá API key đã lưu?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Delete %@? The areas and cameras in it move up one level. People who could only see this area lose access to its cameras."
-     }
-    }
-   }
-  },
-  "Xoá %@? Người này bị đăng xuất ngay.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Delete %@? They're signed out at once."
-     }
-    }
-   }
-  },
-  "Xoá %@? Sự kiện và vị trí trên bản đồ cũng bị xoá.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Delete %@? Its events and place on the map are deleted too."
-     }
-    }
-   }
-  },
-  "Xoá %@? Tên này và ảnh mẫu cũng bị xoá khỏi mọi sự kiện.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Delete %@? The name and its sample pictures are removed from every event too."
-     }
-    }
-   }
-  },
-  "Xoá API key đã lưu? AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Delete the saved API key? AI turns off unless the server configuration has a key of its own."
+      "value": "Delete the saved API key?"
      }
     }
    }
@@ -21531,12 +21951,12 @@
     }
    }
   },
-  "Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.": {
+  "Xoá tài khoản của bạn khỏi máy chủ này?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Delete your account from this server? You're signed out on every device and can only return if an admin adds you."
+      "value": "Delete your account from this server?"
      }
     }
    }
@@ -21561,12 +21981,12 @@
     }
    }
   },
-  "Xoá tường và phòng đã quét hoặc nhập tay? Vị trí camera và mô hình từ tệp GLB vẫn được giữ.": {
+  "Xoá tường và phòng đã quét hoặc nhập tay?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Delete the walls and rooms that were scanned or typed in? Camera positions and models from GLB files are kept."
+      "value": "Delete the walls and rooms that were scanned or typed in?"
      }
     }
    }
@@ -22321,6 +22741,16 @@
     }
    }
   },
+  "người quen": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "someone you know"
+     }
+    }
+   }
+  },
   "nhận ra khuôn mặt": {
    "localizations": {
     "en": {
@@ -23021,6 +23451,16 @@
     }
    }
   },
+  "Đang khởi động": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Starting"
+     }
+    }
+   }
+  },
   "Đang khởi động Zigbee.": {
    "localizations": {
     "en": {
@@ -23347,6 +23787,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Downloading the Zigbee program. This can take a few minutes."
+     }
+    }
+   }
+  },
+  "Đang tải tệp từ Hailo": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Downloading files from Hailo"
      }
     }
    }
@@ -24423,12 +24873,12 @@
     }
    }
   },
-  "Đăng xuất khỏi iPhone này? Lần tới bạn phải đăng nhập lại.": {
+  "Đăng xuất khỏi iPhone này?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Sign out of this iPhone? You will have to sign in again next time."
+      "value": "Sign out of this iPhone?"
      }
     }
    }
@@ -24573,22 +25023,22 @@
     }
    }
   },
-  "Đặt lại mã đăng nhập cho %@? Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực. Passkey của họ cũng bị xoá.": {
+  "Đặt lại mã đăng nhập cho %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Reset the sign-in code for %@? Next time they must scan the QR code again with an authenticator app. Their passkeys are removed too."
+      "value": "Reset the sign-in code for %@?"
      }
     }
    }
   },
-  "Đặt lại toàn bộ cách sắp xếp và giao diện? Logo của bạn được giữ nguyên.": {
+  "Đặt lại toàn bộ cách sắp xếp và giao diện?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Reset the whole layout and appearance? Your logo is kept."
+      "value": "Reset the whole layout and appearance?"
      }
     }
    }

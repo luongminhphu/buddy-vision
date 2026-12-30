@@ -484,9 +484,9 @@ private struct SNMPForm: View {
             }
             .navigationTitle("SNMP của \(row.name)").navigationBarTitleDisplayMode(.inline)
             .cancels(now != (row.snmp ?? .init()) || !(authKey + privKey + community).isEmpty, busy: busy)
-            .confirmationDialog("Tắt SNMP của \(row.name)? Bạn phải nhập lại mật khẩu nếu muốn bật lại.", isPresented: $stopping, titleVisibility: .visible) {
+            .confirmationDialog("Tắt SNMP của \(row.name)?", isPresented: $stopping, titleVisibility: .visible) {
                 Button("Tắt SNMP", role: .destructive) { run { try await api.perform("DELETE", "/api/cameras/\(row.id)/snmp") } }
-            }
+            } message: { Text("Bạn phải nhập lại mật khẩu nếu muốn bật lại.") }
             .errorAlert($error)
         }
     }

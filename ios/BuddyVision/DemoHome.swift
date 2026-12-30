@@ -139,6 +139,7 @@ final class DemoHome {
     private var xiaomi = Xiaomi(possible: true, accounts: [])
 
     /// A stream for the tests to play. Without it the demo cameras show still pictures.
+    private var chips: [ChipView.Chip] = (ProcessInfo.processInfo.environment["CHIP"] == nil ? [] : [.init(state: "failed", problem: tr("Không còn thấy chip. Hãy tắt máy chủ, cắm chặt lại chip rồi bật lên."), tookMs: 240), .init(state: "starting")]) + [.init(state: "works", tookMs: 20)]
     let clip = ProcessInfo.processInfo.environment["NOW"].flatMap { Data(base64Encoded: $0) }
 
     /// Sends a clip the way the server does: what has passed since the last whole picture at once, the rest piece by piece over ten seconds.
@@ -204,6 +205,10 @@ final class DemoHome {
         }
         switch (method, parts.first, parts.count > 2 ? parts[2] : nil) {
         case ("PUT", "ai-consent", _): user.aiAllowed = body.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) }?["allowed"]
+        case ("GET", "chip", _):
+            defer { if chips.count > 1, chips[0].state != "failed" { chips.removeFirst() } } // each look finds it a step further
+            return try json(chips[0])
+        case ("POST", "chip", _): if chips.count > 1 { chips.removeFirst() }
         case ("GET", "ai", _): return try json(["model": model, "source": "app", "ending": "MAU"])
         case ("GET", "channels", _): return try json(outside)
         case (_, "channels", _): // nothing is sent from the demo home

@@ -79,9 +79,9 @@ struct LockView: View {
             if lock.isLocked {
                 Button("Mở khoá bằng \(lock.method)") { Task { await lock.unlock() } }.prominent().controlSize(.large)
                 Button("Đăng xuất") { goingOut = true }.frame(minHeight: 44)
-                    .confirmationDialog("Đăng xuất khỏi iPhone này? Lần tới bạn phải đăng nhập lại.", isPresented: $goingOut, titleVisibility: .visible) {
+                    .confirmationDialog("Đăng xuất khỏi iPhone này?", isPresented: $goingOut, titleVisibility: .visible) {
                         Button("Đăng xuất khỏi iPhone này", role: .destructive) { Task { await session.signOut(); lock.open() } }
-                    }
+                    } message: { Text("Lần tới bạn phải đăng nhập lại.") }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

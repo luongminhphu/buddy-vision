@@ -23,7 +23,7 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, known, notifications, ai, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, manage, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, weather, counter, imou
+        case firmware, known, notifications, ai, aiChip, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, manage, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, weather, counter, imou
 
         var name: LocalizedStringResource {
             switch self {
@@ -31,6 +31,7 @@ enum Guide {
             case .known: "Nhận diện"
             case .notifications: "Trên thiết bị này"
             case .ai: "Dịch vụ AI"
+            case .aiChip: "Chip AI"
             case .reminders: "Lời nhắc"
             case .channels: "Kênh cảnh báo"
             case .users: "Người dùng"
@@ -196,6 +197,12 @@ enum Guide {
                 "Ngoài trời: người lạ quanh quẩn từ 20 phút mới báo. Người đi ngang qua thì không.",
                 "Chọn một trong hai mẫu ở nhóm Gia đình, rồi Lưu và bật.",
                 "Là người nhà thì đặt tên ở Nhận diện, để đêm đó app nhớ.",
+            ]),
+            Topic(id: "ai-chip", name: "Chip AI", question: "Dùng chip AI để tìm người", tip: "Có chip Hailo-8 thì chip tìm người thay cho bộ xử lý. App tự nhận ra chip và tự tải thứ nó cần.", note: "Phần này chưa được thử trên chip thật. Mới dùng được Hailo-8. Trên Linux, app chỉ dùng được chip khi hệ điều hành giao chip cho app. Khuôn mặt vẫn do bộ xử lý nhận ra. Tệp của Hailo do máy chủ tải thẳng từ hãng, theo giấy phép của hãng.", also: "hailo hailo-8 npu tang toc nhan dien nguoi raspberry pi 5 m.2 accelerator", page: .aiChip, shots: [
+                "Tắt máy chủ, gắn chip Hailo-8 rồi bật lên. App tự nhận ra chip.",
+                "Lần đầu, máy chủ tự tải tệp cho chip từ Hailo, khoảng 6 MB.",
+                "Mở Chip AI để xem chip có đang chạy không.",
+                "Chip lỗi thì bộ xử lý tìm người thay ngay. Xem lý do rồi bấm Thử lại.",
             ]),
             Topic(id: "me", name: "Tôi", question: "App không cảnh báo khi chỉ có tôi", tip: "Đánh dấu tên của bạn là Tôi. App nhận ra chắc chắn chỉ có bạn thì không báo.", note: "App chưa chắc, hoặc có người khác đi cùng, thì vẫn cảnh báo. An toàn cho bé không thay đổi. Cảnh báo có người tới chậm hơn vài giây. Lời nhắc có bật đèn thì đèn vẫn sáng khi bạn về.", also: "toi admin quan tri vien loai tru bo qua canh bao nham myself exclude", cover: 2, page: .known, shots: [
                 "Ở Nhận diện, bấm dấu ba chấm cạnh tên của bạn, rồi bấm Đây là tôi.",

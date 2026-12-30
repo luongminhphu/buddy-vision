@@ -15,7 +15,7 @@ nonisolated struct Sighting: Codable, Identifiable {
 
     var company: String {
         switch with {
-        case "known": held ? tr("\(adult) đang bế hoặc dắt") : tr("cùng \(adult)")
+        case "known": held ? tr("\(adult.isEmpty ? tr("người quen") : adult) đang bế hoặc dắt") : tr("cùng \(adult.isEmpty ? tr("người quen") : adult)")
         case "stranger": held ? tr("người chưa nhận ra đang bế hoặc dắt") : tr("cạnh người chưa nhận ra")
         case "unclear": held ? tr("có người bế hoặc dắt, không rõ là ai") : tr("có người lớn ở gần")
         default: tr("không thấy người lớn")

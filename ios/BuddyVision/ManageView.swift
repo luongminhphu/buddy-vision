@@ -259,15 +259,15 @@ struct ManageView: View {
 
     /// How many are in each state; pressing one lights them up on the map.
     private func tally(_ nodes: [Nodes.Node]) -> some View {
-        HStack(spacing: 12) {
+        ScrollView(.horizontal) { HStack(spacing: 12) {
             ForEach(Nodes.Node.states.reversed(), id: \.self) { state in
                 let some = nodes.filter { $0.state == state }
                 if let (words, symbol) = some.first?.condition {
                     Button { withAnimation(reduceMotion ? nil : .default) { (only, chosen) = (only == state ? "" : state, nil) } } label: {
                         HStack(spacing: 6) {
                             Image(systemName: symbol)
+                            Text(words).lineLimit(1)
                             Text(some.count.formatted()).fontWeight(.semibold)
-                            if only == state { Text(words).lineLimit(1) }
                         }
                         .foregroundStyle(Monitor.Row.colour(state)).padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
                         .background { if only == state { Capsule().fill(Color.card).strokeBorder(Monitor.Row.colour(state)) } }
@@ -276,8 +276,8 @@ struct ManageView: View {
                     .buttonStyle(.plain).accessibilityLabel("\(words): \(some.count.formatted())").accessibilityAddTraits(only == state ? .isSelected : [])
                 }
             }
-            Spacer(minLength: 0)
-        }
+        } }
+        .scrollIndicators(.hidden)
         .accessibilityElement(children: .contain).accessibilityLabel("Lọc theo tình trạng")
     }
 

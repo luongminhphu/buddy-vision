@@ -48,9 +48,9 @@ struct XiaomiView: View {
             }
         }
         .navigationTitle("Xiaomi, IMILAB").navigationBarTitleDisplayMode(.inline).tip("xiaomi")
-        .confirmationDialog("Gỡ tài khoản Xiaomi này? Các camera Xiaomi đã thêm bằng tài khoản này sẽ mất hình.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { account in
+        .confirmationDialog("Gỡ tài khoản Xiaomi này?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { account in
             Button("Gỡ", role: .destructive) { run { try await api.perform("DELETE", "/api/xiaomi/\(account.id)"); await load() } }
-        }
+        } message: { _ in Text("Các camera Xiaomi đã thêm bằng tài khoản này sẽ mất hình.") }
         .errorAlert($error)
         .task { await load() }
     }
