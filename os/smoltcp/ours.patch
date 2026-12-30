@@ -134,6 +134,17 @@
      }
  
      pub(crate) fn rand_u16(&mut self) -> u16 {
+--- a/src/socket/tcp/congestion/reno.rs
++++ b/src/socket/tcp/congestion/reno.rs
+@@ -22,7 +22,7 @@
+ impl Reno {
+     pub fn new() -> Self {
+         Reno {
+-            cwnd: DEFAULT_MSS * 2,
++            cwnd: 10 * 1460, // Buddy OS: as RFC 6928 and Linux have it, or a page takes one more round trip
+             mss: DEFAULT_MSS,
+             ssthresh: usize::MAX,
+             rwnd: 64 * DEFAULT_MSS,
 --- a/src/socket/tcp.rs
 +++ b/src/socket/tcp.rs
 @@ -150,13 +150,14 @@
@@ -202,7 +213,75 @@
          Ok(())
      }
  
-@@ -1919,6 +1939,7 @@
+@@ -1472,6 +1492,21 @@
+         (ip_reply_repr, reply_repr)
+     }
+ 
++    /// Buddy OS: the highest number ever sent, also after sending again went back to an earlier one. An ACK without data
++    /// carries it: the other end throws away what lies before the number that it waits for, and the ACK with it. When
++    /// both ends did so, they stood still for ever.
++    fn most_sent(&self) -> TcpSeqNumber {
++        self.remote_last_seq.max(self.recover)
++    }
++
++    /// Buddy OS: a router on the way passes on no packet larger than this, and `seq` was in one that was.
++    pub fn narrow(&mut self, packet: usize, seq: u32) {
++        let seq = TcpSeqNumber(seq as i32);
++        if seq >= self.local_seq_no && seq < self.most_sent() {
++            self.remote_mss = self.remote_mss.min(packet.saturating_sub(40).max(536));
++        }
++    }
++
+     fn ack_reply(&mut self, ip_repr: &IpRepr, repr: &TcpRepr) -> (IpRepr, TcpRepr<'static>) {
+         let (mut ip_reply_repr, mut reply_repr) = Self::reply(ip_repr, repr);
+         reply_repr.timestamp = repr
+@@ -1482,7 +1517,7 @@
+         // [...] an empty acknowledgment segment containing the current send-sequence number
+         // and an acknowledgment indicating the next sequence number expected
+         // to be received.
+-        reply_repr.seq_number = self.remote_last_seq;
++        reply_repr.seq_number = self.most_sent();
+         reply_repr.ack_number = Some(self.remote_seq_no + self.rx_buffer.len());
+         self.remote_last_ack = reply_repr.ack_number;
+ 
+@@ -1590,6 +1625,20 @@
+     ) -> Option<(IpRepr, TcpRepr<'static>)> {
+         debug_assert!(self.accepts(cx, ip_repr, repr));
+ 
++        // Buddy OS: a segment that was overtaken carries an older ACK. Its data is as good as any (RFC 9293 3.10.7.4),
++        // as long as the ACK is not older than a window (RFC 5961 5.2).
++        let mut overtaken = *repr;
++        if let Some(ack_number) = repr.ack_number
++            && matches!(self.state, State::Established | State::FinWait1 | State::FinWait2 | State::CloseWait)
++            && !repr.payload.is_empty()
++            && (1..=self.tx_buffer.capacity().min(i32::MAX as usize) as i32)
++                .contains(&self.local_seq_no.0.wrapping_sub(ack_number.0))
++        {
++            overtaken.ack_number = Some(self.local_seq_no);
++            overtaken.window_len = (self.remote_win_len >> self.remote_win_scale.unwrap_or(0)) as u16;
++        }
++        let repr = &overtaken;
++
+         // Consider how much the sequence number space differs from the transmit buffer space.
+         let (sent_syn, sent_fin) = match self.state {
+             // In SYN-SENT or SYN-RECEIVED, we've just sent a SYN.
+@@ -1875,6 +1924,15 @@
+             control = TcpControl::None;
+         }
+ 
++        // Buddy OS: only a RST with exactly the next number ends a connection (RFC 5961 3.2). Another one in the window
++        // may be a guess. It is answered, so that a peer that means it says it again with the right number.
++        if control == TcpControl::Rst
++            && !matches!(self.state, State::Listen | State::SynSent)
++            && segment_start != window_start
++        {
++            return self.challenge_ack_reply(cx, ip_repr, repr);
++        }
++
+         // Validate and update the state.
+         match (self.state, control) {
+             // RSTs are not accepted in the LISTEN state.
+@@ -1919,6 +1977,7 @@
                  self.local_seq_no = Self::random_seq_no(cx);
                  self.remote_seq_no = repr.seq_number + 1;
                  self.remote_last_seq = self.local_seq_no;
@@ -210,7 +289,17 @@
                  self.remote_has_sack = repr.sack_permitted;
                  self.remote_win_scale = repr.window_scale;
                  // Remote doesn't support window scaling, don't do it.
-@@ -2116,7 +2137,12 @@
+@@ -2100,7 +2159,8 @@
+                     if repr.payload.is_empty()
+                         && last_rx_ack == ack_number
+                         && ack_number < self.remote_last_seq
+-                        && !is_window_update =>
++                        // Buddy OS: with SACK it tells of a gap, also when the window changed, as Linux's often does.
++                        && (!is_window_update || repr.sack_ranges[0].is_some()) =>
+                 {
+                     // Increment duplicate ACK count
+                     self.local_rx_dup_acks = self.local_rx_dup_acks.saturating_add(1);
+@@ -2116,7 +2176,12 @@
                          }
                      );
  
@@ -224,7 +313,7 @@
                          self.timer.set_for_fast_retransmit();
                          net_debug!("started fast retransmit");
                      }
-@@ -2130,6 +2156,16 @@
+@@ -2130,6 +2195,16 @@
                      );
                  }
  
@@ -241,7 +330,7 @@
                  // No duplicate ACK means we reset the duplicate ACK count
                  // and notify the congestion controller of the fresh ACK
                  _ => {
-@@ -2138,9 +2174,16 @@
+@@ -2138,9 +2213,16 @@
                          net_debug!("reset duplicate ACK count");
                      }
                      self.local_rx_last_ack = Some(ack_number);
@@ -258,7 +347,7 @@
                      let new_flight_size = self.flight_size().saturating_sub(ack_len);
                      self.congestion_controller.inner_mut().on_ack(
                          cx.now(),
-@@ -2485,6 +2528,7 @@
+@@ -2485,6 +2567,7 @@
                  // Rewind "last sequence number sent", as if we never
                  // had sent them. This will cause all data in the queue
                  // to be sent again.
@@ -266,6 +355,36 @@
                  self.remote_last_seq = self.local_seq_no;
  
                  // Inform RTTE, so that it can can handle RTO backoff
+@@ -2742,6 +2825,13 @@
+         // has expired, and we also have data in transmit buffer. Since any packet that occupies
+         // sequence space will elicit an ACK, we only need to send an explicit packet if we
+         // couldn't fill the sequence space with anything.
++        if repr.control == TcpControl::None
++            && repr.payload.is_empty()
++            && !matches!(self.state, State::SynSent | State::SynReceived | State::Closed)
++        {
++            repr.seq_number = repr.seq_number.max(self.recover); // Buddy OS: see `most_sent`
++        }
++
+         let is_keep_alive;
+         if self.timer.should_keep_alive(cx.now()) && repr.is_empty() {
+             repr.seq_number = repr.seq_number - 1;
+@@ -2821,9 +2911,12 @@
+         // We've sent a packet successfully, so we can update the internal state now.
+         // Use max() so a fast-retransmit segment (whose seq_number is local_seq_no, well
+         // behind the current frontier) doesn't rewind the tracked "highest sent" sequence.
+-        self.remote_last_seq = self
+-            .remote_last_seq
+-            .max(repr.seq_number + repr.segment_len());
++        // Buddy OS: an ACK alone does not move it, or what is to be sent again would be passed over.
++        if repr.segment_len() > 0 {
++            self.remote_last_seq = self
++                .remote_last_seq
++                .max(repr.seq_number + repr.segment_len());
++        }
+         self.remote_last_ack = repr.ack_number;
+         self.remote_last_win = repr.window_len;
+ 
 --- a/src/wire/tcp.rs
 +++ b/src/wire/tcp.rs
 @@ -868,7 +868,8 @@

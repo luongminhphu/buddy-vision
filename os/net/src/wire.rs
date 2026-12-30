@@ -236,17 +236,20 @@ impl<O: Going> Wire<O> {
             return;
         }
         self.next = u64::MAX;
+        let mut work = 16; // in one visit: to ask is one, and to tell of one that is lost 8
         for i in 0..NEIGHBOURS {
             let n = self.neighbours[i];
             if n.address == NOWHERE {
                 continue;
             }
-            if n.again <= self.now {
+            if n.again <= self.now && work > 0 {
                 if n.tries >= TRIES || self.place.address == NOWHERE {
+                    work = work.max(8) - 8;
                     self.forget(i);
                     lost(n.address);
                     continue;
                 }
+                work -= 1;
                 self.neighbours[i].tries += 1;
                 self.neighbours[i].again = self.now + SECOND;
                 self.ask(n.address, n.card);

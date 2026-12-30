@@ -41,6 +41,7 @@ struct Shared {
     steps: Cell<u64>, // `enough` says so after this many questions
     luck: Luck,
     bad: Cell<Bad>,
+    made: Cell<usize>, // blocks handed out
 }
 
 type Frames = Rc<RefCell<VecDeque<(u64, Vec<u8>)>>>;
@@ -62,6 +63,7 @@ impl Home for Here {
         (0..size).map(make).collect::<Vec<_>>().leak()
     }
     fn block(&mut self) -> Option<&'static mut [u8]> {
+        self.0.made.set(self.0.made.get() + 1);
         Some(vec![0xa5; BLOCK].leak())
     }
 }
@@ -118,7 +120,7 @@ struct World {
 }
 
 fn world(seed: u64) -> World {
-    let shared = Rc::new(Shared { now: Cell::new(5 * SECOND), steps: Cell::new(1000), luck: Luck(Rc::new(Cell::new(seed))), bad: Cell::default() });
+    let shared = Rc::new(Shared { now: Cell::new(5 * SECOND), steps: Cell::new(1000), luck: Luck(Rc::new(Cell::new(seed))), bad: Cell::default(), made: Cell::new(0) });
     let (to_a, to_b) = (Frames::default(), Frames::default());
     let make = |from: &Frames, to: &Frames, n: u8| {
         Net::new(Here(shared.clone(), Cell::new(0)), In(shared.clone(), from.clone(), None), Out(shared.clone(), to.clone(), vec![0; FRAME], 256), [2, 0, 0, 0, 0, n])
@@ -743,3 +745,8 @@ fn speed() {
         println!("one lost in {lose}: 3 MB in {took:?} ms");
     }
 }
+
+#[path = "found.rs"]
+mod found;
+#[path = "fuzz.rs"]
+mod fuzz;

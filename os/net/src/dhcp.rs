@@ -7,7 +7,7 @@ pub const THEIRS: u16 = 67;
 pub const SERVERS: usize = 3;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Step {
+pub enum Step {
     Off,
     Look,          // for a router that gives addresses
     Take,          // the address that one offered
@@ -17,15 +17,15 @@ enum Step {
 }
 
 pub struct Dhcp {
-    step: Step,
+    pub step: Step,
     pub next: u64,
     tries: u32,
-    number: u32, // of this talk
+    pub number: u32, // of this talk
     offered: Ipv4Address,
     from: Ipv4Address,
     /// What we have: until when, and what the router said about names and time.
     pub place: Place,
-    ends: u64,
+    pub ends: u64,
     pub names: [Ipv4Address; SERVERS],
     pub times: [Ipv4Address; SERVERS],
     since: u64,
@@ -129,6 +129,10 @@ impl Dhcp {
             return false;
         }
         let from = said.server_identifier.unwrap_or(NOWHERE);
+        // Whom we asked for its address is the one who gives it or not; another router may say what it likes.
+        if self.step == Step::Take && from != self.from {
+            return false;
+        }
         match (said.message_type, self.step) {
             (Say::Offer, Step::Look) if good(said.your_ip) && from != NOWHERE => {
                 (self.offered, self.from) = (said.your_ip, from);

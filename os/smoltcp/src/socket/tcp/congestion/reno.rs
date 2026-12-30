@@ -22,7 +22,7 @@ pub struct Reno {
 impl Reno {
     pub fn new() -> Self {
         Reno {
-            cwnd: DEFAULT_MSS * 2,
+            cwnd: 10 * 1460, // Buddy OS: as RFC 6928 and Linux have it, or a page takes one more round trip
             mss: DEFAULT_MSS,
             ssthresh: usize::MAX,
             rwnd: 64 * DEFAULT_MSS,

@@ -194,6 +194,8 @@ pub struct Net<H: Home, I: Coming, O: Going> {
     small_free: usize,
     order: u64,
     earliest: u64,
+    asked: (u64, u64), // when to see whether an answer about groups is due, and until when; the first is u64::MAX when nobody asked
+    starved: bool, // in the last visit nobody came to send
     more: bool, // the last tick left frames where they are
     full: bool, // and the card had no room for more
     up: bool,
@@ -270,6 +272,8 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             small_free: 0,
             order: 0,
             earliest: u64::MAX,
+            asked: (u64::MAX, 0),
+            starved: false,
             more: false,
             full: false,
             up: false,
@@ -603,7 +607,13 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         }
         // Whoever knocks must not take the last places, or no program here could connect to anyone.
         if self.free.size <= SOCKETS / 8 && !self.make_room() {
-            return;
+            // Then the oldest at any door gives way, as at a full one: many who never come in fill the places of all
+            // doors before any door has its share.
+            let old = (0..SOCKETS).filter(|i| self.slots[*i].sort == Use::Knock).min_by_key(|i| self.slots[*i].order);
+            match old {
+                Some(i) if self.slots[i].until + YOUNG <= self.wire.now => self.release_knock(i),
+                _ => return,
+            }
         }
         let Some(i) = self.slot() else { return };
         self.order += 1;
@@ -1103,8 +1113,31 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
                     _ => self.strange(whole),
                 }
             }
-            1 | 2 => self.strange(whole),
+            1 if body.len() >= 36 && body[..2] == [3, 4] => self.narrow(body),
+            1 => self.strange(whole),
+            2 => {
+                // A switch asks who listens. The answer is due within so many tenths of a second.
+                if let [0x11, within, ..] = *body {
+                    self.asked = (self.wire.now, self.wire.now + within as u64 * SECOND / 10 + SECOND);
+                }
+                self.strange(whole);
+            }
             _ => {}
+        }
+    }
+
+    /// A router says that a packet of ours was too large for its way, and quotes how that began.
+    fn narrow(&mut self, body: &[u8]) {
+        let half = |k: usize| u16::from_be_bytes([body[k], body[k + 1]]);
+        let ip = |k: usize| Ipv4Address::new(body[k], body[k + 1], body[k + 2], body[k + 3]);
+        if body[8] != 0x45 || body[17] != 6 {
+            return;
+        }
+        if let Some(i) = self.talk((ip(24), half(30)), (ip(20), half(28)))
+            && let s = &mut self.slots[i]
+            && let Some(h) = s.handle
+        {
+            s.set.get_mut::<tcp::Socket>(h).narrow(half(6) as usize, u32::from_be_bytes([body[32], body[33], body[34], body[35]]));
         }
     }
 
@@ -1212,8 +1245,10 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             let luck = self.home.luck();
             self.dhcp.link(up, now, luck);
         }
+        // When frames alone filled the visit before, those who want to send go first in this one.
+        let sends_first = core::mem::take(&mut self.starved);
         loop {
-            if self.home.enough() {
+            if self.home.enough() || sends_first {
                 self.more = true;
                 break;
             }
@@ -1238,8 +1273,9 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
                 }
             }
         }
-        for _ in 0..self.busy.size {
+        for n in 0..self.busy.size {
             if self.home.enough() {
+                self.starved = n == 0;
                 break;
             }
             let Some(i) = self.busy.pop() else { break };
@@ -1251,6 +1287,10 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
                 s.until = s.until.max(now + SECOND);
             }
             self.serve(i, By::Clock);
+        }
+        if now >= self.asked.0 {
+            self.face.poll_egress(instant(now), &mut Port { came: None, wire: &mut self.wire }, &mut self.nobody);
+            self.asked.0 = if now < self.asked.1 { now + SECOND / 5 } else { u64::MAX };
         }
         let (slots, when, place) = (&mut self.slots, &mut self.when, self.wire.place);
         self.wire.tick(|lost| {
@@ -1297,7 +1337,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             return if self.full { self.wire.now + WAIT } else { 0 };
         }
         let time = if self.up && self.wire.place.address != NOWHERE { self.time.next } else { u64::MAX };
-        self.earliest.min(self.wire.until()).min(self.dhcp.next).min(time)
+        self.earliest.min(self.asked.0).min(self.wire.until()).min(self.dhcp.next).min(time)
     }
 }
 
