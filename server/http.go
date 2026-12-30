@@ -562,7 +562,7 @@ func (a *app) conn(ctx context.Context, id string) (*onvifConn, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			if _, err := a.open(ctx, id); err != nil {
-				a.forget(id) // the next one asks the camera itself, and hears what is wrong
+				a.lose(id, err) // the next one asks the camera itself, and hears what is wrong
 			}
 		}()
 	}
@@ -620,6 +620,18 @@ func (a *app) forget(id string) {
 	delete(a.conns, id)
 	delete(a.shots, id)
 	delete(a.shots, id+"/small")
+}
+
+// lose drops the connection to a camera that failed. Its last picture stays for whoever opens the app meanwhile, unless the
+// camera is gone or another device has its address.
+func (a *app) lose(id string, err error) {
+	if errors.Is(err, errOtherDevice) || errors.Is(err, errNotFound) {
+		a.forget(id)
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.conns, id)
 }
 
 // forRole hides how a camera is reached from anyone who does not manage it.

@@ -615,7 +615,13 @@ func (s *Station) listen(ctx context.Context, c Camera) {
 		if err != nil {
 			return err
 		}
-		return client.Pull(ctx, at.events, func() { slog.Info("listening to a camera alone", "camera", c.ID) }, func(kind string) { go s.noticed(ctx, c, kind) })
+		same := func(context.Context) error {
+			if s.client(c).Device != client.Device {
+				return errors.New("the camera has a new address")
+			}
+			return nil
+		}
+		return client.Pull(ctx, at.events, func() { slog.Info("listening to a camera alone", "camera", c.ID) }, same, func(kind string) { go s.noticed(ctx, c, kind) })
 	})
 }
 

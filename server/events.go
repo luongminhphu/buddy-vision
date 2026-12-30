@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
 	"slices"
 	"strings"
 	"time"
@@ -110,17 +111,30 @@ func (a *app) watchCamera(ctx context.Context, id string) {
 			a.setSilent(id, "none")
 			return
 		}
-		a.forget(id)
+		a.lose(id, err)
 		if time.Since(started) > time.Minute {
 			wait = 5 * time.Second
 		} else {
 			a.setSilent(id, "failed") // a wrong password too: the camera answers, but tells us nothing
 		}
+		wait = min(wait, longestWait(err))
 		slog.Info("event watch interrupted", "camera", id, "retry", wait, "err", err)
 		if !sleep(ctx, wait) {
 			return
 		}
 	}
+}
+
+// longestWait is short for a camera that is away: it may be back any moment, and until then nobody hears what it sees.
+func longestWait(err error) time.Duration {
+	var way *net.OpError
+	switch {
+	case !errors.Is(err, errCameraUnreachable):
+		return 5 * time.Minute // it answers, and a wrong password tried often locks the account
+	case errors.As(err, &way) && way.Op == "dial":
+		return 10 * time.Second
+	}
+	return 30 * time.Second // it may have made a subscription and only the answer was lost: they must not pile up
 }
 
 // picture keeps what the camera saw when it reported an event, and finds out who it was. onlyMe is as in seekPeople.
@@ -308,5 +322,5 @@ func (a *app) pullEvents(ctx context.Context, id string, found func(kind string)
 	if err != nil {
 		return err
 	}
-	return conn.client().Pull(ctx, conn.events, func() { a.setSilent(id, "") }, found)
+	return conn.client().Pull(ctx, conn.events, func() { a.setSilent(id, "") }, conn.cam.reach, found)
 }
