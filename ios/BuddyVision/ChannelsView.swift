@@ -130,9 +130,9 @@ struct ChannelView: View {
         }
         .navigationTitle(channel.name).navigationBarTitleDisplayMode(.inline)
         .keepsTyped(!target.isEmpty)
-        .confirmationDialog("Gỡ \(channel.name)? Cảnh báo không còn gửi tới đây.", isPresented: $removing, titleVisibility: .visible) {
+        .confirmationDialog("Gỡ \(channel.name)?", isPresented: $removing, titleVisibility: .visible) {
             Button("Gỡ kênh", role: .destructive) { run(nil) { try await api.perform("DELETE", path) } }
-        }
+        } message: { Text("Cảnh báo không còn gửi tới đây.") }
         .errorAlert($error)
     }
 
@@ -230,7 +230,7 @@ struct MailboxView: View {
         .navigationTitle("Hộp thư gửi").navigationBarTitleDisplayMode(.inline).tip("mailbox")
         .keepsTyped(original != nil && mail != original || !password.isEmpty)
         .onAppear { if original == nil { start() } }
-        .confirmationDialog(Text(mail.spare == "server" ? "Gỡ hộp thư đã lưu ở đây? Cảnh báo qua email và mã đăng nhập sẽ dùng hộp thư trong cấu hình máy chủ." : "Gỡ hộp thư? Cảnh báo qua email ngừng gửi, và không ai đăng nhập được bằng mã gửi qua email."), isPresented: $removing, titleVisibility: .visible) {
+        .confirmationDialog(Text(mail.spare == "server" ? "Gỡ hộp thư đã lưu ở đây?" : "Gỡ hộp thư?"), isPresented: $removing, titleVisibility: .visible) {
             Button("Gỡ hộp thư", role: .destructive) {
                 run {
                     try await api.perform("DELETE", "/api/mail")
@@ -239,7 +239,7 @@ struct MailboxView: View {
                     saved = false
                 }
             }
-        }
+        } message: { Text(mail.spare == "server" ? "Cảnh báo qua email và mã đăng nhập sẽ dùng hộp thư trong cấu hình máy chủ." : "Cảnh báo qua email ngừng gửi, và không ai đăng nhập được bằng mã gửi qua email.") }
         .errorAlert($error)
     }
 

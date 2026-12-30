@@ -37,11 +37,11 @@ struct AIView: View {
         }
         .navigationTitle("Dịch vụ AI").navigationBarTitleDisplayMode(.inline).tip("assistant")
         .keepsTyped(setup.map { model != $0.model } == true || !key.isEmpty)
-        .confirmationDialog("Xoá API key đã lưu? AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.", isPresented: $removing, titleVisibility: .visible) {
+        .confirmationDialog("Xoá API key đã lưu?", isPresented: $removing, titleVisibility: .visible) {
             Button("Xoá key đã lưu", role: .destructive) {
                 run { try await api.perform("DELETE", "/api/ai"); saved = false; await load(); await session.refresh() }
             }
-        }
+        } message: { Text("AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.") }
         .task { if session.role == .admin { await load() } }
         .errorAlert($error)
     }
@@ -96,6 +96,81 @@ struct AIView: View {
         Task {
             defer { busy = false }
             do { try await work() } catch { self.error = error }
+        }
+    }
+}
+
+/// The card in this server that finds people in the place of the processor. The server fetches what it needs by itself.
+struct ChipView: View {
+    nonisolated struct Chip: Codable {
+        var state: String // none, other, kept, fetching, starting, works or failed
+        var problem = "" // why it failed, in words
+        var ready = true // false when this server can't look for people at all
+        var tookMs = 0 // for one picture, lately
+
+        var busy: Bool { ["fetching", "starting"].contains(state) }
+        var title: String {
+            switch state {
+            case "other", "kept": tr("Chưa dùng được")
+            case "fetching": tr("Đang tải tệp từ Hailo")
+            case "starting": tr("Đang khởi động")
+            case "works": tr("Đang chạy")
+            case "failed": tr("Không chạy")
+            default: tr("Không có chip")
+            }
+        }
+        var symbol: String {
+            switch state {
+            case "fetching", "starting": "clock"
+            case "works": "checkmark.circle.fill"
+            case "failed": "exclamationmark.triangle.fill"
+            default: "minus.circle"
+            }
+        }
+        var words: String {
+            switch state {
+            case "other": tr("Máy chủ có một chip Hailo khác loại. App mới dùng được Hailo-8. Bộ xử lý của máy chủ vẫn tìm người như thường.")
+            case "kept": tr("Máy chủ có chip Hailo-8, nhưng hệ điều hành chưa giao chip cho app. Bộ xử lý của máy chủ vẫn tìm người như thường.")
+            case "fetching", "starting", "failed": tr("Trong lúc đó, bộ xử lý của máy chủ vẫn tìm người như thường.")
+            case "works": tr("Chip Hailo-8 đang tìm người trong hình.")
+            default: ready ? tr("Bộ xử lý của máy chủ đang tìm người trong hình. Bạn không cần làm gì thêm.") : tr("Bản máy chủ này chưa có phần tìm người.")
+            }
+        }
+    }
+
+    let api: API
+    @State private var chip: Chip?
+    @State private var trying = false
+    @State private var error: Error?
+
+    var body: some View {
+        SoftForm {
+            if let chip {
+                Section {
+                    Label(chip.title, systemImage: chip.symbol).font(.headline)
+                    if chip.tookMs > 0, !chip.busy { LabeledContent("Mỗi ảnh mất", value: tr("\((Double(chip.tookMs) / 1000).formatted(.number.precision(.fractionLength(0 ... 2)))) giây")) }
+                    if !chip.problem.isEmpty { Text(chip.problem).foregroundStyle(Color.alertText) }
+                    if chip.state == "failed" { Button("Thử lại", systemImage: "arrow.clockwise", action: again).disabled(trying) }
+                } footer: { Text(chip.words) }
+            } else { LoadingOrRetry { await load() } }
+        }
+        .navigationTitle("Chip AI").navigationBarTitleDisplayMode(.inline).tip("ai-chip")
+        .task(id: chip?.busy) {
+            if chip == nil { await load() }
+            while chip?.busy == true, (try? await Task.sleep(for: .seconds(2))) != nil { await load() }
+        }
+        .errorAlert($error)
+    }
+
+    private func load() async {
+        do { chip = try await api.get("/api/chip") } catch where !error.isCancellation { if chip == nil { self.error = error } } catch {} // while it is busy the next try is near
+    }
+
+    private func again() {
+        trying = true
+        Task {
+            defer { trying = false }
+            do { try await api.perform("POST", "/api/chip/try"); await load() } catch where !error.isCancellation { self.error = error } catch {}
         }
     }
 }

@@ -363,7 +363,8 @@ struct HomeView: View {
             if map == nil { map = try await api.get("/api/map") }
             cameras = try await api.get("/api/cameras")
             let all: [HouseAlert] = try await api.get("/api/alerts")
-            alerts = all.filter { $0.endedAt == 0 }
+            let open = all.filter { $0.endedAt == 0 }
+            alerts = open.filter(\.takenBy.isEmpty) + open.filter { !$0.takenBy.isEmpty } // what nobody has taken yet comes first
             events = try await api.get("/api/events")
             questions = (try? await api.get("/api/questions")) ?? questions // old answers show their own age
             kids = (try? await api.get("/api/children")) ?? kids // an older server has none
@@ -515,10 +516,10 @@ struct AskView: View {
             .navigationTitle("Trợ lý nhà").tip("assistant")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Xong") { dismiss() } }
-            .confirmationDialog("Bỏ ghim \(unpinning?.text ?? "")? Cả nhà không còn thấy câu trả lời này.", isPresented: Binding(get: { unpinning != nil }, set: { if !$0 { unpinning = nil } }),
+            .confirmationDialog("Bỏ ghim \(unpinning?.text ?? "")?", isPresented: Binding(get: { unpinning != nil }, set: { if !$0 { unpinning = nil } }),
                                 titleVisibility: .visible, presenting: unpinning) { question in
                 Button("Bỏ ghim", role: .destructive) { run { try await api.perform("DELETE", "/api/questions/\(question.id)"); try await reload() } }
-            }
+            } message: { _ in Text("Cả nhà không còn thấy câu trả lời này.") }
             .errorAlert($error)
         }
     }

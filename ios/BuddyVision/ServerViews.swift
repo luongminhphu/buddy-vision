@@ -671,9 +671,9 @@ private struct SignInForm: View {
         .navigationTitle(way.name).navigationBarTitleDisplayMode(.inline)
         .keepsTyped(id != way.clientId || tenant != way.tenant || !secret.isEmpty)
         .onAppear { if id.isEmpty { (id, tenant) = (way.clientId, way.tenant) } }
-        .confirmationDialog(Text(way.spare ? "Gỡ cài đặt \(way.name) đã lưu ở đây? Máy chủ dùng lại cài đặt trong cấu hình của nó." : "Gỡ đăng nhập bằng \(way.name)? Người đang dùng cách này không đăng nhập lại được."), isPresented: $removing, titleVisibility: .visible) {
+        .confirmationDialog(Text(way.spare ? "Gỡ cài đặt \(way.name) đã lưu ở đây?" : "Gỡ đăng nhập bằng \(way.name)?"), isPresented: $removing, titleVisibility: .visible) {
             Button("Gỡ", role: .destructive) { run { try await api.perform("DELETE", "/api/signin/\(way.id)") } }
-        }
+        } message: { Text(way.spare ? "Máy chủ dùng lại cài đặt trong cấu hình của nó." : "Người đang dùng cách này không đăng nhập lại được.") }
         .errorAlert($error)
     }
 

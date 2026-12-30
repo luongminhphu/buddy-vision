@@ -87,10 +87,10 @@ struct PlacesView: View {
         }
         .navigationTitle("Khu vực").tip("areas")
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { PlaceForm(api: api, places: places ?? [], place: $0) }
-        .confirmationDialog("Xoá \(removing?.name ?? "")? Khu vực và camera bên trong được chuyển lên cấp trên. Người chỉ được xem khu vực này sẽ mất quyền xem camera của nó.",
+        .confirmationDialog("Xoá \(removing?.name ?? "")?",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { place in
             Button("Xoá khu vực", role: .destructive) { run { try await api.perform("DELETE", "/api/places/\(place.id)") } }
-        }
+        } message: { _ in Text("Khu vực và camera bên trong được chuyển lên cấp trên. Người chỉ được xem khu vực này sẽ mất quyền xem camera của nó.") }
         .modifier(Sorts(api: api, asked: $sorting) { await load() })
         .task { await load() }
         .errorAlert($error)

@@ -45,7 +45,7 @@ struct DiagnosisView: View {
             }
         }
         .navigationTitle("Chẩn đoán").navigationBarTitleDisplayMode(.inline).tip("diagnosis")
-        .confirmationDialog("Tắt kết nối? Mã đang dùng ngừng hoạt động ngay.", isPresented: $stopping, titleVisibility: .visible) { Button("Tắt kết nối", role: .destructive, action: stop) }
+        .confirmationDialog("Tắt kết nối?", isPresented: $stopping, titleVisibility: .visible) { Button("Tắt kết nối", role: .destructive, action: stop) } message: { Text("Mã đang dùng ngừng hoạt động ngay.") }
         .errorAlert($error)
         .task {
             repeat { await load() } while (try? await Task.sleep(for: .seconds(5))) != nil // the computer connects meanwhile

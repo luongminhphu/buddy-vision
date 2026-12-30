@@ -92,9 +92,9 @@ struct MapEditor: View {
             } message: {
                 Text("Mỗi chiều từ 1 đến 50 mét. Phòng mới nằm cạnh phòng trước.")
             }
-            .confirmationDialog("Xoá tường và phòng đã quét hoặc nhập tay? Vị trí camera và mô hình từ tệp GLB vẫn được giữ.", isPresented: $clearing, titleVisibility: .visible) {
+            .confirmationDialog("Xoá tường và phòng đã quét hoặc nhập tay?", isPresented: $clearing, titleVisibility: .visible) {
                 Button("Xoá tường và phòng", role: .destructive) { map.surfaces = [] }
-            }
+            } message: { Text("Vị trí camera và mô hình từ tệp GLB vẫn được giữ.") }
             .errorAlert($error)
         }
     }

@@ -22,7 +22,7 @@ final class DemoTests: XCTestCase {
     private func setting(_ part: String, _ app: XCUIApplication) {
         let pages = ["Cá nhân hoá": ["Giao diện", "Sắp xếp"], "Tài khoản": ["Hồ sơ", "Người dùng", "Đăng nhập", "Nhật ký hoạt động"], "Thông báo": ["Trên thiết bị này", "Lời nhắc", "Kênh cảnh báo"],
                      "Tự động hoá": ["Tự động hoá", "Thời tiết hôm nay", "An toàn cho bé"], "Địa điểm": ["Quy tắc", "Hoạt động thường nhật"], "Thiết bị": ["Thiết bị thông minh", "Router", "Imou", "Firmware"],
-                     "AI": ["Dịch vụ AI"], "Máy chủ": ["Cập nhật", "Sao lưu", "Nhật ký lỗi", "Chẩn đoán"]]
+                     "AI": ["Dịch vụ AI", "Chip AI"], "Máy chủ": ["Cập nhật", "Sao lưu", "Nhật ký lỗi", "Chẩn đoán"]]
         guard let page = pages.first(where: { $0.value.contains(part) }) else { return XCTFail("no page has \(part)") }
         row(page.key, app).tap()
         guard part != page.value[0] else { return }
@@ -1141,6 +1141,29 @@ final class DemoTests: XCTestCase {
         app.buttons["10"].firstMatch.tap()
         XCTAssertTrue(said("16 bit: 230,1", app).appears(within: 5))
         shot("205-modbus-register")
+    }
+
+    /// An AI chip that stopped, and is tried again.
+    @MainActor
+    func testChip() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launchEnvironment["CHIP"] = "1"
+        app.launch()
+        app.tabBars.buttons["Cài đặt"].tap()
+        setting("Chip AI", app)
+        XCTAssertTrue(app.staticTexts["Không chạy"].appears(within: 5))
+        shot("206-chip-failed")
+        app.buttons["Thử lại"].tap()
+        XCTAssertTrue(app.staticTexts["Đang chạy"].appears(within: 15)) // by itself, after it started
+        XCTAssertFalse(app.buttons["Thử lại"].exists)
+        shot("207-chip-works")
+        app.buttons["Dịch vụ AI"].tap()
+        let remove = app.buttons["Xoá key đã lưu"]
+        dig(remove, app)
+        remove.tap()
+        XCTAssertTrue(app.staticTexts["AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình."].appears(within: 5))
+        shot("208-question")
     }
 
     /// The Zigbee stick in the server: use it, let a device in, remove it, stop.

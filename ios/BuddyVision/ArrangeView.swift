@@ -40,9 +40,9 @@ struct ArrangeView: View {
                         }
                 } header: { TipHeader("Thứ tự camera", "sort") }
             }
-            Button("Về cách sắp xếp ban đầu") { resetting = true }.confirmationDialog("Đặt lại toàn bộ cách sắp xếp và giao diện? Logo của bạn được giữ nguyên.", isPresented: $resetting, titleVisibility: .visible) {
+            Button("Về cách sắp xếp ban đầu") { resetting = true }.confirmationDialog("Đặt lại toàn bộ cách sắp xếp và giao diện?", isPresented: $resetting, titleVisibility: .visible) {
                 Button("Đặt lại", role: .destructive) { save { [logo = session.layout.logo] in $0 = Layout(logo: logo) } }.removes()
-            }
+            } message: { Text("Logo của bạn được giữ nguyên.") }
             .disabled(session.layout == Layout(logo: session.layout.logo))
         }
         .environment(\.editMode, .constant(.active)) // shows the drag handles at once

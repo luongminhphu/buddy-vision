@@ -52,7 +52,7 @@ struct SettingsGroup {
         SettingsGroup(title: "Tự động hoá", symbol: "point.3.connected.trianglepath.dotted", pages: [.automations, .weather, .children]),
         SettingsGroup(title: .sites, symbol: "building.2", pages: [.rules, .rhythm]),
         SettingsGroup(title: .devices, symbol: "web.camera", pages: [.gadgets, .router, .imou, .firmware]),
-        SettingsGroup(title: "AI", symbol: "sparkles", pages: [.ai]),
+        SettingsGroup(title: "AI", symbol: "sparkles", pages: [.ai, .aiChip]),
         SettingsGroup(title: "Máy chủ", symbol: "server.rack", pages: [.update, .backup, .domain, .problems, .diagnosis]),
     ]
 
@@ -122,6 +122,7 @@ struct SettingsPage: View {
         case .rhythm: RhythmView(api: api)
         case .channels: ChannelsView(api: api)
         case .ai: AIView(api: api)
+        case .aiChip: ChipView(api: api)
         case .diagnosis: DiagnosisView(api: api)
         case .users: UsersView(api: api)
         case .signin: SignInsView(api: api)
@@ -198,7 +199,7 @@ struct AccountView: View {
         }
         .navigationTitle("Hồ sơ").navigationBarTitleDisplayMode(.inline).tip("account")
         .task { keys = try? await api.get("/api/me/passkeys") } // an older server has none
-        .confirmationDialog("Gỡ passkey \(removing?.name ?? "")? Máy đó không đăng nhập bằng passkey này được nữa.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+        .confirmationDialog("Gỡ passkey \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { key in
             Button("Gỡ passkey", role: .destructive) {
                 Task {
@@ -206,13 +207,13 @@ struct AccountView: View {
                     if let fresh: Passkeys = try? await api.get("/api/me/passkeys") { keys = fresh }
                 }
             }
-        }
-        .confirmationDialog("Đăng xuất khỏi iPhone này? Lần tới bạn phải đăng nhập lại.", isPresented: $goingOut, titleVisibility: .visible) {
+        } message: { _ in Text("Máy đó không đăng nhập bằng passkey này được nữa.") }
+        .confirmationDialog("Đăng xuất khỏi iPhone này?", isPresented: $goingOut, titleVisibility: .visible) {
             Button("Đăng xuất khỏi iPhone này", role: .destructive) { Task { await session.signOut() } }
-        }
-        .confirmationDialog("Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.", isPresented: $leaving, titleVisibility: .visible) {
+        } message: { Text("Lần tới bạn phải đăng nhập lại.") }
+        .confirmationDialog("Xoá tài khoản của bạn khỏi máy chủ này?", isPresented: $leaving, titleVisibility: .visible) {
             Button("Xoá tài khoản", role: .destructive) { Task { do { try await session.deleteAccount() } catch { self.error = error } } }
-        }
+        } message: { Text("Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.") }
         .errorAlert($error)
     }
 }
@@ -277,17 +278,17 @@ struct UsersView: View {
         .toolbar { Button("Thêm người", systemImage: "plus") { adding = true } }
         .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) { AddUserView(api: api) }
         .sheet(item: $limiting, onDismiss: { Task { await load() } }) { AccessView(api: api, user: $0) }
-        .confirmationDialog("Xoá \(removing?.name ?? "")? Người này bị đăng xuất ngay.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+        .confirmationDialog("Xoá \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { user in
             Button("Xoá người dùng", role: .destructive) { run { try await api.perform("DELETE", "/api/users/\(user.id)") } }
-        }
+        } message: { _ in Text("Người này bị đăng xuất ngay.") }
         .confirmationDialog("Đổi vai trò của \(promoting?.user.name ?? "") thành \(promoting?.role.label ?? "")?", isPresented: Binding(get: { promoting != nil }, set: { if !$0 { promoting = nil } }), titleVisibility: .visible) {
             if let (user, role) = promoting { Button("Đổi") { run { try await api.perform("PUT", "/api/users/\(user.id)", ["role": role]) } } }
         } message: { Text(promoting?.role.detail ?? "") }
-        .confirmationDialog("Đặt lại mã đăng nhập cho \(resetting?.name ?? "")? Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực. Passkey của họ cũng bị xoá.",
+        .confirmationDialog("Đặt lại mã đăng nhập cho \(resetting?.name ?? "")?",
                             isPresented: Binding(get: { resetting != nil }, set: { if !$0 { resetting = nil } }), titleVisibility: .visible, presenting: resetting) { user in
             Button("Đặt lại mã đăng nhập") { run { try await api.perform("POST", "/api/users/\(user.id)/reset-mfa") } }
-        }
+        } message: { _ in Text("Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực. Passkey của họ cũng bị xoá.") }
         .task { await load() }
         .errorAlert($error)
     }
