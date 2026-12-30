@@ -42,7 +42,26 @@ pub struct Cable {
     pub me: [u8; 6], // its address, when the tree says it
 }
 
-/// A card in the PCI Express slot that a program may drive. Its windows are open already.
+/// The controller of the PCI Express slot of a Raspberry Pi 5 or a Compute Module 4. On a Pi 4 it has a USB chip instead.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Bridge {
+    pub at: usize,
+    pub line: usize,          // its interrupt for the calls of a card
+    pub window: Range<usize>, // what it passes on to the card,
+    pub there: usize,         // and where that begins to the card
+    pub reach: Range<usize>,  // the memory that a card may be shown
+    pub speed: u32,           // which generation of the standard, 0 when the tree does not say
+    pub five: Option<Five>,
+}
+
+/// What it takes more on a Raspberry Pi 5.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Five {
+    pub reset: (usize, u32), // where this bit switches the controller off; 4 bytes on it switches it on
+    pub settle: usize,       // where the lines of all slots are measured
+}
+
+/// A card in the PCI Express slot that a program may drive.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Slot {
     pub settings: usize, // where the kernel sees them
@@ -52,6 +71,7 @@ pub struct Slot {
     pub reach: Range<usize>,  // the memory it can read and write by itself
     pub shift: usize,         // it finds that memory at an address larger by this
     pub together: bool,       // it sees what is in the caches
+    pub rung: Option<usize>,  // the interrupt lasts until a 1 is written there; else each one counts by itself
 }
 
 /// A list of a few things, as there is no memory to give yet.
@@ -97,7 +117,8 @@ pub struct Machine {
     pub random: Option<usize>, // its source of random numbers
     pub card: Option<Card>,
     pub net: Option<Cable>,
-    pub slot: Option<Slot>, // shortcut: no driver for the slot of a Raspberry Pi yet, only for that of the emulator
+    pub bridge: Option<Bridge>,
+    pub slot: Option<Slot>, // what is different about it in an emulator
     pub ask: Ask,
     pub cpus: Few<Cpu, 16>,
 }
@@ -158,9 +179,10 @@ impl<'a> Node<'a> {
     }
 }
 
-/// The first interrupt of a device, as the controller counts.
-fn line(node: &Node) -> Option<usize> {
-    node.get("interrupts").filter(|i| i.len() >= 8).map(|i| 32 * (number(&i[..4]) == 0) as usize + number(&i[4..8]))
+/// An interrupt of a device, as the controller counts.
+fn line(node: &Node, which: usize) -> Option<usize> {
+    let i = node.get("interrupts")?.chunks_exact(12).nth(which)?;
+    Some(32 * (number(&i[..4]) == 0) as usize + number(&i[4..8]))
 }
 
 /// Goes through all nodes. Each is shown at the end of the way that leads to it from the root.
@@ -188,26 +210,52 @@ fn walk<'a>(all: &'a [u8], mut f: impl FnMut(&[Node<'a>])) {
     }
 }
 
-/// The pieces of the address space that belong to the last node of a way, as the processor sees them. A bus may show its
-/// devices at other addresses than the processor does; what it does not show is left out.
+/// Where the processor sees what has this address on the last of these buses. A bus may show its devices at other
+/// addresses than the processor does; what it does not show is left out.
+fn seen(buses: &[Node], mut at: usize) -> Option<usize> {
+    for i in (1..buses.len()).rev() {
+        let ranges = buses[i].get("ranges")?;
+        if ranges.is_empty() {
+            continue;
+        }
+        let (here, there) = (buses[i].cells("#address-cells", 2), buses[i - 1].cells("#address-cells", 2));
+        let room = buses[i].cells("#size-cells", 1);
+        at = ranges.chunks_exact(here + there + room).find_map(|r| {
+            let within = at.checked_sub(number(&r[..here]))?;
+            (within < number(&r[here + there..])).then(|| number(&r[here..here + there]) + within)
+        })?;
+    }
+    Some(at)
+}
+
+/// The slot for cards. Of its own addresses it says what kind they are, in 4 bytes before each.
+fn bridge(way: &[Node], five: bool) -> Option<Bridge> {
+    let (node, above) = way.split_last().unwrap();
+    let cells = above.last()?.cells("#address-cells", 2);
+    let parts = |name| node.get(name).unwrap_or(&[]).chunks_exact(20 + cells);
+    let plain = |r: &&[u8]| number(&r[..4]) >> 24 & 3 == 2 && number(&r[4..12]) < 1 << 32;
+    let window = parts("ranges").find(plain)?;
+    let (from, size) = (seen(above, number(&window[12..12 + cells]))?, number(&window[12 + cells..]));
+    let memory = parts("dma-ranges").next()?;
+    let reach = number(&memory[12..12 + cells]);
+    Some(Bridge {
+        at: places(way).next()?.start,
+        line: line(node, 1)?,
+        window: from..from + size,
+        there: number(&window[4..12]),
+        reach: reach..reach + number(&memory[12 + cells..]),
+        speed: node.get("max-link-speed").map_or(0, number) as u32,
+        five: five.then_some(Five { reset: (0, 0), settle: 0 }), // see the end of read()
+    })
+}
+
+/// The pieces of the address space that belong to the last node of a way, as the processor sees them.
 fn places<'a>(way: &'a [Node<'a>]) -> impl Iterator<Item = Range<usize>> + 'a {
     let (node, above) = way.split_last().unwrap();
     let (a, s) = above.last().map_or((8, 4), |p| (p.cells("#address-cells", 2), p.cells("#size-cells", 1)));
     let reg = node.get("reg").unwrap_or(&[]);
     reg.chunks_exact((a + s).max(1)).filter_map(move |r| {
-        let (mut at, size) = (number(&r[..a]), number(&r[a..]));
-        for i in (1..above.len()).rev() {
-            let ranges = above[i].get("ranges")?;
-            if ranges.is_empty() {
-                continue;
-            }
-            let (here, there) = (above[i].cells("#address-cells", 2), above[i - 1].cells("#address-cells", 2));
-            let room = above[i].cells("#size-cells", 1);
-            at = ranges.chunks_exact(here + there + room).find_map(|r| {
-                let within = at.checked_sub(number(&r[..here]))?;
-                (within < number(&r[here + there..])).then(|| number(&r[here..here + there]) + within)
-            })?;
-        }
+        let (at, size) = (seen(above, number(&r[..a]))?, number(&r[a..]));
         (size > 0).then(|| at..at.saturating_add(size))
     })
 }
@@ -229,6 +277,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
         random: None,
         card: None,
         net: None,
+        bridge: None,
         slot: None,
         ask: Ask::Nobody,
         cpus: Few::new(),
@@ -265,8 +314,15 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
     if !port.starts_with(b"/") {
         port = other_names.and_then(|n| n.each().find(|v| v.0 == port)).map_or(&[], |v| text(v.1));
     }
+    let (mut reset, mut settle, mut which) = (None, None, 0);
     walk(all, |way| {
         let (node, above) = way.split_last().unwrap();
+        // The slot of a Pi 5 is switched off in its tree until somebody writes a line in a file, for which nobody shall
+        // have to ask. The other two there are for the chip with the network, which its software has started, and for none.
+        if node.is("brcm,bcm2712-pcie") && node.name == b"pcie@1000110000" {
+            m.bridge = bridge(way, true);
+            which = node.get("resets").map_or(0, |r| number(&r[r.len() - 4..]));
+        }
         if !node.works() {
             return;
         }
@@ -298,12 +354,18 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             }
         } else if node.is("arm,pl031") {
             m.clock = first();
+        } else if node.is("brcm,bcm2711-pcie") {
+            m.bridge = bridge(way, false);
+        } else if node.is("brcm,brcmstb-reset") {
+            reset = first();
+        } else if node.is("brcm,bcm7216-pcie-sata-rescal") {
+            settle = first();
         } else if node.is("brcm,bcm2835-pm-wdt") {
             m.watchdog = first();
         } else if node.is("brcm,bcm2711-rng200") {
             m.random = first();
         } else if node.is("brcm,bcm2711-genet-v5") {
-            if let (Some(at), Some(line)) = (first(), line(node)) {
+            if let (Some(at), Some(line)) = (first(), line(node, 0)) {
                 let me = ["mac-address", "local-mac-address"].into_iter().find_map(|n| node.get(n)?.try_into().ok()).unwrap_or([0; 6]);
                 m.net = Some(Cable { at, line, me });
             }
@@ -311,7 +373,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             // The first one: the other of a Raspberry Pi 5 is for its radio.
             let mut p = places(way).map(|r| r.start);
             let (at, more) = (p.next(), p.next());
-            let line = line(node);
+            let line = line(node, 0);
             let bus = &above[above.len() - 1];
             let cells = [bus.cells("#address-cells", 2), above[above.len() - 2].cells("#address-cells", 2), bus.cells("#size-cells", 1)];
             let (mut reach, mut shift) = (0..1 << 32, 0);
@@ -333,6 +395,13 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             };
         }
     });
+    if let Some(five) = m.bridge.as_mut().and_then(|b| b.five.as_mut()) {
+        match (reset, settle) {
+            // 32 to a bank, and each bank has six registers.
+            (Some(reset), Some(settle)) => *five = Five { reset: (reset + which / 32 * 24, 1 << (which % 32)), settle },
+            _ => m.bridge = None,
+        }
+    }
     // The clock is another node. Only one that never changes says how fast it is.
     if let Some(card) = &mut m.card {
         let which = card.clock.take();

@@ -77,6 +77,7 @@ for b in "$out"/bcm*; do
 done
 rustc=$(cd "$here/../kernel" && rustup which rustc)
 "$rustc" --edition 2024 -o "$out/boards" "$here/boards.rs"
+"$rustc" --edition 2024 -O -o "$out/slot" "$here/slot.rs"
 # The driver of the AI chip, and what stands in for the chip.
 hailo=$here/../../server/face/hailo
 (cd "$hailo" && cargo build --release --quiet --locked --features stand-in --example stand_in
@@ -95,7 +96,7 @@ chip() { # <what the stand-in does wrong, and when> <a check, or a look at how l
   "$hailo/target/release/examples/stand_in" "$door" $1 > "$log" 2>&1 &
   local there=$!
   while [ ! -S "$door" ] && kill -0 $there; do sleep 0.1; done
-  files=files_chip extra=,memory-backend=m "${@:2}" -object memory-backend-memfd,id=m,size=2G,share=on -device "{\"driver\":\"vfio-user-pci\",\"socket\":{\"type\":\"unix\",\"path\":\"$door\"}}" 2> >(grep -v 'enable error recovery' >&2)
+  files=files_chip extra=${extra:-},memory-backend=m "${@:2}" -object memory-backend-memfd,id=m,size=2G,share=on -device "{\"driver\":\"vfio-user-pci\",\"socket\":{\"type\":\"unix\",\"path\":\"$door\"}}" 2> >(grep -v 'enable error recovery' >&2)
   for wait in {1..50}; do ! grep -q '^stand-in' "$log" || break; sleep 0.1; done
   kill $there 2> /dev/null || true
   if ! grep -q ' 0 strays, wrong: None' "$log"; then echo 'FAIL the stand-in for the AI chip'; cat "$log"; fi
@@ -212,6 +213,8 @@ most_jobs=$((($(nproc) + 1) / 2))
 board() { if "$out/boards" "$@"; then echo "ok   reads the device trees of Raspberry Pi $1"; else echo "FAIL the device trees of Raspberry Pi $1"; fi; }
 beside board 4 "$out"/bcm2711*
 beside board 5 "$out"/bcm2712*
+slot_starts() { if said=$("$out/slot" 2>&1); then echo 'ok   the slot of a Raspberry Pi 5 and a CM4 starts, stops and says what is in it'; else echo 'FAIL the slot of a Raspberry Pi'; echo "$said"; fi; }
+beside slot_starts
 ready='4 processors are ready.*all programs are done'
 kernel=moved extra=,virtualization=on check 'another address, and started as a Raspberry Pi 5 does it' 'once /together' "$ready"
 # What starts the kernel may leave more switched on above it than Linux's rules promise: here, that a look at the
@@ -289,6 +292,7 @@ if "${QEMU:-qemu-system-aarch64}" -device help 2>&1 | grep -q '"vfio-user-pci"';
   done
   export cpu=
   kernel=trying beside chip '' check_now 'the AI chip: when it does not answer, only its own program ends' 'once /card silent' 'fine after it was silent.*all programs are done'
+  kernel=trying extra=,virtualization=on beside chip '' check_now 'the AI chip: it is pulled out and put back' 'once /card pulled' 'fine after it was pulled.*all programs are done'
   kernel=emulated beside chip '' check_now 'the AI chip: one program after another has it' 'once /drive 100 0; once /fuzz 3' 'drive: fine.*all programs are done'
   for one in 20 300; do kernel=trying beside chip '' check_now "the AI chip, one page in $one refused" "once /fuzz 3 $one; once /card 40; once /card 40; once /drive 50 0" 'all programs are done'; done
   for command in 'once /card' 'once /drive 20 0'; do kernel=emulated beside chip '' visit_now "$command"; done

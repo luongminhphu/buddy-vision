@@ -4,7 +4,7 @@
 //! call that has to wait is simply made again once something changed.
 use crate::memory::{self, PAGE, READ, RUN, Space, WRITE};
 use crate::program::{Cell, RETURN, WORDS, load};
-use crate::{cable, calls, cpu, disk, files, power_off, read_reg, say, since_start, things};
+use crate::{cable, calls, cpu, disk, files, lent, power_off, read_reg, say, since_start, things};
 use core::arch::asm;
 
 pub const THREADS: usize = 512;
@@ -46,6 +46,7 @@ pub struct Floats {
 unsafe extern "C" {
     pub fn keep_floats(to: *mut Floats);
     pub fn load_floats(from: *const Floats);
+    fn take_error() -> usize; // a memory error that waits; says what the processor says about it
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -284,7 +285,7 @@ extern "C" fn trap(which: usize, f: &mut Frame) {
     let (why, place) = (read_reg!("esr_el1"), read_reg!("far_el1"));
     cpu::lock();
     let all = all();
-    if which != 8 && which != 9 && !(which == 11 && all.end_with_device()) {
+    if which != 8 && which != 9 && !(which == 11 && all.memory_fails()) {
         panic!("the memory reports an error, reason {why:#x}");
     }
     let t = all.cpus[cpu::number()].thread.expect("a thread");
@@ -322,6 +323,12 @@ extern "C" fn trap(which: usize, f: &mut Frame) {
 }
 
 impl All {
+    /// A card did not answer. True if that explains it, so that the machine goes on.
+    fn memory_fails(&mut self) -> bool {
+        let gone = lent::is_gone(); // before its program is ended, and the slot started again
+        self.end_with_device() || gone
+    }
+
     /// A card did not answer. A processor says so late, perhaps when somebody else runs already, so it ends whoever
     /// sees a card's registers. False if nobody does.
     pub fn end_with_device(&mut self) -> bool {
@@ -551,7 +558,7 @@ impl All {
 
     /// When the kernel has to be back for its own work.
     fn soon(&self, now: u64) -> u64 {
-        let port = if self.port_at > 0 { self.port_at } else { NEVER }.min(disk::until()).min(cable::until());
+        let port = if self.port_at > 0 { self.port_at } else { NEVER }.min(disk::until()).min(cable::until()).min(lent::until());
         if self.emptying + self.closing > 0 { port.min(now + PORT_AGAIN) } else { port }
     }
 
@@ -576,6 +583,7 @@ impl All {
         self.tell(now);
         disk::tick(now);
         cable::tick(now);
+        lent::tick(now);
         self.feed_port(now);
         let changed = core::mem::take(&mut things::all().changed);
         if changed != 0 {
@@ -725,11 +733,24 @@ impl All {
             self.feed_port(since_start()); // the kernel may have said something since the look at the clock
             // Now and then it comes in for nothing: that is how it notices when another one is stuck in here.
             cpu::timer(since_start() + 1_000_000_000, self.earliest);
+            #[cfg(feature = "try")]
+            crate::trying::sleeps();
             cpu::unlock();
             unsafe { asm!("dsb sy", "wfi") };
             cpu::lock();
             self.cpus[me].idle = false;
             cpu::heard();
+            if read_reg!("isr_el1") & 1 << 8 != 0 {
+                // It would wake a processor that sleeps again and again, and come out in the next program.
+                let why = unsafe { take_error() };
+                #[cfg(feature = "try")]
+                {
+                    *crate::trying::TAKEN.get() += 1;
+                }
+                if !self.memory_fails() {
+                    panic!("the memory reports an error, reason {why:#x}");
+                }
+            }
         }
     }
 

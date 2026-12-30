@@ -17,6 +17,7 @@
 #include <sys/mman.h>
 #include <sys/random.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #define CARD "/dev/vfio/devices/vfio0"
 #define REACH "/dev/iommu"
@@ -187,6 +188,34 @@ static int silent(void) {
   in_turn();
   return printf(wrong ? "card: %d WRONG\n" : "card: fine after it was silent\n", wrong), !!wrong;
 }
+/* It is pulled out of its slot, and put back: the machine goes on, and whoever wants it then gets it as good as new. */
+static uint64_t ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000ul + t.tv_nsec / 1000000; }
+static int pulled(void) {
+  uint32_t w = 0;
+  int card = open(CARD, O_RDWR), reach = open(REACH, O_RDWR);
+  is(bind_to(card, reach), 0);
+  is(syscall(9011, 1), 0);
+  is(pread(card, &w, 4, SETTINGS), 4);
+  is(w, 0xffffffff);
+  /* the kernel asked it as well, and hears late that nobody answered: when all sleep, and when a program runs */
+  is(syscall(9013), 0);
+  usleep(50000);
+  is(syscall(9014), 1); /* or it would wake the processor again and again */
+  is(syscall(9012), 0);
+  usleep(50000);
+  close(card), close(reach);
+  uint64_t since = ms();
+  is(open(CARD, O_RDWR), -ENOENT); /* only after it has looked for one */
+  since = ms() - since;
+  is(since >= 190 && since < 1000, 1);
+  is(open(REACH, O_RDWR), -ENOENT);
+  is(syscall(9011, 0), 0);
+  is(open(CARD, O_RDWR), -ENOENT);
+  usleep(1100000);
+  in_turn();
+  return printf(wrong ? "card: %d WRONG\n" : "card: fine after it was pulled\n", wrong), !!wrong;
+}
+
 static void holds(void) {
   int card = open(CARD, O_RDWR), reach = open(REACH, O_RDWR);
   is(bind_to(card, reach), 0);
@@ -209,7 +238,7 @@ static void *at_random(void *none) {
     switch (r() % 20) {
       case 0: case 1: open(CARD, O_RDWR); break;
       case 2: case 3: open(REACH, O_RDWR); break;
-      case 4: if (r() % 4 == 0) close(a); break;
+      case 4: if (r() % 4 == 0) close(a); else if (r() % 200 == 0) syscall(9011, 1), usleep(r() % 3000), syscall(9011, 0); break;
       case 5: case 6: bind_to(a, b); break;
       case 7: attach(a, 1); break;
       case 8: calls(a, b); break;
@@ -237,6 +266,7 @@ int main(int count, char **v) {
     return printf(wrong ? "card: %d WRONG\n" : "card: as it should be\n", wrong), !!wrong;
   }
   if (!strcmp(v[1], "silent")) return silent();
+  if (!strcmp(v[1], "pulled")) return pulled();
   if (!strcmp(v[1], "holds")) holds();
   if (!strcmp(v[1], "random")) {
     pthread_t t;
@@ -248,10 +278,12 @@ int main(int count, char **v) {
   for (int i = 0, id, how; i < atoi(v[1]); i++) {
     char *w[] = {"card", "random", 0};
     if (posix_spawn(&id, "/card", 0, 0, w, 0)) return printf("card: no child\n"), 1;
-    usleep(2000 + i * 7919 % 150000);
+    usleep(105000 + i * 7919 % 150000); /* the slot takes the first 100 ms */
     kill(id, 9);
     waitpid(id, &how, 0);
   }
+  syscall(9011, 0);
+  usleep(1100000);
   in_turn(); /* after all that it is as good as new */
   return printf(wrong ? "card: %d WRONG\n" : "card: as it should be\n", wrong), !!wrong;
 }

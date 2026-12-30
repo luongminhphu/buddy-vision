@@ -139,10 +139,12 @@ pub const CONSOLE: u128 = 1 << 126;
 pub const PROGRAM: u128 = 1 << 127;
 /// And the one for the memory card.
 pub const DISK: u128 = 1 << 125;
+/// And the one for the slot of a Raspberry Pi, when it has started.
+pub const SLOT: u128 = 1 << 124;
 
 /// Everything else shares the other bits, so a thread is now and then woken for nothing, but never missed.
 fn bit(i: usize) -> u128 {
-    1 << (i % 125)
+    1 << (i % 124)
 }
 
 static ALL: Cell<Option<All>> = Cell::new(None);

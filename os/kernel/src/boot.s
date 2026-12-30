@@ -29,6 +29,10 @@
     msr vpidr_el2, x1
     mrs x1, mpidr_el1
     msr vmpidr_el2, x1
+.if TRYING
+    adrp x1, ABOVE
+    msr vbar_el2, x1
+.endif
     ldr x1, =CONTROL                // whatever was there before: nobody has set it for the level below
     msr sctlr_el1, x1
     mov x1, #0x3c5
@@ -194,11 +198,23 @@ _others:
 .endm
 
 .section .text
+.if TRYING                          // the level above, where an emulator has it: a call from the kernel to there makes
+.balign 4096                        // a memory error, as a card that does not answer does
+ABOVE:
+    .skip 0x400
+    mrs x9, hcr_el2
+    orr x9, x9, #0x100
+    orr x9, x9, #0x20
+    msr hcr_el2, x9
+    eret
+.endif
 .balign 2048
 .global VECTORS
 VECTORS:
     fall 0; fall 1; fall 2; fall 3          // the kernel, on a program's stack: never
-    fall 4; fall 5; fall 6; fall 7          // the kernel
+    fall 4; fall 5; fall 6                  // the kernel
+.balign 128                                 // it lets no memory error in, but at take_error, where that is all it wants
+    eret
     entry 8; entry 9; entry 10; entry 11    // a program
     fall 12; fall 13; fall 14; fall 15      // 32 bit programs: never
 
@@ -247,6 +263,14 @@ restore:
     ldp x0, x1, [sp]
     add sp, sp, #288
     eret
+
+.global take_error
+take_error:
+    msr daifclr, #4
+    isb
+    msr daifset, #4
+    mrs x0, esr_el1
+    ret
 
 .global begin                       // this processor starts to take turns
 begin:

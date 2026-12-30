@@ -441,6 +441,9 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             let kind = if name == b"dev/null" {
                 Kind::Nothing
             } else if let Some(part) = lent::part(name) {
+                if lent::is_starting() {
+                    return Ok(later(all, t, things::SLOT));
+                }
                 lent::open(part)?
             } else if sockets::is_file(name) {
                 if flags & 3 != 0 {

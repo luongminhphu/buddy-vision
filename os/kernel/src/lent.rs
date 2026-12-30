@@ -6,11 +6,14 @@
 //! On a machine whose card does not see the caches, the program goes past them too, and the kernel does not: a call that
 //! gets an address in there fails with "bad address". The driver only computes there, so it never meets that.
 //! shortcut: one card, to one program at a time; a list of them when a machine has two
-//! shortcut: nothing but the driver's manners keeps the emulated card to its piece; a machine's own slot has a window
+//! shortcut: nothing but the driver's manners keeps the emulated card to its piece; a machine's own slot has a window, see
+//! slot.rs, which also starts the card afresh after each program that had it
 use crate::memory::{self, PAGE, READ, Space, WRITE};
 use crate::program::{BAD_ADDRESS, Cell, NO_FILE, NO_MEMORY, NOT_ALLOWED, WRONG};
 use crate::things::{self, Kind, NONE};
-use crate::{cpu, say, tree::Slot};
+use crate::slot::{self, Driver, Registers};
+use crate::tree::{Machine, Slot};
+use crate::{KOFF, cpu, say, since_start};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Part {
@@ -18,8 +21,32 @@ pub enum Part {
     Reach, // what it may reach
 }
 
+/// The slot of a Raspberry Pi. Where it is mapped, the kernel sees each register at KOFF.
+struct Real;
+
+impl Registers for Real {
+    fn read(&self, at: usize) -> u32 {
+        #[cfg(feature = "emulated")]
+        if at >= crate::emulated::PLAYED {
+            return crate::emulated::played(at);
+        }
+        unsafe { ((at + KOFF) as *const u32).read_volatile() }
+    }
+
+    fn write(&self, at: usize, x: u32) {
+        #[cfg(feature = "emulated")]
+        if at >= crate::emulated::PLAYED {
+            return crate::emulated::play(at, x);
+        }
+        unsafe { ((at + KOFF) as *mut u32).write_volatile(x) }
+    }
+}
+
 struct Lent {
     slot: Slot,
+    bridge: Driver<Real>,
+    tried: u64, // when the slot last came to an end with its start
+    worn: bool, // a program had the card since
     room: usize,
     message: usize, // where its settings say how it calls
     held: [bool; 2],
@@ -51,12 +78,30 @@ fn get() -> Option<&'static mut Lent> {
 }
 
 impl Lent {
+    /// A card that is not there reads as all ones, and hears nothing.
     fn read<T>(&self, at: usize) -> T {
-        unsafe { ((self.slot.settings + at) as *const T).read_volatile() }
+        const { assert!(size_of::<T>() <= 4) };
+        let none = (&u32::MAX as *const u32).cast();
+        unsafe { if self.is_there() { ((self.slot.settings + at) as *const T).read_volatile() } else { core::ptr::read(none) } }
     }
 
     fn write<T>(&self, at: usize, x: T) {
-        unsafe { ((self.slot.settings + at) as *mut T).write_volatile(x) }
+        if self.is_there() {
+            unsafe { ((self.slot.settings + at) as *mut T).write_volatile(x) }
+        }
+    }
+
+    fn is_there(&self) -> bool {
+        self.bridge.is_there()
+    }
+
+    /// Nobody has the card any more, so the next one shall find it as it is after power on.
+    fn rest(&mut self) {
+        if self.worn && self.held == [false; 2] && self.shown == 0 {
+            self.worn = false;
+            self.bridge.restart(since_start());
+            cpu::quiet(self.slot.line);
+        }
     }
 
     /// Whether the card may call, and whom.
@@ -70,44 +115,104 @@ impl Lent {
     }
 }
 
-pub fn start(slot: Option<Slot>) {
-    let Some(slot) = slot else { return };
+pub fn start(m: &mut Machine) {
+    let Some(b) = m.bridge.take() else { return };
+    let slot = match m.slot.take() {
+        Some(slot) => slot, // of the emulator
+        None => {
+            memory::device(b.at, 0xa000);
+            if let Some(five) = &b.five {
+                memory::device(five.reset.0, 8);
+                memory::device(five.settle, 12);
+            }
+            let at = b.at + KOFF;
+            Slot { settings: at + slot::SETTINGS, windows: [const { 0..0 }; 6], line: b.line, bell: slot::RING, reach: b.reach.clone(), shift: Driver::<Real>::shift(&b), together: false, rung: Some(at + slot::RUNG) }
+        }
+    };
     let Some(room) = memory::reachable_at(ROOM, ROOM, &slot.reach) else { return say!("no memory for the AI chip") };
-    let mut l = Lent { slot, room, message: 0, held: [false; 2], shown: 0, used: [0; ROOM / PAGE / 64], bound: false, attached: false, ring: NONE };
-    let mut at = (l.read::<u32>(0x34) & 0xfc) as usize;
-    for _ in 0..48 {
-        if at < 0x40 {
-            break;
+    let bridge = Driver::new(Real, b, room..room + ROOM);
+    *LENT.get() = Some(Lent { slot, bridge, tried: 0, worn: false, room, message: 0, held: [false; 2], shown: 0, used: [0; ROOM / PAGE / 64], bound: false, attached: false, ring: NONE });
+}
+
+impl Lent {
+    /// Tells a card that has just begun whom it calls.
+    fn greet(&mut self) {
+        self.message = 0;
+        let mut at = (self.read::<u32>(0x34) & 0xfc) as usize;
+        for _ in 0..48 {
+            if at < 0x40 {
+                break;
+            }
+            let head: u32 = self.read(at);
+            if head & 0xff == 5 {
+                self.message = at;
+            }
+            if head & 0xff == 0x10 {
+                // The Hailo-8 loses its way when its line dozes for a moment (L0s): its maker switches that off as well.
+                // The other end of the line does not either, see slot.rs.
+                self.write(at + 16, self.read::<u16>(at + 16) & !3);
+            }
+            at = (head >> 8 & 0xfc) as usize;
         }
-        let head: u32 = l.read(at);
-        if head & 0xff == 5 {
-            l.message = at;
+        if self.message == 0 {
+            return say!("the AI chip has no way to call"); // nor has any real one
         }
-        if head & 0xff == 0x10 {
-            // The Hailo-8 loses its way when its line dozes for a moment (L0s): its maker switches that off as well.
-            // shortcut: only on the card's side; a slot's own driver has to do the other
-            l.write(at + 16, l.read::<u16>(at + 16) & !1);
+        let (to, what) = self.slot.bell;
+        let wide = self.read::<u16>(self.message + 2) & 1 << 7 != 0;
+        self.write(self.message + 4, to as u32);
+        if wide {
+            self.write(self.message + 8, (to >> 32) as u32);
         }
-        at = (head >> 8 & 0xfc) as usize;
+        self.write(self.message + if wide { 12 } else { 8 }, what as u16);
+        if self.slot.rung.is_some() { cpu::listen(self.slot.line) } else { cpu::listen_once(self.slot.line) }
+        say!("there is an AI chip, for one program");
     }
-    if l.message == 0 {
-        return say!("the AI chip has no way to call"); // nor has any real one
+}
+
+/// The scheduler looks at the clock. The slot of a Raspberry Pi takes its time to start.
+pub fn tick(now: u64) {
+    let Some(l) = get() else { return };
+    let b = &mut l.bridge;
+    if !b.tick(now) {
+        return;
     }
-    let (to, what) = l.slot.bell;
-    let wide = l.read::<u16>(l.message + 2) & 1 << 7 != 0;
-    l.write(l.message + 4, to as u32);
-    if wide {
-        l.write(l.message + 8, (to >> 32) as u32);
+    l.tried = now;
+    if let Some(why) = b.nobody() {
+        say!("{why}");
+    } else {
+        l.slot.windows = b.windows.clone();
+        l.greet();
     }
-    l.write(l.message + if wide { 12 } else { 8 }, what as u16);
-    cpu::listen_once(l.slot.line);
-    say!("there is an AI chip, for one program");
-    *LENT.get() = Some(l);
+    things::all().changed |= things::SLOT;
+}
+
+pub fn until() -> u64 {
+    get().map_or(u64::MAX, |l| l.bridge.until())
+}
+
+/// Whether a program that wants the card has to wait until the slot has started. One that found nothing a while ago tries
+/// again: somebody may have put a card in, or it was too slow.
+pub fn is_starting() -> bool {
+    const AGAIN: u64 = 1_000_000_000;
+    let Some(l) = get() else { return false };
+    let b = &mut l.bridge;
+    if b.until() == u64::MAX && l.held == [false; 2] && l.shown == 0 && !b.is_there() && since_start() - l.tried > AGAIN {
+        b.restart(since_start());
+    }
+    b.until() != u64::MAX
+}
+
+/// A memory error came that no program explains: the kernel itself asked a card that has just gone.
+pub fn is_gone() -> bool {
+    get().is_some_and(|l| l.bridge.is_ready() && !l.is_there())
 }
 
 /// Its interrupt came.
 pub fn heard(line: usize) {
     if let Some(l) = get().filter(|l| l.slot.line == line) {
+        if let Some(at) = l.slot.rung.filter(|_| l.bridge.is_ready()) {
+            unsafe { (at as *mut u32).write_volatile(1) };
+        }
         cpu::quiet(line); // until its program has looked: one that rings without end must not keep everybody busy
         if l.ring != NONE {
             things::all().count(l.ring);
@@ -131,7 +236,7 @@ pub fn part(name: &[u8]) -> Option<Part> {
 }
 
 pub fn open(part: Part) -> Result<Kind, isize> {
-    let l = get().ok_or(NO_FILE)?;
+    let l = get().filter(|l| l.message != 0 && l.is_there()).ok_or(NO_FILE)?;
     // Nobody gets in who would share its memory with someone else. While somebody holds what it may reach, whatever is
     // shown is theirs, and the card is of no use to others.
     if l.held[part as usize] || l.shown > 0 && !l.held[Part::Reach as usize] {
@@ -151,6 +256,7 @@ pub fn close(part: Part) {
         l.calls(NONE);
     }
     (l.bound, l.attached) = (false, false);
+    l.rest();
 }
 
 /// A program sees this page of it no more.
@@ -160,6 +266,7 @@ pub fn unseen(page: usize) {
     if let Some(i) = page.checked_sub(l.room).map(|n| n / PAGE).filter(|i| *i < ROOM / PAGE) {
         l.used[i / 64] &= !(1 << (i % 64));
     }
+    l.rest();
 }
 
 /// The program reads the card's settings.
@@ -229,7 +336,7 @@ pub fn ask(part: Part, space: &mut Space, what: usize, at: usize, done: usize, m
             if !matches!(things::all().thing(held(w[2] as usize)?).kind, Kind::Lent(Part::Reach)) || l.bound {
                 return Err(WRONG);
             }
-            l.bound = true;
+            (l.bound, l.worn) = (true, true);
             l.write(COMMAND, l.read::<u16>(COMMAND) | ANSWERS);
             put(space, 3, &[2])?;
         }

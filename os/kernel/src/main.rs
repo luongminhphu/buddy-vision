@@ -22,6 +22,7 @@ mod lent;
 mod memory;
 mod program;
 mod random;
+mod slot;
 mod sockets;
 mod things;
 mod tree;
@@ -31,7 +32,10 @@ mod turns;
 #[cfg(feature = "emulated")]
 mod virtio;
 
-global_asm!(include_str!("boot.s"));
+#[cfg(not(feature = "try"))]
+global_asm!(concat!(".equ TRYING, 0\n", include_str!("boot.s")));
+#[cfg(feature = "try")]
+global_asm!(concat!(".equ TRYING, 1\n", include_str!("boot.s")));
 
 /// Physical memory appears at this distance.
 pub const KOFF: usize = 0xffff_ff80_0000_0000;
@@ -266,7 +270,7 @@ extern "C" fn main(tree: usize, loaded: usize) -> ! {
     emulated::find(&mut machine);
     disk::start(&machine, size);
     cable::start(&machine, size);
-    lent::start(machine.slot.take());
+    lent::start(&mut machine);
     turns::start(machine.command);
     cpu::lock(); // the others are in the kernel from here on
     let count = cpu::start_others(&machine);
