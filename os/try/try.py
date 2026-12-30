@@ -302,7 +302,7 @@ def power(m):
 
 def quiet(f, *a):
     try:
-        f(*a)
+        return f(*a)
     except OSError:
         pass
 

@@ -30,7 +30,14 @@ fn start() -> Error {
     let memory = fs::read_to_string("/proc/meminfo").ok().and_then(|m| m.split_whitespace().nth(1)?.parse::<u64>().ok()).unwrap_or(1 << 20) >> 10;
     // A sixteenth for its own memory: what the kernel remembers of the files does the rest, and AI and video need room too.
     let own = (memory / 16).clamp(32, 512);
-    Command::new("/bin/postgres").arg("-D").arg(home.join("db")).args(["-c", &format!("shared_buffers={own}MB"), "-c", &format!("effective_cache_size={}MB", memory / 2)]).exec()
+    let mut c = Command::new("/bin/postgres");
+    c.arg("-D").arg(home.join("db"));
+    // Said here and not in a file of the database, as that one may be a copy from a hub on Docker. Only this machine reaches it,
+    // at a socket that belongs to the app.
+    for word in [&format!("shared_buffers={own}MB"), &format!("effective_cache_size={}MB", memory / 2), "listen_addresses=", "unix_socket_directories=/run/db", "unix_socket_permissions=0770", "log_timezone=UTC", "timezone=UTC"] {
+        c.args(["-c", word]);
+    }
+    c.exec()
 }
 
 fn prepare(home: &Path) -> Result<()> {

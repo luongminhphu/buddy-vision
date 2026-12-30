@@ -738,12 +738,34 @@ func openStore(url string, key []byte) (*store, error) {
 		db.Close()
 		return nil, err
 	}
+	sortAgain(db)
 	st := &store{db: db, key: key, aead: aead}
 	if err := st.checkKey(); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return st, nil
+}
+
+// sortAgain makes the indexes of names anew when the database has come to another edition of the rules for sorting: with a new
+// PostgreSQL, or a copy that leads now on a machine with another one. An index in the old order would not find some names.
+func sortAgain(db *sql.DB) {
+	var name string
+	err := db.QueryRow(`SELECT quote_ident(datname) FROM pg_database WHERE datname = current_database() AND datcollversion <> pg_database_collation_actual_version(oid)`).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	if err == nil {
+		_, err = db.Exec(`REINDEX DATABASE ` + name)
+	}
+	if err == nil {
+		_, err = db.Exec(`ALTER DATABASE ` + name + ` REFRESH COLLATION VERSION`)
+	}
+	if err != nil {
+		slog.Error("indexes not made anew for the newer rules of sorting", "err", err) // and again at the next start
+		return
+	}
+	slog.Info("indexes made anew for the newer rules of sorting")
 }
 
 // checkKey stops a server whose key does not fit the database, before it hands out errors one camera at a time.

@@ -70,6 +70,7 @@ fn act(line: &str) -> Result<String> {
         }
         "read" => fs::read_to_string(more)?,
         "list" => fs::read_dir(more)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned() + " ").collect(),
+        "put" => more.split_once(' ').map(|(to, text)| fs::write(to, text)).unwrap().map(|()| "ok".into())?,
         "touch" => File::create(more).map(|_| "ok".into())?,
         "stay" => {
             Command::new(std::env::current_exe()?).arg("stay").spawn()?;

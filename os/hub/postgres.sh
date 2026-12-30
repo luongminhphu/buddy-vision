@@ -12,6 +12,8 @@ mkdir -p "$work"
 pg=5c839a2a08b9b87a349be97371fac6c5a2873b10 # 19.0
 icu=21d1eb0f306e1141c10931e914dfc038c06121da # 78.3
 get postgres postgres/postgres $pg 7b31aad7c9c2b4b1c51dd1e50b421eb0db4e0a7b598122eabd3dad1e85c266cf
+lz4=ebb370ca83af193212df4dcbadcc5d87bc0de2f0 # 1.10.0
+get lz4 lz4/lz4 $lz4 eb1a93e934d4fd29df6e2061ba0bf447568561764d758f4a5662c0e29370ffa9
 get icu unicode-org/icu $icu f06bcab72736ee9d55689033b8198a178562354128cf38edb2afc2e67e3fd931
 
 # Names sort the Vietnamese way, which is all that ICU is for. Of its 30 MB of data that needs under one.
@@ -37,13 +39,17 @@ make_icu() { # <chip> <more words>
 make_pg() { # <chip>
 	dir=$work/pg-$1
 	[ -f "$dir/done" ] && return
-	rm -rf "$dir" && mkdir -p "$dir" && cd "$dir"
+	rm -rf "$dir" && mkdir -p "$dir/lz4" && cd "$dir/lz4"
+	# Long values are packed with it. Those that come from a hub on Docker are too.
+	"$1-linux-gnu-gcc" $flags -O3 -c "$work/lz4-$lz4"/lib/lz4*.c "$work/lz4-$lz4/lib/xxhash.c"
+	"$1-linux-gnu-ar" rcs liblz4.a ./*.o
+	cd "$dir"
 	# Text search in other languages, Perl, Python, JIT, XML, GSS, LDAP, SSL: nobody asks for them, as only this machine reaches it.
 	# The second hub's way here is encrypted by the app.
 	CC="$1-linux-gnu-gcc" CXX="$1-linux-gnu-g++" CFLAGS="-O2 -ffunction-sections -fdata-sections" LDFLAGS="-Wl,--gc-sections -static-libgcc" \
-		ICU_CFLAGS="-I$work/icu-$1/to/include" ICU_LIBS="-L$work/icu-$1/to/lib -licui18n -licuuc -licudata -l:libstdc++.a -lm" \
+		ICU_CFLAGS="-I$work/icu-$1/to/include" ICU_LIBS="-L$work/icu-$1/to/lib -licui18n -licuuc -licudata -l:libstdc++.a -lm" LZ4_CFLAGS="-I$work/lz4-$lz4/lib" LZ4_LIBS="-L$dir/lz4 -llz4" \
 		run postgres sh "$work/postgres-$pg/configure" --prefix=/usr --host="$1-linux-gnu" --build=x86_64-linux-gnu --disable-nls --without-readline --without-zlib \
-		--with-icu --with-system-tzdata=/usr/share/zoneinfo --disable-rpath
+		--with-icu --with-lz4 --with-system-tzdata=/usr/share/zoneinfo --disable-rpath
 	run postgres make -j"$(nproc)" -C src all MAKELEVEL=0
 	run postgres make -C src install DESTDIR="$dir/to" MAKELEVEL=0
 	touch done
@@ -78,14 +84,6 @@ as=
 as="$as env LOCPATH=$new/locale LD_LIBRARY_PATH=$new/usr/lib TZ=UTC"
 run initdb $as "$new/usr/bin/initdb" -D "$new/db" -U buddy --auth=trust --encoding=UTF8 --locale=en_US.utf8 --locale-provider=icu --icu-locale=vi --no-instructions
 echo 'CREATE DATABASE buddy;' | run createdb $as "$new/usr/bin/postgres" --single -D "$new/db" postgres
-cat >> "$new/db/postgresql.conf" <<-'CONF'
-
-	# Buddy OS. Only this machine reaches it, at a socket that belongs to the app.
-	listen_addresses = ''
-	unix_socket_directories = '/run/db'
-	unix_socket_permissions = 0770
-	log_timezone = 'UTC'
-	timezone = 'UTC'
-CONF
+# How it is reached and what it may use is told by db/src/main.rs, also to a copy that comes from a hub on Docker.
 tar c -C "$new/db" --sort=name --owner=70 --group=70 . > "$out/new.tar"
 du -sh "$out"/* >&2

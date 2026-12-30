@@ -43,7 +43,7 @@ func onBuddyOS() bool {
 
 // prepareBuddyOS gives the app the folder that the updater makes elsewhere.
 func prepareBuddyOS() error {
-	updateDir = filepath.Join(os.Getenv("HOME"), "update")
+	updateDir, socketDir = filepath.Join(os.Getenv("HOME"), "update"), "/run/db"
 	return errors.Join(os.MkdirAll(filepath.Join(updateDir, "ask"), 0o700), os.MkdirAll(filepath.Join(updateDir, "state"), 0o700))
 }
 

@@ -9,6 +9,7 @@ mod dhcp;
 mod disk;
 mod net;
 mod settings;
+mod shared;
 mod sys;
 mod time;
 
@@ -221,6 +222,9 @@ fn start() -> Result<()> {
                 let _ = t.send(Event::Damaged);
             }
         })?;
+    }
+    if lost.is_none() && fs::exists("/bin/buddy-vision")? {
+        thread::Builder::new().name("shared".into()).spawn(shared::run)?;
     }
     thread::Builder::new().name("door".into()).spawn(move || answer(door, boot, broken, &t))?;
     children(tell)?;

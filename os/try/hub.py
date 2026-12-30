@@ -82,26 +82,34 @@ def first_start(m):
 
 
 def power(m):
-    """The power fails again and again while the database is written to. What it said is kept must be there, and nothing torn."""
-    known = 0
+    """The power fails again and again while four write to the database. What it said is kept must be there, and nothing torn."""
+    known = [0] * 4
     for turn in range(int(os.environ.get("CUTS", 4))):
         m.on().well()
         if turn == 0:
-            is_(m.ask("sql create table trial (n bigint primary key, more text)"), "ok")
-        there = [int(n) for n in m.ask("sql select n from trial order by n").split("|") if n != "ok"]
-        assert there[:known] == list(range(known)) and len(there) <= known + 1, f"turn {turn}: {len(there)} records, {known} promised"
+            is_(m.ask("sql create table trial (who int, n int, more text, primary key (who, n))"), "ok")
+        for who in range(4):
+            there = [int(n) for n in m.ask(f"sql select n from trial where who = {who} order by n").split("|") if n != "ok"]
+            assert there == list(range(len(there))) and known[who] <= len(there) <= known[who] + 1, f"turn {turn}: {len(there)} records, {known[who]} promised"
+            known[who] = len(there)
         is_(m.ask("sql select count(*) from trial where more <> repeat(n::text, 400)"), "0")
-        known = len(there)
-        end = time.monotonic() + base.luck.random() * 6
-        while time.monotonic() < end or known < 5:
-            is_(m.ask(f"sql insert into trial values ({known}, repeat('{known}', 400))"), "ok")
-            known += 1
-            if base.luck.randrange(40) == 0:
-                m.ask("sql checkpoint")
-        threading.Thread(target=lambda: base.quiet(m.ask, f"sql insert into trial values ({known}, repeat('{known}', 400))"), daemon=True).start()
-        time.sleep(base.luck.random() * 0.05)
+        is_(m.ask("sql set enable_seqscan = off; select count(*) from trial"), str(sum(known)))  # its index knows the same ones
+
+        def write(who):
+            while on and base.quiet(m.ask, f"sql insert into trial values ({who}, {known[who]}, repeat('{known[who]}', 400))", 5) == "ok":
+                known[who] += 1
+                if base.luck.randrange(60) == 0:
+                    base.quiet(m.ask, "sql checkpoint", 5)
+
+        on, before = True, sum(known)
+        all = [threading.Thread(target=write, args=(who,), daemon=True) for who in range(4)]
+        [t.start() for t in all]
+        time.sleep(1 + base.luck.random() * 6)
         m.cut()
-    print(f"   {m.starts} cuts, {known} records, {m.lost} pieces of 512 bytes never got to the disk")
+        on = False
+        [t.join() for t in all]
+        assert sum(known) > before, "nothing was written"
+    print(f"   {m.starts} cuts, {sum(known)} records, {m.lost} pieces of 512 bytes never got to the disk")
 
 
 def falls(m):
@@ -119,6 +127,50 @@ def falls(m):
     m.ask("sql copy (select 1) to '/data/db/db/postmaster.pid'")
     m.until("sql select n from trial", lambda s: s == "7" and m.ask("sql select pg_postmaster_start_time()") != before, 150)
     m.well()
+
+
+def shared(m):
+    """The address that two hubs share comes here when the server says so, is let go again, and is not taken from another one."""
+    at = "10.9.0.77"
+    m.on().well()
+
+    def wish(mode):
+        is_(m.ask('put /data/hub/address {"address":"%s","mode":"%s","at":%d}' % (at, mode, int(m.ask("clock")) // 1000)), "ok")
+
+    def there():
+        try:
+            socket.create_connection((at, 443), timeout=1).close()
+            return True
+        except OSError:
+            return False
+
+    def until(good, mode, wait):
+        end = time.monotonic() + wait
+        while there() != good:
+            assert time.monotonic() < end, f"{at} is {'not ' if good else ''}there after {wait} s"
+            if mode:
+                wish(mode)
+            time.sleep(0.5)
+
+    until(True, "hold", 30)
+    until(True, "hold", 5)
+    until(False, None, 60)  # nobody says so any more, as when the server hangs
+    until(True, "spare", 30)
+    is_(m.get("/healthz")[0], 200)  # its own address stays
+    wish("")
+    until(False, None, 10)
+    theirs = threading.Event()
+    threading.Thread(target=house.has, args=(at, theirs), daemon=True).start()
+    for _ in range(10):
+        wish("spare")
+        time.sleep(1)
+    assert "10.9.0.77" not in m.ask("read /proc/net/fib_trie"), "taken from another machine"
+    until_held = time.monotonic() + 100
+    while at not in m.ask("read /proc/net/fib_trie"):  # but the one that leads takes it after a minute
+        assert time.monotonic() < until_held
+        wish("hold")
+        time.sleep(1)
+    theirs.set()
 
 
 def images(m, system):
@@ -168,7 +220,7 @@ def bad_update(m):
     is_(m.ask("sql select n from trial"), "7")
 
 
-TRIALS = {t.__name__: t for t in [first_start, power, falls, update, bad_update]}
+TRIALS = {t.__name__: t for t in [first_start, power, falls, shared, update, bad_update]}
 
 if __name__ == "__main__":
     base.main(TRIALS, lambda _: Hub())

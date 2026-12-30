@@ -70,3 +70,18 @@ def names():  # house.test is here, and there is no other
         known, v4 = b[12:end - 4] == b"\5house\4test\0", b[end - 4:end - 2] == b"\0\1"
         answer = b"\xc0\x0c\0\1\0\1\0\0\0\x3c\0\4" + socket.inet_aton(HERE) if known and v4 else b""
         s.sendto(b[:2] + (b"\x81\x80" if known else b"\x81\x83") + b"\0\1" + (b"\0\1" if answer else b"\0\0") + bytes(4) + b[12:end] + answer, who)
+
+
+def has(address, end):
+    """Another machine of the house that has this address, until "end"."""
+    s = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(0x0806))
+    s.bind(("house", 0x0806))
+    s.settimeout(0.5)
+    me, at = b"\x02\x00\x00\x00\x00\x77", socket.inet_aton(address)
+    while not end.is_set():
+        try:
+            b, whom = s.recvfrom(100)
+        except TimeoutError:
+            continue
+        if b[6:8] == b"\x00\x01" and b[24:28] == at and b[8:14] != me:
+            s.sendto(b[:6] + b"\x00\x02" + me + at + b[8:18], ("house", 0x0806, 0, 0, b[8:14]))

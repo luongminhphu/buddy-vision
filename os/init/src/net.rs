@@ -2,6 +2,7 @@
 //!
 //! shortcut: one cable at a time, and only with a router that gives addresses; add fixed ones when a home needs them.
 use crate::dhcp::{self, Dhcp, NOWHERE, Place, SECOND, Step};
+use crate::shared::Here;
 use crate::time::Time;
 use crate::{grave, say, sys};
 use std::fs;
@@ -9,12 +10,14 @@ use std::io::Result;
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::Path;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 /// Where programs read who knows names. /etc/resolv.conf leads here.
 const NAMES: &str = "/run/resolv.conf";
 /// The clock was set by others, and not only from what we remember.
 pub static CLOCK_KNOWN: AtomicBool = AtomicBool::new(false);
+pub static HERE: Mutex<Option<Here>> = Mutex::new(None);
 
 struct Card {
     name: String,
@@ -152,6 +155,7 @@ pub fn keep() -> Result<()> {
                 }
                 (old, Some(card)) => {
                     if let Some((old, ..)) = old {
+                        here(None);
                         net.place(&old.name, Place::NONE)?;
                     }
                     say!("{} has a cable", card.name);
@@ -187,7 +191,9 @@ pub fn keep() -> Result<()> {
                 }
             }
             if dhcp.place != before {
+                here(None);
                 net.place(&card.name, dhcp.place)?;
+                here((dhcp.place.address != NOWHERE).then_some(Here { card: card.number, me: card.me, address: dhcp.place.address, mask: dhcp.place.mask }));
                 let names: String = dhcp.names.iter().filter(|n| **n != NOWHERE).map(|n| format!("nameserver {n}\n")).collect();
                 fs::write(format!("{NAMES}.new"), names)?;
                 fs::rename(format!("{NAMES}.new"), NAMES)?;
@@ -219,6 +225,10 @@ pub fn keep() -> Result<()> {
         unsafe { libc::poll(all.as_mut_ptr(), 3, wait) };
         while unsafe { libc::recv(news.as_raw_fd(), b.as_mut_ptr().cast(), b.len(), 0) } > 0 {}
     }
+}
+
+fn here(now: Option<Here>) {
+    *HERE.lock().unwrap_or_else(|e| e.into_inner()) = now;
 }
 
 fn now() -> u64 {
