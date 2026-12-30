@@ -1,0 +1,289 @@
+--- a/src/iface/interface/mod.rs
++++ b/src/iface/interface/mod.rs
+@@ -2,9 +2,6 @@
+ // of RFC 1122 that discuss Ethernet, ARP and IP for any IPv4 work
+ // and RFCs 8200 and 4861 for any IPv6 and NDISC work.
+ 
+-#[cfg(test)]
+-mod tests;
+-
+ #[cfg(feature = "medium-ethernet")]
+ mod ethernet;
+ #[cfg(feature = "medium-ieee802154")]
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -146,31 +146,19 @@
+ mod parsers;
+ mod rand;
+ 
+-#[cfg(test)]
++// Buddy OS: the sizes, written down here instead of chosen by features.
+ pub mod config {
+-    #![allow(unused)]
+-    pub const ASSEMBLER_MAX_SEGMENT_COUNT: usize = 4;
+-    pub const DNS_MAX_NAME_SIZE: usize = 255;
+-    pub const DNS_MAX_RESULT_COUNT: usize = 1;
+-    pub const DNS_MAX_SERVER_COUNT: usize = 1;
+-    pub const FRAGMENTATION_BUFFER_SIZE: usize = 4096;
+-    pub const IFACE_MAX_ADDR_COUNT: usize = 8;
+-    pub const IFACE_MAX_MULTICAST_GROUP_COUNT: usize = 4;
+-    pub const IFACE_MAX_ROUTE_COUNT: usize = 4;
++    pub const ASSEMBLER_MAX_SEGMENT_COUNT: usize = 32;
++    pub const IFACE_MAX_ADDR_COUNT: usize = 1;
++    pub const IFACE_MAX_MULTICAST_GROUP_COUNT: usize = 16;
++    pub const IFACE_MAX_ROUTE_COUNT: usize = 1;
++    pub const IFACE_NEIGHBOR_CACHE_COUNT: usize = 1;
++    // Of what is not here.
++    pub const FRAGMENTATION_BUFFER_SIZE: usize = 1;
+     pub const IFACE_MAX_PREFIX_COUNT: usize = 1;
+-    pub const IFACE_MAX_SIXLOWPAN_ADDRESS_CONTEXT_COUNT: usize = 4;
+-    pub const IFACE_NEIGHBOR_CACHE_COUNT: usize = 3;
+-    pub const REASSEMBLY_BUFFER_COUNT: usize = 4;
+-    pub const REASSEMBLY_BUFFER_SIZE: usize = 1500;
+-    pub const RPL_RELATIONS_BUFFER_COUNT: usize = 16;
+-    pub const RPL_PARENTS_BUFFER_COUNT: usize = 8;
+-    pub const IPV6_HBH_MAX_OPTIONS: usize = 4;
+-}
+-
+-#[cfg(not(test))]
+-pub mod config {
+-    #![allow(unused)]
+-    include!(concat!(env!("OUT_DIR"), "/config.rs"));
++    pub const IFACE_MAX_SIXLOWPAN_ADDRESS_CONTEXT_COUNT: usize = 1;
++    pub const REASSEMBLY_BUFFER_COUNT: usize = 1;
++    pub const REASSEMBLY_BUFFER_SIZE: usize = 1;
+ }
+ 
+ #[cfg(any(
+@@ -186,13 +174,3 @@
+ pub mod storage;
+ pub mod time;
+ pub mod wire;
+-
+-#[cfg(all(
+-    test,
+-    any(
+-        feature = "medium-ethernet",
+-        feature = "medium-ip",
+-        feature = "medium-ieee802154"
+-    )
+-))]
+-mod tests;
+--- a/src/rand.rs
++++ b/src/rand.rs
+@@ -3,25 +3,50 @@
+ 
+ #[derive(Debug)]
+ pub(crate) struct Rand {
+-    state: u64,
++    key: [u64; 2],
++    count: u64,
+ }
+ 
+ impl Rand {
+     pub(crate) const fn new(seed: u64) -> Self {
+-        Self { state: seed }
++        Self {
++            key: [seed, seed.rotate_left(32) ^ 0x9e37_79b9_7f4a_7c15],
++            count: 0,
++        }
+     }
+ 
+     pub(crate) fn rand_u32(&mut self) -> u32 {
+-        // sPCG32 from https://www.pcg-random.org/paper.html
+-        // see also https://nullprogram.com/blog/2017/09/21/
+-        const M: u64 = 0xbb2efcec3c39611d;
+-        const A: u64 = 0x7590ef39;
+-
+-        let s = self.state.wrapping_mul(M).wrapping_add(A);
+-        self.state = s;
+-
+-        let shift = 29 - (s >> 61);
+-        (s >> shift) as u32
++        // Buddy OS: SipHash-2-4 of a counter. Whoever connects to us sees these numbers, as the first of a connection,
++        // and must not be able to tell the ones that others get.
++        self.count += 1;
++        let mut v = [
++            self.key[0] ^ 0x736f_6d65_7073_6575,
++            self.key[1] ^ 0x646f_7261_6e64_6f6d,
++            self.key[0] ^ 0x6c79_6765_6e65_7261,
++            self.key[1] ^ 0x7465_6462_7974_6573,
++        ];
++        let mut rounds = |v: &mut [u64; 4], n: usize| {
++            for _ in 0..n {
++                v[0] = v[0].wrapping_add(v[1]);
++                v[2] = v[2].wrapping_add(v[3]);
++                v[1] = v[1].rotate_left(13) ^ v[0];
++                v[3] = v[3].rotate_left(16) ^ v[2];
++                v[0] = v[0].rotate_left(32);
++                v[2] = v[2].wrapping_add(v[1]);
++                v[0] = v[0].wrapping_add(v[3]);
++                v[1] = v[1].rotate_left(17) ^ v[2];
++                v[3] = v[3].rotate_left(21) ^ v[0];
++                v[2] = v[2].rotate_left(32);
++            }
++        };
++        for word in [self.count, 8 << 56] {
++            v[3] ^= word;
++            rounds(&mut v, 2);
++            v[0] ^= word;
++        }
++        v[2] ^= 0xff;
++        rounds(&mut v, 4);
++        (v[0] ^ v[1] ^ v[2] ^ v[3]) as u32
+     }
+ 
+     pub(crate) fn rand_u16(&mut self) -> u16 {
+--- a/src/socket/tcp.rs
++++ b/src/socket/tcp.rs
+@@ -150,13 +150,14 @@
+ /// K, according to RFC 6298
+ const RTTE_K: u32 = 4;
+ 
+-// RFC 6298 (2.4): Whenever RTO is computed, if it is less than 1 second, then the
+-// RTO SHOULD be rounded up to 1 second.
+-const RTTE_MIN_RTO: u32 = 1000;
++// Buddy OS: 200 ms as Linux has it, not the whole second of RFC 6298 (2.4), in which a live picture stands still.
++const RTTE_MIN_RTO: u32 = 200;
+ 
+ // RFC 6298 (2.5) A maximum value MAY be placed on RTO provided it is at least 60
+ // seconds
+-const RTTE_MAX_RTO: u32 = 60_000;
++// Buddy OS: not a minute, so that a connection goes on soon after the cable is in again, and is tried often enough
++// before it is given up.
++const RTTE_MAX_RTO: u32 = 8_000;
+ 
+ #[derive(Debug, Clone, Copy)]
+ #[cfg_attr(feature = "defmt", derive(defmt::Format))]
+@@ -523,6 +524,10 @@
+     local_rx_dup_acks: u8,
+     /// If a fast retransmit needs to occur
+     pending_fast_retransmit: bool,
++    /// Buddy OS: what was lost is being sent again, up to `recover`: all that was on its way when the first loss was
++    /// seen (RFC 6582). What comes before it says nothing about a new loss.
++    recovering: bool,
++    recover: TcpSeqNumber,
+ 
+     /// Duration for Delayed ACK. If None no ACKs will be delayed.
+     ack_delay: Option<Duration>,
+@@ -614,6 +619,8 @@
+             local_rx_last_seq: None,
+             local_rx_dup_acks: 0,
+             pending_fast_retransmit: false,
++            recovering: false,
++            recover: TcpSeqNumber::default(),
+             ack_delay: Some(ACK_DELAY_DEFAULT),
+             ack_delay_timer: AckDelayTimer::Idle,
+             challenge_ack_timer: Instant::from_secs(0),
+@@ -632,6 +639,18 @@
+         }
+     }
+ 
++    /// Buddy OS: how long the way there and back took, as the time that comes back with an answer says (RFC 7323). It
++    /// is right for what was sent twice too. Without it the wait stays doubled for as long as something is lost now and
++    /// then.
++    fn sample(&mut self, repr: &TcpRepr) {
++        if let (Some(now), Some(ts)) = (self.tsval_generator, repr.timestamp)
++            && ts.tsecr != 0
++            && now.wrapping_sub(ts.tsecr) < 120_000
++        {
++            self.rtte.sample(now.wrapping_sub(ts.tsecr));
++        }
++    }
++
+     /// Enable or disable TCP Timestamp.
+     pub fn set_tsval_generator(&mut self, generator: Option<TcpTimestampGenerator>) {
+         self.tsval_generator = generator;
+@@ -1063,6 +1082,7 @@
+         let seq = Self::random_seq_no(cx);
+         self.local_seq_no = seq;
+         self.remote_last_seq = seq;
++        (self.recovering, self.recover) = (false, seq);
+         Ok(())
+     }
+ 
+@@ -1919,6 +1939,7 @@
+                 self.local_seq_no = Self::random_seq_no(cx);
+                 self.remote_seq_no = repr.seq_number + 1;
+                 self.remote_last_seq = self.local_seq_no;
++                (self.recovering, self.recover) = (false, self.local_seq_no);
+                 self.remote_has_sack = repr.sack_permitted;
+                 self.remote_win_scale = repr.window_scale;
+                 // Remote doesn't support window scaling, don't do it.
+@@ -2116,7 +2137,12 @@
+                         }
+                     );
+ 
+-                    if self.local_rx_dup_acks == 3 {
++                    if self.local_rx_dup_acks == 3
++                        && !self.recovering
++                        && ack_number >= self.recover
++                    {
++                        self.recovering = true;
++                        self.recover = self.remote_last_seq;
+                         self.timer.set_for_fast_retransmit();
+                         net_debug!("started fast retransmit");
+                     }
+@@ -2130,6 +2156,16 @@
+                     );
+                 }
+ 
++                // Buddy OS: only a part of what was on its way has arrived, so the next piece is lost too. It is sent
++                // again now, not after the timer: that would be a second and more for each.
++                _ if self.recovering && ack_len > 0 && ack_number < self.recover => {
++                    self.local_rx_dup_acks = 0;
++                    self.local_rx_last_ack = Some(ack_number);
++                    self.pending_fast_retransmit = true;
++                    self.rtte.on_retransmit();
++                    self.sample(repr);
++                }
++
+                 // No duplicate ACK means we reset the duplicate ACK count
+                 // and notify the congestion controller of the fresh ACK
+                 _ => {
+@@ -2138,9 +2174,16 @@
+                         net_debug!("reset duplicate ACK count");
+                     }
+                     self.local_rx_last_ack = Some(ack_number);
++                    if ack_len > 0 {
++                        self.recovering = false;
++                        self.recover = self.recover.max(ack_number);
++                    }
+ 
+                     // Notify of fresh ACK
+                     self.rtte.on_ack(cx.now(), ack_number);
++                    if ack_len > 0 {
++                        self.sample(repr);
++                    }
+                     let new_flight_size = self.flight_size().saturating_sub(ack_len);
+                     self.congestion_controller.inner_mut().on_ack(
+                         cx.now(),
+@@ -2485,6 +2528,7 @@
+                 // Rewind "last sequence number sent", as if we never
+                 // had sent them. This will cause all data in the queue
+                 // to be sent again.
++                (self.recovering, self.recover) = (false, self.recover.max(self.remote_last_seq));
+                 self.remote_last_seq = self.local_seq_no;
+ 
+                 // Inform RTTE, so that it can can handle RTO backoff
+--- a/src/wire/tcp.rs
++++ b/src/wire/tcp.rs
+@@ -868,7 +868,8 @@
+     pub payload: &'a [u8],
+ }
+ 
+-pub type TcpTimestampGenerator = fn() -> u32;
++/// Buddy OS: the moment itself, in milliseconds. Whoever has the socket puts it there before the socket is used.
++pub type TcpTimestampGenerator = u32;
+ 
+ #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+ pub struct TcpTimestampRepr {
+@@ -889,7 +890,7 @@
+         generator: Option<TcpTimestampGenerator>,
+         tsval: u32,
+     ) -> Option<Self> {
+-        Some(Self::new(generator?(), tsval))
++        Some(Self::new(generator?, tsval))
+     }
+ }
+ 

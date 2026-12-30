@@ -1,0 +1,36 @@
+# What Buddy OS uses of smoltcp 0.14.0, with a few changes of our own (ours.patch). See take.py.
+[package]
+name = "smoltcp"
+version = "0.14.0"
+edition = "2024"
+license = "0BSD"
+description = "A TCP/IP stack designed for bare-metal, real-time systems without a heap."
+repository = "https://github.com/smoltcp-rs/smoltcp"
+
+[lib]
+doctest = false
+
+[features]
+default = [
+    "medium-ip", "medium-ethernet", "proto-ipv4", "proto-dhcpv4", # Ethernet and DHCP for their forms, not for their machinery
+    "socket", "socket-tcp", "socket-tcp-reno", "multicast", "auto-icmp-echo-reply",
+]
+medium-ip = []
+medium-ethernet = []
+proto-ipv4 = []
+proto-dhcpv4 = []
+socket = []
+socket-tcp = []
+socket-tcp-reno = []
+multicast = []
+auto-icmp-echo-reply = []
+
+[lints.rust]
+unexpected_cfgs = "allow" # the features that are not here
+
+[dependencies]
+managed = { version = "0.8", default-features = false, features = ["map"] }
+byteorder = { version = "1", default-features = false }
+heapless = "0.9"
+bitflags = { version = "1", default-features = false }
+cfg-if = "1"
