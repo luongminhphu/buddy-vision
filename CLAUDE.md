@@ -43,6 +43,28 @@ Thêm một tính năng, một loại phần cứng hoặc một công nghệ m�
 
 Chỉ giữ một thành phần trung gian có sẵn khi tự viết sẽ kém an toàn hoặc mất tính năng, ví dụ mã hoá, PostgreSQL và ffmpeg. Khi đó ghi lý do một câu cạnh chỗ dùng.
 
+## Tự viết từ đầu (build from scratch)
+
+Mặc định là tự viết, đo ni đóng giày cho app, nhất là mọi thứ trong `os/`. Không bắt đầu bằng cách ghép một khung, thư viện hay bản phân phối có sẵn rồi gọt bớt.
+
+- **Đi từ nhu cầu**: liệt kê đúng những việc app cần, thiết kế cho những việc đó, không mang theo phần thừa của giải pháp chung.
+- **Hiểu tới gốc**: đọc tài liệu chip, chuẩn giao thức và số đo thật, rồi viết bằng thiết kế của mình. Mã nguồn của người khác chỉ đọc để lấy sự kiện, không chép, không dịch lại. Giữ đúng giấy phép.
+- **Muốn mượn phải có lý do**: chỉ dùng đồ có sẵn khi tự viết sẽ kém an toàn, mất dữ liệu hoặc mất tính năng. Khi đó đặt nó sau một giao diện hẹp của mình và ghi vào danh sách dưới đây kèm điều kiện để thay.
+- **Đã mượn thì phải làm lại cho riêng Buddy OS**: không đưa nguyên bản đóng gói chung vào `os/`. Dựng từ mã nguồn ở một phiên bản cố định, bỏ phần app không dùng, chỉnh cho đúng chip, bộ nhớ, ổ đĩa và mạng của Buddy OS, đo bộ nhớ, CPU, độ trễ, dung lượng trước và sau. Chỉnh nào không cho lợi ích đo được thì bỏ.
+- **Chỉnh mà vẫn vá được**: mỗi thay đổi là một bản vá nhỏ, tách khỏi mã gốc và áp lại tự động, để lấy được bản vá bảo mật ngay khi có. Không đổi định dạng dữ liệu, giao thức sao chép hay thuật toán mã hoá.
+- **Tự viết phải chứng minh được**: qua cùng bộ thử với thứ nó thay, gồm cả lúc hỏng, bị tấn công và mất điện, và số đo không kém hơn. Chưa đạt thì chưa thay.
+- **Từ đầu không có nghĩa là khác chuẩn**: giao thức, định dạng và lệnh hệ thống vẫn theo chuẩn, để camera, trình duyệt và chương trình có sẵn chạy được ngay.
+- **Không viết lại thứ của app đang chạy tốt** chỉ vì nó không phải của mình.
+
+Những thứ còn mượn và vì sao:
+
+| Thứ còn mượn | Vì sao | Làm lại cho Buddy OS | Khi nào thay |
+|---|---|---|---|
+| PostgreSQL | Toàn vẹn dữ liệu, sao chép giữa hai máy | Bỏ phần không dùng, chỉnh bộ nhớ, tiến trình, cách ghi và cách nối cho nhân của mình; giữ nguyên định dạng và giao thức sao chép | Không thay |
+| Mã hoá, TLS | Tự viết dễ có lỗ hổng không ai thấy | Chỉ chọn phần cần và bật lệnh mã hoá của chip, không sửa thuật toán | Không thay |
+| ffmpeg | Quá nhiều định dạng video của các hãng | Chỉ dựng các định dạng camera thật sự dùng, ảnh đi thẳng vào vùng nhớ mà phần nhận diện đọc | Thay từng phần khi có bộ giải mã riêng cho phần cứng |
+| `smoltcp` cho TCP, ping và nhóm multicast | Sai sót chỉ lộ ra với hàng nghìn loại máy ngoài Internet | Đã cắt gọn, sửa cách phục hồi khi mất gói (`os/smoltcp/ours.patch`) | Khi bản tự viết qua hết bộ thử mạng trong `os/` và không chậm hơn |
+
 ## Buddy OS: một bên viết, một bên phản biện
 
 Áp dụng cho mọi việc trong `os/`: nhân, driver và phần xử lý chuyên biệt cho app.

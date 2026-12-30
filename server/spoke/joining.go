@@ -53,6 +53,15 @@ func (s *Station) Devices(ctx context.Context, call Call) (any, error) {
 			return nil, err
 		}
 		return nil, s.Order(ctx, o.Thing, o.Point, o.On)
+	case "pair", "unpair":
+		var id uint64
+		if err := json.Unmarshal(call.Data, &id); err != nil {
+			return nil, err
+		}
+		if call.Do == "pair" {
+			return s.PairMatter(ctx, call.Path, id)
+		}
+		return nil, s.UnpairMatter(ctx, id)
 	}
 	return nil, errors.New("unknown call")
 }

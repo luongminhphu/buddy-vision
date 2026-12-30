@@ -566,6 +566,11 @@ func (a *app) setupFor(id int64, follows bool) (setup spoke.Setup, err error) {
 	if setup.Gateway, err = a.store.gatewayPassword(id); err != nil {
 		return setup, err
 	}
+	if setup.Gateway != "" {
+		if setup.Matter, err = a.store.fabric(id, nil); err != nil {
+			return setup, err
+		}
+	}
 	list, err := a.store.sensors()
 	setup.Sensors = []spoke.Sensor{}
 	for _, x := range list {

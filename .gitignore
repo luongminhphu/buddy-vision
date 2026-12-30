@@ -9,3 +9,4 @@ deploy/docker/update/
 /server/camera/target/
 /server/face/target/
 /os/kernel/target/
+node_modules/

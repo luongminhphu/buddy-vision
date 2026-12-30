@@ -245,6 +245,8 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/nodes/{id}/gateway", admin, a.putGateway},
 		{"GET /api/nodes/{id}/gateway/found", admin, a.findJoinable},
 		{"POST /api/nodes/{id}/gateway/join", admin, a.joinGateway},
+		{"POST /api/nodes/{id}/matter", admin, a.addMatter},
+		{"POST /api/nodes/{id}/matter/remove", admin, a.removeMatter},
 		{"PUT /api/zigbee", admin, a.putZigbee},
 		{"PUT /api/zigbee/pairing", admin, a.pairZigbee},
 		{"POST /api/zigbee/remove", admin, a.removeZigbee},
