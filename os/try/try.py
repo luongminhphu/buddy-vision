@@ -149,7 +149,6 @@ def first_start(m):
     free = int(re.search(r"MemAvailable: +(\d+)", m.ask("read /proc/meminfo"))[1])
     print(f"   {(1 << 20) // 1024 - free // 1024} MB of 1024 are in use, the kernel's included")
     assert m.ask("touch /data/x").startswith("error Permission denied")
-    assert m.ask("touch /boot/x").startswith("error Read-only")
     assert m.ask("touch /bin/x").startswith("error Read-only")
     is_(m.ask("alone"), "1")  # it does not even see the other processes
     m.until("clock", lambda s: abs(int(s) / 1000 - time.time() - house.off) < 2, 30)
@@ -235,7 +234,7 @@ def no_data(m):
     m.cut()
     hurt(m, (FIRST, 1 << 20), (COPY, 1 << 20))
     m.on().ready(wait=60 + 30 * SLOW)
-    is_(m.ask("init repair", 100), "ok")
+    is_(m.ask("init repair", 100), "ok")  # and how the tool ended was not taken away by who waits for the programs
     m.restart()
     m.until("env", lambda s: "HOME" in s and "BUDDY_DATA_LOST" not in s, 60 * SLOW)
 

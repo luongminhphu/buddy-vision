@@ -10,12 +10,26 @@ use std::io::{Error, Result};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::FileExt;
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, TryLockError};
 use std::time::{Duration, Instant};
 
 const SECTOR: u64 = 512;
 const NEW: &str = "buddy-new";
 const DATA: &str = "buddy-data";
 pub const FLAGS: libc::c_ulong = libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOATIME;
+
+/// Held while a tool may be at work. Two of them on one disk would ruin it, and whoever waits for the programs of the app must
+/// not take away how a tool ended.
+static TOOLS: Mutex<()> = Mutex::new(());
+
+/// Does `f`, but not while a tool is at work.
+pub fn unless_busy<T>(f: impl FnOnce() -> T) -> Option<T> {
+    let _held = match TOOLS.try_lock() {
+        Err(TryLockError::WouldBlock) => return None,
+        held => held,
+    };
+    Some(f())
+}
 
 pub struct Disk {
     name: String,
@@ -66,6 +80,10 @@ pub fn find(way: &str) -> Disk {
 
 /// Mounts the data at `to`.
 pub fn data(disk: &Disk, to: &str) -> Result<()> {
+    unless_busy(|| mount(disk, to)).unwrap_or_else(|| Err(Error::other("it is being repaired")))
+}
+
+fn mount(disk: &Disk, to: &str) -> Result<()> {
     let file = File::options().read(true).write(true).open(format!("/dev/{}", disk.name))?;
     let size = fs::read_to_string(format!("/sys/class/block/{}/size", disk.name))?.trim().parse::<u64>().map_err(Error::other)?;
     let part = &disk.parts[3];
@@ -111,7 +129,7 @@ fn mend(part: &impl FileExt) -> Result<()> {
 
 /// Repairs at any price. What cannot be read or understood is lost, so this only runs when somebody has said so.
 pub fn repair(disk: &Disk) -> Result<()> {
-    run("e2fsck", &["-y", "-f", &disk.parts[3]], &[0, 1])
+    unless_busy(|| run("e2fsck", &["-y", "-f", &disk.parts[3]], &[0, 1])).unwrap_or_else(|| Err(Error::other("the disk is busy")))
 }
 
 /// Runs one of the tools for file systems. A large disk may keep it busy for minutes, so the watchdog is fed meanwhile, but

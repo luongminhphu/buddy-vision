@@ -229,7 +229,8 @@ fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: 
             save_clock();
         }
         match hear.recv_timeout(Duration::from_secs(1)) {
-            Ok(Event::Ended) => {
+            // Each second too: while a tool was at work, nobody looked.
+            Ok(Event::Ended) | Err(RecvTimeoutError::Timeout) => {
                 while let Some((pid, how)) = ended() {
                     // Everything else that ends here was left behind by a program, and needs no word.
                     if let Some(r) = all.iter_mut().find(|r| r.pid == pid) {
@@ -244,7 +245,6 @@ fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: 
                 stop(&mut all);
                 sys::restart(boot.words());
             }
-            Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return Err(Error::other("nobody tells what happens")),
         }
     }
@@ -261,7 +261,7 @@ fn fell(r: &mut Running, now: Duration) {
 
 fn ended() -> Option<(i32, ExitStatus)> {
     let mut how = 0;
-    let pid = unsafe { libc::waitpid(-1, &mut how, libc::WNOHANG) };
+    let pid = disk::unless_busy(|| unsafe { libc::waitpid(-1, &mut how, libc::WNOHANG) }).unwrap_or(0);
     (pid > 0).then(|| (pid, ExitStatus::from_raw(how)))
 }
 
@@ -275,7 +275,7 @@ fn run(p: &'static Program, lost: Option<&str>) -> Result<i32> {
         fs::create_dir(group(p))?;
         // One that eats all memory, or starts others without end, is stopped before the machine stands still.
         let memory = fs::read_to_string("/proc/meminfo")?.split_whitespace().nth(1).and_then(|k| k.parse::<u64>().ok()).ok_or_else(|| Error::other("how much memory?"))?;
-        fs::write(group(p) + "/memory.high", (memory / 10 * 8 * 1024).to_string())?; // from here on it gets slower
+        // No memory.high: without swap it only slows a program down until it stands still, and nothing ends it.
         fs::write(group(p) + "/memory.max", (memory / 10 * 9 * 1024).to_string())?;
         fs::write(group(p) + "/pids.max", NO_MORE_THREADS.to_string())?;
     }
