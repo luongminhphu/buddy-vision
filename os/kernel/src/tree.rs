@@ -42,7 +42,7 @@ pub struct Cable {
     pub me: [u8; 6], // its address, when the tree says it
 }
 
-/// The controller of the PCI Express slot of a Raspberry Pi 5 or a Compute Module 4. On a Pi 4 it has a USB chip instead.
+/// The controller of the PCI Express slot of a Raspberry Pi 5 or a Compute Module 4. On a Pi 4 it is for the USB chip.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Bridge {
     pub at: usize,
@@ -65,7 +65,6 @@ pub struct Five {
 #[derive(Clone, PartialEq, Debug)]
 pub struct Slot {
     pub settings: usize, // where the kernel sees them
-    pub windows: [Range<usize>; 6],
     pub line: usize,          // the interrupt that it causes when it writes
     pub bell: (usize, usize), // where, and what
     pub reach: Range<usize>,  // the memory it can read and write by itself
@@ -321,7 +320,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
         // have to ask. The other two there are for the chip with the network, which its software has started, and for none.
         if node.is("brcm,bcm2712-pcie") && node.name == b"pcie@1000110000" {
             m.bridge = bridge(way, true);
-            which = node.get("resets").map_or(0, |r| number(&r[r.len() - 4..]));
+            which = node.get("resets").and_then(|r| r.chunks_exact(4).last()).map_or(0, number);
         }
         if !node.works() {
             return;
@@ -356,6 +355,8 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             m.clock = first();
         } else if node.is("brcm,bcm2711-pcie") {
             m.bridge = bridge(way, false);
+        } else if node.name.starts_with(b"usb@") && above.iter().any(|n| n.is("brcm,bcm2711-pcie")) {
+            m.bridge = None; // no slot, but the USB chip of a Pi 4 or 400, which nobody shall switch off
         } else if node.is("brcm,brcmstb-reset") {
             reset = first();
         } else if node.is("brcm,bcm7216-pcie-sata-rescal") {

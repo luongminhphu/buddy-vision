@@ -138,6 +138,12 @@ impl<R: Registers> Driver<R> {
         self.is_ready() && self.line()
     }
 
+    /// Whether the card is still as it was started. One that was out for a moment has forgotten it all.
+    pub fn is_open(&self) -> bool {
+        let there = |w: &Range<usize>| (w.start - self.b.window.start + self.b.there) as u32;
+        self.is_there() && self.read(SETTINGS + 0x10) & !15 == there(&self.windows[0])
+    }
+
     fn line(&self) -> bool {
         self.read(STATUS) & 0x30 == 0x30
     }
@@ -202,7 +208,8 @@ impl<R: Registers> Driver<R> {
                 }
                 self.r.write(at, self.r.read(at) & !1);
                 self.settled = true;
-                (Step::Hold, 0)
+                self.hold_card(true); // its software may have looked for a disk there, and left it running
+                (Step::Hold, 200 * US)
             }
             Step::Hold => {
                 self.hold_bridge(true);
@@ -303,6 +310,8 @@ impl<R: Registers> Driver<R> {
         }
         if five {
             // A card that is silent costs a read 2 ms at most, and the answer is all ones, not a fault of memory.
+            // Linux waits 250 ms, with everybody else out of the kernel. shortcut: whether the line of a real card is
+            // ever away for longer without a fault is not measured; do that on the first board
             self.change(BUS, 0, 1 << 13 | 1 << 19);
             self.write(SILENCE, !0);
             self.write(PATIENCE, 1_500_000); // of 750 MHz

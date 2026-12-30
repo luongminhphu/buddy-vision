@@ -285,12 +285,12 @@ impl Registers for Played {
 }
 
 fn board(five: bool, slot: Option<Part>) -> (Played, Driver<Played>) {
-    let mut b = Board { now: 5 * MS, five, bridge_on: false, changed: 0, settled: None, card_on: Some(0), held: 0, pll: vec![], pll_free: 0, set: BTreeMap::new(), line_after: 30 * MS, out: false, slot, resets: 0 };
-    if five {
-        b.card_on = None; // since the machine was switched on
-    } else {
-        b.bridge_on = true; // its software has been there before
-    }
+    board_left(five, slot, !five)
+}
+
+/// `on`: its software has been there before, and left the card running.
+fn board_left(five: bool, slot: Option<Part>, on: bool) -> (Played, Driver<Played>) {
+    let b = Board { now: 5 * MS, five, bridge_on: on, changed: 0, settled: (five && on).then_some(0), card_on: on.then_some(0), held: 0, pll: vec![], pll_free: 0, set: BTreeMap::new(), line_after: 30 * MS, out: false, slot, resets: 0 };
     let played = Played(Rc::new(RefCell::new(b)));
     let b = if five {
         Bridge { at: AT, line: 256, window: 0x1b_8000_0000..0x1c_0000_0000, there: 0x8000_0000, reach: 0..64 << 30, speed: 2, five: Some(Five { reset: (RESETS, 1 << 11), settle: SETTLE }) }
@@ -368,6 +368,14 @@ fn main() {
                 wait(&b, &mut d);
                 assert_eq!(b.0.borrow().resets, resets + 1, "the chip forgets what it was at");
             }
+        }
+        for on in [false, true] {
+            let (b, mut d) = board_left(five, Some(chip()), on);
+            wait(&b, &mut d);
+            works(&b, &d, five);
+            assert!(d.is_open());
+            b.0.borrow_mut().slot.as_mut().unwrap().forget();
+            assert!(d.is_there() && !d.is_open());
         }
         // One that takes its time.
         for slot in [Part::card(HAILO_8, 700 * MS), behind(Part::card(NVME, 900 * MS), Part::card(HAILO_8, 600 * MS))] {

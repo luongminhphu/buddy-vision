@@ -21,7 +21,9 @@ fn main() {
             assert_eq!(m.card, Some(Card { at: 0xfe34_0000, more: None, line: 158, clock: None, reach: 0..0x4000_0000, shift: 0xc000_0000 }));
             assert_eq!(m.net, Some(Cable { at: 0xfd58_0000, line: 189, me: [0; 6] }));
             // Its window ends where the machine's own registers begin, and it does not reach beyond 3 GB.
-            assert_eq!(m.bridge, Some(Bridge { at: 0xfd50_0000, line: 180, window: 0x6_0000_0000..0x6_4000_0000, there: 0xc000_0000, reach: 0..0xc000_0000, speed: 0, five: None }));
+            // On the others it is for the USB chip.
+            let slot = file.contains("cm4");
+            assert_eq!(m.bridge, slot.then_some(Bridge { at: 0xfd50_0000, line: 180, window: 0x6_0000_0000..0x6_4000_0000, there: 0xc000_0000, reach: 0..0xc000_0000, speed: 0, five: None }));
             assert_eq!(cpus, [(0, Some(0xd8)), (1, Some(0xe0)), (2, Some(0xe8)), (3, Some(0xf0))]);
             assert_eq!(m.reserved.iter().next(), Some(&(0..0x1000))); // where the processors wait
             assert_eq!(memory, [0..0x3b40_0000, 0x4000_0000..0xfc00_0000, 0x1_0000_0000..0x1_8000_0000, 0x1_8000_0000..0x2_0000_0000]);

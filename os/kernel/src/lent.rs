@@ -111,7 +111,7 @@ impl Lent {
         if old != NONE {
             things::all().close(old);
         }
-        cpu::listen(self.slot.line); // it may have been quiet for the old one
+        cpu::listen_again(self.slot.line); // it may have been quiet for the old one
     }
 }
 
@@ -126,7 +126,7 @@ pub fn start(m: &mut Machine) {
                 memory::device(five.settle, 12);
             }
             let at = b.at + KOFF;
-            Slot { settings: at + slot::SETTINGS, windows: [const { 0..0 }; 6], line: b.line, bell: slot::RING, reach: b.reach.clone(), shift: Driver::<Real>::shift(&b), together: false, rung: Some(at + slot::RUNG) }
+            Slot { settings: at + slot::SETTINGS, line: b.line, bell: slot::RING, reach: b.reach.clone(), shift: Driver::<Real>::shift(&b), together: false, rung: Some(at + slot::RUNG) }
         }
     };
     let Some(room) = memory::reachable_at(ROOM, ROOM, &slot.reach) else { return say!("no memory for the AI chip") };
@@ -180,7 +180,6 @@ pub fn tick(now: u64) {
     if let Some(why) = b.nobody() {
         say!("{why}");
     } else {
-        l.slot.windows = b.windows.clone();
         l.greet();
     }
     things::all().changed |= things::SLOT;
@@ -190,21 +189,23 @@ pub fn until() -> u64 {
     get().map_or(u64::MAX, |l| l.bridge.until())
 }
 
-/// Whether a program that wants the card has to wait until the slot has started. One that found nothing a while ago tries
-/// again: somebody may have put a card in, or it was too slow.
+const AGAIN: u64 = 1_000_000_000;
+
+/// Whether a program that wants the card has to wait until the slot has started. If it was in vain a while ago, or the
+/// card was out in between, it starts again: somebody may have put a card in, or it was too slow.
 pub fn is_starting() -> bool {
-    const AGAIN: u64 = 1_000_000_000;
     let Some(l) = get() else { return false };
     let b = &mut l.bridge;
-    if b.until() == u64::MAX && l.held == [false; 2] && l.shown == 0 && !b.is_there() && since_start() - l.tried > AGAIN {
+    if b.until() == u64::MAX && l.held == [false; 2] && l.shown == 0 && since_start() - l.tried > AGAIN && !b.is_open() {
         b.restart(since_start());
     }
     b.until() != u64::MAX
 }
 
-/// A memory error came that no program explains: the kernel itself asked a card that has just gone.
+/// A memory error came that no program explains. On a CM4 a question to a card that is just going away is one, and it may
+/// come when the slot is starting again already, or has just found nothing.
 pub fn is_gone() -> bool {
-    get().is_some_and(|l| l.bridge.is_ready() && !l.is_there())
+    get().is_some_and(|l| !l.is_there() && (l.bridge.nobody().is_none() || since_start() - l.tried < AGAIN))
 }
 
 /// Its interrupt came.
@@ -223,7 +224,7 @@ pub fn heard(line: usize) {
 /// A program has read this counter.
 pub fn looked(ring: usize) {
     if let Some(l) = get().filter(|l| l.ring == ring) {
-        cpu::listen(l.slot.line);
+        cpu::listen_again(l.slot.line);
     }
 }
 
@@ -277,8 +278,15 @@ pub fn read(part: Part, from: usize, to: &mut [u8]) -> Result<usize, isize> {
         return Err(WRONG);
     }
     let n = to.len().min(PAGE - at);
+    // One question for each word: a card that is silent makes each of them long, so after the first it is asked who it is.
+    let mut word = !0;
+    let mut silent = false;
     for (i, b) in to[..n].iter_mut().enumerate() {
-        *b = l.read::<u32>((at + i) & !3).to_le_bytes()[(at + i) % 4];
+        if !silent && (i == 0 || (at + i) % 4 == 0) {
+            word = l.read::<u32>((at + i) & !3);
+            silent = word == !0 && l.read::<u32>(0) == !0;
+        }
+        *b = word.to_le_bytes()[(at + i) % 4];
     }
     Ok(n)
 }
@@ -300,7 +308,7 @@ pub fn write(part: Part, to: usize, from: &[u8]) -> Result<usize, isize> {
 pub fn show(part: Part, space: &mut Space, size: usize, may: u32, from: usize) -> Result<isize, isize> {
     let l = get().unwrap();
     let (which, at) = (from >> REGION, from & ((1 << REGION) - 1));
-    let window = l.slot.windows.get(which).filter(|w| part == Part::Card && l.bound && !w.is_empty()).ok_or(WRONG)?;
+    let window = l.bridge.windows.get(which).filter(|w| part == Part::Card && l.bound && !w.is_empty()).ok_or(WRONG)?;
     if at % PAGE != 0 || at.checked_add(size).is_none_or(|end| end > memory::up(window.len())) || size > AT_ONCE * PAGE || may & !(READ | WRITE) != 0 || may == 0 {
         return Err(WRONG);
     }
@@ -352,7 +360,7 @@ pub fn ask(part: Part, space: &mut Space, what: usize, at: usize, done: usize, m
             take(space, &mut w[..8])?;
             let size = match w[2] as usize {
                 SETTINGS => PAGE,
-                i if i < 6 => l.slot.windows[i].len(),
+                i if i < 6 => l.bridge.windows[i].len(),
                 _ => return Err(WRONG),
             };
             put(space, 1, &[if size == 0 { 0 } else if w[2] as usize == SETTINGS { 3 } else { 7 }])?;

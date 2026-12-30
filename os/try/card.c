@@ -213,7 +213,22 @@ static int pulled(void) {
   is(open(CARD, O_RDWR), -ENOENT);
   usleep(1100000);
   in_turn();
+  /* out for a moment while nobody has it */
+  usleep(1200000);
+  is(syscall(9015), 0);
+  in_turn();
   return printf(wrong ? "card: %d WRONG\n" : "card: fine after it was pulled\n", wrong), !!wrong;
+}
+
+/* It ends when it has just told a card something that is out by now: the machine hears that later than all else. */
+static void late(void) {
+  int card = open(CARD, O_RDWR), reach = open(REACH, O_RDWR);
+  is(bind_to(card, reach), 0);
+  is(mmap(0, 4096, 3, MAP_SHARED, card, 0) != MAP_FAILED, 1);
+  is(syscall(9011, 1), 0);
+  is(syscall(9013), 0);
+  if (!wrong) printf("card: out, and late\n");
+  _exit(0);
 }
 
 static void holds(void) {
@@ -267,6 +282,8 @@ int main(int count, char **v) {
   }
   if (!strcmp(v[1], "silent")) return silent();
   if (!strcmp(v[1], "pulled")) return pulled();
+  if (!strcmp(v[1], "late")) late();
+  if (!strcmp(v[1], "sleeps")) return usleep(1500000), printf("card: the other one lives on\n"), 0;
   if (!strcmp(v[1], "holds")) holds();
   if (!strcmp(v[1], "random")) {
     pthread_t t;

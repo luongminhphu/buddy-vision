@@ -38,7 +38,7 @@ fn open(settings: usize) -> Slot {
     const FRAME: usize = 0x0802_0000;
     let line = unsafe { ((memory::device(FRAME, 0x1000) + 8) as *const u32).read_volatile() } as usize >> 16 & 0x3ff;
     // The kernel that is there to be broken also takes the longer way, as if the card did not see the caches.
-    Slot { settings, windows: [const { 0..0 }; 6], line, bell: (FRAME + 0x40, line), reach: 0..1 << 32, shift: 0, together: !cfg!(feature = "try"), rung: None }
+    Slot { settings, line, bell: (FRAME + 0x40, line), reach: 0..1 << 32, shift: 0, together: !cfg!(feature = "try"), rung: None }
 }
 
 /// The slot of a CM4 as far as its driver needs one to start and stop, with the stand-in in it: so the programs that are
@@ -51,6 +51,14 @@ static PLAY: Cell<([u32; 0x9400 / 4], usize, bool)> = Cell::new(([0; 0x9400 / 4]
 #[cfg(feature = "try")]
 pub fn pull(out: bool) {
     PLAY.get().2 = out;
+}
+
+/// The card was without power for a moment.
+#[cfg(feature = "try")]
+pub fn forget() {
+    for at in [0x10, 0x18, 0x20] {
+        unsafe { ((PLAY.get().1 + at) as *mut u32).write_volatile(0) };
+    }
 }
 
 pub fn played(at: usize) -> u32 {

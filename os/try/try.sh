@@ -293,6 +293,7 @@ if "${QEMU:-qemu-system-aarch64}" -device help 2>&1 | grep -q '"vfio-user-pci"';
   export cpu=
   kernel=trying beside chip '' check_now 'the AI chip: when it does not answer, only its own program ends' 'once /card silent' 'fine after it was silent.*all programs are done'
   kernel=trying extra=,virtualization=on beside chip '' check_now 'the AI chip: it is pulled out and put back' 'once /card pulled' 'fine after it was pulled.*all programs are done'
+  kernel=trying extra=,virtualization=on beside chip '' check_now 'the AI chip: its silence is heard only after its program has ended' 'once /card sleeps; once /card late' 'out, and late.*the other one lives on.*all programs are done'
   kernel=emulated beside chip '' check_now 'the AI chip: one program after another has it' 'once /drive 100 0; once /fuzz 3' 'drive: fine.*all programs are done'
   for one in 20 300; do kernel=trying beside chip '' check_now "the AI chip, one page in $one refused" "once /fuzz 3 $one; once /card 40; once /card 40; once /drive 50 0" 'all programs are done'; done
   for command in 'once /card' 'once /drive 20 0'; do kernel=emulated beside chip '' visit_now "$command"; done

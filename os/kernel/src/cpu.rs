@@ -138,7 +138,12 @@ pub fn listen(line: usize) {
         let at = at + (line & !3);
         write(shared + at, bits(at) & !(0xff << (byte * 8)) | x << (byte * 8));
     }
-    write(shared + 0x100 + line / 32 * 4, 1 << (line % 32));
+    listen_again(line);
+}
+
+/// After quiet().
+pub fn listen_again(line: usize) {
+    write(CONTROLLER.get().0 + 0x100 + line / 32 * 4, 1 << (line % 32));
 }
 
 pub fn quiet(line: usize) {

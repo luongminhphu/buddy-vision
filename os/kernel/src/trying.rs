@@ -60,6 +60,7 @@ pub fn call(number: usize, x: usize) -> isize {
         }
         9010 => return crate::turns::all().end_with_device() as isize, // as if a card had not answered
         9012 => error(),
+        9015 => crate::emulated::forget(),
         9014 => return *TAKEN.get(),
         9013 => *LATER.get() = true,
         9011 => crate::emulated::pull(x != 0), // the card, out of its slot
