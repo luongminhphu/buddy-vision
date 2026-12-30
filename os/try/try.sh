@@ -58,6 +58,12 @@ build emulated --features emulated # the same kernel as the first, which also fi
 for c in files crowd bad waits fuzz space long undone words broken killed turns ahead copies random net race card; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
 mv "$out/files" "$out/files_c" # "files" is what the machine gets
 for c in together web; do (cd "$here/$c" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/$c" .); done
+# How a Spoke asks how its machine is doing, in its own lines, and a program around them.
+mkdir "$out/ask"
+cp "$here"/health/* "$out/ask"
+sed 's/^package spoke/package main/' "$here/../../server/spoke/health.go" > "$out/ask/health.go"
+{ printf 'package main\nimport "syscall"\n'; sed -n '/^func diskUsed/,/^}/p' "$here/../../server/spoke/system_unix.go"; } > "$out/ask/disk.go"
+(cd "$out/ask" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/health" .)
 # What the maker of the Raspberry Pi says about its boards, with what the board's own software adds at the start.
 trees=https://raw.githubusercontent.com/raspberrypi/firmware/9e4cd2592a1012a79b70e1abe6ed71953c4a0c37/boot
 for b in bcm2711-rpi-{4-b,400,cm4} bcm2712-rpi-{5-b,500,cm5-cm5io}; do
@@ -86,7 +92,7 @@ hailo=$here/../../server/face/hailo
   CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld cargo build --release --quiet --locked --features stand-in --example drive --target aarch64-unknown-linux-musl)
 python3 "$here/pack.py" "$out/files_chip" card="$out/card" fuzz="$out/fuzz" drive="$hailo/target/aarch64-unknown-linux-musl/release/examples/drive"
 python3 -c 'import sys; [sys.stdout.buffer.write(bytes([i % 251]) * 4096) for i in range(16384)]' > "$out/many"
-python3 "$here/pack.py" "$out/files" files="$out/files_c" crowd="$out/crowd" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" ahead="$out/ahead" copies="$out/copies" random="$out/random" together="$out/together" net="$out/net" race="$out/race" web="$out/web" input="$here/bad.c"
+python3 "$here/pack.py" "$out/files" files="$out/files_c" crowd="$out/crowd" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" ahead="$out/ahead" copies="$out/copies" random="$out/random" together="$out/together" net="$out/net" race="$out/race" web="$out/web" health="$out/health" input="$here/bad.c"
 # The same kernel, for a machine that puts it elsewhere: not on a border of 2 MB, and across one.
 python3 -c 'import struct, sys; b = bytearray(open(sys.argv[1], "rb").read()); b[8:16] = struct.pack("<Q", 0x3ff000); open(sys.argv[2], "wb").write(b)' "$out/kernel" "$out/moved"
 count=0
@@ -209,6 +215,23 @@ most_jobs=1 # these look at the time, so nothing may run beside them
 check 'programs and threads wait for one another' 'once waits' '\|right'
 check 'who sleeps is back soon beside threads that only compute' 'once turns' '\|soon'
 for look in 1 2 3; do check "on one processor a sleeper comes back beside eight busy threads, $look" 'once waits' '\|right' -smp 1; done
+# How it is doing. The emulator has no sensor for the heat, so its tree says that one is where it has other memory.
+check 'a Spoke sees how busy, how full and how old the machine is' 'once /health none' 'health: all fine'
+kernel=trying check 'and so with a kernel that looks after itself' 'once /health none' 'health: all fine'
+"${QEMU:-qemu-system-aarch64}" -M "virt,gic-version=2,highmem-ecam=off,dumpdtb=$out/hot.dtb" -cpu cortex-a72 -smp 4 -m 2048 -nic none 2> /dev/null
+fdtput -pt s "$out/hot.dtb" /avs-monitor@4000000 compatible brcm,bcm2711-avs-monitor
+fdtput -t x "$out/hot.dtb" /avs-monitor@4000000 reg 0 4000000 0 f00
+fdtput -pt x "$out/hot.dtb" /thermal-zones/cpu-thermal coefficients fffffdda 6ddd0
+hot() {
+  python3 -c 'import sys; open(sys.argv[1], "wb").write(int(sys.argv[2], 16).to_bytes(4, "little"))' "$out/says$3" "$3"
+  check "$1" "once /health $2" 'health: all fine' -dtb "$out/hot.dtb" -device "loader,file=$out/says$3,addr=0x4000200,force-raw=on"
+}
+hot 'and how hot it is' 61.7 0x102c2
+hot 'a sensor that does not know makes no number' broken 0x2c2
+hot 'nor does one that says what cannot be' broken 0x10000
+if "${QEMU:-qemu-system-aarch64}" -M help | grep -q raspi4b; then # it plays the sensor, too
+  board=pi4 check 'Raspberry Pi 4: how it is doing' 'once /health 25.3' 'health: all fine'
+fi
 wait
 most_jobs=$((($(nproc) + 1) / 2))
 # Other machines. The kernel is the same file, but for the one that starts elsewhere.

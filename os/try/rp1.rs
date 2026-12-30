@@ -21,7 +21,7 @@ use std::rc::Rc;
 use std::sync::atomic::AtomicU8;
 use way::{AT, MS, Part, Played, slot, tree};
 
-const HEAT: usize = 0x10_7d54_2000;
+const HEAT: usize = 0x10_7d54_2200;
 const US: u64 = 1000;
 const ROOM: Range<usize> = 0x4_0010_0000..0x4_0020_0000;
 const ME: [u8; 6] = [0x2c, 0xcf, 0x67, 1, 2, 3];
@@ -364,7 +364,7 @@ impl South {
 
 impl Registers for Both {
     fn read(&self, at: usize) -> u32 {
-        if at == HEAT + 0x200 {
+        if at == HEAT {
             return self.1.borrow().heat;
         }
         let Some((window, inside)) = self.inside(at) else { return if at < 0x1b_0000_0000 { self.0.read(at) } else { !0 } };
@@ -493,7 +493,7 @@ impl House {
         let five = tree::Five { reset: (0x10_0150_4330, 1 << 11), settle: AT + 0x9500 };
         let bridge = tree::Bridge { at: AT, line: 266, window: 0x1f_0000_0000..0x1f_ffff_fffc, there: 0, reach: 0..64 << 30, speed: 2, lanes: 4, five: Some(five) };
         let gem = Gem::new(b.clone(), ROOM.start + Driver::<Both>::shift(&bridge), rings, unsafe { rings.add(RINGS) });
-        let chip = Chip::new(Driver::new(b.clone(), bridge, RP1, ROOM), gem, ME, Some(HEAT));
+        let chip = Chip::new(Driver::new(b.clone(), bridge, RP1, ROOM), gem, ME, Some(tree::Heat { at: HEAT, step: -550, zero: 450_000 }));
         House { b, chip, now: 5 * MS, up: false, ask: 0, called: false, heard: 0, ups: 0, got: vec![], _memory: memory }
     }
 

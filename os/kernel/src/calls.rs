@@ -3,7 +3,7 @@ use crate::memory::{AT_ONCE, Full, PAGE, Piece, READ, RUN, TOP, WRITE, up};
 use crate::program::*;
 use crate::things::{self, AT_END, DISK, FOLDER, Kind, LISTED, MAY_READ, MAY_WRITE};
 use crate::turns::{All, Frame, PROGRAMS, THREADS, HOLDS, Held, Life, State, blockable, keep_floats};
-use crate::{KOFF, cpu, date, disk, files, lent, random, say, since_start, sockets};
+use crate::{KOFF, cpu, date, disk, files, health, lent, random, say, since_start, sockets};
 use core::arch::asm;
 
 /// How much one call copies at most. Nobody else gets into the kernel meanwhile, and programs ask again for the rest.
@@ -151,6 +151,11 @@ fn short(mut path: &[u8]) -> &[u8] {
         path = rest;
     }
     path
+}
+
+/// Whether the kernel writes this file itself, when somebody opens it.
+fn is_made(path: &[u8]) -> bool {
+    sockets::is_file(path) || health::is_file(path)
 }
 
 const HERE: i32 = -100; // the folder that a program is in, which is always the first
@@ -445,11 +450,17 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                     return Ok(later(all, t, things::SLOT));
                 }
                 lent::open(part)?
-            } else if sockets::is_file(name) {
+            } else if is_made(name) {
                 if flags & 3 != 0 {
                     return Err(READ_ONLY);
                 }
-                let thing = things::all().made(true, |to| sockets::write_file(name, to))?;
+                let thing = things::all().made(true, |to| {
+                    if health::is_file(name) {
+                        return health::write_file(name, to, all);
+                    }
+                    sockets::write_file(name, to);
+                    Ok(())
+                })?;
                 return hold(all, t, thing, flags & 0x8_0000 != 0, 0);
             } else {
                 match way(all, t, a[0], a[1], &mut to)? {
@@ -659,7 +670,7 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 let thing = held(all, t, a[0])?;
                 return about(all, t, a[2], things::all().thing(thing).kind);
             }
-            if sockets::is_file(path) {
+            if is_made(path) {
                 return about(all, t, a[2], Kind::Made { page: 0, size: 0, at: 0 });
             }
             let kind = match way(all, t, a[0], a[1], &mut to)? {
@@ -669,7 +680,7 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             about(all, t, a[2], kind)?
         }
         48 | 439 => {
-            if sockets::is_file(path(all, t, a[1], &mut [0; 256])?) {
+            if is_made(path(all, t, a[1], &mut [0; 256])?) {
                 return Ok(0);
             }
             match way(all, t, a[0], a[1], &mut [0; 256])? {

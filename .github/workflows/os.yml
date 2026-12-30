@@ -1,7 +1,7 @@
 name: Buddy OS
 on:
   push:
-    paths: ["os/**", ".github/workflows/os.yml", "!**/*.md"]
+    paths: ["os/**", "server/spoke/health.go", "server/spoke/system_unix.go", ".github/workflows/os.yml", "!**/*.md"]
 permissions:
   contents: read
 concurrency:

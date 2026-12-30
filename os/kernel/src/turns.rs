@@ -141,6 +141,8 @@ struct Cpu {
     quick: bool, // its thread is one of the quick
     cut: bool,   // its thread makes room for a quick one
     space: usize, // plus 1
+    rested: u64, // how long it had nothing to do since the start
+    rests: u64,  // since when it has nothing to do, or 0
 }
 
 /// A thread is in one queue at most, so there is always room.
@@ -257,7 +259,7 @@ pub fn start(command: &'static str) {
         used: 0,
         quick: Queue { list: [0; THREADS], first: 0, count: 0 },
         queue: Queue { list: [0; THREADS], first: 0, count: 0 },
-        cpus: [Cpu { thread: None, idle: false, since: 0, turn_ends: 0, quick: false, cut: false, space: 0 }; cpu::MOST],
+        cpus: [Cpu { thread: None, idle: false, since: 0, turn_ends: 0, quick: false, cut: false, space: 0, rested: 0, rests: 0 }; cpu::MOST],
         cpu_count: 1,
         services,
         next_id: 1,
@@ -447,6 +449,11 @@ impl All {
     }
 
     /// A thread no longer runs on a processor: how long it did is noted.
+    /// How long each processor had nothing to do, from the start to this moment.
+    pub fn rested(&self, now: u64) -> impl Iterator<Item = u64> + Clone {
+        self.cpus[..self.cpu_count].iter().map(move |c| c.rested + if c.rests > 0 { now - c.rests } else { 0 })
+    }
+
     fn stops(&mut self, c: usize, t: usize) {
         let now = since_start();
         let Cpu { since, turn_ends, cut, quick, .. } = self.cpus[c];
@@ -733,8 +740,9 @@ impl All {
             }
             // Nothing to do: sleep until an interrupt. It waits at the processor's door, so none is missed.
             self.see_none();
-            self.cpus[me].idle = true;
-            self.feed_port(since_start()); // the kernel may have said something since the look at the clock
+            let now = since_start();
+            (self.cpus[me].idle, self.cpus[me].rests) = (true, now);
+            self.feed_port(now); // the kernel may have said something since the look at the clock
             // Now and then it comes in for nothing: that is how it notices when another one is stuck in here.
             cpu::timer(since_start() + 1_000_000_000, self.earliest);
             #[cfg(feature = "try")]
@@ -742,7 +750,8 @@ impl All {
             cpu::unlock();
             unsafe { asm!("dsb sy", "wfi") };
             cpu::lock();
-            self.cpus[me].idle = false;
+            let own = &mut self.cpus[me];
+            (own.idle, own.rested, own.rests) = (false, own.rested + since_start() - own.rests, 0);
             cpu::heard();
             if read_reg!("isr_el1") & 1 << 8 != 0 {
                 // It would wake a processor that sleeps again and again, and come out in the next program.

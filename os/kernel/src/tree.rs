@@ -119,7 +119,8 @@ pub struct Machine {
     pub net: Option<Cable>,
     pub bridge: Option<Bridge>,
     pub south: Option<(Bridge, [u8; 6])>, // of a Raspberry Pi 5: the way to the chip with the network, and that one's address
-    pub heat: Option<usize>, // what measures how hot the processor is, on a board where that chip drives a fan
+    pub heat: Option<Heat>,
+    pub fan: bool, // the chip with the network drives one
     pub slot: Option<Slot>, // what is different about it in an emulator
     pub ask: Ask,
     pub cpus: Few<Cpu, 16>,
@@ -274,6 +275,22 @@ fn places<'a>(way: &'a [Node<'a>]) -> impl Iterator<Item = Range<usize>> + 'a {
     })
 }
 
+/// Where a chip measures how hot its processors are, and what its number means, in thousandths of a degree.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Heat {
+    pub at: usize,
+    pub step: i32, // for each one that it counts
+    pub zero: i32,
+}
+
+impl Heat {
+    /// How hot it is, by what is read at that place; if it knows, and that can be.
+    pub fn degrees(&self, said: u32) -> Option<i32> {
+        let heat = self.step.checked_mul((said & 0x3ff) as i32)?.checked_add(self.zero)?;
+        (said & (1 << 16 | 1 << 10) != 0 && (-40_000..130_000).contains(&heat)).then_some(heat)
+    }
+}
+
 /// Reads a tree that lies at a physical address. A machine that describes itself wrongly cannot start, so this may panic.
 pub fn read(all: &'static [u8], at: usize) -> Machine {
     let mut m = Machine {
@@ -294,6 +311,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
         bridge: None,
         south: None,
         heat: None,
+        fan: false,
         slot: None,
         ask: Ask::Nobody,
         cpus: Few::new(),
@@ -330,7 +348,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
     if !port.starts_with(b"/") {
         port = other_names.and_then(|n| n.each().find(|v| v.0 == port)).map_or(&[], |v| text(v.1));
     }
-    let (mut reset, mut settle, mut fan) = (None, None, false);
+    let (mut reset, mut settle, mut measures, mut heat) = (None, None, None, None);
     walk(all, |way| {
         let (node, above) = way.split_last().unwrap();
         // The slot of a Pi 5 is switched off in its tree until somebody writes a line in a file, for which nobody shall
@@ -361,7 +379,11 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             };
         }
         // Whether a fan is there does not matter: the pin is for nothing else, and nobody shall have to say so in a file.
-        fan |= node.get("gpio-line-names").is_some_and(|n| n.split(|&c| c == 0).any(|n| n == b"FAN_PWM"));
+        m.fan |= node.get("gpio-line-names").is_some_and(|n| n.split(|&c| c == 0).any(|n| n == b"FAN_PWM"));
+        if above.len() == 2 && above[1].name == b"thermal-zones" && heat.is_none() {
+            // No Raspberry Pi has two of these.
+            heat = node.get("coefficients").filter(|c| c.len() == 8).map(|c| (number(&c[..4]) as i32, number(&c[4..]) as i32));
+        }
         let Some(_) = node.get("reg") else { return };
         let first = || places(way).next().map(|r| r.start);
         if node.is("arm,gic-400") || node.is("arm,cortex-a15-gic") {
@@ -380,7 +402,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
         } else if node.is("brcm,bcm7216-pcie-sata-rescal") {
             settle = first();
         } else if node.is("brcm,bcm2711-avs-monitor") {
-            m.heat = first();
+            measures = first();
         } else if node.is("brcm,bcm2835-pm-wdt") {
             m.watchdog = first();
         } else if node.is("brcm,bcm2711-rng200") {
@@ -427,7 +449,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
     };
     m.bridge = m.bridge.take_if(|b| ready(b));
     m.south = m.south.take_if(|s| ready(&mut s.0));
-    m.heat = m.heat.filter(|_| fan);
+    m.heat = measures.zip(heat).map(|(at, (step, zero))| Heat { at: at + 0x200, step, zero });
     // The clock is another node. Only one that never changes says how fast it is.
     if let Some(card) = &mut m.card {
         let which = card.clock.take();

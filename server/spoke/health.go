@@ -1,8 +1,10 @@
 package spoke
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -45,9 +47,11 @@ func HealthOf(folder string) Health {
 		up, _ := strconv.ParseFloat(first, 64)
 		h.Uptime = int64(up)
 	}
-	zones, _ := filepath.Glob("/sys/class/thermal/thermal_zone*/temp")
-	for _, zone := range zones {
-		raw, _ := os.ReadFile(zone)
+	for i := range 64 { // they are counted from 0
+		raw, err := os.ReadFile(fmt.Sprintf("/sys/class/thermal/thermal_zone%d/temp", i))
+		if errors.Is(err, fs.ErrNotExist) {
+			break
+		}
 		if n, err := strconv.ParseFloat(strings.TrimSpace(string(raw)), 64); err == nil && n > 1000 && n < 130000 && (h.Temperature == nil || n/1000 > *h.Temperature) {
 			n /= 1000
 			h.Temperature = &n

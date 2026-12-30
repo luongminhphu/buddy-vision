@@ -417,10 +417,10 @@ impl All {
     }
 
     /// A file that is nowhere: what it says is written when it is opened.
-    pub fn made(&mut self, patient: bool, write: impl FnOnce(&mut Words)) -> Result<usize, isize> {
+    pub fn made(&mut self, patient: bool, write: impl FnOnce(&mut Words) -> Result<(), isize>) -> Result<usize, isize> {
         let page = memory::take().ok_or(NO_MEMORY)?;
         let mut words = Words { to: unsafe { core::slice::from_raw_parts_mut((page + crate::KOFF) as *mut u8, PAGE) }, size: 0 };
-        write(&mut words);
+        write(&mut words).inspect_err(|_| memory::give(page))?;
         let size = words.size;
         self.new(Kind::Made { page, size, at: 0 }, patient).inspect(|_| self.pages += 1).inspect_err(|_| memory::give(page))
     }

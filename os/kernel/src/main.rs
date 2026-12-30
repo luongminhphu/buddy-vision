@@ -19,6 +19,7 @@ mod fall;
 mod files;
 mod gem;
 mod genet;
+mod health;
 mod lent;
 mod memory;
 mod phy;
@@ -271,6 +272,7 @@ extern "C" fn main(tree: usize, loaded: usize) -> ! {
     cpu::start(&machine);
     #[cfg(feature = "emulated")]
     emulated::find(&mut machine);
+    health::start(&machine, size);
     disk::start(&machine, size);
     cable::start(&machine, size);
     lent::start(&mut machine);

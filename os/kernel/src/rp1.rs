@@ -9,6 +9,7 @@
 use crate::gem::{Gem, PUSH, World};
 use crate::phy::{Change, Phy};
 use crate::slot::{self, Driver, SETTINGS, Wanted};
+use crate::tree::Heat;
 
 pub const RP1: Wanted = Wanted { who: 0x0001_1de4, shown: 5 << 20, missing: "the chip with the network does not answer" };
 
@@ -72,13 +73,13 @@ pub struct Chip<R> {
     look: u64, // when to see whether the chip is still there
     cable: u64, // when the chip at the cable is asked again
     missed: u32, // frames that came without a call, one after the other
-    heat: Option<usize>, // where the heat of the processor is measured, on a board with a fan
+    heat: Option<Heat>, // on a board with a fan
     fan: Option<usize>, // how fast it turns, once it was told
     pub trouble: Option<&'static str>,
 }
 
 impl<R: World + Clone> Chip<R> {
-    pub fn new(way: Driver<R>, gem: Gem<R>, me: [u8; 6], heat: Option<usize>) -> Self {
+    pub fn new(way: Driver<R>, gem: Gem<R>, me: [u8; 6], heat: Option<Heat>) -> Self {
         Chip { way, gem, phy: Phy::new(true), me, step: Step::Way, until: 0, look: 0, cable: 0, missed: 0, heat, fan: None, trouble: None }
     }
 
@@ -298,10 +299,10 @@ impl<R: World + Clone> Chip<R> {
 
     /// The fan, by the heat of the processor. Whatever goes wrong here leaves it fast: so it is, too, as long as nobody
     /// drives its pin.
-    /// shortcut: nobody hears of a fan that stands still, or how hot it is; the chip counts the turns, once the app asks
+    /// shortcut: nobody hears of a fan that stands still; the chip counts the turns, once the app asks
     fn cool(&mut self) {
-        let Some(at) = self.heat else { return };
-        let fast = speed(self.gem.r.read(at + 0x200), self.fan.unwrap_or(0));
+        let Some(heat) = self.heat else { return };
+        let fast = speed(heat.degrees(self.gem.r.read(heat.at)), self.fan.unwrap_or(0));
         if self.fan == Some(fast) {
             return;
         }
@@ -329,11 +330,8 @@ impl<R: World + Clone> Chip<R> {
     }
 }
 
-/// How fast the fan shall turn, by what the sensor says and how fast it turned.
-fn speed(said: u32, was: usize) -> usize {
-    let heat = 450_000 - 550 * (said & 0x3ff) as i32;
-    if said & (1 << 16 | 1 << 10) == 0 || !(-40_000..130_000).contains(&heat) {
-        return HOT.len(); // it does not know
-    }
+/// How fast the fan shall turn, by how hot it is and how fast it turned.
+fn speed(heat: Option<i32>, was: usize) -> usize {
+    let Some(heat) = heat else { return HOT.len() };
     (0..HOT.len()).filter(|&i| heat >= HOT[i] - if was > i { COOLER } else { 0 }).count()
 }
