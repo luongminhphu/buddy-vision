@@ -199,8 +199,11 @@ def images(m, system):
         def log_message(self, *_):
             pass
 
-    server = http.server.ThreadingHTTPServer((house.HERE, IMAGES), Answer)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    if hasattr(images, "server"):  # of the trial before
+        images.server.shutdown()
+        images.server.server_close()
+    images.server = http.server.ThreadingHTTPServer((house.HERE, IMAGES), Answer)
+    threading.Thread(target=images.server.serve_forever, daemon=True).start()
 
 
 def update(m):

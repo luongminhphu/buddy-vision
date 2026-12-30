@@ -26,7 +26,7 @@ tar x -C "$out/share/postgresql/new" --no-same-owner -f "$work/made-$arch/postgr
 chmod -R a+rX "$out/share/postgresql/new" # it is only copied, and by a program without rights
 (cd "$server" && CGO_ENABLED=0 GOOS=linux GOARCH=$go go build -trimpath -ldflags="-s -w" -o "$out/bin/buddy-vision" .)
 # As in server/Dockerfile: the linker that comes with Rust knows both chips.
-export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld CC_aarch64_unknown_linux_musl=aarch64-linux-gnu-gcc
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld CC_aarch64_unknown_linux_musl=aarch64-linux-gnu-gcc CC_x86_64_unknown_linux_musl=x86_64-linux-gnu-gcc
 for one in "$hub/db buddy-db" "$server/camera bv-camera" "$server/face bv-face"; do
 	(cd "${one% *}" && CARGO_TARGET_DIR="$work/cargo-$arch" cargo build -q --release --locked --target $chip-unknown-linux-musl)
 	cp "$work/cargo-$arch/$chip-unknown-linux-musl/release/${one#* }" "$out/bin/"
