@@ -130,11 +130,12 @@ fn start() -> Result<()> {
     fs::write("/proc/sys/kernel/printk_devkmsg", "on\n")?;
     fs::write("/proc/sys/kernel/hostname", "buddy\n")?;
     let seconds = word("trial=").and_then(|s| s.parse().ok()).unwrap_or(TRIAL);
-    if word("last=").is_some() && boot.on_trial() {
-        grave!("the usual system could not be started, so this is the usual one now");
-        boot.keep()?;
+    // The loader could not start the usual one, now at least. Then nothing leads back, until the app says that this one stays.
+    let last = word("last=").is_some();
+    if last {
+        grave!("the usual system could not be started, so this is the other one");
     }
-    let trial = boot.on_trial().then(|| Duration::from_secs(seconds));
+    let trial = (boot.on_trial() && !last).then(|| Duration::from_secs(seconds));
     if trial.is_some() {
         say!("this system is on trial");
     }
@@ -184,6 +185,7 @@ fn start() -> Result<()> {
         let t = tell.clone();
         thread::Builder::new().name("look".into()).spawn(move || {
             thread::sleep(LOOK); // the programs start first
+            // A damaged one on trial goes back, and the usual one leaves once.
             if !boot::whole(&mut system, &sum) {
                 let _ = t.send(Event::Damaged);
             }
@@ -261,12 +263,12 @@ fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: 
                 stop(&mut all);
                 sys::restart(boot.words());
             }
-            Ok(Event::Damaged) if boot.way_out() => {
+            Ok(Event::Damaged) if trial.is_some() || boot.leave() => {
                 grave!("this system is damaged on the disk. To the other one");
                 stop(&mut all);
                 sys::restart(boot.give_way());
             }
-            Ok(Event::Damaged) => grave!("this system is damaged on the disk, and there is no other one"),
+            Ok(Event::Damaged) => grave!("this system is damaged on the disk, and there is no better one"),
             Err(RecvTimeoutError::Disconnected) => return Err(Error::other("nobody tells what happens")),
         }
     }

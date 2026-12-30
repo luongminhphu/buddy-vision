@@ -34,7 +34,8 @@ rest. A Raspberry Pi sees that only from init on: its firmware does not check th
 
 At the socket `/run/buddy/init`, one line each time, answered with `ok ...` or `error ...`:
 
-- `state`: which system runs, whether it is on trial, which one waits for a restart, and which one has not worked
+- `state`: which system runs, whether it is on trial, which one waits for a restart, which one has not worked, and `damaged=true` when one
+  was left for its damage: the disk is wearing out, and a new system should come soon
 - `install <file>`: lays a new system down
 - `restart`: also what starts the new one
 - `keep`: this system works

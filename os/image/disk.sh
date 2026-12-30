@@ -33,6 +33,7 @@ apart a
 echo 2 | sector default buddy/
 apart b
 echo 0 | sector next buddy/
+apart c
 [ "$arch" != arm64 ] || printf '[all]\ntryboot_a_b=1\nboot_partition=2\n[tryboot]\nboot_partition=3\n' | sector autoboot.txt ""
 dd if="$work/fat" of="$file" bs=1M seek=4 conv=notrunc,sparse status=none
 

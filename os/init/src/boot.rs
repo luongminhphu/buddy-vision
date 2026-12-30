@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 const SECTOR: u64 = 512;
 const PIECE: usize = 1 << 20;
+const LEFT: &str = "# left for its damage"; // to a Raspberry Pi, and to our loader, this line is nothing
 
 /// What was read of the few sectors that decide. A sick disk may need half a minute to say that it cannot read one, so it is
 /// asked only once, and that one counts as empty.
@@ -94,12 +95,24 @@ impl Boot {
         said.lines().find_map(|l| l.strip_prefix(if self.pi { "boot_partition=" } else { "" })?.parse().ok()).filter(|p| [2, 3].contains(p)).unwrap_or(2)
     }
 
-    fn set_usual(&self, place: usize) -> Result<()> {
+    fn set_usual(&self, place: usize, left: bool) -> Result<()> {
+        let left = if left { LEFT } else { "" };
         if self.pi {
-            self.say(self.usual, &format!("[all]\ntryboot_a_b=1\nboot_partition={place}\n[tryboot]\nboot_partition={}\n", 5 - place))
+            self.say(self.usual, &format!("[all]\ntryboot_a_b=1\nboot_partition={place}\n[tryboot]\nboot_partition={}\n{left}\n", 5 - place))
         } else {
-            self.say(self.usual, &format!("{place}\n"))
+            self.say(self.usual, &format!("{place}\n{left}\n"))
         }
+    }
+
+    /// One system was left for its damage, and no new one has come since. Then nobody leaves again, or with two damaged ones
+    /// the machine would go from one to the other for ever.
+    pub fn left(&self) -> bool {
+        self.read(self.usual).lines().any(|l| l == LEFT)
+    }
+
+    /// We are the usual one, and damaged: away from here, once, if there is another one. See `give_way`.
+    pub fn leave(&self) -> bool {
+        !self.on_trial() && !self.left() && self.label(self.other()).is_some() && self.set_usual(self.ours, true).is_ok()
     }
 
     /// Is there a new one that has not been started yet?
@@ -120,7 +133,7 @@ impl Boot {
     /// For the app: which system runs, whether it is on trial, which one waits for a restart, and which one has not worked.
     pub fn state(&self) -> Result<String> {
         let waits = if self.waiting() { self.name(self.other()) } else { String::new() };
-        Ok(format!("running={} trial={} waiting={waits} failed={}", self.name(self.ours), self.on_trial(), self.failed().unwrap_or_default()))
+        Ok(format!("running={} trial={} waiting={waits} failed={}{}", self.name(self.ours), self.on_trial(), self.failed().unwrap_or_default(), if self.left() { " damaged=true" } else { "" }))
     }
 
     fn read(&self, at: u64) -> String {
@@ -149,17 +162,12 @@ impl Boot {
         self.words()
     }
 
-    /// Is there anywhere to go from here: back to the usual one, or to a whole one in the other place?
-    pub fn way_out(&self) -> bool {
-        self.on_trial() || self.label(self.other()).is_some()
-    }
-
     /// We work, so we are the one that starts from now on.
     pub fn keep(&self) -> Result<()> {
         if !self.on_trial() {
             return Ok(());
         }
-        self.set_usual(self.ours)?;
+        self.set_usual(self.ours, self.left())?;
         say!("{} works and stays", self.name(self.ours));
         Ok(())
     }
@@ -205,6 +213,9 @@ impl Boot {
         to.write_all(&raw)?;
         to.sync_all()?;
         self.forget(&self.places[self.other() - 2]);
+        if self.left() {
+            self.set_usual(self.ours, false)?;
+        }
         self.say(self.next, &format!("{}\n", self.other()))?;
         say!("s{} is in place and will be tried", new.id);
         Ok(format!("s{}", new.id))
@@ -220,7 +231,9 @@ impl Boot {
 /// Is a file still what was packed? `sum` is "<crc>:<size>".
 pub fn whole(file: &mut File, sum: &str) -> bool {
     let Some((crc, size)) = sum.split_once(':').and_then(|(c, s)| Some((c.parse::<u32>().ok()?, s.parse::<u64>().ok()?))) else { return false };
-    copy(file, None, size).is_ok_and(|c| c == crc)
+    let good = |file: &mut File| file.rewind().and_then(|()| copy(file, None, size)).is_ok_and(|c| c == crc);
+    // Once more from the disk itself: it may have been a passing fault.
+    good(file) || (sys::settle(file).is_ok() && good(file))
 }
 
 /// Reads so much, writes it down for good if it has to go somewhere, and tells its CRC32. The memory stays small.
@@ -307,6 +320,25 @@ mod tests {
             assert_eq!(new.state().unwrap(), "running=s12 trial=false waiting= failed=");
             assert_eq!(new.install(file(&new, &pack(13, b"x"))).unwrap(), "s13", "and the next one goes where the first was");
             assert_eq!(new.state().unwrap(), "running=s12 trial=false waiting=s13 failed=");
+            fs::remove_dir_all(old.first.parent().unwrap()).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_damaged_one_is_left_only_once() {
+        for pi in [false, true] {
+            let old = machine("left", pi);
+            assert!(!old.leave(), "there is no other one");
+            old.install(file(&old, &pack(9, b"new"))).unwrap();
+            old.say(old.next, "0\n").unwrap();
+            assert!(old.leave() && !old.on_trial() && !old.leave());
+            assert_eq!(old.state().unwrap(), "running=s5 trial=false waiting= failed=s9 damaged=true");
+            let new = Boot { ours: 3, ..old.clone() };
+            assert!(!new.leave(), "one on trial goes back without that");
+            new.keep().unwrap();
+            assert!(!new.on_trial() && !new.leave(), "both are damaged: we stay");
+            new.install(file(&new, &pack(10, b"newer"))).unwrap();
+            assert!(new.leave(), "now there is a better one");
             fs::remove_dir_all(old.first.parent().unwrap()).unwrap();
         }
     }

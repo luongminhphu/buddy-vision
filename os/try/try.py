@@ -447,8 +447,12 @@ def fallback(m):
     for n, part in enumerate(parts):
         hurt(m, part)
         said = m.on().ready("s100", 60 + 60 * SLOW)
-        # When the loader itself sees the damage, there is nothing left to go back to, and so no trial.
-        assert ("trial=false" in said) == (n < 3), said
+        assert "trial=true" in said, said
+        if n == len(parts) - 1:  # it is left once, and not again and again
+            m.monitor("system_reset")
+            assert "damaged=true" in m.ready("s200")
+            time.sleep(75)
+            assert float(m.ask("read /proc/uptime").split()[0]) > 70
         m.cut()
         os.replace(m.image + ".good", m.image) if n == len(parts) - 1 else subprocess.run(["cp", "--sparse=always", m.image + ".good", m.image], check=True)
     m.on().ready("s200")
