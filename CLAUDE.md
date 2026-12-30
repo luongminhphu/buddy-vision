@@ -46,9 +46,10 @@ Chỉ giữ một thành phần trung gian có sẵn khi tự viết sẽ kém a
 
 ## Buddy OS: nền Linux, phần riêng tự viết
 
-Người dùng chọn ngày 30/12/2026: Buddy OS chạy trên nhân Linux 7.4 rút gọn, phần riêng viết bằng Rust. Nhân tự viết trước đó đã xoá khỏi repo (bản cuối ở commit `2749643`), không viết lại nếu người dùng không yêu cầu.
+Người dùng chọn ngày 30/12/2026: Buddy OS chạy trên nhân Linux 7.3 rút gọn, là bản hỗ trợ dài hạn tới tháng 10/2028, phần riêng viết bằng Rust. Nhân tự viết trước đó đã xoá khỏi repo (bản cuối ở commit `2749643`), không viết lại nếu người dùng không yêu cầu.
 
-- **Linux lo**: nhân, driver, mạng, hệ thống file, bản vá bảo mật. Dùng một phiên bản cố định, bỏ phần app không dùng, không vá nhân nếu còn cách khác. Linux 7.4 không phải bản dài hạn: khi bản 7.4 hết được vá thì lên bản kế tiếp, sau khi qua hết phép thử. Có bản dài hạn mới thì hỏi người dùng có muốn dừng ở đó không.
+- **App không cần thì bỏ**: đây là nguyên tắc đứng đầu, để gọn nhất, nhanh nhất và ít tốn nhất. Bắt đầu từ số không rồi thêm từng thứ, không lấy bản đầy đủ rồi cắt bớt. Mỗi tuỳ chọn nhân, chương trình và file trong ảnh phải chỉ ra được phần nào của app cần nó, không chỉ ra được thì bỏ. Không bỏ thứ giữ an toàn, giữ dữ liệu hoặc giúp máy tự phục hồi. Mỗi lần dựng ghi lại cỡ ảnh, bộ nhớ và thời gian khởi động, tăng thì phải có lý do.
+- **Linux lo**: nhân, driver, mạng, hệ thống file, bản vá bảo mật. Dùng một phiên bản cố định, bỏ phần app không dùng, không vá nhân nếu còn cách khác. Lấy các bản vá 7.3.x, không đổi dòng nhân nếu người dùng không yêu cầu.
 - **Tự viết bằng Rust, đi từ nhu cầu của app**: khởi động, giữ các chương trình chạy, cập nhật và quay về bản cũ, theo dõi sức khoẻ máy. Không mang theo Docker, systemd, SSH hay trình quản lý gói.
 - **Mượn có kiểm soát**: đồ có sẵn được dựng từ mã nguồn ở phiên bản cố định, chỉnh cho đúng chip, bộ nhớ và ổ đĩa của máy đích, đo trước và sau. Chỉnh nào không cho lợi ích đo được thì bỏ. Mỗi thay đổi là một bản vá nhỏ áp lại tự động, để lấy được bản vá bảo mật ngay khi có. Không đổi định dạng dữ liệu, giao thức sao chép hay thuật toán mã hoá.
 - **Tự viết phải chứng minh được**: qua cùng bộ thử với thứ nó thay, gồm cả lúc hỏng, bị tấn công và mất điện, và số đo không kém hơn. Chưa đạt thì chưa thay. Mã nguồn của người khác chỉ đọc để lấy sự kiện, không chép, giữ đúng giấy phép.
