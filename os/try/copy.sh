@@ -70,5 +70,5 @@ sql /second "set enable_seqscan = off; select count(*) from names where name = a
 kill -INT $second
 wait $second || true
 [ ! -e "$work/b/data/db/db/postmaster.pid" ]
-grep -i "error\|fatal\|panic" "$work/b.log" || true
+! grep -i "error\|fatal\|panic" "$work/b.log" | grep -v "due to administrator command" || exit 1
 echo good

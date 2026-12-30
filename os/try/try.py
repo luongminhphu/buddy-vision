@@ -97,8 +97,8 @@ class Machine:
         lines = [l for l in lines if re.match(r"CPU#|RIP=| ?PC=|CR3=", l.strip())]
         return f"{self.disk.writes} writes, {self.disk.flushes} flushes\n" + "\n".join(lines)
 
-    def ask(self, line, wait=20):
-        with socket.create_connection((house.THERE, 7000), timeout=wait) as s:
+    def ask(self, line, wait=20, at=house.THERE):
+        with socket.create_connection((at, 7000), timeout=wait) as s:
             s.settimeout(wait)
             s.sendall(line.encode() + b"\n")
             said = s.makefile().readline().strip()

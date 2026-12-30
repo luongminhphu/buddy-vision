@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds all that hub.py needs: prepare-hub.sh <arch> <folder>. In it is a disk with a hub's system, s100, and new ones: s200 is
-# good too, and in s300 the app ends at once. Beside the app runs the stand-in of the other trials (program/), which can ask the
+# good too, in s300 the app ends at once, and in s400 the database. Beside the app runs the stand-in of the other trials (program/), which can ask the
 # database and init; nothing else differs from what a home gets.
 set -eu
 arch=$1 out=$(mkdir -p "$2" && cd "$2" && pwd)
@@ -18,10 +18,13 @@ cp "$os/try/program/target/$chip-unknown-linux-musl/release/program" "$work/hub/
 mkdir -p "$work/bad/bin"
 cp "$work/hub/bin/buddy-spoke" "$work/hub/bin/buddy-db" "$work/bad/bin/"
 cp "$work/hub/bin/buddy-db" "$work/bad/bin/buddy-vision"
+cp -a "$work/hub" "$work/bad2"
+cp "$work/hub/bin/pg_basebackup" "$work/bad2/bin/buddy-db"
 one() { sh "$os/image/system.sh" "$arch" "$1" "$out/kernel" "$out/tools" "$2" "$out"; }
 one 100 "$work/hub" &
 one 200 "$work/hub" 2> /dev/null &
 WORDS="trial=40 ${WORDS:-}" one 300 "$work/bad" 2> /dev/null
+WORDS="trial=60 ${WORDS:-}" one 400 "$work/bad2" 2> /dev/null
 wait
 PLACE=${PLACE:-400} sh "$os/image/disk.sh" "$arch" "$out/s100" "$out/disk.img"
 case $arch in

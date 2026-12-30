@@ -39,6 +39,7 @@ At the socket `/run/buddy/init`, one line each time, answered with `ok ...` or `
 - `install <file>`: lays a new system down
 - `restart`: also what starts the new one
 - `keep`: this system works
+- `again <program>`: that one ends as it should and is started again. A second hub needs it: its database takes the leader's copy when it starts
 - `repair`: puts the data right at any price. What cannot be read is lost by that, so a person has to have said yes
 
 A program finds `BUDDY_DATA_LOST` in its environment when the data cannot be read: it runs with an empty `/data` in memory, so that it
@@ -57,20 +58,25 @@ looks for the data again each minute, and starts the machine again once it is th
 | `ffmpeg`, `ffprobe` | only the kinds of video and sound that the server asks for |
 
 Init starts the app and the database together, and stops the app first. Each has its own user, its own part of the memory, and sees
-only its own folder in `/data`. The database is not in the network at all. When memory runs out, it goes last.
+only its own folder in `/data`. The database answers at a socket that only the app may open, and at no port. That is no wall
+between the two: the app owns the database, so whoever takes over the app has it too. When memory runs out, the database goes last.
+
+A new system stays once the app and its database have answered for two minutes without a break and the router or the internet could
+be reached. One that failed is not tried again by itself, only when an admin asks for it.
 
 What a hub has to know before it can open its database (the keys, the domain, who the admins are) comes with the image: a text
-`BUDDYHUB`, then lines as in a `.env` file, then a zero, 2 MiB from the start of the disk. The first start moves it into a file that
+`BUDDYHUB`, then lines as in a `.env` file, then a zero, 2 MiB from the start of the disk. The next start takes it over into a file that
 only init can read, and wipes it there. A machine without `BV_SECRET_KEY` makes its own. When two hubs share an address, init puts
 it on the card of the one whose app says that it leads ([`init/src/shared.rs`](init/src/shared.rs)).
 
 Not there yet, and what then does not work:
 
 - **Zigbee**: its bridge is a program for Node.js.
-- **Cameras that speak RTSP with encryption** (`rtsps://`): our ffmpeg has no TLS.
+- **Xiaomi cameras**: their bridge, go2rtc, is not in.
 - **The Hailo chip**: its kernel driver is not in. Faces and people are found by the processor.
 - **A hub that is new and stands alone** has to get its settings with the image; there are no pages for a first start. The first one is
-  meant to be the second hub of one that runs already.
+  meant to be the second hub of one that runs already, and that one's app has to make the image, with the settings in it. It does not yet.
+- **What the programs say** is only in the kernel's memory, and gone after a restart. The app shows nothing of it.
 - **Lost data** (`BUDDY_DATA_LOST`): the hub then starts nothing and is not to be reached, until the disk can be read again.
 - **New systems are not published anywhere.** The app looks at the address in `osImages`, where there is nothing yet.
 
@@ -78,6 +84,7 @@ Not there yet, and what then does not work:
 
 - **Signatures.** For now `install` believes the app, which has checked who made the system. The app faces the internet, so init has to
   check that itself, before any image is given out.
+- **Time zones and the authorities for HTTPS** come from the machine that builds, in whatever edition it has.
 - **A program that stands still.** One that ends is started again; one that hangs is not noticed yet.
 - **`repair` keeps the door shut** until it is done, which on a large disk may be hours. The app needs to hear how far it is.
 - **Limits.** Disks with sectors of 512 bytes only. Secure Boot has to be off, and a mini computer has to be told in its firmware to
@@ -96,11 +103,12 @@ unshare -rn python3 os/try/try.py x86_64 /tmp/pc          # lists the trials
 unshare -rn python3 os/try/try.py x86_64 /tmp/pc power update
 ```
 
-A whole hub takes half an hour the first time:
+A whole hub takes half an hour the first time. The trial `second` has two hubs and needs a real root:
 
 ```sh
 os/try/prepare-hub.sh x86_64 /tmp/hub
 unshare -rn python3 os/try/hub.py x86_64 /tmp/hub all
+sudo unshare -nmp --fork --mount-proc python3 os/try/hub.py x86_64 /tmp/hub second
 sudo os/try/copy.sh <the files of postgres:19-alpine> /tmp/hub/hub   # a copy from a hub on Docker
 ```
 

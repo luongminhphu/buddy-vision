@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,6 +37,8 @@ var (
 	acmeWeb       = http.DefaultClient
 	dnsSettles    = 20 * time.Second // until all of Cloudflare's name servers have a new record
 )
+
+var errNoDomain = errors.New("a certificate needs the name of a domain")
 
 type httpsDoor struct {
 	mu    sync.Mutex
@@ -98,33 +101,48 @@ func (a *app) certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) 
 
 // watchCertificate keeps the certificate good. The second hub only takes over what the leader got.
 func (a *app) watchCertificate(ctx context.Context, leads bool) {
-	if httpsAddress() == "" {
+	if httpsAddress() == "" && !leads {
 		return
 	}
-	var tried time.Time
+	pressed := false
 	for {
-		err := a.loadCertificate()
+		// A proxy has its own. Only a second hub without one then needs this, or it would stand there without at the worst time.
+		needed := httpsAddress() != ""
+		if !needed {
+			a.pair.mu.Lock()
+			needed = a.pair.told.HTTPS
+			a.pair.mu.Unlock()
+		}
+		if !needed {
+			sleep(ctx, time.Minute)
+			if ctx.Err() != nil {
+				return
+			}
+			continue
+		}
+		tried, err := a.loadCertificate()
 		a.https.mu.Lock()
 		have, again := a.https.have, a.https.again()
 		a.https.mu.Unlock()
 		// The authority allows five failures an hour.
-		if leads && err == nil && renewalDue(have, time.Now()) && time.Since(tried) > 15*time.Minute {
-			tried = time.Now()
+		if leads && err == nil && renewalDue(have, time.Now()) && (pressed || time.Since(tried).Abs() > 15*time.Minute) {
 			if err = a.obtainCertificate(ctx); err == nil {
-				err = a.loadCertificate()
+				_, err = a.loadCertificate()
 			}
 		} else if leads && err == nil && have != nil && !renewalDue(have, time.Now()) {
 			a.https.note(nil)
 		}
 		if err != nil {
-			slog.Warn("no new certificate", "err", err)
-			a.https.note(err)
+			if a.https.note(err); !errors.Is(err, errNoDomain) {
+				slog.Warn("no new certificate", "err", err)
+			}
 		}
+		pressed = false
 		select {
 		case <-ctx.Done():
 			return
 		case <-again:
-			tried = time.Time{}
+			pressed = true
 		case <-time.After(time.Minute):
 		}
 	}
@@ -148,27 +166,30 @@ func renewalDue(c *tls.Certificate, now time.Time) bool {
 	return c == nil || c.Leaf.NotAfter.Sub(now) < c.Leaf.NotAfter.Sub(c.Leaf.NotBefore)/3
 }
 
-func (a *app) loadCertificate() error {
+// loadCertificate also says when one was last asked for: a server that starts again and again must not use up the tries.
+func (a *app) loadCertificate() (tried time.Time, err error) {
 	var sealed []byte
-	if err := a.store.db.QueryRow(`SELECT chain_enc FROM certificate WHERE domain = $1`, a.domain()).Scan(&sealed); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
+	var at int64
+	if err := a.store.db.QueryRow(`SELECT CASE WHEN domain = $1 THEN chain_enc END, tried_at FROM certificate`, a.domain()).Scan(&sealed, &at); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return tried, err
 	}
+	tried = time.Unix(at, 0)
 	var have *tls.Certificate
 	if sealed != nil {
 		plain, err := a.store.open(sealed)
 		if err != nil {
-			return err
+			return tried, err
 		}
 		c, err := tls.X509KeyPair(plain, plain)
 		if err != nil {
-			return err
+			return tried, err
 		}
 		have = &c
 	}
 	a.https.mu.Lock()
 	defer a.https.mu.Unlock()
 	a.https.have = have
-	return nil
+	return tried, nil
 }
 
 func (a *app) acmeAccount() (crypto.Signer, error) {
@@ -194,13 +215,22 @@ func (a *app) obtainCertificate(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	domain := a.domain()
+	if net.ParseIP(domain) != nil || !strings.Contains(domain, ".") {
+		return errNoDomain
+	}
 	account, err := a.acmeAccount()
 	if err != nil {
+		return err
+	}
+	if _, err := a.store.db.Exec(`UPDATE certificate SET tried_at = $1`, time.Now().Unix()); err != nil {
 		return err
 	}
 	token, _, err := a.cloudflareToken()
 	if err != nil {
 		return err
+	}
+	if token == "" && httpsAddress() == "" {
+		return errors.New("without a token at Cloudflare the second hub gets its certificate only when it leads")
 	}
 	client := &acme.Client{Key: account, DirectoryURL: acmeDirectory, HTTPClient: acmeWeb, UserAgent: "buddy-vision"}
 	if _, err := client.Register(ctx, &acme.Account{}, acme.AcceptTOS); err != nil && !errors.Is(err, acme.ErrAccountAlreadyExists) {
@@ -311,6 +341,8 @@ func (d *httpsDoor) said() string {
 	switch {
 	case d.err == nil:
 		return ""
+	case errors.Is(d.err, errNoDomain):
+		return "Chứng chỉ HTTPS cần một tên miền. Địa chỉ hiện tại của máy chủ là số IP hoặc tên trong mạng nhà."
 	case errors.As(d.err, &refused):
 		return refused.message
 	case errors.As(d.err, &limited) && limited.StatusCode == http.StatusTooManyRequests:

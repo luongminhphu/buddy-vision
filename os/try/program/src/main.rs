@@ -95,6 +95,11 @@ fn act(line: &str) -> Result<String> {
             }
             "ok".into()
         }
+        "run" => {
+            let mut words = more.split(' ');
+            let said = Command::new(format!("/bin/{}", words.next().unwrap())).args(words).output()?;
+            format!("{} {}{}", said.status, String::from_utf8_lossy(&said.stdout), String::from_utf8_lossy(&said.stderr))
+        }
         "crash" => std::process::abort(),
         "clock" => std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string(),
         "name" => format!("{:?}", std::net::ToSocketAddrs::to_socket_addrs(&(more, 80))?.collect::<Vec<_>>()),

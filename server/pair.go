@@ -81,6 +81,7 @@ type secondStatus struct {
 	At      string `json:"at"`
 	Version string `json:"version"`
 	Ready   bool   `json:"ready"` // its copy is complete, and it can lead
+	HTTPS   bool   `json:"https"` // it has no proxy in front, so it needs a certificate from the database when it leads
 
 	Update updateState `json:"update"` // how its own update goes
 }

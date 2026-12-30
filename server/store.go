@@ -186,7 +186,8 @@ CREATE TABLE IF NOT EXISTS certificate ( -- for HTTPS, where the app has no prox
   id          BIGINT PRIMARY KEY CHECK (id = 1),
   account_enc BYTEA NOT NULL, -- the key of the account at the authority
   domain      TEXT NOT NULL DEFAULT '',
-  chain_enc   BYTEA -- the certificate and its key, in PEM. NULL: none yet
+  chain_enc   BYTEA, -- the certificate and its key, in PEM. NULL: none yet
+  tried_at    BIGINT NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS address ( -- the domain follows the home's public address
   id         BIGINT PRIMARY KEY CHECK (id = 1),

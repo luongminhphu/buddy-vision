@@ -77,6 +77,7 @@ const PROGRAMS: [Program; 3] = [
 enum Event {
     Ended,                 // some program did
     Restart,               // somebody asked for it, or the data is there again
+    Again(&'static str),   // the app wants this program to end and start again
     Damaged,               // this system, on the disk
 }
 
@@ -289,8 +290,14 @@ fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: 
                     if let Some(r) = all.iter_mut().find(|r| r.pid == pid) {
                         grave!("{} ended after {} s: {how}", r.program.name, (now - r.since).as_secs());
                         kill_rest(r.program);
+                        clear_tmp(r.program.user);
                         fell(r, now);
                     }
+                }
+            }
+            Ok(Event::Again(name)) => {
+                if let Some(r) = all.iter().find(|r| r.program.name == name && r.pid != 0) {
+                    unsafe { libc::kill(r.pid, r.program.end) };
                 }
             }
             Ok(Event::Restart) => {
@@ -410,6 +417,13 @@ fn kill_rest(p: &Program) {
     }
 }
 
+/// What it left in memory as files would count against the next one.
+fn clear_tmp(user: u32) {
+    for one in fs::read_dir("/tmp").into_iter().flatten().flatten().filter(|e| e.metadata().is_ok_and(|m| m.uid() == user)) {
+        let _ = if one.file_type().is_ok_and(|t| t.is_dir()) { fs::remove_dir_all(one.path()) } else { fs::remove_file(one.path()) };
+    }
+}
+
 /// Lets one program after the other end by itself, each for up to 20 seconds, and then takes the disk away.
 fn stop(all: &mut [Running]) {
     ENDING.store(true, Relaxed);
@@ -458,7 +472,7 @@ fn remember_clock() {
     }
 }
 
-/// Programs of the app ask here, one line each: "state", "keep", "install <file>", "restart" or "repair". The answer is one line too:
+/// Programs of the app ask here, one line each: "state", "keep", "install <file>", "again <program>", "restart" or "repair". The answer is one line too:
 /// "ok" or "error", and more words.
 fn answer(door: UnixListener, boot: &Boot, broken: Option<&disk::Disk>, tell: &Sender<Event>) {
     for who in door.incoming().flatten() {
@@ -499,6 +513,11 @@ fn hear(who: &UnixStream, boot: &Boot, broken: Option<&disk::Disk>, tell: &Sende
             Some(disk) => disk::repair(disk).map(|()| String::new()),
             None => Err(Error::other("the data is not broken")),
         },
+        // A second hub takes the copy of the leader's database when its own starts.
+        "again" => {
+            let p = PROGRAMS.iter().find(|p| p.name == more).ok_or_else(|| Error::other("what?"))?;
+            tell.send(Event::Again(p.name)).map(|()| String::new()).map_err(Error::other)
+        }
         "restart" => {
             ENDING.store(true, Relaxed);
             tell.send(Event::Restart).map(|()| String::new()).map_err(Error::other)

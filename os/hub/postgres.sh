@@ -66,9 +66,6 @@ for f in postgres pg_basebackup; do $chip-linux-gnu-strip -o "$out/bin/$f" "$bui
 $chip-linux-gnu-strip -o "$out/lib/postgresql/libpqwalreceiver.so" "$built/lib/postgresql/libpqwalreceiver.so"
 $chip-linux-gnu-strip -o "$out/lib/libpq.so.5" "$built/lib/libpq.so.5"
 for f in libc.so.6 libm.so.6 $ld; do cp -L "$libs/$f" "$out/lib/$f"; done
-for f in $(readelf -d "$out/bin/"* "$out/lib/libpq.so.5" "$out/lib/postgresql/"* | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort -u); do
-	[ -f "$out/lib/$f" ] || { echo "$f is missing on board" >&2; exit 1; }
-done
 cp -r "$built/share/postgresql/timezonesets" "$out/share/postgresql/"
 # The name that the databases of today's hubs carry. Only the kinds of letters come from it, ICU sorts.
 localedef -c -i C -f UTF-8 --no-archive "$out/lib/locale/en_US.utf8"

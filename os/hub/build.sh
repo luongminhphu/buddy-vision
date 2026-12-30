@@ -10,12 +10,16 @@ work=$WORK
 mkdir -p "$work"
 . "$hub/get.sh"
 case $arch in arm64) chip=aarch64 go=arm64 ;; x86_64) chip=x86_64 go=amd64 ;; esac
-[ -f "$work/made-$arch/ffmpeg/ffmpeg" ] || sh "$hub/ffmpeg.sh" "$arch" "$work/made-$arch/ffmpeg"
+[ -f "$work/made-$arch/ffmpeg/bin/ffmpeg" ] || sh "$hub/ffmpeg.sh" "$arch" "$work/made-$arch/ffmpeg"
 [ -f "$work/made-$arch/postgres/new.tar" ] || sh "$hub/postgres.sh" "$arch" "$work/made-$arch/postgres"
 rm -rf "$out"/*
 mkdir -p "$out/bin" "$out/usr/local/share/buddy-face" "$out/usr/share"
-cp "$work/made-$arch/ffmpeg/"* "$out/bin/"
 cp -r "$work/made-$arch/postgres/bin" "$work/made-$arch/postgres/lib" "$work/made-$arch/postgres/share" "$out/"
+cp "$work/made-$arch/ffmpeg/bin/"* "$out/bin/"
+cp "$work/made-$arch/ffmpeg/lib/"* "$out/lib/"
+for lib in $(readelf -d "$out"/bin/* "$out"/lib/*.so* "$out"/lib/postgresql/* 2> /dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort -u); do
+	[ -f "$out/lib/$lib" ] || { echo "$lib is missing on board" >&2; exit 1; }
+done
 [ "$arch" = arm64 ] || ln -s lib "$out/lib64"
 mkdir "$out/share/postgresql/new"
 tar x -C "$out/share/postgresql/new" --no-same-owner -f "$work/made-$arch/postgres/new.tar"

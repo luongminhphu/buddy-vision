@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tries the hub on an emulated machine: unshare -rn python3 hub.py <arch> <folder that prepare-hub.sh made> <trial>...
 Here the app itself runs, with its database. Without the name of a trial it lists them."""
-import hashlib, http.client, http.server, importlib, json, os, re, socket, ssl, threading, time
+import asyncio, base64, hashlib, http.client, http.server, importlib, json, os, re, shutil, socket, ssl, struct, subprocess, sys, tempfile, threading, time
 
 import house
 
@@ -27,8 +27,18 @@ class Hub(base.Machine):
             f.seek(SEED_AT)
             f.write(SETTINGS.encode())
 
-    def get(self, path, wait=5):
-        c = http.client.HTTPSConnection(house.THERE, timeout=wait, context=ANY)
+    def hand(self, data):
+        """Becomes /data/spoke/new.tar there."""
+        with socket.create_server((house.HERE, 0)) as s:
+            def send():
+                c, _ = s.accept()
+                with c:
+                    c.sendall(data)
+            threading.Thread(target=send, daemon=True).start()
+            is_(self.ask(f"fetch {house.HERE}:{s.getsockname()[1]} {len(data)}", 60), "ok")
+
+    def get(self, path, wait=5, at=house.THERE):
+        c = http.client.HTTPSConnection(at, timeout=wait, context=ANY)
         try:
             c.request("GET", path)
             r = c.getresponse()
@@ -220,7 +230,177 @@ def bad_update(m):
     is_(m.ask("sql select n from trial"), "7")
 
 
-TRIALS = {t.__name__: t for t in [first_start, power, falls, shared, update, bad_update]}
+def video(m):
+    """The video tools find a camera by its name, speak with it encrypted, and know the formats between a picture and H.264."""
+    m.on().well()
+    with tempfile.TemporaryDirectory() as home, socket.create_server((house.HERE, 322)) as s:
+        crt, key, _ = certificate(home, "house.test")
+        about = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        about.load_cert_chain(crt, key)
+        heard = []
+
+        def camera():
+            c, _ = s.accept()
+            with about.wrap_socket(c, server_side=True) as c:
+                heard.append(c.recv(1000))
+
+        threading.Thread(target=camera, daemon=True).start()
+        m.ask("run ffprobe -v error -rtsp_transport tcp rtsps://house.test/live", 60)
+    assert heard and heard[0].startswith(b"OPTIONS rtsps://house.test:322/live"), heard
+    wide, high = 320, 240
+    size = 54 + wide * high * 3
+    m.hand(b"BM" + struct.pack("<IIIIiiHHIIiiII", size, 0, 54, 40, wide, high, 1, 24, 0, 0, 0, 0, 0, 0) + bytes(range(240)) * (wide * high * 3 // 240))
+    for step in "-f bmp_pipe -i new.tar -c:v libx264 -pix_fmt yuv420p -f mpegts a.ts", "-i a.ts -vf scale=160:-2 -frames:v 1 -c:v mjpeg -f mjpeg a.jpg":
+        said = m.ask(f"run ffmpeg -v error -y {step}", 60)
+        assert said == "exit status: 0", said
+    assert "h264|320|240" in m.ask("run ffprobe -v error -show_entries stream=codec_name,width,height -of default=nk=1:nw=1 a.ts", 60)
+    assert "mjpeg|160|120" in m.ask("run ffprobe -v error -show_entries stream=codec_name,width,height -of default=nk=1:nw=1 a.jpg", 60)
+
+
+def certificate(home, name):
+    """One for that name, its key, and the authority that both sides may trust."""
+    def openssl(*words):
+        subprocess.run(["openssl", *words], cwd=home, check=True, capture_output=True)
+
+    new = ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "30"]
+    openssl(*new, "-subj", "/CN=a trial's authority", "-keyout", "ca.key", "-out", "ca.crt")
+    openssl(*new, "-subj", f"/CN={name}", "-addext", f"subjectAltName=DNS:{name}", "-addext", "basicConstraints=critical,CA:FALSE", "-CA", "ca.crt", "-CAkey", "ca.key", "-keyout", "key", "-out", "crt")
+    return f"{home}/crt", f"{home}/key", f"{home}/ca.crt"
+
+
+class Leader:
+    """A hub of the usual kind, on this machine: the same programs, with a proxy in front that speaks HTTPS as Caddy does."""
+    SHARED = "10.9.0.77"
+
+    def __init__(self, code):
+        self.home = tempfile.mkdtemp(prefix="buddy-lead-")
+        self.root = f"{self.home}/root"
+        os.mkdir(self.root)
+        subprocess.run(["cp", "-a", os.environ.get("LEADER", f"{base.MADE}/hub") + "/.", self.root], check=True)
+        shutil.copy(f"{base.__file__.rsplit('/', 1)[0]}/program/target/{os.uname().machine}-unknown-linux-musl/release/program", f"{self.root}/bin/")
+        for folder, who, mode in ("data/hub", 10001, 0o755), ("data/db", 70, 0o700), ("data/server", 10001, 0o700), ("run/db", 70, 0o2750), ("proc", 0, 0o755), ("dev", 0, 0o755), ("tmp", 0, 0o1777):
+            os.makedirs(f"{self.root}/{folder}", exist_ok=True)
+            os.chown(f"{self.root}/{folder}", who, 10001 if folder == "run/db" else who)
+            os.chmod(f"{self.root}/{folder}", mode)
+        os.makedirs(f"{self.root}/var/run")
+        os.symlink("/run/db", f"{self.root}/var/run/postgresql")  # where it is on Docker
+        for what in "proc", "dev":
+            subprocess.run(["mount", "--rbind", f"/{what}", f"{self.root}/{what}"], check=True)
+        state = f"{self.root}/data/hub/state.json"
+        with open(state, "w") as f:
+            json.dump({"address": self.SHARED, "code": hashlib.sha256(code.encode()).hexdigest(), "until": int(time.time()) + 3600}, f)
+        os.chown(state, 10001, 10001)
+        crt, key, self.authority = certificate(self.home, "hub.test")
+        self.all = [self.run("buddy-db", 70, HOME="/data/db", LOCPATH="/lib/locale")]
+        while not os.path.exists(f"{self.root}/run/db/.s.PGSQL.5432"):
+            time.sleep(0.1)
+        self.all += [self.run("program", 10001), self.run("buddy-vision", 10001, HOME="/data/server", BV_DATABASE_URL="postgres://buddy@/buddy?host=/run/db", BV_BIND=house.HERE,
+                     **dict(l.split("=", 1) for l in SETTINGS.splitlines()[1:]))]
+        self.loop = asyncio.new_event_loop()
+        about = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        about.load_cert_chain(crt, key)
+        self.door = self.loop.run_until_complete(asyncio.start_server(self.carry, house.HERE, 443, ssl=about))
+        threading.Thread(target=self.loop.run_forever, daemon=True).start()
+
+    def run(self, name, user, **words):
+        def become():
+            os.chroot(self.root)
+            os.chdir("/data/server" if user == 10001 else "/")
+            os.setgroups([])
+            os.setgid(user)
+            os.setuid(user)
+
+        with open(f"{self.home}/{name}.log", "wb") as log:
+            return subprocess.Popen([f"/bin/{name}"], env={"PATH": "/bin", **words}, preexec_fn=become, stdout=log, stderr=log)
+
+    async def carry(self, r, w):
+        async def pump(r, w):
+            try:
+                while b := await r.read(1 << 16):
+                    w.write(b)
+                    await w.drain()
+            except OSError:
+                pass
+            w.close()
+
+        try:
+            r2, w2 = await asyncio.open_connection("127.0.0.1", 8080)
+        except OSError:
+            return w.close()
+        await asyncio.gather(pump(r, w2), pump(r2, w))
+
+    def end(self):
+        """Its power fails."""
+        self.loop.call_soon_threadsafe(self.loop.stop)
+        [p.kill() for p in self.all]
+        self.door.close()
+
+
+def second(m):
+    """This machine is the second hub of one that runs already: it takes the copy, follows, throws out a new system whose database
+    does not start, and leads by itself when the first one is gone. It needs a real root: sudo unshare -nmp --fork --mount-proc python3 hub.py ..."""
+    key = base64.b64encode(os.urandom(32)).decode()
+    code = "a-code-that-is-only-here"
+    global SETTINGS
+    SETTINGS += f"BV_SECRET_KEY={key}\n"
+    lead = Leader(code)
+    try:
+        with open(m.image, "r+b") as f:
+            f.seek(SEED_AT)
+            f.write((SETTINGS + f"BV_FOLLOW={code}\nBV_FOLLOW_AT={house.HERE}:443\nSSL_CERT_FILE=/data/spoke/new.tar\n").encode())
+        there = lambda ask: lead_ask(f"sql {ask}")
+        lead_ask = lambda line: m.ask(line, at=house.HERE)
+        there("create table trial (n int primary key, name text)")
+        there("insert into trial select n, 'Ổi ' || n from generate_series(1, 5000) n")
+        m.on().ready()
+        m.hand(open(lead.authority, "rb").read())
+        m.ask("kill buddy-vision")
+        follows = lambda wait: m.until("sql select count(*) from trial, pg_stat_wal_receiver where status = 'streaming'", lambda s: s not in ("0",) and s.isdigit(), wait)
+        is_(follows(90 * base.SLOW), "5000")
+        there("insert into trial values (5001, 'new')")
+        m.until("sql select name from trial where n = 5001", lambda s: s == "new", 20)
+        is_(m.ask("sql select pg_is_in_recovery()"), "t")
+        print(f"   {time.monotonic() - m.began:.0f} s from power until it follows")
+        ids = [ask("sql select system_identifier from pg_control_system()") for ask in (lead_ask, m.ask)]
+        is_(*ids)
+        images(m, "s400")
+        is_(m.ask("touch /data/server/update/ask/update"), "ok")
+        m.until("init state", lambda s: s.startswith("ok running=s400 trial=true"), 120 * base.SLOW)
+        m.until("read /data/server/update/state/status", lambda s: s.startswith("phase=failed|reason=back"), 120 * base.SLOW)
+        assert "running=s100" in m.ask("init state")
+        there("insert into trial values (5002, 'newer')")
+        m.until("sql select name from trial where n = 5002", lambda s: s == "newer", 60 * base.SLOW)
+        time.sleep(10)  # it says that it is ready
+        lead.end()
+        gone = time.monotonic()
+        m.until("sql select pg_is_in_recovery()", lambda s: s == "f", 420)
+        m.well()
+        m.until("sql select count(*) from trial", lambda s: s == "5002", 60)
+        is_(m.ask("sql insert into trial values (5003, 'here')"), "ok")
+        end, said = time.monotonic() + 60, None
+        while said != (200, True):
+            assert time.monotonic() < end, said
+            try:
+                status, body = m.get("/hub/state", at=Leader.SHARED)
+                said = status, json.loads(body)["leads"]
+            except OSError as e:  # it starts again as the leader
+                said = e
+                time.sleep(0.5)
+        print(f"   {time.monotonic() - gone:.0f} s from the end of the first hub until this one leads, at the same address")
+    except BaseException:
+        for one in "buddy-db", "buddy-vision":
+            print(f"--- the first hub's {one}:\n" + open(f"{lead.home}/{one}.log").read()[-3000:])
+        raise
+    finally:
+        lead.end()
+        for what in "proc", "dev":
+            subprocess.run(["umount", "-l", f"{lead.root}/{what}"])
+        subprocess.run(["rm", "-rf", "--one-file-system", lead.home])  # should one of the two still be there
+
+
+TRIALS = {t.__name__: t for t in [first_start, power, falls, shared, video, update, bad_update]}
+if sys.argv[3:] != ["all"]:
+    TRIALS["second"] = second
 
 if __name__ == "__main__":
     base.main(TRIALS, lambda _: Hub())

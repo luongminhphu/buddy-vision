@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -10,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"math/big"
 	"net"
@@ -84,6 +86,7 @@ func TestTheAppGetsItsOwnCertificate(t *testing.T) {
 	a := testApp(t)
 	t.Setenv("BV_DOMAIN", "smart.example.com")
 	t.Setenv("CLOUDFLARE_API_TOKEN", "")
+	t.Setenv("BV_HTTPS", ":443")
 	door, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -144,11 +147,25 @@ func TestTheAppGetsItsOwnCertificate(t *testing.T) {
 		if err := a.obtainCertificate(t.Context()); err != nil {
 			t.Fatalf("token %q: %v", token, err)
 		}
-		if err := a.loadCertificate(); err != nil {
-			t.Fatal(err)
+		if tried, err := a.loadCertificate(); err != nil || time.Since(tried) > time.Minute {
+			t.Fatal(tried, err)
 		}
 		if c := shown("h2"); c == nil || c.Issuer.CommonName != "a trial's authority" {
 			t.Fatalf("token %q: not shown", token)
+		}
+	}
+	// A leader behind a proxy gets one for its second hub, when that has no proxy. One that has needs none.
+	t.Setenv("BV_HTTPS", "")
+	for _, needs := range []bool{false, true} {
+		if _, err := a.store.db.Exec(`UPDATE certificate SET chain_enc = NULL, tried_at = 0`); err != nil {
+			t.Fatal(err)
+		}
+		a.https.have, a.pair = nil, &pair{told: secondStatus{HTTPS: needs}}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		a.watchCertificate(ctx, true)
+		cancel()
+		if _, err := a.loadCertificate(); err != nil || a.https.have != nil != needs {
+			t.Errorf("needed %v, there %v, %v", needs, a.https.have != nil, err)
 		}
 	}
 	if len(records) > 0 {
@@ -175,7 +192,12 @@ func TestTheAppGetsItsOwnCertificate(t *testing.T) {
 		t.Errorf("a forged address counts: %s", raw)
 	}
 	t.Setenv("BV_DOMAIN", "other.example.com")
-	if err := a.loadCertificate(); err != nil || a.https.have != nil {
-		t.Errorf("a certificate for another domain is used: %v", err)
+	if tried, err := a.loadCertificate(); err != nil || a.https.have != nil || time.Since(tried) > time.Minute {
+		t.Errorf("a certificate for another domain is used, or the last try is forgotten: %v", err)
+	}
+	for _, name := range []string{"192.168.1.4", "buddy"} {
+		if t.Setenv("BV_DOMAIN", name); !errors.Is(a.obtainCertificate(t.Context()), errNoDomain) {
+			t.Errorf("one is asked for %s", name)
+		}
 	}
 }

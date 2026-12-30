@@ -6,9 +6,26 @@ import (
 	"database/sql"
 	"net/url"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+// PostgreSQL on Buddy OS comes without what nothing here uses, though its catalog still names it.
+func TestTheDatabaseIsOnlyAskedForWhatBuddyOSHas(t *testing.T) {
+	files, _ := filepath.Glob("*.go")
+	missing := regexp.MustCompile(`(?i)\bDO \$|plpgsql|to_tsvector|to_tsquery|CREATE EXTENSION|COLLATE "?[a-z]{2}[-_]`)
+	for _, name := range files {
+		raw, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found := missing.Find(raw); found != nil && name != "store_test.go" {
+			t.Errorf("%s: %q is not there on Buddy OS, see os/hub/postgres.sh", name, found)
+		}
+	}
+}
 
 func TestNamesAreSortedAgainByNewerRules(t *testing.T) {
 	st := testStore(t)

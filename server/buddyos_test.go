@@ -19,22 +19,22 @@ import (
 )
 
 func TestBuddyOSUpdatesItself(t *testing.T) {
-	oldDoor, oldImages, oldSelf, oldRest, oldUpdates, oldSocket := osDoor, osImages, osSelf, osRest, updateDir, socketDir
+	oldDoor, oldImages, oldSelf, oldRest, oldProof, oldUpdates, oldSocket := osDoor, osImages, osSelf, osRest, osProof, updateDir, socketDir
 	t.Cleanup(func() {
-		osDoor, osImages, osSelf, osRest, updateDir, socketDir = oldDoor, oldImages, oldSelf, oldRest, oldUpdates, oldSocket
+		osDoor, osImages, osSelf, osRest, osProof, updateDir, socketDir = oldDoor, oldImages, oldSelf, oldRest, oldProof, oldUpdates, oldSocket
 	})
 	t.Setenv("HOME", t.TempDir())
 	if err := prepareBuddyOS(); err != nil {
 		t.Fatal(err)
 	}
-	osDoor, osRest = filepath.Join(t.TempDir(), "init"), 0
+	osDoor, osRest, osProof = filepath.Join(t.TempDir(), "init"), 0, 3*time.Second
 	door, err := net.Listen("unix", osDoor)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer door.Close()
 	var mu sync.Mutex
-	running, trial, asked, installed := "s100", false, []string{}, ""
+	running, failed, trial, asked, installed := "s100", "", false, []string{}, ""
 	go func() {
 		for {
 			c, err := door.Accept()
@@ -47,7 +47,7 @@ func TestBuddyOSUpdatesItself(t *testing.T) {
 			said := "ok"
 			switch what, more, _ := strings.Cut(line, " "); what {
 			case "state":
-				said = fmt.Sprintf("ok running=%s trial=%v waiting= failed=", running, trial)
+				said = fmt.Sprintf("ok running=%s trial=%v waiting= failed=%s", running, trial, failed)
 			case "install":
 				raw, _ := os.ReadFile(more)
 				installed = string(raw)
@@ -108,8 +108,17 @@ func TestBuddyOSUpdatesItself(t *testing.T) {
 	if len(asked) > 0 {
 		t.Fatalf("kept though it is not well: %v", asked)
 	}
-	osSelf = func(context.Context) error { return nil }
+	calls := 0
+	osSelf = func(context.Context) error { // once more it is not
+		if calls++; calls == 2 {
+			return errors.New("not for long")
+		}
+		return nil
+	}
 	settleSystem(t.Context())
+	if calls < 5 {
+		t.Errorf("kept after %d answers", calls)
+	}
 	if s := readUpdate(time.Now()); s.Phase != "done" || strings.Join(asked, " ") != "keep" {
 		t.Errorf("%+v, init was asked for %v", s, asked)
 	}
@@ -120,6 +129,17 @@ func TestBuddyOSUpdatesItself(t *testing.T) {
 	if s := readUpdate(time.Now()); s.Phase != "failed" || s.Reason != updateFailures["back"] {
 		t.Errorf("%+v", s)
 	}
+	// A second hub follows the leader's version by itself, but not to one that has just failed here. An admin may.
+	asked, running, failed = nil, "s100", "s200"
+	for _, who := range []string{askedByItself, ""} {
+		os.WriteFile(filepath.Join(updateDir, "ask", "update"), []byte(who), 0o600)
+		updateSystem(t.Context())
+		if tried := len(asked) > 0; tried != (who == "") {
+			t.Errorf("asked %q, and init for %v", who, asked)
+		}
+	}
+	tellUpdate("failed", "back", 0)
+	os.Remove(filepath.Join(updateDir, "state", "tried"))
 	settleSystem(t.Context()) // and an ordinary start says nothing new
 	if s := readUpdate(time.Now()); s.Reason != updateFailures["back"] {
 		t.Errorf("%+v", s)

@@ -18,6 +18,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // On Buddy OS there is no helper beside the app, as deploy/docker/updater.sh is: the app downloads the whole new system, and
@@ -30,10 +32,9 @@ var (
 	osDoor   = "/run/buddy/init"
 	osImages = cmp.Or(os.Getenv("BV_OS_IMAGES"), "https://github.com/luongminhphu/buddy-vision/releases/download/buddy-os")
 	osWeb    = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSHandshakeTimeout: 20 * time.Second, ResponseHeaderTimeout: time.Minute}}
-	osSelf   = func(ctx context.Context) error {
-		return answersItself(ctx, "https://127.0.0.1"+httpsAddress()+"/healthz")
-	}
-	osRest = 3 * time.Second // so that open pages hear of the restart before the server is gone
+	osSelf   = wellHere
+	osProof  = 2 * time.Minute // for so long without a break before a new system stays
+	osRest   = 3 * time.Second // so that open pages hear of the restart before the server is gone
 )
 
 func onBuddyOS() bool {
@@ -128,6 +129,9 @@ func lookForSystem(ctx context.Context) (newSystem, error) {
 	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&next); err != nil {
 		return next, err
 	}
+	if next.ID <= 0 || next.Size <= 0 {
+		return next, errors.New("this says nothing of a system")
+	}
 	var text strings.Builder
 	running := strings.TrimPrefix(state["running"], "s")
 	fmt.Fprintf(&text, "checked=%d\nrunning=%s\nlatest=%s %d\n", time.Now().Unix(), running, next.Commit, next.ID)
@@ -202,10 +206,15 @@ func fetchSystem(ctx context.Context, next newSystem, path string) (err error) {
 	return to.Sync()
 }
 
+// Somebody or something asked for the new system. What an admin asks for is tried again even when it has failed before.
+const askedByItself = "by itself"
+
 // updateSystem ends with a restart of the machine, or with the word why not.
 func updateSystem(ctx context.Context) {
 	tellUpdate("fetching", "", 0)
-	os.Remove(filepath.Join(updateDir, "ask", "update"))
+	ask := filepath.Join(updateDir, "ask", "update")
+	who, _ := os.ReadFile(ask)
+	os.Remove(ask)
 	failed := func(reason string, err error) {
 		slog.Error("system not updated", "reason", reason, "err", err)
 		tellUpdate("failed", reason, 0)
@@ -222,6 +231,10 @@ func updateSystem(ctx context.Context) {
 	}
 	if state["running"] == fmt.Sprintf("s%d", next.ID) {
 		tellUpdate("done", "", 0)
+		return
+	}
+	if string(who) == askedByItself && state["failed"] == fmt.Sprintf("s%d", next.ID) {
+		tellUpdate("failed", "back", 0)
 		return
 	}
 	path := filepath.Join(updateDir, "system")
@@ -263,9 +276,30 @@ func answersItself(ctx context.Context, address string) error {
 	return nil
 }
 
-// settleSystem keeps a system that is on trial once the app has answered five times in a row, and tells how the update ended.
+// wellHere: the app answers, its database does too, whichever hub this is, and the machine reaches its network.
+func wellHere(ctx context.Context) error {
+	if err := answersItself(ctx, "https://127.0.0.1"+httpsAddress()+"/healthz"); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	db, err := pgx.Connect(ctx, os.Getenv("BV_DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+	defer db.Close(context.WithoutCancel(ctx))
+	if err := db.Ping(ctx); err != nil {
+		return err
+	}
+	if !alive(ctx) {
+		return errors.New("neither the router nor the internet answers")
+	}
+	return nil
+}
+
+// settleSystem keeps a system that is on trial once all has been well for a while, and tells how the update ended.
 func settleSystem(ctx context.Context) {
-	good := 0
+	var good time.Time // since when
 	for ctx.Err() == nil {
 		state, err := systemState()
 		if err == nil {
@@ -280,8 +314,10 @@ func settleSystem(ctx context.Context) {
 				return
 			}
 			if err = osSelf(ctx); err != nil {
-				good = 0
-			} else if good++; good >= 5 {
+				good = time.Time{}
+			} else if good.IsZero() {
+				good = time.Now()
+			} else if time.Since(good) >= osProof {
 				if _, err = askInit("keep"); err == nil {
 					slog.Info("the new system stays", "system", state["running"])
 					continue // to tell it

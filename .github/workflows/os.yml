@@ -86,3 +86,4 @@ jobs:
           docker create --name db postgres:19-alpine
           mkdir docker && docker export db | sudo tar x -C docker
           sudo os/try/copy.sh docker made/hub
+          sudo unshare -nmp --fork --mount-proc python3 os/try/hub.py x86_64 made second

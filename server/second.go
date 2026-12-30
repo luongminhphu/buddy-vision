@@ -283,7 +283,7 @@ func (s *second) status(raw json.RawMessage) (json.RawMessage, error) {
 	s.leader = leader
 	ready := s.ready
 	s.mu.Unlock()
-	return json.Marshal(secondStatus{Host: host, At: ownAddress(), Version: appVersion, Ready: ready, Update: readUpdate(time.Now())})
+	return json.Marshal(secondStatus{Host: host, At: ownAddress(), Version: appVersion, Ready: ready, HTTPS: httpsAddress() != "", Update: readUpdate(time.Now())})
 }
 
 // carryCopies takes the replication's connections, which the database makes to a socket beside its own, to the leader.
@@ -372,12 +372,22 @@ func (s *second) watchCopy(ctx context.Context) {
 			asked = time.Now()
 			slog.Info("the whole database is copied from the leading hub")
 		}
-		// Its container starts again and looks at that file. Nothing here can reach the container itself.
-		if _, err := s.store.db.ExecContext(ctx, `COPY (SELECT 1) TO PROGRAM 'kill -INT $(head -n 1 "$PGDATA/postmaster.pid")'`); err != nil {
+		if err := s.endDatabase(ctx); err != nil {
 			slog.Info("the database ends", "err", err)
 		}
 		sleep(ctx, 10*time.Second)
 	}
+}
+
+// endDatabase: when it starts again, it looks at that file.
+func (s *second) endDatabase(ctx context.Context) error {
+	if onBuddyOS() {
+		_, err := askInit("again buddy-db")
+		return err
+	}
+	// Nothing here can reach its container.
+	_, err := s.store.db.ExecContext(ctx, `COPY (SELECT 1) TO PROGRAM 'kill -INT $(head -n 1 "$PGDATA/postmaster.pid")'`)
+	return err
 }
 
 func (s *second) lead(ctx context.Context, order leadOrder) error {
@@ -445,7 +455,7 @@ func (s *second) watchLeader(ctx context.Context) {
 		s.mu.Unlock()
 		if linked && leader.Version != "" && compareVersions(leader.Version, appVersion) > 0 && time.Since(since) > provenAfter && time.Since(updated) > againAfter {
 			updated = time.Now()
-			if err := os.WriteFile(filepath.Join(updateDir, "ask", "update"), nil, 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(updateDir, "ask", "update"), []byte(askedByItself), 0o644); err != nil {
 				slog.Error("update helper not asked", "err", err)
 			}
 		}

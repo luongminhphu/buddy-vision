@@ -31,7 +31,7 @@ struct Wish {
 /// {"address":"192.168.1.9","mode":"hold","at":1767110400}, and nothing that is old or makes no sense.
 fn wish(text: &str, now: u64) -> Option<Wish> {
     let word = |name: &str| text.split_once(&format!("\"{name}\":\""))?.1.split_once('"').map(|(w, _)| w);
-    let at: u64 = text.split_once("\"at\":")?.1.trim_end_matches(|c: char| !c.is_ascii_digit()).parse().ok()?;
+    let at: u64 = text.split_once("\"at\":")?.1.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()?;
     let address: Ipv4Addr = word("address")?.parse().ok()?;
     let mode = word("mode")?;
     (at.abs_diff(now) <= LASTS && address.is_private() && matches!(mode, "hold" | "spare")).then_some(Wish { address, hold: mode == "hold" })
@@ -195,6 +195,7 @@ mod tests {
         let text = r#"{"address":"192.168.1.9","mode":"hold","at":1000}"#;
         assert_eq!(wish(text, 1015), Some(Wish { address: at, hold: true }));
         assert_eq!(wish(&(text.replace("hold", "spare") + "\n"), 990), Some(Wish { address: at, hold: false }));
+        assert!(wish(&text.replace("1000}", r#"1000,"more":"5"}"#), 1000).is_some(), "a word added later changes nothing");
         for (bad, now) in [(text.to_string(), 1021), (text.replace("hold", ""), 1000), (text.replace("192.168.1.9", "8.8.8.8"), 1000), (text.replace("1000", "x"), 1000), (String::new(), 0), ("\"at\":".into(), 0)] {
             assert_eq!(wish(&bad, now), None, "{bad}");
         }
