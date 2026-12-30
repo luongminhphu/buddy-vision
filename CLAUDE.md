@@ -63,7 +63,6 @@ Những thứ còn mượn và vì sao:
 | PostgreSQL | Toàn vẹn dữ liệu, sao chép giữa hai máy | Bỏ phần không dùng, chỉnh bộ nhớ, tiến trình, cách ghi và cách nối cho nhân của mình; giữ nguyên định dạng và giao thức sao chép | Không thay |
 | Mã hoá, TLS | Tự viết dễ có lỗ hổng không ai thấy | Chỉ chọn phần cần và bật lệnh mã hoá của chip, không sửa thuật toán | Không thay |
 | ffmpeg | Quá nhiều định dạng video của các hãng | Chỉ dựng các định dạng camera thật sự dùng, ảnh đi thẳng vào vùng nhớ mà phần nhận diện đọc | Thay từng phần khi có bộ giải mã riêng cho phần cứng |
-| `smoltcp` cho TCP, ping và nhóm multicast | Sai sót chỉ lộ ra với hàng nghìn loại máy ngoài Internet | Đã cắt gọn, sửa cách phục hồi khi mất gói (`os/smoltcp/ours.patch`) | Khi bản tự viết qua hết bộ thử mạng trong `os/` và không chậm hơn |
 
 ## Buddy OS: một bên viết, một bên phản biện
 

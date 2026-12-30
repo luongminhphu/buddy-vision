@@ -1,7 +1,5 @@
 //! Datagrams: those that wait for a program, and those that come in pieces.
-use crate::{Address, SECOND, wire::PACKET};
-use smoltcp::storage::Assembler;
-use smoltcp::wire::{Ipv4Address, checksum};
+use crate::{Address, Ipv4Address, SECOND, checksum, ranges::Ranges, wire::PACKET};
 
 pub const HEAD: usize = 8;
 pub const LARGEST: usize = 65507;
@@ -120,12 +118,12 @@ pub struct Pieces {
     key: (Ipv4Address, Ipv4Address, u16), // from, to, its number
     until: u64,                           // 0: free
     size: usize,                          // of the whole, once the last piece told
-    there: Assembler,
+    there: Ranges<16>,
     bytes: [u8; WHOLE],
 }
 
 pub fn pieces(home: &mut impl crate::Home) -> &'static mut [Pieces] {
-    home.list(AT_ONCE, |_| Pieces { key: (Ipv4Address::UNSPECIFIED, Ipv4Address::UNSPECIFIED, 0), until: 0, size: 0, there: Assembler::new(), bytes: [0; WHOLE] })
+    home.list(AT_ONCE, |_| Pieces { key: (Ipv4Address::UNSPECIFIED, Ipv4Address::UNSPECIFIED, 0), until: 0, size: 0, there: Ranges::new(), bytes: [0; WHOLE] })
 }
 
 /// Adds a piece. When it was the last that was missing, says which of them is whole now.
@@ -144,7 +142,7 @@ pub fn add_piece(all: &mut [Pieces], now: u64, key: (Ipv4Address, Ipv4Address, u
     let p = &mut all[i];
     let end = at + bytes.len();
     let fits = end <= WHOLE && !bytes.is_empty() && (!more || bytes.len().is_multiple_of(8)) && (p.size == 0 || end <= p.size);
-    if !fits || p.there.add(at, bytes.len()).is_err() {
+    if !fits || !p.there.add(at as u32, end as u32) {
         p.until = 0;
         return None;
     }
@@ -152,7 +150,7 @@ pub fn add_piece(all: &mut [Pieces], now: u64, key: (Ipv4Address, Ipv4Address, u
     if !more {
         p.size = end;
     }
-    let whole = p.size > 0 && p.there.peek_front() >= p.size;
+    let whole = p.size > 0 && p.there.list() == [(0, p.size as u32)];
     if whole {
         p.until = 0;
     }

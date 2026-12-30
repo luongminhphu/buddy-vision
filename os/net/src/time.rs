@@ -1,6 +1,5 @@
 //! Asks others what time it is (SNTP): a Raspberry Pi has no clock that goes on without power.
-use crate::{SECOND, dhcp::SERVERS, wire::NOWHERE};
-use smoltcp::wire::Ipv4Address;
+use crate::{Ipv4Address, SECOND, dhcp::SERVERS, wire::NOWHERE};
 
 pub const PORT: u16 = 123;
 const SIZE: usize = 48;

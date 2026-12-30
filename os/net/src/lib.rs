@@ -1,7 +1,6 @@
 //! The network, from the frames of a card to what a program reads: finding others in the house, asking for an address and
-//! for the time, connections and datagrams. The heart of a connection (TCP) is smoltcp's; all around it is ours, because
-//! smoltcp looks at every socket for every packet, asks for one neighbour a second, and has no queue of those who
-//! knock at a door. Here each connection is alone in a set of its own, found by its addresses.
+//! for the time, connections and datagrams. All of it is our own. Each connection is found by its addresses, and those who
+//! knock at a door wait in a line of their own.
 //!
 //! It knows nothing of the kernel. Whoever uses it calls `tick` when the card calls and when `until` says so, and hears
 //! from `news` which sockets have something new. Every call does a bounded piece of work: `Home::enough` says when to stop.
@@ -9,22 +8,23 @@
 //! shortcut: IPv4 only; the app's cameras and spokes have it, and so does every home that has IPv6
 #![cfg_attr(not(test), no_std)]
 
+mod checksum;
 mod dhcp;
+mod pace;
+mod ranges;
+mod tcp;
 #[cfg(test)]
 mod tests;
 mod time;
 mod udp;
 mod wire;
+pub use core::net::Ipv4Addr as Ipv4Address;
 use dhcp::Dhcp;
-use smoltcp::iface::{Config, Interface, PollIngressSingleResult, PollResult, SocketHandle, SocketSet, SocketStorage};
-use smoltcp::socket::tcp::{self, State};
-use smoltcp::time::{Duration, Instant};
-use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint, Ipv4Cidr, Ipv4Packet};
-pub use smoltcp::wire::Ipv4Address;
+use tcp::{HALF, Said, State, Tcp};
 use time::Time;
 pub use udp::LARGEST;
 pub use wire::{MOST as FRAME, NOWHERE, Place};
-use wire::{Port, Wire};
+use wire::Wire;
 
 pub const SECOND: u64 = 1_000_000_000;
 pub type Address = (Ipv4Address, u16);
@@ -55,10 +55,8 @@ pub trait Home {
     fn block(&mut self) -> Option<&'static mut [u8]>;
 }
 
-/// Room for what one connection has on its way, half in each direction.
-/// At 100 ms there and back that lets 10 Mbit/s through.
-pub const BLOCK: usize = 256 << 10;
-const HALF: usize = BLOCK / 2;
+/// Room for what one connection has on its way in both directions, and for what it has to remember about that.
+pub const BLOCK: usize = 2 * HALF + (8 << 10);
 /// And for the datagrams of one socket.
 const SMALL: usize = BLOCK / 4;
 
@@ -72,8 +70,7 @@ const KNOCKING: usize = 192;
 const YOUNG: u64 = 20 * SECOND / 1000;
 /// A connection whose program is gone may take this long to end.
 const LAST_WORDS: u64 = 60 * SECOND;
-/// So long without an answer that is owed, then it is over. (smoltcp has such a clock too, but it also runs while both have
-/// nothing to say.)
+/// So long without an answer that is owed, then it is over.
 const SILENCE: u64 = 120 * SECOND;
 const FIRST_PORT: u16 = 32768;
 const LAST_PORT: u16 = 60999;
@@ -108,8 +105,7 @@ enum Use {
 
 struct Slot {
     sort: Use,
-    set: SocketSet<'static>, // its connection, alone
-    handle: Option<SocketHandle>,
+    tcp: Option<Tcp>,
     block: *mut u8, // what that one's buffers are in
     local: Address,
     remote: Address,
@@ -150,16 +146,6 @@ impl Slot {
         let silence = self.alive.map_or(SILENCE, |a| a.0.saturating_mul(SECOND).saturating_mul(a.1 + 1));
         if self.owes && self.state != State::Closed { self.heard.saturating_add(silence) } else { u64::MAX }
     }
-
-    /// The moment that goes out with every packet and comes back with its answer, unless the other end does not do so.
-    fn stamp(&mut self, now: u64) {
-        if let Some(h) = self.handle
-            && let socket = self.set.get_mut::<tcp::Socket>(h)
-            && socket.timestamp_enabled()
-        {
-            socket.set_tsval_generator(Some((now / (SECOND / 1000)) as u32));
-        }
-    }
 }
 
 impl Line {
@@ -179,13 +165,12 @@ pub struct Net<H: Home, I: Coming, O: Going> {
     pub home: H,
     pub card: I,
     wire: Wire<O>,
-    face: Interface,
-    nobody: SocketSet<'static>,
     slots: &'static mut [Slot],
     when: &'static mut [u64], // a socket wants to be looked at then
     free: Line,
     chains: &'static mut [usize],
     secret: u64,
+    secret2: u64,
     busy: Line,
     news: Line,
     blocks: &'static mut [*mut u8], // free ones
@@ -194,7 +179,7 @@ pub struct Net<H: Home, I: Coming, O: Going> {
     small_free: usize,
     order: u64,
     earliest: u64,
-    asked: (u64, u64), // when to see whether an answer about groups is due, and until when; the first is u64::MAX when nobody asked
+    asked: u64, // when to answer the switch who listens to which group; u64::MAX when it did not ask
     starved: bool, // in the last visit nobody came to send
     more: bool, // the last tick left frames where they are
     full: bool, // and the card had no room for more
@@ -207,10 +192,6 @@ pub struct Net<H: Home, I: Coming, O: Going> {
     pub changed: u64, // counts new places
 }
 
-fn ip(a: Address) -> IpEndpoint {
-    IpEndpoint { addr: IpAddress::Ipv4(a.0), port: a.1 }
-}
-
 impl Line {
     fn new(home: &mut impl Home) -> Self {
         Line { places: home.list(SOCKETS, |_| 0), from: 0, size: 0 }
@@ -219,14 +200,10 @@ impl Line {
 
 impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
     pub fn new(mut home: H, card: I, out: O, me: [u8; 6]) -> Self {
-        let mut wire = Wire::new(out, me, &mut home);
-        let mut config = Config::new(HardwareAddress::Ip);
-        config.random_seed = home.luck();
-        let mut storage = home.list(SOCKETS, |_| SocketStorage::EMPTY).iter_mut();
-        let nothing = |set| Slot {
+        let wire = Wire::new(out, me, &mut home);
+        let nothing = || Slot {
             sort: Use::Free,
-            set,
-            handle: None,
+            tcp: None,
             block: core::ptr::null_mut(),
             local: (NOWHERE, 0),
             remote: (NOWHERE, 0),
@@ -256,14 +233,13 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         let mut free = Line::new(&mut home);
         (0..SOCKETS).for_each(|i| free.push(i));
         Net {
-            face: Interface::new(config, &mut Port { came: None, wire: &mut wire }, Instant::ZERO),
             wire,
-            nobody: SocketSet::new(&mut [][..]),
-            slots: home.list(SOCKETS, |_| nothing(SocketSet::new(core::slice::from_mut(storage.next().unwrap())))),
+            slots: home.list(SOCKETS, |_| nothing()),
             when: home.list(SOCKETS, |_| u64::MAX),
             free,
             chains: home.list(CHAINS, |_| NONE),
             secret: home.luck() | 1,
+            secret2: home.luck(),
             busy: Line::new(&mut home),
             news: Line::new(&mut home),
             blocks: home.list(SOCKETS, |_| core::ptr::null_mut()),
@@ -272,7 +248,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             small_free: 0,
             order: 0,
             earliest: u64::MAX,
-            asked: (u64::MAX, 0),
+            asked: u64::MAX,
             starved: false,
             more: false,
             full: false,
@@ -408,8 +384,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
     fn release(&mut self, i: usize) {
         self.unlink(i);
         let s = &mut self.slots[i];
-        if let Some(h) = s.handle.take() {
-            s.set.remove(h);
+        if s.tcp.take().is_some() {
             self.blocks[self.blocks_free] = s.block;
             self.blocks_free += 1;
         }
@@ -437,28 +412,25 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         Ok(i)
     }
 
-    /// Makes a connection's own part, with room for what it has on its way.
-    fn equip(&mut self, i: usize) -> Result<&mut tcp::Socket<'static>, isize> {
-        let b = self.block().ok_or(NO_ROOM)?;
-        let part = |n: usize| tcp::SocketBuffer::new(unsafe { core::slice::from_raw_parts_mut(b.add(n * HALF), HALF) });
-        let mut socket = tcp::Socket::new(part(0), part(1));
-        socket.set_congestion_control(tcp::CongestionControl::Reno);
-        socket.set_tsval_generator(Some(1));
-        let s = &mut self.slots[i];
-        s.block = b;
-        let h = s.set.add(socket);
-        s.handle = Some(h);
-        self.options(i);
-        Ok(self.slots[i].set.get_mut(h))
+    /// Where a connection's numbers begin: others cannot guess it, and they go on from one with the same ends to the next
+    /// (RFC 6528). And where its times begin, which tell nobody how long this machine runs.
+    #[allow(deprecated)]
+    fn begin(&self, me: Address, other: Address) -> (u32, u32) {
+        use core::hash::{Hasher, SipHasher};
+        let mut h = SipHasher::new_with_keys(self.secret, self.secret2);
+        h.write(&me.0.octets());
+        h.write(&other.0.octets());
+        h.write(&me.1.to_be_bytes());
+        h.write(&other.1.to_be_bytes());
+        let x = h.finish();
+        ((x as u32).wrapping_add((self.wire.now / 4096) as u32), (x >> 32) as u32)
     }
 
     fn options(&mut self, i: usize) {
         let s = &mut self.slots[i];
-        let Some(h) = s.handle else { return };
-        let (nodelay, alive) = (s.nodelay, s.alive);
-        let socket = s.set.get_mut::<tcp::Socket>(h);
-        socket.set_nagle_enabled(!nodelay);
-        socket.set_keep_alive(alive.map(|a| Duration::from_secs(a.0)));
+        if let Some(t) = &mut s.tcp {
+            (t.nodelay, t.alive) = (s.nodelay, s.alive.map(|a| a.0.saturating_mul(SECOND)));
+        }
     }
 
     pub fn set_nodelay(&mut self, i: usize, on: bool) {
@@ -492,21 +464,52 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             true if old == group => return Err(IN_USE),
             true if old != NOWHERE => return Err(NO_ROOM),
             true => {
-                self.face.join_multicast_group(group).map_err(|_| NO_ROOM)?;
                 self.slots[i].group = group;
+                self.wire.now = self.home.now();
+                self.tell_group(group, true);
             }
             false if old != group => return Err(NOT_OURS),
             false => self.leave_group(i),
         }
-        self.wire.now = self.home.now();
-        self.face.poll_egress(instant(self.wire.now), &mut Port { came: None, wire: &mut self.wire }, &mut self.nobody);
         Ok(())
     }
 
     fn leave_group(&mut self, i: usize) {
         let group = core::mem::replace(&mut self.slots[i].group, NOWHERE);
         if group != NOWHERE && !self.slots.iter().any(|s| s.sort == Use::Udp && s.group == group) {
-            let _ = self.face.leave_multicast_group(group);
+            self.tell_group(group, false);
+        }
+    }
+
+    /// Tells the switches whether somebody here listens to a group (IGMP 2).
+    fn tell_group(&mut self, group: Ipv4Address, on: bool) {
+        let me = self.wire.place.address;
+        if me == NOWHERE {
+            return;
+        }
+        let to = if on { group } else { Ipv4Address::new(224, 0, 0, 2) };
+        self.wire.packet(32, |b| {
+            b[..20].copy_from_slice(&udp::ip_head(me, to, 2, 32, 0, 0, 1));
+            // Six words long, and the last one says that routers have to look into it.
+            (b[0], b[10], b[11]) = (0x46, 0, 0);
+            b[20..24].copy_from_slice(&[0x94, 4, 0, 0]);
+            let sum = !checksum::data(&b[..24]);
+            b[10..12].copy_from_slice(&sum.to_be_bytes());
+            b[24..28].copy_from_slice(&[if on { 0x16 } else { 0x17 }, 0, 0, 0]);
+            b[28..32].copy_from_slice(&group.octets());
+            let sum = !checksum::data(&b[24..32]);
+            b[26..28].copy_from_slice(&sum.to_be_bytes());
+            Some(())
+        });
+    }
+
+    fn tell_groups(&mut self) {
+        for i in 0..SOCKETS {
+            let g = self.slots[i].group;
+            let hears = |s: &Slot| s.sort == Use::Udp && s.group == g;
+            if g != NOWHERE && hears(&self.slots[i]) && !self.slots[..i].iter().any(hears) {
+                self.tell_group(g, true);
+            }
         }
     }
 
@@ -579,21 +582,22 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             }
             p => p,
         };
-        self.equip(i)?;
+        let b = self.block().ok_or(NO_ROOM)?;
+        self.wire.now = self.home.now();
+        let (seq, luck) = self.begin((me, port), to);
         self.unlink(i);
         let s = &mut self.slots[i];
         (s.sort, s.local, s.remote, s.state) = (Use::Talk, (me, port), to, State::SynSent);
         self.link(i);
         let s = &mut self.slots[i];
-        let h = s.handle.unwrap();
-        let begun = s.set.get_mut::<tcp::Socket>(h).connect(self.face.context(), ip(to), ip((me, port)));
-        debug_assert!(begun.is_ok());
+        (s.block, s.tcp) = (b, Some(Tcp::connect(b, seq, self.wire.now, luck)));
+        self.options(i);
         self.serve(i, By::Us);
         Ok(())
     }
 
-    /// Somebody knocks at a door. When the first packet makes no sense nothing stays of it.
-    fn knock(&mut self, door: usize, from: Address, to: Address, packet: &[u8]) {
+    /// Somebody knocks at a door.
+    fn knock(&mut self, door: usize, said: &Said) {
         let d = &self.slots[door];
         if d.inside >= d.most {
             return; // they knock again
@@ -619,13 +623,16 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         self.order += 1;
         let (nodelay, alive) = (self.slots[door].nodelay, self.slots[door].alive);
         let s = &mut self.slots[i];
-        (s.sort, s.local, s.remote, s.door, s.order, s.state) = (Use::Knock, to, from, door, self.order, State::Listen);
+        (s.sort, s.local, s.remote, s.door, s.order, s.state) = (Use::Knock, said.to, said.from, door, self.order, State::SynReceived);
         (s.nodelay, s.alive, s.until) = (nodelay, alive, self.wire.now); // since when, as long as it knocks
         self.link(i);
         self.slots[door].knocking += 1;
-        let Ok(socket) = self.equip(i) else { return self.release_knock(i) };
-        let _ = socket.listen(IpListenEndpoint { addr: Some(IpAddress::Ipv4(to.0)), port: to.1 });
-        self.came(i, packet);
+        let Some(b) = self.block() else { return self.release_knock(i) };
+        let ((seq, luck), now) = (self.begin(said.to, said.from), self.wire.now);
+        let s = &mut self.slots[i];
+        (s.block, s.tcp) = (b, Some(Tcp::open(b, said, seq, now, luck)));
+        self.options(i);
+        self.serve(i, By::Them);
     }
 
     fn release_knock(&mut self, i: usize) {
@@ -668,27 +675,27 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
     /// Nobody holds this connection any more. It says goodbye, or breaks off when somebody still talks to it.
     fn leave(&mut self, i: usize, hard: bool) {
         let s = &mut self.slots[i];
-        let socket = s.set.get_mut::<tcp::Socket>(s.handle.unwrap());
-        if socket.state() == State::SynSent {
+        let t = s.tcp.as_mut().unwrap();
+        if t.state == State::SynSent {
             return self.release(i);
         }
-        if hard || s.unread > 0 { socket.abort() } else { socket.close() }
+        if hard || s.unread > 0 { t.abort() } else { t.close() }
         (s.sort, s.until) = (Use::Left, self.home.now() + LAST_WORDS);
         self.serve(i, By::Us);
     }
 
     /// Breaks off at once when the program lets go.
     pub fn abort(&mut self, i: usize) {
-        if self.slots[i].handle.is_some() { self.leave(i, true) } else { self.close(i) }
+        if self.slots[i].tcp.is_some() { self.leave(i, true) } else { self.close(i) }
     }
 
     /// The program will read, or write, no more.
     pub fn shut(&mut self, i: usize, read: bool, write: bool) -> Result<(), isize> {
         let s = &mut self.slots[i];
-        let Some(h) = s.handle.filter(|_| s.state != State::SynSent) else { return Err(NOT_CONNECTED) };
+        let Some(t) = s.tcp.as_mut().filter(|t| t.state != State::SynSent) else { return Err(NOT_CONNECTED) };
         s.stopped |= read;
         if write {
-            s.set.get_mut::<tcp::Socket>(h).close();
+            t.close();
         }
         self.tell(i);
         self.serve(i, By::Us);
@@ -700,30 +707,24 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
     /// Reads what there is, or only looks at it. `f` gets each piece with its place in the whole, and may refuse it.
     pub fn read(&mut self, i: usize, size: usize, keep: bool, mut f: impl FnMut(usize, &[u8]) -> bool) -> Result<usize, isize> {
         let s = &mut self.slots[i];
-        let Some(h) = s.handle else { return Err(NOT_CONNECTED) };
-        let socket = s.set.get_mut::<tcp::Socket>(h);
-        let mut done = 0;
-        if keep {
-            let part = socket.peek(size).unwrap_or(&[]);
-            if !f(0, part) {
+        let Some(t) = &mut s.tcp else { return Err(NOT_CONNECTED) };
+        let (mut done, all) = (0, if s.stopped { 0 } else { t.unread().min(size) });
+        while done < all {
+            let part = t.look_at(if keep { done } else { 0 });
+            let n = part.len().min(all - done);
+            if !f(done, &part[..n]) {
+                if done > 0 {
+                    break;
+                }
                 return Err(FAULT);
             }
-            done = part.len();
-        }
-        while !keep && done < size && !s.stopped {
-            let n = socket.recv(|part| {
-                let n = part.len().min(size - done);
-                if n > 0 && f(done, &part[..n]) { (n, Some(n)) } else { (0, (n == 0).then_some(0)) }
-            });
-            match n {
-                Ok(Some(0)) | Err(_) => break,
-                Ok(Some(n)) => done += n,
-                Ok(None) if done > 0 => break,
-                Ok(None) => return Err(FAULT),
+            if !keep {
+                t.drop_first(n);
             }
+            done += n;
         }
-        s.unread = socket.recv_queue();
-        let open = socket.may_recv() || matches!(s.state, State::SynSent | State::SynReceived);
+        s.unread = t.unread();
+        let open = t.listens();
         if done > 0 {
             if !keep {
                 self.serve(i, By::Us); // the other may send more now
@@ -740,23 +741,29 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
     /// Takes over what there is room for, and sends what may go now.
     pub fn write(&mut self, i: usize, size: usize, mut f: impl FnMut(usize, &mut [u8]) -> bool) -> Result<usize, isize> {
         let s = &mut self.slots[i];
-        let Some(h) = s.handle else { return Err(CLOSED) };
-        let socket = s.set.get_mut::<tcp::Socket>(h);
+        let Some(t) = &mut s.tcp else { return Err(CLOSED) };
+        if !t.may_write() {
+            return Err(match core::mem::take(&mut s.error) {
+                0 if matches!(t.state, State::SynSent | State::SynReceived) => AGAIN,
+                0 => CLOSED,
+                e => e,
+            });
+        }
         let mut done = 0;
         while done < size {
-            let n = socket.send(|part| {
-                let n = part.len().min(size - done);
-                if n > 0 && f(done, &mut part[..n]) { (n, Some(n)) } else { (0, (n == 0).then_some(0)) }
-            });
-            match n {
-                Ok(Some(0)) => break,
-                Ok(Some(n)) => done += n,
-                Ok(None) if done > 0 => break,
-                Ok(None) => return Err(FAULT),
-                Err(_) if done > 0 => break,
-                Err(_) if matches!(s.state, State::SynSent | State::SynReceived) => return Err(AGAIN),
-                Err(_) => return Err(match core::mem::take(&mut s.error) { 0 => CLOSED, e => e }),
+            let space = t.space();
+            let n = space.len().min(size - done);
+            if n == 0 {
+                break;
             }
+            if !f(done, &mut space[..n]) {
+                if done > 0 {
+                    break;
+                }
+                return Err(FAULT);
+            }
+            t.written(n);
+            done += n;
         }
         s.wants_room = done < size;
         if done > 0 {
@@ -879,8 +886,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         if s.sort == Use::Door {
             return if s.inside > 0 { IN } else { 0 };
         }
-        let Some(h) = s.handle else { return OUT | ENDED };
-        let socket = s.set.get::<tcp::Socket>(h);
+        let Some(t) = &s.tcp else { return OUT | ENDED };
         if s.state == State::SynSent {
             return 0;
         }
@@ -893,7 +899,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         if !reads {
             now |= OTHER_ENDED;
         }
-        if !writes || HALF - socket.send_queue() >= HALF / 4 {
+        if !writes || t.room() >= HALF / 4 {
             now |= OUT;
         }
         if !reads && !writes {
@@ -913,7 +919,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
 
     /// Whether a connection is still on its way.
     pub fn connecting(&self, i: usize) -> bool {
-        self.slots[i].state == State::SynSent && self.slots[i].handle.is_some()
+        self.slots[i].state == State::SynSent && self.slots[i].tcp.is_some()
     }
 
     /// Whether others may knock there.
@@ -923,11 +929,11 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
 
     /// Whether somebody is still at the other end.
     pub fn talks(&self, i: usize) -> bool {
-        self.slots[i].handle.is_some() && self.slots[i].state != State::Closed
+        self.slots[i].tcp.is_some() && self.slots[i].state != State::Closed
     }
 
     pub fn connected(&self, i: usize) -> bool {
-        self.slots[i].handle.is_some()
+        self.slots[i].tcp.is_some()
     }
 
     /// How much waits to be read.
@@ -961,22 +967,23 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
 
     /// Lets a connection send what it may send now.
     fn serve(&mut self, i: usize, by: By) {
-        if self.slots[i].handle.is_none() {
-            return;
-        }
         self.wire.now = self.home.now();
         self.wire.full = false;
-        self.slots[i].stamp(self.wire.now);
         loop {
             if self.home.enough() {
                 self.later(i);
                 break;
             }
-            let mut port = Port { came: None, wire: &mut self.wire };
-            if self.face.poll_egress(instant(port.wire.now), &mut port, &mut self.slots[i].set) == PollResult::None {
-                if self.wire.full {
+            let (s, wire) = (&mut self.slots[i], &mut self.wire);
+            let Some(t) = &mut s.tcp else { return };
+            // One that has no way to go is lost on the way.
+            if !t.next(wire.now, s.local, s.remote, |size, fill| wire.packet(size, |b| Some(fill(b))).is_some() || !wire.full) {
+                if wire.full {
                     self.full = true;
                     self.later(i);
+                } else {
+                    #[cfg(test)]
+                    assert!(t.until() > wire.now, "it wants to be asked, and has nothing to say: {} {t:?}", t.until());
                 }
                 break;
             }
@@ -988,14 +995,19 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
     fn look(&mut self, i: usize, by: By) {
         let now = self.wire.now;
         let s = &mut self.slots[i];
-        let Some(h) = s.handle else { return };
-        let socket = s.set.get::<tcp::Socket>(h);
-        let (state, unread, gone) = (socket.state(), socket.recv_queue(), socket.remote_endpoint().is_none());
-        let room = s.wants_room && HALF - socket.send_queue() >= HALF / 4;
+        let Some(t) = &mut s.tcp else { return };
+        if s.sort == Use::Left && t.unread() > 0 {
+            t.abort(); // it still talks to somebody who is gone
+            self.later(i);
+        }
+        let s = &mut self.slots[i];
+        let t = s.tcp.as_ref().unwrap();
+        let (state, unread, gone) = (t.state, t.unread(), t.is_gone());
+        let (room, waits, wants) = (s.wants_room && t.room() >= HALF / 4, t.waits(), t.until());
         let was = core::mem::replace(&mut s.state, state);
         if s.sort == Use::Knock {
             match state {
-                State::Listen | State::Closed => return self.release_knock(i),
+                State::Closed => return self.release_knock(i),
                 State::SynReceived => {}
                 _ => {
                     (s.sort, s.until) = (Use::Inside, u64::MAX);
@@ -1022,8 +1034,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             return self.release(i);
         }
         // What was sent, and not acknowledged, is owed. Whoever asks now and then whether the other is there always waits.
-        let owes = s.alive.is_some() || self.slots[i].set.get::<tcp::Socket>(h).send_queue() > 0 || matches!(state, State::SynSent | State::SynReceived | State::FinWait1 | State::Closing | State::LastAck);
-        let s = &mut self.slots[i];
+        let owes = s.alive.is_some() || waits;
         if owes && !s.owes || by == By::Them {
             s.heard = now;
         }
@@ -1032,32 +1043,48 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         if news {
             self.tell(i);
         }
-        let at = match self.face.poll_at(instant(now), &self.slots[i].set) {
-            Some(t) => (t.total_micros() as u64).saturating_mul(1000).max(now + SECOND / 1000), // what could be done now is done
-            None => u64::MAX,
-        };
-        let at = at.min(until);
+        let at = wants.max(now + SECOND / 20_000).min(until); // what could be done now is done
         self.when[i] = at;
         self.earliest = self.earliest.min(at);
     }
 
     /// A packet for a connection.
-    fn came(&mut self, i: usize, packet: &[u8]) {
-        let mut port = Port { came: Some(packet), wire: &mut self.wire };
-        self.slots[i].stamp(port.wire.now);
-        let _: PollIngressSingleResult = self.face.poll_ingress_single(instant(port.wire.now), &mut port, &mut self.slots[i].set);
+    fn came(&mut self, i: usize, said: &Said) {
+        let Some(t) = &mut self.slots[i].tcp else { return };
+        if !t.came(self.wire.now, said) {
+            self.refuse(said);
+        }
         // What it made of it is seen first, so that the reason is right.
         self.look(i, By::Them);
-        if self.slots[i].handle.is_some() {
+        if self.slots[i].tcp.is_some() {
             self.serve(i, By::Clock);
         }
     }
 
-    /// Something that belongs to nobody here gets the answer it deserves, if any.
-    fn strange(&mut self, packet: &[u8]) {
-        let mut port = Port { came: Some(packet), wire: &mut self.wire };
-        self.face.poll_ingress_single(instant(port.wire.now), &mut port, &mut self.nobody);
-        self.face.poll_egress(instant(self.wire.now), &mut Port { came: None, wire: &mut self.wire }, &mut self.nobody);
+    /// Something that belongs to nobody here.
+    fn refuse(&mut self, said: &Said) {
+        if let Some(r) = said.refusal() {
+            self.wire.packet(r.len(), |b| {
+                b.copy_from_slice(&r);
+                Some(())
+            });
+        }
+    }
+
+    /// Somebody asks whether this machine is there (ping).
+    fn echo(&mut self, from: Ipv4Address, body: &[u8]) {
+        let me = self.wire.place.address;
+        if checksum::data(body) != 0xffff || 20 + body.len() > wire::PACKET {
+            return;
+        }
+        self.wire.packet(20 + body.len(), |b| {
+            b[..20].copy_from_slice(&udp::ip_head(me, from, 1, 20 + body.len(), 0, 0, 64));
+            b[20..].copy_from_slice(body);
+            b[20..24].fill(0);
+            let sum = !checksum::data(&b[20..]);
+            b[22..24].copy_from_slice(&sum.to_be_bytes());
+            Some(())
+        });
     }
 
     fn take(&mut self, frame: &[u8]) {
@@ -1070,14 +1097,14 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             0x0800 => {}
             _ => return,
         }
-        let Ok(p) = Ipv4Packet::new_checked(bytes) else { return };
-        if p.version() != 4 || p.header_len() < 20 || !p.verify_checksum() {
+        let Some(h) = bytes.first_chunk::<20>() else { return };
+        let (head, whole) = ((h[0] & 15) as usize * 4, u16::from_be_bytes([h[2], h[3]]) as usize);
+        if h[0] >> 4 != 4 || head < 20 || whole < head || whole > bytes.len() || checksum::data(&bytes[..head]) != 0xffff {
             return;
         }
-        let (from, to, me) = (p.src_addr(), p.dst_addr(), self.wire.place.address);
-        let whole = &bytes[..p.total_len() as usize];
-        let body = p.payload();
-        let sort = u8::from(p.next_header());
+        let (from, to, me) = (Ipv4Address::new(h[12], h[13], h[14], h[15]), Ipv4Address::new(h[16], h[17], h[18], h[19]), self.wire.place.address);
+        let (body, sort) = (&bytes[head..whole], h[9]);
+        let (piece, more) = ((u16::from_be_bytes([h[6], h[7]]) & 0x1fff) as usize * 8, h[6] & 0x20 != 0);
         if sort == 17 {
             // Whoever has no address yet is told about one whatever address is on it.
             if body.len() >= udp::HEAD && body[2..4] == dhcp::OURS.to_be_bytes() && body[..2] == dhcp::THEIRS.to_be_bytes() {
@@ -1085,42 +1112,41 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             }
         }
         let many = to.is_multicast() || self.wire.place.is_everyone(to);
-        if me == NOWHERE || to != me && !many || from.is_multicast() || from.is_broadcast() || from.is_unspecified() || from.is_loopback() || from == me {
+        if me == NOWHERE || to != me && !many || from.is_multicast() || self.wire.place.is_everyone(from) || from.is_unspecified() || from.is_loopback() || from == me {
             return;
         }
-        let in_pieces = p.more_frags() || p.frag_offset() != 0;
+        let in_pieces = more || piece != 0;
         match sort {
             17 if in_pieces => {
-                let key = (from, to, p.ident());
-                if let Some(n) = udp::add_piece(self.pieces, self.wire.now, key, p.frag_offset() as usize, p.more_frags(), body) {
+                let key = (from, to, u16::from_be_bytes([h[4], h[5]]));
+                if let Some(n) = udp::add_piece(self.pieces, self.wire.now, key, piece, more, body) {
                     let whole = unsafe { &*(self.pieces[n].whole() as *const [u8]) }; // stays as it is until the next piece
                     self.datagram(from, to, whole, many);
                 }
             }
             _ if in_pieces => {} // nobody cuts connections into pieces: both sides say what fits
             17 => self.datagram(from, to, body, many),
-            6 if to == me && body.len() >= 20 => {
-                let (from, to) = ((from, u16::from_be_bytes([body[0], body[1]])), (to, u16::from_be_bytes([body[2], body[3]])));
-                let first = body[13] & 0b1_0111 == 0b10; // SYN, and none of FIN, RST and ACK
-                match self.talk(from, to) {
+            6 if to == me => {
+                let Some(said) = Said::new(from, to, body) else { return };
+                let first = said.knocks();
+                match self.talk(said.from, said.to) {
                     // A new one with the same ends, while the old one only waits for stray packets.
                     Some(i) if first && self.slots[i].state == State::TimeWait && self.slots[i].sort == Use::Left => self.release(i),
-                    Some(i) => return self.came(i, whole),
+                    Some(i) => return self.came(i, &said),
                     None => {}
                 }
-                match self.door(to) {
-                    Some(d) if first => self.knock(d, from, to, whole),
-                    _ => self.strange(whole),
+                match self.door(said.to) {
+                    Some(d) if first => self.knock(d, &said),
+                    _ => self.refuse(&said),
                 }
             }
             1 if body.len() >= 36 && body[..2] == [3, 4] => self.narrow(body),
-            1 => self.strange(whole),
+            1 if to == me && body.len() >= 8 && body[0] == 8 => self.echo(from, body),
             2 => {
-                // A switch asks who listens. The answer is due within so many tenths of a second.
-                if let [0x11, within, ..] = *body {
-                    self.asked = (self.wire.now, self.wire.now + within as u64 * SECOND / 10 + SECOND);
+                // A switch asks who listens. The answer is due within so many tenths of a second, and not from all at once.
+                if let [0x11, within, _, _, ..] = *body && checksum::data(body) == 0xffff {
+                    self.asked = self.wire.now + self.home.luck() % (within.max(10) as u64 * SECOND / 20);
                 }
-                self.strange(whole);
             }
             _ => {}
         }
@@ -1135,9 +1161,9 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         }
         if let Some(i) = self.talk((ip(24), half(30)), (ip(20), half(28)))
             && let s = &mut self.slots[i]
-            && let Some(h) = s.handle
+            && let Some(t) = &mut s.tcp
         {
-            s.set.get_mut::<tcp::Socket>(h).narrow(half(6) as usize, u32::from_be_bytes([body[32], body[33], body[34], body[35]]));
+            t.narrow(half(6) as usize, u32::from_be_bytes([body[32], body[33], body[34], body[35]]));
         }
     }
 
@@ -1158,29 +1184,20 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         }
         let same = self.wire.place.address == place.address;
         self.wire.moved(place);
-        let groups = |net: &mut Self, join: bool| {
-            for i in 0..SOCKETS {
-                let g = net.slots[i].group;
-                if net.slots[i].sort == Use::Udp && g != NOWHERE {
-                    let _ = if join { net.face.join_multicast_group(g) } else { net.face.leave_multicast_group(g) };
-                }
-            }
-        };
-        groups(self, false);
-        self.face.update_ip_addrs(|all| {
-            all.clear();
-            if place.address != NOWHERE {
-                let _ = all.push(IpCidr::Ipv4(Ipv4Cidr::new(place.address, place.mask.to_bits().leading_ones() as u8)));
-            }
-        });
         if place.address != NOWHERE {
-            groups(self, true);
             self.wire.announce();
+            self.tell_groups();
             self.time.begin(self.wire.now);
         }
         if !same {
-            // Connections from the old address find out, and end.
-            (0..SOCKETS).filter(|i| self.slots[*i].handle.is_some()).for_each(|i| self.when[i] = 0);
+            // Nobody can answer to the old address any more.
+            for i in 0..SOCKETS {
+                if let Some(t) = &mut self.slots[i].tcp {
+                    t.lost_place();
+                    self.slots[i].error = NO_NET;
+                    self.when[i] = 0;
+                }
+            }
             self.earliest = 0;
         }
     }
@@ -1281,22 +1298,23 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             let Some(i) = self.busy.pop() else { break };
             self.slots[i].busy = false;
             let s = &mut self.slots[i];
-            if let Some(h) = s.handle && now >= s.gives_up().min(if s.sort == Use::Left { s.until } else { u64::MAX }) {
-                s.set.get_mut::<tcp::Socket>(h).abort();
+            let end = s.gives_up().min(if s.sort == Use::Left { s.until } else { u64::MAX });
+            if let Some(t) = &mut s.tcp && now >= end {
+                t.abort();
                 (s.error, s.heard) = (TIMED_OUT, now);
                 s.until = s.until.max(now + SECOND);
             }
             self.serve(i, By::Clock);
         }
-        if now >= self.asked.0 {
-            self.face.poll_egress(instant(now), &mut Port { came: None, wire: &mut self.wire }, &mut self.nobody);
-            self.asked.0 = if now < self.asked.1 { now + SECOND / 5 } else { u64::MAX };
+        if now >= self.asked {
+            self.asked = u64::MAX;
+            self.tell_groups();
         }
         let (slots, when, place) = (&mut self.slots, &mut self.when, self.wire.place);
         self.wire.tick(|lost| {
             for (s, when) in slots.iter_mut().zip(when.iter_mut()) {
                 if s.sort == Use::Talk && s.state == State::SynSent && place.next(s.remote.0) == Some(lost) {
-                    s.set.get_mut::<tcp::Socket>(s.handle.unwrap()).abort();
+                    s.tcp.as_mut().unwrap().abort();
                     (s.error, *when, self.earliest) = (NO_WAY, 0, 0);
                 }
             }
@@ -1337,7 +1355,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             return if self.full { self.wire.now + WAIT } else { 0 };
         }
         let time = if self.up && self.wire.place.address != NOWHERE { self.time.next } else { u64::MAX };
-        self.earliest.min(self.asked.0).min(self.wire.until()).min(self.dhcp.next).min(time)
+        self.earliest.min(self.asked).min(self.wire.until()).min(self.dhcp.next).min(time)
     }
 }
 
@@ -1358,7 +1376,8 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         for (i, s) in self.slots.iter().enumerate() {
             let own = |sort: Use| count(&|x| x.sort == sort && x.door == i);
             assert!(s.sort != Use::Door || s.inside == own(Use::Inside) && s.knocking == own(Use::Knock), "who is at a door");
-            assert_eq!(s.handle.is_some(), matches!(s.sort, Use::Knock | Use::Inside | Use::Talk | Use::Left), "a connection without its part");
+            assert_eq!(s.tcp.is_some(), matches!(s.sort, Use::Knock | Use::Inside | Use::Talk | Use::Left), "a connection without its part");
+            s.tcp.iter().for_each(|t| t.audit());
             assert_eq!(s.queue.is_some(), s.sort == Use::Udp, "datagrams without a queue");
         }
         assert_eq!(count(&|s| s.busy), self.busy.size, "the line of the busy");
@@ -1382,16 +1401,12 @@ enum By {
     Clock,
 }
 
-fn instant(ns: u64) -> Instant {
-    Instant::from_micros((ns / 1000) as i64)
-}
-
 #[cfg(test)]
 impl<H: Home, I: Coming, O: Going> std::fmt::Debug for Net<H, I, O> {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         writeln!(f, "now {} until {} more {} busy {} earliest {}", self.home.now(), self.until(), self.more, self.busy.size, self.earliest)?;
         for (i, s) in self.slots.iter().enumerate().filter(|(_, s)| s.sort != Use::Free).take(12) {
-            writeln!(f, "  {i} {:?} {:?} {:?}-{:?} unread {} error {} when {} busy {} {:?}", s.sort, s.state, s.local, s.remote, s.unread, s.error, self.when[i], s.busy, s.handle.map(|h| { let t = s.set.get::<tcp::Socket>(h); (t.send_queue(), t.state()) }))?;
+            writeln!(f, "  {i} {:?} {:?} {:?}-{:?} unread {} error {} when {} busy {} {:?}", s.sort, s.state, s.local, s.remote, s.unread, s.error, self.when[i], s.busy, s.tcp.as_ref().map(|t| (t.unsent(), t.state)))?;
         }
         Ok(())
     }

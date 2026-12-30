@@ -1,13 +1,14 @@
 //! The way to the wire: which machine in the house has which address (ARP), and frames around the packets that go there.
-use crate::{Going, SECOND};
-use smoltcp::phy::{self, DeviceCapabilities, Medium};
-use smoltcp::time::Instant;
-use smoltcp::wire::{ArpOperation, ArpPacket, ArpRepr, EthernetAddress, Ipv4Address};
+use crate::{Going, Ipv4Address, SECOND};
 
 pub const HEAD: usize = 14; // of a frame
 pub const MOST: usize = 1514; // a frame
 pub const PACKET: usize = MOST - HEAD;
 const ALL: [u8; 6] = [0xff; 6];
+
+const SORTS: [u8; 6] = [0, 1, 8, 0, 6, 4]; // Ethernet, IPv4, and how long their addresses are
+const ASKS: u8 = 1;
+const TELLS: u8 = 2;
 
 const NEIGHBOURS: usize = 1024; // a power of 2
 const NEAR: usize = 8; // so many places where one may stand
@@ -104,23 +105,23 @@ impl<O: Going> Wire<O> {
     }
 
     fn ask(&mut self, address: Ipv4Address, card: Option<[u8; 6]>) {
-        self.arp(ArpOperation::Request, card.unwrap_or(ALL), [0; 6], address);
+        self.arp(ASKS, card.unwrap_or(ALL), [0; 6], address);
     }
 
-    fn arp(&mut self, operation: ArpOperation, to: [u8; 6], card: [u8; 6], address: Ipv4Address) -> bool {
-        let say = ArpRepr::EthernetIpv4 {
-            operation,
-            source_hardware_addr: EthernetAddress(self.me),
-            source_protocol_addr: self.place.address,
-            target_hardware_addr: EthernetAddress(card),
-            target_protocol_addr: address,
-        };
-        self.frame(to, 0x0806, say.buffer_len(), |b| say.emit(&mut ArpPacket::new_unchecked(b)))
+    fn arp(&mut self, operation: u8, to: [u8; 6], card: [u8; 6], address: Ipv4Address) -> bool {
+        let (me, here) = (self.me, self.place.address);
+        self.frame(to, 0x0806, 28, |b| {
+            b[..8].copy_from_slice(&[SORTS[0], SORTS[1], SORTS[2], SORTS[3], SORTS[4], SORTS[5], 0, operation]);
+            b[8..14].copy_from_slice(&me);
+            b[14..18].copy_from_slice(&here.octets());
+            b[18..24].copy_from_slice(&card);
+            b[24..28].copy_from_slice(&address.octets());
+        })
     }
 
     /// Tells everyone in the house that this address is here now.
     pub fn announce(&mut self) {
-        self.arp(ArpOperation::Request, ALL, [0; 6], self.place.address);
+        self.arp(ASKS, ALL, [0; 6], self.place.address);
     }
 
     fn find(&self, address: Ipv4Address) -> Option<usize> {
@@ -137,12 +138,9 @@ impl<O: Going> Wire<O> {
 
     /// Something that somebody said about who is where.
     pub fn heard(&mut self, bytes: &[u8]) {
-        let Ok(ArpRepr::EthernetIpv4 { operation, source_hardware_addr, source_protocol_addr: from, target_protocol_addr: to, .. }) =
-            ArpPacket::new_checked(bytes).and_then(|p| ArpRepr::parse(&p))
-        else {
-            return;
-        };
-        let card = source_hardware_addr.0;
+        let Some(b) = bytes.first_chunk::<28>().filter(|b| b[..6] == SORTS && b[6] == 0 && matches!(b[7], ASKS | TELLS)) else { return };
+        let address = |at: usize| Ipv4Address::new(b[at], b[at + 1], b[at + 2], b[at + 3]);
+        let (from, to, card) = (address(14), address(24), [b[8], b[9], b[10], b[11], b[12], b[13]]);
         if self.place.address == NOWHERE || from == self.place.address || card[0] & 1 != 0 || !self.place.near(from) || from == NOWHERE || self.place.is_everyone(from) {
             return;
         }
@@ -158,8 +156,8 @@ impl<O: Going> Wire<O> {
                 self.let_go(h, card);
             }
         }
-        if to_us && operation == ArpOperation::Request {
-            self.arp(ArpOperation::Reply, card, card, from);
+        if to_us && b[7] == ASKS {
+            self.arp(TELLS, card, card, from);
         }
     }
 
@@ -273,63 +271,5 @@ impl<O: Going> Wire<O> {
     /// Who is known: address and card.
     pub fn known(&self) -> impl Iterator<Item = (Ipv4Address, [u8; 6])> {
         self.neighbours.iter().filter(|n| n.address != NOWHERE).filter_map(|n| Some((n.address, n.card?)))
-    }
-}
-
-/// What the TCP library sees: one packet that came, or none, and a way out for as many as there is room for.
-pub struct Port<'a, O: Going> {
-    pub came: Option<&'a [u8]>,
-    pub wire: &'a mut Wire<O>,
-}
-
-pub struct Came<'a>(&'a [u8]);
-pub struct Leaves<'a, O: Going>(&'a mut Wire<O>);
-
-impl<O: Going> phy::Device for Port<'_, O> {
-    type RxToken<'a>
-        = Came<'a>
-    where
-        Self: 'a;
-    type TxToken<'a>
-        = Leaves<'a, O>
-    where
-        Self: 'a;
-
-    fn receive(&mut self, _: Instant) -> Option<(Came<'_>, Leaves<'_, O>)> {
-        Some((Came(self.came.take()?), Leaves(self.wire)))
-    }
-
-    fn transmit(&mut self, _: Instant) -> Option<Leaves<'_, O>> {
-        if self.wire.out.room().is_none() {
-            self.wire.full = true;
-            return None;
-        }
-        Some(Leaves(self.wire))
-    }
-
-    fn capabilities(&self) -> DeviceCapabilities {
-        capabilities()
-    }
-}
-
-pub fn capabilities() -> DeviceCapabilities {
-    let mut c = DeviceCapabilities::default();
-    (c.medium, c.max_transmission_unit) = (Medium::Ip, PACKET);
-    c
-}
-
-impl phy::RxToken for Came<'_> {
-    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
-        f(self.0)
-    }
-}
-
-impl<O: Going> phy::TxToken for Leaves<'_, O> {
-    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, size: usize, f: F) -> R {
-        if self.0.out.room().is_none() {
-            self.0.full = true;
-            return f(&mut [0; PACKET][..size]); // lost: an answer to something that came, which is asked for again
-        }
-        self.0.packet(size, |b| Some(f(b))).flatten().unwrap()
     }
 }

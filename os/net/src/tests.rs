@@ -36,7 +36,17 @@ struct Bad {
     spoil: u64,
 }
 
+/// How long the wire is, and what it takes. A router that has more waiting than for so long throws it away.
+#[derive(Clone, Copy)]
+struct Way {
+    long: u64,
+    speed: u64, // bytes a second; 0 is no limit
+    queue: u64,
+}
+
 struct Shared {
+    strips: Cell<u32>, // the kinds of TCP options (as bits) that something on the way takes out
+    way: Cell<Way>,
     now: Cell<u64>,
     steps: Cell<u64>, // `enough` says so after this many questions
     luck: Luck,
@@ -83,18 +93,47 @@ impl Coming for In {
     }
 }
 
+/// Makes nothing of those options, as an old machine or a careless router would.
+fn strip(f: &mut [u8], kinds: u32) {
+    if kinds == 0 || f[12..14] != [8, 0] || f[23] != 6 {
+        return;
+    }
+    let (end, mut at) = (34 + (f[46] >> 4) as usize * 4, 54);
+    while at < end && f[at] != 0 {
+        let size = if f[at] == 1 { 1 } else { f[at + 1] as usize };
+        if kinds >> f[at] & 1 != 0 {
+            f[at..at + size].fill(1);
+        }
+        at += size;
+    }
+    let (size, sum) = (u16::from_be_bytes([f[16], f[17]]) as usize + 14, |b: &[u8]| smoltcp::wire::checksum::data(b));
+    f[50..52].fill(0);
+    let s = !smoltcp::wire::checksum::combine(&[6, size as u16 - 34, sum(&f[26..34]), sum(&f[34..size])]);
+    f[50..52].copy_from_slice(&s.to_be_bytes());
+}
+
 fn put(shared: &Shared, to: &Frames, frame: &[u8]) {
     let (bad, luck, mut to) = (shared.bad.get(), &shared.luck, to.borrow_mut());
     if luck.one_in(bad.lose) {
         return;
     }
     let mut frame = frame.to_vec();
+    strip(&mut frame, shared.strips.get());
     if luck.one_in(bad.spoil) {
         let at = luck.next() as usize % frame.len();
         frame[at] ^= 1 << (luck.next() % 8);
     }
     for _ in 0..if luck.one_in(bad.double) { 2 } else { 1 } {
-        let at = shared.now.get() + MS / 10 + if luck.one_in(bad.late) { luck.next() % (3 * MS) } else { 0 };
+        let (now, way) = (shared.now.get(), shared.way.get());
+        let mut waits = 0;
+        if way.speed > 0 {
+            let free = to.back().map_or(0, |f| f.0.saturating_sub(way.long));
+            waits = free.saturating_sub(now) + frame.len() as u64 * SECOND / way.speed;
+            if waits > way.queue {
+                continue;
+            }
+        }
+        let at = now + waits + way.long + if luck.one_in(bad.late) { luck.next() % (3 * MS) } else { 0 };
         let i = to.partition_point(|f| f.0 <= at);
         to.insert(i, (at, frame.clone()));
     }
@@ -120,7 +159,7 @@ struct World {
 }
 
 fn world(seed: u64) -> World {
-    let shared = Rc::new(Shared { now: Cell::new(5 * SECOND), steps: Cell::new(1000), luck: Luck(Rc::new(Cell::new(seed))), bad: Cell::default(), made: Cell::new(0) });
+    let shared = Rc::new(Shared { strips: Cell::new(0), way: Cell::new(Way { long: MS / 10, speed: 0, queue: 0 }), now: Cell::new(5 * SECOND), steps: Cell::new(1000), luck: Luck(Rc::new(Cell::new(seed))), bad: Cell::default(), made: Cell::new(0) });
     let (to_a, to_b) = (Frames::default(), Frames::default());
     let make = |from: &Frames, to: &Frames, n: u8| {
         Net::new(Here(shared.clone(), Cell::new(0)), In(shared.clone(), from.clone(), None), Out(shared.clone(), to.clone(), vec![0; FRAME], 256), [2, 0, 0, 0, 0, n])
@@ -245,7 +284,7 @@ fn everything_arrives() {
                     net.shut(i, false, true).unwrap();
                     shut[n] = true;
                 }
-                get(net, i, &mut got[n], 1 - n, 10_000);
+                assert!(!get(net, i, &mut got[n], 1 - n, 10_000) || got[n] == all, "the end came before all the rest");
             }
             got == [all; 2]
         });
@@ -259,6 +298,31 @@ fn everything_arrives() {
         assert_eq!((w.a.in_use(), w.b.in_use()), ((0, 1), (0, 1)), "seed {seed}");
         if seed < 5 {
             println!("{bad} {} MB each way in {} ms", all as f64 / 1e6, took / MS, bad = ["nothing wrong:", "some lost:", "doubled, late:", "all of it:", "a bad wire:"][seed as usize]);
+        }
+    }
+}
+
+/// Others that cannot do all we can: small windows, no times, no word of what arrived out of order, small packets.
+#[test]
+fn old_machines() {
+    for kinds in 0..16u32 {
+        let strips = [2, 3, 4, 8].iter().enumerate().fold(0, |s, (i, kind)| s | (kinds >> i & 1) << kind);
+        for lose in [0, 30] {
+            let mut w = world(kinds as u64 * 3 + 1);
+            w.shared.strips.set(strips | (strips >> 4 & 1) << 5);
+            w.shared.bad.set(Bad { lose, double: lose, late: lose, ..Bad::default() });
+            w.shared.way.set(Way { long: 5 * MS, speed: 0, queue: 0 });
+            let (x, y, _) = w.pair(80);
+            let (mut sent, mut got) = ([0; 2], [0; 2]);
+            let took = w.until(100 * SECOND, |w| {
+                for (n, (net, i)) in [(&mut w.a, x), (&mut w.b, y)].into_iter().enumerate() {
+                    give(net, i, &mut sent[n], 500_000, n, 70_000);
+                    get(net, i, &mut got[n], 1 - n, 10_000);
+                }
+                got == [500_000; 2]
+            });
+            println!("without {:?}, one lost in {lose}: 0.5 MB each way in {} ms", ["sizes", "large windows", "gaps", "times"].iter().enumerate().filter(|(i, _)| kinds >> i & 1 != 0).map(|x| x.1).collect::<Vec<_>>(), took / MS);
+            assert!(took < if lose == 0 { SECOND } else { 20 * SECOND });
         }
     }
 }
@@ -460,7 +524,7 @@ fn a_whole_house_is_asked_at_once() {
         x
     }).collect();
     let asked = w.to_b.borrow().iter().filter(|f| f.1[12..14] == [8, 6] && f.1[21] == 1).count();
-    assert_eq!(asked, 252 + 1, "with the announcement"); // smoltcp alone asks for one a second
+    assert_eq!(asked, 252 + 1, "with the announcement");
     w.run(5 * SECOND);
     let errors: Vec<_> = all.iter().map(|x| w.a.error(*x)).collect();
     assert_eq!((errors[0], errors.iter().filter(|e| **e == NO_WAY).count()), (REFUSED, 251));
@@ -743,6 +807,73 @@ fn speed() {
         }
         took.sort();
         println!("one lost in {lose}: 3 MB in {took:?} ms");
+    }
+}
+
+/// Several connections over one way: what each gets of it, and how long the others in the house wait behind them.
+#[test]
+#[ignore]
+fn ways() {
+    let get_env = |name: &str, or: u64| std::env::var(name).ok().and_then(|x| x.parse().ok()).unwrap_or(or);
+    let lines = [(100, 10_000, 5, 20), (1000, 1000, 1, 5), (20, 20_000, 25, 100), (5, 10_000, 50, 300)]; // Mbit/s, us one way, queue ms (small, large)
+    for (speed, long, small, large) in lines {
+        for queue in [small, large] {
+            for lose in [0, 100, 20] {
+                for many in [1, 3] {
+                    let mut w = world(get_env("SEED", 1));
+                    w.shared.way.set(Way { long: long * 1000, speed: speed * 1_000_000 / 8, queue: queue * MS });
+                    let pairs: Vec<_> = (0..many).map(|n| w.pair(80 + n)).collect();
+                    w.shared.bad.set(Bad { lose, ..Bad::default() });
+                    let (mut sent, mut got) = (vec![0; many as usize], vec![0; many as usize]);
+                    let end = w.shared.now.get() + 20 * SECOND;
+                    let (mut waits, mut longest, mut looks, mut half) = (0, 0, 0, vec![]);
+                    let mut next = 0;
+                    while w.shared.now.get() < end {
+                        for (n, (x, y, _)) in pairs.iter().enumerate() {
+                            // They begin one second after another.
+                            if w.shared.now.get() + 20 * SECOND >= end + n as u64 * SECOND {
+                                give(&mut w.a, *x, &mut sent[n], usize::MAX, n, 70_000);
+                            }
+                            get(&mut w.b, *y, &mut got[n], n, 70_000);
+                        }
+                        let now = w.shared.now.get();
+                        if half.is_empty() && now + 10 * SECOND >= end {
+                            half = got.clone();
+                        }
+                        if now >= next && !half.is_empty() {
+                            next = now + MS;
+                            let wait = w.to_b.borrow().back().map_or(0, |f| f.0.saturating_sub(now + long * 1000));
+                            (waits, longest, looks) = (waits + wait, longest.max(wait), looks + 1);
+                        }
+                        w.step(MS);
+                    }
+                    let part: Vec<_> = got.iter().zip(&half).map(|(g, h)| (g - h) as f64 * 8.0 / 1e6 / 10.0).collect();
+                    println!("{speed:4} Mbit/s, {:3} ms there and back, queue {queue:3} ms, one lost in {lose:3}: {:5.1} % used, each {part:.1?}, others wait {:.1} ms, at most {:.1}", long * 2 / 1000, part.iter().sum::<f64>() * 100.0 / speed as f64, waits as f64 / looks as f64 / 1e6, longest as f64 / 1e6);
+                }
+            }
+        }
+    }
+}
+
+/// Shows what one connection does from moment to moment.
+#[test]
+#[ignore]
+fn trace() {
+    let e = |name: &str, or: u64| std::env::var(name).ok().and_then(|x| x.parse().ok()).unwrap_or(or);
+    let mut w = world(e("SEED", 1));
+    w.shared.way.set(Way { long: e("US", 100) * 1000, speed: e("MBIT", 0) * 1_000_000 / 8, queue: e("QUEUE", 20) * MS });
+    let (x, y, _) = w.pair(80);
+    w.shared.bad.set(Bad { lose: e("LOSE", 0), ..Bad::default() });
+    let (mut sent, mut got, mut old) = (0, 0, 0);
+    let begin = w.shared.now.get();
+    for n in 0..e("LINES", 40) {
+        while w.shared.now.get() < begin + (n + 1) * e("STEP", 1000) * 1000 {
+            give(&mut w.a, x, &mut sent, usize::MAX, 0, 70_000);
+            get(&mut w.b, y, &mut got, 0, 70_000);
+            w.step(MS);
+        }
+        println!("{:8} us {:7.1} Mbit/s {:?}", (w.shared.now.get() - begin) / 1000, (got - old) as f64 * 8.0 / e("STEP", 1000) as f64, w.a.slots[x].tcp.as_ref().unwrap());
+        old = got;
     }
 }
 

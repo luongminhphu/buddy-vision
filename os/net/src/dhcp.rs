@@ -1,10 +1,92 @@
 //! Asks the router for an address (DHCP), keeps it, and asks for the same one again when the cable was out.
-use crate::{SECOND, udp, wire::{NOWHERE, Place}};
-use smoltcp::wire::{DhcpMessageType as Say, DhcpPacket, DhcpRepr, EthernetAddress, Ipv4Address};
+use crate::{Ipv4Address, SECOND, udp, wire::{NOWHERE, Place}};
 
 pub const OURS: u16 = 68;
 pub const THEIRS: u16 = 67;
 pub const SERVERS: usize = 3;
+
+/// What a message is.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Say {
+    Discover = 1,
+    Offer = 2,
+    Request = 3,
+    Ack = 5,
+    Nak = 6,
+}
+
+const MAGIC: usize = 236; // where the options begin, after four bytes that say that they do
+const BODY: usize = MAGIC + 4;
+const COOKIE: [u8; 4] = [99, 130, 83, 99];
+const SORT: u8 = 53;
+const SERVER: u8 = 54;
+
+struct Message<'a> {
+    to: &'a mut [u8],
+    size: usize,
+}
+
+impl Message<'_> {
+    fn put(&mut self, kind: u8, bytes: &[u8]) {
+        let b = &mut self.to[self.size..self.size + 2 + bytes.len()];
+        (b[0], b[1]) = (kind, bytes.len() as u8);
+        b[2..].copy_from_slice(bytes);
+        self.size += b.len();
+    }
+}
+
+/// What a router said.
+struct Said {
+    sort: Say,
+    number: u32,
+    whom: [u8; 6],
+    gives: Ipv4Address,
+    server: Ipv4Address,
+    mask: Option<Ipv4Address>,
+    router: Option<Ipv4Address>,
+    lasts: u32,
+    names: [Ipv4Address; SERVERS],
+    times: [Ipv4Address; SERVERS],
+}
+
+impl Said {
+    fn new(b: &[u8]) -> Option<Self> {
+        if b.len() < BODY || b[..3] != [2, 1, 6] || b[MAGIC..BODY] != COOKIE {
+            return None;
+        }
+        let address = |b: &[u8]| b.first_chunk::<4>().map(|a| Ipv4Address::from_octets(*a));
+        let (mut sort, none) = (None, [NOWHERE; SERVERS]);
+        let mut said = Said {
+            sort: Say::Nak, number: u32::from_be_bytes([b[4], b[5], b[6], b[7]]), whom: [b[28], b[29], b[30], b[31], b[32], b[33]], gives: address(&b[16..])?,
+            server: NOWHERE, mask: None, router: None, lasts: 3600, names: none, times: none,
+        };
+        let mut o = &b[BODY..];
+        while let [kind, rest @ ..] = o {
+            match kind {
+                0 => o = rest,
+                255 => break,
+                _ => {
+                    let size = *rest.first()? as usize;
+                    let body = rest.get(1..1 + size)?;
+                    o = &rest[1 + size..];
+                    let list = |to: &mut [Ipv4Address]| to.iter_mut().zip(body.chunks_exact(4)).for_each(|(to, from)| *to = address(from).unwrap());
+                    match (*kind, size) {
+                        (1, 4) => said.mask = address(body),
+                        (3, 4..) => said.router = address(body),
+                        (6, _) => list(&mut said.names),
+                        (42, _) => list(&mut said.times),
+                        (51, 4) => said.lasts = u32::from_be_bytes([body[0], body[1], body[2], body[3]]),
+                        (SERVER, 4) => said.server = address(body)?,
+                        (SORT, 1) => sort = [Say::Offer, Say::Ack, Say::Nak].into_iter().find(|s| *s as u8 == body[0]),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        said.sort = sort?;
+        Some(said)
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Step {
@@ -91,74 +173,58 @@ impl Dhcp {
             Step::Again => (Say::Request, Some(have), None),
             _ => (Say::Request, None, None),
         };
-        let say = DhcpRepr {
-            message_type: what,
-            transaction_id: self.number,
-            secs: ((now - self.since) / SECOND).min(0xffff) as u16,
-            client_hardware_address: EthernetAddress(me),
-            client_ip: if self.step == Step::Keep { have } else { NOWHERE },
-            your_ip: NOWHERE,
-            server_ip: NOWHERE,
-            router: None,
-            subnet_mask: None,
-            relay_agent_ip: NOWHERE,
-            broadcast: false,
-            requested_ip: address,
-            client_identifier: Some(EthernetAddress(me)),
-            server_identifier: from,
-            parameter_request_list: Some(WANTED),
-            dns_servers: None,
-            max_size: Some(1472),
-            lease_duration: None,
-            renew_duration: None,
-            rebind_duration: None,
-            additional_options: &[smoltcp::wire::DhcpOption { kind: 12, data: b"buddy" }],
-        };
-        let size = say.buffer_len().max(300); // some routers take no shorter ones
-        to[..size].fill(0);
-        say.emit(&mut DhcpPacket::new_unchecked(&mut to[..size])).ok()?;
+        let mut m = Message { to, size: BODY };
+        m.to[..300].fill(0); // some routers take no shorter ones
+        m.to[..3].copy_from_slice(&[1, 1, 6]); // asks, over Ethernet, whose addresses have six bytes
+        m.to[4..8].copy_from_slice(&self.number.to_be_bytes());
+        m.to[8..10].copy_from_slice(&(((now - self.since) / SECOND).min(0xffff) as u16).to_be_bytes());
+        m.to[12..16].copy_from_slice(&if self.step == Step::Keep { have } else { NOWHERE }.octets());
+        m.to[28..34].copy_from_slice(&me);
+        m.to[MAGIC..BODY].copy_from_slice(&COOKIE);
+        m.put(SORT, &[what as u8]);
+        m.put(61, &[1, me[0], me[1], me[2], me[3], me[4], me[5]]);
+        if let Some(a) = address {
+            m.put(50, &a.octets());
+        }
+        if let Some(a) = from {
+            m.put(SERVER, &a.octets());
+        }
+        m.put(55, WANTED);
+        m.put(57, &1472u16.to_be_bytes()); // the largest answer that has room
+        m.put(12, b"buddy");
+        m.to[m.size] = 255;
+        let size = (m.size + 1).max(300);
         Some(size)
     }
 
     /// An answer. True when the place or its servers may be others now.
     pub fn heard(&mut self, bytes: &[u8], now: u64, luck: u64, me: [u8; 6]) -> bool {
-        let Ok(packet) = DhcpPacket::new_checked(bytes) else { return false };
-        let Ok(said) = DhcpRepr::parse(&packet) else { return false };
+        let Some(said) = Said::new(bytes) else { return false };
         let asks = !matches!(self.step, Step::Off | Step::Have);
-        if !asks || said.transaction_id != self.number || said.client_hardware_address.0 != me {
+        if !asks || said.number != self.number || said.whom != me {
             return false;
         }
-        let from = said.server_identifier.unwrap_or(NOWHERE);
+        let from = said.server;
         // Whom we asked for its address is the one who gives it or not; another router may say what it likes.
         if self.step == Step::Take && from != self.from {
             return false;
         }
-        match (said.message_type, self.step) {
-            (Say::Offer, Step::Look) if good(said.your_ip) && from != NOWHERE => {
-                (self.offered, self.from) = (said.your_ip, from);
+        match (said.sort, self.step) {
+            (Say::Offer, Step::Look) if good(said.gives) && from != NOWHERE => {
+                (self.offered, self.from) = (said.gives, from);
                 let number = self.number;
                 self.go(Step::Take, now, luck);
                 self.number = number;
                 false
             }
-            (Say::Ack, Step::Take | Step::Again | Step::Keep) if good(said.your_ip) => {
-                let Some(mask) = said.subnet_mask.filter(|m| m.to_bits().count_zeros() == m.to_bits().trailing_zeros()) else { return false };
-                let lasts = said.lease_duration.unwrap_or(3600).max(60) as u64 * SECOND;
-                self.place = Place { address: said.your_ip, mask, router: said.router.filter(|r| good(*r)) };
+            (Say::Ack, Step::Take | Step::Again | Step::Keep) if good(said.gives) => {
+                let Some(mask) = said.mask.filter(|m| m.to_bits().count_zeros() == m.to_bits().trailing_zeros()) else { return false };
+                let lasts = said.lasts.max(60) as u64 * SECOND;
+                self.place = Place { address: said.gives, mask, router: said.router.filter(|r| good(*r)) };
                 self.ends = now + lasts;
                 self.step = Step::Have;
                 self.next = now + lasts / 2;
-                (self.names, self.times) = ([NOWHERE; SERVERS], [NOWHERE; SERVERS]);
-                for option in packet.options() {
-                    let list = match option.kind {
-                        6 => &mut self.names,
-                        42 => &mut self.times,
-                        _ => continue,
-                    };
-                    for (to, from) in list.iter_mut().zip(option.data.chunks_exact(4)) {
-                        *to = Ipv4Address::new(from[0], from[1], from[2], from[3]);
-                    }
-                }
+                (self.names, self.times) = (said.names, said.times);
                 true
             }
             (Say::Nak, Step::Take | Step::Again | Step::Keep) => {
