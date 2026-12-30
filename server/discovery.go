@@ -27,7 +27,9 @@ type discovered struct {
 	MAC   string `json:"mac"`
 	// Closed: it is there, but offers neither ONVIF nor RTSP yet, so somebody has to turn that on first.
 	Closed bool   `json:"closed"`
-	Spoke  int64  `json:"spoke"` // the other home it is in, 0 for the server's own network
+	New    bool   `json:"new"`    // it has no password yet, and this app can give it one
+	Serial string `json:"serial"` // as printed on its label, or ending in that
+	Spoke  int64  `json:"spoke"`  // the other home it is in, 0 for the server's own network
 	id     string // what the camera calls itself, the same at every address
 	port   string // of its web page
 }

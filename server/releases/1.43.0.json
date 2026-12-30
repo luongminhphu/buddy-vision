@@ -1,0 +1,12 @@
+{
+  "version": "1.43.0",
+  "date": "2026-12-30T20:45:11+07:00",
+  "title": {"vi": "Quét tem để thêm camera", "en": "Scan a label to add a camera"},
+  "new": [
+    {"vi": "Thêm camera có thêm Quét tem camera: đưa điện thoại vào mã QR trên tem Imou hoặc Ezviz, app tự tìm camera trong mạng nhà và đăng nhập, không cần tài khoản của hãng.", "en": "Add camera now has Scan camera label: point your phone at the QR code on an Imou or Ezviz label. The app finds the camera on your home network and signs in, with no account at the maker."},
+    {"vi": "Camera Imou và Dahua chưa có mật khẩu, như vừa đặt lại từ đầu, được đặt mật khẩu ngay trong app. Phần này chưa được thử trên camera thật.", "en": "Imou and Dahua cameras without a password, such as after a reset, get one right in the app. This hasn't been tried on a real camera yet."}
+  ],
+  "fixed": [
+    {"vi": "Lời nhắc về camera chưa cho app khác xem không còn che danh sách camera tìm thấy.", "en": "The note about a camera that other apps can't view yet no longer covers the list of cameras found."}
+  ]
+}

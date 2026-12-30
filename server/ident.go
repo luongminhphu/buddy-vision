@@ -29,6 +29,9 @@ import (
 // asker sends a packet to everyone on one network and returns who answered.
 type netAsker func(context.Context, spoke.Question) []spoke.Answer
 
+// askHere asks the server's own network. Tests replace it.
+var askHere netAsker = func(ctx context.Context, q spoke.Question) []spoke.Answer { return spoke.Ask(ctx, q) }
+
 var makerQuestions = []struct {
 	q     func() spoke.Question
 	parse func([]byte) (discovered, bool)
@@ -71,7 +74,7 @@ func readHikvision(data []byte) (discovered, bool) {
 		return discovered{}, false
 	}
 	// Annke and others sell the same cameras, and theirs answer too. Their model names tell them apart, if anything does.
-	d := discovered{Model: m.Text("DeviceDescription"), Maker: "Hikvision", MAC: plainMAC(m.Text("MAC")), port: m.Text("HttpPort")}
+	d := discovered{Model: m.Text("DeviceDescription"), Maker: "Hikvision", MAC: plainMAC(m.Text("MAC")), Serial: m.Text("DeviceSN"), port: m.Text("HttpPort")}
 	if d.Model == "" {
 		return d, false
 	}
@@ -85,7 +88,10 @@ func readHikvision(data []byte) (discovered, bool) {
 }
 
 func askDahua() spoke.Question {
-	body := `{"method":"DHDiscover.search","params":{"mac":"","uni":1}}` + "\n"
+	return tellDahua(`{"method":"DHDiscover.search","params":{"mac":"","uni":1}}` + "\n")
+}
+
+func tellDahua(body string) spoke.Question {
 	head := make([]byte, 32)
 	copy(head, "\x20\x00\x00\x00DHIP")
 	binary.LittleEndian.PutUint32(head[16:], uint32(len(body)))
@@ -99,8 +105,8 @@ func readDahua(data []byte) (discovered, bool) {
 		MAC    string
 		Params struct {
 			DeviceInfo struct {
-				DeviceClass, DeviceType, Vendor, MachineName string
-				HttpPort                                     int
+				DeviceClass, DeviceType, Vendor, MachineName, SerialNo string
+				HttpPort, Init                                         int
 			}
 		}
 	}
@@ -108,7 +114,7 @@ func readDahua(data []byte) (discovered, bool) {
 		return discovered{}, false
 	}
 	i := m.Params.DeviceInfo
-	d := discovered{Model: i.DeviceType, Name: i.MachineName, Maker: "Dahua", MAC: plainMAC(m.MAC), Kind: map[string]string{
+	d := discovered{Model: i.DeviceType, Name: i.MachineName, Maker: "Dahua", MAC: plainMAC(m.MAC), Serial: i.SerialNo, New: i.Init&3 == 1, Kind: map[string]string{
 		"IPC": "camera", "SD": "ptz", "NVR": "recorder", "DVR": "recorder", "HCVR": "recorder", "XVR": "recorder", "VTO": "doorbell"}[strings.ToUpper(i.DeviceClass)]}
 	if i.HttpPort != 0 {
 		d.port = strconv.Itoa(i.HttpPort)
@@ -269,6 +275,7 @@ func describe(ctx context.Context, list []discovered, makers map[string]discover
 		}
 		d := &list[i]
 		d.Name, d.Model, d.Maker, d.MAC, d.Kind = firstNonEmpty(d.Name, m.Name), firstNonEmpty(m.Model, d.Model), m.Maker, m.MAC, firstNonEmpty(m.Kind, d.Kind)
+		d.Serial, d.New = m.Serial, m.New
 	}
 	for ip, mac := range cards {
 		i := slices.IndexFunc(list, func(d discovered) bool { return hostOf(d.URL) == hostOf(url(ip)) })

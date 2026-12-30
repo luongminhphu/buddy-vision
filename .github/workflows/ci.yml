@@ -56,7 +56,7 @@ jobs:
         run: test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./...
       - name: Web tests
         working-directory: server
-        run: node --test room.test.mjs i18n.test.mjs globals.test.mjs across.test.mjs house.test.mjs manage.test.mjs sensors.test.mjs
+        run: node --test room.test.mjs i18n.test.mjs globals.test.mjs across.test.mjs house.test.mjs manage.test.mjs sensors.test.mjs qr.test.mjs
       - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends ffmpeg
       - name: Matter devices to try with
         working-directory: server/spoke/matter/trydevices

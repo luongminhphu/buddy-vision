@@ -213,6 +213,7 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/lookbacks/{id}", operator, a.stopLookback},
 
 		{"POST /api/cameras", admin, a.saveCamera},
+		{"POST /api/cameras/label", admin, a.addByLabel},
 		{"PUT /api/cameras/{id}", admin, a.saveCamera},
 		{"DELETE /api/cameras/{id}", admin, a.removeCamera},
 		{"PUT /api/cameras/environments", admin, a.putEnvironments},
@@ -690,7 +691,10 @@ func (a *app) getCamera(w http.ResponseWriter, r *request) error {
 }
 
 func (a *app) saveCamera(w http.ResponseWriter, r *request) error {
-	var in struct{ Name, URL, Username, Password string }
+	var in struct {
+		Name, URL, Username, Password string
+		New                           bool // the camera has no password yet and gets this one
+	}
 	if !readJSON(w, r.Request, &in) {
 		return nil
 	}
@@ -732,47 +736,62 @@ func (a *app) saveCamera(w http.ResponseWriter, r *request) error {
 		}
 		cam.PlaceID, cam.Environment = old.PlaceID, old.Environment
 	}
-	if isRTSP(cam.URL) {
-		if cam.URL, err = findVideo(r.Context(), cam); err != nil {
+	if in.New && status == http.StatusCreated {
+		if cam.URL, err = setFirstPassword(r.Context(), hostOf(cam.URL), cam.Password); err != nil {
 			return err
+		}
+		cam.Username = "admin"
+	}
+	if cam, err = a.connect(r.Context(), cam); err != nil {
+		return err
+	}
+	writeJSON(w, status, cam)
+	return nil
+}
+
+// connect saves a camera, new or changed, once it answers with its account.
+func (a *app) connect(ctx context.Context, cam camera) (camera, error) {
+	var err error
+	if isRTSP(cam.URL) {
+		if cam.URL, err = findVideo(ctx, cam); err != nil {
+			return cam, err
 		}
 	}
 	existing, err := a.store.cameras()
 	if err != nil {
-		return err
+		return cam, err
 	}
 	if slices.ContainsFunc(existing, func(c camera) bool { return c.URL == cam.URL && c.ID != cam.ID }) {
-		return badRequest("Camera ở địa chỉ này đã có trong danh sách.")
+		return cam, badRequest("Camera ở địa chỉ này đã có trong danh sách.")
 	}
-	conn, err := openCamera(r.Context(), cam) // saved only if it answers
+	conn, err := openCamera(ctx, cam) // saved only if it answers
 	if err != nil {
-		return err
+		return cam, err
 	}
 	if err := a.store.saveCamera(cam); err != nil {
-		return err
+		return cam, err
 	}
-	if home, far := spokeOf(hostOf(cam.URL)); far && status == http.StatusCreated {
+	if home, far := spokeOf(hostOf(cam.URL)); far && !slices.ContainsFunc(existing, func(c camera) bool { return c.ID == cam.ID }) {
 		if _, err := a.store.db.Exec(`UPDATE cameras SET place_id = (SELECT place_id FROM spokes WHERE id = $1) WHERE id = $2`, home, cam.ID); err != nil {
 			slog.Error("camera not put in its home", "camera", cam.ID, "err", err)
 		}
 	}
 	if slices.ContainsFunc(existing, func(c camera) bool { return c.ID == cam.ID && hostOf(c.URL) != hostOf(cam.URL) }) {
 		if err := a.store.deleteSNMP(cam.ID); err != nil { // like the password, for no other device
-			return err
+			return cam, err
 		}
 	}
 	if slices.ContainsFunc(existing, func(c camera) bool {
 		return c.ID == cam.ID && (c.URL != cam.URL || c.Username != cam.Username || c.Password != cam.Password)
 	}) {
 		if err := errors.Join(a.store.forgetOptions(cam.ID), a.store.forgetCheck(cam.ID)); err != nil {
-			return err
+			return cam, err
 		}
 	}
 	a.remember(cam)
 	a.live.drop(cam.ID)
 	a.keep(conn)
-	writeJSON(w, status, cam)
-	return nil
+	return cam, nil
 }
 
 func (a *app) removeCamera(w http.ResponseWriter, r *request) error {
@@ -836,19 +855,28 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 		}
 		return a.sendFound(w, hub.discoverIn(r.Context(), l))
 	}
-	networks := []netip.Prefix{}
+	var networks []netip.Prefix
 	if in.Network == "" { // a browser cannot tell
 		networks = networksToScan(clientIP(r.Request), homeNetworks())
 	} else if network, ok := parseNetwork(in.Network); ok {
 		networks = append(networks, network)
 	}
+	list, err := lookAround(r.Context(), networks, in.Spoke == nil)
+	if err != nil {
+		return err
+	}
+	return a.sendFound(w, list)
+}
+
+// lookAround finds the cameras on these networks of the server, and in the other homes too if asked.
+func lookAround(ctx context.Context, networks []netip.Prefix, everywhere bool) ([]discovered, error) {
 	scanned := make(chan []discovered, 1)
 	go func() {
 		defer spoke.Caught()
 		defer close(scanned)
 		var all []discovered
 		for _, network := range networks {
-			all = append(all, scanNetwork(r.Context(), network)...)
+			all = append(all, scanNetwork(ctx, network)...)
 		}
 		scanned <- all
 	}()
@@ -856,22 +884,22 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 	go func() {
 		defer spoke.Caught()
 		defer close(makers)
-		makers <- askMakers(r.Context(), func(ctx context.Context, q spoke.Question) []spoke.Answer { return spoke.Ask(ctx, q) })
+		makers <- askMakers(ctx, askHere)
 	}()
 	elsewhere := make(chan []discovered, 1)
 	go func() {
 		defer spoke.Caught()
 		defer close(elsewhere)
-		if in.Spoke != nil {
+		if !everywhere {
 			elsewhere <- nil
 			return
 		}
-		elsewhere <- hub.discover(r.Context())
+		elsewhere <- hub.discover(ctx)
 	}()
-	list, err := discover(r.Context())
+	list, err := discover(ctx)
 	extra := <-scanned
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// The camera's own announcement has its name, so it wins over a scan of the same host.
 	for _, d := range extra {
@@ -885,12 +913,21 @@ func (a *app) discover(w http.ResponseWriter, r *request) error {
 			near[ip] = mac
 		}
 	}
-	list = describe(r.Context(), list, <-makers, near, onvifURL)
-	return a.sendFound(w, append(list, <-elsewhere...))
+	list = describe(ctx, list, <-makers, near, onvifURL)
+	return append(list, <-elsewhere...), nil
 }
 
 // sendFound marks the cameras that are here already.
 func (a *app) sendFound(w http.ResponseWriter, list []discovered) error {
+	if err := a.markAdded(list); err != nil {
+		return err
+	}
+	slices.SortFunc(list, func(x, y discovered) int { return strings.Compare(x.URL, y.URL) })
+	writeJSON(w, http.StatusOK, list)
+	return nil
+}
+
+func (a *app) markAdded(list []discovered) error {
 	saved, err := a.store.cameras()
 	if err != nil {
 		return err
@@ -901,8 +938,6 @@ func (a *app) sendFound(w http.ResponseWriter, list []discovered) error {
 			return c.URL == d.URL || hostOf(c.URL) == hostOf(d.URL) && (d.Closed || isRTSP(c.URL))
 		})
 	}
-	slices.SortFunc(list, func(x, y discovered) int { return strings.Compare(x.URL, y.URL) })
-	writeJSON(w, http.StatusOK, list)
 	return nil
 }
 
