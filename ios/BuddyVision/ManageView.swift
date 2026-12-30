@@ -127,8 +127,51 @@ nonisolated struct Nodes: Codable {
         var points: [Point]
         var sensors: [String: [Reading]]
     }
-    nonisolated struct Device: Codable { var address, mac, maker, camera: String }
-    nonisolated struct Number: Codable { var path, field: String; var value: Double }
+    nonisolated struct Device: Codable { var address, mac, maker, camera: String; var modbus: Bool? } // it listens where meters and machines do
+    nonisolated struct Number: Codable {
+        var path, field: String
+        var value: Double
+        var measures, unit: String? // where the device's kind is known
+
+        /// What a device calls a number, or what it is when that is known: "voltage2" is the voltage of the second phase.
+        var name: String {
+            let measures = measures ?? "", phase = measures.last.flatMap { $0.isNumber ? String($0) : nil }
+            let what: String? = switch phase == nil ? measures : String(measures.dropLast()) {
+            case "power": tr("Công suất")
+            case "energy": tr("Điện đã dùng")
+            case "energyOut": tr("Điện đã phát")
+            case "voltage": tr("Điện áp")
+            case "current": tr("Dòng điện")
+            case "frequency": tr("Tần số")
+            case "temperature": tr("Nhiệt độ")
+            case "battery": tr("Pin")
+            case "health": tr("Độ bền pin")
+            default: nil
+            }
+            if let what { return phase.map { tr("\(what) pha \($0)") } ?? what }
+            guard path.hasPrefix("modbus:") else { return field }
+            return switch form {
+            case "u16": tr("16 bit")
+            case "i16": tr("16 bit có dấu")
+            case "u32": tr("32 bit")
+            case "i32": tr("32 bit có dấu")
+            case "f32": tr("32 bit số lẻ")
+            case "u32s": tr("32 bit đảo")
+            case "i32s": tr("32 bit có dấu đảo")
+            case "f32s": tr("32 bit số lẻ đảo")
+            case "u64": tr("64 bit")
+            case "bit": tr("Bật tắt")
+            default: field
+            }
+        }
+        /// How a register of a machine is read.
+        var form: String { let parts = field.split(separator: "/", omittingEmptySubsequences: false); return parts.count > 2 ? String(parts[2]) : "" }
+        /// Many machines send 2301 to say 230.1.
+        func divided(by divide: Int) -> Number {
+            guard let factor = [10: "0.1", 100: "0.01", 1000: "0.001"][divide] else { return self }
+            return Number(path: path, field: "\(field)/\(factor)", value: value / Double(divide), measures: measures, unit: unit)
+        }
+    }
 
     static func amount(_ value: Double?, _ unit: String) -> String {
         guard let value else { return tr("Chưa rõ") }
@@ -587,6 +630,11 @@ private struct SensorForm: View {
     @State private var numbers: [Nodes.Number] = []
     @State private var number = 0
     @State private var path = ""
+    @State private var modbus = false
+    @State private var station = "1"
+    @State private var register = ""
+    @State private var table = "" // empty: as the number of the register tells
+    @State private var divide = 1
     @State private var low: String
     @State private var high: String
     @State private var touched = false
@@ -618,7 +666,7 @@ private struct SensorForm: View {
                 }
                 Section { GoButton(title: "Lưu", busy: busy, action: save).disabled(busy || !ready) }
             }
-            .onChange(of: [next.name, next.unit, low, high, typed, path]) { touched = true }
+            .onChange(of: [next.name, next.unit, low, high, typed, path, register]) { touched = true }
             .navigationTitle(new ? "Thêm cảm biến" : "Sửa cảm biến").navigationBarTitleDisplayMode(.inline).tip("sensors")
             .cancels(touched, busy: busy)
             .errorAlert($error)
@@ -632,7 +680,7 @@ private struct SensorForm: View {
             if places.count > 1 { Picker("Ở đâu", selection: $next.node) { ForEach(places) { Text($0.title).tag($0.id) } } }
             if let devices {
                 Picker("Thiết bị nào", selection: $device) {
-                    ForEach(devices.indices, id: \.self) { i in Text(verbatim: "\([devices[i].camera, devices[i].maker].first { !$0.isEmpty } ?? tr("Chưa rõ hãng")), \(devices[i].address)").tag(i) }
+                    ForEach(devices.indices, id: \.self) { i in Text(verbatim: "\([devices[i].camera, devices[i].maker].first { !$0.isEmpty } ?? tr("Chưa rõ hãng")), \(devices[i].address)\(devices[i].modbus == true ? ", Modbus" : "")").tag(i) }
                     Text("Nhập địa chỉ").tag(-1)
                 }
                 .pickerStyle(.navigationLink)
@@ -641,27 +689,51 @@ private struct SensorForm: View {
         } footer: {
             if let problem { Text(problem) } else if let devices { if devices.isEmpty { Text("Không thấy thiết bị nào. Bạn vẫn nhập được địa chỉ.") } else { Text("Thấy \(devices.count) thiết bị. Thiết bị đổi địa chỉ thì app tự tìm lại.") } }
         }
-        .onChange(of: [address, path]) { numbers = [] }
+        .onChange(of: [address, path, station, register, table, "\(modbus)"]) { (numbers, divide) = ([], 1) }
         Section {
-            Picker("Theo dõi gì", selection: $next.kind) {
+            Picker("Theo dõi gì", selection: Binding(get: { modbus ? "modbus" : next.kind }, set: { (modbus, next.kind) = ($0 == "modbus", $0 == "modbus" ? "number" : $0); if modbus { preferModbus() } })) {
                 Text("Thiết bị còn hoạt động không").tag("online")
                 Text("Một số đo, như nhiệt độ").tag("number")
+                Text("Một số đo qua Modbus, như đồng hồ điện").tag("modbus")
             }
             .pickerStyle(.inline).labelsHidden()
-        } header: { Text("Theo dõi gì") } footer: { if next.kind == "number" { Text("Dùng được với thiết bị trả lời JSON qua HTTP trong mạng, như Shelly và Tasmota.") } }
+        } header: { Text("Theo dõi gì") } footer: { if modbus { Text("App chỉ đọc, không bao giờ ghi vào máy. Đồng hồ điện Eastron, Chint, ABB, Orno và inverter điện mặt trời theo SunSpec thì tự hiện số đo.") } else if next.kind == "number" { Text("Dùng được với thiết bị trả lời JSON qua HTTP trong mạng, như Shelly và Tasmota.") } }
         Section { NavigationLink("Mở cổng thiết bị") { SettingsPage(api: api, now: .gadgets) } } footer: { Text("Cảm biến cửa, rò nước, khói và thiết bị Zigbee thì nối qua cổng thiết bị.") }
         if next.kind == "number" {
             Section {
                 Button { read() } label: { if busy { ProgressView() } else { Text("Đọc thử") } }.disabled(busy || address.isEmpty)
                 if !numbers.isEmpty {
-                    Picker("Theo dõi số nào", selection: $number) { ForEach(numbers.indices, id: \.self) { i in Text(verbatim: "\(numbers[i].field): \(numbers[i].value.formatted(.number.precision(.fractionLength(0 ... 2))))").tag(i) } }
-                        .pickerStyle(.navigationLink)
-                        .onChange(of: number) { pick(number) }
+                    Picker(modbus && !register.isEmpty ? "Số nào giống trên màn hình của thiết bị" : "Theo dõi số nào", selection: $number) {
+                        ForEach(numbers.indices, id: \.self) { i in
+                            let one = numbers[i].divided(by: divide)
+                            Text(verbatim: "\(one.name): \(one.value.formatted(.number.precision(.fractionLength(0 ... 2)))) \(one.unit ?? "")").tag(i)
+                        }
+                    }
+                    .pickerStyle(.navigationLink)
+                    .onChange(of: number) { pick(number) }
+                    if modbus, !register.isEmpty, !["coil", "discrete"].contains(table) {
+                        Picker("Chia cho", selection: $divide) { ForEach([1, 10, 100, 1000], id: \.self) { Text(verbatim: String($0)).tag($0) } }
+                            .onChange(of: divide) { pick(number) }
+                        Text("Nhiều máy gửi 2301 để nói 230,1.").font(.subheadline).foregroundStyle(Color.muted)
+                    }
                 }
-                DisclosureGroup("Thiết bị loại khác") {
-                    LabeledContent("Đường dẫn tới số đo") { TextField("/rpc/Shelly.GetStatus" as String, text: $path).multilineTextAlignment(.trailing).textInputAutocapitalization(.never).autocorrectionDisabled() }
+                if modbus {
+                    LabeledContent("Số trạm") { TextField("1" as String, text: $station).multilineTextAlignment(.trailing).keyboardType(.numberPad) }
+                    DisclosureGroup("Thiết bị loại khác") {
+                        LabeledContent("Số thanh ghi") { TextField("40101" as String, text: $register).multilineTextAlignment(.trailing).keyboardType(.numberPad) }
+                        Picker("Bảng", selection: $table) {
+                            Text("Theo số thanh ghi").tag("")
+                            ForEach([("holding", "Holding (4x)"), ("input", "Input (3x)"), ("discrete", "Discrete (1x)"), ("coil", "Coil (0x)")], id: \.0) { Text(verbatim: $0.1).tag($0.0) }
+                        }
+                        Text("Xem trong tài liệu của thiết bị.").font(.subheadline).foregroundStyle(Color.muted)
+                    }
+                    HelpLink("modbus")
+                } else {
+                    DisclosureGroup("Thiết bị loại khác") {
+                        LabeledContent("Đường dẫn tới số đo") { TextField("/rpc/Shelly.GetStatus" as String, text: $path).multilineTextAlignment(.trailing).textInputAutocapitalization(.never).autocorrectionDisabled() }
+                    }
                 }
-            } footer: { Text("Đường dẫn để trống với Shelly và Tasmota.") }
+            } footer: { Text(modbus ? "Số trạm thường là 1. Có bộ chuyển RS485 thì mỗi thiết bị một số." : "Đường dẫn để trống với Shelly và Tasmota.") }
         }
     }
 
@@ -681,12 +753,19 @@ private struct SensorForm: View {
         do {
             let found: [Nodes.Device] = try await api.get("/api/nodes/\(next.node)/devices")
             (devices, device) = (found, found.isEmpty ? -1 : 0)
+            if modbus { preferModbus() }
         } catch where !error.isCancellation { (devices, problem) = ([], error.localizedDescription) } catch {}
+    }
+
+    /// A device that speaks Modbus is the likely one, unless an address is typed.
+    private func preferModbus() {
+        if let devices, devices.indices.contains(device), devices[device].modbus != true, let i = devices.firstIndex(where: { $0.modbus == true }) { device = i }
     }
 
     private func pick(_ i: Int) {
         guard numbers.indices.contains(i) else { return }
-        (number, next.path, next.field, next.unit) = (i, numbers[i].path, numbers[i].field, Nodes.unit(of: numbers[i].field))
+        let one = numbers[i].divided(by: divide)
+        (number, next.path, next.field, next.unit) = (i, one.path, one.field, one.unit ?? Nodes.unit(of: one.field))
     }
 
     private func read() {
@@ -695,8 +774,10 @@ private struct SensorForm: View {
         Task {
             defer { busy = false }
             do {
-                numbers = try await api.send("POST", "/api/nodes/\(next.node)/numbers", ["address": address, "path": path.trimmingCharacters(in: .whitespaces)])
-                pick(numbers.firstIndex { !Nodes.unit(of: $0.field).isEmpty } ?? 0)
+                let place = ["modbus:\(station.trimmingCharacters(in: .whitespaces))"] + (register.isEmpty ? [] : [table, register].filter { !$0.isEmpty })
+                numbers = try await api.send("POST", "/api/nodes/\(next.node)/numbers", ["address": address, "path": modbus ? place.joined(separator: "/") : path.trimmingCharacters(in: .whitespaces)])
+                divide = 1
+                pick(modbus ? 0 : numbers.firstIndex { !Nodes.unit(of: $0.field).isEmpty } ?? 0)
             } catch { self.error = error }
         }
     }

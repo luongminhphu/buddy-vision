@@ -1093,6 +1093,56 @@ final class DemoTests: XCTestCase {
         shot("196-door-sensor")
     }
 
+    /// A Matter bridge by its code, and a meter that speaks Modbus.
+    @MainActor
+    func testMatterAndModbus() {
+        let app = launch("-demo")
+        app.tabBars.buttons["Cài đặt"].tap()
+        setting("Thiết bị thông minh", app)
+        row("Ghép thiết bị Matter", app).tap()
+        let code = app.textFields["Mã ghép nối"]
+        XCTAssertTrue(code.appears(within: 5))
+        code.tap()
+        code.typeText("1234-567-8901")
+        shot("201-matter-code")
+        app.buttons["Ghép"].tap()
+        let remove = app.buttons["Gỡ Hue Bridge"]
+        XCTAssertTrue(code.waitForNonExistence(timeout: 10))
+        dig(remove, app)
+        XCTAssertTrue(said("Cầu nối của 1 thiết bị", app).exists)
+        shot("202-matter-paired")
+        remove.tap()
+        XCTAssertTrue(app.buttons["Gỡ"].appears(within: 5))
+        app.buttons["Gỡ"].tap()
+        XCTAssertTrue(app.buttons["Vẫn gỡ"].appears(within: 5)) // it doesn't answer
+        shot("203-matter-away")
+        app.buttons["Vẫn gỡ"].tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
+
+        app.tabBars.buttons["Nhà"].tap()
+        app.buttons["homes"].tap()
+        row("Quản trị", app).tap()
+        row("Thêm cảm biến", app).tap()
+        XCTAssertTrue(said("Thấy 3 thiết bị", app).appears(within: 5))
+        said("Một số đo qua Modbus", app).tap()
+        XCTAssertTrue(said("192.168.1.61, Modbus", app).appears(within: 5)) // chosen by itself
+        row("Đọc thử", app).tap()
+        XCTAssertTrue(said("Công suất: 735 W", app).appears(within: 5))
+        shot("204-modbus-meter")
+        row("Thiết bị loại khác", app).tap()
+        let register = app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "40101")).firstMatch
+        dig(register, app)
+        register.tap()
+        register.typeText("40101")
+        for _ in 0 ..< 4 where !app.buttons["Đọc thử"].isHittable { app.swipeDown() }
+        app.buttons["Đọc thử"].tap()
+        XCTAssertTrue(said("16 bit: 2.301", app).appears(within: 5))
+        said("Chia cho", app).tap()
+        app.buttons["10"].firstMatch.tap()
+        XCTAssertTrue(said("16 bit: 230,1", app).appears(within: 5))
+        shot("205-modbus-register")
+    }
+
     /// The Zigbee stick in the server: use it, let a device in, remove it, stop.
     @MainActor
     func testZigbeeStick() {
@@ -1177,7 +1227,7 @@ final class DemoTests: XCTestCase {
         shot("172-node-sensor")
         app.navigationBars.buttons.firstMatch.tap()
         row("Thêm cảm biến", app).tap()
-        XCTAssertTrue(said("Thấy 2 thiết bị", app).appears(within: 5))
+        XCTAssertTrue(said("Thấy 3 thiết bị", app).appears(within: 5))
         said("Một số đo, như nhiệt độ", app).tap()
         row("Đọc thử", app).tap()
         let called = app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Kho lạnh")).firstMatch
