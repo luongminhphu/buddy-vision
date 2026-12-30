@@ -1,0 +1,13 @@
+{
+  "version": "1.41.5",
+  "date": "2026-12-30T15:54:41+07:00",
+  "title": {"vi": "Bản đồ và trang camera dễ đọc hơn", "en": "The map and camera page are easier to read"},
+  "better": [
+    {"vi": "Tên camera trên bản đồ nhà cách nhau xa hơn nên dễ bấm.", "en": "Camera names on the home map stand further apart, so they are easier to press."},
+    {"vi": "Trong Rewind, hai nút trừ và cộng ghi rõ là chỉnh cỡ khung.", "en": "In Rewind, the minus and plus buttons say that they change the frame size."}
+  ],
+  "fixed": [
+    {"vi": "Tên camera dài không còn bị cắt ở mép bản đồ nhà.", "en": "A long camera name is no longer cut off at the edge of the home map."},
+    {"vi": "Trên điện thoại, ô chọn chất lượng hình hiện đủ chữ.", "en": "On a phone, the picture quality choice is shown in full."}
+  ]
+}
