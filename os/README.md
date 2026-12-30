@@ -27,7 +27,8 @@ install Buddy Vision.
 A new system goes to the place that is not in use, and is read back before anything says that it is there. It is started once, on
 trial, and becomes the usual one only when the app says `keep`. After a crash, a hang, a power cut, or ten minutes without that word
 the old one starts again. What decides is always one sector, written over in one go; no file there is ever made, moved or grown. When
-the usual system is damaged, the other one starts. A Raspberry Pi sees that only from init on: its firmware does not check the kernel.
+the usual system is damaged, the other one starts: the loader looks at the kernel and init, and init, a minute after the start, at the
+rest. A Raspberry Pi sees that only from init on: its firmware does not check the kernel.
 
 ## How the app speaks with it
 
@@ -48,6 +49,7 @@ looks for the data again each minute, and starts the machine again once it is th
 - **Signatures.** For now `install` believes the app, which has checked who made the system. The app faces the internet, so init has to
   check that itself, before any image is given out.
 - **A program that stands still.** One that ends is started again; one that hangs is not noticed yet.
+- **`repair` keeps the door shut** until it is done, which on a large disk may be hours. The app needs to hear how far it is.
 - **Limits.** Disks with sectors of 512 bytes only. Secure Boot has to be off, and a mini computer has to be told in its firmware to
   start when the power comes back: once, by hand. A PC whose new kernel hangs in its first second, before the watchdog's driver, stays
   so until the plug is pulled; then the old system starts. A Raspberry Pi has no such gap.
