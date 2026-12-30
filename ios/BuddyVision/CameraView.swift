@@ -66,11 +66,11 @@ struct CameraView: View {
         .sheet(item: $taken, onDismiss: Taken.clear) { ShareSheet(file: $0.id).ignoresSafeArea().presentationDetents([.medium, .large]) }
         .sheet(isPresented: $rewinding) { RewindView(api: api, camera: camera, found: found) { (found, playback) = ($0, true) } }
         .sheet(isPresented: $editing) { EditCameraView(api: api, camera: camera) { camera = $0; Task { await load() } } }
-        .confirmationDialog("Xoá \(camera.name)? Sự kiện và vị trí trên bản đồ cũng bị xoá.", isPresented: $removing, titleVisibility: .visible) {
+        .confirmationDialog("Xoá \(camera.name)?", isPresented: $removing, titleVisibility: .visible) {
             Button("Xoá camera", role: .destructive) {
                 Task { do { try await api.perform("DELETE", "/api/cameras/\(camera.id)"); dismiss() } catch { self.error = error } }
             }
-        }
+        } message: { Text("Sự kiện và vị trí trên bản đồ cũng bị xoá.") }
         .modifier(Sorts(api: api, asked: $sorting) {
             await loadOthers()
             if let fresh = cameras.first(where: { $0.id == camera.id }) { camera = fresh }
@@ -732,7 +732,7 @@ struct MovePad: View {
             if presetsFailed { RetryRow(text: "Chưa tải được các vị trí đã lưu") { await load() } }
             if !presets.isEmpty {
                 ScrollView(.horizontal) {
-                    HStack {
+                    HStack(spacing: 12) {
                         ForEach(presets) { preset in
                             Button(preset.label) { send { try await api.perform("POST", "/api/cameras/\(camera.id)/presets/goto", ["token": preset.value]) } }
                                 .buttonStyle(.bordered)

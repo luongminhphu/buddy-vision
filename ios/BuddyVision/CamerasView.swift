@@ -195,7 +195,7 @@ struct CameraCaption: View {
 
     var body: some View {
         HStack {
-            Text(camera.name).font(.headline).lineLimit(1)
+            Text(camera.name).font(.headline).lineLimit(2)
             Spacer(minLength: 4)
             if let trouble = camera.trouble {
                 badge(trouble.label, trouble.symbol, fill: Color(.label), ink: Color(.systemBackground))

@@ -165,9 +165,9 @@ private struct UniFiForm: View {
         }
         .navigationTitle("Kết nối UniFi").navigationBarTitleDisplayMode(.inline).tip("unifi")
         .cancels(address != old?.address ?? "" || username != old?.username ?? "" || !(password + key).isEmpty, busy: busy)
-        .confirmationDialog("Gỡ kết nối UniFi? Số liệu đã đo vẫn giữ đủ 7 ngày.", isPresented: $removing, titleVisibility: .visible) {
+        .confirmationDialog("Gỡ kết nối UniFi?", isPresented: $removing, titleVisibility: .visible) {
             Button("Gỡ kết nối", role: .destructive) { run { try await api.perform("DELETE", "/api/router") } }
-        }
+        } message: { Text("Số liệu đã đo vẫn giữ đủ 7 ngày.") }
         .errorAlert($error)
     }
 
@@ -228,9 +228,9 @@ private struct FlowsForm: View {
         }
         .navigationTitle("Camera gửi tới nước nào").navigationBarTitleDisplayMode(.inline).tip("abroad")
         .cancels(old.map { ($0.address, $0.port, $0.country) != (now.address, now.port, now.country) } ?? !now.address.isEmpty, busy: busy)
-        .confirmationDialog("Tắt nhận dữ liệu từ router? Số liệu đã có vẫn giữ đủ 7 ngày.", isPresented: $removing, titleVisibility: .visible) {
+        .confirmationDialog("Tắt nhận dữ liệu từ router?", isPresented: $removing, titleVisibility: .visible) {
             Button("Tắt nhận dữ liệu", role: .destructive) { run { try await api.perform("DELETE", "/api/flows") } }
-        }
+        } message: { Text("Số liệu đã có vẫn giữ đủ 7 ngày.") }
         .errorAlert($error)
     }
 

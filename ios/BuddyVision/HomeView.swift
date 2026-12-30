@@ -9,6 +9,7 @@ struct HomeView: View {
     @State private var cameras: [Camera] = []
     @State private var events: [CameraEvent] = []
     @State private var questions = Questions(enabled: true, questions: [])
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var alerts: [HouseAlert] = []
     @State private var news = HomesNews()
     @State private var now = Date()
@@ -221,7 +222,7 @@ struct HomeView: View {
     /// The one sentence a person opens the app for.
     private var status: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(headline).font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.8).contentTransition(.opacity)
+            Text(headline).font(.title2.bold()).contentTransition(.opacity)
             Label(offline ? "Mất kết nối tới máy chủ. Đang thử lại." : "Cập nhật lúc \(now.formatted(date: .omitted, time: .shortened))",
                   systemImage: offline ? "wifi.slash" : "dot.radiowaves.left.and.right")
                 .font(.subheadline)
@@ -239,7 +240,7 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
         .accessibilityElement(children: .combine)
-        .animation(.default, value: headline)
+        .animation(reduceMotion ? nil : .default, value: headline)
     }
 
     private var headline: String {
@@ -294,7 +295,7 @@ struct HomeView: View {
                 if !editing {
                     HStack(spacing: 8) {
                         Tip("map").background(Color.page, in: .circle)
-                        Button { withAnimation { turning.toggle() } } label: {
+                        Button { withAnimation(reduceMotion ? nil : .default) { turning.toggle() } } label: {
                             Image(systemName: turning ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right").font(.body.weight(.semibold)).frame(width: 44, height: 44).background(Color.page, in: .circle)
                         }
                         .buttonStyle(.plain).accessibilityLabel(turning ? "Thu nhỏ bản đồ" : "Mở bản đồ lớn để xoay")
@@ -363,7 +364,7 @@ struct HomeView: View {
             if map == nil { map = try await api.get("/api/map") }
             cameras = try await api.get("/api/cameras")
             let all: [HouseAlert] = try await api.get("/api/alerts")
-            alerts = all.filter { $0.endedAt == 0 }
+            alerts = all.filter { $0.endedAt == 0 && $0.takenBy.isEmpty } + all.filter { $0.endedAt == 0 && !$0.takenBy.isEmpty } // what nobody has taken yet comes first
             events = try await api.get("/api/events")
             questions = (try? await api.get("/api/questions")) ?? questions // old answers show their own age
             kids = (try? await api.get("/api/children")) ?? kids // an older server has none
@@ -515,10 +516,10 @@ struct AskView: View {
             .navigationTitle("Trợ lý nhà").tip("assistant")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Xong") { dismiss() } }
-            .confirmationDialog("Bỏ ghim \(unpinning?.text ?? "")? Cả nhà không còn thấy câu trả lời này.", isPresented: Binding(get: { unpinning != nil }, set: { if !$0 { unpinning = nil } }),
+            .confirmationDialog("Bỏ ghim \(unpinning?.text ?? "")?", isPresented: Binding(get: { unpinning != nil }, set: { if !$0 { unpinning = nil } }),
                                 titleVisibility: .visible, presenting: unpinning) { question in
                 Button("Bỏ ghim", role: .destructive) { run { try await api.perform("DELETE", "/api/questions/\(question.id)"); try await reload() } }
-            }
+            } message: { _ in Text("Cả nhà không còn thấy câu trả lời này.") }
             .errorAlert($error)
         }
     }

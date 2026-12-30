@@ -58,9 +58,9 @@ struct ImouView: View {
             }
         }
         .navigationTitle("Imou").navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Gỡ kết nối Imou? Camera vẫn xem được, nhưng app không bật tắt được nhận diện người nữa.", isPresented: $removing, titleVisibility: .visible) {
+        .confirmationDialog("Gỡ kết nối Imou?", isPresented: $removing, titleVisibility: .visible) {
             Button("Gỡ kết nối", role: .destructive) { run { try await api.perform("DELETE", "/api/imou") } }
-        }
+        } message: { Text("Camera vẫn xem được, nhưng app không bật tắt được nhận diện người nữa.") }
         .refreshable { await load() }
         .task { await load() }
         .errorAlert($error)

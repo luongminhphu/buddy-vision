@@ -133,7 +133,7 @@ struct PeopleList<Rest: View>: View {
             }
             if session.role != .viewer {
                 if guess {
-                    HStack {
+                    HStack(spacing: 12) {
                         if session.role == .admin || (who?.adminId ?? 0) == 0 { Button { answer(one, one.who) } label: { Text("Đúng").frame(maxWidth: .infinity, minHeight: 30) }.prominent().accessibilityLabel("Đúng là \(one.called)") }
                         Button { answer(one, 0) } label: { Text("Không phải").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered).tint(.primary).accessibilityLabel("Không phải \(one.called)")
                     }

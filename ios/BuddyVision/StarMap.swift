@@ -10,15 +10,15 @@ nonisolated struct Star {
     init(_ count: Int, in space: CGSize) {
         let rings: [CGFloat] = count <= 8 ? [1] : count <= 18 ? [1, 0.64] : [1, 0.76, 0.52]
         let size: CGFloat = [54, 38, 30][rings.count - 1], middle = CGPoint(x: space.width / 2, y: space.height / 2 - 14)
-        let across = min(middle.x - size / 2 - 20, space.height * 0.75), up = middle.y - size / 2 - 30
+        let across = min(middle.x - size / 2 - 20, space.height * 0.75), up = middle.y - size / 2 - 30, hub = count == 1 ? CGPoint(x: middle.x, y: middle.y - up / 2) : middle // one spoke stands below the hub, the two of them in the middle
         angles = (0 ..< count).map { (Double($0) + 0.5) / Double(count) * 2 * .pi - .pi / 2 }
         spots = angles.enumerated().map { i, angle in
             let far = rings[i % rings.count]
-            return CGPoint(x: middle.x + CGFloat(cos(angle)) * across * far, y: middle.y + CGFloat(sin(angle)) * up * far)
+            return CGPoint(x: hub.x + CGFloat(cos(angle)) * across * far, y: hub.y + CGFloat(sin(angle)) * up * far)
         }
         var nearest = CGFloat.infinity
         for i in spots.indices { for j in spots.indices where j > i { nearest = min(nearest, hypot(spots[i].x - spots[j].x, spots[i].y - spots[j].y)) } }
-        (hub, self.size, hubSize) = (middle, max(1, min(size, nearest - 2)), size * 1.1 + 24)
+        (self.hub, self.size, hubSize) = (hub, max(1, min(size, nearest - 2)), size * 1.1 + 24)
     }
 }
 
@@ -52,7 +52,7 @@ struct FigureRing: View {
         let paint = Nodes.Node.paint(one.wrong ? "trouble" : "good")
         VStack(spacing: 2) {
             VStack(spacing: 2) {
-                Image(systemName: one.symbol).font(.system(size: 14)).foregroundStyle(Color.muted)
+                Image(systemName: one.symbol).font(.subheadline).foregroundStyle(Color.muted)
                 Text(verbatim: one.text).font(one.text.count > 7 ? .caption : .subheadline).fontWeight(.semibold).foregroundStyle(one.wrong ? Color.alertText : .primary).lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(6).frame(width: 78, height: 78)

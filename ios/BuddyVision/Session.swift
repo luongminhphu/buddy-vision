@@ -335,14 +335,14 @@ struct SoftList<Content: View>: View {
 private struct Folds: DisclosureGroupStyle {
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Button { withAnimation { configuration.isExpanded.toggle() } } label: {
+            Button { withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .default) { configuration.isExpanded.toggle() } } label: {
                 HStack {
                     configuration.label.multilineTextAlignment(.leading)
                     Spacer()
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Color.muted)
                         .rotationEffect(.degrees(configuration.isExpanded ? 180 : 0)).accessibilityHidden(true)
                 }
-                .frame(minHeight: 32).contentShape(.rect)
+                .frame(minHeight: 32).contentShape(Rectangle().inset(by: -6)) // 44 to press
             }
             .buttonStyle(.plain)
             .accessibilityValue(configuration.isExpanded ? "Đang mở" : "Đang gập")

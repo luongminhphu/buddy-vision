@@ -39,9 +39,9 @@ struct AddressView: View {
         }
         .navigationTitle("Tên miền").navigationBarTitleDisplayMode(.inline).tip("domain")
         .refreshable { await load() }
-        .confirmationDialog(Text(address?.spare == true ? "Gỡ token đã lưu ở đây? Máy chủ dùng lại token trong cấu hình của nó." : "Gỡ token? Tên miền không còn tự đổi theo IP public."), isPresented: $removing, titleVisibility: .visible) {
+        .confirmationDialog(Text(address?.spare == true ? "Gỡ token đã lưu ở đây?" : "Gỡ token?"), isPresented: $removing, titleVisibility: .visible) {
             Button("Gỡ token đã lưu", role: .destructive) { run { try await api.perform("DELETE", "/api/address") } }
-        }
+        } message: { Text(address?.spare == true ? "Máy chủ dùng lại token trong cấu hình của nó." : "Tên miền không còn tự đổi theo IP public.") }
         .errorAlert($error)
     }
 

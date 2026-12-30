@@ -37,11 +37,11 @@ struct AIView: View {
         }
         .navigationTitle("Dịch vụ AI").navigationBarTitleDisplayMode(.inline).tip("assistant")
         .keepsTyped(setup.map { model != $0.model } == true || !key.isEmpty)
-        .confirmationDialog("Xoá API key đã lưu? AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.", isPresented: $removing, titleVisibility: .visible) {
+        .confirmationDialog("Xoá API key đã lưu?", isPresented: $removing, titleVisibility: .visible) {
             Button("Xoá key đã lưu", role: .destructive) {
                 run { try await api.perform("DELETE", "/api/ai"); saved = false; await load(); await session.refresh() }
             }
-        }
+        } message: { Text("AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.") }
         .task { if session.role == .admin { await load() } }
         .errorAlert($error)
     }

@@ -21,8 +21,8 @@ struct AlertCard: View {
             }
             .accessibilityElement(children: .combine)
             ViewThatFits(in: .horizontal) {
-                HStack { buttons(taken) }
-                VStack(alignment: .leading) { buttons(taken) }
+                HStack(spacing: 12) { buttons(taken) }
+                VStack(alignment: .leading, spacing: 12) { buttons(taken) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

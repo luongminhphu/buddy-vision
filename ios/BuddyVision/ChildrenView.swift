@@ -13,9 +13,10 @@ nonisolated struct Sighting: Codable, Identifiable {
     var adult: String
     var picture: Bool // kept for a day
 
+    private var known: String { adult.isEmpty ? tr("người quen") : adult } // the name may have been deleted since
     var company: String {
         switch with {
-        case "known": held ? tr("\(adult) đang bế hoặc dắt") : tr("cùng \(adult)")
+        case "known": held ? tr("\(known) đang bế hoặc dắt") : tr("cùng \(known)")
         case "stranger": held ? tr("người chưa nhận ra đang bế hoặc dắt") : tr("cạnh người chưa nhận ra")
         case "unclear": held ? tr("có người bế hoặc dắt, không rõ là ai") : tr("có người lớn ở gần")
         default: tr("không thấy người lớn")
@@ -244,7 +245,7 @@ struct ChildrenView: View {
     /// What is shown stays when the server can't be reached, and "is at" turns into "not known" after two minutes.
     private func load() async {
         cameras = (try? await api.get("/api/cameras")) ?? cameras
-        if let all: [HouseAlert] = try? await api.get("/api/alerts") { alerts = all.filter { $0.endedAt == 0 && $0.aboutChild } }
+        if let all: [HouseAlert] = try? await api.get("/api/alerts") { let open = all.filter { $0.endedAt == 0 && $0.aboutChild }; alerts = open.filter(\.takenBy.isEmpty) + open.filter { !$0.takenBy.isEmpty } }
         kids = (try? await api.get("/api/children")) ?? kids
         now = Date()
     }

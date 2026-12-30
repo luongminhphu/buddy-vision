@@ -129,7 +129,7 @@ struct EventDetail: View {
                         .scrollPosition(id: .constant(event.id), anchor: .center)
                         .scrollIndicators(.hidden)
                     }
-                    HStack {
+                    HStack(spacing: 12) {
                         Button { event = events[at + 1] } label: { Label("Trước đó", systemImage: "chevron.left").frame(maxWidth: .infinity, minHeight: 34) }
                             .disabled(at + 1 >= events.count)
                         Button { event = events[at - 1] } label: { HStack { Text("Sau đó"); Image(systemName: "chevron.right") }.frame(maxWidth: .infinity, minHeight: 34) }
@@ -140,7 +140,7 @@ struct EventDetail: View {
                 .padding()
             }
             .safeAreaInset(edge: .bottom) {
-                HStack {
+                HStack(spacing: 12) {
                     Button { dismiss(); watch(event.cameraId) } label: { Label("Xem trực tiếp", systemImage: "web.camera").frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(.bordered)
                     Button(action: play) { Label("Xem đoạn này", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 34) }.prominent()
                 }

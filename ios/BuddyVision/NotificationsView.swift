@@ -94,7 +94,7 @@ struct AlertsOffer: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("iPhone này chưa nhận cảnh báo", systemImage: "bell.slash").font(.headline)
                     Text("Bật để biết ngay khi trong nhà có việc, cả khi ứng dụng đang đóng.").font(.subheadline).foregroundStyle(Color.muted)
-                    HStack {
+                    HStack(spacing: 12) {
                         Button { turnOn() } label: { Text("Bật thông báo").frame(maxWidth: .infinity, minHeight: 30) }.prominent()
                         Button { answered = true } label: { Text("Để sau").frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered).tint(.primary)
                     }

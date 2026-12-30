@@ -245,9 +245,9 @@ struct GadgetRow: View {
                 }
             }
         }
-        .confirmationDialog(gadget.kind == "lock" ? "Mở \(gadget.name)? Khoá tự đóng lại sau 10 giây." : "Bật \(gadget.name)? Còi tự tắt sau 1 phút.", isPresented: $asking, titleVisibility: .visible) {
+        .confirmationDialog(gadget.kind == "lock" ? "Mở \(gadget.name)?" : "Bật \(gadget.name)?", isPresented: $asking, titleVisibility: .visible) {
             Button(gadget.kind == "lock" ? "Mở" : "Bật") { press(true) }
-        }
+        } message: { Text(gadget.kind == "lock" ? "Khoá tự đóng lại sau 10 giây." : "Còi tự tắt sau 1 phút.") }
         .errorAlert($error)
     }
 
@@ -433,14 +433,14 @@ struct GadgetsView: View {
                 await load()
             }
         }
-        .confirmationDialog("Gỡ \(removing?.name ?? "")? Lời nhắc sẽ không bật thiết bị này nữa.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { gadget in
+        .confirmationDialog("Gỡ \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { gadget in
             Button("Gỡ", role: .destructive) {
                 Task {
                     do { try await api.perform("DELETE", "/api/gadgets/\(gadget.id)") } catch { self.error = error }
                     await load()
                 }
             }
-        }
+        } message: { _ in Text("Lời nhắc sẽ không bật thiết bị này nữa.") }
         .task { await load() }
         .modifier(KeepsGateways(gates: gates, api: api, error: $error))
         .errorAlert($error)

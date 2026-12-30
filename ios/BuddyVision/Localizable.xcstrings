@@ -2931,12 +2931,22 @@
     }
    }
   },
-  "Bật %@? Còi tự tắt sau 1 phút.": {
+  "Bật %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Turn on %@? The siren stops by itself after 1 minute."
+      "value": "Turn on %@?"
+     }
+    }
+   }
+  },
+  "Còi tự tắt sau 1 phút.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The siren stops by itself after 1 minute."
      }
     }
    }
@@ -3261,12 +3271,22 @@
     }
    }
   },
-  "Bỏ ghim %@? Cả nhà không còn thấy câu trả lời này.": {
+  "Bỏ ghim %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Unpin %@? The household will no longer see this answer."
+      "value": "Unpin %@?"
+     }
+    }
+   }
+  },
+  "Cả nhà không còn thấy câu trả lời này.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The household will no longer see this answer."
      }
     }
    }
@@ -8673,22 +8693,22 @@
     }
    }
   },
-  "Gỡ %@? Cảnh báo không còn gửi tới đây.": {
+  "Cảnh báo không còn gửi tới đây.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove %@? Alerts will no longer go there."
+      "value": "Alerts will no longer go there."
      }
     }
    }
   },
-  "Gỡ %@? Lời nhắc sẽ không bật thiết bị này nữa.": {
+  "Lời nhắc sẽ không bật thiết bị này nữa.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove %@? Reminders will no longer turn it on."
+      "value": "Reminders will no longer turn it on."
      }
     }
    }
@@ -8713,12 +8733,22 @@
     }
    }
   },
-  "Gỡ cài đặt %@ đã lưu ở đây? Máy chủ dùng lại cài đặt trong cấu hình của nó.": {
+  "Gỡ cài đặt %@ đã lưu ở đây?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove the %@ settings saved here? The server goes back to those in its configuration."
+      "value": "Remove the %@ settings saved here?"
+     }
+    }
+   }
+  },
+  "Máy chủ dùng lại cài đặt trong cấu hình của nó.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The server goes back to those in its configuration."
      }
     }
    }
@@ -8733,22 +8763,42 @@
     }
    }
   },
-  "Gỡ hộp thư đã lưu ở đây? Cảnh báo qua email và mã đăng nhập sẽ dùng hộp thư trong cấu hình máy chủ.": {
+  "Gỡ hộp thư đã lưu ở đây?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove the mailbox saved here? Email alerts and sign-in codes will use the mailbox in the server's configuration."
+      "value": "Remove the mailbox saved here?"
      }
     }
    }
   },
-  "Gỡ hộp thư? Cảnh báo qua email ngừng gửi, và không ai đăng nhập được bằng mã gửi qua email.": {
+  "Cảnh báo qua email và mã đăng nhập sẽ dùng hộp thư trong cấu hình máy chủ.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove the mailbox? Email alerts stop, and nobody can sign in with a code sent by email."
+      "value": "Email alerts and sign-in codes will use the mailbox in the server's configuration."
+     }
+    }
+   }
+  },
+  "Gỡ hộp thư?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove the mailbox?"
+     }
+    }
+   }
+  },
+  "Cảnh báo qua email ngừng gửi, và không ai đăng nhập được bằng mã gửi qua email.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Email alerts stop, and nobody can sign in with a code sent by email."
      }
     }
    }
@@ -8773,22 +8823,42 @@
     }
    }
   },
-  "Gỡ kết nối Imou? Camera vẫn xem được, nhưng app không bật tắt được nhận diện người nữa.": {
+  "Gỡ kết nối Imou?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Disconnect Imou? The cameras can still be watched, but the app can no longer switch person detection."
+      "value": "Disconnect Imou?"
      }
     }
    }
   },
-  "Gỡ kết nối UniFi? Số liệu đã đo vẫn giữ đủ 7 ngày.": {
+  "Camera vẫn xem được, nhưng app không bật tắt được nhận diện người nữa.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Disconnect UniFi? Figures already measured are still kept for 7 days."
+      "value": "The cameras can still be watched, but the app can no longer switch person detection."
+     }
+    }
+   }
+  },
+  "Gỡ kết nối UniFi?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Disconnect UniFi?"
+     }
+    }
+   }
+  },
+  "Số liệu đã đo vẫn giữ đủ 7 ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Figures already measured are still kept for 7 days."
      }
     }
    }
@@ -8813,12 +8883,22 @@
     }
    }
   },
-  "Gỡ passkey %@? Máy đó không đăng nhập bằng passkey này được nữa.": {
+  "Gỡ passkey %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove the passkey %@? That device can no longer sign in with it."
+      "value": "Remove the passkey %@?"
+     }
+    }
+   }
+  },
+  "Máy đó không đăng nhập bằng passkey này được nữa.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "That device can no longer sign in with it."
      }
     }
    }
@@ -8833,32 +8913,62 @@
     }
    }
   },
-  "Gỡ token đã lưu ở đây? Máy chủ dùng lại token trong cấu hình của nó.": {
+  "Gỡ token đã lưu ở đây?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove the token saved here? The server goes back to the one in its configuration."
+      "value": "Remove the token saved here?"
      }
     }
    }
   },
-  "Gỡ token? Tên miền không còn tự đổi theo IP public.": {
+  "Máy chủ dùng lại token trong cấu hình của nó.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove the token? The domain no longer follows the public IP."
+      "value": "The server goes back to the one in its configuration."
      }
     }
    }
   },
-  "Gỡ tài khoản Xiaomi này? Các camera Xiaomi đã thêm bằng tài khoản này sẽ mất hình.": {
+  "Gỡ token?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove this Xiaomi account? Xiaomi cameras added with it will lose their picture."
+      "value": "Remove the token?"
+     }
+    }
+   }
+  },
+  "Tên miền không còn tự đổi theo IP public.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The domain no longer follows the public IP."
+     }
+    }
+   }
+  },
+  "Gỡ tài khoản Xiaomi này?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove this Xiaomi account?"
+     }
+    }
+   }
+  },
+  "Các camera Xiaomi đã thêm bằng tài khoản này sẽ mất hình.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Xiaomi cameras added with it will lose their picture."
      }
     }
    }
@@ -8873,12 +8983,22 @@
     }
    }
   },
-  "Gỡ đăng nhập bằng %@? Người đang dùng cách này không đăng nhập lại được.": {
+  "Gỡ đăng nhập bằng %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Remove signing in with %@? People who use it can't sign in again."
+      "value": "Remove signing in with %@?"
+     }
+    }
+   }
+  },
+  "Người đang dùng cách này không đăng nhập lại được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "People who use it can't sign in again."
      }
     }
    }
@@ -13595,12 +13715,22 @@
     }
    }
   },
-  "Mở %@? Khoá tự đóng lại sau 10 giây.": {
+  "Mở %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Open %@? The lock closes again after 10 seconds."
+      "value": "Open %@?"
+     }
+    }
+   }
+  },
+  "Khoá tự đóng lại sau 10 giây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The lock closes again after 10 seconds."
      }
     }
    }
@@ -19891,12 +20021,22 @@
     }
    }
   },
-  "Tắt SNMP của %@? Bạn phải nhập lại mật khẩu nếu muốn bật lại.": {
+  "Tắt SNMP của %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Turn SNMP off for %@? You will have to enter the passwords again to turn it back on."
+      "value": "Turn SNMP off for %@?"
+     }
+    }
+   }
+  },
+  "Bạn phải nhập lại mật khẩu nếu muốn bật lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You will have to enter the passwords again to turn it back on."
      }
     }
    }
@@ -19951,12 +20091,22 @@
     }
    }
   },
-  "Tắt kết nối? Mã đang dùng ngừng hoạt động ngay.": {
+  "Tắt kết nối?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Turn off the connection? The current key stops working at once."
+      "value": "Turn off the connection?"
+     }
+    }
+   }
+  },
+  "Mã đang dùng ngừng hoạt động ngay.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The current key stops working at once."
      }
     }
    }
@@ -19971,12 +20121,22 @@
     }
    }
   },
-  "Tắt nhận dữ liệu từ router? Số liệu đã có vẫn giữ đủ 7 ngày.": {
+  "Tắt nhận dữ liệu từ router?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Stop receiving data from the router? Existing figures are still kept for 7 days."
+      "value": "Stop receiving data from the router?"
+     }
+    }
+   }
+  },
+  "Số liệu đã có vẫn giữ đủ 7 ngày.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Existing figures are still kept for 7 days."
      }
     }
    }
@@ -21371,42 +21531,52 @@
     }
    }
   },
-  "Xoá %@? Người này bị đăng xuất ngay.": {
+  "Người này bị đăng xuất ngay.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Delete %@? They're signed out at once."
+      "value": "They're signed out at once."
      }
     }
    }
   },
-  "Xoá %@? Sự kiện và vị trí trên bản đồ cũng bị xoá.": {
+  "Sự kiện và vị trí trên bản đồ cũng bị xoá.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Delete %@? Its events and place on the map are deleted too."
+      "value": "Its events and place on the map are deleted too."
      }
     }
    }
   },
-  "Xoá %@? Tên này và ảnh mẫu cũng bị xoá khỏi mọi sự kiện.": {
+  "Tên này và ảnh mẫu cũng bị xoá khỏi mọi sự kiện.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Delete %@? The name and its sample pictures are removed from every event too."
+      "value": "The name and its sample pictures are removed from every event too."
      }
     }
    }
   },
-  "Xoá API key đã lưu? AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.": {
+  "Xoá API key đã lưu?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Delete the saved API key? AI turns off unless the server configuration has a key of its own."
+      "value": "Delete the saved API key?"
+     }
+    }
+   }
+  },
+  "AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "AI turns off unless the server configuration has a key of its own."
      }
     }
    }
@@ -21531,12 +21701,22 @@
     }
    }
   },
-  "Xoá tài khoản của bạn khỏi máy chủ này? Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.": {
+  "Xoá tài khoản của bạn khỏi máy chủ này?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Delete your account from this server? You're signed out on every device and can only return if an admin adds you."
+      "value": "Delete your account from this server?"
+     }
+    }
+   }
+  },
+  "Bạn bị đăng xuất trên mọi thiết bị, và chỉ vào lại được khi quản trị viên thêm bạn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You're signed out on every device and can only return if an admin adds you."
      }
     }
    }
@@ -21561,12 +21741,22 @@
     }
    }
   },
-  "Xoá tường và phòng đã quét hoặc nhập tay? Vị trí camera và mô hình từ tệp GLB vẫn được giữ.": {
+  "Xoá tường và phòng đã quét hoặc nhập tay?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Delete the walls and rooms that were scanned or typed in? Camera positions and models from GLB files are kept."
+      "value": "Delete the walls and rooms that were scanned or typed in?"
+     }
+    }
+   }
+  },
+  "Vị trí camera và mô hình từ tệp GLB vẫn được giữ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Camera positions and models from GLB files are kept."
      }
     }
    }
@@ -21937,6 +22127,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "a grown-up is nearby"
+     }
+    }
+   }
+  },
+  "người quen": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "someone you know"
      }
     }
    }
@@ -24423,12 +24623,22 @@
     }
    }
   },
-  "Đăng xuất khỏi iPhone này? Lần tới bạn phải đăng nhập lại.": {
+  "Đăng xuất khỏi iPhone này?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Sign out of this iPhone? You will have to sign in again next time."
+      "value": "Sign out of this iPhone?"
+     }
+    }
+   }
+  },
+  "Lần tới bạn phải đăng nhập lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "You will have to sign in again next time."
      }
     }
    }
@@ -24573,22 +24783,42 @@
     }
    }
   },
-  "Đặt lại mã đăng nhập cho %@? Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực. Passkey của họ cũng bị xoá.": {
+  "Đặt lại mã đăng nhập cho %@?": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Reset the sign-in code for %@? Next time they must scan the QR code again with an authenticator app. Their passkeys are removed too."
+      "value": "Reset the sign-in code for %@?"
      }
     }
    }
   },
-  "Đặt lại toàn bộ cách sắp xếp và giao diện? Logo của bạn được giữ nguyên.": {
+  "Lần tới, người này phải quét lại mã QR bằng ứng dụng xác thực. Passkey của họ cũng bị xoá.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Reset the whole layout and appearance? Your logo is kept."
+      "value": "Next time they must scan the QR code again with an authenticator app. Their passkeys are removed too."
+     }
+    }
+   }
+  },
+  "Đặt lại toàn bộ cách sắp xếp và giao diện?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Reset the whole layout and appearance?"
+     }
+    }
+   }
+  },
+  "Logo của bạn được giữ nguyên.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Your logo is kept."
      }
     }
    }

@@ -194,7 +194,7 @@ struct PlaybackView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             let now = Int(position)
             control(tr("Sự kiện trước"), "backward.end.fill", to: moments.last { $0 < now - 10 })
             control(tr("Lùi 30 giây"), "gobackward.30", to: now - 30)
@@ -213,7 +213,7 @@ struct PlaybackView: View {
     }
 
     private func control(_ label: String, _ symbol: String, to time: Int?) -> some View {
-        Button { if let time { seek(time) } } label: { Image(systemName: symbol).font(.title3).frame(minWidth: 30, minHeight: 40) }
+        Button { if let time { seek(time) } } label: { Image(systemName: symbol).font(.title3).frame(minWidth: 26, minHeight: 40) }
             .buttonStyle(.bordered).tint(.primary).disabled(time == nil).accessibilityLabel(label)
     }
 

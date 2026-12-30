@@ -36,7 +36,7 @@ struct KnownView: View {
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { SubjectForm(api: api, kinds: Subject.kinds, subject: $0) { _ in } }
         .sheet(item: $marking, onDismiss: { (facing, marked) = (marked, nil) }) { MeForm(api: api, subject: $0) { marked = $0; await load() } }
         .sheet(item: $facing) { HouseholdFace(api: api, subject: $0) { await load() } }
-        .confirmationDialog("Xoá \(removing?.name ?? "")? Tên này và ảnh mẫu cũng bị xoá khỏi mọi sự kiện.", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+        .confirmationDialog("Xoá \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { subject in
             Button("Xoá", role: .destructive) {
                 Task {
@@ -44,7 +44,7 @@ struct KnownView: View {
                     await load()
                 }
             }
-        }
+        } message: { _ in Text("Tên này và ảnh mẫu cũng bị xoá khỏi mọi sự kiện.") }
         .task { await load() }
         .errorAlert($error)
     }

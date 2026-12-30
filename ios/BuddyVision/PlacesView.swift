@@ -114,7 +114,7 @@ struct PlacesView: View {
                 }
                 GoButton(title: "Chuyển", busy: false) { sorting = .places(Dictionary(uniqueKeysWithValues: picked.map { ($0, target) })) }.disabled(picked.isEmpty || target < 0 || target > 0 && !places.contains { $0.id == target })
             }
-            HStack {
+            HStack(spacing: 12) {
                 ForEach(["indoor", "outdoor"], id: \.self) { to in
                     Button { sorting = .environments(Dictionary(uniqueKeysWithValues: picked.map { ($0, to) })) } label: { Text(Camera.label(to)).frame(maxWidth: .infinity, minHeight: 30) }.buttonStyle(.bordered).tint(.primary)
                 }
