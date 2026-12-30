@@ -1,0 +1,38 @@
+name: Buddy OS
+on:
+  push:
+    paths: ["os/**", ".github/workflows/os.yml", "!**/*.md"]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86_64, chip: x86_64, more: "ovmf qemu-system-x86"}
+          - {arch: arm64, chip: aarch64, more: "qemu-efi-aarch64 qemu-system-arm gcc-aarch64-linux-gnu libc6-dev-arm64-cross"}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends clang lld llvm flex bison bc zstd cpio erofs-utils fdisk dosfstools mtools libelf-dev libssl-dev ${{ matrix.more }}
+          rustup target add ${{ matrix.chip }}-unknown-linux-musl ${{ matrix.chip }}-unknown-uefi
+          sudo chmod 666 /dev/kvm || true
+      # The kernel takes the longest and seldom changes.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            made/kernel
+            made/tools
+          key: ${{ matrix.arch }}-${{ hashFiles('os/kernel/**', 'os/image/tools.sh') }}
+      - run: cargo test --locked
+        working-directory: os/init
+      - run: sudo --preserve-env=PATH,HOME os/try/prepare.sh ${{ matrix.arch }} made
+      - run: sudo unshare -n python3 os/try/try.py ${{ matrix.arch }} made first_start falls power cuts_at_first update bad_kernel bad_init hangs never_keeps cut_on_trial cuts_in_update cable

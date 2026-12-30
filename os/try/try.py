@@ -9,7 +9,8 @@ from disk import Disk
 ARCH, MADE = sys.argv[1], sys.argv[2]
 SEED = int(os.environ.get("SEED", time.time_ns() % 1_000_000))
 luck = random.Random(SEED)
-SLOW = 1 if os.path.exists("/dev/kvm") else 5  # how much longer things take when each instruction is played
+KVM = os.path.exists("/dev/kvm") and ARCH == {"aarch64": "arm64"}.get(os.uname().machine, os.uname().machine)
+SLOW = 1 if KVM else 5  # how much longer things take when each instruction is played
 
 
 class Machine:
@@ -26,7 +27,7 @@ class Machine:
         at = f"{self.home}/{self.starts}"
         self.starts += 1
         self.disk = Disk(self.image, f"{at}.disk")
-        kvm = ["-accel", "kvm", "-cpu", "host"] if SLOW == 1 else []
+        kvm = ["-accel", "kvm", "-cpu", "host"] if KVM else []
         machine = {
             "x86_64": ["qemu-system-x86_64", "-machine", "q35", "-cpu", "max", "-device", "e1000e,netdev=n,id=card,mac=52:54:00:00:00:01"],
             "arm64": ["qemu-system-aarch64", "-machine", "virt,acpi=off", "-cpu", "cortex-a76", "-device", "virtio-net-pci,netdev=n,id=card,mac=52:54:00:00:00:01"],
