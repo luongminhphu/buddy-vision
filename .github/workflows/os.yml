@@ -11,13 +11,10 @@ concurrency:
 jobs:
   kernel:
     runs-on: ubuntu-26.04 # its QEMU plays a Raspberry Pi 4
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
         with: {go-version-file: os/try/together/go.mod, cache: false}
       - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends qemu-system-arm device-tree-compiler gcc-aarch64-linux-gnu libc6-dev-arm64-cross
-      - run: |
-          set +e +o pipefail
-          for i in 1 2 3 4; do only='card_crowd|once /files' os/try/try.sh; done
-        shell: bash
+      - run: os/try/try.sh # os/kernel/rust-toolchain.toml names the Rust it needs, which rustup gets

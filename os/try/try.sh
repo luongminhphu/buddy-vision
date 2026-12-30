@@ -24,8 +24,8 @@ start() { # <command line of the kernel> <more for the emulator>...
   else
     machine=(-M "virt,gic-version=2,highmem-ecam=off${extra:-}" -cpu "${cpu:-cortex-a72}" -smp 4 -m 2048 -nic none)
   fi
-  # Where an instruction counts as a nanosecond, the threads of the emulator wait for one another a hundred thousand times.
-  # On one processor that costs little; between two of a rented machine it can take minutes.
+  # Where an instruction counts as a nanosecond, QEMU's threads hand the work to one another all the time. On GitHub's
+  # machines one in ten such runs then stood still, all threads asleep, at any place. On one processor none did.
   case "$*" in *icount*) pin="taskset -c $((RANDOM % $(nproc)))" ;; *) pin= ;; esac
   timeout -k 5 ${signal:+-s $signal} "${most:-200}" $pin "${QEMU:-qemu-system-aarch64}" "${machine[@]}" -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/${files:-files}" -append "$command" "$@" < /dev/null
 }
