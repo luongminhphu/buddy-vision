@@ -76,21 +76,42 @@ pub fn data(disk: &Disk, to: &str) -> Result<()> {
         resize(&file, 4, first, last)?;
         say!("the first start: making room for the data, {} MB", (last - first + 1) * SECTOR >> 20);
         // Whole groups of the file system are laid out when they are needed, so this takes a moment on any size.
-        run("mke2fs", &["-q", "-F", "-t", "ext4", "-L", "buddy", "-m", "1", "-E", "lazy_itable_init=1,lazy_journal_init=0", part], &[0])?;
+        run("mke2fs", &["-q", "-F", "-t", "ext4", "-L", "buddy", "-m", "1", "-b", "4096", "-E", "lazy_itable_init=1,lazy_journal_init=0", part], &[0])?;
         File::open(part)?.sync_all()?;
         table.rename(3, DATA);
         table.write(&file, size)?;
     } else if table.name(3) != DATA {
         return Err(Error::other("the last partition is not ours"));
     }
-    // After a power cut the kernel itself puts right what was under way. This finds what a worn disk has done; 1 means repaired.
-    if let Err(e) = run("e2fsck", &["-p", part], &[0, 1]) {
-        grave!("{e}. Repairing all of it");
-        run("e2fsck", &["-y", "-f", part], &[0, 1])?;
-    }
-    // A file system that finds itself broken starts the machine again, and so gets here.
+    check(part)?;
     // After a power cut a large one may be busy for a while with what was being deleted.
     sys::patiently(1800, || sys::mount(part, to, "ext4", FLAGS, "errors=panic"))
+}
+
+/// Puts right what a power cut or a worn disk has done, as far as that loses nothing. 1 means repaired.
+fn check(part: &str) -> Result<()> {
+    mend(&File::options().read(true).write(true).open(part)?)?;
+    run("e2fsck", &["-p", part], &[0, 1])
+}
+
+/// The head of an ext4 has two sectors, the sum of both is in the second, and at each start it is written over without a
+/// journal. When the power fails between the two, one is new and one is old. They differ in counts and times only, which
+/// e2fsck then puts right, but without a sum that fits it would not even begin.
+fn mend(part: &impl FileExt) -> Result<()> {
+    let mut head = [0; 1024];
+    part.read_exact_at(&mut head, 1024)?;
+    let sum = head[..1020].iter().fold(!0u32, |s, b| (0..8).fold(s ^ *b as u32, |s, _| (s >> 1) ^ (0x82f6_3b78 & (s & 1).wrapping_neg())));
+    let sums = u32::from_le_bytes(head[100..104].try_into().unwrap()) & 0x400 != 0;
+    if head[56..58] != [0x53, 0xef] || !sums || head[1020..] == sum.to_le_bytes() {
+        return Ok(());
+    }
+    grave!("the head of the data was only half written");
+    part.write_all_at(&sum.to_le_bytes(), 1024 + 1020)
+}
+
+/// Repairs at any price. What cannot be read or understood is lost, so this only runs when somebody has said so.
+pub fn repair(disk: &Disk) -> Result<()> {
+    run("e2fsck", &["-y", "-f", &disk.parts[3]], &[0, 1])
 }
 
 /// Runs one of the tools for file systems. A large disk may keep it busy for minutes, so the watchdog is fed meanwhile, but
@@ -103,7 +124,7 @@ fn run(program: &str, words: &[&str], good: &[i32]) -> Result<()> {
         if let Some(how) = child.try_wait()? {
             break how;
         }
-        if began.elapsed() < Duration::from_secs(3600) {
+        if began.elapsed() < Duration::from_secs(12 * 3600) {
             sys::feed_dog();
         }
         std::thread::sleep(Duration::from_millis(5));

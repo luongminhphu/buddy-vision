@@ -248,7 +248,13 @@ impl Loader {
         let words = Text::<1024>::new().add(b"place=").add(&[place]).add(b" way=").add(way).add(b" initrd=\\init").add(own);
         let mut path = [0; 1024];
         let Some(()) = self.path(device, &mut path) else { return self.say(b"unusual disk") };
-        let Some(raw) = self.kernel(root, seal) else { return self.say(b"a kernel is missing or damaged") };
+        let mut sums = core::str::from_utf8(seal.strip_prefix(b"sealed=").unwrap_or(b"")).unwrap_or("").split(':').map(|n| n.parse::<u32>().ok());
+        let mut next = || sums.next().flatten();
+        let (Some(k), Some(k_size), Some(i), Some(i_size)) = (next(), next(), next(), next()) else { return self.say(b"a system is not sealed") };
+        // The kernel reads init by itself, later. Here it is only looked at.
+        let Some(raw) = self.sealed(root, b"\\init", i, i_size) else { return self.say(b"an init is missing or damaged") };
+        unsafe { (self.boot.free)(raw.as_mut_ptr()) };
+        let Some(raw) = self.sealed(root, b"\\kernel", k, k_size) else { return self.say(b"a kernel is missing or damaged") };
         let mut image = null_mut();
         let done = unsafe { (self.boot.load)(0, self.us, path.as_ptr(), raw.as_ptr().cast(), raw.len(), &mut image) };
         unsafe { (self.boot.free)(raw.as_mut_ptr()) };
@@ -262,18 +268,17 @@ impl Loader {
         self.say(b"the kernel came back");
     }
 
-    /// The kernel in memory, when it is what was packed: "kernel=<crc32>:<size>" says so. A damaged one may start and stand
-    /// still for ever, as no watchdog is awake yet.
-    fn kernel(&self, root: *mut File, seal: &[u8]) -> Option<&'static mut [u8]> {
-        let (crc, size) = core::str::from_utf8(seal.strip_prefix(b"kernel=")?).ok()?.split_once(':')?;
-        let (crc, size) = (crc.parse::<u32>().ok()?, size.parse::<u32>().ok()? as usize);
+    /// A file in memory, when it is what was packed. A damaged kernel may start and stand still for ever, as no watchdog is
+    /// awake yet, and a damaged init would start the machine again and again.
+    fn sealed(&self, root: *mut File, name: &[u8], crc: u32, size: u32) -> Option<&'static mut [u8]> {
+        let size = size as usize;
         let mut at = null_mut();
         if unsafe { (self.boot.memory)(2, size + 1, &mut at) } != 0 {
             return None;
         }
         let to = unsafe { core::slice::from_raw_parts_mut(at, size + 1) };
         let mut sum = 0;
-        let good = read(root, b"\\kernel", to).is_some_and(|raw| {
+        let good = read(root, name, to).is_some_and(|raw| {
             raw.len() == size && unsafe { (self.boot.crc32)(raw.as_ptr(), size, &mut sum) } == 0 && sum == crc
         });
         if !good {

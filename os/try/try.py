@@ -202,18 +202,53 @@ def greed(m):
     assert int(m.ask("read /sys/fs/cgroup/buddy-spoke/memory.events").split("oom_kill ")[1].split("|")[0]) >= 1
 
 
+DATA = PLACES + 2 * PLACE  # where the last partition begins
+FIRST, COPY = DATA, DATA + 32768 * 4096  # the first block of the data, and the first copy of it
+
+
+def hurt(m, *where):
+    """Damages the disk itself, and gives back what was there."""
+    with open(m.image, "r+b") as f:
+        was = [(at, os.pread(f.fileno(), size, at)) for at, size in where]
+        for at, size in where:
+            os.pwrite(f.fileno(), luck.randbytes(size), at)
+    return was
+
+
 def no_data(m):
-    """The data cannot be read any more: the program runs all the same, knows, and can tell."""
+    """The data cannot be read any more: the program runs all the same, and knows. Once it can be read again, it is there."""
     m.on().ready()
     is_(m.ask("write 1"), "ok")
+    assert m.ask("init repair").startswith("error the data is not broken")
     m.cut()
-    size, last = os.path.getsize(m.image), PLACES + 2 * PLACE
-    with open(m.image, "r+b") as f:
-        f.truncate(last)
-        f.truncate(size)  # the list of partitions at the end is gone too, but there is the first one
+    hurt(m, (FIRST + 1024 + 1020, 4))
+    m.on().ready()
+    is_(m.ask("read records"), "1")  # half of its head was old
+    m.cut()
+    was = hurt(m, (FIRST, 1 << 20), (COPY, 1 << 20))
     m.on().ready(wait=60 + 30 * SLOW)
     assert "BUDDY_DATA_LOST" in m.ask("env")
-    is_(m.ask("write 1"), "ok")
+    assert m.ask("read records").startswith("error")
+    for at, back in was:  # as if its cable were in again
+        os.pwrite(m.disk.file, back, at)
+    m.until("read records", lambda s: s == "1", 120 + 30 * SLOW)
+    m.cut()
+    hurt(m, (FIRST, 1 << 20), (COPY, 1 << 20))
+    m.on().ready(wait=60 + 30 * SLOW)
+    is_(m.ask("init repair", 100), "ok")
+    m.restart()
+    m.until("env", lambda s: "HOME" in s and "BUDDY_DATA_LOST" not in s, 60 * SLOW)
+
+
+def two_dogs(m):
+    """A machine with two watchdogs: both are fed."""
+    if ARCH != "arm64":
+        return print("   the emulator's second one needs ARM")
+    m.more = ["-device", "i6300esb"]
+    m.on().ready()
+    assert "watchdog1" in m.ask("list /sys/class/watchdog")
+    m.until("read /proc/uptime", lambda s: float(s.split()[0]) > 100, 120)
+    assert m.words.count("BdsDxe: starting") == 1
 
 
 def other_disk(m):
@@ -373,6 +408,8 @@ def cuts_in_update(m):
                 break
             n += 1
         print(f"   {what.split()[0]}: {n - 1} writes, and the power failed at each")
+        if what == "keep":
+            break
         subprocess.run(["cp", "--sparse=always", keep, m.image], check=True)
         m.on().ready("s100")
         is_(m.install("s200"), "ok s200")
@@ -382,17 +419,28 @@ def cuts_in_update(m):
 
 
 def fallback(m):
-    """The usual system is damaged on the disk: the one from before starts."""
+    """A part of the usual system is damaged on the disk: the one from before starts."""
     m.on().ready("s100")
     is_(m.install("s200"), "ok s200")
     m.restart()
     m.ready("s200")
     is_(m.ask("init keep"), "ok")
     m.cut()
-    with open(m.image, "r+b") as f:
-        f.seek(PLACES + PLACE)
-        f.write(bytes(1 << 20))
-    m.on().ready("s100")
+    place = PLACES + PLACE
+    parts = [(place, 1 << 20)]
+    for name in "init", "kernel", "system":
+        subprocess.run(["mcopy", "-n", "-o", "-i", f"{m.image}@@{place}", f"::/{name}", f"{m.home}/part"], check=True)
+        part, whole = open(f"{m.home}/part", "rb").read(), open(m.image, "rb")
+        whole.seek(place)
+        middle = 0 if name == "system" else len(part) // 8192 * 4096
+        parts.append((place + whole.read(PLACE).index(part[middle:middle + 4096]), 4096))
+    for part in parts:
+        was = hurt(m, part)
+        m.on().ready("s100")
+        m.cut()
+        with open(m.image, "r+b") as f:
+            os.pwrite(f.fileno(), was[0][1], was[0][0])
+    m.on().ready("s200")
 
 
 def pi4(m):
@@ -446,7 +494,7 @@ def cable(m):
     m.until("alone", lambda s: s == "1", 40)
 
 
-TRIALS = [first_start, falls, greed, no_data, other_disk, fallback, power, cuts_at_first, update, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
+TRIALS = [first_start, falls, greed, two_dogs, no_data, other_disk, fallback, power, cuts_at_first, update, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
 # These count on what the disk has said to be written. They have it on USB, because the emulator's NVMe takes "write this through"
 # (FUA) and does not do it, up to QEMU 11.2 at the least.
 CUTS = {no_data, other_disk, fallback, power, cuts_at_first, update, cut_on_trial, cuts_in_update}

@@ -26,15 +26,14 @@ find "$work/first" -exec touch -h -d @0 {} +
 # All the rest: the programs and what they read. Nothing else is in it, no shell either.
 root=$work/root
 mkdir -p "$root/bin" "$root/etc/ssl/certs" "$root/usr/share/zoneinfo/Asia"
-for d in proc sys dev run tmp data boot; do mkdir "$root/$d"; done
+for d in proc sys dev run tmp data; do mkdir "$root/$d"; done
 cp "$tools/mke2fs" "$tools/e2fsck" "$programs"/* "$root/bin/"
 chmod 755 "$root"/bin/*
 echo "root:x:0:0::/:
 app:x:10001:10001::/data:" > "$root/etc/passwd"
 echo "root:x:0:
 app:x:10001:" > "$root/etc/group"
-echo "127.0.0.1 localhost buddy
-::1 localhost" > "$root/etc/hosts"
+echo "127.0.0.1 localhost buddy" > "$root/etc/hosts"
 ln -s /run/resolv.conf "$root/etc/resolv.conf"
 cp /etc/ssl/certs/ca-certificates.crt "$root/etc/ssl/certs/"
 mkfs.erofs -zlz4hc,12 -C65536 -T0 -U 00000000-0000-0000-0000-000000000000 --all-root "$new/system" "$root" > /dev/null
@@ -42,8 +41,9 @@ mkfs.erofs -zlz4hc,12 -C65536 -T0 -U 00000000-0000-0000-0000-000000000000 --all-
 # What a mini computer's loader and a Raspberry Pi's firmware tell the kernel. "quiet" keeps the slow serial port to what is grave.
 cp "$kernel/kernel" "$new/kernel"
 words="quiet ${WORDS:-}"
-# gzip ends with the CRC32 of what went in and its size. Our loader starts no kernel that differs.
-seal=kernel=$(gzip -1c "${SEALED:-$new/kernel}" | tail -c 8 | od -An -tu4 | awk '{print $1 ":" $2}')
+# gzip ends with the CRC32 of what went in and its size. Our loader starts nothing that differs.
+seal() { gzip -1c "$1" | tail -c 8 | od -An -tu4 | awk '{print $1 ":" $2}'; }
+seal=sealed=$(seal "${SEALED:-$new/kernel}"):$(seal "$new/init")
 case $arch in
 arm64)
 	cp "$kernel"/*.dtb "$new/"

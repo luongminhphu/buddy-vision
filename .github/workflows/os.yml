@@ -35,4 +35,5 @@ jobs:
       - run: cargo test --locked
         working-directory: os/init
       - run: sudo --preserve-env=PATH,HOME os/try/prepare.sh ${{ matrix.arch }} made
-      - run: sudo unshare -n python3 os/try/try.py ${{ matrix.arch }} made all
+      # Twenty cuts, as many as the owner will try. Where each instruction is played there is only time for five.
+      - run: sudo CUTS=${{ matrix.arch == 'x86_64' && 20 || 5 }} unshare -n python3 os/try/try.py ${{ matrix.arch }} made all

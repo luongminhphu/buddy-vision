@@ -27,7 +27,7 @@ install Buddy Vision.
 A new system goes to the place that is not in use, and is read back before anything says that it is there. It is started once, on
 trial, and becomes the usual one only when the app says `keep`. After a crash, a hang, a power cut, or ten minutes without that word
 the old one starts again. What decides is always one sector, written over in one go; no file there is ever made, moved or grown. When
-the usual system is damaged, the other one starts.
+the usual system is damaged, the other one starts. A Raspberry Pi sees that only from init on: its firmware does not check the kernel.
 
 ## How the app speaks with it
 
@@ -37,9 +37,11 @@ At the socket `/run/buddy/init`, one line each time, answered with `ok ...` or `
 - `install <file>`: lays a new system down
 - `restart`: also what starts the new one
 - `keep`: this system works
+- `repair`: puts the data right at any price. What cannot be read is lost by that, so a person has to have said yes
 
-A program finds `BUDDY_DATA_LOST` in its environment when the data could not be read, even after repairs: it runs without, so that it
-can say so. `BUDDY_OLD_CLOCK` says that nobody has told the time yet.
+A program finds `BUDDY_DATA_LOST` in its environment when the data cannot be read: it runs with an empty `/data` in memory, so that it
+can say so, and ask before it calls `repair`. It must not take the machine for a new one then, or whoever comes first owns it. Init
+looks for the data again each minute, and starts the machine again once it is there. `BUDDY_OLD_CLOCK` says that nobody has told the time yet.
 
 ## Before the first real machine
 
@@ -49,6 +51,8 @@ can say so. `BUDDY_OLD_CLOCK` says that nobody has told the time yet.
 - **Limits.** Disks with sectors of 512 bytes only. Secure Boot has to be off, and a mini computer has to be told in its firmware to
   start when the power comes back: once, by hand. A PC whose new kernel hangs in its first second, before the watchdog's driver, stays
   so until the plug is pulled; then the old system starts. A Raspberry Pi has no such gap.
+- **A Raspberry Pi 4 needs its maker's `start4.elf` and `fixup4.dat`** in each system (`PI_FIRMWARE` in `image/system.sh`), from one fixed
+  version. Nothing fetches them yet.
 - **Never tried on a real board.** The emulator has a Raspberry Pi 4 with its card, watchdog and network, and ours starts there. It has
   no Raspberry Pi 5, and in neither case the maker's firmware, which has to choose between the two places.
 

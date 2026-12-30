@@ -18,6 +18,8 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, chown};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::Duration;
@@ -67,8 +69,12 @@ fn main() {
         grave!("cannot go on: {e}");
         thread::sleep(Duration::from_secs(5)); // so that it can be read, and a broken disk is not worn out
     }
-    sys::restart(None)
+    sys::restart(BOOT.get().and_then(Boot::give_way))
 }
+
+static BOOT: OnceLock<Boot> = OnceLock::new();
+/// The machine is about to start again, so nothing new is begun.
+static ENDING: AtomicBool = AtomicBool::new(false);
 
 fn start() -> Result<()> {
     use libc::{MS_NODEV as NODEV, MS_NOEXEC as NOEXEC, MS_NOSUID as NOSUID};
@@ -89,10 +95,21 @@ fn start() -> Result<()> {
     let place @ (2 | 3) = place.unwrap_or(0) as usize else { return Err(Error::other("the kernel was not told where this system is")) };
     let on = disk::find(way);
     sys::mount(&on.parts[0], "/boot", "vfat", disk::FLAGS | NOEXEC | libc::MS_RDONLY, "")?;
+    let at = |file: &str| File::open(format!("/boot/{file}")).and_then(|f| sys::sector_of(&f)).map_err(|e| Error::new(e.kind(), format!("{file}: {e}")));
+    let boot = Boot {
+        usual: at(if pi { "autoboot.txt" } else { "buddy/default" })?,
+        next: at("buddy/next")?,
+        first: on.parts[0].clone().into(),
+        places: [on.parts[1].clone().into(), on.parts[2].clone().into()],
+        ours: place,
+        pi,
+    };
+    sys::unmount("/boot")?; // from now on only those sectors are read and written, on the disk itself
+    let boot = BOOT.get_or_init(|| boot);
     sys::mount(&on.parts[place - 1], "/ours", "vfat", disk::FLAGS | NOEXEC | libc::MS_RDONLY, "")?;
     // The file itself is mounted, without a second disk or a copy in memory in between.
     sys::mount("/ours/system", "/system", "erofs", NOSUID | NODEV | libc::MS_RDONLY, "")?;
-    for (from, to) in [("/proc", "/system/proc"), ("/sys", "/system/sys"), ("/dev", "/system/dev"), ("/boot", "/system/boot")] {
+    for (from, to) in [("/proc", "/system/proc"), ("/sys", "/system/sys"), ("/dev", "/system/dev")] {
         sys::mount(from, to, "", libc::MS_MOVE, "")?;
     }
     std::os::unix::fs::chroot("/system")?;
@@ -105,7 +122,6 @@ fn start() -> Result<()> {
     fs::write("/sys/fs/cgroup/cgroup.subtree_control", "+memory +pids")?;
     fs::write("/proc/sys/kernel/printk_devkmsg", "on\n")?;
     fs::write("/proc/sys/kernel/hostname", "buddy\n")?;
-    let boot = Boot { first: "/boot".into(), places: [on.parts[1].clone().into(), on.parts[2].clone().into()], ours: place, pi };
     let seconds = word("trial=").and_then(|s| s.parse().ok()).unwrap_or(TRIAL);
     let trial = boot.on_trial()?.then(|| Duration::from_secs(seconds));
     if trial.is_some() {
@@ -127,6 +143,7 @@ fn start() -> Result<()> {
             Err(e) if tries == 3 && trial.is_none() => {
                 grave!("going on without the data: {e}");
                 sys::mount("lost", "/data", "tmpfs", disk::FLAGS | NOEXEC, "size=5%")?;
+                fs::create_dir("/run/again")?;
                 break Some(e.to_string());
             }
             Err(e) if tries == 3 => return Err(e),
@@ -144,10 +161,12 @@ fn start() -> Result<()> {
     let door = UnixListener::bind(ASK)?;
     chown(ASK, Some(0), Some(APP))?;
     fs::set_permissions(ASK, fs::Permissions::from_mode(0o660))?;
-    let (b, t) = (boot.clone(), tell.clone());
-    thread::Builder::new().name("door".into()).spawn(move || answer(door, &b, &t))?;
+    let t = tell.clone();
+    let on: &'static disk::Disk = Box::leak(Box::new(on));
+    let broken = lost.as_ref().map(|_| on);
+    thread::Builder::new().name("door".into()).spawn(move || answer(door, boot, broken, &t))?;
     children(tell)?;
-    keep(&boot, trial.map(|t| t + sys::up()), &hear, lost.as_deref())
+    keep(boot, trial.map(|t| t + sys::up()), &hear, lost.as_deref(), on)
 }
 
 /// What a Raspberry Pi's firmware says about how it started: numbers, the largest byte first.
@@ -175,7 +194,7 @@ fn children(tell: Sender<Event>) -> Result<()> {
     Ok(())
 }
 
-fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: Option<&str>) -> Result<()> {
+fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: Option<&str>, on: &disk::Disk) -> Result<()> {
     let mut all: Vec<Running> = PROGRAMS.iter().filter(|p| fs::exists(format!("/bin/{}", p.name)).unwrap_or(false))
         .map(|program| Running { program, pid: 0, since: Duration::ZERO, falls: 0, next: Duration::ZERO }).collect();
     let mut clock_saved = sys::up();
@@ -196,7 +215,16 @@ fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: 
             stop(&mut all);
             sys::restart(None);
         }
-        if now - clock_saved > Duration::from_secs(3600) {
+        if lost.is_some() && now - clock_saved > Duration::from_secs(60) {
+            // Perhaps the disk only slept, or its cable is in again.
+            if disk::data(on, "/run/again").is_ok() {
+                say!("the data can be read again");
+                let _ = sys::unmount("/run/again");
+                stop(&mut all);
+                sys::restart(None);
+            }
+            clock_saved = sys::up();
+        } else if now - clock_saved > Duration::from_secs(3600) {
             clock_saved = now;
             save_clock();
         }
@@ -247,6 +275,7 @@ fn run(p: &'static Program, lost: Option<&str>) -> Result<i32> {
         fs::create_dir(group(p))?;
         // One that eats all memory, or starts others without end, is stopped before the machine stands still.
         let memory = fs::read_to_string("/proc/meminfo")?.split_whitespace().nth(1).and_then(|k| k.parse::<u64>().ok()).ok_or_else(|| Error::other("how much memory?"))?;
+        fs::write(group(p) + "/memory.high", (memory / 10 * 8 * 1024).to_string())?; // from here on it gets slower
         fs::write(group(p) + "/memory.max", (memory / 10 * 9 * 1024).to_string())?;
         fs::write(group(p) + "/pids.max", NO_MORE_THREADS.to_string())?;
     }
@@ -257,7 +286,7 @@ fn run(p: &'static Program, lost: Option<&str>) -> Result<i32> {
     let (said, says) = std::io::pipe()?;
     let mut c = Command::new(format!("/bin/{}", p.name));
     c.args(p.words).env_clear().env("HOME", p.home).env("PATH", "/bin").current_dir(p.home);
-    if !net::CLOCK_KNOWN.load(std::sync::atomic::Ordering::Relaxed) {
+    if !net::CLOCK_KNOWN.load(Relaxed) {
         c.env("BUDDY_OLD_CLOCK", "1");
     }
     if let Some(why) = lost {
@@ -278,8 +307,6 @@ fn run(p: &'static Program, lost: Option<&str>) -> Result<i32> {
             sys::done(libc::setuid(user)).map(drop)
         });
     }
-    let child = c.spawn()?;
-    say!("{} starts", p.name);
     thread::Builder::new().name("words".into()).stack_size(64 << 10).spawn(move || {
         // A program that never ends its line does not fill the memory.
         let mut said = BufReader::new(said);
@@ -289,6 +316,8 @@ fn run(p: &'static Program, lost: Option<&str>) -> Result<i32> {
             line.clear();
         }
     })?;
+    let child = c.spawn()?;
+    say!("{} starts", p.name);
     Ok(child.id() as i32)
 }
 
@@ -340,18 +369,18 @@ fn save_clock() {
 fn remember_clock() {
     let was = fs::read_to_string(CLOCK).ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
-    if was > now && !net::CLOCK_KNOWN.load(std::sync::atomic::Ordering::Relaxed) && let Err(e) = net::jump(was) {
+    if was > now && !net::CLOCK_KNOWN.load(Relaxed) && let Err(e) = net::jump(was) {
         grave!("the clock: {e}");
     }
 }
 
-/// Programs of the app ask here, one line each: "state", "keep", "install <file>" or "restart". The answer is one line too:
+/// Programs of the app ask here, one line each: "state", "keep", "install <file>", "restart" or "repair". The answer is one line too:
 /// "ok" or "error", and more words.
-fn answer(door: UnixListener, boot: &Boot, tell: &Sender<Event>) {
+fn answer(door: UnixListener, boot: &Boot, broken: Option<&disk::Disk>, tell: &Sender<Event>) {
     for who in door.incoming().flatten() {
         let _ = who.set_read_timeout(Some(Duration::from_secs(5)));
         let _ = who.set_write_timeout(Some(Duration::from_secs(5)));
-        let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hear(&who, boot, tell)));
+        let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hear(&who, boot, broken, tell)));
         let words = match said {
             Ok(Ok(w)) => format!("ok {w}\n"),
             Ok(Err(e)) => format!("error {}\n", e.to_string().replace('\n', " ")),
@@ -361,12 +390,15 @@ fn answer(door: UnixListener, boot: &Boot, tell: &Sender<Event>) {
     }
 }
 
-fn hear(who: &UnixStream, boot: &Boot, tell: &Sender<Event>) -> Result<String> {
+fn hear(who: &UnixStream, boot: &Boot, broken: Option<&disk::Disk>, tell: &Sender<Event>) -> Result<String> {
     // All of it at once, or not at all: nobody keeps the others waiting with one letter after the other.
     let mut line = [0; 4096];
     let size = (&*who).read(&mut line)?;
     let line = std::str::from_utf8(&line[..size]).ok().filter(|l| l.ends_with('\n')).ok_or_else(|| Error::other("what?"))?;
     let (what, more) = line.trim_end().split_once(' ').unwrap_or((line.trim_end(), ""));
+    if ENDING.load(Relaxed) {
+        return Err(Error::other("the machine is about to start again"));
+    }
     match what {
         "state" => boot.state(),
         "keep" => boot.keep().map(|()| String::new()),
@@ -379,7 +411,14 @@ fn hear(who: &UnixStream, boot: &Boot, tell: &Sender<Event>) -> Result<String> {
             }
             boot.install(file)
         }
-        "restart" => tell.send(Event::Restart).map(|()| String::new()).map_err(Error::other),
+        "repair" => match broken {
+            Some(disk) => disk::repair(disk).map(|()| String::new()),
+            None => Err(Error::other("the data is not broken")),
+        },
+        "restart" => {
+            ENDING.store(true, Relaxed);
+            tell.send(Event::Restart).map(|()| String::new()).map_err(Error::other)
+        }
         _ => Err(Error::other("what?")),
     }
 }

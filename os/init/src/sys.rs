@@ -85,20 +85,35 @@ pub fn log(grave: bool, who: &str, what: &str) {
     }
 }
 
-static DOG: OnceLock<fs::File> = OnceLock::new();
+static DOGS: OnceLock<Vec<fs::File>> = OnceLock::new();
 
-/// The machine's own watchdog starts everything again unless it hears from us. Only one thread feeds it: the one that
+/// The machine's own watchdog, or each of them when it has more, starts everything again unless it hears from us. Only one thread feeds it: the one that
 /// everything depends on.
 pub fn wake_dog() {
-    match fs::File::options().write(true).open("/dev/watchdog") {
-        Ok(dog) => {
-            let mut seconds = 15; // the longest that a Raspberry Pi's can wait
-            unsafe { libc::ioctl(dog.as_raw_fd(), 0xc004_5706u32 as _, &mut seconds) };
-            log(false, "init", &format!("the watchdog waits {seconds} s"));
-            let _ = DOG.set(dog);
+    let mut dogs = vec![];
+    while let Ok(dog) = fs::File::options().write(true).open(format!("/dev/watchdog{}", dogs.len())) {
+        let mut seconds = 15; // the longest that a Raspberry Pi's can wait
+        match done(unsafe { libc::ioctl(dog.as_raw_fd(), 0xc004_5706u32 as _, &mut seconds) }) {
+            Ok(_) => log(false, "init", &format!("the watchdog waits {seconds} s")),
+            Err(e) => log(true, "init", &format!("the watchdog waits as long as it wants: {e}")),
         }
-        Err(e) => log(true, "init", &format!("this machine has no watchdog: {e}")),
+        dogs.push(dog);
     }
+    if dogs.is_empty() {
+        log(true, "init", "this machine has no watchdog");
+    }
+    let _ = DOGS.set(dogs);
+}
+
+/// Where the first sector of a file is on its partition, in bytes. The file system has to be FAT or alike.
+pub fn sector_of(file: &fs::File) -> Result<u64> {
+    let (mut block, mut size) = (0i32, 0i32);
+    done(unsafe { libc::ioctl(file.as_raw_fd(), 1 as _, &mut block) })?; // FIBMAP
+    done(unsafe { libc::ioctl(file.as_raw_fd(), 2 as _, &mut size) })?; // FIGETBSZ
+    if block <= 0 || size <= 0 {
+        return Err(Error::other("a file is nowhere"));
+    }
+    Ok(block as u64 * size as u64)
 }
 
 /// For the few calls that may rightly take longer than the watchdog waits, such as mounting a large disk after a power cut:
@@ -106,7 +121,9 @@ pub fn wake_dog() {
 pub fn patiently<T>(seconds: u64, what: impl FnOnce() -> T) -> T {
     let (done, wait) = std::sync::mpsc::channel::<()>();
     std::thread::scope(|s| {
-        s.spawn(move || {
+        // Without that thread, for want of memory, it is only this once.
+        feed_dog();
+        let _ = std::thread::Builder::new().spawn_scoped(s, move || {
             for _ in 0..seconds {
                 feed_dog();
                 if wait.recv_timeout(Duration::from_secs(1)) != Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
@@ -120,7 +137,7 @@ pub fn patiently<T>(seconds: u64, what: impl FnOnce() -> T) -> T {
 }
 
 pub fn feed_dog() {
-    if let Some(mut dog) = DOG.get() {
+    for mut dog in DOGS.get().into_iter().flatten() {
         let _ = dog.write(b"1");
     }
 }
