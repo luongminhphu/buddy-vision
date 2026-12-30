@@ -1,0 +1,8 @@
+{
+  "version": "1.41.2",
+  "date": "2026-12-30T09:55:29+07:00",
+  "title": {"vi": "Ảnh camera hiện nhanh hơn", "en": "Camera pictures appear sooner"},
+  "better": [
+    {"vi": "Ảnh trong danh sách camera hiện nhanh hơn một chút và máy chủ đỡ tốn sức hơn.", "en": "Pictures in the list of cameras appear a little sooner, with less work for the server."}
+  ]
+}

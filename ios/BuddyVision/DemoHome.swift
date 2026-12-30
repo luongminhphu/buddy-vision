@@ -366,7 +366,7 @@ final class DemoHome {
             return try json(second)
         case ("POST", "second", _): (second.machine, second.at) = (second.at, second.machine)
         case ("GET", "nodes", "devices"):
-            return try json([Nodes.Device(address: "192.168.1.40", mac: "", maker: "Shelly", camera: ""), .init(address: "192.168.1.60", mac: "", maker: "Brother", camera: "")])
+            return try json([Nodes.Device(address: "192.168.1.40", mac: "", maker: "Shelly", camera: ""), .init(address: "192.168.1.60", mac: "", maker: "Brother", camera: ""), .init(address: "192.168.1.61", mac: "", maker: "", camera: "", modbus: true)])
         case ("GET", "nodes", "history"):
             let until = Self.ago(0), step = (path.contains("days=7") ? 7 * 86400 : 86400) / 96, here = sensors.filter { String($0.node) == id && $0.kind == "number" }
             func wave(_ i: Int, _ middle: Double, _ swing: Double) -> Double { middle + swing * sin(Double(i) / 7) }
@@ -375,7 +375,11 @@ final class DemoHome {
             }
             let readings = (0 ..< 96).map { i -> Nodes.Past.Reading in .init(at: until - (96 - i) * step, value: wave(i, 5, 4.2)) }
             return try json(Nodes.Past(from: until - 96 * step, until: until, points: points, sensors: Dictionary(uniqueKeysWithValues: here.map { ("\($0.id)", readings) })))
-        case ("POST", "nodes", "numbers"): return try json([Nodes.Number(path: "/rpc/Shelly.GetStatus", field: "wifi.rssi", value: -58), .init(path: "/rpc/Shelly.GetStatus", field: "temperature:0.tC", value: 4.2)])
+        case ("POST", "nodes", "numbers"):
+            let place = body.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }?["path"] ?? ""
+            if place.contains("/holding/") || place.contains("/40") { return try json([Nodes.Number(path: "modbus:1", field: "holding/100/u16", value: 2301), .init(path: "modbus:1", field: "holding/100/i16", value: 2301), .init(path: "modbus:1", field: "holding/100/u32", value: 150_798_336)]) }
+            if place.hasPrefix("modbus:") { return try json([Nodes.Number(path: "modbus:1", field: "input/12/f32", value: 735, measures: "power", unit: "W"), .init(path: "modbus:1", field: "input/342/f32", value: 42, measures: "energy", unit: "kWh"), .init(path: "modbus:1", field: "input/2/f32", value: 229.8, measures: "voltage2", unit: "V")]) }
+            return try json([Nodes.Number(path: "/rpc/Shelly.GetStatus", field: "wifi.rssi", value: -58), .init(path: "/rpc/Shelly.GetStatus", field: "temperature:0.tC", value: 4.2)])
         case ("POST", "nodes", "system"): oldSystem.remove(Int(id) ?? 0)
         case ("POST", "nodes", "update"): behind.remove(Int(id) ?? 0)
         case ("GET", "gateways", _): return try json(gates)
@@ -385,6 +389,13 @@ final class DemoHome {
             if let i = gates.firstIndex(where: { String($0.node) == id }) { (gates[i].on, gates[i].listening) = (wish?["on"] == true, gates[i].listening || wish?["on"] == true) }
             return try json(["password": first || wish?["renew"] == true ? "mau-mat-khau-moi" : ""])
         case ("POST", "nodes", "gateway"): break
+        case ("POST", "nodes", "matter") where path.contains("/remove"):
+            guard let body, body.range(of: Data(#""lost":true"#.utf8)) != nil else { throw APIError(code: "matter_away", message: tr("Thiết bị không trả lời nên chưa gỡ được.")) } // there is none to answer
+            for i in gates.indices { gates[i].things.removeAll { $0.matter } }
+        case ("POST", "nodes", "matter"):
+            guard let i = gates.firstIndex(where: { String($0.node) == id }), !gates[i].things.contains(where: \.matter) else { throw APIError(code: "matter", message: tr("Thiết bị này đã có trong app rồi.")) }
+            gates[i].things += [.init(id: "matter/a1", name: "Hue Bridge", model: "Philips Hue Bridge", online: true, points: [], paired: true),
+                                .init(id: "matter/a1/3", name: tr("Đèn hành lang"), model: "Hue White", online: true, points: [.init(id: "3/onOff", measures: "onOff", unit: "", value: 1, switch: true)])]
         case ("PUT", "zigbee", _):
             struct Wish: Decodable { var on: Bool }
             guard let on = body.flatMap({ try? JSONDecoder().decode(Wish.self, from: $0).on }) else { break }

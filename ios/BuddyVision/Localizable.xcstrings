@@ -111,6 +111,16 @@
     }
    }
   },
+  "%@ không trả lời. Vẫn gỡ khỏi app?": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ doesn't answer. Remove it from the app anyway?"
+     }
+    }
+   }
+  },
   "%@ là người lớn và đã đồng ý cho app nhớ khuôn mặt.": {
    "localizations": {
     "en": {
@@ -197,6 +207,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "%@ days"
+     }
+    }
+   }
+  },
+  "%@ pha %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%1$@, phase %2$@"
      }
     }
    }
@@ -941,6 +961,26 @@
     }
    }
   },
+  "16 bit": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "16 bit"
+     }
+    }
+   }
+  },
+  "16 bit có dấu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "16 bit, signed"
+     }
+    }
+   }
+  },
   "2. Ghi vào thẻ nhớ": {
    "localizations": {
     "en": {
@@ -1001,12 +1041,82 @@
     }
    }
   },
+  "32 bit": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "32 bit"
+     }
+    }
+   }
+  },
+  "32 bit có dấu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "32 bit, signed"
+     }
+    }
+   }
+  },
+  "32 bit có dấu đảo": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "32 bit, signed, swapped"
+     }
+    }
+   }
+  },
+  "32 bit số lẻ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "32 bit, decimal"
+     }
+    }
+   }
+  },
+  "32 bit số lẻ đảo": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "32 bit, decimal, swapped"
+     }
+    }
+   }
+  },
+  "32 bit đảo": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "32 bit, swapped"
+     }
+    }
+   }
+  },
   "5 GB miễn phí. Bản sao nằm trong thư mục Apps.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "5 GB free. Backups go into the Apps folder."
+     }
+    }
+   }
+  },
+  "64 bit": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "64 bit"
      }
     }
    }
@@ -1331,6 +1441,16 @@
     }
    }
   },
+  "App chưa dùng được loại thiết bị này": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app can't use this kind of device yet"
+     }
+    }
+   }
+  },
   "App chưa nhớ khuôn mặt của %@, nên chưa tự nhận ra.": {
    "localizations": {
     "en": {
@@ -1377,6 +1497,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The app only recognises your child when the face is clear. It can miss a child who faces away, is far off or in a dark room. A teacher or guest whose face isn't remembered counts as not recognised. Where the child is now and Today's path still need Child safety, because the app has to keep looking at the cameras with the AI service."
+     }
+    }
+   }
+  },
+  "App chỉ đọc, không bao giờ ghi vào máy. Đồng hồ điện Eastron, Chint, ABB, Orno và inverter điện mặt trời theo SunSpec thì tự hiện số đo.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app only reads and never writes to a machine. Electricity meters by Eastron, Chint, ABB and Orno and solar inverters that follow SunSpec show their readings by themselves."
      }
     }
    }
@@ -2401,6 +2531,16 @@
     }
    }
   },
+  "Bảng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Table"
+     }
+    }
+   }
+  },
   "Bấm Bật Google Drive API rồi bấm Enable.": {
    "localizations": {
     "en": {
@@ -2587,6 +2727,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Press Add sensor and choose a device the app found."
+     }
+    }
+   }
+  },
+  "Bấm Thêm cảm biến, chọn thiết bị có chữ Modbus.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Add sensor and choose a device marked Modbus."
      }
     }
    }
@@ -4091,6 +4241,16 @@
     }
    }
   },
+  "Chia cho": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Divide by"
+     }
+    }
+   }
+  },
   "Chia khu vực": {
    "localizations": {
     "en": {
@@ -4651,12 +4811,12 @@
     }
    }
   },
-  "Chưa có thiết bị nào nối vào. Bấm Tìm trong mạng để app tự cài Shelly và Tasmota.": {
+  "Chưa có thiết bị nào nối vào. Thiết bị Matter thì bấm Ghép và nhập mã. Shelly và Tasmota thì bấm Tìm trong mạng, app tự cài.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "No device is connected yet. Press Search the network and the app sets up Shelly and Tasmota by itself."
+      "value": "No device is connected yet. For a Matter device, press Pair and enter its code. For Shelly and Tasmota, press Search the network and the app sets them up."
      }
     }
    }
@@ -5677,6 +5837,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Only customers who agreed are recognised. The app keeps numbers that describe the face, no picture, and sends nothing anywhere."
+     }
+    }
+   }
+  },
+  "Chỉ nên làm khi thiết bị đã hỏng hoặc không còn dùng. Thiết bị vẫn nhớ app này cho tới khi được đặt lại như mới.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Only do this when the device is broken or no longer used. It remembers this app until it is reset to factory settings."
      }
     }
    }
@@ -7201,12 +7371,12 @@
     }
    }
   },
-  "Cảm biến và ổ cắm Zigbee, Shelly, Tasmota nối vào đây, ngay trong mạng nhà. Thêm vào app rồi thì dùng được trong Tự động hoá.": {
+  "Cảm biến và ổ cắm Matter, Zigbee, Shelly, Tasmota nối vào đây, ngay trong mạng nhà. Thêm vào app rồi thì dùng được trong Tự động hoá.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Zigbee, Shelly and Tasmota sensors and sockets connect here, inside the home network. Once added they work in Automations."
+      "value": "Matter, Zigbee, Shelly and Tasmota sensors and sockets connect here, inside your home network. Once added to the app, they can be used in Automations."
      }
     }
    }
@@ -7327,6 +7497,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Needs a look"
+     }
+    }
+   }
+  },
+  "Cầu nối của %@ thiết bị": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Bridge to %@ devices"
      }
     }
    }
@@ -7771,6 +7951,16 @@
     }
    }
   },
+  "Dòng điện": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Current"
+     }
+    }
+   }
+  },
   "Dùng": {
    "localizations": {
     "en": {
@@ -8203,6 +8393,16 @@
     }
    }
   },
+  "Ghép": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Pair"
+     }
+    }
+   }
+  },
   "Ghép ba phần: Khi có việc gì, Nếu đúng điều kiện, Thì làm gì.": {
    "localizations": {
     "en": {
@@ -8223,12 +8423,32 @@
     }
    }
   },
+  "Ghép một cầu nối, như Hue hay Aqara, thì mọi cảm biến và đèn phía sau cùng hiện ra.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Pair a bridge, such as Hue or Aqara, and every sensor and light behind it appears."
+     }
+    }
+   }
+  },
   "Ghép thiết bị": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Pair device"
+     }
+    }
+   }
+  },
+  "Ghép thiết bị Matter": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Pair a Matter device"
      }
     }
    }
@@ -12033,6 +12253,26 @@
     }
    }
   },
+  "Matter": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Matter"
+     }
+    }
+   }
+  },
+  "Modbus": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Modbus"
+     }
+    }
+   }
+  },
   "Model AI": {
    "localizations": {
     "en": {
@@ -12433,6 +12673,26 @@
     }
    }
   },
+  "Máy khác: nhập số thanh ghi trong tài liệu, chọn số giống trên màn hình của máy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Other machines: enter the register from the manual and choose the number that matches the machine's display."
+     }
+    }
+   }
+  },
+  "Máy phải nằm trong mạng của Hub hoặc Spoke. Thiết bị chỉ có dây RS485 cần một bộ chuyển sang Modbus TCP. Modbus không có mật khẩu, nên để máy trong mạng riêng. Hub và Spoke hỏi mỗi 30 giây, đừng dùng thay thiết bị an toàn của máy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The machine must be in the Hub's or a Spoke's network. A device with only RS485 wires needs a converter to Modbus TCP. Modbus has no password, so keep machines in a network of their own. The Hub and Spokes ask every 30 seconds: this doesn't replace a machine's safety equipment."
+     }
+    }
+   }
+  },
   "Máy đó không nhận dữ liệu mới nữa và không thay được Hub này. Muốn có lại thì phải cài lại.": {
    "localizations": {
     "en": {
@@ -12479,6 +12739,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "A key works for 30 days. Every time Claude reads shows in Activity."
+     }
+    }
+   }
+  },
+  "Mã ghép nối": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Pairing code"
      }
     }
    }
@@ -13251,6 +13521,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Some cameras don't let other apps read their recordings."
+     }
+    }
+   }
+  },
+  "Một số đo qua Modbus, như đồng hồ điện": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A reading over Modbus, such as an electricity meter"
      }
     }
    }
@@ -14305,6 +14585,16 @@
     }
    }
   },
+  "Nhiều máy gửi 2301 để nói 230,1.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Many machines send 2301 to say 230.1."
+     }
+    }
+   }
+  },
   "Nhiệt độ": {
    "localizations": {
     "en": {
@@ -14711,6 +15001,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Repeat the password"
+     }
+    }
+   }
+  },
+  "Nhập mã rồi bấm Ghép. App tự tìm đúng thiết bị trong mạng nhà.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Enter the code and press Pair. The app finds the right device in your home network."
      }
     }
    }
@@ -16565,6 +16865,46 @@
     }
    }
   },
+  "Số nào giống trên màn hình của thiết bị": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Which one matches the device's display"
+     }
+    }
+   }
+  },
+  "Số thanh ghi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Register"
+     }
+    }
+   }
+  },
+  "Số trạm": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Unit number"
+     }
+    }
+   }
+  },
+  "Số trạm thường là 1. Có bộ chuyển RS485 thì mỗi thiết bị một số.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The unit number is usually 1. Behind an RS485 converter each device has its own."
+     }
+    }
+   }
+  },
   "Số điện thoại, email hoặc mã tài khoản": {
    "localizations": {
     "en": {
@@ -16995,6 +17335,16 @@
     }
    }
   },
+  "Theo số thanh ghi": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "From the register number"
+     }
+    }
+   }
+  },
   "Theo thời gian": {
    "localizations": {
     "en": {
@@ -17015,12 +17365,12 @@
     }
    }
   },
-  "Thiết bị Zigbee cần thêm một USB Zigbee, xem chủ đề Zigbee. Shelly đời đầu, Matter, Modbus và khoá cửa thì chưa nối được. Đừng dùng cảm biến khói qua app để thay chuông báo cháy.": {
+  "Thiết bị Zigbee cần thêm một USB Zigbee, xem chủ đề Zigbee. Thiết bị Matter ghép bằng mã, xem chủ đề Matter. Đồng hồ điện và máy móc nói Modbus thì thêm ở Quản trị. Shelly đời đầu và khoá cửa thì chưa nối được. Đừng dùng cảm biến khói qua app để thay chuông báo cháy.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Zigbee devices also need a Zigbee USB stick, see the Zigbee topic. First-generation Shelly, Matter, Modbus and door locks can't be connected yet. Don't use a smoke sensor through the app in place of a fire alarm."
+      "value": "Zigbee devices need a Zigbee USB stick, see the Zigbee topic. Matter devices are paired with a code, see the Matter topic. Electricity meters and machines that speak Modbus are added in Management. First generation Shelly devices and door locks can't be connected yet. Don't use a smoke sensor through the app in place of a fire alarm."
      }
     }
    }
@@ -17075,12 +17425,32 @@
     }
    }
   },
+  "Thiết bị hiện ra trong giây lát. Bấm Thêm và đặt tên để dùng trong Tự động hoá.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The device appears in a moment. Press Add and name it to use it in Automations."
+     }
+    }
+   }
+  },
   "Thiết bị hiện ra với số đang đo. Bấm Thêm để dùng.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "The devices appear with what they measure now. Press Add to use one."
+     }
+    }
+   }
+  },
+  "Thiết bị không trả lời nên chưa gỡ được.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The device doesn't answer, so it wasn't removed."
      }
     }
    }
@@ -17105,12 +17475,52 @@
     }
    }
   },
+  "Thiết bị mới mua phải vào mạng nhà bằng app của hãng, Apple Home hoặc Google Home trước, vì app này không dùng Bluetooth. Thiết bị Thread cần một bộ định tuyến Thread, như HomePod hoặc Nest Hub. App chưa kiểm tra chứng nhận của hãng, nên chỉ ghép thiết bị bạn đang cầm trong tay. Khoá cửa Matter thì không điều khiển được ở đây.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A new device must first join your home network with its maker's app, Apple Home or Google Home, because this app doesn't use Bluetooth. Thread devices need a Thread border router, such as a HomePod or Nest Hub. The app doesn't check the maker's certificate yet, so only pair a device you have in your hands. Matter door locks can't be controlled here."
+     }
+    }
+   }
+  },
   "Thiết bị nào": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Which device"
+     }
+    }
+   }
+  },
+  "Thiết bị này đã có trong app rồi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This device is already in the app."
+     }
+    }
+   }
+  },
+  "Thiết bị phải ở sẵn trong mạng của nhà này. Mở app đang dùng thiết bị, như Apple Home, Google Home hoặc app của hãng, chọn chia sẻ hoặc bật chế độ ghép nối để lấy mã 11 số.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The device must already be in this home's network. Open the app that uses it, such as Apple Home, Google Home or the maker's app, and choose to share it or turn on pairing mode to get an 11-digit code."
+     }
+    }
+   }
+  },
+  "Thiết bị quên app này, các app khác vẫn dùng bình thường. Cảm biến và luồng đang dùng thiết bị này sẽ ngừng. Muốn dùng lại thì ghép lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The device forgets this app; other apps keep working. Sensors and flows that use it will stop. Pair it again to use it again."
      }
     }
    }
@@ -17131,6 +17541,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Smart devices"
+     }
+    }
+   }
+  },
+  "Thiết bị vẫn dùng được trong app cũ. Gỡ ở đây không ảnh hưởng tới các app khác.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The device keeps working in its old app. Removing it here doesn't affect other apps."
      }
     }
    }
@@ -18381,6 +18801,16 @@
     }
    }
   },
+  "Trong app đang dùng thiết bị, chọn chia sẻ hoặc bật chế độ ghép nối. App đó cho một mã 11 số.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In the app that already uses the device, choose to share it or turn on pairing mode. That app gives you an 11-digit code."
+     }
+    }
+   }
+  },
   "Trong khoảng": {
    "localizations": {
     "en": {
@@ -19391,6 +19821,16 @@
     }
    }
   },
+  "Tần số": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Frequency"
+     }
+    }
+   }
+  },
   "Tầng": {
    "localizations": {
     "en": {
@@ -20281,6 +20721,16 @@
     }
    }
   },
+  "Vẫn gỡ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Remove anyway"
+     }
+    }
+   }
+  },
   "Vẫn xem được hình nhưng không báo khi có người, thường do tài khoản camera.": {
    "localizations": {
     "en": {
@@ -20747,6 +21197,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "See every camera at once"
+     }
+    }
+   }
+  },
+  "Xem trong tài liệu của thiết bị.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "See the device's manual."
      }
     }
    }
@@ -22851,6 +23311,16 @@
     }
    }
   },
+  "Đang tìm và ghép, có thể mất tới một phút.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Looking for the device and pairing. This can take up to a minute."
+     }
+    }
+   }
+  },
   "Đang tải bản mới. Camera vẫn chạy.": {
    "localizations": {
     "en": {
@@ -23051,12 +23521,32 @@
     }
    }
   },
+  "Điện áp": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Voltage"
+     }
+    }
+   }
+  },
   "Điện đã dùng": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Energy used"
+     }
+    }
+   }
+  },
+  "Điện đã phát": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Energy fed in"
      }
     }
    }
@@ -23633,6 +24123,16 @@
     }
    }
   },
+  "Đèn hành lang": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Hallway light"
+     }
+    }
+   }
+  },
   "Đèn phòng khách còn bật không?": {
    "localizations": {
     "en": {
@@ -24133,6 +24633,16 @@
     }
    }
   },
+  "Đặt mức cao, mức thấp. Vượt mức thì quản trị viên nhận tin, và Tự động hoá bật được đèn, còi.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Set a high and a low limit. Beyond them admins are told, and Automations can switch lights and sirens."
+     }
+    }
+   }
+  },
   "Đặt quy tắc cho nhiều nhà": {
    "localizations": {
     "en": {
@@ -24523,6 +25033,16 @@
     }
    }
   },
+  "Đọc số đo từ đồng hồ điện, inverter điện mặt trời, máy trong xưởng qua Modbus TCP. App chỉ đọc, không bao giờ điều khiển máy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Reads electricity meters, solar inverters and factory machines over Modbus TCP. The app only reads and never controls a machine."
+     }
+    }
+   }
+  },
   "Đọc thử": {
    "localizations": {
     "en": {
@@ -24543,12 +25063,22 @@
     }
    }
   },
-  "Đọc được số đo từ thiết bị trả lời JSON qua HTTP, như Shelly và Tasmota. Cảm biến Zigbee, cửa, rò nước và khói thì nối qua Cổng thiết bị. Modbus thì chưa.": {
+  "Đọc được số đo từ thiết bị trả lời JSON qua HTTP, như Shelly và Tasmota. Cảm biến Zigbee, cửa, rò nước và khói thì nối qua Cổng thiết bị. Đồng hồ điện và máy móc thì xem chủ đề Modbus.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Reads numbers from devices that answer JSON over HTTP, such as Shelly and Tasmota. Zigbee, door, leak and smoke sensors connect through the Device gateway. Modbus isn't possible yet."
+      "value": "Reads numbers from devices that answer JSON over HTTP, such as Shelly and Tasmota. Zigbee, door, leak and smoke sensors connect through the Device gateway. For electricity meters and machines see the Modbus topic."
+     }
+    }
+   }
+  },
+  "Đọc đồng hồ điện, máy móc qua Modbus": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Read electricity meters and machines over Modbus"
      }
     }
    }
@@ -24589,6 +25119,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Clock"
+     }
+    }
+   }
+  },
+  "Đồng hồ app đã biết thì tự hiện điện áp, công suất, điện đã dùng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Meters the app knows show voltage, power and energy used by themselves."
      }
     }
    }
@@ -24779,6 +25319,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Change the addresses"
+     }
+    }
+   }
+  },
+  "Độ bền pin": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Battery health"
      }
     }
    }
@@ -25023,6 +25573,16 @@
     }
    }
   },
+  "Ổ cắm, đèn, cảm biến có biểu tượng Matter ghép được bằng mã 11 số. App nói chuyện thẳng với thiết bị trong mạng nhà, không qua máy chủ của hãng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sockets, lights and sensors with the Matter logo are paired with an 11-digit code. The app talks to the device directly inside your home network, not through the maker's servers."
+     }
+    }
+   }
+  },
   "Ổ đĩa": {
    "localizations": {
     "en": {
@@ -25069,6 +25629,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "In Settings, Router, turn on receiving data, then follow the steps for your router's brand."
+     }
+    }
+   }
+  },
+  "Ở Cổng thiết bị, bấm Ghép thiết bị Matter.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Device gateway, press Pair a Matter device."
      }
     }
    }
@@ -25269,6 +25839,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Next to the customer's name, press Face. Ask them, and tick the box only if they agree."
+     }
+    }
+   }
+  },
+  "Ở ô Theo dõi gì, chọn số đo qua Modbus, rồi bấm Đọc thử.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Under What to watch choose a reading over Modbus, then press Read now."
      }
     }
    }

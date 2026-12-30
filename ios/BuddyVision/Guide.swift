@@ -226,10 +226,17 @@ enum Guide {
                 "Thiết bị bị ngắt ngay. Camera, sự kiện và cài đặt vẫn giữ.",
                 "Mất hẳn thì bấm Thay thiết bị để tạo thẻ nhớ mới, rồi đổi mật khẩu các camera ở đó.",
             ]),
-            Topic(id: "sensors", name: "Cảm biến", question: "Theo dõi thiết bị và nhiệt độ ở mỗi nơi", tip: "Hub và Spoke tự hỏi thiết bị trong mạng của mình mỗi 30 giây, và chỉ báo về khi có thay đổi.", note: "Đọc được số đo từ thiết bị trả lời JSON qua HTTP, như Shelly và Tasmota. Cảm biến Zigbee, cửa, rò nước và khói thì nối qua Cổng thiết bị. Modbus thì chưa.", also: "sensor kho lanh may in shelly tasmota nha thong minh van phong nha xuong nhiet do", cover: 1, page: .manage, shots: [
+            Topic(id: "sensors", name: "Cảm biến", question: "Theo dõi thiết bị và nhiệt độ ở mỗi nơi", tip: "Hub và Spoke tự hỏi thiết bị trong mạng của mình mỗi 30 giây, và chỉ báo về khi có thay đổi.", note: "Đọc được số đo từ thiết bị trả lời JSON qua HTTP, như Shelly và Tasmota. Cảm biến Zigbee, cửa, rò nước và khói thì nối qua Cổng thiết bị. Đồng hồ điện và máy móc thì xem chủ đề Modbus.", also: "sensor kho lanh may in shelly tasmota nha thong minh van phong nha xuong nhiet do", cover: 1, page: .manage, shots: [
                 "Bấm Thêm cảm biến, chọn thiết bị app tìm thấy.",
                 "Theo dõi máy còn hoạt động không, hoặc một số đo như nhiệt độ.",
                 "Vượt mức bạn đặt hoặc thiết bị im lặng thì quản trị viên nhận thông báo.",
+            ]),
+            Topic(id: "modbus", name: "Modbus", question: "Đọc đồng hồ điện, máy móc qua Modbus", tip: "Đọc số đo từ đồng hồ điện, inverter điện mặt trời, máy trong xưởng qua Modbus TCP. App chỉ đọc, không bao giờ điều khiển máy.", note: "Máy phải nằm trong mạng của Hub hoặc Spoke. Thiết bị chỉ có dây RS485 cần một bộ chuyển sang Modbus TCP. Modbus không có mật khẩu, nên để máy trong mạng riêng. Hub và Spoke hỏi mỗi 30 giây, đừng dùng thay thiết bị an toàn của máy.", also: "modbus tcp rtu rs485 plc scada nha xuong dong ho dien bien tan nang luong mat troi sunspec eastron chint abb orno thanh ghi register", page: .manage, shots: [
+                "Bấm Thêm cảm biến, chọn thiết bị có chữ Modbus.",
+                "Ở ô Theo dõi gì, chọn số đo qua Modbus, rồi bấm Đọc thử.",
+                "Đồng hồ app đã biết thì tự hiện điện áp, công suất, điện đã dùng.",
+                "Máy khác: nhập số thanh ghi trong tài liệu, chọn số giống trên màn hình của máy.",
+                "Đặt mức cao, mức thấp. Vượt mức thì quản trị viên nhận tin, và Tự động hoá bật được đèn, còi.",
             ]),
             Topic(id: "monitor", name: "Sức khoẻ camera", question: "Camera có chạy ổn định không", tip: "Camera nào hay mất kết nối, trả lời chậm hay gửi nhiều dữ liệu.", note: "Số liệu giữ 7 ngày. Nhiều camera gia đình không có SNMP.", also: "giam sat monitor bang thong luu luong snmp netflow", page: .manage, shots: [
                 "Khoảng 30 giây một lần, máy chủ đo từng camera. Camera có vấn đề đứng đầu.",
@@ -281,12 +288,20 @@ enum Guide {
                 "Mở một lời nhắc, chọn thiết bị ở ô Bật thêm.",
                 "Camera thấy người, đèn bật rồi tự tắt.",
             ]),
-            Topic(id: "gateway", name: "Cổng thiết bị", question: "Nối cảm biến cửa, rò nước, khói", tip: "Thiết bị của nhiều hãng nối vào một chỗ, ngay trong mạng nhà, rồi dùng chung trong Tự động hoá.", note: "Thiết bị Zigbee cần thêm một USB Zigbee, xem chủ đề Zigbee. Shelly đời đầu, Matter, Modbus và khoá cửa thì chưa nối được. Đừng dùng cảm biến khói qua app để thay chuông báo cháy.", also: "gateway mqtt zigbee zigbee2mqtt shelly tasmota sonoff aqara cam bien cua ro nuoc khoi nhiet do o cam thong minh nha thong minh", cover: 1, page: .gadgets, shots: [
+            Topic(id: "gateway", name: "Cổng thiết bị", question: "Nối cảm biến cửa, rò nước, khói", tip: "Thiết bị của nhiều hãng nối vào một chỗ, ngay trong mạng nhà, rồi dùng chung trong Tự động hoá.", note: "Thiết bị Zigbee cần thêm một USB Zigbee, xem chủ đề Zigbee. Thiết bị Matter ghép bằng mã, xem chủ đề Matter. Đồng hồ điện và máy móc nói Modbus thì thêm ở Quản trị. Shelly đời đầu và khoá cửa thì chưa nối được. Đừng dùng cảm biến khói qua app để thay chuông báo cháy.", also: "gateway mqtt zigbee zigbee2mqtt shelly tasmota sonoff aqara cam bien cua ro nuoc khoi nhiet do o cam thong minh nha thong minh", cover: 1, page: .gadgets, shots: [
                 "Vào Thiết bị thông minh, gạt bật Cổng thiết bị cho nhà cần dùng.",
                 "Shelly và Tasmota: bấm Tìm trong mạng, rồi bấm Nối. App tự cài phần còn lại.",
                 "Đã có Zigbee2MQTT riêng: bấm Nối thiết bị khác, chép ba dòng sang phần MQTT ở đó.",
                 "Thiết bị hiện ra với số đang đo. Bấm Thêm để dùng.",
                 "Trong Tự động hoá, chọn Cảm biến báo ở ô Khi. Cửa mở ban đêm thì đèn sáng và bạn nhận tin.",
+            ]),
+            Topic(id: "matter", name: "Matter", question: "Ghép thiết bị Matter", tip: "Ổ cắm, đèn, cảm biến có biểu tượng Matter ghép được bằng mã 11 số. App nói chuyện thẳng với thiết bị trong mạng nhà, không qua máy chủ của hãng.", note: "Thiết bị mới mua phải vào mạng nhà bằng app của hãng, Apple Home hoặc Google Home trước, vì app này không dùng Bluetooth. Thiết bị Thread cần một bộ định tuyến Thread, như HomePod hoặc Nest Hub. App chưa kiểm tra chứng nhận của hãng, nên chỉ ghép thiết bị bạn đang cầm trong tay. Khoá cửa Matter thì không điều khiển được ở đây.", also: "matter thread apple home homekit google home alexa smartthings aqara ikea eve tapo hue cau noi bridge ma ghep noi chia se pairing code multi admin", page: .gadgets, shots: [
+                "Trong app đang dùng thiết bị, chọn chia sẻ hoặc bật chế độ ghép nối. App đó cho một mã 11 số.",
+                "Ở Cổng thiết bị, bấm Ghép thiết bị Matter.",
+                "Nhập mã rồi bấm Ghép. App tự tìm đúng thiết bị trong mạng nhà.",
+                "Thiết bị hiện ra trong giây lát. Bấm Thêm và đặt tên để dùng trong Tự động hoá.",
+                "Ghép một cầu nối, như Hue hay Aqara, thì mọi cảm biến và đèn phía sau cùng hiện ra.",
+                "Thiết bị vẫn dùng được trong app cũ. Gỡ ở đây không ảnh hưởng tới các app khác.",
             ]),
             Topic(id: "zigbee", name: "Zigbee", question: "Ghép cảm biến Zigbee", tip: "Cắm một USB Zigbee vào máy chủ, app tự nhận ra. Cảm biến cửa, rò nước, ổ cắm của nhiều hãng ghép được ngay trong app.", note: "Chỉ dùng được USB cắm vào máy chủ, chưa dùng được ở nhà có Spoke. Danh sách ghép nằm trong máy chủ này, không nằm trong bản sao lưu. Đổi máy chủ hoặc đổi USB thì phải ghép lại. Khoá cửa Zigbee chưa điều khiển được.", also: "usb zigbee dongle sonoff aqara ikea tuya smlight conbee zigbee2mqtt cap doi pairing", page: .gadgets, shots: [
                 "Cắm USB Zigbee vào máy chủ. Dùng dây nối dài thì sóng tốt hơn.",

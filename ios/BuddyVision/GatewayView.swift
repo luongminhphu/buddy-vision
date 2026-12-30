@@ -86,7 +86,8 @@ nonisolated struct Gateway: Codable, Identifiable {
         var points: [Point]
         var paired: Bool? // with the Zigbee stick of the server, so it can be removed here
 
-        var symbol: String { points.contains(where: \.switch) ? "powerplug" : Measure.symbol(points.first { $0.measures != "battery" }?.measures) }
+        var matter: Bool { id.hasPrefix("matter/") }
+        var symbol: String { points.contains(where: \.switch) ? "powerplug" : points.isEmpty && matter ? "wifi.router" : Measure.symbol(points.first { $0.measures != "battery" }?.measures) }
         /// The battery is the least news.
         var words: String {
             if !online { return tr("Không trả lời") }
@@ -159,7 +160,7 @@ nonisolated struct Gateway: Codable, Identifiable {
 
 /// What the page knows of the gateways. The page holds it, since a row that scrolls away takes its sheet along.
 @Observable final class Gateways {
-    struct Adding: Identifiable { var node: Int; var thing: Gateway.Thing; var id: String { "\(node) \(thing.id)" } }
+    struct Picked: Identifiable { var node: Int; var thing: Gateway.Thing; var id: String { "\(node) \(thing.id)" } }
     struct Joining { var node: Int; var device: Gateway.Joinable }
     struct Place: Identifiable { var id: Int }
 
@@ -172,13 +173,15 @@ nonisolated struct Gateway: Codable, Identifiable {
     var found: [Int: [Gateway.Joinable]] = [:]
     var joined: Set<String> = []
     var working: Set<String> = []
-    var adding: Adding?
+    var adding: Picked?
     var connecting: Place?
     var closing: Place?
     var moving: Joining?
     var choosing: Gateway.Zigbee.Stick? // whose chip is unknown
     var stopping = false
-    var removing: Gateway.Thing?
+    var removing: Picked?
+    var away: Picked? // doesn't answer, so it can't be told that it is removed
+    var pairing: Place?
 
     func load(_ api: API) async {
         do {
@@ -241,7 +244,11 @@ extension Gateways {
 
     func stop(_ api: API) async throws { try await zigbee(api, "PUT", "/api/zigbee", ["on": false]) }
     func pair(_ api: API, _ on: Bool) async throws { try await zigbee(api, "PUT", "/api/zigbee/pairing", ["on": on]) }
-    func remove(_ api: API, _ thing: Gateway.Thing) async throws { try await zigbee(api, "POST", "/api/zigbee/remove", ["device": thing.id], key: thing.id) }
+    func remove(_ api: API, _ one: Picked, lost: Bool = false) async throws {
+        struct Wish: Encodable { var device: String; var lost: Bool }
+        guard one.thing.matter else { return try await zigbee(api, "POST", "/api/zigbee/remove", ["device": one.thing.id], key: one.thing.id) }
+        do { try await zigbee(api, "POST", "/api/nodes/\(one.node)/matter/remove", Wish(device: one.thing.id, lost: lost), key: one.thing.id) } catch let error as APIError where error.code == "matter_away" { away = one }
+    }
 }
 
 /// One section for each place.
@@ -262,7 +269,7 @@ struct GatewaySections: View {
                     if let zigbee = gate.zigbee, gate.problem.isEmpty, !gate.on || gate.live { stick(gate, zigbee) }
                     if gate.live { inside(gate) }
                 } header: { if gate.node == list.first?.node { TipHeader("Cổng thiết bị", "gateway") } } footer: {
-                    if gate.node == list.last?.node { Text("Cảm biến và ổ cắm Zigbee, Shelly, Tasmota nối vào đây, ngay trong mạng nhà. Thêm vào app rồi thì dùng được trong Tự động hoá.") }
+                    if gate.node == list.last?.node { Text("Cảm biến và ổ cắm Matter, Zigbee, Shelly, Tasmota nối vào đây, ngay trong mạng nhà. Thêm vào app rồi thì dùng được trong Tự động hoá.") }
                 }
             }
         } else if !gates.trouble.isEmpty {
@@ -275,9 +282,10 @@ struct GatewaySections: View {
 
     @ViewBuilder
     private func inside(_ gate: Gateway) -> some View {
-        ForEach(gate.things) { thing in row(gate.node, thing, removable: thing.paired == true && gate.zigbee?.live == true) }
-        if gate.things.isEmpty { Text("Chưa có thiết bị nào nối vào. Bấm Tìm trong mạng để app tự cài Shelly và Tasmota.").foregroundStyle(Color.muted) }
+        ForEach(gate.things) { thing in row(gate, thing, removable: thing.paired == true && (thing.matter || gate.zigbee?.live == true)) }
+        if gate.things.isEmpty { Text("Chưa có thiết bị nào nối vào. Thiết bị Matter thì bấm Ghép và nhập mã. Shelly và Tasmota thì bấm Tìm trong mạng, app tự cài.").foregroundStyle(Color.muted) }
         if gate.things.isEmpty, let zigbee = gate.zigbee, !zigbee.on, zigbee.sticks.isEmpty { Text("Có thiết bị Zigbee thì cắm một USB Zigbee vào máy chủ, app tự nhận ra.").foregroundStyle(Color.muted) }
+        Button("Ghép thiết bị Matter", systemImage: "plus") { gates.pairing = .init(id: gate.node) }
         let searching = gates.working.contains("\(gate.node)")
         Button { run { try await gates.search(api, gate.node) } } label: { if searching { HStack(spacing: 12) { ProgressView(); Text("Đang tìm trong mạng") } } else { Label("Tìm trong mạng", systemImage: "magnifyingglass") } }.disabled(searching)
         if let found = gates.found[gate.node] {
@@ -307,7 +315,7 @@ struct GatewaySections: View {
             HStack {
                 usb(zigbee.sticks.first { $0.port == zigbee.port }?.name ?? tr("USB Zigbee"), zigbee.words, bad: ["gone", "failed"].contains(zigbee.phase))
                 Spacer()
-                Button { if gate.things.contains(where: { $0.paired == true }) { gates.stopping = true } else { run { try await gates.stop(api) } } } label: { Label("Ngừng dùng USB Zigbee", systemImage: "xmark").labelStyle(.iconOnly).frame(width: 44, height: 44) }.buttonStyle(.borderless).disabled(busy)
+                Button { if gate.things.contains(where: { $0.paired == true && !$0.matter }) { gates.stopping = true } else { run { try await gates.stop(api) } } } label: { Label("Ngừng dùng USB Zigbee", systemImage: "xmark").labelStyle(.iconOnly).frame(width: 44, height: 44) }.buttonStyle(.borderless).disabled(busy)
             }
             if zigbee.phase == "failed" { Button("Thử lại") { run { try await gates.use(api, .init(port: zigbee.port, name: "", adapter: zigbee.adapter)) } }.disabled(busy) }
             if zigbee.live {
@@ -336,13 +344,14 @@ struct GatewaySections: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func row(_ node: Int, _ thing: Gateway.Thing, removable: Bool) -> some View {
+    private func row(_ gate: Gateway, _ thing: Gateway.Thing, removable: Bool) -> some View {
+        let node = gate.node
         let has = thing.points.map { gates.has(node, thing, $0) }
         return HStack {
             Image(systemName: thing.symbol).foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
             VStack(alignment: .leading) {
                 Text(thing.name)
-                Text(thing.words).font(.subheadline).foregroundStyle(thing.online ? Color.muted : Color.alertText)
+                Text(thing.online && thing.points.isEmpty && thing.matter ? bare(gate, thing) : thing.words).font(.subheadline).foregroundStyle(thing.online ? Color.muted : Color.alertText)
             }
             .accessibilityElement(children: .combine)
             Spacer()
@@ -352,9 +361,15 @@ struct GatewaySections: View {
                 else { Button("Thêm", action: add).buttonStyle(.bordered).frame(minHeight: 44).accessibilityLabel("Thêm \(thing.name)") }
             } else if !has.isEmpty { Label("Đã thêm", systemImage: "checkmark").font(.subheadline).foregroundStyle(Color.muted) }
             if gates.working.contains(thing.id) { ProgressView().frame(width: 44, height: 44) } else if removable {
-                Button { gates.removing = thing } label: { Label("Gỡ \(thing.name)", systemImage: "trash").labelStyle(.iconOnly).foregroundStyle(Color.alertText).frame(width: 44, height: 44) }.buttonStyle(.borderless)
+                Button { gates.removing = .init(node: node, thing: thing) } label: { Label("Gỡ \(thing.name)", systemImage: "trash").labelStyle(.iconOnly).foregroundStyle(Color.alertText).frame(width: 44, height: 44) }.buttonStyle(.borderless)
             }
         }
+    }
+
+    /// What to say of a device that has nothing this app could use, and of a bridge, which only has others behind it.
+    private func bare(_ gate: Gateway, _ thing: Gateway.Thing) -> String {
+        let behind = gate.things.count { $0.id.hasPrefix(thing.id + "/") }
+        return behind > 0 ? tr("Cầu nối của \(String(behind)) thiết bị") : tr("App chưa dùng được loại thiết bị này")
     }
 
     private func joinable(_ node: Int, _ one: Gateway.Joinable) -> some View {
@@ -389,6 +404,7 @@ struct KeepsGateways: ViewModifier {
         content
             .task { repeat { await gates.load(api) } while (try? await Task.sleep(for: .seconds(gates.list?.contains { $0.zigbee?.changing == true } == true ? 2 : 8))) != nil }
             .sheet(item: $gates.adding) { AddThing(api: api, gates: gates, node: $0.node, thing: $0.thing) }
+            .sheet(item: $gates.pairing) { PairMatter(api: api, gates: gates, node: $0.id) }
             .sheet(item: $gates.connecting) { ConnectOther(api: api, gates: gates, node: $0.id) }
             .confirmationDialog("Tắt cổng thiết bị?", isPresented: Binding(get: { gates.closing != nil }, set: { if !$0 { gates.closing = nil } }), titleVisibility: .visible, presenting: gates.closing) { place in
                 Button("Tắt", role: .destructive) { run { try await gates.put(api, place.id, on: false) } }
@@ -402,7 +418,7 @@ struct KeepsGateways: ViewModifier {
     private func run(_ work: @escaping () async throws -> Void) { Task { do { try await work() } catch { self.error = error } } }
 }
 
-/// The questions about the Zigbee stick.
+/// The questions about the Zigbee stick, and about removing a device.
 private struct AsksZigbee: ViewModifier {
     @Bindable var gates: Gateways
     let api: API
@@ -417,9 +433,12 @@ private struct AsksZigbee: ViewModifier {
             .confirmationDialog("Ngừng dùng USB Zigbee?", isPresented: $gates.stopping, titleVisibility: .visible) {
                 Button("Ngừng dùng", role: .destructive) { run { try await gates.stop(api) } }
             } message: { Text("Thiết bị Zigbee ngừng báo cho tới khi bạn dùng lại USB này. Không cần ghép lại.") }
-            .confirmationDialog("Gỡ \(gates.removing?.name ?? "")?", isPresented: Binding(get: { gates.removing != nil }, set: { if !$0 { gates.removing = nil } }), titleVisibility: .visible, presenting: gates.removing) { thing in
-                Button("Gỡ", role: .destructive) { run { try await gates.remove(api, thing) } }
-            } message: { _ in Text("Thiết bị rời mạng Zigbee. Cảm biến và luồng đang dùng thiết bị này sẽ ngừng. Muốn dùng lại thì ghép lại.") }
+            .confirmationDialog("Gỡ \(gates.removing?.thing.name ?? "")?", isPresented: Binding(get: { gates.removing != nil }, set: { if !$0 { gates.removing = nil } }), titleVisibility: .visible, presenting: gates.removing) { one in
+                Button("Gỡ", role: .destructive) { run { try await gates.remove(api, one) } }
+            } message: { one in Text(one.thing.matter ? "Thiết bị quên app này, các app khác vẫn dùng bình thường. Cảm biến và luồng đang dùng thiết bị này sẽ ngừng. Muốn dùng lại thì ghép lại." : "Thiết bị rời mạng Zigbee. Cảm biến và luồng đang dùng thiết bị này sẽ ngừng. Muốn dùng lại thì ghép lại.") }
+            .confirmationDialog("\(gates.away?.thing.name ?? "") không trả lời. Vẫn gỡ khỏi app?", isPresented: Binding(get: { gates.away != nil }, set: { if !$0 { gates.away = nil } }), titleVisibility: .visible, presenting: gates.away) { one in
+                Button("Vẫn gỡ", role: .destructive) { run { try await gates.remove(api, one, lost: true) } }
+            } message: { _ in Text("Chỉ nên làm khi thiết bị đã hỏng hoặc không còn dùng. Thiết bị vẫn nhớ app này cho tới khi được đặt lại như mới.") }
     }
 
     private func run(_ work: @escaping () async throws -> Void) { Task { do { try await work() } catch { self.error = error } } }
@@ -489,6 +508,44 @@ private struct AddThing: View {
                 await gates.load(api) // those that did get in are no longer offered
                 self.error = error
             }
+        }
+    }
+}
+
+/// Matter devices speak with the app itself: all it takes is the code.
+private struct PairMatter: View {
+    let api: API
+    var gates: Gateways
+    var node: Int
+    @Environment(\.dismiss) private var dismiss
+    @State private var code = ""
+    @State private var busy = false
+    @State private var problem = ""
+
+    var body: some View {
+        NavigationStack {
+            SoftForm {
+                Section {
+                    TextField("1234-567-8901" as String, text: $code).keyboardType(.asciiCapable).textInputAutocapitalization(.characters).autocorrectionDisabled().submitLabel(.done).accessibilityLabel("Mã ghép nối")
+                    if !problem.isEmpty { Label(problem, systemImage: "exclamationmark.triangle") }
+                } header: { Text("Mã ghép nối") } footer: { Text("Thiết bị phải ở sẵn trong mạng của nhà này. Mở app đang dùng thiết bị, như Apple Home, Google Home hoặc app của hãng, chọn chia sẻ hoặc bật chế độ ghép nối để lấy mã 11 số.") }
+                Section { GoButton(title: "Ghép", busy: busy, action: pair).disabled(busy || code.trimmingCharacters(in: .whitespaces).isEmpty) } footer: { if busy { Text("Đang tìm và ghép, có thể mất tới một phút.") } }
+            }
+            .navigationTitle("Ghép thiết bị Matter").navigationBarTitleDisplayMode(.inline).tip("matter")
+            .cancels(false, busy: busy)
+        }
+    }
+
+    private func pair() {
+        hideKeyboard()
+        (busy, problem) = (true, "")
+        Task {
+            defer { busy = false }
+            do {
+                try await api.perform("POST", "/api/nodes/\(node)/matter", ["code": code.trimmingCharacters(in: .whitespaces)])
+                await gates.load(api)
+                dismiss()
+            } catch { problem = error.localizedDescription }
         }
     }
 }
