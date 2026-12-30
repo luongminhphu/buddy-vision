@@ -92,6 +92,13 @@ func server(device, given string) (host, port string) {
 	return cmp.Or(given, ownAddress(to)), strconv.Itoa(int(GatewayPort))
 }
 
+// silent reports whether a device can't be reached or keeps quiet, so that asking it something else is no use.
+func silent(err error) bool {
+	var slow net.Error
+	var op *net.OpError
+	return errors.As(err, &slow) && slow.Timeout() || errors.As(err, &op) && op.Op == "dial"
+}
+
 // inspect finds out what is at an address. ok is false for anything that is neither of the two.
 func inspect(ctx context.Context, address, given string) (d Joinable, ok bool) {
 	host, port := server(address, given)
@@ -101,7 +108,11 @@ func inspect(ctx context.Context, address, given string) (d Joinable, ok bool) {
 		Gen                 int
 		Auth                bool `json:"auth_en"`
 	}
-	if fetch(ctx, http.MethodGet, address, "/shelly", nil, &about) == nil && (about.ID != "" || about.Type != "") {
+	err := fetch(ctx, http.MethodGet, address, "/shelly", nil, &about)
+	if silent(err) {
+		return d, false // most of what is in a home is no web server, and each question takes seconds to go unanswered
+	}
+	if err == nil && (about.ID != "" || about.Type != "") {
 		d.Make, d.Name = "Shelly", cmp.Or(about.Name, about.ID, "Shelly "+about.Type)
 		var now struct {
 			Enable bool
@@ -146,27 +157,37 @@ func inspect(ctx context.Context, address, given string) (d Joinable, ok bool) {
 }
 
 func (s *Station) joinable(ctx context.Context, given string) []Joinable {
-	if s.Table == nil && Wake() {
-		select {
-		case <-time.After(3 * time.Second):
-		case <-ctx.Done():
-		}
-	}
 	list := []Joinable{}
 	var mu sync.Mutex
 	var wg Group
 	slots := make(chan struct{}, 32)
-	for address := range s.cards() {
-		slots <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-slots }()
-			if d, ok := inspect(ctx, address, given); ok {
-				mu.Lock()
-				defer mu.Unlock()
-				list = append(list, d)
+	asked := map[string]bool{}
+	ask := func() {
+		for address := range s.cards() {
+			if asked[address] {
+				continue
 			}
-		})
+			asked[address] = true
+			slots <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-slots }()
+				if d, ok := inspect(ctx, address, given); ok {
+					mu.Lock()
+					defer mu.Unlock()
+					list = append(list, d)
+				}
+			})
+		}
 	}
+	if s.Table == nil && Wake() {
+		woken := time.After(3 * time.Second)
+		ask() // those already known needn't wait for the others to wake up
+		select {
+		case <-woken:
+		case <-ctx.Done():
+		}
+	}
+	ask()
 	wg.Wait()
 	slices.SortFunc(list, func(a, b Joinable) int { return strings.Compare(a.Name+a.Address, b.Name+b.Address) })
 	return list
