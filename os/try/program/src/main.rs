@@ -9,20 +9,15 @@ use std::time::Duration;
 
 fn main() {
     if std::process::id() == 1 {
-        // As if a new init, or the kernel under it, stood still after it has woken the watchdog.
-        unsafe extern "C" {
-            fn mount(from: *const u8, to: *const u8, kind: *const u8, flags: usize, words: *const u8) -> i32;
-        }
-        unsafe { mount(c"dev".as_ptr().cast(), c"/dev".as_ptr().cast(), c"devtmpfs".as_ptr().cast(), 0, std::ptr::null()) };
-        let dog = File::options().write(true).open("/dev/watchdog");
-        println!("hanging, watchdog: {}", dog.is_ok());
+        // As if a new init, or the kernel under it, stood still before it has seen to the watchdog.
+        println!("hanging");
         std::thread::sleep(Duration::from_secs(9999));
     }
     if std::env::args().nth(1).as_deref() == Some("stay") {
         std::thread::sleep(Duration::from_secs(9999));
     }
     println!("the stand-in is here, with {:?}", std::env::args().collect::<Vec<_>>());
-    for who in TcpListener::bind("[::]:7000").unwrap().incoming().flatten() {
+    for who in TcpListener::bind("0.0.0.0:7000").unwrap().incoming().flatten() {
         std::thread::spawn(move || {
             let mut said = BufReader::new(who.try_clone().unwrap());
             let mut line = String::new();
@@ -58,6 +53,7 @@ fn act(line: &str) -> Result<String> {
             let (from, size) = more.split_once(' ').unwrap();
             let mut f = File::create("new.tar")?;
             std::io::copy(&mut TcpStream::connect(from)?, &mut f)?;
+            f.sync_all()?;
             assert_eq!(f.metadata()?.len().to_string(), size);
             "ok".into()
         }
@@ -73,6 +69,14 @@ fn act(line: &str) -> Result<String> {
             Command::new(std::env::current_exe()?).arg("stay").spawn()?;
             "ok".into()
         }
+        // All the memory that there is, or as many threads.
+        "eat" => {
+            let mut all = vec![];
+            loop {
+                all.push(vec![1u8; 16 << 20]);
+            }
+        }
+        "threads" => (0..100_000).take_while(|_| std::thread::Builder::new().stack_size(16 << 10).spawn(|| std::thread::sleep(Duration::from_secs(30))).is_ok()).count().to_string(),
         "crash" => std::process::abort(),
         "clock" => std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string(),
         "name" => format!("{:?}", std::net::ToSocketAddrs::to_socket_addrs(&(more, 80))?.collect::<Vec<_>>()),

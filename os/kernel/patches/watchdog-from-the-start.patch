@@ -1,0 +1,15 @@
+The watchdog is awake from when its driver is there. The kernel feeds it until the init opens it, but not longer than
+WATCHDOG_OPEN_TIMEOUT.
+--- a/drivers/watchdog/watchdog_dev.c
++++ b/drivers/watchdog/watchdog_dev.c
+@@ -1093,6 +1093,10 @@
+ 	wd_data->last_hw_keepalive = ktime_sub(ktime_get(), 1);
+ 	watchdog_set_open_deadline(wd_data);
+ 
++	/* Buddy OS: from here on, so that a system that stands still before its init is caught too. */
++	if (!watchdog_hw_running(wdd) && !wdd->ops->start(wdd))
++		set_bit(WDOG_HW_RUNNING, &wdd->status);
++
+ 	/*
+ 	 * If the watchdog is running, prevent its driver from being unloaded,
+ 	 * and schedule an immediate ping.

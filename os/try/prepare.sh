@@ -11,20 +11,22 @@ case $arch in arm64) chip=aarch64 ;; x86_64) chip=x86_64 ;; esac
 stand_in=$os/try/program/target/$chip-unknown-linux-musl/release/program
 mkdir -p "$out/programs"
 cp "$stand_in" "$out/programs/buddy-spoke"
+# Real machines have a clock in the processor that Linux trusts. It does not trust the emulator's, compares it all the time, and in
+# that can stand still for ever (watchdog_check_skew in Linux 7.3, while the clock that it asks is being changed).
+[ "$arch" != x86_64 ] || export WORDS="tsc=reliable ${WORDS:-}"
 one() { sh "$os/image/system.sh" "$arch" "$1" "$out/kernel" "$out/tools" "$out/programs" "$out"; }
 one 100
 one 200
 one 300 2> /dev/null
-again() { tar --format=ustar --owner=0 --group=0 -cf "$out/$1.tar" -C "$out" id -C "$out/$1" $(ls "$out/$1"); }
-echo s201 > "$out/id" && cp -r "$out/s200" "$out/s201"
-dd if=/dev/urandom of="$out/s201/kernel" bs=64k seek=1 count=20 conv=notrunc status=none
-again s201
+mkdir -p "$out/broken"
+cp "$out"/kernel/* "$out/broken/"
+dd if=/dev/urandom of="$out/broken/kernel" bs=64k seek=1 count=20 conv=notrunc status=none
+SEALED=$out/kernel/kernel sh "$os/image/system.sh" "$arch" 201 "$out/broken" "$out/tools" "$out/programs" "$out" 2> /dev/null
 INIT=/bin/true one 202 2> /dev/null
 INIT=$stand_in one 203 2> /dev/null
-WORDS=trial=20 one 204 2> /dev/null
-BOOT=${BOOT:-96} sh "$os/image/disk.sh" "$arch" "$out/s100" "$out/disk.img"
+WORDS="trial=20 ${WORDS:-}" one 204 2> /dev/null
+PLACE=${PLACE:-48} sh "$os/image/disk.sh" "$arch" "$out/s100" "$out/disk.img"
 case $arch in
 arm64) cp /usr/share/AAVMF/AAVMF_CODE.no-secboot.fd "$out/code" && cp /usr/share/AAVMF/AAVMF_VARS.fd "$out/vars" ;;
 x86_64) cp /usr/share/OVMF/OVMF_CODE_4M.fd "$out/code" && cp /usr/share/OVMF/OVMF_VARS_4M.fd "$out/vars" ;;
 esac
-rm -rf "$out"/s[0-9]*[0-9]

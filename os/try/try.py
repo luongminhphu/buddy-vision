@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tries Buddy OS on an emulated machine: unshare -rn python3 try.py <arch> <folder that prepare.sh made> <trial>...
 A program that stands in for the app does what the trial asks, see program/. Without the name of a trial it lists them."""
-import json, os, random, re, shutil, socket, subprocess, sys, tempfile, threading, time
+import json, os, random, re, shutil, socket, subprocess, sys, tempfile, traceback, threading, time
 
 import house
 from disk import Disk
@@ -13,6 +13,10 @@ KVM = os.path.exists("/dev/kvm") and ARCH == {"aarch64": "arm64"}.get(os.uname()
 SLOW = 1 if KVM else 5  # how much longer things take when each instruction is played
 
 
+PLACES = (4 + 64) << 20  # where the places for systems begin, and how large each is: ../image/disk.sh, prepare.sh
+PLACE = 48 << 20
+
+
 class Machine:
     def __init__(self, image="disk.img", size=2 << 30):
         self.home = tempfile.mkdtemp(prefix="buddy-try-")
@@ -22,6 +26,7 @@ class Machine:
         shutil.copy(f"{MADE}/vars", f"{self.home}/vars")
         self.words, self.lost, self.starts = "", 0, 0
         self.emulator = None
+        self.more = []  # words for the emulator
 
     def on(self):
         at = f"{self.home}/{self.starts}"
@@ -29,15 +34,17 @@ class Machine:
         self.disk = Disk(self.image, f"{at}.disk")
         kvm = ["-accel", "kvm", "-cpu", "host"] if KVM else []
         machine = {
-            "x86_64": ["qemu-system-x86_64", "-machine", "q35", "-cpu", "max", "-device", "e1000e,netdev=n,id=card,mac=52:54:00:00:00:01"],
-            "arm64": ["qemu-system-aarch64", "-machine", "virt,acpi=off", "-cpu", "cortex-a76", "-device", "virtio-net-pci,netdev=n,id=card,mac=52:54:00:00:00:01"],
+            "x86_64": ["qemu-system-x86_64", "-machine", "q35", "-cpu", "max", "-device", "e1000e,netdev=n,id=card,mac=52:54:00:00:00:01",
+                       "-global", "ICH9-LPC.noreboot=off"],  # its watchdog is the one that Intel's chips have,
+            "arm64": ["qemu-system-aarch64", "-machine", "virt,acpi=off", "-cpu", "cortex-a76", "-device", "virtio-net-pci,netdev=n,id=card,mac=52:54:00:00:00:01",
+                      "-device", "virtio-rng-pci", "-device", "i6300esb"],
         }[ARCH]
         self.emulator = subprocess.Popen(machine + kvm + [
             "-smp", "4", "-m", "1024", "-display", "none", "-serial", "stdio", "-qmp", f"unix:{at}.qmp,server,nowait",
             "-drive", f"if=pflash,format=raw,readonly=on,file={MADE}/code", "-drive", f"if=pflash,format=raw,file={self.home}/vars",
             "-blockdev", f"driver=nbd,node-name=d,server.type=unix,server.path={at}.disk,cache.direct=on", "-device", "nvme,drive=d,serial=1,bootindex=0",
-            "-netdev", "tap,id=n,ifname=house,script=no,downscript=no", "-device", "virtio-rng-pci", "-device", "i6300esb",
-        ], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            "-netdev", "tap,id=n,ifname=house,script=no,downscript=no",
+        ] + self.more, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.at = at
         self.began = time.monotonic()
         threading.Thread(target=self.hear, args=(self.emulator,), daemon=True).start()
@@ -108,7 +115,7 @@ class Machine:
 
     def give(self, system):
         """Hands a new system over, as the app would after a download."""
-        data = open(f"{MADE}/{system}.tar", "rb").read()
+        data = open(f"{MADE}/{system}", "rb").read()
         with socket.create_server((house.HERE, 0)) as s:
             def send():
                 c, _ = s.accept()
@@ -145,14 +152,22 @@ def first_start(m):
     is_(m.ask("alone"), "1")  # it does not even see the other processes
     m.until("clock", lambda s: abs(int(s) / 1000 - time.time() - house.off) < 2, 30)
     assert house.HERE in m.ask("name house.test")
-    assert int(m.ask("read /sys/class/block/nvme0n1p2/size")) * 512 > 1.8 * 2**30
+    assert int(m.ask("read /sys/class/block/nvme0n1p4/size")) * 512 > 1.8 * 2**30
     is_(m.ask("init nonsense"), "error what?")
     assert m.ask("init install /etc/passwd").startswith("error not a file of the app")
     m.monitor("system_reset")  # and without a word before
     time.sleep(1)
     m.ready("s100")
-    # The clock is right from the start, though nobody tells the time.
+    assert "SigBlk:\t0000000000000000|" in m.ask("read /proc/self/status")
+    # A machine without a clock of its own goes on from when it was last, though nobody tells the time.
+    m.restart()
+    m.ready("s100")
     m.cut()
+    house.tells, m.more = False, ["-rtc", "base=1970-01-01"]
+    m.on().ready("s100")
+    late = time.time() + house.off - int(m.ask("clock")) / 1000
+    assert 0 < late < 60 * SLOW, late
+    house.tells = True
 
 
 def falls(m):
@@ -168,6 +183,52 @@ def falls(m):
             pass
         m.until("alone", lambda s: s == "1", 20 * SLOW)
         print(f"   there again after {time.monotonic() - began:.2f} s")
+
+
+def greed(m):
+    """A program that eats all memory is ended alone, and one that wants threads without end gets no more."""
+    m.on().ready()
+    assert int(m.ask("threads", 60)) < 4100
+    m.monitor("system_reset")
+    m.ready()
+    try:
+        m.ask("eat", 60 * SLOW)
+        raise AssertionError("it was not ended")
+    except OSError:
+        pass
+    m.ready()
+    assert int(m.ask("read /sys/fs/cgroup/buddy-spoke/memory.events").split("oom_kill ")[1].split("|")[0]) >= 1
+
+
+def no_data(m):
+    """The data cannot be read any more: the program runs all the same, knows, and can tell."""
+    m.on().ready()
+    is_(m.ask("write 1"), "ok")
+    m.cut()
+    size, last = os.path.getsize(m.image), PLACES + 2 * PLACE
+    with open(m.image, "r+b") as f:
+        f.truncate(last)
+        f.truncate(size)  # the list of partitions at the end is gone too, but there is the first one
+    m.on().ready(wait=60 + 30 * SLOW)
+    assert "BUDDY_DATA_LOST" in m.ask("env")
+    is_(m.ask("write 1"), "ok")
+
+
+def other_disk(m):
+    """A second disk with Buddy OS is there, such as an old memory card: only the one that the machine started from is used."""
+    if ARCH != "x86_64":
+        return print("   the emulator's memory card needs a PC")
+    m.on().ready()
+    is_(m.ask("write old"), "ok")
+    m.cut()
+    subprocess.run(["cp", "--sparse=always", m.image, m.image + "2"], check=True)
+    m.on().ready()
+    is_(m.ask("write new"), "ok")
+    m.cut()
+    m.more = ["-drive", f"if=none,id=card2,format=raw,file={m.image}2", "-device", "sdhci-pci", "-device", "sd-card,drive=card2"]
+    m.on().ready()
+    is_(m.ask("read records"), "old|new")
+    assert "mmcblk0p1" in m.ask("list /sys/class/block")
 
 
 def power(m):
@@ -190,7 +251,7 @@ def power(m):
         t.start()
         time.sleep(luck.random() * 0.05)
         m.cut()
-    print(f"   {m.starts} cuts, {len(known)} records, {m.lost} pieces of 4096 bytes never got to the disk")
+    print(f"   {m.starts} cuts, {len(known)} records, {m.lost} pieces of 512 bytes never got to the disk")
 
 
 def quiet(f, *a):
@@ -228,7 +289,7 @@ def update(m):
     is_(m.ask("init keep"), "ok")
     m.cut()
     said = m.on().ready("s200")
-    assert "trial=false failed=" in said, said
+    assert said.endswith("trial=false waiting= failed="), said
     assert m.install("s100").startswith("error s100 is not newer")
     is_(m.ask("read records"), "before")
 
@@ -240,7 +301,7 @@ def comes_back(system):
         m.restart()
         time.sleep(3)
         began = time.monotonic()
-        said = m.until("init state", lambda s: "running=s100 " in s and "failed=" + system in s, 60 * SLOW)
+        said = m.until("init state", lambda s: "running=s100 " in s and "failed=" + system in s, 90 + 60 * SLOW)
         print(f"   the old one is back after {time.monotonic() - began:.0f} s")
         is_(m.ask("write after"), "ok")
     return f
@@ -251,7 +312,7 @@ bad_kernel.__doc__ = "A new system whose kernel is damaged: the old one starts."
 bad_init = comes_back("s202")
 bad_init.__doc__ = "A new system that falls at once: the old one starts."
 hangs = comes_back("s203")
-hangs.__doc__ = "A new system that stands still: the watchdog leads back to the old one."
+hangs.__doc__ = "A new system that stands still before its init is awake: the watchdog leads back to the old one."
 never_keeps = comes_back("s204")
 never_keeps.__doc__ = "A new system that runs, but never shows that it works: its time runs out, and the old one starts."
 
@@ -268,24 +329,68 @@ def cut_on_trial(m):
 
 
 def cuts_in_update(m):
-    """The power fails at any moment while a new system is laid down, or becomes the one that stays."""
+    """The power fails at each single write that decides which system starts, and somewhere in the middle of the rest."""
+    m.on().ready("s100")
+    m.give("s200")
+    m.cut()
+    keep = f"{m.home}/kept"
+    subprocess.run(["cp", "--sparse=always", m.image, keep], check=True)
     seen = {}
-    for turn in range(int(os.environ.get("CUTS", 4))):
-        said = m.on().ready()
-        now = re.search("running=(s\\d+)", said)[1]
-        seen[now] = seen.get(now, 0) + 1
-        if now == "s100":
-            m.give("s200")
-            t = threading.Thread(target=lambda: quiet(m.ask, "init install /data/spoke/new.tar", 60), daemon=True)
-        elif "trial=true" in said:
-            t = threading.Thread(target=lambda: quiet(m.ask, "init keep", 60), daemon=True)
-        else:
-            break
-        t.start()
-        time.sleep(luck.random() * (1.5 if now == "s100" else 0.1))
+    for what in "install /data/spoke/new.tar", "keep":
+        n = 0
+        while True:
+            subprocess.run(["cp", "--sparse=always", keep, m.image], check=True)
+            m.on().ready("s200" if what == "keep" else "s100")
+            left = [n]
+
+            def here(at):
+                if n == 0:
+                    return luck.random() < 0.05
+                if at < PLACES or at == PLACES + 2 * PLACE - 512:
+                    left[0] -= 1
+                return left[0] == 0 and (at < PLACES or at == PLACES + 2 * PLACE - 512)
+            m.disk.cut_at = here
+            answers = []
+            t = threading.Thread(target=lambda: quiet(lambda: answers.append(m.ask("init " + what, 60))), daemon=True)
+            t.start()
+            while t.is_alive() and not m.disk.due.is_set():
+                time.sleep(0.01)
+            whole = not m.disk.due.is_set()
+            m.cut()
+            assert not whole or answers[0].startswith("ok"), answers
+            said = " ".join(re.match(r"ok running=(\w+) trial=(\w+) ", m.on().ready()).groups())
+            now = f"{what.split()[0]}: {said}"
+            seen[now] = seen.get(now, 0) + 1
+            assert said in (["s100 false", "s200 true" if what != "keep" else "s200 false"]), said
+            if said == "s100 false" and what != "keep":
+                is_(m.install("s200"), "ok s200")
+                m.restart()
+                m.ready("s200")
+            m.cut()
+            if whole and n:
+                break
+            n += 1
+        print(f"   {what.split()[0]}: {n - 1} writes, and the power failed at each")
+        subprocess.run(["cp", "--sparse=always", keep, m.image], check=True)
+        m.on().ready("s100")
+        is_(m.install("s200"), "ok s200")
         m.cut()
-    m.on().ready()
-    print(f"   it started as {seen}, and {m.lost} pieces never got to the disk")
+        subprocess.run(["cp", "--sparse=always", m.image, keep], check=True)
+    print(f"   {seen}, and {m.lost} pieces never got to the disk")
+
+
+def fallback(m):
+    """The usual system is damaged on the disk: the one from before starts."""
+    m.on().ready("s100")
+    is_(m.install("s200"), "ok s200")
+    m.restart()
+    m.ready("s200")
+    is_(m.ask("init keep"), "ok")
+    m.cut()
+    with open(m.image, "r+b") as f:
+        f.seek(PLACES + PLACE)
+        f.write(bytes(1 << 20))
+    m.on().ready("s100")
 
 
 def cable(m):
@@ -309,7 +414,7 @@ def cable(m):
     m.until("alone", lambda s: s == "1", 40)
 
 
-TRIALS = [first_start, falls, power, cuts_at_first, update, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable]
+TRIALS = [first_start, falls, greed, no_data, other_disk, fallback, power, cuts_at_first, update, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable]
 NAMES = {next(k for k, v in list(globals().items()) if v is t): t for t in TRIALS}
 
 if __name__ == "__main__":
@@ -318,14 +423,14 @@ if __name__ == "__main__":
             print(f"{name:16}{t.__doc__}")
         sys.exit()
     house.begin()
-    for name in sys.argv[3:]:
+    for name in NAMES if sys.argv[3:] == ["all"] else sys.argv[3:]:
         m = Machine()
         print(f"{ARCH} {name}: {NAMES[name].__doc__} (SEED={SEED})", flush=True)
         try:
             NAMES[name](m)
             print("   good", flush=True)
         except BaseException as e:
-            print(f"   FAILED: {type(e).__name__} {e}\n--- what the machine said last ---\n" + re.sub("\x1b\\[[0-9;?=]*[A-Za-z]|\r", "", m.words)[-3500:])
+            print(f"   FAILED: {type(e).__name__} {e} in line {[f.lineno for f in traceback.extract_tb(e.__traceback__)]}\n--- what the machine said last ---\n" + re.sub("\x1b\\[[0-9;?=]*[A-Za-z]|\r", "", m.words)[-3500:])
             print("--- where it stands ---")
             for _ in range(2):
                 print(m.where(), flush=True)

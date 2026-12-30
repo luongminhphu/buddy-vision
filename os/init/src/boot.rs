@@ -1,77 +1,102 @@
-//! The systems on the first partition: which one starts, which one is on trial, and how a new one gets there.
+//! The systems on the disk: which one starts, which one is on trial, and how a new one gets there.
 //!
-//! Each system is a folder: "s" and a number that only grows. It holds the kernel, `init` (this program), `system` (all the
-//! rest, packed and read only), and what the firmware wants to know. One small file says which folder starts. A new system is
-//! started once, by another small file, and becomes the one that starts only when it has shown that it works.
+//! There are two places, partitions 2 and 3, each for one whole system: a FAT file system that was made when it was built,
+//! with the kernel, `init` (this program), `system` (all the rest, packed and read only) and what the firmware wants to know.
+//! The very last sector of the place says which system is there, and is written only once all of it is.
+//!
+//! Partition 1 says which place starts, in small files that are never made, moved or made longer: one sector is written
+//! over, so it is the old one or the new one. A new system is started once, and becomes the one that starts only when it has
+//! shown that it works. Raspberry Pi calls this "tryboot_a_b"; every other machine has our loader.
 use crate::{say, sys};
 use std::fs::{self, File};
-use std::io::{Error, ErrorKind, Read, Result, Seek, Write};
-use std::path::{Path, PathBuf};
+use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom, Write};
+use std::path::PathBuf;
 
-const SPARE: u64 = 4 << 20; // left free, for the small files
+const SECTOR: u64 = 512;
+const PIECE: usize = 1 << 20;
 
 #[derive(Clone)]
 pub struct Boot {
-    root: PathBuf,
-    ours: String,
+    pub first: PathBuf, // where partition 1 is mounted
+    pub places: [PathBuf; 2],
+    pub ours: usize, // 2 or 3
+    pub pi: bool,
 }
 
 fn bad<T>(what: impl Into<String>) -> Result<T> {
     Err(Error::new(ErrorKind::InvalidData, what.into()))
 }
 
-/// The number in a system's name.
-fn number(name: &str) -> Option<u64> {
-    let digits = name.strip_prefix('s')?;
-    (!digits.starts_with('0') && digits.len() < 20 && digits.bytes().all(|b| b.is_ascii_digit())).then(|| digits.parse().ok())?
+/// What the last sector of a place says, and the first of the file that brings a new system.
+#[derive(Clone, Debug, PartialEq)]
+struct Label {
+    id: u64,
+    size: u64,
+    crc: u32,
 }
 
-fn file_allowed(name: &str) -> bool {
-    let board = |n: &str| !n.is_empty() && n.len() < 60 && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-    matches!(name, "kernel" | "init" | "system" | "cmdline" | "cmdline.txt" | "config.txt") || name.strip_suffix(".dtb").is_some_and(board)
+impl Label {
+    fn parse(raw: &[u8]) -> Option<Self> {
+        let line = std::str::from_utf8(raw).ok()?.split_once('\n')?.0;
+        let mut words = line.split(' ');
+        let good = words.next()? == "buddy-system" && words.next()? == std::env::consts::ARCH;
+        let label = Label { id: words.next()?.strip_prefix('s')?.parse().ok()?, size: words.next()?.parse().ok()?, crc: words.next()?.parse().ok()? };
+        (good && words.next().is_none() && label.id > 0 && label.size > 0).then_some(label)
+    }
 }
 
 impl Boot {
-    pub fn new(root: &str, ours: &str) -> Result<Self> {
-        if number(ours).is_none() {
-            return bad(format!("{ours:?} is no system"));
-        }
-        Ok(Boot { root: root.into(), ours: ours.into() })
+    /// The system in a place, if there is a whole one.
+    fn label(&self, place: usize) -> Option<Label> {
+        let mut raw = [0; SECTOR as usize];
+        let mut f = File::open(&self.places[place - 2]).ok()?;
+        f.seek(SeekFrom::End(-(SECTOR as i64))).ok()?;
+        f.read_exact(&mut raw).ok()?;
+        Label::parse(&raw)
     }
 
-    /// A Raspberry Pi reads config.txt itself. Every other machine has our loader.
-    fn pi(&self) -> bool {
-        self.root.join("config.txt").exists()
+    fn name(&self, place: usize) -> String {
+        self.label(place).map(|l| format!("s{}", l.id)).unwrap_or_default()
     }
 
-    /// The system that starts when nothing else is said.
-    fn usual(&self) -> Result<String> {
-        if !self.pi() {
-            return Ok(fs::read_to_string(self.root.join("buddy/default"))?.trim().to_owned());
+    fn other(&self) -> usize {
+        5 - self.ours
+    }
+
+    /// The place that starts when nothing else is said.
+    fn usual(&self) -> Result<usize> {
+        let (file, before) = if self.pi { ("autoboot.txt", "boot_partition=") } else { ("buddy/default", "") };
+        let said = fs::read_to_string(self.first.join(file))?;
+        said.lines().find_map(|l| l.strip_prefix(before)?.parse().ok()).filter(|p| [2, 3].contains(p)).ok_or_else(|| Error::other(format!("{file} names no place")))
+    }
+
+    fn set_usual(&self, place: usize) -> Result<()> {
+        if self.pi {
+            self.say("autoboot.txt", &format!("[all]\ntryboot_a_b=1\nboot_partition={place}\n[tryboot]\nboot_partition={}\n", 5 - place))
+        } else {
+            self.say("buddy/default", &format!("{place}\n"))
         }
-        let config = fs::read_to_string(self.root.join("config.txt"))?;
-        let folder = config.lines().rev().find_map(|l| l.trim().strip_prefix("os_prefix="));
-        folder.map(|f| f.trim_end_matches('/').to_owned()).ok_or_else(|| Error::other("config.txt names no system"))
+    }
+
+    /// Is there a new one that has not been started yet?
+    fn waiting(&self) -> bool {
+        fs::read_to_string(self.first.join("buddy/next")).is_ok_and(|n| n.trim() == self.other().to_string()) && self.label(self.other()).is_some()
     }
 
     pub fn on_trial(&self) -> Result<bool> {
         Ok(self.usual()? != self.ours)
     }
 
-    /// A newer one that is here, although we are what usually starts: it has not worked.
+    /// A newer one that is here and has been started, although we are what usually starts: it has not worked.
     pub fn failed(&self) -> Option<String> {
-        let ours = number(&self.ours)?;
-        let newest = self.systems().filter_map(|s| number(&s)).max()?;
-        (newest > ours && !self.on_trial().ok()?).then(|| format!("s{newest}"))
+        let (ours, other) = (self.label(self.ours)?, self.label(self.other())?);
+        (other.id > ours.id && !self.waiting() && !self.on_trial().ok()?).then(|| self.name(self.other()))
     }
 
-    /// For the app: which system runs, whether it is on trial, and which one has not worked.
+    /// For the app: which system runs, whether it is on trial, which one waits for a restart, and which one has not worked.
     pub fn state(&self) -> Result<String> {
-        Ok(format!("running={} trial={} failed={}", self.ours, self.on_trial()?, self.failed().unwrap_or_default()))
-    }
-
-    fn systems(&self) -> impl Iterator<Item = String> {
-        fs::read_dir(&self.root).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| number(n).is_some())
+        let waits = if self.waiting() { self.name(self.other()) } else { String::new() };
+        Ok(format!("running={} trial={} waiting={waits} failed={}", self.name(self.ours), self.on_trial()?, self.failed().unwrap_or_default()))
     }
 
     fn writable(&self, yes: bool) -> Result<()> {
@@ -79,29 +104,23 @@ impl Boot {
             return Ok(());
         }
         let how = libc::MS_REMOUNT | libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC | libc::MS_NOATIME | if yes { 0 } else { libc::MS_RDONLY };
-        sys::mount("", self.root.to_str().unwrap(), "", how, "")
+        sys::mount("", self.first.to_str().unwrap(), "", how, "")
     }
 
-    /// The new name goes into one sector, so the file is the old one or the new one, never half.
+    /// Writes over the one sector that such a file has.
     fn say(&self, file: &str, what: &str) -> Result<()> {
-        let (new, to) = (self.root.join("new"), self.root.join(file));
-        let mut f = File::create(&new)?;
-        f.write_all(what.as_bytes())?;
-        f.sync_all()?;
-        fs::rename(&new, &to)?;
-        self.settle()
-    }
-
-    /// All that was changed is on the disk for good. On FAT the first call hands everything to the disk, names too, but lets
-    /// the disk keep it in its own memory. Only the second one makes it write that down.
-    fn settle(&self) -> Result<()> {
-        let root = File::open(&self.root)?;
-        sys::done(unsafe { libc::syncfs(std::os::fd::AsRawFd::as_raw_fd(&root)) })?;
-        root.sync_all()
-    }
-
-    fn config(&self, system: &str) -> Result<String> {
-        Ok(format!("{}\nos_prefix={system}/\n", fs::read_to_string(self.root.join(system).join("config.txt"))?.trim_end()))
+        let whole = format!("{what:\n<width$}", width = SECTOR as usize);
+        self.writable(true)?;
+        let done = (|| {
+            let mut f = File::options().write(true).open(self.first.join(file))?;
+            if f.metadata()?.len() != SECTOR {
+                return bad(format!("{file} is not as it was made"));
+            }
+            f.write_all(whole.as_bytes())?;
+            f.sync_all()
+        })();
+        self.writable(false)?;
+        done
     }
 
     /// We work, so we are the one that starts from now on.
@@ -109,221 +128,165 @@ impl Boot {
         if !self.on_trial()? {
             return Ok(());
         }
-        self.writable(true)?;
-        let done = if self.pi() { self.config(&self.ours).and_then(|c| self.say("config.txt", &c)) } else { self.say("buddy/default", &format!("{}\n", self.ours)) };
-        self.writable(false)?;
-        done.inspect(|_| say!("{} works and stays", self.ours))
+        self.set_usual(self.ours)?;
+        say!("{} works and stays", self.name(self.ours));
+        Ok(())
     }
 
-    /// Puts a new system beside ours, so that the next start tries it. Nothing that ours needs is touched, and the small
-    /// file comes last. The program that asks has checked who made it.
+    /// Lays a new system down in the other place, so that the next start tries it. Nothing that ours needs is touched.
+    ///
+    /// shortcut: the program that asks has checked who made it; check a signature here before the first image is given out.
     pub fn install(&self, mut from: File) -> Result<String> {
         if self.on_trial()? {
             return Err(Error::other("the running system has yet to show that it works"));
         }
-        self.writable(true)?;
-        let done = self.lay_down(&mut from);
-        self.writable(false)?;
-        done
-    }
-
-    fn lay_down(&self, from: &mut File) -> Result<String> {
-        let whole = from.metadata()?.len();
-        let Some(Entry { name, size: size @ 1..=32 }) = Entry::next(from)? else { return bad("this is no system") };
-        let mut id = String::new();
-        (&*from).take(size).read_to_string(&mut id)?;
-        let id = id.trim().to_owned();
-        let (Some(new), true) = (number(&id), name == "id") else { return bad("this is no system") };
-        if new <= number(&self.ours).unwrap() {
-            return bad(format!("{id} is not newer than {}", self.ours));
+        let mut raw = [0; SECTOR as usize];
+        from.read_exact(&mut raw).map_err(|_| Error::other("this is no system"))?;
+        let Some(new) = Label::parse(&raw) else { return bad("this is no system for this machine") };
+        let ours = self.label(self.ours).map_or(0, |l| l.id);
+        if new.id <= ours {
+            return bad(format!("s{} is not newer than s{ours}", new.id));
         }
-        for file in ["tryboot.txt", "buddy/next", "new"] {
-            match fs::remove_file(self.root.join(file)) {
-                Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
-                _ => {}
-            }
+        if from.metadata()?.len().checked_sub(SECTOR) != Some(new.size) {
+            return bad("the new system is cut short");
         }
-        for old in self.systems().filter(|s| *s != self.ours).collect::<Vec<_>>() {
-            fs::remove_dir_all(self.root.join(old))?;
-        }
-        self.settle()?;
-        if free(&self.root)? < whole + SPARE {
+        let mut to = File::options().read(true).write(true).open(&self.places[self.other() - 2])?;
+        let last = to.seek(SeekFrom::End(-(SECTOR as i64)))?;
+        if new.size > last {
             return Err(Error::other("no room for the new system"));
         }
-        let folder = self.root.join(&id);
-        fs::create_dir(&folder)?;
-        let mut have = vec![];
-        from.seek(std::io::SeekFrom::Start(1024))?;
-        while let Some(e) = Entry::next(from)? {
-            if !file_allowed(&e.name) || have.contains(&e.name) {
-                return bad(format!("unexpected in a system: {:?}", e.name));
-            }
-            let at = from.stream_position()?;
-            let mut to = File::options().write(true).create_new(true).open(folder.join(&e.name))?;
-            if std::io::copy(&mut (&*from).take(e.size), &mut to)? != e.size {
-                return bad("the new system is cut short");
-            }
-            sys::settle(&to)?;
-            from.seek(std::io::SeekFrom::Start(at))?;
-            if !same(&mut (&*from).take(e.size), &mut File::open(folder.join(&e.name))?)? {
-                return Err(Error::other(format!("the disk did not keep {}", e.name)));
-            }
-            from.seek(std::io::SeekFrom::Start(at + e.size.next_multiple_of(512)))?;
-            have.push(e.name);
+        // From here on there is none in that place, until all of the new one is.
+        if self.waiting() {
+            self.say("buddy/next", "0\n")?;
         }
-        for need in ["kernel", "init", "system", if self.pi() { "config.txt" } else { "cmdline" }] {
-            if !have.iter().any(|h| h == need) {
-                return bad(format!("the new system lacks {need}"));
-            }
-        }
-        self.settle()?;
-        if self.pi() { self.say("tryboot.txt", &self.config(&id)?)? } else { self.say("buddy/next", &format!("{id}\n"))? }
-        say!("{id} is in place and will be tried");
-        Ok(id)
-    }
-
-    /// What the firmware has to hear at a restart.
-    pub fn words(&self) -> Option<&'static str> {
-        (self.pi() && self.root.join("tryboot.txt").exists()).then_some("0 tryboot")
-    }
-}
-
-fn free(path: &Path) -> Result<u64> {
-    let mut s = unsafe { std::mem::zeroed::<libc::statvfs>() };
-    sys::done(unsafe { libc::statvfs(sys::c(path.to_str().unwrap()).as_ptr(), &mut s) })?;
-    #[allow(clippy::unnecessary_cast)] // not the same size on every chip
-    Ok(s.f_bavail as u64 * s.f_frsize as u64)
-}
-
-fn same(a: &mut impl Read, b: &mut impl Read) -> Result<bool> {
-    let (mut one, mut two) = (vec![0; 1 << 16], vec![0; 1 << 16]);
-    loop {
-        let size = a.read(&mut one)?;
-        if size == 0 {
-            return Ok(b.read(&mut two[..1])? == 0);
-        }
-        match b.read_exact(&mut two[..size]) {
-            Err(e) if e.kind() == ErrorKind::UnexpectedEof => return Ok(false),
-            r => r?,
-        }
-        if one[..size] != two[..size] {
-            return Ok(false);
-        }
-    }
-}
-
-/// One file in a tar.
-struct Entry {
-    name: String,
-    size: u64,
-}
-
-impl Entry {
-    fn next(from: &mut File) -> Result<Option<Self>> {
-        let mut b = [0; 512];
-        match from.read_exact(&mut b) {
-            Err(e) if e.kind() == ErrorKind::UnexpectedEof => return bad("the new system is cut short"),
-            r => r?,
-        }
-        if b == [0; 512] {
-            return Ok(None);
-        }
-        let text = |b: &[u8]| std::str::from_utf8(b).ok().map(|s| s.trim_matches([' ', '\0']).to_owned());
-        let octal = |b: &[u8]| text(b).and_then(|s| u64::from_str_radix(&s, 8).ok());
-        let sum: u64 = b.iter().enumerate().map(|(i, b)| if (148..156).contains(&i) { 32 } else { *b as u64 }).sum();
-        let (Some(name), Some(size), Some(said)) = (text(&b[..100]), octal(&b[124..136]), octal(&b[148..156])) else { return bad("unreadable") };
-        if said != sum || !matches!(b[156], 0 | b'0') {
+        to.write_all(&[0; SECTOR as usize])?;
+        to.sync_all()?;
+        to.seek(SeekFrom::Start(0))?;
+        if copy(&mut from, Some(&mut to), new.size)? != new.crc {
             return bad("the new system is damaged");
         }
-        Ok(Some(Entry { name, size }))
+        to.seek(SeekFrom::Start(0))?;
+        if copy(&mut to, None, new.size)? != new.crc {
+            return Err(Error::other("the disk did not keep the new system"));
+        }
+        to.seek(SeekFrom::Start(last))?;
+        to.write_all(&raw)?;
+        to.sync_all()?;
+        self.say("buddy/next", &format!("{}\n", self.other()))?;
+        say!("s{} is in place and will be tried", new.id);
+        Ok(format!("s{}", new.id))
     }
+
+    /// What the firmware has to hear at a restart. A Raspberry Pi's tries the new one only when it is told so. From then on
+    /// that one counts as started, as with our loader.
+    pub fn words(&self) -> Option<&'static str> {
+        (self.pi && self.waiting() && self.say("buddy/next", "0\n").is_ok()).then_some("0 tryboot")
+    }
+}
+
+/// Reads so much, writes it down for good if it has to go somewhere, and tells its CRC32. The memory stays small.
+fn copy(from: &mut File, mut to: Option<&mut File>, size: u64) -> Result<u32> {
+    let mut piece = vec![0; PIECE];
+    let (mut crc, mut left) = (!0, size);
+    while left > 0 {
+        let now = left.min(PIECE as u64) as usize;
+        from.read_exact(&mut piece[..now])?;
+        crc = sys::crc(crc, &piece[..now]);
+        left -= now as u64;
+        if let Some(to) = &mut to {
+            to.write_all(&piece[..now])?;
+            if left % (16 << 20) == 0 || left < PIECE as u64 {
+                sys::settle(to)?;
+            }
+        }
+    }
+    Ok(!crc)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Command;
 
-    fn place(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("buddy-boot-{}-{name}", std::process::id()));
+    const ROOM: usize = 3 << 20;
+
+    fn crc(b: &[u8]) -> u32 {
+        !sys::crc(!0, b)
+    }
+
+    fn pack(id: u64, body: &[u8]) -> Vec<u8> {
+        let mut all = format!("buddy-system {} s{id} {} {}\n", std::env::consts::ARCH, body.len(), crc(body)).into_bytes();
+        all.resize(512, 0);
+        [&all, body].concat()
+    }
+
+    fn machine(name: &str, pi: bool) -> Boot {
+        let p = std::env::temp_dir().join(format!("buddy-boot-{}-{name}-{pi}", std::process::id()));
         let _ = fs::remove_dir_all(&p);
-        fs::create_dir_all(p.join("boot/buddy")).unwrap();
-        p
+        fs::create_dir_all(p.join("buddy")).unwrap();
+        let sector = |s: &str| format!("{s:\n<512}");
+        fs::write(p.join("buddy/next"), sector("0")).unwrap();
+        fs::write(p.join("buddy/default"), sector("2")).unwrap();
+        fs::write(p.join("autoboot.txt"), sector("[all]\ntryboot_a_b=1\nboot_partition=2\n[tryboot]\nboot_partition=3")).unwrap();
+        let mut a = vec![0; ROOM];
+        a[ROOM - 512..].copy_from_slice(&pack(5, b"old")[..512]);
+        fs::write(p.join("a"), a).unwrap();
+        fs::write(p.join("b"), vec![0; ROOM]).unwrap();
+        Boot { places: [p.join("a"), p.join("b")], first: p, ours: 2, pi }
     }
 
-    fn pack(p: &Path, id: &str, files: &[(&str, &[u8])]) -> File {
-        let from = p.join("from");
-        let _ = fs::remove_dir_all(&from);
-        fs::create_dir(&from).unwrap();
-        fs::write(from.join("id"), id).unwrap();
-        files.iter().for_each(|(n, b)| fs::write(from.join(n), b).unwrap());
-        let tar = p.join("new.tar");
-        let ok = Command::new("tar").arg("-C").arg(&from).arg("--format=ustar").arg("-cf").arg(&tar).arg("id").args(files.iter().map(|(n, _)| n)).status().unwrap();
-        assert!(ok.success());
-        File::open(tar).unwrap()
+    fn file(b: &Boot, raw: &[u8]) -> File {
+        fs::write(b.first.join("new"), raw).unwrap();
+        File::open(b.first.join("new")).unwrap()
     }
-
-    const GOOD: &[(&str, &[u8])] = &[("kernel", &[1; 5000]), ("init", b"i"), ("system", &[3; 200_000]), ("cmdline", b"quiet\n"), ("config.txt", b"arm_64bit=1\n")];
 
     #[test]
     fn a_new_system_is_tried_and_stays() {
+        assert_eq!(crc(b"123456789"), 0xcbf4_3926);
         for pi in [false, true] {
-            let p = place(if pi { "pi" } else { "pc" });
-            let root = p.join("boot");
-            for old in ["s5", "s3"] {
-                fs::create_dir(root.join(old)).unwrap();
-                fs::write(root.join(old).join("kernel"), old).unwrap();
+            let old = machine("good", pi);
+            let body: Vec<u8> = (0..ROOM - 512).map(|i| (i / 7) as u8).collect(); // exactly as large as the place
+            assert_eq!(old.state().unwrap(), "running=s5 trial=false waiting= failed=");
+            assert_eq!(old.words(), None);
+            assert_eq!(old.install(file(&old, &pack(12, &body))).unwrap(), "s12");
+            assert_eq!(old.state().unwrap(), "running=s5 trial=false waiting=s12 failed=");
+            assert!(fs::read(&old.places[1]).unwrap().starts_with(&body));
+            assert_eq!(old.words(), pi.then_some("0 tryboot"));
+            if !pi {
+                old.say("buddy/next", "0\n").unwrap(); // as the loader does
             }
-            if pi { fs::write(root.join("config.txt"), "arm_64bit=1\nos_prefix=s5/\n") } else { fs::write(root.join("buddy/default"), "s5\n") }.unwrap();
-            let boot = Boot::new(root.to_str().unwrap(), "s5").unwrap();
-            assert!(!boot.on_trial().unwrap() && boot.failed().is_none());
-            assert_eq!(boot.words(), None);
-            assert_eq!(boot.install(pack(&p, "s12", GOOD)).unwrap(), "s12");
-            assert!(!root.join("s3").exists() && root.join("s5/kernel").exists());
-            assert_eq!(fs::read(root.join("s12/system")).unwrap(), [3; 200_000]);
-            assert_eq!(boot.usual().unwrap(), "s5");
-            assert_eq!(boot.words(), pi.then_some("0 tryboot"));
-            // Seen from the old one, later: it came back.
-            assert_eq!(boot.failed().as_deref(), Some("s12"));
-            let new = Boot::new(root.to_str().unwrap(), "s12").unwrap();
-            assert!(new.on_trial().unwrap() && new.failed().is_none());
-            assert!(new.install(pack(&p, "s13", GOOD)).is_err(), "nothing is laid down while on trial");
+            assert_eq!(old.words(), None, "tried once");
+            assert_eq!(old.state().unwrap(), "running=s5 trial=false waiting= failed=s12", "seen from the old one: it came back");
+            let new = Boot { ours: 3, ..old.clone() };
+            assert_eq!(new.state().unwrap(), "running=s12 trial=true waiting= failed=");
+            assert!(new.install(file(&new, &pack(13, b"x"))).is_err(), "nothing is laid down while on trial");
             new.keep().unwrap();
-            assert!(!new.on_trial().unwrap() && root.join("s5").exists());
-            fs::remove_dir_all(&p).unwrap();
+            assert_eq!(new.state().unwrap(), "running=s12 trial=false waiting= failed=");
+            assert_eq!(new.install(file(&new, &pack(13, b"x"))).unwrap(), "s13", "and the next one goes where the first was");
+            assert_eq!(new.state().unwrap(), "running=s12 trial=false waiting=s13 failed=");
+            fs::remove_dir_all(&old.first).unwrap();
         }
     }
 
     #[test]
     fn what_is_not_a_system_changes_nothing_that_starts() {
-        let p = place("bad");
-        let root = p.join("boot");
-        fs::create_dir(root.join("s5")).unwrap();
-        fs::write(root.join("buddy/default"), "s5\n").unwrap();
-        let boot = Boot::new(root.to_str().unwrap(), "s5").unwrap();
-        let without = |n: &str| GOOD.iter().copied().filter(|(m, _)| *m != n).collect::<Vec<_>>();
-        let with = |n: &'static str| [GOOD, &[(n, b"x".as_slice())]].concat();
-        let mut wrong = vec![pack(&p, "s5", GOOD), pack(&p, "s4", GOOD), pack(&p, "s-1", GOOD), pack(&p, "../s9", GOOD), pack(&p, "", GOOD)];
-        wrong.extend(["kernel", "init", "system", "cmdline"].map(|n| pack(&p, "s9", &without(n))));
-        wrong.extend(["passwd", ".dtb", "A.dtb"].map(|n| pack(&p, "s9", &with(n))));
-        // Cut short, at many places, and with one bit turned in the head of a file.
-        for cut in [0, 100, 512, 700, 1024, 1500, 3000, 100_000, 208_000] {
-            drop(pack(&p, "s9", GOOD));
-            let f = File::options().read(true).write(true).open(p.join("new.tar")).unwrap();
-            f.set_len(cut).unwrap();
-            fs::rename(p.join("new.tar"), p.join("cut")).unwrap();
-            wrong.push(f);
+        let b = machine("bad", false);
+        let good = pack(9, &[7; 5000]);
+        let turned = |at: usize| {
+            let mut g = good.clone();
+            g[at] ^= 1;
+            g
+        };
+        let mut wrong = vec![pack(5, b"same"), pack(4, b"older"), pack(0, b"none"), pack(9, &vec![1; ROOM - 511]), pack(9, b""), [&good[..], b"x"].concat()];
+        wrong.extend([0, 1, 511, 512, 513, 5000].map(|cut| good[..cut].to_vec()));
+        wrong.extend([0, 14, 20, 512, 5511].map(turned));
+        wrong.push(String::from_utf8_lossy(&good).replace(std::env::consts::ARCH, "other").into_bytes());
+        for (i, w) in wrong.iter().enumerate() {
+            assert!(b.install(file(&b, w)).is_err(), "number {i} was taken");
+            assert_eq!(b.state().unwrap(), "running=s5 trial=false waiting= failed=", "number {i}");
         }
-        drop(pack(&p, "s9", GOOD));
-        let mut b = fs::read(p.join("new.tar")).unwrap();
-        b[1024 + 130] ^= 1;
-        fs::write(p.join("new.tar"), b).unwrap();
-        wrong.push(File::open(p.join("new.tar")).unwrap());
-        for (i, f) in wrong.into_iter().enumerate() {
-            assert!(boot.install(f).is_err(), "number {i} was taken");
-            assert!(!root.join("buddy/next").exists() && boot.usual().unwrap() == "s5" && root.join("s5").exists(), "number {i}");
-        }
-        assert!(boot.install(pack(&p, "s9", GOOD)).is_ok(), "and a good one still goes in after all that");
-        fs::remove_dir_all(&p).unwrap();
+        assert_eq!(b.install(file(&b, &good)).unwrap(), "s9");
+        assert!(b.install(file(&b, &turned(600)).try_clone().unwrap()).is_err());
+        assert_eq!(b.state().unwrap(), "running=s5 trial=false waiting= failed=", "the one that waited is gone, and nobody starts what is half there");
+        fs::remove_dir_all(&b.first).unwrap();
     }
 }

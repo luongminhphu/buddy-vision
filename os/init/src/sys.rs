@@ -28,7 +28,7 @@ pub fn mount(from: &str, to: &str, kind: &str, flags: libc::c_ulong, words: &str
 }
 
 pub fn unmount(from: &str) -> Result<()> {
-    done(unsafe { libc::umount2(c(from).as_ptr(), 0) }).map(drop)
+    patiently(120, || done(unsafe { libc::umount2(c(from).as_ptr(), 0) })).map(drop)
 }
 
 /// How long the machine runs.
@@ -50,6 +50,26 @@ pub fn settle(file: &fs::File) -> Result<()> {
     unsafe { libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
     Ok(())
 }
+
+/// Goes on with a CRC32, which begins and ends turned round: `!crc(!0, all)`.
+pub fn crc(so_far: u32, b: &[u8]) -> u32 {
+    b.iter().fold(so_far, |c, b| CRC[(c as u8 ^ b) as usize] ^ (c >> 8))
+}
+
+const CRC: [u32; 256] = {
+    let mut all = [0; 256];
+    let mut i = 0;
+    while i < 256 {
+        let (mut c, mut bit) = (i as u32, 0);
+        while bit < 8 {
+            c = if c & 1 == 1 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+            bit += 1;
+        }
+        all[i] = c;
+        i += 1;
+    }
+    all
+};
 
 static LOG: OnceLock<fs::File> = OnceLock::new();
 
@@ -81,6 +101,24 @@ pub fn wake_dog() {
     }
 }
 
+/// For the few calls that may rightly take longer than the watchdog waits, such as mounting a large disk after a power cut:
+/// it is fed meanwhile, but not longer than this.
+pub fn patiently<T>(seconds: u64, what: impl FnOnce() -> T) -> T {
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|s| {
+        s.spawn(move || {
+            for _ in 0..seconds {
+                feed_dog();
+                if wait.recv_timeout(Duration::from_secs(1)) != Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                    break;
+                }
+            }
+        });
+        let _done = done; // gone when this ends, however it does
+        what()
+    })
+}
+
 pub fn feed_dog() {
     if let Some(mut dog) = DOG.get() {
         let _ = dog.write(b"1");
@@ -97,10 +135,10 @@ macro_rules! grave {
     ($($what:tt)*) => { $crate::sys::log(true, "init", &format!($($what)*)) };
 }
 
-/// Starts the machine again, at once. With words for the firmware of a Raspberry Pi, if there are any.
+/// Starts the machine again, at once, when the disks have all. With words for the firmware of a Raspberry Pi, if there are any.
 pub fn restart(words: Option<&str>) -> ! {
+    patiently(120, || unsafe { libc::sync() });
     unsafe {
-        libc::sync();
         if let Some(words) = words {
             let (one, two, how) = (libc::LINUX_REBOOT_MAGIC1, libc::LINUX_REBOOT_MAGIC2, libc::LINUX_REBOOT_CMD_RESTART2);
             libc::syscall(libc::SYS_reboot, one, two, how, c(words).as_ptr());

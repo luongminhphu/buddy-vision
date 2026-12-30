@@ -9,31 +9,48 @@ install Buddy Vision.
 
 ## How it starts
 
-1. The firmware. A Raspberry Pi's reads `config.txt`. A machine with UEFI starts [`loader`](loader/src/main.rs), which reads which
-   system is next.
+1. The firmware. A Raspberry Pi's reads `autoboot.txt` and `config.txt`. A machine with UEFI starts
+   [`loader`](loader/src/main.rs). Both then know which of two places holds the system to start.
 2. The kernel, from [`kernel/`](kernel): one source for all machines, with every option written down and the reason beside it.
-3. [`init`](init/src), process 1. It lies in memory, wakes the watchdog, finds the disk, mounts the system and the data, keeps the
-   network, the time and the programs going, and takes new systems in.
+   The machine's watchdog is awake from here on.
+3. [`init`](init/src), process 1. It lies in memory, finds the disk, mounts the system and the data, keeps the network, the time
+   and the programs going, and takes new systems in.
 
 ## The disk
 
 | | |
 |---|---|
-| Partition 1, FAT | a folder `s<number>` for each system: `kernel`, `init`, `system` (all the rest, packed and read only) and what the firmware wants to know |
-| Partition 2, ext4 | the data. The first start makes it as large as the disk |
+| Partition 1, 64 MB | which place starts: `buddy/default` and `buddy/next` (on a Raspberry Pi `autoboot.txt`), and the loader |
+| Partitions 2 and 3, 1 GB each | the places, each for one whole system: a FAT file system made when it was built, laid down as it is |
+| Partition 4, all the rest | the data, ext4. The first start makes it as large as the disk |
 
-`buddy/default` names the system that starts (on a Raspberry Pi: `config.txt`). `buddy/next` (`tryboot.txt`) names one that is
-started once, on trial. It becomes the usual one only when the app says `keep`. After a crash, a hang, a power cut, or ten minutes
-without that word the old one starts again.
+A new system goes to the place that is not in use, and is read back before anything says that it is there. It is started once, on
+trial, and becomes the usual one only when the app says `keep`. After a crash, a hang, a power cut, or ten minutes without that word
+the old one starts again. What decides is always one sector, written over in one go; no file there is ever made, moved or grown. When
+the usual system is damaged, the other one starts.
 
 ## How the app speaks with it
 
 At the socket `/run/buddy/init`, one line each time, answered with `ok ...` or `error ...`:
 
-- `state`: which system runs, whether it is on trial, and which one has not worked
-- `install <file>`: puts a new system beside the running one. The app has checked before who made it
-- `restart`
+- `state`: which system runs, whether it is on trial, which one waits for a restart, and which one has not worked
+- `install <file>`: lays a new system down
+- `restart`: also what starts the new one
 - `keep`: this system works
+
+A program finds `BUDDY_DATA_LOST` in its environment when the data could not be read, even after repairs: it runs without, so that it
+can say so. `BUDDY_OLD_CLOCK` says that nobody has told the time yet.
+
+## Before the first real machine
+
+- **Signatures.** For now `install` believes the app, which has checked who made the system. The app faces the internet, so init has to
+  check that itself, before any image is given out.
+- **A program that stands still.** One that ends is started again; one that hangs is not noticed yet.
+- **Limits.** Disks with sectors of 512 bytes only. Secure Boot has to be off, and a mini computer has to be told in its firmware to
+  start when the power comes back: once, by hand. A PC whose new kernel hangs in its first second, before the watchdog's driver, stays
+  so until the plug is pulled; then the old system starts. A Raspberry Pi has no such gap.
+- **Never tried:** everything of a Raspberry Pi's own, from its firmware's two places to its network, card and watchdog. The emulator's
+  ARM machine has UEFI.
 
 ## Trying it
 

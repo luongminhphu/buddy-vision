@@ -35,4 +35,4 @@ jobs:
       - run: cargo test --locked
         working-directory: os/init
       - run: sudo --preserve-env=PATH,HOME os/try/prepare.sh ${{ matrix.arch }} made
-      - run: sudo unshare -n python3 os/try/try.py ${{ matrix.arch }} made first_start falls power cuts_at_first update bad_kernel bad_init hangs never_keeps cut_on_trial cuts_in_update cable
+      - run: sudo unshare -n python3 os/try/try.py ${{ matrix.arch }} made all

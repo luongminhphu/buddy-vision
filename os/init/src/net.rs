@@ -138,7 +138,9 @@ pub fn keep() -> Result<()> {
         if now_on.as_ref().is_none_or(|(card, ..)| !plugged(card)) {
             let all = cards();
             for card in &all {
-                net.up(&card.name)?;
+                if let Err(e) = net.up(&card.name) {
+                    grave!("{}: {e}", card.name); // the others may work
+                }
             }
             let next = all.into_iter().find(plugged);
             match (&mut now_on, next) {

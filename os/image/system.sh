@@ -1,25 +1,26 @@
 #!/bin/sh
 # Packs one system: system.sh <arch> <id> <kernel folder> <tools folder> <folder with the programs> <folder for the result>
-# The result is a folder "s<id>" for a disk, and "s<id>.tar" for machines that run already. It needs Rust, mkfs.erofs, cpio.
+# The result is one file, "s<id>": a line that says what it is (../init/src/boot.rs reads it), then a FAT file system that is laid
+# down as it is, on a new disk or beside a running system. It needs Rust, erofs-utils, cpio, zstd, dosfstools and mtools.
 set -eu
 arch=$1 id=s$2 kernel=$3 tools=$4 programs=$5 out=$(mkdir -p "$6" && cd "$6" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 case $arch in arm64) chip=aarch64 ;; x86_64) chip=x86_64 ;; esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-rm -rf "${out:?}/$id" "$out/$id.tar"
-mkdir "$out/$id"
+new=$work/new
+mkdir "$new"
 
 # What starts from memory: only our init, and the names that it mounts things at.
 if [ -z "${INIT:-}" ]; then
 	(cd "$here/../init" && cargo build -q --release --locked --target $chip-unknown-linux-musl)
 	INIT=$here/../init/target/$chip-unknown-linux-musl/release/init
 fi
-mkdir -p "$work/first/dev" "$work/first/proc" "$work/first/sys" "$work/first/boot" "$work/first/system"
+mkdir -p "$work/first/dev" "$work/first/proc" "$work/first/sys" "$work/first/boot" "$work/first/ours" "$work/first/system"
 cp "$INIT" "$work/first/init"
 mknod -m 600 "$work/first/dev/console" c 5 1
 find "$work/first" -exec touch -h -d @0 {} +
-(cd "$work/first" && find . | LC_ALL=C sort | cpio -o -H newc --reproducible -R 0:0 2> /dev/null) | zstd -q -19 > "$out/$id/init"
+(cd "$work/first" && find . | LC_ALL=C sort | cpio -o -H newc --reproducible -R 0:0 2> /dev/null) | zstd -q -19 > "$new/init"
 
 # All the rest: the programs and what they read. Nothing else is in it, no shell either.
 root=$work/root
@@ -35,19 +36,19 @@ echo "127.0.0.1 localhost buddy
 ::1 localhost" > "$root/etc/hosts"
 ln -s /run/resolv.conf "$root/etc/resolv.conf"
 cp /etc/ssl/certs/ca-certificates.crt "$root/etc/ssl/certs/"
-mkfs.erofs -zlz4hc,12 -C65536 -T0 -U 00000000-0000-0000-0000-000000000000 --all-root "$out/$id/system" "$root" > /dev/null
+mkfs.erofs -zlz4hc,12 -C65536 -T0 -U 00000000-0000-0000-0000-000000000000 --all-root "$new/system" "$root" > /dev/null
 
 # What a mini computer's loader and a Raspberry Pi's firmware tell the kernel. "quiet" keeps the slow serial port to what is grave.
-cp "$kernel/kernel" "$out/$id/kernel"
+cp "$kernel/kernel" "$new/kernel"
 words="quiet ${WORDS:-}"
 # gzip ends with the CRC32 of what went in and its size. Our loader starts no kernel that differs.
-seal=kernel=$(gzip -1c "$out/$id/kernel" | tail -c 8 | od -An -tu4 | awk '{print $1 ":" $2}')
+seal=kernel=$(gzip -1c "${SEALED:-$new/kernel}" | tail -c 8 | od -An -tu4 | awk '{print $1 ":" $2}')
 case $arch in
 arm64)
-	cp "$kernel"/*.dtb "$out/$id/"
-	echo "$seal console=ttyAMA0 $words" > "$out/$id/cmdline"
-	echo "system=$id console=ttyAMA10,115200 $words" > "$out/$id/cmdline.txt"
-	cat > "$out/$id/config.txt" <<-CONFIG
+	cp "$kernel"/*.dtb "$new/"
+	echo "$seal console=ttyAMA0 $words" > "$new/cmdline"
+	echo "console=ttyAMA10,115200 $words" > "$new/cmdline.txt"
+	cat > "$new/config.txt" <<-CONFIG
 	arm_64bit=1
 	kernel=kernel
 	initramfs init followkernel
@@ -57,10 +58,27 @@ arm64)
 	auto_initramfs=0
 	camera_auto_detect=0
 	display_auto_detect=0
+	# From here to our init the machine's own watchdog is awake, and starts the old system again when this one stands still.
+	kernel_watchdog_timeout=60
+	[pi5]
+	dtparam=pciex1
+	[cm4]
+	otg_mode=1
 	CONFIG
 	;;
-x86_64) echo "$seal console=ttyS0,115200 $words" > "$out/$id/cmdline" ;;
+x86_64) echo "$seal console=ttyS0,115200 $words" > "$new/cmdline" ;;
 esac
-echo "$id" > "$work/id"
-tar --format=ustar --owner=0 --group=0 --mtime=@0 -cf "$out/$id.tar" -C "$work" id -C "$out/$id" $(ls "$out/$id")
-du -k "$out/$id"/* >&2
+[ -z "${PI_FIRMWARE:-}" ] || cp "$PI_FIRMWARE"/* "$new/" # a Raspberry Pi 4 reads these; a 5 has them in its own memory
+
+# Room for the tables of FAT32, which has 65525 clusters at the least, and one more MB for each 50.
+size=$(du -sm --apparent-size "$new" | cut -f1)
+size=$((size + size / 50 + 4))
+[ "$size" -ge 40 ] || size=40
+truncate -s "${size}M" "$work/fat"
+mkfs.fat -F 32 -n BUDDY -i 42554459 "$work/fat" > /dev/null
+export MTOOLS_SKIP_CHECK=1 SOURCE_DATE_EPOCH=0
+find "$new" -exec touch -d @315532800 {} +
+mcopy -m -i "$work/fat" "$new"/* ::/
+{ printf 'buddy-system %s %s %s %s\n' "$chip" "$id" "$((size << 20))" "$(gzip -1c "$work/fat" | tail -c 8 | od -An -tu4 | awk '{print $1}')"; head -c 512 /dev/zero; } | head -c 512 > "$out/$id"
+cat "$work/fat" >> "$out/$id"
+du -k "$new"/* >&2

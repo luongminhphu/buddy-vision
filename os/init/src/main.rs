@@ -22,22 +22,26 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::Duration;
 
-/// The programs of the app never run as root. This is the number that they have on Docker too.
+/// The programs of the app never run as root. This is the number that the app has on Docker too, and the only one that may
+/// ask for something at our door.
 const APP: u32 = 10001;
 const ASK: &str = "/run/buddy/init";
-const TRIAL: u64 = 10 * 60; // seconds
+const TRIAL: u64 = 10 * 60; // seconds from when the programs start
 const CLOCK: &str = "/data/clock";
 const NO_MORE_FD: u64 = 1 << 16;
+const NO_MORE_THREADS: u32 = 4096;
 
 struct Program {
     name: &'static str,
+    /// Each has its own number, so one that was taken over cannot touch the others. The kernel knows no names for them.
+    user: u32,
     words: &'static [&'static str],
     /// What it may change, and where it starts.
     home: &'static str,
 }
 
 /// What this system may bring. A program that is not in it is not started.
-const PROGRAMS: [Program; 1] = [Program { name: "buddy-spoke", words: &["appliance"], home: "/data/spoke" }];
+const PROGRAMS: [Program; 1] = [Program { name: "buddy-spoke", user: APP, words: &["appliance"], home: "/data/spoke" }];
 
 enum Event {
     Ended,                 // some program did
@@ -75,24 +79,34 @@ fn start() -> Result<()> {
     sys::done(unsafe { libc::sigprocmask(libc::SIG_BLOCK, &child_signal(), std::ptr::null_mut()) })?;
     sys::wake_dog();
     let given = fs::read_to_string("/proc/cmdline")?;
-    let ours = given.split_whitespace().find_map(|w| w.strip_prefix("system=")).ok_or_else(|| Error::other("the kernel was not told which system this is"))?;
-    let on = disk::find(ours);
+    let word = |name: &str| given.split_whitespace().find_map(|w| w.strip_prefix(name));
+    let pi = firmware("partition").is_some();
+    let (place, way) = if pi {
+        (firmware("partition"), match firmware("boot-mode") { Some(1) => "/mmc", Some(4 | 5) => "/usb", Some(6) => "/nvme", _ => "/" })
+    } else {
+        (word("place=").and_then(|p| p.parse().ok()), word("way=").unwrap_or("/"))
+    };
+    let place @ (2 | 3) = place.unwrap_or(0) as usize else { return Err(Error::other("the kernel was not told where this system is")) };
+    let on = disk::find(way);
+    sys::mount(&on.parts[0], "/boot", "vfat", disk::FLAGS | NOEXEC | libc::MS_RDONLY, "")?;
+    sys::mount(&on.parts[place - 1], "/ours", "vfat", disk::FLAGS | NOEXEC | libc::MS_RDONLY, "")?;
     // The file itself is mounted, without a second disk or a copy in memory in between.
-    sys::mount(&format!("/boot/{ours}/system"), "/system", "erofs", NOSUID | NODEV | libc::MS_RDONLY, "")?;
+    sys::mount("/ours/system", "/system", "erofs", NOSUID | NODEV | libc::MS_RDONLY, "")?;
     for (from, to) in [("/proc", "/system/proc"), ("/sys", "/system/sys"), ("/dev", "/system/dev"), ("/boot", "/system/boot")] {
         sys::mount(from, to, "", libc::MS_MOVE, "")?;
     }
     std::os::unix::fs::chroot("/system")?;
     std::env::set_current_dir("/")?;
     sys::mount("run", "/run", "tmpfs", NOSUID | NODEV | NOEXEC, "mode=755,size=16m")?;
-    sys::mount("tmp", "/tmp", "tmpfs", NOSUID | NODEV | NOEXEC, "mode=1777")?;
+    sys::mount("tmp", "/tmp", "tmpfs", NOSUID | NODEV | NOEXEC, "mode=1777,size=20%")?;
     fs::create_dir("/dev/shm")?;
-    sys::mount("shm", "/dev/shm", "tmpfs", NOSUID | NODEV | NOEXEC, "mode=1777")?;
+    sys::mount("shm", "/dev/shm", "tmpfs", NOSUID | NODEV | NOEXEC, "mode=1777,size=40%")?;
     sys::mount("groups", "/sys/fs/cgroup", "cgroup2", NOSUID | NODEV | NOEXEC, "")?;
+    fs::write("/sys/fs/cgroup/cgroup.subtree_control", "+memory +pids")?;
     fs::write("/proc/sys/kernel/printk_devkmsg", "on\n")?;
     fs::write("/proc/sys/kernel/hostname", "buddy\n")?;
-    let boot = Boot::new("/boot", ours)?;
-    let seconds = given.split_whitespace().find_map(|w| w.strip_prefix("trial=")?.parse().ok()).unwrap_or(TRIAL);
+    let boot = Boot { first: "/boot".into(), places: [on.parts[1].clone().into(), on.parts[2].clone().into()], ours: place, pi };
+    let seconds = word("trial=").and_then(|s| s.parse().ok()).unwrap_or(TRIAL);
     let trial = boot.on_trial()?.then(|| Duration::from_secs(seconds));
     if trial.is_some() {
         say!("this system is on trial");
@@ -102,9 +116,29 @@ fn start() -> Result<()> {
     }
     // The network does not wait for the disk.
     thread::Builder::new().name("network".into()).spawn(net::run)?;
-    disk::data(&on, "/data")?;
+    let mut tries = 1;
+    let lost = loop {
+        match disk::data(&on, "/data") {
+            Ok(()) => {
+                say!("the data is there");
+                break None;
+            }
+            // Nobody has a screen here. Without its data the app can still be reached, and say what is wrong.
+            Err(e) if tries == 3 && trial.is_none() => {
+                grave!("going on without the data: {e}");
+                sys::mount("lost", "/data", "tmpfs", disk::FLAGS | NOEXEC, "size=5%")?;
+                break Some(e.to_string());
+            }
+            Err(e) if tries == 3 => return Err(e),
+            Err(e) => grave!("the data: {e}"),
+        }
+        tries += 1;
+        for _ in 0..5 {
+            sys::feed_dog();
+            thread::sleep(Duration::from_secs(1));
+        }
+    };
     remember_clock();
-    say!("the data is there");
     let (tell, hear) = channel();
     fs::create_dir("/run/buddy")?;
     let door = UnixListener::bind(ASK)?;
@@ -113,7 +147,12 @@ fn start() -> Result<()> {
     let (b, t) = (boot.clone(), tell.clone());
     thread::Builder::new().name("door".into()).spawn(move || answer(door, &b, &t))?;
     children(tell)?;
-    keep(&boot, trial, &hear)
+    keep(&boot, trial.map(|t| t + sys::up()), &hear, lost.as_deref())
+}
+
+/// What a Raspberry Pi's firmware says about how it started: numbers, the largest byte first.
+fn firmware(what: &str) -> Option<u32> {
+    fs::read(format!("/proc/device-tree/chosen/bootloader/{what}")).ok()?.try_into().ok().map(u32::from_be_bytes)
 }
 
 /// The signal that a program has ended. It is blocked before there is a second thread, or that one would swallow it.
@@ -136,14 +175,14 @@ fn children(tell: Sender<Event>) -> Result<()> {
     Ok(())
 }
 
-fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>) -> Result<()> {
+fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: Option<&str>) -> Result<()> {
     let mut all: Vec<Running> = PROGRAMS.iter().filter(|p| fs::exists(format!("/bin/{}", p.name)).unwrap_or(false))
         .map(|program| Running { program, pid: 0, since: Duration::ZERO, falls: 0, next: Duration::ZERO }).collect();
     let mut clock_saved = sys::up();
     loop {
         let now = sys::up();
         for r in all.iter_mut().filter(|r| r.pid == 0 && r.next <= now) {
-            match run(r.program) {
+            match run(r.program, lost) {
                 Ok(pid) => (r.pid, r.since) = (pid, now),
                 Err(e) => {
                     grave!("{} cannot start: {e}", r.program.name);
@@ -202,13 +241,17 @@ fn group(p: &Program) -> String {
     format!("/sys/fs/cgroup/{}", p.name)
 }
 
-fn run(p: &'static Program) -> Result<i32> {
+fn run(p: &'static Program, lost: Option<&str>) -> Result<i32> {
     // What it leaves behind when it ends is found by its group.
     if !fs::exists(group(p))? {
         fs::create_dir(group(p))?;
+        // One that eats all memory, or starts others without end, is stopped before the machine stands still.
+        let memory = fs::read_to_string("/proc/meminfo")?.split_whitespace().nth(1).and_then(|k| k.parse::<u64>().ok()).ok_or_else(|| Error::other("how much memory?"))?;
+        fs::write(group(p) + "/memory.max", (memory / 10 * 9 * 1024).to_string())?;
+        fs::write(group(p) + "/pids.max", NO_MORE_THREADS.to_string())?;
     }
     fs::create_dir_all(p.home)?;
-    chown(p.home, Some(APP), Some(APP))?;
+    chown(p.home, Some(p.user), Some(p.user))?;
     fs::set_permissions(p.home, fs::Permissions::from_mode(0o700))?;
     let members = File::options().write(true).open(group(p) + "/cgroup.procs")?;
     let (said, says) = std::io::pipe()?;
@@ -217,17 +260,22 @@ fn run(p: &'static Program) -> Result<i32> {
     if !net::CLOCK_KNOWN.load(std::sync::atomic::Ordering::Relaxed) {
         c.env("BUDDY_OLD_CLOCK", "1");
     }
+    if let Some(why) = lost {
+        c.env("BUDDY_DATA_LOST", why);
+    }
+    let user = p.user;
     c.stdin(Stdio::null()).stdout(says.try_clone()?).stderr(says);
     unsafe {
         c.pre_exec(move || {
             (&members).write_all(b"0")?;
+            sys::done(libc::sigprocmask(libc::SIG_UNBLOCK, &child_signal(), std::ptr::null_mut()))?;
             // The rights of root go after this, and nothing it starts can get them back.
             sys::done(libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0))?;
             let files = libc::rlimit { rlim_cur: NO_MORE_FD, rlim_max: NO_MORE_FD };
             sys::done(libc::setrlimit(libc::RLIMIT_NOFILE, &files))?;
             sys::done(libc::setgroups(0, std::ptr::null()))?;
-            sys::done(libc::setgid(APP))?;
-            sys::done(libc::setuid(APP)).map(drop)
+            sys::done(libc::setgid(user))?;
+            sys::done(libc::setuid(user)).map(drop)
         });
     }
     let child = c.spawn()?;
@@ -281,7 +329,8 @@ fn stop(all: &mut [Running]) {
 
 fn save_clock() {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
-    let saved = fs::write("/data/clock.new", now.to_string()).and_then(|()| fs::rename("/data/clock.new", CLOCK));
+    // A slow disk may be busy with much else.
+    let saved = sys::patiently(120, || fs::write("/data/clock.new", now.to_string()).and_then(|()| fs::rename("/data/clock.new", CLOCK)));
     if let Err(e) = saved {
         grave!("the time was not written down: {e}");
     }
@@ -313,8 +362,10 @@ fn answer(door: UnixListener, boot: &Boot, tell: &Sender<Event>) {
 }
 
 fn hear(who: &UnixStream, boot: &Boot, tell: &Sender<Event>) -> Result<String> {
-    let mut line = String::new();
-    BufReader::new(who.take(4096)).read_line(&mut line)?;
+    // All of it at once, or not at all: nobody keeps the others waiting with one letter after the other.
+    let mut line = [0; 4096];
+    let size = (&*who).read(&mut line)?;
+    let line = std::str::from_utf8(&line[..size]).ok().filter(|l| l.ends_with('\n')).ok_or_else(|| Error::other("what?"))?;
     let (what, more) = line.trim_end().split_once(' ').unwrap_or((line.trim_end(), ""));
     match what {
         "state" => boot.state(),

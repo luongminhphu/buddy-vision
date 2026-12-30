@@ -6,6 +6,7 @@ HERE, THERE = "10.9.0.1", "10.9.0.2"
 off = 0.0  # how wrong the time is that it tells
 lasts = 3600  # for how long it gives an address, in seconds
 gives = True
+tells = True  # the time
 
 
 def begin():
@@ -53,6 +54,8 @@ def clock():
     s.bind((HERE, 123))
     while True:
         b, who = s.recvfrom(100)
+        if not tells:
+            continue
         now = time.time() + off + 2208988800
         stamp = struct.pack(">II", int(now), int(now % 1 * 2**32))
         s.sendto(bytes([0x24, 2]) + bytes(22) + b[40:48] + stamp + stamp, who)
