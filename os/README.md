@@ -4,8 +4,8 @@ The system under Buddy Vision on a machine that does nothing else: a trimmed Lin
 Docker, systemd, shell, SSH or package manager. What the app does not need is not there.
 
 **It is not ready.** It starts, keeps a program going, recovers and updates itself on emulated machines with an ARM and with an Intel
-chip. The app, the database and the video tools are not on it yet, and it has never run on a real machine. Docker stays the way to
-install Buddy Vision.
+chip, and so does a whole hub: the app, its database and the video tools. It has never run on a real machine. Docker stays the way
+to install Buddy Vision.
 
 ## How it starts
 
@@ -45,6 +45,35 @@ A program finds `BUDDY_DATA_LOST` in its environment when the data cannot be rea
 can say so, and ask before it calls `repair`. It must not take the machine for a new one then, or whoever comes first owns it. Init
 looks for the data again each minute, and starts the machine again once it is there. `BUDDY_OLD_CLOCK` says that nobody has told the time yet.
 
+## The hub
+
+[`hub/build.sh`](hub/build.sh) puts together what a hub has beside the kernel and init, all from source at fixed versions:
+
+| | |
+|---|---|
+| `buddy-vision`, `bv-camera`, `bv-face` | the app, as on Docker. Here it also speaks HTTPS itself (`server/https.go`), so there is no Caddy, and fetches new systems itself (`server/buddyos.go`), so there is no updater |
+| `postgres` | PostgreSQL 19 without what only one of many users needs. Of ICU's rules for sorting only the Vietnamese are there. The data and the replication are those of the image that Docker homes use, so either can be the second hub of the other |
+| `buddy-db` ([`hub/db`](hub/db/src/main.rs)) | lays down the empty database or takes the copy, and becomes `postgres` |
+| `ffmpeg`, `ffprobe` | only the kinds of video and sound that the server asks for |
+
+Init starts the app and the database together, and stops the app first. Each has its own user, its own part of the memory, and sees
+only its own folder in `/data`. The database is not in the network at all. When memory runs out, it goes last.
+
+What a hub has to know before it can open its database (the keys, the domain, who the admins are) comes with the image: a text
+`BUDDYHUB`, then lines as in a `.env` file, then a zero, 2 MiB from the start of the disk. The first start moves it into a file that
+only init can read, and wipes it there. A machine without `BV_SECRET_KEY` makes its own. When two hubs share an address, init puts
+it on the card of the one whose app says that it leads ([`init/src/shared.rs`](init/src/shared.rs)).
+
+Not there yet, and what then does not work:
+
+- **Zigbee**: its bridge is a program for Node.js.
+- **Cameras that speak RTSP with encryption** (`rtsps://`): our ffmpeg has no TLS.
+- **The Hailo chip**: its kernel driver is not in. Faces and people are found by the processor.
+- **A hub that is new and stands alone** has to get its settings with the image; there are no pages for a first start. The first one is
+  meant to be the second hub of one that runs already.
+- **Lost data** (`BUDDY_DATA_LOST`): the hub then starts nothing and is not to be reached, until the disk can be read again.
+- **New systems are not published anywhere.** The app looks at the address in `osImages`, where there is nothing yet.
+
 ## Before the first real machine
 
 - **Signatures.** For now `install` believes the app, which has checked who made the system. The app faces the internet, so init has to
@@ -67,8 +96,16 @@ unshare -rn python3 os/try/try.py x86_64 /tmp/pc          # lists the trials
 unshare -rn python3 os/try/try.py x86_64 /tmp/pc power update
 ```
 
+A whole hub takes half an hour the first time:
+
+```sh
+os/try/prepare-hub.sh x86_64 /tmp/hub
+unshare -rn python3 os/try/hub.py x86_64 /tmp/hub all
+sudo os/try/copy.sh <the files of postgres:19-alpine> /tmp/hub/hub   # a copy from a hub on Docker
+```
+
 The same with `arm64`. It needs clang, lld, llvm, flex, bison, bc, zstd, cpio, erofs-utils, fdisk, dosfstools, mtools, QEMU and its
-UEFI firmware, for ARM also device-tree-compiler, a C compiler for the chip, and Rust with the targets `<chip>-unknown-linux-musl` and `<chip>-unknown-uefi`.
+UEFI firmware, for ARM also device-tree-compiler, a C compiler for the chip, and (for the hub also for C++, and Go, Python, Perl and localedef), Rust with the targets `<chip>-unknown-linux-musl` and `<chip>-unknown-uefi`.
 
 [`disk.py`](try/disk.py) plays a disk that loses what was not flushed when the power fails, as real ones do. Each line of
 [`try.py`](try/try.py) begins with the `SEED` that repeats it.
