@@ -56,7 +56,7 @@ final class API {
     private func answer(_ method: String, _ path: String, _ body: Data?, _ heard: (HTTPURLResponse) -> Void) async throws -> Data {
         if let demo { return try demo.answer(method, path, body) }
         guard let url = URL(string: path, relativeTo: base) else { throw URLError(.badURL) }
-        var request = URLRequest(url: url, timeoutInterval: Self.patience(path))
+        var request = URLRequest(url: url, timeoutInterval: Self.patience(method, path))
         request.httpMethod = method
         request.httpBody = body
         request.setValue(path == "/api/scans" ? "model/gltf-binary" : path.contains("/faces") ? "image/jpeg" : path.contains("/firmware?") ? "application/octet-stream" : path == "/api/backups/restore" ? "multipart/form-data; boundary=\(Self.boundary)" : "application/json", forHTTPHeaderField: "Content-Type")
@@ -80,9 +80,10 @@ final class API {
     }
 
     /// Only large files, everything the server keeps, and other companies' services may take longer.
-    private static func patience(_ path: String) -> TimeInterval {
+    private static func patience(_ method: String, _ path: String) -> TimeInterval {
         if path.hasPrefix("/api/backups") || path == "/api/update" { return 1800 }
         if path.hasPrefix("/api/scans") || path.contains("/firmware?") { return 300 }
+        if method == "POST", ["/api/cameras", "/api/cameras/label"].contains(path) { return 130 } // a camera starts anew after its first password
         return ["/api/ask", "/api/discover", "/api/gadgets/found", "/api/ai", "/api/mail", "/api/address"].contains(path) || path.hasPrefix("/api/channels") || path.hasPrefix("/api/xiaomi") || path.contains("/gateway/") || path.contains("/matter") || path.hasSuffix("/refresh") ? 130 : 35
     }
 

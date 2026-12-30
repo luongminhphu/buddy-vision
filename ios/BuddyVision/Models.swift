@@ -138,10 +138,12 @@ nonisolated struct Found: Codable, Identifiable {
     var maker: String? // in its own words, also when it is none of our brands
     var kind: String? // camera, ptz, doorbell or recorder
     var closed: Bool? // there, but not open to other apps yet
+    var new: Bool? // it has no password yet, and gets its first one from here
 
     var id: String { url }
     var spoke: Int { Spoke.number(url) }
-    var account: String { "\(brand)|\(spoke)" } // each brand has its own, and each home too
+    var account: String { "\(brand)|\(spoke)\(new == true ? "|new" : "")" } // each brand has its own, and each home too
+    static func isNew(_ account: String) -> Bool { account.hasSuffix("|new") }
     var host: String { Spoke.local(URL(string: url)?.host() ?? url) }
     var title: String { name.isEmpty ? (model.isEmpty ? "Camera \(host)" : model) : name }
 }

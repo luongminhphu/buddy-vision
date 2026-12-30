@@ -1681,6 +1681,16 @@
     }
    }
   },
+  "App tìm camera trong mạng nhà và tự đăng nhập.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The app finds the camera on your home network and signs in by itself."
+     }
+    }
+   }
+  },
   "App tự nhận ra ai đang ở trước camera": {
    "localizations": {
     "en": {
@@ -2761,6 +2771,16 @@
     }
    }
   },
+  "Bấm Thêm camera, rồi Quét tem camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Add camera, then Scan camera label."
+     }
+    }
+   }
+  },
   "Bấm Thêm cạnh từng camera.": {
    "localizations": {
     "en": {
@@ -3171,6 +3191,16 @@
     }
    }
   },
+  "Bật đèn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn the light on"
+     }
+    }
+   }
+  },
   "Bật đèn hoặc còi": {
    "localizations": {
     "en": {
@@ -3571,6 +3601,16 @@
     }
    }
   },
+  "Camera chưa có mật khẩu? App đặt mã an toàn trên tem làm mật khẩu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "No password on the camera yet? The app uses the safety code on the label."
+     }
+    }
+   }
+  },
   "Camera chưa gửi ảnh cho sự kiện này.": {
    "localizations": {
     "en": {
@@ -3837,6 +3877,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Which cameras often drop out, answer slowly or send a lot of data."
+     }
+    }
+   }
+  },
+  "Camera này chưa có mật khẩu. Buddy Vision sẽ đặt mã an toàn trên tem làm mật khẩu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This camera has no password yet. Buddy Vision will use the safety code on the label as its password."
+     }
+    }
+   }
+  },
+  "Camera này chưa có mật khẩu. Chọn camera rồi đặt mật khẩu bên dưới.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This camera has no password yet. Select it, then set a password below."
      }
     }
    }
@@ -5601,6 +5661,16 @@
     }
    }
   },
+  "Chưa đọc được mã trong ảnh. Hãy chụp gần, rõ và đủ sáng hơn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The code in the photo couldn't be read. Take it closer, sharper and with more light."
+     }
+    }
+   }
+  },
   "Chưa đổi lần nào": {
    "localizations": {
     "en": {
@@ -6031,16 +6101,6 @@
     }
    }
   },
-  "Chọn Tự tìm trong mạng, hoặc Tự nhập địa chỉ nếu đã biết.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Choose Search my network, or Type an address if you know it."
-     }
-    }
-   }
-  },
   "Chọn Webhooks, bấm New Webhook.": {
    "localizations": {
     "en": {
@@ -6357,16 +6417,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Choose at least one thing to do."
-     }
-    }
-   }
-  },
-  "Chọn để Buddy Vision tự tìm, hoặc tự nhập địa chỉ. Bạn chỉ cần tài khoản của camera.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Let Buddy Vision search, or type an address. You only need the camera's account."
      }
     }
    }
@@ -7167,6 +7217,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Event"
+     }
+    }
+   }
+  },
+  "Có tem thì chọn Quét tem camera. Không thì chọn Tự tìm trong mạng, hoặc Tự nhập địa chỉ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "With a label, choose Scan camera label. Without one, choose Search my network or Type an address."
      }
     }
    }
@@ -8329,6 +8389,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Works at %@"
+     }
+    }
+   }
+  },
+  "Dùng ảnh tem": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Use a photo"
      }
     }
    }
@@ -9629,6 +9699,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open this page on the computer where you will use Claude. A phone can't run Claude Code."
+     }
+    }
+   }
+  },
+  "Hãy nhập mật khẩu mới cho các camera chưa có mật khẩu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Enter a new password for the cameras that have none yet."
      }
     }
    }
@@ -11243,12 +11323,32 @@
     }
    }
   },
+  "Không mở được camera. Hãy cho phép trong Cài đặt của iPhone, hoặc chụp ảnh tem rồi bấm Dùng ảnh tem.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The camera didn't open. Allow it in the iPhone's Settings, or take a photo of the label and tap Use a photo."
+     }
+    }
+   }
+  },
   "Không mở được hình trực tiếp. Hãy kiểm tra camera rồi thử lại.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Can't open the live picture. Check the camera and try again."
+     }
+    }
+   }
+  },
+  "Không mở được ảnh này. Hãy chọn ảnh khác.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This photo can't be opened. Choose another one."
      }
     }
    }
@@ -13093,6 +13193,26 @@
     }
    }
   },
+  "Mã này không phải mã trên tem của Imou, Ezviz, Dahua hay Hikvision. Tem Tapo không có mật khẩu camera, hãy xem Hướng dẫn theo hãng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This isn't the code on an Imou, Ezviz, Dahua or Hikvision label. A Tapo label has no camera password, see Guide by brand."
+     }
+    }
+   }
+  },
+  "Mã trên tem không còn đúng, vì mật khẩu đã được đổi. Hãy nhập mật khẩu thiết bị bạn đã đặt trong app của hãng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The code on the label no longer works, because the password was changed. Enter the device password you set in the maker's app."
+     }
+    }
+   }
+  },
   "Mã xác nhận": {
    "localizations": {
     "en": {
@@ -13491,6 +13611,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Privacy password"
+     }
+    }
+   }
+  },
+  "Mật khẩu mới": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "New password"
+     }
+    }
+   }
+  },
+  "Mật khẩu mới cho camera %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "New password for %@ cameras"
      }
     }
    }
@@ -14955,6 +15095,16 @@
     }
    }
   },
+  "Nhanh nhất với Imou, Ezviz: app tự tìm camera và đăng nhập.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Quickest for Imou and Ezviz: the app finds the camera and signs in."
+     }
+    }
+   }
+  },
   "Nhiều máy gửi 2301 để nói 230,1.": {
    "localizations": {
     "en": {
@@ -16375,6 +16525,26 @@
     }
    }
   },
+  "Quét tem camera": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Scan camera label"
+     }
+    }
+   }
+  },
+  "Quét tem camera, để app tự tìm, hoặc tự nhập địa chỉ.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Scan the camera's label, let the app search, or type its address."
+     }
+    }
+   }
+  },
   "Quản lý Hub và các Spoke": {
    "localizations": {
     "en": {
@@ -17595,6 +17765,16 @@
     }
    }
   },
+  "Tem Imou và Ezviz có sẵn mật khẩu. Tem Dahua, Hikvision chỉ giúp tìm camera, còn tem Tapo thì chưa dùng được. Camera vừa đặt lại từ đầu phải cắm dây mạng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Imou and Ezviz labels include the password. Dahua and Hikvision labels only help find the camera, and Tapo labels don't work yet. A camera that was just reset needs a network cable."
+     }
+    }
+   }
+  },
   "Than chì": {
    "localizations": {
     "en": {
@@ -17901,6 +18081,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Which device"
+     }
+    }
+   }
+  },
+  "Thiết bị này không quét trực tiếp được. Hãy chụp ảnh tem rồi bấm Dùng ảnh tem.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This device can't scan live. Take a photo of the label, then tap Use a photo."
      }
     }
    }
@@ -20441,6 +20631,16 @@
     }
    }
   },
+  "Tắt đèn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Turn the light off"
+     }
+    }
+   }
+  },
   "Tắt: sau khi thấy rõ mặt, quần áo chỉ có giá trị trong 30 phút. Bật khi camera ở xa, nhưng người mặc giống bạn cũng bị bỏ qua.": {
    "localizations": {
     "en": {
@@ -20597,6 +20797,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "From 22:00 to 6:00, tells you at once when somebody is in the shop."
+     }
+    }
+   }
+  },
+  "Từ 8 đến 32 ký tự, có cả chữ và số. Hãy ghi lại, vì app không hiện lại mật khẩu.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "8 to 32 characters, both letters and digits. Write it down, because the app won't show it again."
      }
     }
    }
@@ -23551,6 +23761,16 @@
     }
    }
   },
+  "Đang mở camera của thiết bị này.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Opening this device's camera."
+     }
+    }
+   }
+  },
   "Đang mở cổng.": {
    "localizations": {
     "en": {
@@ -24493,6 +24713,16 @@
     }
    }
   },
+  "Đã thêm. Camera kết nối thẳng trong mạng nhà.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Added. The camera connects directly on your home network."
+     }
+    }
+   }
+  },
   "Đã thấy một thiết bị mới, đang hỏi thông tin. Để thiết bị gần máy chủ thêm một lát.": {
    "localizations": {
     "en": {
@@ -24549,6 +24779,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Arrived"
+     }
+    }
+   }
+  },
+  "Đã đọc tem. Đang tìm camera trong mạng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Label read. Looking for the camera on the network."
      }
     }
    }
@@ -24893,12 +25133,42 @@
     }
    }
   },
+  "Đưa mã QR trên tem vào khung. Quét xong một camera thì quét tiếp camera khác.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Put the QR code on the label inside the frame. After one camera, go on to the next."
+     }
+    }
+   }
+  },
+  "Đưa mã QR trên tem vào khung. Tem thường ở đáy camera.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Put the QR code on the label inside the frame. The label is usually under the camera."
+     }
+    }
+   }
+  },
   "Đưa mã này cho khách. Lần sau khách chỉ cần đọc mã ở quầy.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Give this code to the customer. Next time they just say it at the counter."
+     }
+    }
+   }
+  },
+  "Đưa điện thoại vào mã QR trên tem. App tự tìm camera và đăng nhập trong mạng nhà.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Point your phone at the QR code on the label. The app finds the camera on your home network and signs in."
      }
     }
    }
@@ -25059,6 +25329,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Set a password and write it down elsewhere. If it's forgotten, nobody can open the backups."
+     }
+    }
+   }
+  },
+  "Đặt mật khẩu và thêm": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Set password and add"
      }
     }
    }

@@ -1,7 +1,7 @@
 import Network
 import SwiftUI
 
-/// Finds every maker's cameras at once, or takes their addresses, and adds the chosen ones, with one account for each brand.
+/// Reads the labels of cameras, finds every maker's cameras at once, or takes their addresses, and adds the chosen ones, with one account for each brand.
 struct AddCamerasView: View {
     let api: API
     var home: Spoke? // only the cameras there
@@ -21,11 +21,13 @@ struct AddCamerasView: View {
     @State private var withoutPassword = false
     @State private var error: Error?
 
-    private enum Way { case scan, type }
+    private enum Way { case label, scan, type }
 
     private struct Place: Encodable { var spoke: Int; var network: String }
     /// The other home that is searched, if any.
     private var there: Spoke? { home ?? homes.first { $0.id == place } }
+
+    private nonisolated struct Wanted: Encodable { var name, url, username, password: String; var new: Bool }
 
     private struct Login { var username = "admin"; var password = "" }
 
@@ -41,6 +43,7 @@ struct AddCamerasView: View {
             SoftForm {
                 switch way {
                 case nil: choices
+                case .label: LabelSections(api: api)
                 case .scan:
                     results
                     typing
@@ -52,17 +55,21 @@ struct AddCamerasView: View {
                     Section { NavigationLink("Thêm camera Xiaomi, IMILAB") { XiaomiView(api: api) } }
                 }
                 ForEach(pending.map(\.account).unique, id: \.self) { account in
-                    let id = String(account.prefix { $0 != "|" }), at = homes.first { account.hasSuffix("|\($0.id)") }
+                    let id = String(account.prefix { $0 != "|" }), new = Found.isNew(account), at = homes.first { account.hasSuffix("|\($0.id)") }
                     Section {
-                        TextField("Tên đăng nhập", text: login(account).username).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        SecureField("Mật khẩu", text: login(account).password)
+                        if new { // never shown again, so it is typed in the open
+                            TextField("Mật khẩu mới", text: login(account).password).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        } else {
+                            TextField("Tên đăng nhập", text: login(account).username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            SecureField("Mật khẩu", text: login(account).password)
+                        }
                     } header: {
-                        if let at { Text("Tài khoản \(brandName(id)) ở \(at.name)") } else { Text(brands.contains { $0.id == id } ? "Tài khoản \(brandName(id))" : "Tài khoản camera khác") }
+                        if new { Text(brands.contains { $0.id == id } ? "Mật khẩu mới cho camera \(brandName(id))" : "Mật khẩu mới") } else if let at { Text("Tài khoản \(brandName(id)) ở \(at.name)") } else { Text(brands.contains { $0.id == id } ? "Tài khoản \(brandName(id))" : "Tài khoản camera khác") }
                     } footer: {
-                        if let brand = brands.first(where: { $0.id == id }) { Text(brand.account) }
+                        if new { Text("Từ 8 đến 32 ký tự, có cả chữ và số. Hãy ghi lại, vì app không hiện lại mật khẩu.") } else if let brand = brands.first(where: { $0.id == id }) { Text(brand.account) }
                     }
                 }
-                if way != nil { Section {} footer: {
+                if way != nil, way != .label { Section {} footer: {
                     Text("Camera cùng hãng dùng chung một tài khoản. Nếu khác nhau, hãy chọn và thêm từng nhóm. Mỗi camera chỉ được thử một lần để không bị khoá tài khoản.")
                 } }
                 Section("Hướng dẫn theo hãng") {
@@ -73,7 +80,7 @@ struct AddCamerasView: View {
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 if !pending.isEmpty {
-                    Button { if open == nil { Task { await addAll() } } else { withoutPassword = true } } label: { Text(pending.count > 1 ? "Thêm \(pending.count) camera" : "Thêm camera").frame(maxWidth: .infinity, minHeight: 34) }
+                    Button(action: add) { Text(pending.count > 1 ? "Thêm \(pending.count) camera" : "Thêm camera").frame(maxWidth: .infinity, minHeight: 34) }
                         .prominent().disabled(busy).padding().background(.bar)
                 }
             }
@@ -106,6 +113,7 @@ struct AddCamerasView: View {
                     ForEach(homes) { Text($0.name).tag($0.id) }
                 }
             }
+            choice("Quét tem camera", "Nhanh nhất với Imou, Ezviz: app tự tìm camera và đăng nhập.", "qrcode.viewfinder") { way = .label }
             choice("Tự tìm trong mạng", there == nil ? "Máy chủ quét mạng nhà, thường mất dưới 15 giây." : "Thiết bị ở đó quét mạng nhà, thường mất dưới 30 giây.", "dot.radiowaves.left.and.right") { way = .scan; Task { await search() } }
             choice("Tự nhập địa chỉ", "Khi bạn đã biết địa chỉ IP hoặc tên miền của camera.", "keyboard") { (way, found) = (.type, []) }
         }
@@ -163,7 +171,9 @@ struct AddCamerasView: View {
         .foregroundStyle(.primary)
         .disabled(done || busy)
         .accessibilityAddTraits(chosen.contains(item.id) ? .isSelected : [])
-        if item.closed == true, !done {
+        if item.new == true, !done {
+            Text("Camera này chưa có mật khẩu. Chọn camera rồi đặt mật khẩu bên dưới.").font(.subheadline)
+        } else if item.closed == true, !done {
             Text("Camera có đó nhưng chưa cho app khác xem. Bật ONVIF hoặc RTSP trong app của hãng, rồi bấm Tìm lại.").font(.subheadline)
             if let brand = brands.first(where: { $0.id == item.brand }) { BrandGuide(brand: brand) }
         }
@@ -197,7 +207,7 @@ struct AddCamerasView: View {
             let list: [Found] = try await api.send("POST", "/api/discover", Place(spoke: there?.id ?? 0, network: there == nil ? PhoneNetwork.current ?? "" : ""))
             guard mine == turn else { return } // too late, the person took another way
             found = list
-            chosen = Set(list.filter { !$0.added && $0.closed != true }.map(\.id))
+            chosen = Set(list.filter { !$0.added && $0.closed != true && $0.new != true }.map(\.id))
         } catch where !error.isCancellation {
             guard mine == turn else { return }
             found = []
@@ -225,12 +235,16 @@ struct AddCamerasView: View {
         return name.wholeMatch(of: #/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/#) != nil
     }
 
+    private func add() {
+        if pending.contains(where: { $0.new == true && (logins[$0.account]?.password ?? "").isEmpty }) { error = APIError(code: "password", message: tr("Hãy nhập mật khẩu mới cho các camera chưa có mật khẩu.")) } else if open == nil { Task { await addAll() } } else { withoutPassword = true }
+    }
+
     private func addAll() async {
         busy = true
         defer { busy = false }
         for item in pending {
             do {
-                try await api.perform("POST", "/api/cameras", ["name": item.title, "url": item.url, "username": login(item.account).wrappedValue.username, "password": login(item.account).wrappedValue.password])
+                try await api.perform("POST", "/api/cameras", Wanted(name: item.title, url: item.url, username: login(item.account).wrappedValue.username, password: login(item.account).wrappedValue.password, new: item.new == true))
                 outcomes[item.id] = .success(())
             } catch {
                 outcomes[item.id] = .failure(error)
