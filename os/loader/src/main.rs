@@ -52,13 +52,18 @@ struct Runtime {
 #[repr(C)]
 struct Boot {
     head: [u64; 3],
-    unused: [usize; 16],
+    unused: [usize; 5],
+    memory: unsafe extern "efiapi" fn(u32, usize, *mut *mut u8) -> Status,
+    free: unsafe extern "efiapi" fn(*mut u8) -> Status,
+    unused1: [usize; 9],
     protocol: unsafe extern "efiapi" fn(Handle, *const Guid, *mut *mut c_void) -> Status,
     unused2: [usize; 5],
     load: unsafe extern "efiapi" fn(u8, Handle, *const u8, *const c_void, usize, *mut Handle) -> Status,
     start: unsafe extern "efiapi" fn(Handle, *mut usize, *mut *mut u16) -> Status,
     unused3: [usize; 4],
     stall: unsafe extern "efiapi" fn(usize) -> Status,
+    unused4: [usize; 11],
+    crc32: unsafe extern "efiapi" fn(*const u8, usize, *mut u32) -> Status,
 }
 
 #[repr(C)]
@@ -167,14 +172,17 @@ impl Loader {
     fn start(&self, system: &[u8]) {
         let mut own = [0; 512];
         let own = self.read(&[b"\\", system, b"\\cmdline"], &mut own).unwrap_or(b"");
-        let own = own.trim_ascii();
+        let (seal, own) = own.trim_ascii().split_at(own.iter().position(|b| *b == b' ').unwrap_or(0));
         let words = Text::<1024>::new().add(b"system=").add(system).add(b" initrd=\\").add(system).add(b"\\init ").add(own);
         let mut path = [0; 1024];
         let kernel = Text::<64>::new().add(b"\\").add(system).add(b"\\kernel");
         let Some(()) = self.path(&kernel, &mut path) else { return self.say(b"unusual disk") };
+        let Some(raw) = self.kernel(system, seal) else { return self.say(b"a kernel is missing or damaged") };
         let mut image = null_mut();
-        if !words.whole || unsafe { (self.boot.load)(0, self.us, path.as_ptr(), null_mut(), 0, &mut image) } != 0 {
-            return self.say(b"a kernel is missing or damaged");
+        let done = unsafe { (self.boot.load)(0, self.us, path.as_ptr(), raw.as_ptr().cast(), raw.len(), &mut image) };
+        unsafe { (self.boot.free)(raw.as_mut_ptr()) };
+        if !words.whole || done != 0 {
+            return self.say(b"a kernel cannot be loaded");
         }
         let mut loaded = null_mut();
         if unsafe { (self.boot.protocol)(image, &LOADED, &mut loaded) } != 0 {
@@ -187,6 +195,27 @@ impl Loader {
             (self.boot.start)(image, null_mut(), null_mut());
         }
         self.say(b"the kernel came back");
+    }
+
+    /// The kernel in memory, when it is what was packed: "kernel=<crc32>:<size>" says so. A damaged one may start and stand
+    /// still for ever, as no watchdog is awake yet.
+    fn kernel(&self, system: &[u8], seal: &[u8]) -> Option<&'static mut [u8]> {
+        let (crc, size) = core::str::from_utf8(seal.strip_prefix(b"kernel=")?).ok()?.split_once(':')?;
+        let (crc, size) = (crc.parse::<u32>().ok()?, size.parse::<u32>().ok()? as usize);
+        let mut at = null_mut();
+        if unsafe { (self.boot.memory)(2, size + 1, &mut at) } != 0 {
+            return None;
+        }
+        let to = unsafe { core::slice::from_raw_parts_mut(at, size + 1) };
+        let mut sum = 0;
+        let good = self.read(&[b"\\", system, b"\\kernel"], to).is_some_and(|raw| {
+            raw.len() == size && unsafe { (self.boot.crc32)(raw.as_ptr(), size, &mut sum) } == 0 && sum == crc
+        });
+        if !good {
+            unsafe { (self.boot.free)(at) };
+            return None;
+        }
+        Some(&mut to[..size])
     }
 
     /// Where a file is, in the firmware's own words: the way to the disk, then the name.

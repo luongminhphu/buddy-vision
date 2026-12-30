@@ -69,6 +69,15 @@ class Machine:
                 f.flush()
                 while "return" not in (said := json.loads(f.readline())):
                     assert "error" not in said, said
+            return said["return"]
+
+    def where(self):
+        """What the emulator does, for a trial that failed."""
+        if self.emulator.poll() is not None:
+            return f"the emulator ended with {self.emulator.returncode}"
+        lines = self.monitor("human-monitor-command", **{"command-line": "info registers -a"}).splitlines()
+        lines = [l for l in lines if re.match(r"CPU#|RIP=| ?PC=|CR3=", l.strip())]
+        return f"{self.disk.writes} writes, {self.disk.flushes} flushes\n" + "\n".join(lines)
 
     def ask(self, line, wait=20):
         with socket.create_connection((house.THERE, 7000), timeout=wait) as s:
@@ -317,6 +326,10 @@ if __name__ == "__main__":
             print("   good", flush=True)
         except BaseException as e:
             print(f"   FAILED: {type(e).__name__} {e}\n--- what the machine said last ---\n" + re.sub("\x1b\\[[0-9;?=]*[A-Za-z]|\r", "", m.words)[-3500:])
+            print("--- where it stands ---")
+            for _ in range(2):
+                print(m.where(), flush=True)
+                time.sleep(1)
             sys.exit(1)
         finally:
             if m.emulator and m.emulator.poll() is None:

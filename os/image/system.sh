@@ -40,10 +40,12 @@ mkfs.erofs -zlz4hc,12 -C65536 -T0 -U 00000000-0000-0000-0000-000000000000 --all-
 # What a mini computer's loader and a Raspberry Pi's firmware tell the kernel. "quiet" keeps the slow serial port to what is grave.
 cp "$kernel/kernel" "$out/$id/kernel"
 words="quiet ${WORDS:-}"
+# gzip ends with the CRC32 of what went in and its size. Our loader starts no kernel that differs.
+seal=kernel=$(gzip -1c "$out/$id/kernel" | tail -c 8 | od -An -tu4 | awk '{print $1 ":" $2}')
 case $arch in
 arm64)
 	cp "$kernel"/*.dtb "$out/$id/"
-	echo "console=ttyAMA0 $words" > "$out/$id/cmdline"
+	echo "$seal console=ttyAMA0 $words" > "$out/$id/cmdline"
 	echo "system=$id console=ttyAMA10,115200 $words" > "$out/$id/cmdline.txt"
 	cat > "$out/$id/config.txt" <<-CONFIG
 	arm_64bit=1
@@ -57,7 +59,7 @@ arm64)
 	display_auto_detect=0
 	CONFIG
 	;;
-x86_64) echo "console=ttyS0,115200 $words" > "$out/$id/cmdline" ;;
+x86_64) echo "$seal console=ttyS0,115200 $words" > "$out/$id/cmdline" ;;
 esac
 echo "$id" > "$work/id"
 tar --format=ustar --owner=0 --group=0 --mtime=@0 -cf "$out/$id.tar" -C "$work" id -C "$out/$id" $(ls "$out/$id")
