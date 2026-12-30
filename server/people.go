@@ -63,6 +63,7 @@ type personSeen struct {
 type sceneSeen struct {
 	People []personSeen
 	Faces  []face
+	Chip   chipSeen
 }
 
 // cameraLook is what others at the same camera wait for.
@@ -96,11 +97,14 @@ type peopleWatch struct {
 	took          time.Duration // for one picture, lately
 	left          int           // events left out on that day
 	day, sceneErr string
+
+	chip chipWatch
 }
 
 // prepare finds out whether this server can look for people at all.
 func (p *peopleWatch) prepare() {
 	p.waiting = make(chan struct{}, peopleQueue)
+	p.chip.again = make(chan struct{}, 1)
 	if _, err := os.Stat(filepath.Join(faceModels, "person.onnx")); err == nil {
 		p.open = openScenes
 	}
@@ -108,7 +112,7 @@ func (p *peopleWatch) prepare() {
 
 func openScenes(ctx context.Context) (sceneReader, func(), error) {
 	// Live video and the counter go first.
-	send, stop, err := startReader(ctx, "nice", "-n", "10", faceReader, faceModels, "people")
+	send, stop, err := startReader(ctx, "nice", "-n", "10", faceReader, faceModels, "people", chipFolder())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -141,11 +145,14 @@ func (p *peopleWatch) see(jpeg []byte, want byte) (sceneSeen, error) {
 	stuck := time.AfterFunc(time.Minute, p.stop) // ends the read below
 	got, err := p.look(jpeg, want)
 	stuck.Stop()
-	p.note(time.Since(started), err)
+	if len(jpeg) > 0 || err != nil { // else it was only asked how the chip does
+		p.note(time.Since(started), err)
+	}
 	if err != nil {
 		end()
 		return got, err
 	}
+	p.chip.heard(got.Chip)
 	var timer *time.Timer
 	timer = time.AfterFunc(peopleRest, func() {
 		p.mu.Lock()

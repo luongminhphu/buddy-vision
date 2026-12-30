@@ -270,6 +270,8 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/cameras/{id}/firmware", admin, a.uploadFirmware},
 		{"GET /api/ai", admin, a.getAISetup},
 		{"PUT /api/ai", admin, a.putAISetup},
+		{"GET /api/chip", admin, a.getChip},
+		{"POST /api/chip/try", admin, a.retryChip},
 		{"DELETE /api/ai", admin, a.removeAISetup},
 		{"GET /api/channels", admin, a.getChannels},
 		{"PUT /api/channels/{kind}", admin, a.putChannel},

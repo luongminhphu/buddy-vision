@@ -1039,5 +1039,14 @@
   "Thiết bị đã nối với số app tối đa. Gỡ thiết bị khỏi một app khác rồi thử lại.": "The device is connected to as many apps as it allows. Remove it from another app, then try again.",
   "Thiết bị không trả lời nên chưa gỡ được.": "The device doesn't answer, so it wasn't removed.",
   "Thêm thiết bị Matter": "Add a Matter device",
-  "Gỡ thiết bị Matter": "Remove a Matter device"
+  "Gỡ thiết bị Matter": "Remove a Matter device",
+  "Máy chủ chưa tải được tệp cho chip từ Hailo. Hãy kiểm tra Internet của máy chủ rồi thử lại.": "The server couldn't download the chip's files from Hailo. Check the server's Internet connection, then try again.",
+  "Hailo đã đổi hoặc gỡ tệp mà bản app này cần. Hãy cập nhật app, hoặc thử lại sau.": "Hailo changed or removed a file that this version of the app needs. Update the app, or try again later.",
+  "Máy chủ không ghi được tệp cho chip. Ổ đĩa có thể đã đầy.": "The server couldn't save the chip's files. The disk may be full.",
+  "Chip quá nóng nên đã tự dừng. Hãy xem quạt và tản nhiệt của máy chủ, rồi thử lại.": "The chip stopped because it is too hot. Check the server's fan and heat sink, then try again.",
+  "Không còn thấy chip. Hãy tắt máy chủ, cắm chặt lại chip rồi bật lên.": "The chip can no longer be found. Turn the server off, fit the chip firmly again and turn it on.",
+  "Một phần mềm khác trên máy chủ đang giữ chip. Hãy tắt phần mềm đó rồi thử lại.": "Another program on the server holds the chip. Close it, then try again.",
+  "Chip không nhận tệp của Hailo. Hãy cập nhật app rồi thử lại.": "The chip doesn't accept Hailo's files. Update the app, then try again.",
+  "Phần tìm người chưa khởi động được. Hãy thử lại. Nếu vẫn vậy, hãy cập nhật app.": "The part that finds people couldn't start. Try again. If that doesn't help, update the app.",
+  "Chip không trả lời. Hãy thử lại. Nếu vẫn vậy, tắt hẳn máy chủ rồi bật lên.": "The chip doesn't answer. Try again. If that doesn't help, turn the server off completely and on again."
 }

@@ -1,0 +1,9 @@
+{
+  "version": "1.42.0",
+  "date": "2026-12-30T16:39:32+07:00",
+  "title": {"vi": "Chip AI trong máy chủ", "en": "An AI chip in the server"},
+  "new": [
+    {"vi": "Cài đặt, AI có thêm Chip AI: cho biết máy chủ có chip Hailo-8 không, chip có đang chạy không, và vì sao không.", "en": "Settings, AI now has AI chip: it tells whether the server has a Hailo-8 chip, whether it is running, and why not."},
+    {"vi": "Máy chủ có chip Hailo-8 tự tải tệp chip cần từ hãng, và tải lại khi tệp hỏng. Phần này chưa được thử trên chip thật.", "en": "A server with a Hailo-8 chip downloads the files it needs from the maker, and again when they are damaged. This hasn't been tried on a real chip yet."}
+  ]
+}

@@ -5,7 +5,9 @@
 //! Output: one line of JSON for each picture, a list of faces from large to small.
 //!
 //! With "people" as the second argument it finds people instead (see people.rs). Each length then follows a byte: 1 to
-//! read the faces too, plus 2 to tell about people it is hardly sure of. Each line is {"people": [...], "faces": [...]}.
+//! read the faces too, plus 2 to tell about people it is hardly sure of. Each line is {"people": [...], "faces": [...],
+//! "chip": {...}}, where the last says how the AI chip does (see chip.rs). A third argument is the folder with the files that
+//! the chip's maker gives; without it they are looked for beside the models.
 //!
 //! The models are YuNet (MIT) and SFace (Apache 2.0) from OpenCV Zoo, and are used the way OpenCV does.
 
@@ -42,7 +44,8 @@ fn main() -> TractResult<()> {
     let faces = || TractResult::Ok((at("yunet.onnx", SIDE, SIDE)?, at("sface.onnx", FACE, FACE)?));
     let (mut input, mut output) = (std::io::stdin().lock(), std::io::stdout().lock());
     if std::env::args_os().nth(2).is_some_and(|a| a == "people") {
-        let mut finder = chip::Either::new(Path::new(&folder), Box::new(|| Ok(Box::new(at("yolox.onnx", people::SIDE, people::SIDE)?))))?;
+        let of_the_maker = std::env::args_os().nth(3).unwrap_or(folder.clone());
+        let mut finder = chip::Either::new(Path::new(&of_the_maker), Box::new(|| Ok(Box::new(at("yolox.onnx", people::SIDE, people::SIDE)?))))?;
         let looker = at("person.onnx", people::LOOK.0, people::LOOK.1)?;
         let mut readers = None; // most homes start without a face to compare with
         let mut wants = [0];
@@ -65,7 +68,8 @@ fn main() -> TractResult<()> {
                 // In a whole picture from a camera a face is too small once YuNet has shrunk it.
                 seen = numbers_of(reader, &picture, find(finder, HEAD, &picture, &heads)?)?;
             }
-            writeln!(output, r#"{{"people":[{}],"faces":[{seen}]}}"#, list.join(","))?;
+            finder.listen();
+            writeln!(output, r#"{{"people":[{}],"faces":[{seen}],"chip":{}}}"#, list.join(","), finder.state())?;
             output.flush()?;
         }
         return Ok(());

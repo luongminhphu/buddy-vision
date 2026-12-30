@@ -2802,6 +2802,7 @@ const SETTINGS = [
   ]],
   ['AI', 'sparkles', [
     ['ai', tr('Dịch vụ AI'), () => state.ai || can('admin')],
+    ['ai-chip', tr('Chip AI'), () => can('admin')],
   ]],
   [tr('Máy chủ'), 'server', [
     ['update', tr('Cập nhật'), () => can('admin')],
@@ -2850,6 +2851,7 @@ function settings(id) {
     weather: () => [filled(weather)],
     channels: () => [channels()],
     ai: () => [state.ai && consent(), can('admin') && filled(aiSetup)],
+    'ai-chip': () => [filled(aiChip)],
     router: () => [filled(router), filled(flowSource)],
     domain: () => [filled(address)],
     diagnosis: () => [filled(diagnosis)],
@@ -3048,6 +3050,27 @@ const aiSetup = box => section(box, tr('Dịch vụ AI'), () => api('GET', '/api
         const c = e.currentTarget;
         if (await confirm(tr('Xoá API key đã lưu? AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình.'), tr('Xoá key đã lưu'))) await run(c, async () => { await api('DELETE', '/api/ai'); await reload(); }, tr('Đã xoá API key'));
       }, { className: 'plain' }), save)));
+});
+
+/** The card in this server that finds people in the place of the processor. The server fetches what it needs by itself. */
+const aiChip = box => section(box, tr('Chip AI'), () => api('GET', '/api/chip'), c => {
+  const instead = tr('Trong lúc đó, bộ xử lý của máy chủ vẫn tìm người như thường.');
+  const [mark, text, words] = {
+    none: ['off', tr('Không có chip'), c.ready ? tr('Bộ xử lý của máy chủ đang tìm người trong hình. Bạn không cần làm gì thêm.') : tr('Bản máy chủ này chưa có phần tìm người.')],
+    other: ['off', tr('Chưa dùng được'), tr('Máy chủ có một chip Hailo khác loại. App mới dùng được Hailo-8. Bộ xử lý của máy chủ vẫn tìm người như thường.')],
+    kept: ['off', tr('Chưa dùng được'), tr('Máy chủ có chip Hailo-8, nhưng hệ điều hành chưa giao chip cho app. Bộ xử lý của máy chủ vẫn tìm người như thường.')],
+    fetching: ['wait', tr('Đang tải tệp từ Hailo'), instead],
+    starting: ['wait', tr('Đang khởi động'), instead],
+    works: ['on', tr('Đang chạy'), tr('Chip Hailo-8 đang tìm người trong hình.')],
+    failed: ['bad', tr('Không chạy'), instead],
+  }[c.state];
+  const busy = ['fetching', 'starting'].includes(c.state);
+  box.replaceChildren(...[h('h2', {}, icon('cpu'), tr('Chip AI'), helpLink('ai-chip')),
+    h('dl', { role: 'status' }, condition(mark, text), c.tookMs > 0 && !busy && [h('dt', {}, tr('Mỗi ảnh mất')), h('dd', {}, tr`${(c.tookMs / 1000).toLocaleString(locale, { maximumFractionDigits: 2 })} giây`)]),
+    c.problem && h('p', { className: 'failed', role: 'alert' }, icon('triangle-alert'), h('span', {}, c.problem)),
+    h('p', { className: 'muted' }, words),
+    c.state === 'failed' && h('div', { className: 'row end' }, button('refresh-cw', tr('Thử lại'), e => run(e.currentTarget, async () => { await api('POST', '/api/chip/try'); await aiChip(box); })))].filter(Boolean));
+  if (busy) setTimeout(() => box.isConnected && aiChip(box), 2000);
 });
 
 /** Where the home's network equipment is asked how much each camera sends and receives. */

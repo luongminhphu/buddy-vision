@@ -141,6 +141,7 @@ func start() (err error) {
 	go spoke.Steady(ctx, a.watchHouse)
 	go spoke.Steady(ctx, a.watchChildren)
 	go spoke.Steady(ctx, a.watchPeople)
+	go spoke.Steady(ctx, a.watchChip)
 	go spoke.Steady(ctx, a.watchAutomations)
 	go spoke.Steady(ctx, a.watchHealth)
 	go spoke.Steady(ctx, a.watchHomes)

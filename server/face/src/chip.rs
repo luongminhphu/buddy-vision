@@ -89,6 +89,7 @@ pub struct Either<'a> {
     seen: bool, // there is a chip, or was
     /// When to try the chip again, and how long to wait after that. None where there is no chip.
     again: Option<(Instant, Duration)>,
+    wrong: Option<String>, // why the chip does not work
     load: Load<'a>,
     processor: Option<Box<dyn Finder>>,
 }
@@ -121,7 +122,7 @@ impl<'a> Either<'a> {
     }
 
     fn with(start: Start, load: Load<'a>) -> TractResult<Either<'a>> {
-        let mut e = Either { start, chip: None, starting: None, seen: false, again: Some((Instant::now(), REST)), load, processor: None };
+        let mut e = Either { start, chip: None, starting: None, seen: false, again: Some((Instant::now(), REST)), wrong: None, load, processor: None };
         e.try_the_chip(READY);
         if e.chip.is_none() {
             e.processor = Some((e.load)()?); // a home without its models hears of it now
@@ -138,7 +139,7 @@ impl<'a> Either<'a> {
         let rest = self.again.map_or(REST, |a| a.1);
         match how {
             Ok(Some(chip)) => {
-                (self.chip, self.seen) = (Some(chip), true);
+                (self.chip, self.seen, self.wrong) = (Some(chip), true, None);
                 self.processor = None; // some 100 MB
                 eprintln!("the AI chip finds the people");
             }
@@ -152,6 +153,27 @@ impl<'a> Either<'a> {
         eprintln!("{why}; the processor finds the people, and the chip is tried again in {} minutes", rest.as_secs() / 60);
         self.seen = true;
         self.again = Some((Instant::now() + rest, (rest * 2).min(60 * REST)));
+        self.wrong = Some(why);
+    }
+
+    /// How the chip does, for the server: works, failed with the reason, starting or none.
+    pub fn state(&self) -> String {
+        match &self.wrong {
+            _ if self.chip.is_some() => r#"{"state":"works"}"#.into(),
+            Some(why) => {
+                let plain: String = why.chars().map(|c| if c.is_control() || c == '"' || c == '\\' { ' ' } else { c }).collect();
+                format!(r#"{{"state":"failed","why":"{plain}"}}"#)
+            }
+            None if self.starting.is_some() => r#"{"state":"starting"}"#.into(),
+            None => r#"{"state":"none"}"#.into(),
+        }
+    }
+
+    /// Hears whether the chip is ready by now, also while there is no picture to look at.
+    pub fn listen(&mut self) {
+        if self.starting.is_some() {
+            self.try_the_chip(Duration::ZERO);
+        }
     }
 }
 
@@ -232,6 +254,7 @@ mod tests {
             starting: None,
             seen: false,
             again: Some((Instant::now(), REST)),
+            wrong: None,
             load: Box::new(move || Ok(Box::new(Nobody(counted.clone())))),
             processor: None,
         };
@@ -245,15 +268,18 @@ mod tests {
             }
             assert!((p.score - 0.72).abs() < 0.01);
         }
-        assert_eq!(asked.get(), 0);
+        assert_eq!((asked.get(), finder.state().as_str()), (0, r#"{"state":"works"}"#));
         bench.fake.borrow_mut().fault = Fault::Gone;
         assert!(people::find(&mut finder, &picture, false).unwrap().is_empty());
+        let state = finder.state();
+        assert!(state.starts_with(r#"{"state":"failed","why":"the AI chip"#), "{state}");
         bench.fake.borrow_mut().fault = Fault::None;
         assert!(people::find(&mut finder, &picture, false).unwrap().is_empty()); // not yet again
         assert_eq!((asked.get(), bench.fake.borrow().starts), (2, 1));
         finder.again = Some((Instant::now(), REST));
         assert_eq!(people::find(&mut finder, &picture, false).unwrap().len(), 1);
         assert_eq!((asked.get(), bench.fake.borrow().starts, &bench.fake.borrow().wrong), (2, 2, &None));
+        assert_eq!(finder.state(), r#"{"state":"works"}"#);
     }
 
     /// The maker's file goes through the driver, the network that he made it from stands in for the chip, and the people
