@@ -171,6 +171,7 @@ function dialog(title, content, onclose, { guarded } = {}) {
 
 /** Asks before something. With an explanation it is a request for consent, not a warning, unless something is lost by it. */
 const confirm = (question, action, why, loses = !why) => new Promise(resolve => {
+  if (!why) [, question, why] = /^(.*?\?)\s+(\S.*)$/s.exec(question) ?? [, question]; // the question is the title, what follows from it stands below
   const el = dialog(question, h('div', { className: 'stack' }, why && h('p', {}, why), h('div', { className: 'row end' }, button('', loses ? tr('Huỷ') : tr('Không'), () => el.close()),
     button('', action, () => { resolve(true); el.close(); }, { className: loses ? 'danger' : 'primary' }))), () => resolve(false));
 });
@@ -228,7 +229,7 @@ const placeChain = id => { const p = place(id); return p ? [...placeChain(p.pare
 const placePath = id => placeChain(id).map(x => place(x).name);
 const placeOf = cam => (place(cam.placeId) ? cam.placeId : 0);
 const indented = nodes => nodes.map(p => [String(p.id), '\u2003'.repeat(p.depth) + p.name]);
-const standing = () => state.alerts.filter(a => !a.endedAt);
+const standing = () => state.alerts.filter(a => !a.endedAt).sort((a, b) => !!a.takenBy - !!b.takenBy); // what nobody has taken yet comes first
 const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase(); // typing without accents still finds a name
 const narrow = matchMedia('(max-width: 1180px)'), phone = matchMedia('(max-width: 640px)');
 const activeEvent = id => state.events.find(e => (!id || e.cameraId === id) && !lost(e.cameraId) && now() - e.at < ACTIVE_FOR);
@@ -1015,7 +1016,7 @@ function editMap() {
     el.close();
     route();
   }, tr('Đã lưu bản đồ')), { className: 'primary' });
-  const el = dialog(map.surfaces.length || map.scans?.length ? tr('Sửa bản đồ') : tr('Dựng bản đồ'), h('div', { className: 'editor' }, box, panel), () => house.dispose()), hint = empty('box', tr('Bản đồ đang trống'), tr('Quét phòng, nhập tệp GLB hoặc nhập kích thước phòng để bắt đầu.'));
+  const el = dialog(map.surfaces.length || map.scans?.length ? tr('Sửa bản đồ') : tr('Dựng bản đồ'), h('div', { className: 'editor' }, box, panel), () => house?.dispose()), hint = empty('box', tr('Bản đồ đang trống'), tr('Quét phòng, nhập tệp GLB hoặc nhập kích thước phòng để bắt đầu.'));
   el.append(h('footer', { className: 'row end' }, undo, save));
   el.classList.add('wide');
   el.addEventListener('cancel', leave, true);
@@ -1027,11 +1028,15 @@ function editMap() {
     e.stopImmediatePropagation();
     if (!changed || saved || await confirm(tr('Bỏ các thay đổi trên bản đồ?'), tr('Bỏ thay đổi'))) el.close();
   }
-  const house = new House(box, {
+  let house;
+  try { house = new House(box, {
     onSelect: id => { selected = id; draw(); },
     onPlace: (id, x, z) => { Object.assign(map.pins.find(p => p.cameraId === id), { x, z }); touched(); draw(); },
     getScan: async id => fresh.has(id) ? fresh.get(id).slice(0) : getScan(id),
-  });
+  }); } catch {
+    el.querySelector('footer').remove();
+    return el.querySelector('.editor').replaceWith(empty('box', tr('Trình duyệt này không hiện được hình 3D'), tr('Hãy bật tăng tốc đồ hoạ trong cài đặt trình duyệt. Các mục khác vẫn dùng bình thường.')));
+  }
   /** Puts a model beside what is already on the map. */
   function addScan(raw, name, min, max) {
     const id = -1 - fresh.size, x = map.surfaces.length || map.scans?.length ? bounds(map).max.x + 0.3 - min[0] : 0;
@@ -1965,7 +1970,7 @@ function camera(id, params) {
     if (current === 'basic') show('basic');
     if (detail.profiles.length > 1) quality.replaceChildren(select([['', tr('Tự động')], ...detail.profiles.map(p => [p.token, `${p.width} × ${p.height}${detail.profiles.some(x => x !== p && x.width === p.width && x.height === p.height) ? `, ${p.name}` : ''}`])], '', p => player.play(p), { 'aria-label': tr('Chất lượng hình') }));
   })().catch(error => { if (!(error instanceof Refused)) throw error; if (detail || covered(id)) return; away = state.offline; body.replaceChildren(state.offline ? empty('wifi-off', tr('Mất kết nối tới máy chủ'), tr('Hình và nút điều khiển sẽ tự trở lại khi có mạng.'))
-    : empty('wifi-off', tr('Camera chưa trả lời'), tr('Kiểm tra nguồn điện, mạng và mật khẩu của camera.'), button('refresh-cw', tr('Thử lại'), () => { ask(); player.wake(); }), repair()), cam.environment === 'indoor' ? '' : (sun ??= weatherCard(path, cam, false)).el); });
+    : empty('wifi-off', tr('Camera chưa trả lời'), tr('Kiểm tra nguồn điện, mạng và mật khẩu của camera.'), button('refresh-cw', tr('Thử lại'), () => { ask(); player.wake(); }), repair()), cam.environment === 'indoor' ? '' : (sun ??= weatherCard(cam)).el); });
   tick();
   ask();
   return { resized, tick, leave: () => { picture.stop(); player.stop(); minis.forEach(m => m.stop()); back.stop(); stopPad?.(); } };
@@ -2334,7 +2339,7 @@ function rewind(cam, found) {
     };
     draw();
     body.replaceChildren(h('p', { className: 'muted' }, tr('Kéo khung vào chỗ vừa mất, vỡ hoặc bị dời. App tìm ngược trong 24 giờ qua.')), area,
-      h('div', { className: 'row wrap between' }, h('div', { className: 'row' }, iconButton('minus', tr('Khung nhỏ hơn'), () => size(1 / 1.25)), iconButton('plus', tr('Khung lớn hơn'), () => size(1.25))), go), note);
+      h('div', { className: 'row wrap between' }, h('div', { className: 'row' }, h('span', { 'aria-hidden': 'true' }, tr('Cỡ khung')), iconButton('minus', tr('Khung nhỏ hơn'), () => size(1 / 1.25)), iconButton('plus', tr('Khung lớn hơn'), () => size(1.25))), go), note);
   }
 
   const find = (until, control) => run(control, async () => {
