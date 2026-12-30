@@ -1,0 +1,14 @@
+{
+  "version": "1.41.0",
+  "date": "2026-12-30T08:37:00+07:00",
+  "title": {"vi": "Ghép thiết bị Matter bằng mã", "en": "Pair Matter devices with a code"},
+  "new": [
+    {"vi": "Cổng thiết bị ghép được ổ cắm, đèn và cảm biến Matter, ở cả Hub và Spoke: bấm Ghép thiết bị Matter rồi nhập mã 11 số lấy từ Apple Home, Google Home hoặc app của hãng.", "en": "The device gateway pairs Matter sockets, lights and sensors, at the Hub and at Spokes: press Pair a Matter device and enter the 11-digit code from Apple Home, Google Home or the maker's app."},
+    {"vi": "App nói chuyện thẳng với thiết bị trong mạng nhà. Thiết bị vẫn dùng được trong app cũ.", "en": "The app talks to the device directly inside your home network. The device keeps working in its old app."},
+    {"vi": "Ghép một cầu nối Matter thì mọi cảm biến và đèn phía sau cùng hiện ra.", "en": "Pair a Matter bridge and every sensor and light behind it appears."},
+    {"vi": "Trợ giúp có chủ đề Matter bằng hình.", "en": "Help has a Matter topic with pictures."}
+  ],
+  "better": [
+    {"vi": "Danh sách thiết bị Matter đã ghép nằm trong bản sao lưu, nên đổi máy chủ không phải ghép lại.", "en": "Paired Matter devices are part of the backup, so a new server doesn't need them paired again."}
+  ]
+}

@@ -24,6 +24,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke/matter"
 )
 
 // A spoke is also a sensor of its place: it watches devices and reads numbers there, and judges them itself, also while
@@ -62,6 +64,7 @@ type Setup struct {
 	Rules   json.RawMessage `json:"rules"`
 	Sensors []Sensor        `json:"sensors"`
 	Gateway string          `json:"gateway"` // the password of the device gateway, or "" for none
+	Matter  *matter.Fabric  `json:"matter,omitempty"`
 
 	// For when it is alone, see alone.go. Without the admin's word there are none of them.
 	Zone    int      `json:"zone"` // the hub's, in seconds from UTC. shortcut: a change to summer time while cut off is missed
@@ -242,7 +245,7 @@ func (s *Station) take(raw json.RawMessage) error {
 		list = append(list, w)
 	}
 	s.list, s.rules, s.offset, s.cameras, s.flows, s.gadgets = list, rules, next.Zone, next.Cameras, next.Flows, next.Gadgets
-	s.door(next.Gateway)
+	s.door(next.Gateway, next.Matter)
 	s.adopt(next.Gadgets)
 	return nil
 }

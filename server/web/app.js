@@ -3817,7 +3817,7 @@ const users = box => section(box, tr('Người dùng'), () => api('GET', '/api/u
 // Down here, since it takes what is defined above.
 const children = childrenOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, clock, now, plain, refresh, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, standing, alertCard, flows: () => flows });
 const manage = manageOf({ copyButton, toast, h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, helpLink, heading, again, keepFocus, lines, axis, presence: presenceStrip, traffic: flow, country, cameraHref, delay, speed, share, figure, links });
-const gateway = gatewayOf({ h, button, iconButton, field, select, api, run, section, confirm, dialog, state, helpLink, copyButton, figure, keepFocus });
+const gateway = gatewayOf({ h, button, iconButton, field, select, api, run, toast, section, confirm, dialog, state, helpLink, copyButton, figure, keepFocus });
 const homes = homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone });
 const takeFaces = facesOf({ h, button, api, run, confirm, dialog });
 const people = peopleOf({ h, button, iconButton, api, run, confirm, dialog, when, state, can, helpLink, cameraName, sortedCameras, subjectForm, takeFaces });

@@ -370,6 +370,7 @@ CREATE TABLE IF NOT EXISTS gateways ( -- where the smart devices of a place conn
   password_enc BYTEA NOT NULL -- stays when it is off: the devices still know it
 );
 CREATE UNIQUE INDEX IF NOT EXISTS gateways_here ON gateways((TRUE)) WHERE spoke_id IS NULL;
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS matter_enc BYTEA; -- the keys and devices of its Matter fabric; NULL until it is first used
 CREATE TABLE IF NOT EXISTS sensors ( -- what the hub or a spoke watches at its place
   id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   spoke_id BIGINT REFERENCES spokes(id) ON DELETE CASCADE, -- NULL: this server

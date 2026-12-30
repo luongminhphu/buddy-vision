@@ -159,10 +159,13 @@ func (a *app) putGateway(w http.ResponseWriter, r *request) error {
 	password := ""
 	if n, _ := res.RowsAffected(); in.On && (n == 0 || in.Renew) {
 		password = strings.ToLower(rand.Text()[:16]) // no sign that a device or its page could read as something else
-		if _, err := tx.Exec(`DELETE FROM gateways WHERE spoke_id IS NOT DISTINCT FROM NULLIF($1::BIGINT, 0)`, id); err != nil {
-			return err
+		sealed := a.store.seal([]byte(password))
+		if n == 0 {
+			_, err = tx.Exec(`INSERT INTO gateways (spoke_id, is_on, password_enc) VALUES (NULLIF($1::BIGINT, 0), TRUE, $2)`, id, sealed)
+		} else {
+			_, err = tx.Exec(`UPDATE gateways SET password_enc = $2 WHERE spoke_id IS NOT DISTINCT FROM NULLIF($1::BIGINT, 0)`, id, sealed)
 		}
-		if _, err := tx.Exec(`INSERT INTO gateways (spoke_id, is_on, password_enc) VALUES (NULLIF($1::BIGINT, 0), TRUE, $2)`, id, a.store.seal([]byte(password))); err != nil {
+		if err != nil {
 			return err
 		}
 	}

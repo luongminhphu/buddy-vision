@@ -32,9 +32,9 @@ import (
 // Call is what the hub asks, one on each stream, as one line of JSON. After the answer to "dial" the stream belongs to
 // the connection.
 type Call struct {
-	Do       string          `json:"do"` // dial, ask, open, look, update, system, policy, health, setup, numbers, things, joinable, join or switch
+	Do       string          `json:"do"` // dial, ask, open, look, update, system, policy, health, setup, numbers, things, joinable, join, switch, pair or unpair
 	Address  string          `json:"address,omitempty"`
-	Path     string          `json:"path,omitempty"` // of numbers; of join: the gateway, when it isn't this machine's own address
+	Path     string          `json:"path,omitempty"` // of numbers; of join: the gateway, when it isn't this machine's own address; of pair: the code
 	Question *Question       `json:"question,omitempty"`
 	Ports    []uint16        `json:"ports,omitempty"`
 	Wake     bool            `json:"wake,omitempty"`
@@ -428,7 +428,7 @@ func (l *link) serve(ctx context.Context, stream net.Conn, session *yamux.Sessio
 			reply.Error = err.Error()
 		}
 		reply.Data, _ = json.Marshal(found)
-	case "things", "joinable", "join", "switch":
+	case "things", "joinable", "join", "switch", "pair", "unpair":
 		found, err := Things(ctx, call)
 		if err != nil {
 			reply.Error = err.Error()
