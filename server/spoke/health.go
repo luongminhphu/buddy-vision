@@ -46,9 +46,6 @@ func HealthOf(folder string) Health {
 		h.Uptime = int64(up)
 	}
 	zones, _ := filepath.Glob("/sys/class/thermal/thermal_zone*/temp")
-	if len(zones) == 0 {
-		zones = []string{"/sys/class/thermal/thermal_zone0/temp"} // Buddy OS has the file, but no folder to look through
-	}
 	for _, zone := range zones {
 		raw, _ := os.ReadFile(zone)
 		if n, err := strconv.ParseFloat(strings.TrimSpace(string(raw)), 64); err == nil && n > 1000 && n < 130000 && (h.Temperature == nil || n/1000 > *h.Temperature) {

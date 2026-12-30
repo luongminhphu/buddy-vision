@@ -76,11 +76,6 @@ func findChip() (model string, lent bool) {
 			}
 		}
 	}
-	if len(cards) == 0 { // Buddy OS lists no cards, and lends only this one
-		if _, err := os.Stat(filepath.Join(chipLent, "vfio0")); err == nil {
-			return "hailo8", true
-		}
-	}
 	return model, false
 }
 

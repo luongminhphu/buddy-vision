@@ -40,38 +40,39 @@ Thêm một tính năng, một loại phần cứng hoặc một công nghệ m�
 - **Một giao diện chung**: phần còn lại của app chỉ biết việc cần làm, như "tìm người" hay "xoay camera", không biết hãng nào. Thêm loại mới là thêm một driver, không sửa nơi gọi.
 - **Hỏng riêng**: driver lỗi, treo hoặc bị rút ra thì app vẫn chạy, báo rõ trong app, và dùng đường dự phòng nếu có.
 - **Có số đo**: đo độ trễ, CPU và bộ nhớ trước và sau. Lớp trung gian nào không chứng minh được lợi ích thì bỏ.
+- **Driver có sẵn trong Linux thì dùng**: mạng, ổ đĩa, USB, quạt, cảm biến và chip AI của hãng. Chỉ tự viết khi Linux chưa có, hoặc số đo cho thấy bản có sẵn không đủ.
 
 Chỉ giữ một thành phần trung gian có sẵn khi tự viết sẽ kém an toàn hoặc mất tính năng, ví dụ mã hoá, PostgreSQL và ffmpeg. Khi đó ghi lý do một câu cạnh chỗ dùng.
 
-## Tự viết từ đầu (build from scratch)
+## Buddy OS: nền Linux, phần riêng tự viết
 
-Mặc định là tự viết, đo ni đóng giày cho app, nhất là mọi thứ trong `os/`. Không bắt đầu bằng cách ghép một khung, thư viện hay bản phân phối có sẵn rồi gọt bớt.
+Người dùng chọn ngày 30/12/2026: Buddy OS chạy trên nhân Linux rút gọn, phần riêng viết bằng Rust. Nhân tự viết trước đó đã xoá khỏi repo (bản cuối ở commit `2749643`), không viết lại nếu người dùng không yêu cầu.
 
-- **Đi từ nhu cầu**: liệt kê đúng những việc app cần, thiết kế cho những việc đó, không mang theo phần thừa của giải pháp chung.
-- **Hiểu tới gốc**: đọc tài liệu chip, chuẩn giao thức và số đo thật, rồi viết bằng thiết kế của mình. Mã nguồn của người khác chỉ đọc để lấy sự kiện, không chép, không dịch lại. Giữ đúng giấy phép.
-- **Muốn mượn phải có lý do**: chỉ dùng đồ có sẵn khi tự viết sẽ kém an toàn, mất dữ liệu hoặc mất tính năng. Khi đó đặt nó sau một giao diện hẹp của mình và ghi vào danh sách dưới đây kèm điều kiện để thay.
-- **Đã mượn thì phải làm lại cho riêng Buddy OS**: không đưa nguyên bản đóng gói chung vào `os/`. Dựng từ mã nguồn ở một phiên bản cố định, bỏ phần app không dùng, chỉnh cho đúng chip, bộ nhớ, ổ đĩa và mạng của Buddy OS, đo bộ nhớ, CPU, độ trễ, dung lượng trước và sau. Chỉnh nào không cho lợi ích đo được thì bỏ.
-- **Chỉnh mà vẫn vá được**: mỗi thay đổi là một bản vá nhỏ, tách khỏi mã gốc và áp lại tự động, để lấy được bản vá bảo mật ngay khi có. Không đổi định dạng dữ liệu, giao thức sao chép hay thuật toán mã hoá.
-- **Tự viết phải chứng minh được**: qua cùng bộ thử với thứ nó thay, gồm cả lúc hỏng, bị tấn công và mất điện, và số đo không kém hơn. Chưa đạt thì chưa thay.
-- **Từ đầu không có nghĩa là khác chuẩn**: giao thức, định dạng và lệnh hệ thống vẫn theo chuẩn, để camera, trình duyệt và chương trình có sẵn chạy được ngay.
+- **Linux lo**: nhân, driver, mạng, hệ thống file, bản vá bảo mật. Dùng bản hỗ trợ dài hạn ở một phiên bản cố định, bỏ phần app không dùng, không vá nhân nếu còn cách khác.
+- **Tự viết bằng Rust, đi từ nhu cầu của app**: khởi động, giữ các chương trình chạy, cập nhật và quay về bản cũ, theo dõi sức khoẻ máy. Không mang theo Docker, systemd, SSH hay trình quản lý gói.
+- **Mượn có kiểm soát**: đồ có sẵn được dựng từ mã nguồn ở phiên bản cố định, chỉnh cho đúng chip, bộ nhớ và ổ đĩa của máy đích, đo trước và sau. Chỉnh nào không cho lợi ích đo được thì bỏ. Mỗi thay đổi là một bản vá nhỏ áp lại tự động, để lấy được bản vá bảo mật ngay khi có. Không đổi định dạng dữ liệu, giao thức sao chép hay thuật toán mã hoá.
+- **Tự viết phải chứng minh được**: qua cùng bộ thử với thứ nó thay, gồm cả lúc hỏng, bị tấn công và mất điện, và số đo không kém hơn. Chưa đạt thì chưa thay. Mã nguồn của người khác chỉ đọc để lấy sự kiện, không chép, giữ đúng giấy phép.
+- **Người dùng đánh giá bằng kết quả trên máy thật**, không cần đọc code: app chạy liên tục 30 ngày, rút điện 20 lần không mất dữ liệu đã báo là lưu xong, bản cập nhật lỗi thì tự quay về bản cũ. Chưa đạt cả ba thì chưa thay Docker, và phải nói rõ điều nào mới thử trên máy ảo.
 - **Không viết lại thứ của app đang chạy tốt** chỉ vì nó không phải của mình.
 
 Những thứ còn mượn và vì sao:
 
 | Thứ còn mượn | Vì sao | Làm lại cho Buddy OS | Khi nào thay |
 |---|---|---|---|
-| PostgreSQL | Toàn vẹn dữ liệu, sao chép giữa hai máy | Bỏ phần không dùng, chỉnh bộ nhớ, tiến trình, cách ghi và cách nối cho nhân của mình; giữ nguyên định dạng và giao thức sao chép | Không thay |
+| Nhân Linux | Driver, mạng, ổ đĩa và bản vá đã được rất nhiều người dùng thử | Chỉ dựng phần Pi 4, Pi 5 và app cần | Không thay |
+| Driver Hailo của hãng | Có sẵn cho Linux, hãng bảo trì | Dùng nguyên bản ở phiên bản cố định | Khi số đo cho thấy driver riêng tốt hơn |
+| PostgreSQL | Toàn vẹn dữ liệu, sao chép giữa hai máy | Bỏ phần không dùng, chỉnh bộ nhớ, tiến trình, cách ghi và cách nối cho máy đích; giữ nguyên định dạng và giao thức sao chép | Không thay |
 | Mã hoá, TLS | Tự viết dễ có lỗ hổng không ai thấy | Chỉ chọn phần cần và bật lệnh mã hoá của chip, không sửa thuật toán | Không thay |
 | ffmpeg | Quá nhiều định dạng video của các hãng | Chỉ dựng các định dạng camera thật sự dùng, ảnh đi thẳng vào vùng nhớ mà phần nhận diện đọc | Thay từng phần khi có bộ giải mã riêng cho phần cứng |
 
 ## Buddy OS: một bên viết, một bên phản biện
 
-Áp dụng cho mọi việc trong `os/`: nhân, driver và phần xử lý chuyên biệt cho app.
+Áp dụng cho mọi việc trong `os/`: cấu hình nhân, khởi động, cập nhật, driver riêng và phần xử lý chuyên biệt cho app.
 
 1. **Opus 5.6 viết** bằng Rust, chạy thử và đo.
-2. **Fable phản biện và tối ưu**, là một agent riêng chỉ nhận mã nguồn và yêu cầu, không nhận kết luận của bên viết. Fable tìm lỗi thật kèm cách tái hiện (an toàn bộ nhớ, khác biệt giữa máy ảo và chip thật, tranh chấp giữa các nhân CPU, chương trình phá nhân), rồi đề xuất tối ưu sát với việc app làm, kèm số đo trước và sau.
+2. **Fable phản biện và tối ưu**, là một agent riêng chỉ nhận mã nguồn và yêu cầu, không nhận kết luận của bên viết. Fable tìm lỗi thật kèm cách tái hiện (mất dữ liệu, máy không khởi động lại được, an toàn bộ nhớ, khác biệt giữa máy ảo và máy thật, bị tấn công), rồi đề xuất tối ưu sát với việc app làm, kèm số đo trước và sau.
 3. **Opus 5.6 kiểm lại từng ý**: ý đúng thì sửa và thêm phép thử để lỗi không quay lại, ý không nhận thì ghi lý do.
-4. Mỗi cột mốc, và mỗi thay đổi ở phần khởi động, bộ nhớ, chia lượt chạy, lệnh hệ thống hoặc driver, phải qua bước 2 và 3 trước khi vào `main`. Sửa lời, tài liệu và phép thử thì không cần.
+4. Mỗi cột mốc, và mỗi thay đổi ở phần khởi động, cập nhật, ổ đĩa, cấu hình nhân hoặc driver, phải qua bước 2 và 3 trước khi vào `main`. Sửa lời, tài liệu và phép thử thì không cần.
 
 Thiếu một trong hai model thì báo cho người dùng, không lặng lẽ thay bằng model khác.
 

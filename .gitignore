@@ -9,5 +9,4 @@ deploy/docker/update/
 /server/camera/target/
 /server/face/target/
 /server/face/hailo/target/
-/os/kernel/target/
 node_modules/

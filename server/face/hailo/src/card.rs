@@ -1,5 +1,5 @@
-//! The chip on a real machine: Linux's way to hand a PCI Express card to one program (VFIO, with iommufd), which Buddy OS
-//! speaks too. The card then reaches the memory given here and nothing else, and it is free again when the program ends.
+//! The chip on a real machine: Linux's way to hand a PCI Express card to one program (VFIO, with iommufd).
+//! The card then reaches the memory given here and nothing else, and it is free again when the program ends.
 
 use crate::chip::Machine;
 use crate::model::Result;
