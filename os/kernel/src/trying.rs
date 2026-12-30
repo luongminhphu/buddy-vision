@@ -88,3 +88,9 @@ fn deeper(x: usize) -> usize {
     let room = core::hint::black_box([x; 32]);
     deeper(room[x % 32] + 1) + room[1]
 }
+
+/// Whether an ended program is through with enough of what it held for one visit: now and then after one of its first,
+/// so that others see it half closed.
+pub fn enough(closed: usize) -> bool {
+    closed < 16 && crate::since_start().is_multiple_of(3)
+}

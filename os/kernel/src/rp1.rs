@@ -1,6 +1,7 @@
 //! RP1, the second chip of a Raspberry Pi 5: its network card is in there, with the USB ports and the pins. It is behind
 //! a PCI Express controller of its own, the same as that of the card slot. The machine's software leaves both switched
-//! off, so this starts them: the way there, the clocks that the card needs, the chip at the cable, and the card.
+//! off, so this starts them: the way there, the clocks that the card needs, the chip at the cable, and the card. The
+//! machine's fan hangs on this chip, too: it turns as fast as the processor is hot.
 //!
 //! Nobody waits for any of it: `up` is asked now and then and does what is due, so the rest of the machine starts in the
 //! meantime. When the chip goes away it all begins again. No emulator has this chip: it is tried with one that is played
@@ -17,6 +18,12 @@ const PIN: usize = 0xd_4024; // what number 32 does: it holds the chip at the ca
 const PIN_LEVELS: usize = 0xe_4000;
 const PIN_PAD: usize = 0xf_4014;
 const PIN_BIT: u32 = 1 << 4;
+const FAN_PIN: usize = 0xd_805c; // what number 45 does
+const FAN_PAD: usize = 0xf_8030;
+const FAN: usize = 0x9_c000; // four that switch something on and off all the time; the fan is on the last
+const FAN_HOW: usize = FAN + 0x44;
+const FAN_ROUND: usize = FAN + 0x48;
+const FAN_ON: usize = FAN + 0x50;
 const CARD: usize = 0x10_0000;
 const CALLS: usize = 0x10_8000 + 8 + CARD_CALLS * 4;
 const CARD_CALLS: usize = 6; // the number of the card's interrupt
@@ -32,9 +39,17 @@ const PLL_SECOND: usize = PLL + 0x14;
 const MAIN: usize = 0x14;
 const NET: usize = 0x64;
 const STAMPS: usize = 0x134;
+const FAN_CLOCK: usize = 0x84;
 const DIVIDED: usize = 4;
 const LIVES_ON: usize = 12; // one bit for each that it can come from
 const ON: u32 = 1 << 11;
+
+/// From these thousandths of a degree on the fan turns faster, and slower again when it is 5 degrees cooler; and how
+/// fast, of 255: all as the maker has it.
+const HOT: [i32; 4] = [50_000, 60_000, 67_500, 75_000];
+const COOLER: i32 = 5_000;
+const FAST: [u32; 5] = [0, 75, 125, 175, 250];
+const ROUND: u32 = 2078; // 24 thousand times a second, in ticks of the crystal
 
 const MS: u64 = 1_000_000;
 const SECOND: u64 = 1000 * MS;
@@ -57,12 +72,14 @@ pub struct Chip<R> {
     look: u64, // when to see whether the chip is still there
     cable: u64, // when the chip at the cable is asked again
     missed: u32, // frames that came without a call, one after the other
+    heat: Option<usize>, // where the heat of the processor is measured, on a board with a fan
+    fan: Option<usize>, // how fast it turns, once it was told
     pub trouble: Option<&'static str>,
 }
 
 impl<R: World + Clone> Chip<R> {
-    pub fn new(way: Driver<R>, gem: Gem<R>, me: [u8; 6]) -> Self {
-        Chip { way, gem, phy: Phy::new(true), me, step: Step::Way, until: 0, look: 0, cable: 0, missed: 0, trouble: None }
+    pub fn new(way: Driver<R>, gem: Gem<R>, me: [u8; 6], heat: Option<usize>) -> Self {
+        Chip { way, gem, phy: Phy::new(true), me, step: Step::Way, until: 0, look: 0, cable: 0, missed: 0, heat, fan: None, trouble: None }
     }
 
     fn read(&self, at: usize) -> u32 {
@@ -147,6 +164,7 @@ impl<R: World + Clone> Chip<R> {
                         self.missed += 1;
                     }
                     self.gem.called = true; // now and then it is asked anyway
+                    self.cool();
                 }
                 // Only when it is due: who comes for something else costs no question.
                 if now >= self.cable {
@@ -190,6 +208,7 @@ impl<R: World + Clone> Chip<R> {
     fn fail(&mut self, why: &'static str, now: u64) -> u64 {
         self.trouble = Some(why);
         self.gem.stop();
+        self.fan = None;
         self.phy = Phy::new(true);
         // Nobody answers a call until the way is open again, and one that nobody answers would never end.
         self.way.write(slot::DEAF, !0);
@@ -200,12 +219,13 @@ impl<R: World + Clone> Chip<R> {
     }
 
     /// The way to the chip is there. It may answer, reach the card's memory, and call for the card.
-    fn open(&self) -> Result<(), &'static str> {
-        let w = &self.way;
-        if w.windows[1].len() < 0x40_0000 {
+    fn open(&mut self) -> Result<(), &'static str> {
+        if self.way.windows[1].len() < 0x40_0000 {
             return Err("the chip with the network has not started");
         }
-        w.change(SETTINGS + 4, 0xffff, 0b110);
+        self.way.change(SETTINGS + 4, 0xffff, 0b110);
+        self.cool(); // the fan needs nothing of what follows: it is looked after even when that never gets right
+        let w = &self.way;
         let mut at = w.read(SETTINGS + 0x34) as usize & 0xfc;
         for _ in 0..48 {
             if at < 0x40 {
@@ -261,14 +281,43 @@ impl<R: World + Clone> Chip<R> {
             change(PLL_SECOND, 0x1_0000, 0);
         }
         // From the second way out of the PLL, and from the crystal.
-        for clock in [NET, STAMPS] {
-            if read(clock) & (ON | 0x3e0) != ON || read(clock + DIVIDED) != 1 {
-                change(clock, ON, 0);
-                self.write(CLOCKS + clock + DIVIDED, 1);
-                change(clock, 0x3e0, 0);
-                change(clock, ON, ON);
-            }
+        self.clock(NET, 0);
+        self.clock(STAMPS, 0);
+    }
+
+    /// One of the clocks runs, as fast as what it comes from.
+    fn clock(&self, clock: usize, from: u32) {
+        let clock = CLOCKS + clock;
+        if self.read(clock) & (ON | 0x3e0) != ON | from || self.read(clock + DIVIDED) != 1 {
+            self.change(clock, ON, 0);
+            self.write(clock + DIVIDED, 1);
+            self.change(clock, 0x3e0, from);
+            self.change(clock, ON, ON);
         }
+    }
+
+    /// The fan, by the heat of the processor. Whatever goes wrong here leaves it fast: so it is, too, as long as nobody
+    /// drives its pin.
+    /// shortcut: nobody hears of a fan that stands still, or how hot it is; the chip counts the turns, once the app asks
+    fn cool(&mut self) {
+        let Some(at) = self.heat else { return };
+        let fast = speed(self.gem.r.read(at + 0x200), self.fan.unwrap_or(0));
+        if self.fan == Some(fast) {
+            return;
+        }
+        if self.fan.is_none() {
+            self.clock(FAN_CLOCK, 2 << 5); // the crystal, 50 MHz
+            self.write(CLOCKS + FAN_CLOCK + 8, 0); // no part of a tick
+            self.write(FAN_ROUND, ROUND);
+            self.write(FAN_HOW, 1 << 8 | 1 << 3 | 1); // on is low
+        }
+        self.write(FAN_ON, FAST[fast] * ROUND / 255);
+        self.change(FAN, 0, 1 << 31 | 1 << 3); // the last one is on, and takes what was just written
+        if self.fan.is_none() {
+            self.change(FAN_PAD, 0x8c, 4); // it drives, and pulls down
+            self.change(FAN_PIN, 0xf01f, 0);
+        }
+        self.fan = Some(fast);
     }
 
     /// Holds the chip at the cable in reset, or lets it go.
@@ -278,4 +327,13 @@ impl<R: World + Clone> Chip<R> {
         self.change(PIN_PAD, 0x80, 0);
         self.change(PIN, 0xf01f, 5); // as the two above say
     }
+}
+
+/// How fast the fan shall turn, by what the sensor says and how fast it turned.
+fn speed(said: u32, was: usize) -> usize {
+    let heat = 450_000 - 550 * (said & 0x3ff) as i32;
+    if said & (1 << 16 | 1 << 10) == 0 || !(-40_000..130_000).contains(&heat) {
+        return HOT.len(); // it does not know
+    }
+    (0..HOT.len()).filter(|&i| heat >= HOT[i] - if was > i { COOLER } else { 0 }).count()
 }

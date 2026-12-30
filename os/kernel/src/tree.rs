@@ -119,6 +119,7 @@ pub struct Machine {
     pub net: Option<Cable>,
     pub bridge: Option<Bridge>,
     pub south: Option<(Bridge, [u8; 6])>, // of a Raspberry Pi 5: the way to the chip with the network, and that one's address
+    pub heat: Option<usize>, // what measures how hot the processor is, on a board where that chip drives a fan
     pub slot: Option<Slot>, // what is different about it in an emulator
     pub ask: Ask,
     pub cpus: Few<Cpu, 16>,
@@ -292,6 +293,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
         net: None,
         bridge: None,
         south: None,
+        heat: None,
         slot: None,
         ask: Ask::Nobody,
         cpus: Few::new(),
@@ -328,7 +330,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
     if !port.starts_with(b"/") {
         port = other_names.and_then(|n| n.each().find(|v| v.0 == port)).map_or(&[], |v| text(v.1));
     }
-    let (mut reset, mut settle) = (None, None);
+    let (mut reset, mut settle, mut fan) = (None, None, false);
     walk(all, |way| {
         let (node, above) = way.split_last().unwrap();
         // The slot of a Pi 5 is switched off in its tree until somebody writes a line in a file, for which nobody shall
@@ -358,6 +360,8 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
                 _ => Ask::Nobody,
             };
         }
+        // Whether a fan is there does not matter: the pin is for nothing else, and nobody shall have to say so in a file.
+        fan |= node.get("gpio-line-names").is_some_and(|n| n.split(|&c| c == 0).any(|n| n == b"FAN_PWM"));
         let Some(_) = node.get("reg") else { return };
         let first = || places(way).next().map(|r| r.start);
         if node.is("arm,gic-400") || node.is("arm,cortex-a15-gic") {
@@ -375,6 +379,8 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             reset = first();
         } else if node.is("brcm,bcm7216-pcie-sata-rescal") {
             settle = first();
+        } else if node.is("brcm,bcm2711-avs-monitor") {
+            m.heat = first();
         } else if node.is("brcm,bcm2835-pm-wdt") {
             m.watchdog = first();
         } else if node.is("brcm,bcm2711-rng200") {
@@ -421,6 +427,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
     };
     m.bridge = m.bridge.take_if(|b| ready(b));
     m.south = m.south.take_if(|s| ready(&mut s.0));
+    m.heat = m.heat.filter(|_| fan);
     // The clock is another node. Only one that never changes says how fast it is.
     if let Some(card) = &mut m.card {
         let which = card.clock.take();

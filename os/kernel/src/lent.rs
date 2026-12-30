@@ -455,12 +455,20 @@ pub fn ask(part: Part, space: &mut Space, what: usize, at: usize, done: usize, m
     Ok(None)
 }
 
+/// How many things the card holds: the counter that it calls, or none.
+#[cfg(feature = "try")]
+pub fn holds() -> usize {
+    get().is_some_and(|l| l.ring != NONE) as usize
+}
+
 /// Whether what is lent agrees with what programs hold. Only for trying.
 #[cfg(feature = "try")]
 pub fn audit(held: usize) {
     if let Some(l) = get() {
         assert_eq!(l.held.iter().filter(|h| **h).count(), held, "what is lent");
         assert!(l.used.iter().map(|u| u.count_ones() as usize).sum::<usize>() <= l.shown, "pages of the room");
-        assert!(l.held == [true; 2] || l.read::<u16>(COMMAND) & REACHES == 0 && (l.held[0] || l.ring == NONE), "a card that nobody holds reaches memory");
+        assert!(l.held[0] || l.ring == NONE, "a card that nobody holds calls somebody");
+        let silent = l.read::<u32>(0) == !0; // it is out, or starts again
+        assert!(silent || l.held == [true; 2] || l.read::<u16>(COMMAND) & REACHES == 0, "a card that nobody holds reaches memory");
     }
 }

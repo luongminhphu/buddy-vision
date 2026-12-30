@@ -207,6 +207,7 @@ pub fn start(m: &Machine, total: usize) {
     if let Some((b, address)) = m.south.clone() {
         show_bridge(&b);
         memory::device(b.window.start, rp1::RP1.shown);
+        m.heat.inspect(|at| _ = memory::device(*at, 4096));
         match memory::reachable_at(gem::SIZE, gem::SIZE, &b.reach) {
             None => say!("no network: no memory for the card"),
             Some(at) => {
@@ -215,7 +216,7 @@ pub fn start(m: &Machine, total: usize) {
                 let gem = gem::Gem::new(Real, at + Driver::<Real>::shift(&b), rings as *mut u8, (at + gem::RINGS + KOFF) as *mut u8);
                 line = b.line;
                 (card, out, me) = (Card::Rp1(South), Card::Rp1(South), mine(address, &mut home));
-                *SOUTH.get() = Some(Chip::new(Driver::new(Real, b, rp1::RP1, at..at + gem::SIZE), gem, me));
+                *SOUTH.get() = Some(Chip::new(Driver::new(Real, b, rp1::RP1, at..at + gem::SIZE), gem, me, m.heat));
             }
         }
     }

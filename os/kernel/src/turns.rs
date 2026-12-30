@@ -645,7 +645,7 @@ impl All {
     fn leave(&mut self, f: &mut Frame) {
         let me = cpu::number();
         #[cfg(feature = "try")]
-        if crate::trying::now_and_then() {
+        if crate::trying::now_and_then() || self.closing > 0 {
             self.audit();
         }
         // A thread that began to wait in this call gives up its registers first: whoever wakes it, even the clock a few
@@ -802,8 +802,9 @@ impl All {
         if crate::trying::now_and_then() {
             (cable::audit(), crate::sockets::audit(), things::all().audit());
         }
-        let (things, pages) = things::all().in_use();
-        assert!(things <= held, "a thing that nobody holds");
+        let (_, pages) = things::all().in_use();
+        // Besides the programs only the card holds one: the counter that it calls.
+        assert_eq!(things::all().uses(), held + lent::holds(), "things, and who holds them");
         if self.emptying == 0 {
             assert_eq!(self.spaces.iter().map(|s| s.used).sum::<usize>() + pages + memory::left() / PAGE, self.pages, "pages");
         }
@@ -960,7 +961,10 @@ impl All {
             if let Some(h) = self.programs[p].held[i].take() {
                 things::all().close(h.thing);
             }
-            if cpu::visited() > CLOSING && i + 1 < HOLDS {
+            let enough = cpu::visited() > CLOSING;
+            #[cfg(feature = "try")]
+            let enough = enough || crate::trying::enough(i);
+            if enough && i + 1 < HOLDS {
                 self.programs[p].closing = Some(i + 1);
                 return;
             }

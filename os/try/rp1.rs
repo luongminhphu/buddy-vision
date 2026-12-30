@@ -21,6 +21,7 @@ use std::rc::Rc;
 use std::sync::atomic::AtomicU8;
 use way::{AT, MS, Part, Played, slot, tree};
 
+const HEAT: usize = 0x10_7d54_2000;
 const US: u64 = 1000;
 const ROOM: Range<usize> = 0x4_0010_0000..0x4_0020_0000;
 const ME: [u8; 6] = [0x2c, 0xcf, 0x67, 1, 2, 3];
@@ -66,6 +67,7 @@ struct South {
     dry: bool, // it has seen so ahead, and said so
     free: u64, // when the wire is free for the next one
     waits: bool, // for the word that its call was heard
+    heat: u32, // what the sensor of the processor says
     calling: bool, // the bridge has heard a call that nobody took,
     hushed: bool, // and keeps it to itself
     // What it does wrong.
@@ -132,10 +134,22 @@ impl South {
                 self.call();
             }
             CARD..0x104000 => self.tell(at - CARD, x),
+            0x9c000.. if [0x9c000, 0x9c044, 0x9c048, 0x9c050, 0xd805c, 0xf8030].contains(&at) => _ = self.set.insert(at, x),
             0x18014.. if at < 0x20018 => _ = self.set.insert(at, x),
             _ => panic!("{at:x} is nobody's"),
         }
         self.lives();
+    }
+
+    /// How much of the time the fan is on, of 100. Its pin lets it run when nobody drives it.
+    fn fan(&self) -> u32 {
+        if self.get(0xd805c) & 0xf01f != 0 || self.get(0xf8030) & 0x80 != 0 {
+            return 100;
+        }
+        assert_eq!((self.get(0x18084) & 0xbe0, self.get(0x18088), self.get(0x1808c)), (0x840, 1, 0), "the clock of the fan");
+        assert_eq!((self.get(0x9c044), self.get(0x9c000)), (0x109, 0x8000_0008));
+        assert_eq!((self.get(0x9c048), self.get(0xf8030) & 0xc), (2078, 4));
+        self.get(0x9c050) * 100 / 2078
     }
 
     fn tell(&mut self, at: usize, x: u32) {
@@ -350,6 +364,9 @@ impl South {
 
 impl Registers for Both {
     fn read(&self, at: usize) -> u32 {
+        if at == HEAT + 0x200 {
+            return self.1.borrow().heat;
+        }
         let Some((window, inside)) = self.inside(at) else { return if at < 0x1b_0000_0000 { self.0.read(at) } else { !0 } };
         let mut s = self.1.borrow_mut();
         s.asks += 1;
@@ -469,14 +486,14 @@ impl House {
         let south = South {
             now: 0, set: BTreeMap::new(), list: BTreeMap::new(), locks: None, never_locks: false, held: true, held_since: 0, awake: 0, maker: 0x600d,
             phy: BTreeMap::new(), behind: BTreeMap::new(), more: 0, asked: (0, 0), other: GIGABIT, since: 0, was_out: false, kind, news: 0, calls_for: 0,
-            in_at: 0, out_at: 0, sends: false, stops: None, dry: false, free: 0, waits: false, calling: false, hushed: true, deaf: false, rings: rings.cast(), memory: vec![0xdd; SIZE],
+            in_at: 0, out_at: 0, sends: false, stops: None, dry: false, free: 0, waits: false, heat: 0, calling: false, hushed: true, deaf: false, rings: rings.cast(), memory: vec![0xdd; SIZE],
             went: vec![], lost: 0, asks: 0, tells: 0, calls: 0, begins: 0,
         };
         let b = Both(played, Rc::new(RefCell::new(south)));
         let five = tree::Five { reset: (0x10_0150_4330, 1 << 11), settle: AT + 0x9500 };
         let bridge = tree::Bridge { at: AT, line: 266, window: 0x1f_0000_0000..0x1f_ffff_fffc, there: 0, reach: 0..64 << 30, speed: 2, lanes: 4, five: Some(five) };
         let gem = Gem::new(b.clone(), ROOM.start + Driver::<Both>::shift(&bridge), rings, unsafe { rings.add(RINGS) });
-        let chip = Chip::new(Driver::new(b.clone(), bridge, RP1, ROOM), gem, ME);
+        let chip = Chip::new(Driver::new(b.clone(), bridge, RP1, ROOM), gem, ME, Some(HEAT));
         House { b, chip, now: 5 * MS, up: false, ask: 0, called: false, heard: 0, ups: 0, got: vec![], _memory: memory }
     }
 
@@ -711,6 +728,32 @@ fn main() {
     fails(|h| h.b.0.0.borrow_mut().slot.as_mut().unwrap().who = 0x1234_5678, RP1.missing);
     fails(|h| h.b.0.0.borrow_mut().slot.as_mut().unwrap().windows[1] = 0x4000, "the chip with the network has not started");
     fails(|h| h.b.0.0.borrow_mut().slot.as_mut().unwrap().list = false, "the chip with the network has no way to call");
+    // The fan: faster as it gets hotter, slower only when it is clearly cooler, and as fast as it can when nobody knows.
+    let mut h = House::new(kinds[0]);
+    let hot = |t: i32| 1 << 10 | ((450_000 - t * 1000) / 550) as u32;
+    h.b.1.borrow_mut().heat = hot(40);
+    h.b.1.borrow_mut().set.insert(0xd805c, 0x1f);
+    h.until_up(3500 * MS);
+    for (heat, fan) in [(hot(40), 0), (hot(49), 0), (hot(52), 29), (hot(47), 29), (hot(43), 0), (hot(77), 98), (hot(71), 98), (hot(69), 68), (hot(61), 48), (0, 98), (hot(30), 0), (1 << 16 | 1, 98), (hot(56), 48), (hot(54), 29)] {
+        h.b.1.borrow_mut().heat = heat;
+        h.wait(1100 * MS);
+        assert_eq!(h.b.1.borrow().fan(), fan, "at {heat:x}");
+    }
+    // A chip that was away for a moment is told again.
+    let mut part = h.b.0.0.borrow_mut().slot.take();
+    h.wait(1500 * MS);
+    part.as_mut().unwrap().set.clear();
+    h.b.0.0.borrow_mut().slot = part;
+    h.until_up(9000 * MS);
+    assert_eq!(h.b.1.borrow().fan(), 29);
+    // The network part never gets right: the fan is looked after all the same.
+    let mut h = House::new(kinds[0]);
+    (h.b.1.borrow_mut().never_locks, h.b.1.borrow_mut().heat) = (true, hot(80));
+    while h.b.1.borrow().get(0x9c050) == 0 {
+        h.wait(MS);
+        assert!(h.now < 3000 * MS, "nobody looks after the fan while the clock of the chip does not run");
+    }
+    assert_eq!(h.b.1.borrow().fan(), 98);
     // It goes away for good, with a last call on its way while nobody can take it.
     let mut h = House::new(kinds[0]);
     h.until_up(3500 * MS);

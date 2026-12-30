@@ -182,6 +182,12 @@ fn sort(kind: &Kind) -> usize {
 }
 
 impl All {
+    /// How often things are held. Only for trying.
+    #[cfg(feature = "try")]
+    pub fn uses(&self) -> usize {
+        self.things.iter().map(|t| t.users).sum()
+    }
+
     /// How many things, and how many pages in them, are in use.
     pub fn in_use(&self) -> (usize, usize) {
         (THINGS - self.free.count, (PIPES - self.free_pipes.count) * 16 + self.pages)
