@@ -1,3 +1,5 @@
+import CoreImage.CIFilterBuiltins
+import UIKit
 import XCTest
 
 private extension XCUIElement {
@@ -1164,6 +1166,59 @@ final class DemoTests: XCTestCase {
         remove.tap()
         XCTAssertTrue(app.staticTexts["AI sẽ tắt, trừ khi máy chủ có key riêng trong cấu hình."].appears(within: 5))
         shot("208-question")
+    }
+
+    /// A photo of a label with this code.
+    @MainActor
+    private func label(_ text: String) -> String {
+        let code = CIFilter.qrCodeGenerator()
+        code.message = Data(text.utf8)
+        let picture = code.outputImage!.transformed(by: CGAffineTransform(scaleX: 8, y: 8)), side = picture.extent.width
+        let drawn = UIImage(cgImage: CIContext().createCGImage(picture, from: picture.extent)!)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: side + 200, height: side + 200), format: format).pngData { page in
+            UIColor.white.setFill()
+            page.fill(CGRect(x: 0, y: 0, width: side + 200, height: side + 200))
+            drawn.draw(at: CGPoint(x: 100, y: 100))
+        }.base64EncodedString()
+    }
+
+    /// Cameras by their labels, from photos: one signs in by itself, one gets its first password, one wants another. Then one without a password, found by the search.
+    @MainActor
+    func testLabels() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launchEnvironment["LABELS"] = [1, 2, 3].map { label("{SN:DEMO000\($0),DT:IPC-C22EP-A-imou,SC:L2000000,NC:005}") }.joined(separator: ",") + "," + label("https://example.com")
+        app.launch()
+        app.tabBars.buttons["Camera"].tap()
+        app.buttons["Thêm camera"].firstMatch.tap()
+        row("Quét tem camera", app).tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Mã này không phải mã trên tem")).firstMatch.appears(within: 30))
+        shot("209-labels")
+        let password = app.secureTextFields["Mật khẩu"], add = app.collectionViews.buttons["Thêm camera"].firstMatch // not the question mark, which has the same name
+        dig(password, app)
+        XCTAssertFalse(add.isEnabled)
+        password.tap()
+        password.typeText("matkhau123")
+        dig(add, app) // from under the keyboard
+        add.tap()
+        XCTAssertTrue(password.waitForNonExistence(timeout: 10))
+        let first = app.buttons["Đặt mật khẩu và thêm"]
+        dig(first, app)
+        first.tap()
+        XCTAssertTrue(first.waitForNonExistence(timeout: 10))
+        shot("210-labels-added")
+
+        row("Cách khác", app).tap()
+        row("Tự tìm trong mạng", app).tap()
+        row("IPC-C22EP", app).tap()
+        shot("211-new-camera")
+        let new = app.textFields["Mật khẩu mới"]
+        dig(new, app)
+        app.buttons["Thêm 3 camera"].tap()
+        XCTAssertTrue(app.alerts["Chưa làm được"].appears(within: 5))
+        shot("212-new-password")
     }
 
     /// The Zigbee stick in the server: use it, let a device in, remove it, stop.

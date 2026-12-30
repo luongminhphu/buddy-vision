@@ -68,11 +68,17 @@ enum Guide {
 
     static let chapters: [Chapter] = [
         Chapter(title: "Camera", symbol: "web.camera", topics: [
-            Topic(id: "add", question: "Thêm camera", tip: "Chọn để Buddy Vision tự tìm, hoặc tự nhập địa chỉ. Bạn chỉ cần tài khoản của camera.", also: "hang brand quet scan ip", cover: 2, shots: [
+            Topic(id: "add", question: "Thêm camera", tip: "Quét tem camera, để app tự tìm, hoặc tự nhập địa chỉ.", also: "hang brand quet scan ip", cover: 2, shots: [
                 "Ở trang Camera, bấm dấu cộng.",
-                "Chọn Tự tìm trong mạng, hoặc Tự nhập địa chỉ nếu đã biết.",
+                "Có tem thì chọn Quét tem camera. Không thì chọn Tự tìm trong mạng, hoặc Tự nhập địa chỉ.",
                 "Chọn camera vừa tìm thấy.",
                 "Nhập tài khoản của camera. Chưa rõ thì mở Hướng dẫn theo hãng.",
+            ]),
+            Topic(id: "label", question: "Quét tem camera", tip: "Đưa điện thoại vào mã QR trên tem. App tự tìm camera và đăng nhập trong mạng nhà.", note: "Tem Imou và Ezviz có sẵn mật khẩu. Tem Dahua, Hikvision chỉ giúp tìm camera, còn tem Tapo thì chưa dùng được. Camera vừa đặt lại từ đầu phải cắm dây mạng.", also: "qr ma an toan safety code imou ezviz mat khau cuc bo local cloud tem nhan", cover: 1, shots: [
+                "Bấm Thêm camera, rồi Quét tem camera.",
+                "Đưa mã QR trên tem vào khung. Tem thường ở đáy camera.",
+                "App tìm camera trong mạng nhà và tự đăng nhập.",
+                "Camera chưa có mật khẩu? App đặt mã an toàn trên tem làm mật khẩu.",
             ]),
             Topic(id: "xiaomi", question: "Thêm camera Xiaomi", tip: "Đăng nhập tài khoản Xiaomi Home, rồi chọn camera.", note: "Xem hình và hỏi Trợ lý nhà được. Không báo sự kiện, không quay quét. Một số mẫu chưa được hỗ trợ.", also: "imilab mijia go2rtc", shots: [
                 "Mở Thêm camera, chọn Thêm camera Xiaomi, IMILAB.",

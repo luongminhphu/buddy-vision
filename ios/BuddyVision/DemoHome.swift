@@ -140,6 +140,7 @@ final class DemoHome {
 
     /// A stream for the tests to play. Without it the demo cameras show still pictures.
     private var chips: [ChipView.Chip] = (ProcessInfo.processInfo.environment["CHIP"] == nil ? [] : [.init(state: "failed", problem: tr("Không còn thấy chip. Hãy tắt máy chủ, cắm chặt lại chip rồi bật lên."), tookMs: 240), .init(state: "starting")]) + [.init(state: "works", tookMs: 20)]
+    let labelPhotos = (ProcessInfo.processInfo.environment["LABELS"] ?? "").split(separator: ",").compactMap { Data(base64Encoded: String($0)) } // photos, for the tests
     let clip = ProcessInfo.processInfo.environment["NOW"].flatMap { Data(base64Encoded: $0) }
 
     /// Sends a clip the way the server does: what has passed since the last whole picture at once, the rest piece by piece over ten seconds.
@@ -192,6 +193,8 @@ final class DemoHome {
         var on: Bool?
         var role: Role?
         var everyMinutes, placeId, subjectId: Int?
+        var password: String?
+        var new: Bool?
     }
 
     func answer(_ method: String, _ path: String, _ body: Data?) throws -> Data {
@@ -245,6 +248,13 @@ final class DemoHome {
             }
             return try json(Monitor(from: until - 96 * step, until: until, cameras: [row("gate", "192.168.1.21", "good", [], 3.8e6, snmp: true), row("yard", "192.168.1.22", "trouble", [tr("Hay mất kết nối")], 2.1e6), row("living", "192.168.1.23", "good", [], 1.4e6)], flows: Flows(address: "192.168.1.1", country: "VN", last: until, hours: 24)))
         case (_, "cameras", "snmp"): break
+        case ("POST", "cameras", nil) where id == "label": // the last digit of the serial number says how it goes
+            func say(_ state: String, _ message: String, ask: Bool = false) throws -> Data { try json(LabelSections.Answer(state: state, message: message, name: state == "unknown" ? "" : "Imou C22EP", url: "http://192.168.1.40/", ask: ask, choices: [])) }
+            let text = fields?.text ?? "", sent = fields?.url?.isEmpty == false
+            if !sent, text.contains("DEMO0002") { return try say("new", tr("Camera này chưa có mật khẩu. Buddy Vision sẽ đặt mã an toàn trên tem làm mật khẩu.")) }
+            if !sent, text.contains("DEMO0003") { return try say("password", tr("Mã trên tem không còn đúng, vì mật khẩu đã được đổi. Hãy nhập mật khẩu thiết bị bạn đã đặt trong app của hãng."), ask: true) }
+            if !text.contains("DEMO") { return try say("unknown", tr("Mã này không phải mã trên tem của Imou, Ezviz, Dahua hay Hikvision. Tem Tapo không có mật khẩu camera, hãy xem Hướng dẫn theo hãng.")) }
+            return try say("added", tr("Đã thêm. Camera kết nối thẳng trong mạng nhà."))
         case ("GET", "diagnosis", _): return Data(#"{"on":\#(linked),"createdAt":\#(Self.ago(3000)),"expiresAt":\#(Self.ago(-43200)),"usedAt":\#(Self.ago(12))}"#.utf8)
         case ("DELETE", "diagnosis", _): linked = false
         case ("GET", "homes", _):
@@ -652,6 +662,7 @@ final class DemoHome {
         case ("POST", "discover", _):
             return try json([Found(url: "http://192.168.1.31/onvif/device_service", name: "", model: "ANNKE C800", brand: "annke", added: false),
                              Found(url: "http://192.168.1.32:2020/onvif/device_service", name: tr("Bếp"), model: "Tapo C210", brand: "tapo", added: false),
+                             Found(url: "http://192.168.1.41/", name: "", model: "IPC-C22EP", brand: "imou", added: false, closed: true, new: true),
                              Found(url: cameras.first?.url ?? "http://192.168.1.33/", name: tr("Cổng"), model: "", brand: "hikvision", added: true)])
         case ("GET", "brands", _):
             return try json([Brand(id: "tapo", name: "TP-Link Tapo", account: tr("Tài khoản camera, không phải tài khoản TP-Link"),
