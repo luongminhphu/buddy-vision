@@ -61,7 +61,7 @@ Những thứ còn mượn và vì sao:
 | Mã hoá, TLS | Tự viết dễ có lỗ hổng không ai thấy | Không thay |
 | PostgreSQL | Toàn vẹn dữ liệu, sao chép giữa hai máy | Không thay |
 | ffmpeg | Quá nhiều định dạng video của các hãng | Thay từng phần khi có bộ giải mã riêng cho phần cứng |
-| TCP của `smoltcp`, đã cắt gọn và sửa, trong Buddy OS | Sai sót chỉ lộ ra với hàng nghìn loại máy ngoài Internet | Khi bản tự viết qua hết bộ thử mạng trong `os/` và không chậm hơn |
+| `smoltcp` cho TCP, ping và nhóm multicast trong Buddy OS, đã cắt gọn và sửa | Sai sót chỉ lộ ra với hàng nghìn loại máy ngoài Internet | Khi bản tự viết qua hết bộ thử mạng trong `os/` và không chậm hơn |
 
 ## Buddy OS: một bên viết, một bên phản biện
 
