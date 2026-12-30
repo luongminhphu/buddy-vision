@@ -2339,7 +2339,7 @@ function rewind(cam, found) {
     };
     draw();
     body.replaceChildren(h('p', { className: 'muted' }, tr('Kéo khung vào chỗ vừa mất, vỡ hoặc bị dời. App tìm ngược trong 24 giờ qua.')), area,
-      h('div', { className: 'row wrap between' }, h('div', { className: 'row' }, iconButton('minus', tr('Khung nhỏ hơn'), () => size(1 / 1.25)), iconButton('plus', tr('Khung lớn hơn'), () => size(1.25))), go), note);
+      h('div', { className: 'row wrap between' }, h('div', { className: 'row' }, h('span', { 'aria-hidden': 'true' }, tr('Cỡ khung')), iconButton('minus', tr('Khung nhỏ hơn'), () => size(1 / 1.25)), iconButton('plus', tr('Khung lớn hơn'), () => size(1.25))), go), note);
   }
 
   const find = (until, control) => run(control, async () => {

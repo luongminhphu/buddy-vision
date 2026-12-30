@@ -279,7 +279,8 @@ export class House {
       this.renderer.render(this.scene, this.camera);
       const { clientWidth: w, clientHeight: h } = this.box;
       const names = (this.map?.pins ?? []).map(pin => [new T.Vector3(pin.x, pin.y + 0.35, pin.z).project(this.camera), this.labels.get(pin.cameraId)]).filter(([, el]) => el)
-        .map(([p, el]) => ({ el, x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h, wide: el.offsetWidth + 4, tall: el.offsetHeight + 4 }));
+        .map(([p, el]) => ({ el, x: (p.x + 1) / 2 * w, y: (1 - p.y) / 2 * h, wide: el.offsetWidth + 4, tall: el.offsetHeight + 12 })); // 44px to press for each
+      for (const n of names) if (n.x >= 0 && n.x <= w) n.x = Math.max(Math.min(n.x, w - n.wide / 2), n.wide / 2); // a long name is read whole while its camera is in view
       spread(names);
       for (const { el, x, y } of names) el.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`;
     });
