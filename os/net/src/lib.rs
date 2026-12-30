@@ -730,7 +730,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
     /// Takes over what there is room for, and sends what may go now.
     pub fn write(&mut self, i: usize, size: usize, mut f: impl FnMut(usize, &mut [u8]) -> bool) -> Result<usize, isize> {
         let s = &mut self.slots[i];
-        let Some(h) = s.handle else { return Err(NOT_CONNECTED) };
+        let Some(h) = s.handle else { return Err(CLOSED) };
         let socket = s.set.get_mut::<tcp::Socket>(h);
         let mut done = 0;
         while done < size {
@@ -904,6 +904,16 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
     /// Whether a connection is still on its way.
     pub fn connecting(&self, i: usize) -> bool {
         self.slots[i].state == State::SynSent && self.slots[i].handle.is_some()
+    }
+
+    /// Whether others may knock there.
+    pub fn listens(&self, i: usize) -> bool {
+        self.slots[i].sort == Use::Door
+    }
+
+    /// Whether somebody is still at the other end.
+    pub fn talks(&self, i: usize) -> bool {
+        self.slots[i].handle.is_some() && self.slots[i].state != State::Closed
     }
 
     pub fn connected(&self, i: usize) -> bool {

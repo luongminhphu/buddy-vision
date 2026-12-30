@@ -4,12 +4,12 @@
 //! call that has to wait is simply made again once something changed.
 use crate::memory::{self, PAGE, READ, RUN, Space, WRITE};
 use crate::program::{Cell, RETURN, WORDS, load};
-use crate::{calls, cpu, disk, files, power_off, read_reg, say, since_start, things};
+use crate::{cable, calls, cpu, disk, files, power_off, read_reg, say, since_start, things};
 use core::arch::asm;
 
 pub const THREADS: usize = 512;
 pub const PROGRAMS: usize = 32;
-pub const HOLDS: usize = 256;
+pub const HOLDS: usize = 1024;
 const TURN: u64 = 10_000_000; // ns
 /// A thread that ran for less than QUICK in the current WINDOW mostly waits, and someone waits for it: when it wakes, it
 /// goes before all that compute. They go first once they have waited for PATIENCE, so nobody waits for ever.
@@ -21,6 +21,7 @@ const WINDOW: u64 = 100_000_000;
 const QUICK: u64 = 20_000_000;
 const PATIENCE: u64 = 50_000_000;
 const SPARE: usize = 16 << 20;
+const CLOSING: u64 = 60_000; // ns in one visit
 const NEVER: u64 = u64::MAX;
 const PORT_AGAIN: u64 = 250_000; // ns: a serial port sends three bytes in this time
 
@@ -106,7 +107,8 @@ pub struct Program {
     pub id: usize,
     pub parent: usize,
     pub space: usize,
-    pub held: [Option<Held>; HOLDS],
+    pub held: &'static mut [Option<Held>], // HOLDS of them; none while the place is free
+    closing: Option<usize>, // it has ended, and what it held from here on is yet to be closed
     pub answers: [Answer; 65],
     pub threads: usize,
     pub starter: usize, // the thread that waits until this program stands on its own, plus 1
@@ -220,6 +222,7 @@ pub struct All {
     asked: u64,
     earliest: u64,
     emptying: usize, // spaces that ended and still hold memory
+    closing: usize,  // programs that ended and still hold things
     pages: usize, // free ones before the first program started; as many must be there after the last
     port_at: u64, // when the serial port is fed again; 0 while nothing waits for it
 }
@@ -247,7 +250,7 @@ pub fn start(command: &'static str) {
     *ALL.get() = Some(All {
         waiters: &mut memory::list(1, |_| Waiters { change: [[0; 8]; 128], word: [[0; 8]; 64], timed: [0; 8] })[0],
         threads: memory::list(THREADS, |_| Thread { frame, floats: Floats { v: [0; 32], control: [0; 2] }, own: 0, state: State::Free, until: 0, wants: 0, done: 0, place: 0, again: false, last: 0, asked: 0, queued: 0, ran: (0, 0), left: 0, program: 0, id: 0, blocked: 0, waiting: 0, fault: (0, 0), other_stack: (0, 0), clear: 0 }),
-        programs: memory::list(PROGRAMS, |_| Program { life: Life::Free, id: 0, parent: 0, space: 0, held: [None; HOLDS], answers: [[0; 4]; 65], threads: 0, starter: 0, service: None, family: 0, name: [0; 24], started: 0, calls: 0, touched: 0, unknown: [0; 8] }),
+        programs: memory::list(PROGRAMS, |_| Program { life: Life::Free, id: 0, parent: 0, space: 0, held: memory::list(HOLDS, |_| None), closing: None, answers: [[0; 4]; 65], threads: 0, starter: 0, service: None, family: 0, name: [0; 24], started: 0, calls: 0, touched: 0, unknown: [0; 8] }),
         spaces: memory::list(PROGRAMS, Space::new),
         used: 0,
         quick: Queue { list: [0; THREADS], first: 0, count: 0 },
@@ -259,6 +262,7 @@ pub fn start(command: &'static str) {
         asked: 0,
         earliest: 0,
         emptying: 0,
+        closing: 0,
         port_at: 0,
         favour_at: 0,
         pages: 0,
@@ -368,6 +372,9 @@ impl All {
     fn empty_some(&mut self) {
         if self.emptying > 0 && let Some(s) = self.spaces.iter_mut().find(|s| s.users == 0 && !s.is_empty()) {
             self.emptying -= s.empty() as usize;
+        }
+        if self.closing > 0 && let Some(p) = self.programs.iter().position(|p| p.closing.is_some()) {
+            self.close_some(p);
         }
     }
 
@@ -530,14 +537,15 @@ impl All {
 
     /// When the kernel has to be back for its own work.
     fn soon(&self, now: u64) -> u64 {
-        let port = if self.port_at > 0 { self.port_at } else { NEVER }.min(disk::until());
-        if self.emptying > 0 { port.min(now + PORT_AGAIN) } else { port }
+        let port = if self.port_at > 0 { self.port_at } else { NEVER }.min(disk::until()).min(cable::until());
+        if self.emptying + self.closing > 0 { port.min(now + PORT_AGAIN) } else { port }
     }
 
     /// Looks at the clock and at what changed.
     fn news(&mut self) {
         let now = since_start();
         disk::tick(now);
+        cable::tick(now);
         self.feed_port(now);
         let changed = core::mem::take(&mut things::all().changed);
         if changed != 0 {
@@ -662,7 +670,7 @@ impl All {
                 self.cpus[me] = Cpu { thread: Some(t), since: now, turn_ends, quick, cut: false, ..self.cpus[me] };
                 continue;
             }
-            if self.emptying > 0 || things::all().changed != 0 {
+            if self.emptying + self.closing > 0 || things::all().changed != 0 {
                 // There is work left, for the kernel itself or for a thread. Others may come in before it, and one of
                 // them may end the program whose space this processor last saw: so it sees none while it has no thread.
                 self.see_none();
@@ -736,6 +744,9 @@ impl All {
         if crate::trying::now_and_then() && let Some(d) = disk::get() {
             d.audit();
         }
+        if crate::trying::now_and_then() {
+            (cable::audit(), crate::sockets::audit(), things::all().audit());
+        }
         let (things, pages) = things::all().in_use();
         assert!(things <= held, "a thing that nobody holds");
         if self.emptying == 0 {
@@ -803,11 +814,10 @@ impl All {
         (own.life, own.parent, own.space, own.service, own.starter) = (Life::Alive, 0, space, Some(i), 0);
         (own.answers, own.family) = ([[0; 4]; 65], i);
         own.begin();
-        own.held = [None; HOLDS];
         let t = self.new_thread(p).expect("a thread for each program");
         self.programs[p].id = self.threads[t].id;
         for (n, kind) in [input, things::Kind::Console, things::Kind::Console].into_iter().enumerate() {
-            things::all().maker = self.programs[p].id;
+            things::all().asks(p, self.programs[p].id);
             match things::all().new(kind, true) {
                 Ok(thing) => self.programs[p].held[n] = Some(Held { thing, leave: false }),
                 Err(_) => say!("{path} starts without its input or output"),
@@ -879,10 +889,34 @@ impl All {
     }
 
     fn thread_was_last(&mut self, p: usize) {
-        let how = if let Life::Dying(how) = self.programs[p].life { how } else { 0 };
-        for h in core::mem::replace(&mut self.programs[p].held, [None; HOLDS]).into_iter().flatten() {
-            things::all().close(h.thing);
+        if self.programs[p].life == Life::Alive {
+            self.programs[p].life = Life::Dying(0);
         }
+        self.programs[p].closing = Some(0);
+        self.closing += 1;
+        self.close_some(p);
+    }
+
+    /// Closes what an ended program held. Each connection has something to say when it is closed, so many take several
+    /// visits; only then the program is gone.
+    fn close_some(&mut self, p: usize) {
+        let from = self.programs[p].closing.unwrap();
+        for i in from..HOLDS {
+            if let Some(h) = self.programs[p].held[i].take() {
+                things::all().close(h.thing);
+            }
+            if i > from + 8 && cpu::visited() > CLOSING && i + 1 < HOLDS {
+                self.programs[p].closing = Some(i + 1);
+                return;
+            }
+        }
+        self.programs[p].closing = None;
+        self.closing -= 1;
+        self.is_gone(p);
+    }
+
+    fn is_gone(&mut self, p: usize) {
+        let how = if let Life::Dying(how) = self.programs[p].life { how } else { 0 };
         self.stands_alone(p);
         self.drop_space(self.programs[p].space);
         let id = self.programs[p].id;
@@ -995,7 +1029,7 @@ impl All {
         if core::mem::take(&mut own.again) {
             let done = core::mem::take(&mut own.done);
             match f.x[8] {
-                63 | 64 | 67 | 68 if done > 0 => (f.x[0], f.at) = (done, f.at + 4),
+                63 | 64 | 66..=68 | 206 | 211 if done > 0 => (f.x[0], f.at) = (done, f.at + 4),
                 22 | 73 => (f.x[0], f.at) = (-4isize as usize, f.at + 4),
                 _ => {}
             }

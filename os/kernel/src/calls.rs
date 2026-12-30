@@ -3,7 +3,7 @@ use crate::memory::{AT_ONCE, Full, PAGE, Piece, READ, RUN, TOP, WRITE, up};
 use crate::program::*;
 use crate::things::{self, AT_END, DISK, FOLDER, Kind, LISTED, MAY_READ, MAY_WRITE};
 use crate::turns::{All, Frame, PROGRAMS, THREADS, HOLDS, Held, Life, State, blockable, keep_floats};
-use crate::{KOFF, cpu, date, disk, files, random, say, since_start};
+use crate::{KOFF, cpu, date, disk, files, random, say, since_start, sockets};
 use core::arch::asm;
 
 /// How much one call copies at most. Nobody else gets into the kernel meanwhile, and programs ask again for the rest.
@@ -42,7 +42,7 @@ pub fn answer(all: &mut All, t: usize, f: &mut Frame) {
 }
 
 /// The thread waits until one of these changes.
-fn later(all: &mut All, t: usize, wants: u128) -> isize {
+pub fn later(all: &mut All, t: usize, wants: u128) -> isize {
     all.threads[t].wants = wants;
     LATER
 }
@@ -55,7 +55,7 @@ fn go_on(all: &mut All, t: usize, f: &mut Frame, done: usize) -> isize {
 }
 
 /// Whether the time of a call that waits is over. The first time it is asked, the time begins.
-fn over(all: &mut All, t: usize, ns: u64) -> bool {
+pub fn over(all: &mut All, t: usize, ns: u64) -> bool {
     let own = &mut all.threads[t];
     if own.until == 0 {
         own.until = since_start().saturating_add(ns);
@@ -63,12 +63,12 @@ fn over(all: &mut All, t: usize, ns: u64) -> bool {
     since_start() >= own.until
 }
 
-fn held(all: &mut All, t: usize, number: usize) -> Result<usize, isize> {
+pub fn held(all: &mut All, t: usize, number: usize) -> Result<usize, isize> {
     all.program(t).held.get(number).copied().flatten().map(|h| h.thing).ok_or(BAD_NUMBER)
 }
 
 /// Gives a thing the lowest free number.
-fn hold(all: &mut All, t: usize, thing: usize, leave: bool, least: usize) -> Result<isize, isize> {
+pub fn hold(all: &mut All, t: usize, thing: usize, leave: bool, least: usize) -> Result<isize, isize> {
     let held = &mut all.program(t).held;
     match (least..HOLDS).find(|i| held[*i].is_none()) {
         Some(i) => {
@@ -82,20 +82,35 @@ fn hold(all: &mut All, t: usize, thing: usize, leave: bool, least: usize) -> Res
     }
 }
 
-fn put(all: &mut All, t: usize, at: usize, numbers: &[usize]) -> Result<isize, isize> {
+/// Gives two things numbers, and tells them.
+pub fn hold_both(all: &mut All, t: usize, things: [usize; 2], leave: bool, at: usize) -> Result<isize, isize> {
+    let one = hold(all, t, things[0], leave, 0).inspect_err(|_| things::all().close(things[1]))?;
+    let two = hold(all, t, things[1], leave, 0);
+    let told = two.and_then(|two| put(all, t, at, &[one as usize | (two as usize) << 32]));
+    if told.is_err() {
+        // The program would never learn the numbers.
+        for n in [Ok(one), two].into_iter().flatten() {
+            let h = all.program(t).held[n as usize].take().unwrap();
+            things::all().close(h.thing);
+        }
+    }
+    told
+}
+
+pub fn put(all: &mut All, t: usize, at: usize, numbers: &[usize]) -> Result<isize, isize> {
     for (i, n) in numbers.iter().enumerate() {
         all.space(t).put(at.wrapping_add(i * 8), &n.to_le_bytes()).ok_or(BAD_ADDRESS)?;
     }
     Ok(0)
 }
 
-fn get(all: &mut All, t: usize, at: usize) -> Result<usize, isize> {
+pub fn get(all: &mut All, t: usize, at: usize) -> Result<usize, isize> {
     let mut b = [0; 8];
     all.space(t).get(at, &mut b).ok_or(BAD_ADDRESS)?;
     Ok(usize::from_le_bytes(b))
 }
 
-fn get_half(all: &mut All, t: usize, at: usize) -> Result<u32, isize> {
+pub fn get_half(all: &mut All, t: usize, at: usize) -> Result<u32, isize> {
     let mut b = [0; 4];
     all.space(t).get(at, &mut b).ok_or(BAD_ADDRESS)?;
     Ok(u32::from_le_bytes(b))
@@ -382,11 +397,16 @@ fn about(all: &mut All, t: usize, at: usize, kind: Kind) -> Result<isize, isize>
     }
     let (mode, size) = match kind {
         Kind::File { data, .. } => (0o100555, data.len()),
+        Kind::Made { size, .. } => (0o100444, size),
+        Kind::Socket(_) => (0o140777, 0),
         Kind::FromPipe(_) | Kind::ToPipe(_) => (0o010600, 0),
         _ => (0o020666, 0),
     };
     let mut about = [0; 16];
     (about[2], about[6], about[7]) = (1 << 32 | mode, size, PAGE);
+    if let Kind::Made { .. } = kind {
+        about[11] = crate::cable::net().changed as usize; // whoever reads it again only when it is newer finds out
+    }
     put(all, t, at, &about)
 }
 
@@ -406,7 +426,7 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
     let id = all.threads[t].id;
     let p = all.threads[t].program;
     let space = all.space(t);
-    things::all().maker = all.programs[p].id;
+    things::all().asks(p, all.programs[p].id);
     let full = |_: Full| NO_MEMORY;
     // A piece of memory that a program names: whole pages of its own.
     let range = |at: usize, size: usize| match at.checked_add(size).filter(|end| at % PAGE == 0 && size > 0 && *end <= TOP) {
@@ -417,8 +437,15 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         /* ---------- things held by number ---------- */
         56 => {
             let (mut to, flags) = ([0; 256], a[2]);
-            let kind = if path(all, t, a[1], &mut to)? == b"dev/null" {
+            let name = path(all, t, a[1], &mut to)?;
+            let kind = if name == b"dev/null" {
                 Kind::Nothing
+            } else if sockets::is_file(name) {
+                if flags & 3 != 0 {
+                    return Err(READ_ONLY);
+                }
+                let thing = things::all().made(true, |to| sockets::write_file(name, to))?;
+                return hold(all, t, thing, flags & 0x8_0000 != 0, 0);
             } else {
                 match way(all, t, a[0], a[1], &mut to)? {
                     Way::Shipped(data) if flags & 3 == 0 => Kind::File { data, at: 0 },
@@ -498,7 +525,7 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 3 => {
                     let thing = things::all().thing(thing);
                     let way = match thing.kind {
-                        Kind::File { .. } | Kind::FromPipe(_) => 0,
+                        Kind::File { .. } | Kind::Made { .. } | Kind::FromPipe(_) => 0,
                         Kind::ToPipe(_) => 1,
                         Kind::Kept { how, .. } if how & MAY_WRITE == 0 => 0,
                         Kind::Kept { how, .. } => (how & MAY_READ == 0) as isize | if how & MAY_READ != 0 { 2 } else { 0 } | if how & AT_END != 0 { 0x400 } else { 0 },
@@ -515,18 +542,7 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         }
         59 => {
             let ends = things::all().pipe(a[1] & 0x800 == 0)?;
-            let leave = a[1] & 0x8_0000 != 0;
-            let from = hold(all, t, ends[0], leave, 0).inspect_err(|_| things::all().close(ends[1]))?;
-            let to = hold(all, t, ends[1], leave, 0);
-            let told = to.and_then(|to| put(all, t, a[0], &[from as usize | (to as usize) << 32]));
-            if told.is_err() {
-                // The program would never learn the numbers.
-                for n in [Ok(from), to].into_iter().flatten() {
-                    let h = all.program(t).held[n as usize].take().unwrap();
-                    things::all().close(h.thing);
-                }
-            }
-            told?
+            hold_both(all, t, ends, a[1] & 0x8_0000 != 0, a[0])?
         }
         62 => {
             let thing = held(all, t, a[0])?;
@@ -534,6 +550,10 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             match &mut things::all().thing(thing).kind {
                 Kind::File { data, at } => {
                     *at = go(*at, data.len())?;
+                    *at as isize
+                }
+                Kind::Made { size, at, .. } => {
+                    *at = go(*at, *size)?;
                     *at as isize
                 }
                 Kind::Kept { file, at, .. } => {
@@ -548,6 +568,7 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             let thing = held(all, t, a[0])?;
             match things::all().thing(thing).kind {
                 Kind::Kept { .. } => all_kept(all, t, f, thing, false, a[1], a[2], None)?,
+                Kind::Socket(_) => sockets::plain(all, t, a[0], false, a[1], a[2], false)?,
                 _ => read(all, t, a[0], a[1], a[2])?,
             }
         }
@@ -556,11 +577,16 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             match things::all().thing(thing).kind {
                 Kind::Kept { .. } => all_kept(all, t, f, thing, true, a[1], a[2], (number == 68).then_some(a[3]))?,
                 _ if number == 68 => return Err(-29),
+                Kind::Socket(_) => sockets::plain(all, t, a[0], true, a[1], a[2], false)?,
                 _ => write_all(all, t, a[0], a[1], a[2])?,
             }
         }
         // shortcut: 66 may write less than was asked where Linux would wait; programs ask again for the rest
         65 | 66 | 69 | 70 => {
+            let thing = held(all, t, a[0])?;
+            if let (Kind::Socket(_), 65 | 66) = (things::all().thing(thing).kind, number) {
+                return sockets::plain(all, t, a[0], number == 66, a[1], a[2], true);
+            }
             let mut sum = 0;
             for i in 0..a[2].min(1024) {
                 let part = a[1].wrapping_add(i * 16);
@@ -573,7 +599,6 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                             66 => write(all, t, a[0], at, size)?,
                             _ => {
                                 let place = a[3].checked_add(sum as usize).filter(|p| *p <= isize::MAX as usize).ok_or(WRONG)?;
-                                let thing = held(all, t, a[0])?;
                                 part_at(all, t, thing, number == 70, place, at, size)? as isize
                             }
                         };
@@ -616,6 +641,9 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 let thing = held(all, t, a[0])?;
                 return about(all, t, a[2], things::all().thing(thing).kind);
             }
+            if sockets::is_file(path) {
+                return about(all, t, a[2], Kind::Made { page: 0, size: 0, at: 0 });
+            }
             let kind = match way(all, t, a[0], a[1], &mut to)? {
                 Way::Shipped(data) => Kind::File { data, at: 0 },
                 Way::Kept(_, _, file) => Kind::Kept { file: file.ok_or(NO_FILE)?, at: 0, how: 0 },
@@ -623,6 +651,9 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             about(all, t, a[2], kind)?
         }
         48 | 439 => {
+            if sockets::is_file(path(all, t, a[1], &mut [0; 256])?) {
+                return Ok(0);
+            }
             match way(all, t, a[0], a[1], &mut [0; 256])? {
                 Way::Kept(_, _, None) => return Err(NO_FILE),
                 Way::Shipped(_) if a[2] & 2 != 0 => return Err(READ_ONLY),
@@ -740,6 +771,20 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             }
             0
         }
+        29 => {
+            let thing = held(all, t, a[0])?;
+            match (things::all().thing(thing).kind, a[1]) {
+                (Kind::Socket(i), 0x541b) => {
+                    space.put(a[2], &(sockets::unread(i) as u32).to_le_bytes()).ok_or(BAD_ADDRESS)?;
+                    0
+                }
+                (_, 0x5421) => {
+                    things::all().thing(thing).patient = get_half(all, t, a[2])? == 0;
+                    0
+                }
+                _ => return Err(NOT_HERE), // a terminal: there is none
+            }
+        }
         166 => MASK as isize, // shortcut: nobody can change it
         17 => {
             space.put(a[0], b"/\0").ok_or(BAD_ADDRESS)?;
@@ -787,7 +832,7 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                     _ if number < 0 => 0,
                     Ok(thing) => {
                         wants |= things::all().waits_for(thing);
-                        things::all().ready(thing).0 & (asked >> 32 & 0xffff | 0x18) as u32
+                        things::all().ready(thing) & (asked >> 32 & 0xffff | 0x18) as u32
                     }
                     Err(_) => 0x20,
                 };
@@ -800,6 +845,9 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 _ => n,
             }
         }
+
+        /* ---------- connections ---------- */
+        198..=212 | 242 | 243 | 269 => sockets::ask(all, t, number, a)?,
 
         /* ---------- memory ---------- */
         214 => {
@@ -1167,7 +1215,7 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         // links; and newer ways to look at files and programs, for which every program has another way.
         #[cfg(feature = "try")]
         9000.. => crate::trying::call(number, a[0]),
-        71 | 285 | 99 | 167 | 293 | 29 | 78 | 291 | 95 | 434 | 435 | 436 => return Err(if number == 78 { WRONG } else { NOT_HERE }),
+        71 | 285 | 99 | 167 | 293 | 78 | 291 | 95 | 434 | 435 | 436 => return Err(if number == 78 { WRONG } else { NOT_HERE }),
         _ => {
             if all.programs[p].asked_unknown(number) {
                 say!("{} asks for {number}, which this kernel does not know", all.programs[p].name());
@@ -1197,10 +1245,14 @@ fn begin(all: &mut All, t: usize, f: &mut Frame, a: [usize; 6]) -> Result<isize,
     if !thread {
         let space = all.programs[p].space;
         all.spaces[space].users += 1;
-        let (parent, held, answers, family) = (all.programs[p].id, all.programs[p].held, all.programs[p].answers, all.programs[p].family);
-        held.iter().flatten().for_each(|h| things::all().thing(h.thing).users += 1);
+        for i in 0..HOLDS {
+            let h = all.programs[p].held[i];
+            h.iter().for_each(|h| things::all().thing(h.thing).users += 1);
+            all.programs[to].held[i] = h;
+        }
+        let (parent, answers, family) = (all.programs[p].id, all.programs[p].answers, all.programs[p].family);
         let own = &mut all.programs[to];
-        (own.life, own.id, own.parent, own.space, own.held, own.answers) = (Life::Alive, id, parent, space, held, answers);
+        (own.life, own.id, own.parent, own.space, own.answers) = (Life::Alive, id, parent, space, answers);
         own.family = family;
         own.starter = if parent_waits { t + 1 } else { 0 };
         own.begin();

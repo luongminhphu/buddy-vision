@@ -225,7 +225,7 @@ pub struct Space {
 pub struct Full;
 
 /// Memory for the kernel's own lists, which is never given back.
-pub fn list<T>(count: usize, new: impl Fn(usize) -> T) -> &'static mut [T] {
+pub fn list<T>(count: usize, mut new: impl FnMut(usize) -> T) -> &'static mut [T] {
     let f = FREE.get();
     let pages = up(count * size_of::<T>()) / PAGE;
     // Or the list would run on into whatever lies behind the piece: the machine's own memory, or the files.

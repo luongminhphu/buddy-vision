@@ -34,6 +34,14 @@ pub struct Card {
     pub shift: usize,        // it finds that memory at an address larger by this
 }
 
+/// The network card of a Raspberry Pi 4.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Cable {
+    pub at: usize,
+    pub line: usize,
+    pub me: [u8; 6], // its address, when the tree says it
+}
+
 /// A list of a few things, as there is no memory to give yet.
 #[derive(Clone, Debug)]
 pub struct Few<T, const N: usize>([Option<T>; N]);
@@ -76,6 +84,7 @@ pub struct Machine {
     pub watchdog: Option<usize>, // of a Raspberry Pi
     pub random: Option<usize>, // its source of random numbers
     pub card: Option<Card>,
+    pub net: Option<Cable>,
     pub ask: Ask,
     pub cpus: Few<Cpu, 16>,
 }
@@ -134,6 +143,11 @@ impl<'a> Node<'a> {
     fn works(&self) -> bool {
         self.get("status").is_none_or(|s| matches!(text(s), b"okay" | b"ok"))
     }
+}
+
+/// The first interrupt of a device, as the controller counts.
+fn line(node: &Node) -> Option<usize> {
+    node.get("interrupts").filter(|i| i.len() >= 8).map(|i| 32 * (number(&i[..4]) == 0) as usize + number(&i[4..8]))
 }
 
 /// Goes through all nodes. Each is shown at the end of the way that leads to it from the root.
@@ -201,6 +215,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
         watchdog: None,
         random: None,
         card: None,
+        net: None,
         ask: Ask::Nobody,
         cpus: Few::new(),
     };
@@ -273,11 +288,16 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             m.watchdog = first();
         } else if node.is("brcm,bcm2711-rng200") {
             m.random = first();
+        } else if node.is("brcm,bcm2711-genet-v5") {
+            if let (Some(at), Some(line)) = (first(), line(node)) {
+                let me = ["mac-address", "local-mac-address"].into_iter().find_map(|n| node.get(n)?.try_into().ok()).unwrap_or([0; 6]);
+                m.net = Some(Cable { at, line, me });
+            }
         } else if m.card.is_none() && (node.is("brcm,bcm2711-emmc2") || node.is("brcm,bcm2712-sdhci")) {
             // The first one: the other of a Raspberry Pi 5 is for its radio.
             let mut p = places(way).map(|r| r.start);
             let (at, more) = (p.next(), p.next());
-            let line = node.get("interrupts").filter(|i| i.len() >= 8).map(|i| 32 * (number(&i[..4]) == 0) as usize + number(&i[4..8]));
+            let line = line(node);
             let bus = &above[above.len() - 1];
             let cells = [bus.cells("#address-cells", 2), above[above.len() - 2].cells("#address-cells", 2), bus.cells("#size-cells", 1)];
             let (mut reach, mut shift) = (0..1 << 32, 0);

@@ -8,6 +8,7 @@ use core::arch::{asm, global_asm};
 use core::fmt::{self, Write};
 use tree::{Ask, Port};
 
+mod cable;
 mod calls;
 mod card;
 mod cpu;
@@ -16,14 +17,18 @@ mod disk;
 mod emulated;
 mod fall;
 mod files;
+mod genet;
 mod memory;
 mod program;
 mod random;
+mod sockets;
 mod things;
 mod tree;
 #[cfg(feature = "try")]
 mod trying;
 mod turns;
+#[cfg(feature = "emulated")]
+mod virtio;
 
 global_asm!(include_str!("boot.s"));
 
@@ -165,11 +170,25 @@ pub fn ticks(ns: u64) -> u64 {
 }
 
 /// Nanoseconds since 1970: the machine's own clock counts only seconds, so it is read once, at the start.
+/// The network says it better, see set_date.
 pub fn date() -> u64 {
     *STARTED.get() + since_start()
 }
 
 static STARTED: program::Cell<u64> = program::Cell::new(0);
+
+/// Others in the network say what time it was at a moment of ours. A difference that is no longer than the way to them is
+/// left alone, or the clock would go back and forth.
+pub fn set_date(date: u64, at: u64) {
+    let started = date.saturating_sub(at);
+    let old = core::mem::replace(STARTED.get(), started);
+    if old.abs_diff(started) < 5_000_000 {
+        *STARTED.get() = old;
+        return;
+    }
+    unsafe { SHARED_STARTED = started };
+    say!("the clock is set: it was {} ms off", old.abs_diff(started) / 1_000_000);
+}
 
 pub fn power_off() -> ! {
     disk::finish();
@@ -246,6 +265,7 @@ extern "C" fn main(tree: usize, loaded: usize) -> ! {
     #[cfg(feature = "emulated")]
     emulated::find(&mut machine);
     disk::start(&machine, size);
+    cable::start(&machine, size);
     turns::start(machine.command);
     cpu::lock(); // the others are in the kernel from here on
     let count = cpu::start_others(&machine);
