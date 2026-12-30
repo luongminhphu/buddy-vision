@@ -212,7 +212,7 @@ def update(m):
     m.on().well()
     is_(m.ask("sql create table trial as select 7 n"), "ok")
     is_(m.ask("touch /data/server/update/ask/update"), "ok")
-    m.until("init state", lambda s: s.startswith("ok running=s200 trial=false"), 120 * base.SLOW)
+    m.until("init state", lambda s: s.startswith("ok running=s200 trial=false"), 120 + 120 * base.SLOW)  # it has to be well for two minutes
     m.until("read /data/server/update/state/status", lambda s: s.startswith("phase=done"), 30)
     is_(m.ask("sql select n from trial"), "7")
     m.cut()
