@@ -45,6 +45,9 @@ jobs:
         working-directory: server
         run: node --test room.test.mjs i18n.test.mjs globals.test.mjs across.test.mjs house.test.mjs manage.test.mjs sensors.test.mjs
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Matter devices to try with
+        working-directory: server/spoke/matter/trydevices
+        run: npm ci --ignore-scripts
       - name: Server tests
         working-directory: server
         run: go test -race ./...

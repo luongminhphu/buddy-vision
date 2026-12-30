@@ -69,6 +69,8 @@ var deeds = map[string]string{
 	"POST /api/nodes/{id}/setup":               "Đẩy dữ liệu tới Spoke",
 	"PUT /api/nodes/{id}/gateway":              "Đổi cổng thiết bị",
 	"POST /api/nodes/{id}/gateway/join":        "Nối thiết bị vào cổng",
+	"POST /api/nodes/{id}/matter":              "Thêm thiết bị Matter",
+	"POST /api/nodes/{id}/matter/remove":       "Gỡ thiết bị Matter",
 	"PUT /api/zigbee":                          "Đổi Zigbee",
 	"PUT /api/zigbee/pairing":                  "Ghép thiết bị Zigbee",
 	"POST /api/zigbee/remove":                  "Gỡ thiết bị Zigbee",

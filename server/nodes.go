@@ -566,6 +566,11 @@ func (a *app) setupFor(id int64, follows bool) (setup spoke.Setup, err error) {
 	if setup.Gateway, err = a.store.gatewayPassword(id); err != nil {
 		return setup, err
 	}
+	if setup.Gateway != "" {
+		if setup.Matter, err = a.store.fabric(id, nil); err != nil {
+			return setup, err
+		}
+	}
 	list, err := a.store.sensors()
 	setup.Sensors = []spoke.Sensor{}
 	for _, x := range list {
@@ -822,7 +827,7 @@ func (x sensor) check() error {
 		return badRequest("Hãy đặt tên cho cảm biến.")
 	case x.Kind != "device" && !sensorAddress(x.Address) || x.MAC != "" && !macForm.MatchString(x.MAC) || x.Unit != "" && !fine(x.Unit, 12) || !finite(x.Low) || !finite(x.High):
 		return badRequest("Dữ liệu gửi lên không hợp lệ.")
-	case x.Kind == "number" && (x.Field == "" || !fine(x.Field, 200) || !strings.HasPrefix(x.Path, "/") || len(x.Path) > 300 || err != nil || path.Host != ""):
+	case x.Kind == "number" && (x.Field == "" || !fine(x.Field, 200) || !strings.HasPrefix(x.Path, "/") || len(x.Path) > 300 || err != nil || path.Host != "") && !spoke.ModbusField(x.Path, x.Field):
 		return badRequest("Hãy chọn số cần theo dõi.")
 	case x.Kind == "device" && (!fine(x.Address, 200) || !fine(x.Field, 200) || !slices.Contains(spoke.Measures, x.Measures)):
 		return badRequest("Dữ liệu gửi lên không hợp lệ.")
@@ -896,14 +901,18 @@ type nearbyDevice struct {
 	MAC     string `json:"mac"`
 	Maker   string `json:"maker"`
 	Camera  string `json:"camera"` // its name here
+	Modbus  bool   `json:"modbus"` // it listens where such meters and machines do
 }
 
 // nodeDevices lists what is on the network of a place. It takes about 10 seconds.
 func (a *app) nodeDevices(w http.ResponseWriter, r *request) error {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	var cards map[string]string
-	var networks []string
+	var networks, modbus []string
+	var looking spoke.Group
+	defer looking.Wait()
 	if id == 0 {
+		looking.Go(func() { modbus = spoke.Open(r.Context(), []uint16{502}) })
 		if spoke.Wake() {
 			sleep(r.Context(), 9*time.Second)
 		}
@@ -916,6 +925,11 @@ func (a *app) nodeDevices(w http.ResponseWriter, r *request) error {
 		if l == nil {
 			return errSpokeAway
 		}
+		looking.Go(func() {
+			if reply, err := l.ask(r.Context(), spoke.Call{Do: "open", Ports: []uint16{502}}); err == nil {
+				modbus = reply.Open
+			}
+		})
 		hub.lookAt(r.Context(), l, true)
 		hub.mu.Lock()
 		cards, networks = l.macs, l.networks
@@ -929,12 +943,13 @@ func (a *app) nodeDevices(w http.ResponseWriter, r *request) error {
 	if err != nil {
 		return err
 	}
+	looking.Wait()
 	list := []nearbyDevice{}
 	for ip, mac := range cards {
 		if !sensorAddress(ip) || !home(ip) || !macForm.MatchString(mac) {
 			continue
 		}
-		d := nearbyDevice{Address: ip, MAC: mac, Maker: makerOfCard(mac)}
+		d := nearbyDevice{Address: ip, MAC: mac, Maker: makerOfCard(mac), Modbus: slices.Contains(modbus, ip+":502")}
 		for _, c := range cameras {
 			if homeOf(c) == id && plainHost(hostOf(c.URL)) == ip {
 				d.Camera = c.Name
@@ -955,7 +970,8 @@ func (a *app) nodeNumbers(w http.ResponseWriter, r *request) error {
 	if !readJSON(w, r.Request, &in) {
 		return nil
 	}
-	if in.Path != "" && !strings.HasPrefix(in.Path, "/") {
+	modbus := strings.HasPrefix(in.Path, "modbus:")
+	if in.Path != "" && !modbus && !strings.HasPrefix(in.Path, "/") {
 		in.Path = "/" + in.Path
 	}
 	if !sensorAddress(in.Address) || len(in.Path) > 300 {
@@ -976,12 +992,33 @@ func (a *app) nodeNumbers(w http.ResponseWriter, r *request) error {
 			err = json.Unmarshal(reply.Data, &found)
 		}
 	}
+	if modbus && err == nil && len(found) == 0 {
+		return apiError{http.StatusUnprocessableEntity, "modbus", "Thiết bị có trả lời Modbus nhưng app chưa biết loại này. Hãy nhập số thanh ghi ghi trong tài liệu của thiết bị."}
+	}
 	if err != nil || len(found) == 0 {
 		slog.Info("a device tells no numbers", "node", id, "err", err)
+		if modbus {
+			return apiError{http.StatusUnprocessableEntity, "modbus", modbusRefusal(err)}
+		}
 		return apiError{http.StatusUnprocessableEntity, "numbers", "Chưa đọc được số nào từ thiết bị này. Nó phải trả lời bằng JSON qua HTTP và không hỏi mật khẩu, như thiết bị Shelly và Tasmota."}
 	}
 	writeJSON(w, http.StatusOK, found)
 	return nil
+}
+
+// modbusRefusal puts what went wrong in words. A spoke only sends the text of the error.
+func modbusRefusal(err error) string {
+	switch text := err.Error(); {
+	case text == "bad address": // from a spoke that takes it for a web address
+		return "Spoke ở nơi này đang chạy bản cũ. Hãy cập nhật rồi thử lại."
+	case text == spoke.ErrOddModbus.Error():
+		return "Số thanh ghi chưa đúng. Ví dụ: 40101, hoặc 100 và chọn bảng."
+	case strings.HasPrefix(text, "modbus: refused with 10"), strings.HasPrefix(text, "modbus: refused with 11"):
+		return "Bộ chuyển trả lời nhưng không thấy thiết bị phía sau. Hãy kiểm tra số trạm và dây RS485."
+	case strings.HasPrefix(text, "modbus: refused with "):
+		return "Thiết bị không có thanh ghi này. Hãy xem lại số và bảng trong tài liệu."
+	}
+	return "Thiết bị không trả lời Modbus. Hãy kiểm tra Modbus TCP đã bật trên thiết bị và số trạm đã đúng."
 }
 
 /* ---------- the page ---------- */

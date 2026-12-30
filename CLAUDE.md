@@ -43,6 +43,26 @@ Thêm một tính năng, một loại phần cứng hoặc một công nghệ m�
 
 Chỉ giữ một thành phần trung gian có sẵn khi tự viết sẽ kém an toàn hoặc mất tính năng, ví dụ mã hoá, PostgreSQL và ffmpeg. Khi đó ghi lý do một câu cạnh chỗ dùng.
 
+## Tự viết từ đầu (build from scratch)
+
+Mặc định là tự viết, đo ni đóng giày cho app, nhất là mọi thứ trong `os/`. Không bắt đầu bằng cách ghép một khung, thư viện hay bản phân phối có sẵn rồi gọt bớt.
+
+- **Đi từ nhu cầu**: liệt kê đúng những việc app cần, thiết kế cho những việc đó, không mang theo phần thừa của giải pháp chung.
+- **Hiểu tới gốc**: đọc tài liệu chip, chuẩn giao thức và số đo thật, rồi viết bằng thiết kế của mình. Mã nguồn của người khác chỉ đọc để lấy sự kiện, không chép, không dịch lại. Giữ đúng giấy phép.
+- **Muốn mượn phải có lý do**: chỉ dùng đồ có sẵn khi tự viết sẽ kém an toàn, mất dữ liệu hoặc mất tính năng. Khi đó cắt còn phần dùng tới, đặt sau một giao diện hẹp của mình, và ghi vào danh sách dưới đây kèm điều kiện để thay.
+- **Tự viết phải chứng minh được**: qua cùng bộ thử với thứ nó thay, gồm cả lúc hỏng, bị tấn công và mất điện, và số đo không kém hơn. Chưa đạt thì chưa thay.
+- **Từ đầu không có nghĩa là khác chuẩn**: giao thức, định dạng và lệnh hệ thống vẫn theo chuẩn, để camera, trình duyệt và chương trình có sẵn chạy được ngay.
+- **Không viết lại thứ của app đang chạy tốt** chỉ vì nó không phải của mình.
+
+Những thứ còn mượn và vì sao:
+
+| Thứ còn mượn | Vì sao | Khi nào thay |
+|---|---|---|
+| Mã hoá, TLS | Tự viết dễ có lỗ hổng không ai thấy | Không thay |
+| PostgreSQL | Toàn vẹn dữ liệu, sao chép giữa hai máy | Không thay |
+| ffmpeg | Quá nhiều định dạng video của các hãng | Thay từng phần khi có bộ giải mã riêng cho phần cứng |
+| TCP của `smoltcp`, đã cắt gọn và sửa, trong Buddy OS | Sai sót chỉ lộ ra với hàng nghìn loại máy ngoài Internet | Khi bản tự viết qua hết bộ thử mạng trong `os/` và không chậm hơn |
+
 ## Buddy OS: một bên viết, một bên phản biện
 
 Áp dụng cho mọi việc trong `os/`: nhân, driver và phần xử lý chuyên biệt cho app.

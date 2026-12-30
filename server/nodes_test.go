@@ -128,6 +128,17 @@ func TestNodesFromEndToEnd(t *testing.T) {
 			t.Errorf("%s: %d %s", key, status, body)
 		}
 	}
+	for field, want := range map[string]int{"holding/100/f32/0.1": 204, "holding/40071/i16/@40083": 204, "holding/100": 400, "motor/1/u16": 400} {
+		if status, body := p.api("POST", "/api/sensors", token, map[string]any{"node": home.ID, "name": "Đồng hồ", "kind": "number", "address": "127.0.0.2", "path": "modbus:1", "field": field}); status != want {
+			t.Errorf("%s: %d %s", field, status, body)
+		}
+	}
+	a.store.db.Exec(`DELETE FROM sensors`)
+	for path, want := range map[string]string{"modbus:1": "không trả lời Modbus", "modbus:1/99999": "Số thanh ghi chưa đúng"} {
+		if status, body := p.api("POST", "/api/nodes/0/numbers", token, map[string]string{"address": "127.0.0.2", "path": path}); status != 422 || !strings.Contains(body, want) {
+			t.Errorf("%s: %d %s", path, status, body)
+		}
+	}
 	call("POST", "/api/sensors", number, 204)
 	call("POST", "/api/sensors", map[string]any{"node": 0, "name": "Máy in", "kind": "online", "address": "192.168.1.9"}, 204)
 	until("two sensors", func() bool { return len(page.Sensors) == 2 })

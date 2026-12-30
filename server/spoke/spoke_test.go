@@ -77,7 +77,7 @@ func TestSensorsJudgeForThemselves(t *testing.T) {
 	at := strings.TrimPrefix(device.URL, "http://")
 	body.Store(`{"temperature:0":{"id":0,"tC":4.5},"input:0":{"state":true},"name":"x"}`)
 	found, err := Numbers(t.Context(), at, "")
-	if err != nil || len(found) != 3 || found[2] != (Number{"/rpc/Shelly.GetStatus", "temperature:0/tC", 4.5}) || found[1].Value != 0 || found[0].Value != 1 {
+	if err != nil || len(found) != 3 || found[2] != (Number{Path: "/rpc/Shelly.GetStatus", Field: "temperature:0/tC", Value: 4.5}) || found[1].Value != 0 || found[0].Value != 1 {
 		t.Fatal(found, err)
 	}
 	for _, far := range []string{"8.8.8.8", "127.0.0.9", "10.0.0.1:80", "example.com", "127.0.0.1@8.8.8.8"} {

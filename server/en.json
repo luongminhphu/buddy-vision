@@ -1024,5 +1024,20 @@
   "Chưa gỡ được thiết bị này. Hãy thử lại.": "This device could not be removed. Try again.",
   "Đổi Zigbee": "Changed Zigbee",
   "Ghép thiết bị Zigbee": "Paired Zigbee devices",
-  "Gỡ thiết bị Zigbee": "Removed a Zigbee device"
+  "Gỡ thiết bị Zigbee": "Removed a Zigbee device",
+  "Thiết bị có trả lời Modbus nhưng app chưa biết loại này. Hãy nhập số thanh ghi ghi trong tài liệu của thiết bị.": "The device answers over Modbus, but the app doesn't know this kind. Enter a register number from the device's manual.",
+  "Spoke ở nơi này đang chạy bản cũ. Hãy cập nhật rồi thử lại.": "The Spoke in this place runs an old version. Update it, then try again.",
+  "Số thanh ghi chưa đúng. Ví dụ: 40101, hoặc 100 và chọn bảng.": "This register number isn't right. For example: 40101, or 100 with a table chosen.",
+  "Bộ chuyển trả lời nhưng không thấy thiết bị phía sau. Hãy kiểm tra số trạm và dây RS485.": "The converter answers but can't reach the device behind it. Check the unit number and the RS485 wires.",
+  "Thiết bị không có thanh ghi này. Hãy xem lại số và bảng trong tài liệu.": "The device has no such register. Check the number and the table in the manual.",
+  "Thiết bị không trả lời Modbus. Hãy kiểm tra Modbus TCP đã bật trên thiết bị và số trạm đã đúng.": "The device doesn't answer over Modbus. Check that Modbus TCP is on in the device and that the unit number is right.",
+  "Chưa ghép xong. Để thiết bị gần router, mở lại chế độ ghép nối để lấy mã mới rồi thử lại.": "Pairing didn't finish. Move the device closer to the router, turn on pairing mode again to get a new code, then try again.",
+  "Mã chưa đúng. Mã ghép nối có 11 hoặc 21 số, hoặc bắt đầu bằng MT:.": "This code isn't right. A pairing code has 11 or 21 digits, or starts with MT:.",
+  "Không thấy thiết bị nào đang chờ ghép với mã này. Kiểm tra thiết bị đã vào mạng nhà, và mã vừa lấy trong app của thiết bị còn hạn.": "No device is waiting to be paired with this code. Check that the device is in your home network and that the code from its app hasn't expired.",
+  "Thiết bị không nhận mã này. Mở lại chế độ ghép nối để lấy mã mới rồi thử lại.": "The device doesn't accept this code. Turn on pairing mode again to get a new code, then try again.",
+  "Thiết bị này đã có trong app rồi.": "This device is already in the app.",
+  "Thiết bị đã nối với số app tối đa. Gỡ thiết bị khỏi một app khác rồi thử lại.": "The device is connected to as many apps as it allows. Remove it from another app, then try again.",
+  "Thiết bị không trả lời nên chưa gỡ được.": "The device doesn't answer, so it wasn't removed.",
+  "Thêm thiết bị Matter": "Add a Matter device",
+  "Gỡ thiết bị Matter": "Remove a Matter device"
 }

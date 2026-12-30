@@ -29,7 +29,7 @@ export const offered = (sensors, mine, chosen) => sensors.filter(s => sort(s) ==
 /** What a flow can wait for, as [state, words]. Sensors of several sorts share plainer words. */
 export const turns = (x, ...more) => (more.some(s => sort(s) !== sort(x)) ? [['high', tr('báo có')], ['low', tr('xuống dưới mức thấp')], ['ok', tr('hết báo')]] : yesNo(x) ? [['high', YES_NO[x.measures][4]], ['ok', YES_NO[x.measures][5]]] : x.kind === 'online' ? [['ok', tr('hoạt động lại')]] : [['high', tr('vượt mức cao')], ['low', tr('xuống dưới mức thấp')], ['ok', tr('về mức bình thường')]]).concat([['silent', tr('không trả lời')]]);
 
-export default function gatewayOf({ h, button, iconButton, field, select, api, run, section, confirm, dialog, state, helpLink, copyButton, figure, keepFocus }) {
+export default function gatewayOf({ h, button, iconButton, field, select, api, run, toast, section, confirm, dialog, state, helpLink, copyButton, figure, keepFocus }) {
   const placeName = id => (id === 0 ? tr('Nhà có máy chủ') : state.homes.homes.find(x => x.id === id)?.name ?? tr('Nhà khác'));
   const now = p => (p.value === null ? '' : p.measures in YES_NO ? YES_NO[p.measures][p.value ? 2 : 3] : [figure(p.value, 1), p.unit].join(p.unit === '%' ? '' : ' ').trim());
   /** Worth ticking from the start: what people buy the device for. */
@@ -78,6 +78,21 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
         })))));
   }
 
+  /** Matter devices speak with the app itself: all it takes is the code. */
+  function pair(g, done) {
+    const code = h('input', { type: 'text', required: true, maxLength: 60, autocomplete: 'off', spellcheck: false, placeholder: '1234-567-8901', 'data-asked': '' });
+    const wait = h('p', { className: 'info', role: 'status', hidden: true }, tr('Đang tìm và ghép, có thể mất tới một phút.')), save = h('button', { className: 'primary' }, tr('Ghép'));
+    const el = dialog(tr('Ghép thiết bị Matter'), h('form', { className: 'stack', onsubmit: async e => {
+      e.preventDefault();
+      if (save.hasAttribute('aria-busy')) return;
+      wait.hidden = false;
+      await run(save, async () => { await api('POST', `/api/nodes/${g.node}/matter`, { code: code.value }); el.close(); await done(); }, tr('Đã ghép. Bấm Thêm để dùng thiết bị.'));
+      wait.hidden = true;
+    } }, h('p', { className: 'muted' }, tr('Thiết bị phải ở sẵn trong mạng của nhà này. Mở app đang dùng thiết bị, như Apple Home, Google Home hoặc app của hãng, chọn chia sẻ hoặc bật chế độ ghép nối để lấy mã 11 số.')),
+    field(tr('Mã ghép nối'), code), wait, h('div', { className: 'row between' }, helpLink('matter'), save)));
+    code.focus();
+  }
+
   const JOIN = { here: tr('Đã nối vào đây'), locked: tr('Có mật khẩu riêng. Hãy nối bằng tay trong app của hãng.'), old: tr('Đời cũ, không nối được kiểu này') };
   /** Looks for devices that this app can set by itself. */
   function look(g, box, done) {
@@ -122,7 +137,7 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
     const pair = on => e => run(e.currentTarget, () => api('PUT', '/api/zigbee/pairing', { on }).finally(reload));
     const stop = iconButton('x', tr('Ngừng dùng USB Zigbee'), async e => {
       const b = e.currentTarget;
-      if (g.things.some(t => t.paired) && !await confirm(tr('Ngừng dùng USB Zigbee?'), tr('Ngừng dùng'), tr('Thiết bị Zigbee ngừng báo cho tới khi bạn dùng lại USB này. Không cần ghép lại.'))) return;
+      if (g.things.some(t => t.paired && !matter(t)) && !await confirm(tr('Ngừng dùng USB Zigbee?'), tr('Ngừng dùng'), tr('Thiết bị Zigbee ngừng báo cho tới khi bạn dùng lại USB này. Không cần ghép lại.'))) return;
       run(b, () => put({ on: false }), tr('Đã ngừng dùng USB Zigbee'));
     });
     const left = h('strong', {}), tick = () => { const s = Math.max(0, Math.round(until - Date.now() / 1000)); left.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -134,10 +149,26 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
     live && z.failed && h('p', { className: 'failed' }, tr('Thiết bị vừa rồi chưa ghép xong. Đưa lại gần máy chủ, giữ nút ghép rồi thử lại.'))];
   }
 
-  const forget = (t, reload) => iconButton('trash-2', tr`Gỡ ${t.name}`, async e => {
-    const b = e.currentTarget;
-    if (await confirm(tr`Gỡ ${t.name}?`, tr('Gỡ'), tr('Thiết bị rời mạng Zigbee. Cảm biến và luồng đang dùng thiết bị này sẽ ngừng. Muốn dùng lại thì ghép lại.'), true)) run(b, () => api('POST', '/api/zigbee/remove', { device: t.id }).finally(reload), tr`Đã gỡ ${t.name}`);
+  const matter = t => t.id.startsWith('matter/');
+  const forget = (g, t, reload) => iconButton('trash-2', tr`Gỡ ${t.name}`, async e => {
+    const b = e.currentTarget, done = tr`Đã gỡ ${t.name}`;
+    const words = matter(t) ? tr('Thiết bị quên app này, các app khác vẫn dùng bình thường. Cảm biến và luồng đang dùng thiết bị này sẽ ngừng. Muốn dùng lại thì ghép lại.')
+      : tr('Thiết bị rời mạng Zigbee. Cảm biến và luồng đang dùng thiết bị này sẽ ngừng. Muốn dùng lại thì ghép lại.');
+    if (!await confirm(tr`Gỡ ${t.name}?`, tr('Gỡ'), words, true)) return;
+    if (!matter(t)) return run(b, () => api('POST', '/api/zigbee/remove', { device: t.id }).finally(reload), done);
+    const remove = lost => api('POST', `/api/nodes/${g.node}/matter/remove`, { device: t.id, lost });
+    run(b, async () => {
+      try { await remove(false); } catch (error) {
+        if (error.code !== 'matter_away') throw error;
+        if (!await confirm(tr`${t.name} không trả lời. Vẫn gỡ khỏi app?`, tr('Vẫn gỡ'), tr('Chỉ nên làm khi thiết bị đã hỏng hoặc không còn dùng. Thiết bị vẫn nhớ app này cho tới khi được đặt lại như mới.'), true)) return;
+        await remove(true);
+      }
+      await reload();
+      toast(done);
+    });
   });
+  /** What to say of a device that has nothing this app could use, and of a bridge, which only has others behind it. */
+  const bare = (g, t) => { const n = g.things.filter(x => x.id.startsWith(`${t.id}/`)).length; return n ? tr`Cầu nối của ${n} thiết bị` : tr('App chưa dùng được loại thiết bị này'); };
 
   function place(g, only, reload) {
     const put = async on => { const got = await api('PUT', `/api/nodes/${g.node}/gateway`, { on }); if (got.password) passwords.set(g.node, got.password); await reload(); };
@@ -155,11 +186,11 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
       g.zigbee && !g.problem && (!g.on || live) && stick(g, () => put(true), reload),
       live && g.things.length > 0 && h('ul', { className: 'people' }, g.things.map(t => {
         const free = t.points.some(p => !added(g, t, p)), some = t.points.some(p => added(g, t, p));
-        return h('li', {}, icon(t.points.some(p => p.switch) ? 'plug' : signOf({ measures: t.points.find(p => p.measures !== 'battery')?.measures })), h('div', {}, h('strong', {}, t.name), h('small', { className: t.online ? '' : 'failed' }, t.online ? values(t) || (t.model !== t.name && t.model) || tr('Chưa gửi số nào') : tr('Không trả lời'))),
-          free && (some ? iconButton('plus', tr`Thêm phần khác của ${t.name}`, () => add(g, t, reload)) : button('plus', tr('Thêm'), () => add(g, t, reload), { 'aria-label': tr`Thêm ${t.name}` })), !free && h('small', { className: 'suits good' }, icon('check'), tr('Đã thêm')), t.paired && g.zigbee?.phase === 'running' && forget(t, reload));
+        return h('li', {}, icon(t.points.some(p => p.switch) ? 'plug' : !t.points.length && matter(t) ? 'router' : signOf({ measures: t.points.find(p => p.measures !== 'battery')?.measures })), h('div', {}, h('strong', {}, t.name), h('small', { className: t.online ? '' : 'failed' }, !t.online ? tr('Không trả lời') : !t.points.length && matter(t) ? bare(g, t) : values(t) || (t.model !== t.name && t.model) || tr('Chưa gửi số nào'))),
+          free && (some ? iconButton('plus', tr`Thêm phần khác của ${t.name}`, () => add(g, t, reload)) : button('plus', tr('Thêm'), () => add(g, t, reload), { 'aria-label': tr`Thêm ${t.name}` })), !free && some && h('small', { className: 'suits good' }, icon('check'), tr('Đã thêm')), t.paired && (matter(t) || g.zigbee?.phase === 'running') && forget(g, t, reload));
       })),
-      live && !g.things.length && h('p', { className: 'muted' }, tr('Chưa có thiết bị nào nối vào. Bấm Tìm trong mạng để app tự cài Shelly và Tasmota.'), ' ', g.zigbee && !g.zigbee.on && !g.zigbee.sticks.length && tr('Có thiết bị Zigbee thì cắm một USB Zigbee vào máy chủ, app tự nhận ra.')),
-      live && h('div', { className: 'row end wrap' }, button('webhook', tr('Nối thiết bị khác'), () => connect(g, reload)), button('search', tr('Tìm trong mạng'), look(g, found, reload))), found);
+      live && !g.things.length && h('p', { className: 'muted' }, tr('Chưa có thiết bị nào nối vào. Thiết bị Matter thì bấm Ghép và nhập mã. Shelly và Tasmota thì bấm Tìm trong mạng, app tự cài.'), ' ', g.zigbee && !g.zigbee.on && !g.zigbee.sticks.length && tr('Có thiết bị Zigbee thì cắm một USB Zigbee vào máy chủ, app tự nhận ra.')),
+      live && h('div', { className: 'row end wrap' }, button('plus', tr('Ghép thiết bị Matter'), () => pair(g, reload)), button('webhook', tr('Nối thiết bị khác'), () => connect(g, reload)), button('search', tr('Tìm trong mạng'), look(g, found, reload))), found);
   }
 
   /** The card. It looks again by itself while devices are coming in. */
@@ -169,7 +200,7 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
     let shown;
     const draw = () => { if (shown !== (shown = JSON.stringify([list.map(g => ({ ...g, things: g.things.map(t => ({ ...t, heard: 0 })) })), state.gadgets, sensors]))) keepFocus(box, fill); };
     const fill = () => box.replaceChildren(h('h2', {}, icon('router'), tr('Cổng thiết bị'), helpLink('gateway')),
-      h('p', { className: 'muted' }, tr('Cảm biến và ổ cắm Zigbee, Shelly, Tasmota nối vào đây, ngay trong mạng nhà. Thêm vào app rồi thì dùng được trong Tự động hoá.')),
+      h('p', { className: 'muted' }, tr('Cảm biến và ổ cắm Matter, Zigbee, Shelly, Tasmota nối vào đây, ngay trong mạng nhà. Thêm vào app rồi thì dùng được trong Tự động hoá.')),
       ...list.map(g => place(g, list.length === 1, reload)));
     const reload = async () => { await get(); draw(); };
     let ticks = 0;

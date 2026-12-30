@@ -19,6 +19,8 @@ import (
 
 	mqtt "github.com/mochi-mqtt/server/v2"
 	"github.com/mochi-mqtt/server/v2/packets"
+
+	"github.com/luongminhphu/buddy-vision/server/spoke/matter"
 )
 
 // The gateway is where the smart devices of a place meet: they connect to it over MQTT, inside their own network. Each
@@ -72,9 +74,10 @@ type Thing struct {
 	Online bool    `json:"online"`
 	Heard  int64   `json:"heard"`
 	Points []Point `json:"points"`
-	Paired bool    `json:"paired"` // here, with the Zigbee stick of this machine, so it can be removed here too
+	Paired bool    `json:"paired"` // here, over Matter or with the Zigbee stick of this machine, so it can be removed here too
 
 	address string // where the dialect sends orders
+	node    uint64 // of Matter, which needs no broker; 0 for all others
 }
 
 func (t *Thing) point(id string) *Point {
@@ -108,6 +111,7 @@ var GatewayPort uint16 = 1883
 type gateway struct {
 	password string
 	helper   func() string // of Zigbee2MQTT on this machine, see zigbee.go; "" for none
+	ctx      context.Context
 	stop     context.CancelFunc
 	left     chan struct{}      // closed when it is gone
 	news     func(thing string) // something was measured; called without mu
@@ -119,12 +123,13 @@ type gateway struct {
 	things   map[string]*Thing
 	dialects []dialect
 	zigbee   zigbeeHelper
+	matter   *matterHome
 }
 
 // openGateway starts one, once the one before has let go of the port, and tries again until it can listen.
 func openGateway(password string, helper func() string, before *gateway, news func(thing string)) *gateway {
 	ctx, stop := context.WithCancel(context.Background())
-	g := &gateway{password: password, helper: helper, stop: stop, left: make(chan struct{}), news: news, things: map[string]*Thing{}, since: time.Now()}
+	g := &gateway{password: password, helper: helper, ctx: ctx, stop: stop, left: make(chan struct{}), news: news, things: map[string]*Thing{}, since: time.Now()}
 	g.dialects = allDialects(&g.zigbee)
 	if before != nil {
 		before.stop()
@@ -286,7 +291,7 @@ func (g *gateway) state() GatewayState {
 	s := GatewayState{Listening: g.broker != nil, Busy: g.busy, Things: []Thing{}}
 	for _, t := range slices.SortedFunc(maps.Values(g.things), func(a, b *Thing) int { return strings.Compare(a.Name+a.ID, b.Name+b.ID) }) {
 		one := *t
-		one.Points = slices.Clone(t.Points)
+		one.Points = append([]Point{}, t.Points...) // never null
 		s.Things = append(s.Things, one)
 	}
 	return s
@@ -298,10 +303,14 @@ func (g *gateway) value(thing, point string, now time.Time) (value *float64, the
 	defer g.mu.Unlock()
 	t := g.things[thing]
 	if t == nil || t.point(point) == nil || t.point(point).Value == nil {
-		return nil, false, now.Sub(g.since) > quietFor
+		wait := quietFor
+		if strings.HasPrefix(thing, "matter/") { // these are called, not waited for
+			wait = 5 * time.Minute
+		}
+		return nil, false, now.Sub(g.since) > wait
 	}
 	v := *t.point(point).Value
-	return &v, g.broker != nil && t.Online && now.Unix()-t.Heard < int64(quietFor/time.Second), true
+	return &v, (g.broker != nil || t.node != 0) && t.Online && now.Unix()-t.Heard < int64(quietFor/time.Second), true
 }
 
 // order switches something and waits until the device says that it did.
@@ -311,9 +320,12 @@ func (g *gateway) order(ctx context.Context, thing, point string, on bool) error
 		want = 1
 	}
 	topic, payload := "", ""
+	var node uint64
 	g.mu.Lock()
+	home := g.matter
 	if t := g.things[thing]; t != nil && t.Online {
 		if p := t.point(point); p != nil && p.Switch {
+			node = t.node
 			for _, d := range g.dialects {
 				if topic, payload = d.order(t, p, on); topic != "" {
 					break
@@ -322,11 +334,17 @@ func (g *gateway) order(ctx context.Context, thing, point string, on bool) error
 		}
 	}
 	g.mu.Unlock()
-	if topic == "" {
+	switch {
+	case node != 0 && home != nil:
+		if err := home.order(ctx, node, point, on); err != nil {
+			return err
+		}
+	case topic != "":
+		if err := g.say(topic, payload); err != nil {
+			return err
+		}
+	default:
 		return errors.New("the device is not there")
-	}
-	if err := g.say(topic, payload); err != nil {
-		return err
 	}
 	for end := time.Now().Add(orderWait); time.Now().Before(end); {
 		if v, there, _ := g.value(thing, point, time.Now()); there && v != nil && *v == want {
@@ -409,15 +427,16 @@ func (b *book) online(t *Thing, yes bool) {
 /* ---------- the station's side ---------- */
 
 // door opens, closes or changes the gateway. The caller holds mu.
-func (s *Station) door(password string) {
+func (s *Station) door(password string, fabric *matter.Fabric) {
 	if s.gateway != nil && s.gateway.password == password {
-		return
-	}
-	if password != "" {
+	} else if password != "" {
 		s.gateway = openGateway(password, s.Helper, s.gateway, func(thing string) { s.arrived(thing, time.Now()) })
 	} else if s.gateway != nil {
 		s.gateway.stop()
 		s.gateway = nil
+	}
+	if s.gateway != nil {
+		s.gateway.know(fabric)
 	}
 }
 
