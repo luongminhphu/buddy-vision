@@ -24,7 +24,7 @@ one() { sh "$os/image/system.sh" "$arch" "$1" "$out/kernel" "$out/tools" "$2" "$
 one 100 "$work/hub" &
 one 200 "$work/hub" 2> /dev/null &
 WORDS="trial=40 ${WORDS:-}" one 300 "$work/bad" 2> /dev/null
-WORDS="trial=60 ${WORDS:-}" one 400 "$work/bad2" 2> /dev/null
+WORDS="trial=240 ${WORDS:-}" one 400 "$work/bad2" 2> /dev/null
 wait
 PLACE=${PLACE:-400} sh "$os/image/disk.sh" "$arch" "$out/s100" "$out/disk.img"
 case $arch in

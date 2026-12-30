@@ -366,7 +366,8 @@ def second(m):
         images(m, "s400")
         is_(m.ask("touch /data/server/update/ask/update"), "ok")
         m.until("init state", lambda s: s.startswith("ok running=s400 trial=true"), 120 * base.SLOW)
-        m.until("read /data/server/update/state/status", lambda s: s.startswith("phase=failed|reason=back"), 120 * base.SLOW)
+        # Long enough for the app to say that it stays, if it did not look at the database.
+        m.until("read /data/server/update/state/status", lambda s: s.startswith("phase=failed|reason=back"), 240 + 120 * base.SLOW)
         assert "running=s100" in m.ask("init state")
         there("insert into trial values (5002, 'newer')")
         m.until("sql select name from trial where n = 5002", lambda s: s == "newer", 60 * base.SLOW)

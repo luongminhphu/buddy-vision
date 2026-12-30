@@ -453,7 +453,8 @@ func (s *second) watchLeader(ctx context.Context) {
 			s.ticket = ""
 		}
 		s.mu.Unlock()
-		if linked && leader.Version != "" && compareVersions(leader.Version, appVersion) > 0 && time.Since(since) > provenAfter && time.Since(updated) > againAfter {
+		// On Buddy OS a restart throws away a copy that is under way.
+		if linked && (ready || !onBuddyOS()) && leader.Version != "" && compareVersions(leader.Version, appVersion) > 0 && time.Since(since) > provenAfter && time.Since(updated) > againAfter {
 			updated = time.Now()
 			if err := os.WriteFile(filepath.Join(updateDir, "ask", "update"), []byte(askedByItself), 0o644); err != nil {
 				slog.Error("update helper not asked", "err", err)

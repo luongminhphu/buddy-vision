@@ -40,6 +40,8 @@ var (
 
 var errNoDomain = errors.New("a certificate needs the name of a domain")
 
+var errNoToken = errors.New("without a token at Cloudflare the second hub gets its certificate only when it leads")
+
 type httpsDoor struct {
 	mu    sync.Mutex
 	have  *tls.Certificate // nil: none that fits
@@ -230,7 +232,7 @@ func (a *app) obtainCertificate(ctx context.Context) error {
 		return err
 	}
 	if token == "" && httpsAddress() == "" {
-		return errors.New("without a token at Cloudflare the second hub gets its certificate only when it leads")
+		return errNoToken
 	}
 	client := &acme.Client{Key: account, DirectoryURL: acmeDirectory, HTTPClient: acmeWeb, UserAgent: "buddy-vision"}
 	if _, err := client.Register(ctx, &acme.Account{}, acme.AcceptTOS); err != nil && !errors.Is(err, acme.ErrAccountAlreadyExists) {
@@ -343,6 +345,8 @@ func (d *httpsDoor) said() string {
 		return ""
 	case errors.Is(d.err, errNoDomain):
 		return "Chứng chỉ HTTPS cần một tên miền. Địa chỉ hiện tại của máy chủ là số IP hoặc tên trong mạng nhà."
+	case errors.Is(d.err, errNoToken):
+		return "Hub phụ chưa có chứng chỉ HTTPS để chạy thay. Hãy nhập token Cloudflare ở đây."
 	case errors.As(d.err, &refused):
 		return refused.message
 	case errors.As(d.err, &limited) && limited.StatusCode == http.StatusTooManyRequests:

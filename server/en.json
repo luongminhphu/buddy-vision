@@ -1070,5 +1070,6 @@
 "Let's Encrypt chưa kiểm tra được tên miền. Hãy nhập token Cloudflare ở đây, hoặc mở cổng 443 trên router tới máy chủ.": "Let's Encrypt could not check the domain. Enter the Cloudflare token here, or open port 443 on the router to the server.",
 "Chưa kết nối được tới Let's Encrypt. Máy chủ sẽ tự thử lại.": "Let's Encrypt can't be reached yet. The server tries again by itself.",
 "Chứng chỉ HTTPS cần một tên miền. Địa chỉ hiện tại của máy chủ là số IP hoặc tên trong mạng nhà.": "An HTTPS certificate needs a domain name. The server's address is an IP address or a name on the home network.",
+"Hub phụ chưa có chứng chỉ HTTPS để chạy thay. Hãy nhập token Cloudflare ở đây.": "The second hub has no HTTPS certificate yet to take over with. Enter a Cloudflare token here.",
 "Chưa lấy được chứng chỉ HTTPS. Máy chủ sẽ tự thử lại.": "There is no HTTPS certificate yet. The server tries again by itself."
 }

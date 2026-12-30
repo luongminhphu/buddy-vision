@@ -154,6 +154,12 @@ func TestTheAppGetsItsOwnCertificate(t *testing.T) {
 			t.Fatalf("token %q: not shown", token)
 		}
 	}
+	t.Setenv("BV_HTTPS", "")
+	t.Setenv("CLOUDFLARE_API_TOKEN", "")
+	if err := a.obtainCertificate(t.Context()); !errors.Is(err, errNoToken) {
+		t.Errorf("for a second hub without a token: %v", err)
+	}
+	t.Setenv("CLOUDFLARE_API_TOKEN", "good")
 	// A leader behind a proxy gets one for its second hub, when that has no proxy. One that has needs none.
 	t.Setenv("BV_HTTPS", "")
 	for _, needs := range []bool{false, true} {

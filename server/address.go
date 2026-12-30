@@ -300,7 +300,10 @@ func (a *app) getAddress(w http.ResponseWriter, r *request) error {
 	} else if a.address.err != nil {
 		out["error"] = said(w, "Cloudflare đang bận. Máy chủ sẽ tự thử lại.")
 	}
-	if httpsAddress() != "" {
+	a.pair.mu.Lock()
+	forSecond := a.pair.told.HTTPS
+	a.pair.mu.Unlock()
+	if httpsAddress() != "" || forSecond {
 		a.https.mu.Lock()
 		until := int64(0)
 		if a.https.have != nil {

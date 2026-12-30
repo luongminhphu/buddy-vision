@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -290,6 +291,9 @@ func wellHere(ctx context.Context) error {
 	defer db.Close(context.WithoutCancel(ctx))
 	if err := db.Ping(ctx); err != nil {
 		return err
+	}
+	if err := exec.CommandContext(ctx, "ffmpeg", "-version").Run(); err != nil {
+		return fmt.Errorf("ffmpeg: %w", err)
 	}
 	if !alive(ctx) {
 		return errors.New("neither the router nor the internet answers")

@@ -53,6 +53,7 @@ fn prepare(home: &Path) -> Result<()> {
             lay(Path::new(EMPTY), &next)?;
             let mut id = [0; 8];
             File::open("/dev/urandom")?.read_exact(&mut id)?;
+            id[7] &= 0x7f; // as PostgreSQL's own, never negative
             name(&next, id)?;
             break;
         }
