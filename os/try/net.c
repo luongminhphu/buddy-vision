@@ -19,9 +19,9 @@
 #include <time.h>
 #include <unistd.h>
 
-static int wrong;
-#define IS(what, want) do { long is_ = (what), want_ = (want); if (is_ != want_) { printf("line %d WRONG: %s is %ld, not %ld (%s)\n", __LINE__, #what, is_, want_, strerror(errno)); wrong++; } } while (0)
-#define FAILS(what, how) do { errno = 0; long got = (what); if (got != -1 || errno != how) { printf("line %d WRONG: %s is %ld, %s, not %s\n", __LINE__, #what, got, strerror(errno), strerror(how)); wrong++; } } while (0)
+static int wrong, line;
+#define IS(what, want) do { line = __LINE__; long is_ = (what), want_ = (want); if (is_ != want_) { printf("line %d WRONG: %s is %ld, not %ld (%s)\n", __LINE__, #what, is_, want_, strerror(errno)); wrong++; } } while (0)
+#define FAILS(what, how) do { line = __LINE__; errno = 0; long got = (what); if (got != -1 || errno != how) { printf("line %d WRONG: %s is %ld, %s, not %s\n", __LINE__, #what, got, strerror(errno), strerror(how)); wrong++; } } while (0)
 
 static const char *house = "10.9.0.1";
 
@@ -226,7 +226,7 @@ static void outside(void) {
   close(s);
   // The other breaks off.
   s = to(house, 9);
-  IS(write(s, "x", 1), 1);
+  do IS(write(s, "x", 1), 1); while (!ready(s, POLLIN, 1000)); // what says so may be lost, and is said once
   FAILS(read(s, b, 1), ECONNRESET);
   IS(read(s, b, 1), 0);
   FAILS(write(s, "x", 1), EPIPE);
@@ -247,7 +247,7 @@ static void outside(void) {
   int sizes[] = {0, 1, 1472, 1473, 8000, 16000};
   for (int i = 0; i < 6; i++) {
     int size = sizes[i], got = -1;
-    for (int k = 0; k < 20 && got < 0; k++) { // the wire may lose it
+    for (int k = 0; k < 20 && got != size; k++) { // the wire may lose it, or bring one from before a second time
       IS(sendto(s, big, size, 0, (void *)&there, sizeof there), size);
       if (ready(s, POLLIN, 300) & POLLIN) { socklen_t l = sizeof who; got = recvfrom(s, b, sizeof b, 0, (void *)&who, &l); }
     }
@@ -264,7 +264,10 @@ static void outside(void) {
   usleep(300000);
   for (int i = 0; i < 4; i++) p[i] = (struct iovec){b + i * 1000, i == 3 ? 50 : 1000};
   n = recvmmsg(s, m, 4, MSG_WAITFORONE, 0);
-  if (n == 4) { IS(m[0].msg_len, 100); IS(m[3].msg_len, 50); IS(m[3].msg_hdr.msg_flags & MSG_TRUNC, MSG_TRUNC); }
+  for (int i = 0; n == 4 && i < 4; i++) { // the wire may change their order
+    int cut = i == 3;
+    IS(m[i].msg_len, cut ? 50 : m[i].msg_len); IS(m[i].msg_len >= 50 && m[i].msg_len <= 103, 1); IS(m[i].msg_hdr.msg_flags & MSG_TRUNC, cut ? MSG_TRUNC : 0);
+  }
   // A group.
   struct ip_mreq group = {{inet_addr("239.255.255.250")}, {INADDR_ANY}};
   int g = socket(AF_INET, SOCK_DGRAM, 0), yes = 1;
@@ -300,6 +303,7 @@ static void about(void) {
   n = read(f, b, 4095);
   b[n > 0 ? n : 0] = 0;
   IS(strstr(b, "10.9.0.1  ") != 0, 1);
+  for (int k = 0; k < 50 && time(0) < 1700000000; k++) usleep(500000); // after a lost question others are asked first
   IS(time(0) > 1700000000, 1);
   printf("%s", b);
 }
@@ -397,9 +401,13 @@ static void fast(int mb) {
   printf(", writes %.0f MB/s\n", mb / (now() - since));
 }
 
+static void *patience(void *x) { sleep(100); printf("net: stands still at line %d WRONG\n", line); _exit(1); }
+
 int main(int count, char **words) {
   setvbuf(stdout, 0, _IOLBF, 0);
   signal(SIGPIPE, SIG_IGN);
+  pthread_t t;
+  pthread_create(&t, 0, patience, 0);
   char *what = count > 1 ? words[1] : "";
   if (!strcmp(what, "inside")) inside(), watched();
   else {

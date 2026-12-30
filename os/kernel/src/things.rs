@@ -6,7 +6,7 @@ use crate::program::{AGAIN, BAD_NUMBER, Cell, FULL, NOT_ALLOWED, NO_MEMORY, NO_R
 use crate::turns::PROGRAMS;
 
 const THINGS: usize = 4096;
-const PIPES: usize = 512;
+const PIPES: usize = 1024; // a connection inside the machine takes two
 const LISTS: usize = 64;
 const WATCHED: usize = 4096; // in all lists together
 

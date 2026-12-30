@@ -33,6 +33,7 @@ int main(int count, char **words) {
     printf("%d children, %d went to their end\n", atoi(words[1]), well);
     return 0;
   }
+  signal(SIGPIPE, SIG_IGN);
   pthread_t other;
   if (count > 2 && atoi(words[2])) syscall(9000, atol(words[2])); /* only the kernel for trying knows it */
   pthread_create(&other, 0, ask, 0); /* two at once in the same memory */
@@ -44,6 +45,7 @@ static void *ask(void *none) {
   static const short files[] = {34,35,38,43,44,45,46,52,53,54,55,56,56,56,56,61,62,63,64,65,66,67,68,69,70,79,80,82,83,166,276};
   static const short calls[] = {17,19,20,21,22,23,24,25,48,56,57,59,62,63,64,65,66,67,73,78,79,80,96,98,99,101,113,114,115,
     123,124,129,130,131,132,134,135,139,160,172,173,178,214,215,216,220,221,222,226,233,260,261,278,291,439,999};
+  static const short talks[] = {29,198,198,198,199,200,200,201,201,202,203,203,203,204,205,206,206,207,207,208,209,210,211,212,242,243,269};
   static char room[1 << 16];
   getrandom(&x, 8, 0);
   x |= 1;
@@ -70,6 +72,21 @@ static void *ask(void *none) {
       if (n == 38 || n == 276) a[3] = (uint64_t)names[r() % 8], a[4] = 0;
       if (n == 35) a[2] = r() % 2 * AT_REMOVEDIR;
       if (n == 56) a[2] = r() & (O_ACCMODE | O_CREAT | O_EXCL | O_TRUNC | O_APPEND) | (r() % 8 ? 0 : O_DIRECTORY), a[3] = 0644;
+    }
+    if (r() % 3 == 0) { /* connections and datagrams, mostly within the machine, on few ports so that they meet */
+      n = talks[r() % (sizeof talks / 2)];
+      if (r() % 8) a[0] = 3 + r() % 40;
+      unsigned char *to = (void *)room;
+      static const unsigned char where[][4] = {{127, 0, 0, 1}, {127, 0, 0, 1}, {0, 0, 0, 0}, {10, 9, 0, 1}, {10, 9, 0, 2}, {239, 1, 2, 3}, {255, 255, 255, 255}};
+      to[0] = 2, to[1] = 0, to[2] = 0, to[3] = r() % 12;
+      __builtin_memcpy(to + 4, where[r() % 7], 4);
+      if ((n == 200 || n == 203) && r() % 4) a[1] = (uint64_t)room, a[2] = 16;
+      if (n == 206 && r() % 4) a[4] = r() % 2 * (uint64_t)room, a[5] = 16;
+      if (n == 198 && r() % 8) a[0] = 2, a[1] = 1 + r() % 2 | (r() % 8 ? 0x800 : 0), a[2] = 0;
+      if (n == 199 && r() % 8) a[0] = 1, a[1] = 1 + r() % 2 | (r() % 8 ? 0x800 : 0), a[2] = 0, a[3] = (uint64_t)room + 64;
+      if (n == 242 && r() % 8) a[3] = 0x800;
+      if (n == 207 || n == 212 || n == 243) a[n == 207 || n == 243 ? 3 : 2] |= 0x40 * (r() % 50 != 0);
+      if (n == 210) a[1] = r() % 4;
     }
     if (n == 57 && a[0] < 3 || n == 24 && a[1] < 3) continue;       /* keeps its voice */
     if ((n == 82 || n == 83) && r() % 30) continue;                 /* the card takes its time */

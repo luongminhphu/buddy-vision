@@ -1,5 +1,6 @@
 #!/bin/bash
 # Starts the kernel in an emulator with programs that misbehave, and checks that each is stopped and the kernel goes on.
+# Its network is a wire to a small house that wire.py plays, apart from this computer's own: that takes root, or sudo.
 # Needs: qemu-system-aarch64 (or another in $QEMU; it plays a Raspberry Pi 4 from version 9 on), aarch64-linux-gnu-gcc,
 # Go, python3, the device tree compiler, the Internet, and rustup, which gets the right Rust by itself.
 #   try.sh                          the checks; only=<words> takes those that have them in their name or command
@@ -22,13 +23,21 @@ start() { # <command line of the kernel> <more for the emulator>...
   if [ "${board:-}" = pi4 ]; then
     machine=(-M raspi4b -dtb "$out/pi4.dtb" -monitor none -serial null -serial stdio)
   else
-    machine=(-M "virt,gic-version=2,highmem-ecam=off${extra:-}" -cpu "${cpu:-cortex-a72}" -smp 4 -m 2048 -nic none)
+    machine=(-M "virt,gic-version=2,highmem-ecam=off${extra:-}" -cpu "${cpu:-cortex-a72}" -smp 4 -m 2048)
+    [ -n "${wire+wire}" ] || machine+=(-nic none)
   fi
   # Where an instruction counts as a nanosecond, QEMU's threads hand the work to one another all the time. On GitHub's
   # machines one in ten such runs then stood still, all threads asleep, at any place. On one processor none did.
   case "$*" in *icount*) pin="taskset -c $((RANDOM % $(nproc)))" ;; *) pin= ;; esac
-  timeout -k 5 ${signal:+-s $signal} "${most:-200}" $pin "${QEMU:-qemu-system-aarch64}" "${machine[@]}" -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/${files:-files}" -append "$command" "$@" < /dev/null
+  house=
+  if [ -n "${wire+wire}" ]; then # what goes wrong on it, and what the house does; or nothing
+    if [ "${board:-}" = pi4 ]; then machine+=(-net nic,netdev=n); else machine+=(-global virtio-mmio.force-legacy=false -device virtio-net-device,netdev=n); fi
+    house="$apart python3 $here/wire.py $wire --"
+  fi
+  timeout -k 5 ${signal:+-s $signal} "${most:-200}" $house $pin "${QEMU:-qemu-system-aarch64}" "${machine[@]}" -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/${files:-files}" -append "$command" "$@" < /dev/null
 }
+apart="unshare -n"
+[ "$(id -u)" = 0 ] || apart="sudo env PATH=$PATH unshare -n"
 if [ $# -gt 0 ]; then
   command=$1
   shift
@@ -38,9 +47,9 @@ if [ $# -gt 0 ]; then
 fi
 build trying --features try --config profile.release.overflow-checks=true --config profile.release.debug-assertions=true # the same kernel, with ways to break it and a check of its own lists on every visit
 build emulated --features emulated # the same kernel as the first, which also finds the memory card of the emulator
-for c in files crowd bad waits fuzz space long undone words broken killed turns ahead copies random; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
+for c in files crowd bad waits fuzz space long undone words broken killed turns ahead copies random net; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
 mv "$out/files" "$out/files_c" # "files" is what the machine gets
-(cd "$here/together" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/together" .)
+for c in together web; do (cd "$here/$c" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/$c" .); done
 # What the maker of the Raspberry Pi says about its boards, with what the board's own software adds at the start.
 trees=https://raw.githubusercontent.com/raspberrypi/firmware/9e4cd2592a1012a79b70e1abe6ed71953c4a0c37/boot
 for b in bcm2711-rpi-{4-b,400,cm4} bcm2712-rpi-{5-b,500,cm5-cm5io}; do
@@ -61,11 +70,25 @@ done
 rustc=$(cd "$here/../kernel" && rustup which rustc)
 "$rustc" --edition 2024 -o "$out/boards" "$here/boards.rs"
 python3 -c 'import sys; [sys.stdout.buffer.write(bytes([i % 251]) * 4096) for i in range(16384)]' > "$out/many"
-python3 "$here/pack.py" "$out/files" files="$out/files_c" crowd="$out/crowd" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" ahead="$out/ahead" copies="$out/copies" random="$out/random" together="$out/together" input="$here/bad.c"
+python3 "$here/pack.py" "$out/files" files="$out/files_c" crowd="$out/crowd" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" ahead="$out/ahead" copies="$out/copies" random="$out/random" together="$out/together" net="$out/net" web="$out/web" input="$here/bad.c"
 # The same kernel, for a machine that puts it elsewhere: not on a border of 2 MB, and across one.
 python3 -c 'import struct, sys; b = bytearray(open(sys.argv[1], "rb").read()); b[8:16] = struct.pack("<Q", 0x3ff000); open(sys.argv[2], "wb").write(b)' "$out/kernel" "$out/moved"
 count=0
 store() { if said=$("$here/../store/try.sh" 2>&1); then echo 'ok   files outlive thousands of cuts of the power'; else echo 'FAIL the store'; echo "$said"; fi; }
+library() { if said=$("$here/../net/try.sh" 2>&1); then echo 'ok   connections get through a wire that loses, doubles and delays'; else echo 'FAIL the network library'; echo "$said"; fi; }
+network() { # on the machine of $board
+  local on=${board:+Raspberry Pi 4: } bad='lose=30 double=30 late=30'
+  export never='WRONG|a mistake'
+  kernel=trying wire= check "${on}connections, datagrams and what a program asks about the network, as Linux has it" 'once /net inside; once /net outside' 'net inside: fine.*net outside: fine|net outside: fine.*net inside: fine'
+  for i in 1 2; do kernel=trying wire=$bad check "${on}and over a bad wire, $i" 'once /net outside' 'net outside: fine'; done
+  kernel=trying wire='crowd short back_and_forth large flood finish' check "${on}200 at once, 1000 one after another, and beside a flood" 'once /net serves' '(house: [^|]*fine\|.*){6}net serves: fine'
+  kernel=emulated wire='crowd short large finish' check "${on}and when it is told only of changes" 'once /net serves edge' '(house: [^|]*fine\|.*){4}net serves: fine'
+  kernel=trying wire=pull=6 check "${on}the cable is out for three seconds" 'once /net slow' 'net slow: fine'
+  kernel=emulated wire= check "${on}a program in Go: names, HTTPS, 100 at once" 'once /web' 'web: all fine'
+  kernel=emulated wire= check "${on}as much as goes through" 'once /net fast 20' 'net fast: fine'
+  kernel=trying wire=$bad check "${on}random calls beside connections" 'once /fuzz 8; once /fuzz 8 0 3; once /fuzz 8' 'all programs are done'
+  export never=
+}
 card_once() {
   card once 32
   kernel=trying check_now 'files do what Linux promises' 'once /files' 'files: all fine.*all programs are done' $(slot once)
@@ -191,10 +214,14 @@ if "${QEMU:-qemu-system-aarch64}" -M help | grep -q raspi4b; then
     if [ "$(grep -a '^random: ' "$out/numbers" | sort -u | wc -l)" = 2 ]; then echo 'ok   Raspberry Pi 4: other random numbers at every start'; else echo 'FAIL random numbers'; cat "$out/numbers"; fi
   }
   beside other_numbers
+  # Its network card came to the emulator with version 11.
+  if grep -qa bcm2838-genet "$(command -v "${QEMU:-qemu-system-aarch64}")"; then network; else echo 'skip the network card of a Raspberry Pi 4: this emulator does not play it'; fi
   export board=
 else
   echo 'skip Raspberry Pi 4: this emulator does not play one'
 fi
+network
+beside library
 check 'a program ends while another processor still gives back memory' 'once space all 100000 600000' 'STILL RUNNING'
 check 'a wake-up is not taken by another program' 'once words' 'all woke'
 for cpu in cortex-a72 cortex-a76; do cpu=$cpu check "programs are ended while their threads begin to wait, $cpu" 'once killed 60; once killed 60' 'all killed'; done
@@ -220,6 +247,10 @@ visit_now() { # <command line> <more for the emulator>...
 wait
 most_jobs=$(nproc)
 for command in 'once waits' 'once /together' 'once bad 10 1' 'once bad 6' 'once long 1' 'once long 2' 'once long 3' 'once long 4' 'once long 5' 'once long 6'; do visit "$command"; done
+export kernel=emulated
+wire= visit 'once /net fast 50'
+wire='crowd short large flood finish' visit 'once /net serves'
+export kernel=
 wait
 most_jobs=$((($(nproc) + 1) / 2))
 # Files on a memory card. QEMU's Raspberry Pi has none that works, so it is on the bus of the other machine: the same

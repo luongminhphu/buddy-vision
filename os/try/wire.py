@@ -6,8 +6,9 @@ Needs a network of its own: unshare -rn python3 wire.py <what goes wrong>... -- 
   pull=<s>                       after so many seconds the cable is out for 3 seconds
   <name>                         what a computer in the house does meanwhile, see below
 It gives the emulator "-netdev dgram,id=n,..." and a card, and says what the machine says."""
-import ctypes, fcntl, os, random, select, socket, struct, subprocess, sys, threading, time
+import fcntl, os, random, select, signal, socket, struct, subprocess, sys, threading, time
 
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # and the emulator ends too
 HERE, THERE = "10.9.0.1", "10.9.0.2"
 cut = sys.argv.index("--")
 wrong = dict(a.split("=") for a in sys.argv[1:cut] if "=" in a)
@@ -99,6 +100,17 @@ def clock():
         s.sendto(bytes([0x24, 2]) + bytes(22) + b[40:48] + stamp + stamp, who)
 
 
+def names():  # house.test is here, and there is no other
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind((HERE, 53))
+    while True:
+        b, who = s.recvfrom(600)
+        end = b.index(0, 12) + 5
+        known, v4 = b[12:end - 4] == b"\5house\4test\0", b[end - 4:end - 2] == b"\0\1"
+        answer = b"\xc0\x0c\0\1\0\1\0\0\0\x3c\0\4" + socket.inet_aton(HERE) if known and v4 else b""
+        s.sendto(b[:2] + (b"\x81\x80" if known else b"\x81\x83") + b"\0\1" + (b"\0\1" if answer else b"\0\0") + bytes(4) + b[12:end] + answer, who)
+
+
 def serve(port, each):
     s = socket.create_server((HERE, port), backlog=500)
     while True:
@@ -148,7 +160,7 @@ def datagrams():
         s.sendto(b, who if b != b"to all" else ("239.255.255.250", who[1]))
 
 
-for f in router, clock, datagrams:
+for f in router, clock, names, datagrams:
     threading.Thread(target=quiet(lambda _, f=f: f()), args=(0,), daemon=True).start()
 for port, each in (7, echo), (9, breaks_off), (19, gives), (20, takes), (21, says_nothing):
     threading.Thread(target=serve, args=(port, each), daemon=True).start()
