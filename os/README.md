@@ -49,8 +49,8 @@ can say so. `BUDDY_OLD_CLOCK` says that nobody has told the time yet.
 - **Limits.** Disks with sectors of 512 bytes only. Secure Boot has to be off, and a mini computer has to be told in its firmware to
   start when the power comes back: once, by hand. A PC whose new kernel hangs in its first second, before the watchdog's driver, stays
   so until the plug is pulled; then the old system starts. A Raspberry Pi has no such gap.
-- **Never tried:** everything of a Raspberry Pi's own, from its firmware's two places to its network, card and watchdog. The emulator's
-  ARM machine has UEFI.
+- **Never tried on a real board.** The emulator has a Raspberry Pi 4 with its card, watchdog and network, and ours starts there. It has
+  no Raspberry Pi 5, and in neither case the maker's firmware, which has to choose between the two places.
 
 ## Trying it
 
@@ -61,7 +61,7 @@ unshare -rn python3 os/try/try.py x86_64 /tmp/pc power update
 ```
 
 The same with `arm64`. It needs clang, lld, llvm, flex, bison, bc, zstd, cpio, erofs-utils, fdisk, dosfstools, mtools, QEMU and its
-UEFI firmware, a C compiler for the chip, and Rust with the targets `<chip>-unknown-linux-musl` and `<chip>-unknown-uefi`.
+UEFI firmware, for ARM also device-tree-compiler, a C compiler for the chip, and Rust with the targets `<chip>-unknown-linux-musl` and `<chip>-unknown-uefi`.
 
 [`disk.py`](try/disk.py) plays a disk that loses what was not flushed when the power fails, as real ones do. Each line of
 [`try.py`](try/try.py) begins with the `SEED` that repeats it.

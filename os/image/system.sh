@@ -19,6 +19,7 @@ fi
 mkdir -p "$work/first/dev" "$work/first/proc" "$work/first/sys" "$work/first/boot" "$work/first/ours" "$work/first/system"
 cp "$INIT" "$work/first/init"
 mknod -m 600 "$work/first/dev/console" c 5 1
+mknod -m 666 "$work/first/dev/null" c 1 3 # where the words of init go when there is no console, or it could not start
 find "$work/first" -exec touch -h -d @0 {} +
 (cd "$work/first" && find . | LC_ALL=C sort | cpio -o -H newc --reproducible -R 0:0 2> /dev/null) | zstd -q -19 > "$new/init"
 

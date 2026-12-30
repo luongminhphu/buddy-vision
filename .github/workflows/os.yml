@@ -15,7 +15,7 @@ jobs:
       matrix:
         include:
           - {arch: x86_64, chip: x86_64, more: "ovmf qemu-system-x86"}
-          - {arch: arm64, chip: aarch64, more: "qemu-efi-aarch64 qemu-system-arm gcc-aarch64-linux-gnu libc6-dev-arm64-cross"}
+          - {arch: arm64, chip: aarch64, more: "device-tree-compiler qemu-efi-aarch64 qemu-system-arm gcc-aarch64-linux-gnu libc6-dev-arm64-cross"}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:

@@ -395,6 +395,36 @@ def fallback(m):
     m.on().ready("s100")
 
 
+def pi4(m):
+    """A Raspberry Pi 4 as far as the emulator has one: its own description, card, watchdog and network. We play its firmware."""
+    pi = os.environ.get("QEMU_PI", "qemu-system-aarch64")
+    if ARCH != "arm64" or "raspi4b" not in subprocess.run([pi, "-M", "help"], capture_output=True, text=True).stdout:
+        return print("   there is no Raspberry Pi 4 in this emulator")
+    at = lambda name: f"{m.home}/{name}"
+    with open(f"{MADE}/s200", "rb") as f, open(at("fat"), "wb") as to:
+        f.seek(512)
+        shutil.copyfileobj(f, to)
+    subprocess.run(["mcopy", "-n", "-i", at("fat"), "::/kernel", "::/init", "::/bcm2711-rpi-4-b.dtb", m.home], check=True)
+    says = lambda *more: subprocess.run(["fdtput", *more], check=True)
+    says("-p", "-c", at("bcm2711-rpi-4-b.dtb"), "/chosen/bootloader")
+    for name, n in ("partition", "2"), ("boot-mode", "1"):
+        says("-t", "x", at("bcm2711-rpi-4-b.dtb"), "/chosen/bootloader", name, n)
+    m.emulator = subprocess.Popen([
+        pi, "-M", "raspi4b", "-kernel", at("kernel"), "-initrd", at("init"), "-dtb", at("bcm2711-rpi-4-b.dtb"),
+        "-append", "ignore_loglevel earlycon=pl011,0xfe201000 console=ttyAMA10 watchdog.open_timeout=60",
+        "-drive", f"file={m.image},if=sd,format=raw", "-display", "none", "-serial", "stdio", "-no-reboot",
+    ], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    threading.Thread(target=m.hear, args=(m.emulator,), daemon=True).start()
+    began = time.monotonic()
+    while "init: buddy-spoke starts" not in m.words:
+        assert m.emulator.poll() is None and time.monotonic() - began < 500, "it did not get there"
+        time.sleep(0.2)
+    for sign in "the watchdog waits 15 s", "eth0 has a cable", "the data is there":
+        if sign not in m.words:
+            print(f"   not seen: {sign}")
+    print(f"   the program starts after {time.monotonic() - began:.0f} s")
+
+
 def cable(m):
     """The cable is out for a while, the router gives an address for a short time only, or none for a while."""
     house.lasts = 60
@@ -416,7 +446,7 @@ def cable(m):
     m.until("alone", lambda s: s == "1", 40)
 
 
-TRIALS = [first_start, falls, greed, no_data, other_disk, fallback, power, cuts_at_first, update, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable]
+TRIALS = [first_start, falls, greed, no_data, other_disk, fallback, power, cuts_at_first, update, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
 # These count on what the disk has said to be written. They have it on USB, because the emulator's NVMe takes "write this through"
 # (FUA) and does not do it, up to QEMU 11.2 at the least.
 CUTS = {no_data, other_disk, fallback, power, cuts_at_first, update, cut_on_trial, cuts_in_update}
@@ -437,7 +467,7 @@ if __name__ == "__main__":
         except BaseException as e:
             print(f"   FAILED: {type(e).__name__} {e} in line {[f.lineno for f in traceback.extract_tb(e.__traceback__)]}\n--- what the machine said last ---\n" + re.sub("\x1b\\[[0-9;?=]*[A-Za-z]|\r", "", m.words)[-3500:])
             print("--- where it stands ---")
-            for _ in range(2):
+            for _ in range(2 if hasattr(m, "at") else 0):
                 print(m.where(), flush=True)
                 time.sleep(1)
             sys.exit(1)

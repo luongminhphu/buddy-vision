@@ -16,7 +16,7 @@ cp "$stand_in" "$out/programs/buddy-spoke"
 [ "$arch" != x86_64 ] || export WORDS="tsc=reliable ${WORDS:-}"
 one() { sh "$os/image/system.sh" "$arch" "$1" "$out/kernel" "$out/tools" "$out/programs" "$out"; }
 one 100
-one 200
+WORDS="${WORDS:-} console=ttyNONE0" one 200 # many boards have no such port at all
 one 300 2> /dev/null
 mkdir -p "$out/broken"
 cp "$out"/kernel/* "$out/broken/"
