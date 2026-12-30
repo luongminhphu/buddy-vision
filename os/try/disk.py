@@ -1,6 +1,6 @@
 """A disk that behaves as real ones do when the power fails: what was written but not flushed yet may be there or not, in any
 mixture, in pieces of 512 bytes. It speaks NBD, which QEMU understands."""
-import os, random, socket, struct, threading
+import os, random, socket, struct, threading, time
 
 PIECE = 512
 
@@ -15,6 +15,7 @@ class Disk:
         self.on = True
         self.due = threading.Event()
         self.cut_at = lambda at: False  # told of each write; True: the power fails there, and nothing more gets through
+        self.ill = set()  # pieces that can no longer be read, which the disk says only after a while
         self.server = socket.socket(socket.AF_UNIX)
         self.server.bind(where)
         self.server.listen()
@@ -98,6 +99,10 @@ class Disk:
                 _, flag, what, handle, at, size = struct.unpack(">IHHQQI", take(28))
                 data = take(size) if what == 1 else b""
                 back = b""
+                if what == 0 and any(at <= n * PIECE < at + size for n in self.ill):
+                    time.sleep(3)
+                    c.sendall(struct.pack(">IIQ", 0x67446698, 5, handle))
+                    continue
                 with self.lock:
                     if not self.on or what == 2:
                         return

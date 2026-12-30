@@ -11,15 +11,15 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::FileExt;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, TryLockError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const SECTOR: u64 = 512;
 const NEW: &str = "buddy-new";
 const DATA: &str = "buddy-data";
 pub const FLAGS: libc::c_ulong = libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOATIME;
 
-/// Held while a tool may be at work. Two of them on one disk would ruin it, and whoever waits for the programs of the app must
-/// not take away how a tool ended.
+/// Held while a tool may be at work. Two of them on one disk would ruin it, and whoever waits for what a program left behind
+/// must not take away how a tool ended.
 static TOOLS: Mutex<()> = Mutex::new(());
 
 /// Does `f`, but not while a tool is at work.
@@ -80,7 +80,7 @@ pub fn find(way: &str) -> Disk {
 
 /// Mounts the data at `to`.
 pub fn data(disk: &Disk, to: &str) -> Result<()> {
-    unless_busy(|| mount(disk, to)).unwrap_or_else(|| Err(Error::other("it is being repaired")))
+    unless_busy(|| sys::patiently(120, || mount(disk, to))).unwrap_or_else(|| Err(Error::other("it is being repaired")))
 }
 
 fn mount(disk: &Disk, to: &str) -> Result<()> {
@@ -129,21 +129,22 @@ fn mend(part: &impl FileExt) -> Result<()> {
 
 /// Repairs at any price. What cannot be read or understood is lost, so this only runs when somebody has said so.
 pub fn repair(disk: &Disk) -> Result<()> {
-    unless_busy(|| run("e2fsck", &["-y", "-f", &disk.parts[3]], &[0, 1])).unwrap_or_else(|| Err(Error::other("the disk is busy")))
+    let _held = TOOLS.lock();
+    if crate::ENDING.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(Error::other("the data can be read again"));
+    }
+    run("e2fsck", &["-y", "-f", &disk.parts[3]], &[0, 1])
 }
 
 /// Runs one of the tools for file systems. A large disk may keep it busy for minutes, so the watchdog is fed meanwhile, but
 /// not for ever.
 fn run(program: &str, words: &[&str], good: &[i32]) -> Result<()> {
-    let began = Instant::now();
+    let _held = sys::patience(12 * 3600);
     let said = File::create("/run/said")?;
     let mut child = Command::new(format!("/bin/{program}")).args(words).stdin(Stdio::null()).stdout(said.try_clone()?).stderr(said).spawn()?;
     let how = loop {
         if let Some(how) = child.try_wait()? {
             break how;
-        }
-        if began.elapsed() < Duration::from_secs(12 * 3600) {
-            sys::feed_dog();
         }
         std::thread::sleep(Duration::from_millis(5));
     };

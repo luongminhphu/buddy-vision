@@ -29,6 +29,7 @@ use std::time::Duration;
 const APP: u32 = 10001;
 const ASK: &str = "/run/buddy/init";
 const TRIAL: u64 = 10 * 60; // seconds from when the programs start
+const LOOK: Duration = Duration::from_secs(60);
 const CLOCK: &str = "/data/clock";
 const NO_MORE_FD: u64 = 1 << 16;
 const NO_MORE_THREADS: u32 = 4096;
@@ -47,7 +48,8 @@ const PROGRAMS: [Program; 1] = [Program { name: "buddy-spoke", user: APP, words:
 
 enum Event {
     Ended,                 // some program did
-    Restart,               // somebody asked for it
+    Restart,               // somebody asked for it, or the data is there again
+    Damaged,               // this system, on the disk
 }
 
 struct Running {
@@ -84,6 +86,8 @@ fn start() -> Result<()> {
     say!("starts");
     sys::done(unsafe { libc::sigprocmask(libc::SIG_BLOCK, &child_signal(), std::ptr::null_mut()) })?;
     sys::wake_dog();
+    // One bad sector may keep a disk busy for longer than the watchdog waits.
+    let patience = sys::patience(180);
     let given = fs::read_to_string("/proc/cmdline")?;
     let word = |name: &str| given.split_whitespace().find_map(|w| w.strip_prefix(name));
     let pi = firmware("partition").is_some();
@@ -103,10 +107,13 @@ fn start() -> Result<()> {
         places: [on.parts[1].clone().into(), on.parts[2].clone().into()],
         ours: place,
         pi,
+        seen: boot::Seen::default(),
     };
     sys::unmount("/boot")?; // from now on only those sectors are read and written, on the disk itself
     let boot = BOOT.get_or_init(|| boot);
     sys::mount(&on.parts[place - 1], "/ours", "vfat", disk::FLAGS | NOEXEC | libc::MS_RDONLY, "")?;
+    let mut system = File::open("/ours/system")?;
+    let sum = word("system=").map(String::from);
     // The file itself is mounted, without a second disk or a copy in memory in between.
     sys::mount("/ours/system", "/system", "erofs", NOSUID | NODEV | libc::MS_RDONLY, "")?;
     for (from, to) in [("/proc", "/system/proc"), ("/sys", "/system/sys"), ("/dev", "/system/dev")] {
@@ -123,13 +130,18 @@ fn start() -> Result<()> {
     fs::write("/proc/sys/kernel/printk_devkmsg", "on\n")?;
     fs::write("/proc/sys/kernel/hostname", "buddy\n")?;
     let seconds = word("trial=").and_then(|s| s.parse().ok()).unwrap_or(TRIAL);
-    let trial = boot.on_trial()?.then(|| Duration::from_secs(seconds));
+    if word("last=").is_some() && boot.on_trial() {
+        grave!("the usual system could not be started, so this is the usual one now");
+        boot.keep()?;
+    }
+    let trial = boot.on_trial().then(|| Duration::from_secs(seconds));
     if trial.is_some() {
         say!("this system is on trial");
     }
     if let Some(bad) = boot.failed() {
         grave!("{bad} did not work, so this is the old system again");
     }
+    drop(patience);
     // The network does not wait for the disk.
     thread::Builder::new().name("network".into()).spawn(net::run)?;
     let mut tries = 1;
@@ -142,7 +154,7 @@ fn start() -> Result<()> {
             // Nobody has a screen here. Without its data the app can still be reached, and say what is wrong.
             Err(e) if tries == 3 && trial.is_none() => {
                 grave!("going on without the data: {e}");
-                sys::mount("lost", "/data", "tmpfs", disk::FLAGS | NOEXEC, "size=5%")?;
+                sys::mount("lost", "/data", "tmpfs", disk::FLAGS | NOEXEC, "size=5%,mode=755")?;
                 fs::create_dir("/run/again")?;
                 break Some(e.to_string());
             }
@@ -164,9 +176,22 @@ fn start() -> Result<()> {
     let t = tell.clone();
     let on: &'static disk::Disk = Box::leak(Box::new(on));
     let broken = lost.as_ref().map(|_| on);
+    if let Some(disk) = broken {
+        let t = tell.clone();
+        thread::Builder::new().name("again".into()).spawn(move || until_there(disk, &t))?;
+    }
+    if let Some(sum) = sum {
+        let t = tell.clone();
+        thread::Builder::new().name("look".into()).spawn(move || {
+            thread::sleep(LOOK); // the programs start first
+            if !boot::whole(&mut system, &sum) {
+                let _ = t.send(Event::Damaged);
+            }
+        })?;
+    }
     thread::Builder::new().name("door".into()).spawn(move || answer(door, boot, broken, &t))?;
     children(tell)?;
-    keep(boot, trial.map(|t| t + sys::up()), &hear, lost.as_deref(), on)
+    keep(boot, trial.map(|t| t + sys::up()), &hear, lost.as_deref())
 }
 
 /// What a Raspberry Pi's firmware says about how it started: numbers, the largest byte first.
@@ -194,7 +219,7 @@ fn children(tell: Sender<Event>) -> Result<()> {
     Ok(())
 }
 
-fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: Option<&str>, on: &disk::Disk) -> Result<()> {
+fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: Option<&str>) -> Result<()> {
     let mut all: Vec<Running> = PROGRAMS.iter().filter(|p| fs::exists(format!("/bin/{}", p.name)).unwrap_or(false))
         .map(|program| Running { program, pid: 0, since: Duration::ZERO, falls: 0, next: Duration::ZERO }).collect();
     let mut clock_saved = sys::up();
@@ -210,28 +235,19 @@ fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: 
             }
         }
         sys::feed_dog();
-        if trial.is_some_and(|t| now > t) && trial.take().is_some() && boot.on_trial()? {
+        if trial.is_some_and(|t| now > t) && trial.take().is_some() && boot.on_trial() {
             grave!("this system has not shown that it works. Back to the old one");
             stop(&mut all);
             sys::restart(None);
         }
-        if lost.is_some() && now - clock_saved > Duration::from_secs(60) {
-            // Perhaps the disk only slept, or its cable is in again.
-            if disk::data(on, "/run/again").is_ok() {
-                say!("the data can be read again");
-                let _ = sys::unmount("/run/again");
-                stop(&mut all);
-                sys::restart(None);
-            }
-            clock_saved = sys::up();
-        } else if now - clock_saved > Duration::from_secs(3600) {
+        if now - clock_saved > Duration::from_secs(3600) {
             clock_saved = now;
             save_clock();
         }
         match hear.recv_timeout(Duration::from_secs(1)) {
-            // Each second too: while a tool was at work, nobody looked.
+            // Each second too: while a tool is at work, nobody looks after what was left behind.
             Ok(Event::Ended) | Err(RecvTimeoutError::Timeout) => {
-                while let Some((pid, how)) = ended() {
+                while let Some((pid, how)) = ended(&all) {
                     // Everything else that ends here was left behind by a program, and needs no word.
                     if let Some(r) = all.iter_mut().find(|r| r.pid == pid) {
                         grave!("{} ended after {} s: {how}", r.program.name, (now - r.since).as_secs());
@@ -245,6 +261,12 @@ fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: 
                 stop(&mut all);
                 sys::restart(boot.words());
             }
+            Ok(Event::Damaged) if boot.way_out() => {
+                grave!("this system is damaged on the disk. To the other one");
+                stop(&mut all);
+                sys::restart(boot.give_way());
+            }
+            Ok(Event::Damaged) => grave!("this system is damaged on the disk, and there is no other one"),
             Err(RecvTimeoutError::Disconnected) => return Err(Error::other("nobody tells what happens")),
         }
     }
@@ -259,10 +281,28 @@ fn fell(r: &mut Running, now: Duration) {
     (r.pid, r.falls, r.next) = (0, r.falls + 1, now + Duration::from_secs(wait));
 }
 
-fn ended() -> Option<(i32, ExitStatus)> {
-    let mut how = 0;
-    let pid = disk::unless_busy(|| unsafe { libc::waitpid(-1, &mut how, libc::WNOHANG) }).unwrap_or(0);
-    (pid > 0).then(|| (pid, ExitStatus::from_raw(how)))
+/// One that has ended. Those of the app are asked for by their number, the others only while no tool of ours is among them.
+fn ended(all: &[Running]) -> Option<(i32, ExitStatus)> {
+    let look = |who| {
+        let mut how = 0;
+        let pid = unsafe { libc::waitpid(who, &mut how, libc::WNOHANG) };
+        (pid > 0).then(|| (pid, ExitStatus::from_raw(how)))
+    };
+    all.iter().filter(|r| r.pid != 0).find_map(|r| look(r.pid)).or_else(|| disk::unless_busy(|| look(-1))?)
+}
+
+/// Perhaps the disk only slept, or its cable is in again, or it has been repaired.
+fn until_there(disk: &disk::Disk, tell: &Sender<Event>) {
+    loop {
+        thread::sleep(Duration::from_secs(60));
+        if disk::data(disk, "/run/again").is_ok() {
+            say!("the data can be read again");
+            ENDING.store(true, Relaxed);
+            let _ = sys::unmount("/run/again");
+            let _ = tell.send(Event::Restart);
+            return;
+        }
+    }
 }
 
 fn group(p: &Program) -> String {
@@ -329,12 +369,13 @@ fn kill_rest(p: &Program) {
 
 /// Lets every program end by itself, for up to 20 seconds, and then takes the disk away.
 fn stop(all: &mut [Running]) {
+    ENDING.store(true, Relaxed);
     for r in all.iter().filter(|r| r.pid != 0) {
         unsafe { libc::kill(r.pid, libc::SIGTERM) };
     }
     for _ in 0..200 {
         sys::feed_dog();
-        while let Some((pid, _)) = ended() {
+        while let Some((pid, _)) = ended(all) {
             all.iter_mut().filter(|r| r.pid == pid).for_each(|r| r.pid = 0);
         }
         if all.iter().all(|r| r.pid == 0) {
@@ -347,7 +388,7 @@ fn stop(all: &mut [Running]) {
     }
     save_clock();
     for _ in 0..100 {
-        while ended().is_some() {}
+        while ended(all).is_some() {}
         if sys::unmount("/data").is_ok() {
             return;
         }

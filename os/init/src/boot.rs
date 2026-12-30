@@ -8,14 +8,20 @@
 //! written over on the disk itself, past the file system: nothing else there is touched, and it is the old one or the new one.
 //! A new system is started once, and becomes the one that starts only when it has
 //! shown that it works. Raspberry Pi calls this "tryboot_a_b"; every other machine has our loader.
-use crate::{say, sys};
+use crate::{grave, say, sys};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom, Write};
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 const SECTOR: u64 = 512;
 const PIECE: usize = 1 << 20;
+
+/// What was read of the few sectors that decide. A sick disk may need half a minute to say that it cannot read one, so it is
+/// asked only once, and that one counts as empty.
+pub type Seen = Arc<Mutex<HashMap<(PathBuf, u64), [u8; SECTOR as usize]>>>;
 
 #[derive(Clone)]
 pub struct Boot {
@@ -25,6 +31,7 @@ pub struct Boot {
     pub places: [PathBuf; 2],
     pub ours: usize, // 2 or 3
     pub pi: bool,
+    pub seen: Seen,
 }
 
 fn bad<T>(what: impl Into<String>) -> Result<T> {
@@ -52,11 +59,25 @@ impl Label {
 impl Boot {
     /// The system in a place, if there is a whole one.
     fn label(&self, place: usize) -> Option<Label> {
-        let mut raw = [0; SECTOR as usize];
-        let mut f = File::open(&self.places[place - 2]).ok()?;
-        f.seek(SeekFrom::End(-(SECTOR as i64))).ok()?;
-        f.read_exact(&mut raw).ok()?;
-        Label::parse(&raw)
+        let place = &self.places[place - 2];
+        let end = File::open(place).and_then(|mut f| f.seek(SeekFrom::End(0))).ok()?;
+        Label::parse(&self.sector(place, end.checked_sub(SECTOR)?))
+    }
+
+    fn sector(&self, of: &Path, at: u64) -> [u8; SECTOR as usize] {
+        *self.seen.lock().unwrap_or_else(PoisonError::into_inner).entry((of.into(), at)).or_insert_with(|| {
+            let mut raw = [0; SECTOR as usize];
+            if let Err(e) = File::open(of).and_then(|f| f.read_exact_at(&mut raw, at)) {
+                grave!("{} at {at}: {e}", of.display());
+                raw = [0; SECTOR as usize];
+            }
+            raw
+        })
+    }
+
+    /// It is written anew, so what was seen no longer counts.
+    fn forget(&self, of: &Path) {
+        self.seen.lock().unwrap_or_else(PoisonError::into_inner).retain(|(path, _), _| path != of);
     }
 
     fn name(&self, place: usize) -> String {
@@ -68,9 +89,9 @@ impl Boot {
     }
 
     /// The place that starts when nothing else is said. If that cannot be read it is 2, as for our loader.
-    fn usual(&self) -> Result<usize> {
-        let said = self.read(self.usual)?;
-        Ok(said.lines().find_map(|l| l.strip_prefix(if self.pi { "boot_partition=" } else { "" })?.parse().ok()).filter(|p| [2, 3].contains(p)).unwrap_or(2))
+    fn usual(&self) -> usize {
+        let said = self.read(self.usual);
+        said.lines().find_map(|l| l.strip_prefix(if self.pi { "boot_partition=" } else { "" })?.parse().ok()).filter(|p| [2, 3].contains(p)).unwrap_or(2)
     }
 
     fn set_usual(&self, place: usize) -> Result<()> {
@@ -83,29 +104,27 @@ impl Boot {
 
     /// Is there a new one that has not been started yet?
     fn waiting(&self) -> bool {
-        self.read(self.next).is_ok_and(|n| n.trim() == self.other().to_string()) && self.label(self.other()).is_some()
+        self.read(self.next).trim() == self.other().to_string() && self.label(self.other()).is_some()
     }
 
-    pub fn on_trial(&self) -> Result<bool> {
-        Ok(self.usual()? != self.ours)
+    pub fn on_trial(&self) -> bool {
+        self.usual() != self.ours
     }
 
     /// A newer one that is here and has been started, although we are what usually starts: it has not worked.
     pub fn failed(&self) -> Option<String> {
         let (ours, other) = (self.label(self.ours)?, self.label(self.other())?);
-        (other.id > ours.id && !self.waiting() && !self.on_trial().ok()?).then(|| self.name(self.other()))
+        (other.id > ours.id && !self.waiting() && !self.on_trial()).then(|| self.name(self.other()))
     }
 
     /// For the app: which system runs, whether it is on trial, which one waits for a restart, and which one has not worked.
     pub fn state(&self) -> Result<String> {
         let waits = if self.waiting() { self.name(self.other()) } else { String::new() };
-        Ok(format!("running={} trial={} waiting={waits} failed={}", self.name(self.ours), self.on_trial()?, self.failed().unwrap_or_default()))
+        Ok(format!("running={} trial={} waiting={waits} failed={}", self.name(self.ours), self.on_trial(), self.failed().unwrap_or_default()))
     }
 
-    fn read(&self, at: u64) -> Result<String> {
-        let mut raw = [0; SECTOR as usize];
-        File::open(&self.first)?.read_exact_at(&mut raw, at)?;
-        Ok(String::from_utf8_lossy(&raw).into_owned())
+    fn read(&self, at: u64) -> String {
+        String::from_utf8_lossy(&self.sector(&self.first, at)).into_owned()
     }
 
     /// Writes over the one sector that such a file has, and nothing beside it.
@@ -116,21 +135,28 @@ impl Boot {
         raw.0[..what.len()].copy_from_slice(what.as_bytes());
         let past_memory = if cfg!(test) { 0 } else { libc::O_DIRECT };
         let f = File::options().write(true).custom_flags(past_memory).open(&self.first)?;
-        f.write_all_at(&raw.0, at)?;
-        f.sync_all()
+        self.forget(&self.first);
+        let done = f.write_all_at(&raw.0, at).and_then(|()| f.sync_all());
+        self.forget(&self.first); // the other thread may have looked meanwhile
+        done
     }
 
     /// We are the usual one and cannot go on. If there is a whole system in the other place, it gets one start.
     pub fn give_way(&self) -> Option<&'static str> {
-        if self.on_trial().unwrap_or(true) || self.label(self.other()).is_none() || self.say(self.next, &format!("{}\n", self.other())).is_err() {
+        if self.on_trial() || self.label(self.other()).is_none() || self.say(self.next, &format!("{}\n", self.other())).is_err() {
             return None;
         }
         self.words()
     }
 
+    /// Is there anywhere to go from here: back to the usual one, or to a whole one in the other place?
+    pub fn way_out(&self) -> bool {
+        self.on_trial() || self.label(self.other()).is_some()
+    }
+
     /// We work, so we are the one that starts from now on.
     pub fn keep(&self) -> Result<()> {
-        if !self.on_trial()? {
+        if !self.on_trial() {
             return Ok(());
         }
         self.set_usual(self.ours)?;
@@ -142,7 +168,7 @@ impl Boot {
     ///
     /// shortcut: the program that asks has checked who made it; check a signature here before the first image is given out.
     pub fn install(&self, mut from: File) -> Result<String> {
-        if self.on_trial()? {
+        if self.on_trial() {
             return Err(Error::other("the running system has yet to show that it works"));
         }
         let mut raw = [0; SECTOR as usize];
@@ -166,6 +192,7 @@ impl Boot {
         }
         to.write_all(&[0; SECTOR as usize])?;
         to.sync_all()?;
+        self.forget(&self.places[self.other() - 2]);
         to.seek(SeekFrom::Start(0))?;
         if copy(&mut from, Some(&mut to), new.size)? != new.crc {
             return bad("the new system is damaged");
@@ -177,6 +204,7 @@ impl Boot {
         to.seek(SeekFrom::Start(last))?;
         to.write_all(&raw)?;
         to.sync_all()?;
+        self.forget(&self.places[self.other() - 2]);
         self.say(self.next, &format!("{}\n", self.other()))?;
         say!("s{} is in place and will be tried", new.id);
         Ok(format!("s{}", new.id))
@@ -187,6 +215,12 @@ impl Boot {
     pub fn words(&self) -> Option<&'static str> {
         (self.pi && self.waiting() && self.say(self.next, "0\n").is_ok()).then_some("0 tryboot")
     }
+}
+
+/// Is a file still what was packed? `sum` is "<crc>:<size>".
+pub fn whole(file: &mut File, sum: &str) -> bool {
+    let Some((crc, size)) = sum.split_once(':').and_then(|(c, s)| Some((c.parse::<u32>().ok()?, s.parse::<u64>().ok()?))) else { return false };
+    copy(file, None, size).is_ok_and(|c| c == crc)
 }
 
 /// Reads so much, writes it down for good if it has to go somewhere, and tells its CRC32. The memory stays small.
@@ -235,7 +269,7 @@ mod tests {
         a[ROOM - 512..].copy_from_slice(&pack(5, b"old")[..512]);
         fs::write(p.join("a"), a).unwrap();
         fs::write(p.join("b"), vec![0; ROOM]).unwrap();
-        Boot { places: [p.join("a"), p.join("b")], first: p.join("first"), usual: 512, next: 1024, ours: 2, pi }
+        Boot { places: [p.join("a"), p.join("b")], first: p.join("first"), usual: 512, next: 1024, ours: 2, pi, seen: Seen::default() }
     }
 
     fn file(b: &Boot, raw: &[u8]) -> File {

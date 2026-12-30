@@ -87,11 +87,12 @@ pub fn log(grave: bool, who: &str, what: &str) {
 
 static DOGS: OnceLock<Vec<fs::File>> = OnceLock::new();
 
-/// The machine's own watchdog, or each of them when it has more, starts everything again unless it hears from us. Only one thread feeds it: the one that
-/// everything depends on.
+/// The machine's own watchdog, or each of them when it has more, starts everything again unless it hears from us. Only the
+/// main thread feeds it, the one that everything depends on.
 pub fn wake_dog() {
     let mut dogs = vec![];
-    while let Ok(dog) = fs::File::options().write(true).open(format!("/dev/watchdog{}", dogs.len())) {
+    for one in fs::read_dir("/sys/class/watchdog").into_iter().flatten().flatten() {
+        let Ok(dog) = fs::File::options().write(true).open(std::path::Path::new("/dev").join(one.file_name())) else { continue };
         let mut seconds = 15; // the longest that a Raspberry Pi's can wait
         match done(unsafe { libc::ioctl(dog.as_raw_fd(), 0xc004_5706u32 as _, &mut seconds) }) {
             Ok(_) => log(false, "init", &format!("the watchdog waits {seconds} s")),
@@ -117,23 +118,28 @@ pub fn sector_of(file: &fs::File) -> Result<u64> {
 }
 
 /// For the few calls that may rightly take longer than the watchdog waits, such as mounting a large disk after a power cut:
-/// it is fed meanwhile, but not longer than this.
-pub fn patiently<T>(seconds: u64, what: impl FnOnce() -> T) -> T {
-    let (done, wait) = std::sync::mpsc::channel::<()>();
-    std::thread::scope(|s| {
-        // Without that thread, for want of memory, it is only this once.
-        feed_dog();
-        let _ = std::thread::Builder::new().spawn_scoped(s, move || {
-            for _ in 0..seconds {
-                feed_dog();
-                if wait.recv_timeout(Duration::from_secs(1)) != Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
-                    break;
-                }
+/// it is fed until the answer is dropped, but not longer than this. Another thread has no such right: the main one may hang.
+pub fn patience(seconds: u64) -> Option<std::sync::mpsc::Sender<()>> {
+    if unsafe { libc::gettid() } != unsafe { libc::getpid() } {
+        return None;
+    }
+    let (held, wait) = std::sync::mpsc::channel();
+    // Without that thread, for want of memory, it is only this once.
+    feed_dog();
+    let _ = std::thread::Builder::new().spawn(move || {
+        for _ in 0..seconds {
+            feed_dog();
+            if wait.recv_timeout(Duration::from_secs(1)) != Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                break;
             }
-        });
-        let _done = done; // gone when this ends, however it does
-        what()
-    })
+        }
+    });
+    Some(held)
+}
+
+pub fn patiently<T>(seconds: u64, what: impl FnOnce() -> T) -> T {
+    let _held = patience(seconds);
+    what()
 }
 
 pub fn feed_dog() {

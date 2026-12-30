@@ -27,7 +27,11 @@ mkfs.fat -F 32 -n BUDDYBOOT -i 42554458 "$work/fat" > /dev/null
 export MTOOLS_SKIP_CHECK=1
 mmd -i "$work/fat" ::/EFI ::/EFI/BOOT ::/buddy
 mcopy -i "$work/fat" "$here/../loader/target/$chip-unknown-uefi/release/loader.efi" ::/EFI/BOOT/$name.EFI
+# Firmware reads up to 64 KB in one go, and these two are written again and again. If one goes bad, the loader must not go with it.
+apart() { truncate -s 128K "$work/$1"; mcopy -i "$work/fat" "$work/$1" "::/buddy/$1"; }
+apart a
 echo 2 | sector default buddy/
+apart b
 echo 0 | sector next buddy/
 [ "$arch" != arm64 ] || printf '[all]\ntryboot_a_b=1\nboot_partition=2\n[tryboot]\nboot_partition=3\n' | sector autoboot.txt ""
 dd if="$work/fat" of="$file" bs=1M seek=4 conv=notrunc,sparse status=none

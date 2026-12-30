@@ -49,7 +49,15 @@ class Machine:
         ] + drive + self.more, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.at = at
         self.began = time.monotonic()
+        said = len(self.words)
         threading.Thread(target=self.hear, args=(self.emulator,), daemon=True).start()
+        while len(self.words) == said and time.monotonic() < self.began + 20 * SLOW:
+            time.sleep(0.02)
+        if len(self.words) == said:
+            # Seen on GitHub, a machine in a machine: not even the firmware, which is not ours, says a word.
+            print("   the emulator stood still from the start: once more", flush=True)
+            self.cut()
+            return self.on()
         return self
 
     def hear(self, emulator):
@@ -228,6 +236,7 @@ def no_data(m):
     m.on().ready(wait=60 + 30 * SLOW)
     assert "BUDDY_DATA_LOST" in m.ask("env")
     assert m.ask("read records").startswith("error")
+    assert m.ask("touch /data/x").startswith("error Permission denied")
     for at, back in was:  # as if its cable were in again
         os.pwrite(m.disk.file, back, at)
     m.until("read records", lambda s: s == "1", 120 + 30 * SLOW)
@@ -431,15 +440,33 @@ def fallback(m):
         subprocess.run(["mcopy", "-n", "-o", "-i", f"{m.image}@@{place}", f"::/{name}", f"{m.home}/part"], check=True)
         part, whole = open(f"{m.home}/part", "rb").read(), open(m.image, "rb")
         whole.seek(place)
-        middle = 0 if name == "system" else len(part) // 8192 * 4096
-        parts.append((place + whole.read(PLACE).index(part[middle:middle + 4096]), 4096))
-    for part in parts:
-        was = hurt(m, part)
-        m.on().ready("s100")
+        there = whole.read(PLACE)
+        for at in [0, len(part) // 8192 * 4096] if name == "system" else [len(part) // 8192 * 4096]:
+            parts.append((place + there.index(part[at:at + 4096]), 4096))
+    subprocess.run(["cp", "--sparse=always", m.image, m.image + ".good"], check=True)
+    for n, part in enumerate(parts):
+        hurt(m, part)
+        said = m.on().ready("s100", 60 + 60 * SLOW)
+        # When the loader itself sees the damage, there is nothing left to go back to, and so no trial.
+        assert ("trial=false" in said) == (n < 3), said
         m.cut()
-        with open(m.image, "r+b") as f:
-            os.pwrite(f.fileno(), was[0][1], was[0][0])
+        os.replace(m.image + ".good", m.image) if n == len(parts) - 1 else subprocess.run(["cp", "--sparse=always", m.image + ".good", m.image], check=True)
     m.on().ready("s200")
+
+
+def ill_disk(m):
+    """The disk cannot read some places any more, and takes long to say so: what says which system starts, and the head of the data."""
+    m.on().ready()
+    m.cut()
+    with open(m.image, "rb") as f:
+        usual = f.read(PLACES).index(b"2".ljust(512, b"\n"))
+    for turn, (ill, lost) in enumerate([(usual, False), (FIRST + 1024, True)]):
+        m.on()
+        m.disk.ill = {ill // 512}
+        m.ready(wait=120 + 60 * SLOW)
+        assert ("BUDDY_DATA_LOST" in m.ask("env")) == lost
+        assert m.words.count("BdsDxe: starting") == turn + 2, "it started again"
+        m.cut()
 
 
 def pi4(m):
@@ -447,6 +474,8 @@ def pi4(m):
     pi = os.environ.get("QEMU_PI", "qemu-system-aarch64")
     if ARCH != "arm64" or "raspi4b" not in subprocess.run([pi, "-M", "help"], capture_output=True, text=True).stdout:
         return print("   there is no Raspberry Pi 4 in this emulator")
+    if tuple(map(int, re.search(r"version (\d+)\.(\d+)", subprocess.run([pi, "--version"], capture_output=True, text=True).stdout).groups())) < (11, 2):
+        return print("   NOT TRIED: this emulator's watchdog bites at once when it is set, whatever the time (hw/misc/bcm2835_powermgt.c)")
     at = lambda name: f"{m.home}/{name}"
     with open(f"{MADE}/s200", "rb") as f, open(at("fat"), "wb") as to:
         f.seek(512)
@@ -464,7 +493,8 @@ def pi4(m):
     threading.Thread(target=m.hear, args=(m.emulator,), daemon=True).start()
     began = time.monotonic()
     while "init: buddy-spoke starts" not in m.words:
-        assert m.emulator.poll() is None and time.monotonic() - began < 500, "it did not get there"
+        assert m.emulator.poll() is None, f"the emulator ended with {m.emulator.returncode} after {time.monotonic() - began:.0f} s"
+        assert time.monotonic() - began < 900, "it did not get there"
         time.sleep(0.2)
     for sign in "the watchdog waits 15 s", "eth0 has a cable", "the data is there":
         if sign not in m.words:
@@ -493,7 +523,7 @@ def cable(m):
     m.until("alone", lambda s: s == "1", 40)
 
 
-TRIALS = [first_start, falls, greed, two_dogs, no_data, other_disk, fallback, power, cuts_at_first, update, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
+TRIALS = [first_start, falls, greed, two_dogs, no_data, ill_disk, other_disk, fallback, power, cuts_at_first, update, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
 # These count on what the disk has said to be written. They have it on USB, because the emulator's NVMe takes "write this through"
 # (FUA) and does not do it, up to QEMU 11.2 at the least.
 CUTS = {no_data, other_disk, fallback, power, cuts_at_first, update, cut_on_trial, cuts_in_update}

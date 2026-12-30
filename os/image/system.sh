@@ -40,9 +40,10 @@ mkfs.erofs -zlz4hc,12 -C65536 -T0 -U 00000000-0000-0000-0000-000000000000 --all-
 
 # What a mini computer's loader and a Raspberry Pi's firmware tell the kernel. "quiet" keeps the slow serial port to what is grave.
 cp "$kernel/kernel" "$new/kernel"
-words="quiet ${WORDS:-}"
 # gzip ends with the CRC32 of what went in and its size. Our loader starts nothing that differs.
 seal() { gzip -1c "$1" | tail -c 8 | od -An -tu4 | awk '{print $1 ":" $2}'; }
+# The rest is looked at by init, once it runs.
+words="quiet system=$(seal "$new/system") ${WORDS:-}"
 seal=sealed=$(seal "${SEALED:-$new/kernel}"):$(seal "$new/init")
 case $arch in
 arm64)

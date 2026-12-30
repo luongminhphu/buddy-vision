@@ -234,7 +234,7 @@ impl Loader {
     }
 
     /// Comes back only when the system did not start.
-    fn start(&self, place: u8) {
+    fn start(&self, place: u8, last: &[u8]) {
         let Some((device, way)) = self.find(place) else { return self.say(b"a place for a system is missing") };
         // The firmware may have looked only at the partition that it started from.
         unsafe { (self.boot.connect)(device, null_mut(), null_mut(), true) };
@@ -245,7 +245,7 @@ impl Loader {
         let mut own = [0; SECTOR];
         let own = read(root, b"\\cmdline", &mut own).unwrap_or(b"").trim_ascii();
         let (seal, own) = own.split_at(own.iter().position(|b| *b == b' ').unwrap_or(0));
-        let words = Text::<1024>::new().add(b"place=").add(&[place]).add(b" way=").add(way).add(b" initrd=\\init").add(own);
+        let words = Text::<1024>::new().add(b"place=").add(&[place]).add(b" way=").add(way).add(b" initrd=\\init").add(last).add(own);
         let mut path = [0; 1024];
         let Some(()) = self.path(device, &mut path) else { return self.say(b"unusual disk") };
         let mut sums = core::str::from_utf8(seal.strip_prefix(b"sealed=").unwrap_or(b"")).unwrap_or("").split(':').map(|n| n.parse::<u32>().ok());
@@ -319,12 +319,12 @@ extern "efiapi" fn efi_main(us: Handle, system: *const System) -> Status {
         return BAD | 14;
     }
     if let Some(place) = loader.next() {
-        loader.start(place);
+        loader.start(place, b"");
     }
     let usual = loader.place(b"\\buddy\\default").unwrap_or(b'2');
-    loader.start(usual);
-    // Better the one from before than none.
-    loader.start(b'2' + b'3' - usual);
+    loader.start(usual, b"");
+    // Better the one from before than none. It is told, as nothing else is left to go back to.
+    loader.start(b'2' + b'3' - usual, b" last=1");
     // Perhaps the disk was not awake yet, or the memory was in use in an odd way. Nobody is there to press a key.
     loader.say(b"nothing here can be started. Again in 10 seconds");
     unsafe {
