@@ -132,6 +132,7 @@ var deeds = map[string]string{
 	"POST /api/signin/{provider}/try":          "Đổi cách đăng nhập",
 	"DELETE /api/signin/{provider}":            "Gỡ cách đăng nhập",
 	"DELETE /api/address":                      "Đổi cập nhật tên miền",
+	"POST /api/address/https":                  "Thử lấy lại chứng chỉ HTTPS",
 	"DELETE /api/xiaomi/{account}":             "Gỡ tài khoản Xiaomi",
 	"PUT /api/imou":                            "Kết nối Imou",
 	"PUT /api/cameras/{id}/tapo":               "Nhập mật khẩu Tapo",

@@ -20,7 +20,9 @@ import (
 
 func TestBuddyOSUpdatesItself(t *testing.T) {
 	oldDoor, oldImages, oldSelf, oldRest, oldUpdates, oldSocket := osDoor, osImages, osSelf, osRest, updateDir, socketDir
-	t.Cleanup(func() { osDoor, osImages, osSelf, osRest, updateDir, socketDir = oldDoor, oldImages, oldSelf, oldRest, oldUpdates, oldSocket })
+	t.Cleanup(func() {
+		osDoor, osImages, osSelf, osRest, updateDir, socketDir = oldDoor, oldImages, oldSelf, oldRest, oldUpdates, oldSocket
+	})
 	t.Setenv("HOME", t.TempDir())
 	if err := prepareBuddyOS(); err != nil {
 		t.Fatal(err)
