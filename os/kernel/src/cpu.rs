@@ -141,6 +141,10 @@ pub fn listen(line: usize) {
     write(shared + 0x100 + line / 32 * 4, 1 << (line % 32));
 }
 
+pub fn quiet(line: usize) {
+    write(CONTROLLER.get().0 + 0x180 + line / 32 * 4, 1 << (line % 32));
+}
+
 /// The same for a line that is not held until someone looks: each call counts by itself.
 pub fn listen_once(line: usize) {
     let at = CONTROLLER.get().0 + 0xc00 + line / 16 * 4;

@@ -184,11 +184,15 @@ pub fn take() -> Option<usize> {
         return None;
     };
     f.left -= 1;
+    clear(page);
+    Some(page)
+}
+
+fn clear(page: usize) {
     for line in (0..PAGE).step_by(64) {
         // "dc zva" clears a cache line of 64 bytes without reading it first.
         unsafe { asm!("dc zva, {}", in(reg) page + KOFF + line) };
     }
-    Some(page)
 }
 
 pub fn give(page: usize) {
@@ -223,6 +227,7 @@ pub struct Space {
     pub heap_end: usize,
     pub used: usize, // pages of its own, and those of its tables
     pub most: usize,
+    pub device: bool, // it sees, or saw, a card's registers
 }
 
 pub struct Full;
@@ -300,7 +305,7 @@ pub fn join() {
 impl Space {
     pub fn new(i: usize) -> Space {
         let pieces = list(PIECES, |_| Piece { start: 0, end: 0, may: 0 });
-        Space { top: 0, below: 0, number: i + 1, pieces, count: 0, users: 0, on: 0, known: 0, heap: 0, heap_end: 0, used: 0, most: 0 }
+        Space { top: 0, below: 0, number: i + 1, pieces, count: 0, users: 0, on: 0, known: 0, heap: 0, heap_end: 0, used: 0, most: 0, device: false }
     }
 
     pub fn open(&mut self) -> Option<()> {
@@ -351,7 +356,7 @@ impl Space {
                     return false;
                 }
                 for e in table(*third).iter().filter(|e| **e & (OWN | LENT) != 0) {
-                    if e & LENT != 0 { lent::unseen() } else { give(e & PLACE) }
+                    if e & LENT != 0 { lent::unseen(e & PLACE) } else { give(e & PLACE) }
                     given += 1;
                 }
                 give(*third & PLACE);
@@ -361,7 +366,7 @@ impl Space {
             *second = 0;
         }
         give(self.top);
-        (self.top, self.count, self.used) = (0, 0, 0);
+        (self.top, self.count, self.used, self.device) = (0, 0, 0, false);
         true
     }
 
@@ -440,7 +445,7 @@ impl Space {
                 give(*e & PLACE);
                 s.used -= 1;
             } else if *e & LENT != 0 {
-                lent::unseen();
+                lent::unseen(*e & PLACE);
             }
             *e = 0;
         });
@@ -463,7 +468,7 @@ impl Space {
 
     /// Puts pages that a card reaches in the place of the program's own, with what was in them. `together`: the card
     /// sees what is in the caches; else the program goes past them.
-    pub fn lend(&mut self, r: Range<usize>, to: usize, together: bool, shown: &mut usize) -> Option<()> {
+    pub fn lend(&mut self, r: Range<usize>, to: usize, together: bool) -> Option<()> {
         for at in r.clone().step_by(PAGE) {
             self.entry(at, true)?;
         }
@@ -473,7 +478,7 @@ impl Space {
             let (e, page) = (self.entry(at, false)?, to + at - r.start);
             let new = unsafe { core::slice::from_raw_parts_mut((page + KOFF) as *mut u8, PAGE) };
             if *e == 0 {
-                new.fill(0);
+                clear(page);
             } else {
                 new.copy_from_slice(unsafe { core::slice::from_raw_parts(((*e & PLACE) + KOFF) as *const u8, PAGE) });
             }
@@ -485,7 +490,6 @@ impl Space {
                 share(new.as_ptr(), PAGE, true);
             }
             *e = page | LENT | Self::bits(READ | WRITE) | if together { 0 } else { PAST_CACHES };
-            *shown += 1;
         }
         unsafe { asm!("dsb ishst", "isb") };
         Some(())
@@ -493,6 +497,7 @@ impl Space {
 
     /// Shows a page of a card's registers at an address where nothing is.
     pub fn show_device(&mut self, at: usize, page: usize, may: u32) -> Option<()> {
+        self.device = true;
         *self.entry(at, true)? = page | LENT | Self::bits(may) | NOT_BY_PROGRAM | DEVICE;
         unsafe { asm!("dsb ishst", "isb") };
         Some(())

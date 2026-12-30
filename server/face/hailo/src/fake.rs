@@ -17,7 +17,7 @@ pub trait Bus {
 pub enum Fault {
     None,
     Gone,      // pulled out
-    Mute,      // the bootloader never gets ready
+    Mute,      // the bootloader does not get ready after a reset
     Stillborn, // the program does not start
     Silent(u32),
     Refuses(u32), // this request
@@ -28,6 +28,8 @@ pub enum Fault {
     Hot,
     Warns, // that it gets hot, and goes on
     Closed, // no channel opens
+    Shy,    // never rings, though it works
+    Shrill, // rings again and again for nothing
 }
 
 /// Gets a picture and the sizes of the outputs by channel, and returns the outputs.
@@ -100,6 +102,7 @@ impl Fake {
         match (window, at) {
             (0, 0x98) => 0x2864_1e60,
             (0, 0x188) => self.mask,
+            (0, 0x18c) if self.fault == Fault::Shrill => self.status | 1 << 16,
             (0, 0x18c) => self.status,
             (0, 0x400) => self.done[0],
             (0, 0x500) => self.done[1] << 16,
@@ -176,7 +179,7 @@ impl Fake {
 
     fn ring(&mut self, bus: &mut dyn Bus, why: u32) {
         self.status |= why;
-        if self.mask & why != 0 {
+        if self.mask & why != 0 && self.fault != Fault::Shy {
             bus.ring();
         }
     }

@@ -282,14 +282,16 @@ extern "C" fn take_turns(f: &mut Frame) {
 #[unsafe(no_mangle)]
 extern "C" fn trap(which: usize, f: &mut Frame) {
     let (why, place) = (read_reg!("esr_el1"), read_reg!("far_el1"));
-    if which != 8 && which != 9 {
-        panic!("the memory reports an error, reason {why:#x}");
-    }
     cpu::lock();
     let all = all();
+    if which != 8 && which != 9 && !(which == 11 && all.end_with_device()) {
+        panic!("the memory reports an error, reason {why:#x}");
+    }
     let t = all.cpus[cpu::number()].thread.expect("a thread");
     let kind = why >> 26;
-    if which == 9 {
+    if which == 11 {
+        // Done above.
+    } else if which == 9 {
         cpu::heard();
     } else if kind == 0x15 {
         all.program(t).calls += 1;
@@ -320,6 +322,17 @@ extern "C" fn trap(which: usize, f: &mut Frame) {
 }
 
 impl All {
+    /// A card did not answer. A processor says so late, perhaps when somebody else runs already, so it ends whoever
+    /// sees a card's registers. False if nobody does.
+    pub fn end_with_device(&mut self) -> bool {
+        for p in 0..PROGRAMS {
+            if self.programs[p].life == Life::Alive && self.spaces[self.programs[p].space].device {
+                self.end(p, 7, format_args!("its card does not answer"));
+            }
+        }
+        self.spaces.iter().any(|s| s.device)
+    }
+
     pub fn program(&mut self, t: usize) -> &mut Program {
         &mut self.programs[self.threads[t].program]
     }

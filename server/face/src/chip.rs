@@ -1,6 +1,7 @@
 //! Finds people with an AI chip where the machine has one, and with the processor where it has none, or while it fails.
 
 use std::path::Path;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use hailo::{Card, Machine, Order};
@@ -37,20 +38,25 @@ impl<M: Machine> Finder for Chip<M> {
         let layers = self.chip.model().layers().to_vec();
         let input = layers.iter().find(|l| l.into).unwrap();
         let fill = |to: &mut [u8]| {
-            // A row of red, one of green, one of blue, and then the next row of the picture.
+            // A row of red, one of green, one of blue, and then the next row of the picture. Each is made beside and
+            // brought at once: the chip's memory may be out of the caches, where every single byte takes its time.
             let (width, bytes) = (small.width() as usize, small.as_raw());
-            for (i, row) in to.chunks_exact_mut(input.stride).enumerate() {
-                row.fill(114);
-                if let Some(from) = bytes.get(i / 3 * width * 3..).filter(|b| !b.is_empty()) {
-                    row.iter_mut().zip(from[i % 3..].iter().step_by(3)).take(width).for_each(|(to, from)| *to = *from);
+            let mut row = vec![114; input.stride];
+            for (i, to) in to.chunks_exact_mut(input.stride).enumerate() {
+                match bytes.get(i / 3 * width * 3..).filter(|b| !b.is_empty()) {
+                    Some(from) => row.iter_mut().zip(from[i % 3..].iter().step_by(3)).take(width).for_each(|(to, from)| *to = *from),
+                    None => row.fill(114),
                 }
+                to.copy_from_slice(&row);
             }
         };
         let outputs = self.outputs;
         let read = |out: &[&[u8]]| {
             for (which, stride) in outputs.iter().zip([8, 16, 32]) {
                 let [frames, there, what] = which.map(|i| (&layers[i], out[i]));
-                let number = |(l, b): (&hailo::Layer, &[u8]), feature: usize, row: usize, column: usize| (b[(row * l.features + feature) * l.stride + column] as f32 - l.zero) * l.scale;
+                let sures = out[which[1]].to_vec(); // at once, as above
+                let there = (there.0, &sures[..]);
+                let number = |(l, b): (&hailo::Layer, &[u8]), feature: usize, row: usize, column: usize| (b[(row * l.room + feature) * l.stride + column] as f32 - l.zero) * l.scale;
                 for row in 0..SIDE / stride {
                     for column in 0..SIDE / stride {
                         let sure = number(there, 0, row, column);
@@ -70,12 +76,17 @@ impl<M: Machine> Finder for Chip<M> {
 }
 
 type Load<'a> = Box<dyn Fn() -> TractResult<Box<dyn Finder>> + 'a>;
-type Start = Box<dyn FnMut() -> hailo::Result<Option<Box<dyn Finder>>>>;
+type Started = hailo::Result<Option<Box<dyn Finder>>>;
+/// Begins to start the chip, and gives what says how that went. None: not yet.
+type Start = Box<dyn FnMut() -> Box<dyn FnMut() -> Option<Started>>>;
 
-/// The chip if it works, else the processor.
+/// The chip if it works, else the processor. Starting the chip takes a while, and one that is broken takes seconds; so
+/// nobody waits for it, and the processor finds the people until it is there.
 pub struct Either<'a> {
     start: Start,
     chip: Option<Box<dyn Finder>>,
+    starting: Option<Box<dyn FnMut() -> Option<Started>>>,
+    seen: bool, // there is a chip, or was
     /// When to try the chip again, and how long to wait after that. None where there is no chip.
     again: Option<(Instant, Duration)>,
     load: Load<'a>,
@@ -88,53 +99,71 @@ impl<'a> Either<'a> {
     /// The maker's files are not part of this program: without them the processor does it.
     pub fn new(folder: &Path, load: Load<'a>) -> TractResult<Either<'a>> {
         let files = [folder.join("hailo8_fw.bin"), folder.join("yolox_tiny.hef")];
+        let start = move || -> hailo::Result<Option<Chip<Card>>> {
+            let [Ok(program), Ok(model)] = files.each_ref().map(std::fs::read) else { return Ok(None) };
+            let Some(card) = Card::open()? else { return Ok(None) };
+            Chip::start(card, &program, model).map(Some)
+        };
         Either::with(
             Box::new(move || {
-                let [Ok(program), Ok(model)] = files.each_ref().map(std::fs::read) else { return Ok(None) };
-                let Some(card) = Card::open()? else { return Ok(None) };
-                Ok(Some(Box::new(Chip::start(card, &program, model)?)))
+                let (tell, told) = mpsc::channel();
+                let start = start.clone();
+                std::thread::spawn(move || tell.send(start()));
+                Box::new(move || match told.try_recv() {
+                    Ok(how) => Some(how.map(|chip| chip.map(|c| Box::new(c) as Box<dyn Finder>))),
+                    Err(mpsc::TryRecvError::Empty) => None,
+                    Err(_) => Some(Err("the driver of the AI chip failed".into())),
+                })
             }),
             load,
         )
     }
 
     fn with(start: Start, load: Load<'a>) -> TractResult<Either<'a>> {
-        let mut e = Either { start, chip: None, again: Some((Instant::now(), REST)), load, processor: None };
-        e.try_the_chip(Instant::now());
+        let mut e = Either { start, chip: None, starting: None, seen: false, again: Some((Instant::now(), REST)), load, processor: None };
+        e.try_the_chip();
         if e.chip.is_none() {
             e.processor = Some((e.load)()?); // a home without its models hears of it now
         }
         Ok(e)
     }
 
-    fn try_the_chip(&mut self, now: Instant) {
-        let Some((at, rest)) = self.again.filter(|a| self.chip.is_none() && now >= a.0) else { return };
-        match (self.start)() {
+    fn try_the_chip(&mut self) {
+        if self.starting.is_none() && self.chip.is_none() && self.again.is_some_and(|(at, _)| Instant::now() >= at) {
+            self.starting = Some((self.start)());
+        }
+        let Some(how) = self.starting.as_mut().and_then(|s| s()) else { return };
+        self.starting = None;
+        let rest = self.again.map_or(REST, |a| a.1);
+        match how {
             Ok(Some(chip)) => {
-                self.chip = Some(chip);
+                (self.chip, self.seen) = (Some(chip), true);
+                self.processor = None; // some 100 MB
                 eprintln!("the AI chip finds the people");
             }
+            Ok(None) if self.seen => self.failed("the AI chip is gone".into(), rest),
             Ok(None) => self.again = None,
-            Err(why) => self.failed(why, at.max(now), rest),
+            Err(why) => self.failed(why, rest),
         }
     }
 
-    fn failed(&mut self, why: String, now: Instant, rest: Duration) {
+    fn failed(&mut self, why: String, rest: Duration) {
         eprintln!("{why}; the processor finds the people, and the chip is tried again in {} minutes", rest.as_secs() / 60);
-        self.again = Some((now + rest, (rest * 2).min(60 * REST)));
+        self.seen = true;
+        self.again = Some((Instant::now() + rest, (rest * 2).min(60 * REST)));
     }
 }
 
 impl Finder for Either<'_> {
     fn find(&mut self, small: &RgbImage, least: f32, tell: &mut dyn FnMut(Cell)) -> TractResult<()> {
-        self.try_the_chip(Instant::now());
+        self.try_the_chip();
         if let Some(chip) = &mut self.chip {
             match chip.find(small, least, tell) {
                 Ok(()) => return Ok(()),
                 Err(why) => {
                     self.chip = None; // closes it, so that the next start is a fresh one
                     let rest = self.again.map_or(REST, |(at, rest)| if at.elapsed() > rest { REST } else { rest }); // it did well for a while
-                    self.failed(why.to_string(), Instant::now(), rest);
+                    self.failed(why.to_string(), rest);
                 }
             }
         }
@@ -156,7 +185,7 @@ mod tests {
 
     /// As the maker's numbers are: features one after another in each row.
     fn put(to: &mut [u8], l: &hailo::Layer, [feature, row, column]: [usize; 3], n: f32) {
-        to[(row * l.features + feature) * l.stride + column] = (n / l.scale + l.zero).round().clamp(0.0, 255.0) as u8;
+        to[(row * l.room + feature) * l.stride + column] = (n / l.scale + l.zero).round().clamp(0.0, 255.0) as u8;
     }
 
     fn model() -> Vec<u8> {
@@ -194,8 +223,13 @@ mod tests {
         let asked = Rc::new(Shared::new(0));
         let (card, counted) = (bench.clone(), asked.clone());
         let mut finder = Either {
-            start: Box::new(move || Ok(Some(Box::new(Chip::start(card.clone(), &fake::program(), model())?)))),
+            start: Box::new(move || {
+                let mut how = Some(Chip::start(card.clone(), &fake::program(), model()).map(|c| Some(Box::new(c) as Box<dyn Finder>)));
+                Box::new(move || how.take())
+            }),
             chip: None,
+            starting: None,
+            seen: false,
             again: Some((Instant::now(), REST)),
             load: Box::new(move || Ok(Box::new(Nobody(counted.clone())))),
             processor: None,

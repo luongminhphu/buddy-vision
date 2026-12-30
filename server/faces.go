@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -65,6 +66,7 @@ func startReader(ctx context.Context, args ...string) (send func(head, jpeg []by
 	ctx, cancel := context.WithCancel(ctx)
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	in, err := cmd.StdinPipe()
+	cmd.Stderr = os.Stderr // why the processor works in the place of an AI chip, for one
 	out, err2 := cmd.StdoutPipe()
 	if err = errors.Join(err, err2); err == nil {
 		err = cmd.Start()

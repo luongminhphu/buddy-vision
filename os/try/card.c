@@ -68,7 +68,7 @@ static void in_turn(void) {
   is(attach(card, 2), -ENOENT);
   is(ioctl(card, 0x3b99, w), -ENOTTY);
   is(ioctl(reach, BIND, w), -ENOTTY);
-  /* its settings: only two bits of them are for a program, and one of these only when it is kept to its memory */
+  /* its settings: only one bit of them is for a program, and only when the card is kept to its memory */
   is(pread(card, w, 4, SETTINGS), 4);
   is(w[0], 0x28641e60);
   is(pread(card, w, 4, SETTINGS + 4094), 2);
@@ -81,6 +81,10 @@ static void in_turn(void) {
   is(pwrite(card, &on, 2, SETTINGS + 4), 2);
   is(pread(card, &seen, 2, SETTINGS + 4), 2);
   is(seen & 6, 2);
+  on = 0;
+  is(pwrite(card, &on, 2, SETTINGS + 4), 2);
+  is(pread(card, &seen, 2, SETTINGS + 4), 2);
+  is(seen & 6, 2); /* it always answers: a question without an answer could stop a real machine */
   is(attach(card, 1), 0);
   on = 0xffff;
   is(pwrite(card, &on, 2, SETTINGS + 4), 2);
@@ -123,6 +127,7 @@ static void in_turn(void) {
   is(map(reach, (void *)-ROOM, ROOM, at), -EFAULT);
   is(map(reach, ours, ROOM, at), 0);
   is(map(reach, ours, 4096, at), -EPERM);
+  is(map(reach, other, 4096, at + 8192), -EEXIST);
   size_t bad = 0;
   for (size_t i = 0; i < ROOM; i++) bad += ours[i] != (char)(i >> 12 & 1 ? i >> 13 | 1 : 0);
   is(bad, 0); /* what was in it is still there */
@@ -151,13 +156,38 @@ static void in_turn(void) {
   is(open(REACH, O_RDWR), -EBUSY);
   munmap(ours + ROOM - 4096, 4096);
   is((reach = open(REACH, O_RDWR)) > 0, 1);
-  is(open(CARD, O_RDWR), -EBUSY); /* another program could hold what it may reach */
   is(map(reach, other, 1 << 16, at), 0);
   close(reach);
   is(open(REACH, O_RDWR), -EBUSY);
   munmap(other, 1 << 16);
+  /* the other order is as good */
+  is((reach = open(REACH, O_RDWR)) > 0, 1);
   is((card = open(CARD, O_RDWR)) > 0, 1);
-  close(card);
+  is(bind_to(card, reach), 0);
+  close(card), close(reach);
+}
+
+/* A program whose card does not answer ends, and nobody else. Only the kernel for trying can be told that. */
+static int silent(void) {
+  int id, how;
+  char *w[] = {"card", "holds", 0};
+  if (syscall(9010) != 0) return printf("card: %s\n", errno == ENOSYS ? "not asked" : "WRONG: somebody was ended"), errno != ENOSYS;
+  if (posix_spawn(&id, "/card", 0, 0, w, 0)) return printf("card: no child\n"), 1;
+  usleep(300000);
+  is(syscall(9010), 1);
+  waitpid(id, &how, 0);
+  is(how, 7);
+  usleep(100000);
+  is(syscall(9010), 0);
+  in_turn();
+  return printf(wrong ? "card: %d WRONG\n" : "card: fine after it was silent\n", wrong), !!wrong;
+}
+static void holds(void) {
+  int card = open(CARD, O_RDWR), reach = open(REACH, O_RDWR);
+  is(bind_to(card, reach), 0);
+  is(mmap(0, 4096, 3, MAP_SHARED, card, 0) != MAP_FAILED, 1);
+  close(card), close(reach);
+  for (;;) pause();
 }
 
 static __thread uint64_t x;
@@ -201,6 +231,8 @@ int main(int count, char **v) {
     in_turn();
     return printf(wrong ? "card: %d WRONG\n" : "card: as it should be\n", wrong), !!wrong;
   }
+  if (!strcmp(v[1], "silent")) return silent();
+  if (!strcmp(v[1], "holds")) holds();
   if (!strcmp(v[1], "random")) {
     pthread_t t;
     shared = some(2400 << 12);

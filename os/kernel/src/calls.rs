@@ -633,8 +633,8 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 Kind::File { data, .. } => data,
                 Kind::Kept { .. } => return all_kept(all, t, f, thing, false, a[1], a[2], Some(a[3])),
                 Kind::Lent(part) => {
-                    let mut b = [0; 64];
-                    let n = lent::read(part, a[3], &mut b[..a[2].min(64)])?;
+                    let mut b = [0; 256];
+                    let n = lent::read(part, a[3], &mut b[..a[2].min(256)])?;
                     space.put(a[1], &b[..n]).ok_or(BAD_ADDRESS)?;
                     return Ok(n as isize);
                 }

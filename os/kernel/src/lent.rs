@@ -3,6 +3,8 @@
 //!
 //! The card reaches memory by itself, so what it may reach is one piece that is set aside for it at the start, and the
 //! program finds its own memory there. The piece and the card are free again when the program holds neither any more.
+//! On a machine whose card does not see the caches, the program goes past them too, and the kernel does not: a call that
+//! gets an address in there fails with "bad address". The driver only computes there, so it never meets that.
 //! shortcut: one card, to one program at a time; a list of them when a machine has two
 //! shortcut: nothing but the driver's manners keeps the emulated card to its piece; a machine's own slot has a window
 use crate::memory::{self, PAGE, READ, Space, WRITE};
@@ -22,6 +24,7 @@ struct Lent {
     message: usize, // where its settings say how it calls
     held: [bool; 2],
     shown: usize, // how many of its pages programs see
+    used: [u64; ROOM / PAGE / 64], // which of the room's
     bound: bool,
     attached: bool,
     ring: usize, // the counter that hears its calls
@@ -31,7 +34,10 @@ struct Lent {
 const ROOM: usize = 8 << 20;
 /// How many pages change hands in one visit.
 const AT_ONCE: usize = 64;
+/// And when each of their lines has to go past the caches.
+const PAST: usize = 16;
 const BUSY: isize = -16;
+const THERE: isize = -17;
 const REGION: usize = 40; // a place in the card's file: which part of it, and above these bits
 const SETTINGS: usize = 7;
 const COMMAND: usize = 4;
@@ -60,13 +66,14 @@ impl Lent {
         if old != NONE {
             things::all().close(old);
         }
+        cpu::listen(self.slot.line); // it may have been quiet for the old one
     }
 }
 
 pub fn start(slot: Option<Slot>) {
     let Some(slot) = slot else { return };
     let Some(room) = memory::reachable_at(ROOM, ROOM, &slot.reach) else { return say!("no memory for the AI chip") };
-    let mut l = Lent { slot, room, message: 0, held: [false; 2], shown: 0, bound: false, attached: false, ring: NONE };
+    let mut l = Lent { slot, room, message: 0, held: [false; 2], shown: 0, used: [0; ROOM / PAGE / 64], bound: false, attached: false, ring: NONE };
     let mut at = (l.read::<u32>(0x34) & 0xfc) as usize;
     for _ in 0..48 {
         if at < 0x40 {
@@ -75,6 +82,11 @@ pub fn start(slot: Option<Slot>) {
         let head: u32 = l.read(at);
         if head & 0xff == 5 {
             l.message = at;
+        }
+        if head & 0xff == 0x10 {
+            // The Hailo-8 loses its way when its line dozes for a moment (L0s): its maker switches that off as well.
+            // shortcut: only on the card's side; a slot's own driver has to do the other
+            l.write(at + 16, l.read::<u16>(at + 16) & !1);
         }
         at = (head >> 8 & 0xfc) as usize;
     }
@@ -96,7 +108,15 @@ pub fn start(slot: Option<Slot>) {
 /// Its interrupt came.
 pub fn heard(line: usize) {
     if let Some(l) = get().filter(|l| l.slot.line == line && l.ring != NONE) {
+        cpu::quiet(line); // until its program has looked: one that rings without end must not keep everybody busy
         things::all().count(l.ring);
+    }
+}
+
+/// A program has read this counter.
+pub fn looked(ring: usize) {
+    if let Some(l) = get().filter(|l| l.ring == ring) {
+        cpu::listen(l.slot.line);
     }
 }
 
@@ -110,8 +130,8 @@ pub fn part(name: &[u8]) -> Option<Part> {
 
 pub fn open(part: Part) -> Result<Kind, isize> {
     let l = get().ok_or(NO_FILE)?;
-    // Both before anything of it is shown: so nobody gets in who shares its memory with someone else.
-    if l.held[part as usize] || l.shown > 0 || part == Part::Card && l.held[Part::Reach as usize] {
+    // Nobody gets in who would share its memory with someone else.
+    if l.held[part as usize] || l.shown > 0 {
         return Err(BUSY);
     }
     l.held[part as usize] = true;
@@ -130,9 +150,13 @@ pub fn close(part: Part) {
     (l.bound, l.attached) = (false, false);
 }
 
-/// A program sees one page of it less.
-pub fn unseen() {
-    get().unwrap().shown -= 1;
+/// A program sees this page of it no more.
+pub fn unseen(page: usize) {
+    let l = get().unwrap();
+    l.shown -= 1;
+    if let Some(i) = page.checked_sub(l.room).map(|n| n / PAGE).filter(|i| *i < ROOM / PAGE) {
+        l.used[i / 64] &= !(1 << (i % 64));
+    }
 }
 
 /// The program reads the card's settings.
@@ -149,15 +173,16 @@ pub fn read(part: Part, from: usize, to: &mut [u8]) -> Result<usize, isize> {
     Ok(n)
 }
 
-/// The one thing that it may change there is whether the card answers, and whether it reaches memory by itself.
+/// The one thing that it may change there is whether the card reaches memory by itself. It always answers while somebody
+/// has it: a question without an answer is a fault of memory on a Raspberry Pi, see `trap`.
 pub fn write(part: Part, to: usize, from: &[u8]) -> Result<usize, isize> {
     let l = get().unwrap();
     let Ok(two) = <[u8; 2]>::try_from(from) else { return Err(WRONG) };
     if part != Part::Card || !l.bound || to != SETTINGS << REGION | COMMAND {
         return Err(WRONG);
     }
-    let may = ANSWERS | if l.attached { REACHES } else { 0 };
-    l.write(COMMAND, l.read::<u16>(COMMAND) & !(ANSWERS | REACHES) | u16::from_le_bytes(two) & may);
+    let may = if l.attached { REACHES } else { 0 };
+    l.write(COMMAND, l.read::<u16>(COMMAND) & !REACHES | u16::from_le_bytes(two) & may);
     Ok(2)
 }
 
@@ -202,6 +227,7 @@ pub fn ask(part: Part, space: &mut Space, what: usize, at: usize, done: usize, m
                 return Err(WRONG);
             }
             l.bound = true;
+            l.write(COMMAND, l.read::<u16>(COMMAND) | ANSWERS);
             put(space, 3, &[2])?;
         }
         (Part::Card, _) if !l.bound => return Err(WRONG),
@@ -273,12 +299,18 @@ pub fn ask(part: Part, space: &mut Space, what: usize, at: usize, done: usize, m
             if !space.allows(ours, size, READ | WRITE) {
                 return Err(BAD_ADDRESS);
             }
-            let part = ours + done..ours + size.min(done + AT_ONCE * PAGE);
+            let part = ours + done..ours + size.min(done + if l.slot.together { AT_ONCE } else { PAST } * PAGE);
             if space.is_lent(part.clone()) {
                 return Err(NOT_ALLOWED);
             }
             let end = part.end - ours;
-            space.lend(part, l.room + place + done, l.slot.together, &mut l.shown).ok_or(NO_MEMORY)?;
+            let pages = (place + done) / PAGE..(place + end) / PAGE;
+            if pages.clone().any(|i| l.used[i / 64] >> (i % 64) & 1 != 0) {
+                return Err(THERE);
+            }
+            space.lend(part, l.room + place + done, l.slot.together).ok_or(NO_MEMORY)?;
+            l.shown += pages.len();
+            pages.for_each(|i| l.used[i / 64] |= 1 << (i % 64));
             return Ok(Some(end).filter(|end| *end < size));
         }
         _ => return Err(-25), // no such word
@@ -291,6 +323,7 @@ pub fn ask(part: Part, space: &mut Space, what: usize, at: usize, done: usize, m
 pub fn audit(held: usize) {
     if let Some(l) = get() {
         assert_eq!(l.held.iter().filter(|h| **h).count(), held, "what is lent");
+        assert!(l.used.iter().map(|u| u.count_ones() as usize).sum::<usize>() <= l.shown, "pages of the room");
         assert!(l.held == [true; 2] || l.read::<u16>(COMMAND) & REACHES == 0 && (l.held[0] || l.ring == NONE), "a card that nobody holds reaches memory");
     }
 }

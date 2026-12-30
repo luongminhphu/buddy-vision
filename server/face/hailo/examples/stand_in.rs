@@ -83,6 +83,7 @@ fn settings() -> Vec<u8> {
     put(0x50, 0x0080_7005); // calls by a message, with an address of 64 bits
     put(0x70, 0x0002_0010); // PCI Express
     put(0x78, 0x2010); // 512 bytes at once
+    put(0x80, 1); // its side of the line may doze (L0s), which a real one does badly
     c
 }
 
@@ -153,6 +154,7 @@ fn serve(mut line: UnixStream, mut faults: Vec<(usize, Fault)>) {
                 if region == 7 {
                     settings[at..at + count].copy_from_slice(data);
                     let may = settings[4] & 4 != 0;
+                    machine.stray += (may && settings[0x80] & 1 != 0) as usize;
                     if machine.may && !may {
                         fake.fault = Fault::None; // let go: it is well again
                     }

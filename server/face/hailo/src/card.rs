@@ -50,6 +50,10 @@ impl Card {
     pub fn open() -> Result<Option<Card>> {
         let mut wrong = None;
         for i in 0..8 {
+            // Where Linux says what a card is, one of another maker is left alone.
+            if std::fs::read_to_string(format!("/sys/class/vfio-dev/vfio{i}/device/vendor")).is_ok_and(|v| v.trim() != "0x1e60") {
+                continue;
+            }
             let device = match File::options().read(true).write(true).open(format!("/dev/vfio/devices/vfio{i}")) {
                 Ok(device) => device,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
@@ -106,7 +110,8 @@ impl Card {
         let mut ranges = [[0u64; 2]; 16];
         let mut which = Ranges { size: 32, space: space[2], count: 16, _none: 0, ranges: ranges.as_mut_ptr() as u64, grain: 0 };
         ask(&reach, 0x3b84, &mut which, "it is not known what the AI chip can reach")?;
-        let at = ranges.iter().take(which.count as usize).map(|r| (r[0].next_multiple_of(0x10000), r[1])).find(|&(a, last)| last > a && last - a >= ROOM as u64 - 1);
+        // Never address 0, which the maker's software takes for none.
+        let at = ranges.iter().take(which.count as usize).map(|r| (r[0].max(1).next_multiple_of(0x10000), r[1])).find(|&(a, last)| last > a && last - a >= ROOM as u64 - 1);
         let at = at.ok_or("the AI chip can not reach enough memory")?.0;
         let mut map = Map { size: 40, flags: 7, space: space[2], _none: 0, ours: memory.at as u64, length: ROOM as u64, theirs: at };
         ask(&reach, 0x3b85, &mut map, "the AI chip does not get its memory")?;
@@ -114,7 +119,7 @@ impl Card {
         let mut windows = [const { None }; 5];
         for i in [0, 2, 4] {
             let (size, from) = place(i)?;
-            if size < 0x1000 {
+            if size < 0x2000 >> (i < 4) as u32 {
                 return Err("the AI chip has a window that is too small".into());
             }
             windows[i as usize] = Some(Memory::new(Some((&device, from)), size as usize)?);

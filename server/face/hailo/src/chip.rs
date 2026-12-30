@@ -58,6 +58,8 @@ const STARTED: u32 = 2 << 24; // and later: there is news
 const ANSWERED: u32 = 4 << 24;
 /// The most the chip's program may take for anything we ask.
 const PATIENCE: Duration = Duration::from_secs(1);
+/// Looks for itself so often, in case a ring is lost.
+const LOOK: Duration = Duration::from_millis(20);
 
 impl<M: Machine> Chip<M> {
     /// Starts the chip afresh, whatever it was doing, with the maker's program and one model.
@@ -121,7 +123,7 @@ impl<M: Machine> Chip<M> {
                 let channels: Vec<usize> = left.iter().map(|&i| self.ways[i].channel).collect();
                 return Err(self.reason(format!("the AI chip did not finish a picture in time (channels {channels:?})")));
             }
-            self.machine.wait(until)?;
+            self.machine.wait(until.min(Instant::now() + LOOK))?;
         }
         for w in &self.ways {
             let (state, fault) = (self.machine.read(2, registers(w.channel)), self.machine.read(2, registers(w.channel) + 8));
@@ -155,13 +157,16 @@ impl<M: Machine> Chip<M> {
     /// mean that the chip has stopped.
     fn hear(&self, starting: bool) -> Result<u32> {
         let mut heard = 0;
-        loop {
+        for turn in 0.. {
             let status = self.machine.read(0, STATUS);
             if status == u32::MAX {
                 return Err("the AI chip is gone".into());
             }
             if status == 0 {
                 break;
+            }
+            if turn == 64 {
+                return Err(format!("the AI chip rings without end ({status:x})"));
             }
             self.machine.write(0, STATUS, status);
             for (bits, at) in [(0xff, INTO), (0xff00, OUT)] {
@@ -202,7 +207,7 @@ impl<M: Machine> Chip<M> {
             if Instant::now() > until {
                 return Ok(false);
             }
-            self.machine.wait(until)?;
+            self.machine.wait(until.min(Instant::now() + LOOK))?;
         }
     }
 
@@ -222,13 +227,7 @@ impl<M: Machine> Chip<M> {
                 return Err("the AI chip did not stop its older program".into());
             }
             self.let_it_ring();
-        }
-        let until = Instant::now() + PATIENCE;
-        while self.peek(0xe0000) != 1 {
-            if Instant::now() > until {
-                return Err("the AI chip did not get ready for its program".into());
-            }
-            std::thread::sleep(Duration::from_millis(1));
+            self.soon(|c| c.peek(0xe0000) == 1).ok_or("the AI chip did not get ready for its program")?;
         }
         for (to, bytes) in parts {
             self.poke(to, bytes);
@@ -236,10 +235,21 @@ impl<M: Machine> Chip<M> {
         // Go. The chip itself checks the maker's signature, and then aims the window; so nobody else may do so any more.
         self.aim(0xe0000);
         self.machine.write(4, 0x980, 1);
-        if !self.await_ring(STARTED, 5 * PATIENCE, true)? || self.machine.read(0, AIM + 8) != TALK as u32 {
-            return Err("the AI chip did not start its program".into());
-        }
+        let started = self.await_ring(STARTED, 5 * PATIENCE, true)?;
+        started.then(|| self.soon(|c| c.machine.read(0, AIM + 8) == TALK as u32)).flatten().ok_or("the AI chip did not start its program")?;
         Ok(())
+    }
+
+    /// Waits for something that the chip does not ring for. None if it does not come.
+    fn soon(&self, there: impl Fn(&Self) -> bool) -> Option<()> {
+        let until = Instant::now() + PATIENCE;
+        while !there(self) {
+            if Instant::now() > until {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Some(())
     }
 
     /// Forgets what the chip rang for, and lets it ring.
@@ -379,13 +389,11 @@ impl<M: Machine> Chip<M> {
             self.ask(ask, &b)?;
         }
         self.ask(Ask::Switch, &[1, 0, 1, 0, 0, 0])?;
-        let until = Instant::now() + PATIENCE;
-        while let Some(w) = self.ways.iter().find(|w| self.machine.read(2, registers(w.channel)) & 1 == 0) {
-            if Instant::now() > until {
-                return Err(self.reason(format!("the AI chip did not open channel {}", w.channel)));
-            }
-            std::thread::sleep(Duration::from_millis(1));
+        let closed = |c: &Self| c.ways.iter().map(|w| w.channel).find(|&w| c.machine.read(2, registers(w)) & 1 == 0);
+        if self.soon(|c| closed(c).is_none()).is_none() {
+            return Err(self.reason(format!("the AI chip did not open channel {}", closed(self).unwrap_or(0))));
         }
+        self.model.file = vec![]; // the chip has it now
         Ok(())
     }
 }

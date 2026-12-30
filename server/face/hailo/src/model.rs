@@ -9,7 +9,7 @@ use std::ops::Range;
 pub type Result<T> = std::result::Result<T, String>;
 
 pub struct Model {
-    file: Vec<u8>,
+    pub(crate) file: Vec<u8>, // empty once the chip has all of it
     pub(crate) begin: Vec<Step>, // what loads the model
     pub(crate) run: Vec<Step>,   // what lets the pictures in
     pub(crate) loads: Vec<Load>, // one for each way in for what the chip loads
@@ -48,7 +48,7 @@ pub struct Layer {
     pub zero: f32,     // a number is (byte - zero) * scale
     pub scale: f32,
     pub order: Order,
-    pub(crate) room: usize, // for features
+    pub room: usize, // for features
     pub(crate) stream: u8,
     pub(crate) network: u8,
     pub(crate) core_bytes: u16, // in one piece, inside the chip

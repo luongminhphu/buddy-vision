@@ -39,8 +39,9 @@ fn a_thousand_pictures() {
         b.most.set(most);
         let mut chip = start(&b).unwrap_or_else(|e| panic!("{e}: {:?}", b.fake.borrow().wrong));
         // What the chip loaded is what the file holds.
-        for (way, load) in chip.model().loads.iter().enumerate() {
-            let whole: Vec<u8> = load.pieces.iter().flat_map(|p| chip.model().piece(p).to_vec()).collect();
+        let model = Model::read(fake::model(&edges())).unwrap();
+        for (way, load) in model.loads.iter().enumerate() {
+            let whole: Vec<u8> = load.pieces.iter().flat_map(|p| model.piece(p).to_vec()).collect();
             assert!(!whole.is_empty() && whole == b.fake.borrow().loaded[way]);
         }
         for i in 0..250 {
@@ -53,8 +54,8 @@ fn a_thousand_pictures() {
 #[test]
 fn every_fault_is_said_and_a_fresh_start_mends_it() {
     use Fault::*;
-    let early = [Gone, Mute, Stillborn, Silent(0), Silent(33), Silent(37), Refuses(42), Refuses(33), Rambles(72), Closed];
-    let late = [Gone, Hangs, HangsLate, Breaks, Hot];
+    let early = [Gone, Mute, Stillborn, Silent(0), Silent(33), Silent(37), Refuses(42), Refuses(33), Rambles(72), Closed, Shrill];
+    let late = [Gone, Hangs, HangsLate, Breaks, Hot, Shrill];
     // All at once, because each of them waits for a second or more.
     std::thread::scope(|s| {
         for (fault, is_late) in early.iter().map(|&f| (f, false)).chain(late.iter().map(|&f| (f, true))) {
@@ -70,6 +71,9 @@ fn every_fault_is_said_and_a_fresh_start_mends_it() {
                     assert_eq!(once(&mut chip, 3).unwrap_err(), why, "a broken chip is not asked again");
                     why
                 } else {
+                    if fault == Mute {
+                        start(&b).unwrap(); // only one that ran before has to get ready again
+                    }
                     set(fault);
                     start(&b).err().unwrap()
                 };
@@ -86,6 +90,16 @@ fn every_fault_is_said_and_a_fresh_start_mends_it() {
             });
         }
     });
+}
+
+#[test]
+fn rings_that_are_lost_cost_little() {
+    let b = bench();
+    b.fake.borrow_mut().fault = Fault::Shy;
+    let since = std::time::Instant::now();
+    let mut chip = start(&b).unwrap();
+    (0..5).for_each(|i| once(&mut chip, i).unwrap());
+    assert!(since.elapsed().as_millis() < 3000, "{:?}", since.elapsed());
 }
 
 #[test]

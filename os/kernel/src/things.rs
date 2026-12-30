@@ -458,6 +458,7 @@ impl All {
                 to[..8].copy_from_slice(&n.to_le_bytes());
                 *n = 0;
                 self.touch(i);
+                lent::looked(i);
                 Ok(8)
             }
             Kind::Nothing => Ok(0),
