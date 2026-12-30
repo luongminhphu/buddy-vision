@@ -18,7 +18,8 @@ PLACE = 48 << 20
 
 
 class Machine:
-    def __init__(self, image="disk.img", size=2 << 30):
+    def __init__(self, usb=False, image="disk.img", size=2 << 30):
+        self.usb = usb
         self.home = tempfile.mkdtemp(prefix="buddy-try-")
         self.image = f"{self.home}/disk"
         subprocess.run(["cp", "--sparse=always", f"{MADE}/{image}", self.image], check=True)
@@ -34,17 +35,18 @@ class Machine:
         self.disk = Disk(self.image, f"{at}.disk")
         kvm = ["-accel", "kvm", "-cpu", "host"] if KVM else []
         machine = {
-            "x86_64": ["qemu-system-x86_64", "-machine", "q35", "-cpu", "max", "-device", "e1000e,netdev=n,id=card,mac=52:54:00:00:00:01",
+            "x86_64": ["qemu-system-x86_64", "-machine", "q35", "-cpu", "max", "-device", "e1000e,netdev=n,id=card,mac=52:54:00:00:00:01,romfile=",
                        "-global", "ICH9-LPC.noreboot=off"],  # its watchdog is the one that Intel's chips have,
-            "arm64": ["qemu-system-aarch64", "-machine", "virt,acpi=off", "-cpu", "cortex-a76", "-device", "virtio-net-pci,netdev=n,id=card,mac=52:54:00:00:00:01",
+            "arm64": ["qemu-system-aarch64", "-machine", "virt,acpi=off", "-cpu", "cortex-a76", "-device", "virtio-net-pci,netdev=n,id=card,mac=52:54:00:00:00:01,romfile=",
                       "-device", "virtio-rng-pci", "-device", "i6300esb"],
         }[ARCH]
+        drive = ["-device", "qemu-xhci", "-device", "usb-storage,drive=d,bootindex=0"] if self.usb else ["-device", "nvme,drive=d,serial=1,bootindex=0"]
         self.emulator = subprocess.Popen(machine + kvm + [
             "-smp", "4", "-m", "1024", "-display", "none", "-serial", "stdio", "-qmp", f"unix:{at}.qmp,server,nowait",
             "-drive", f"if=pflash,format=raw,readonly=on,file={MADE}/code", "-drive", f"if=pflash,format=raw,file={self.home}/vars",
-            "-blockdev", f"driver=nbd,node-name=d,server.type=unix,server.path={at}.disk,cache.direct=on", "-device", "nvme,drive=d,serial=1,bootindex=0",
+            "-blockdev", f"driver=nbd,node-name=d,server.type=unix,server.path={at}.disk,cache.direct=on",
             "-netdev", "tap,id=n,ifname=house,script=no,downscript=no",
-        ] + self.more, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        ] + drive + self.more, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.at = at
         self.began = time.monotonic()
         threading.Thread(target=self.hear, args=(self.emulator,), daemon=True).start()
@@ -163,7 +165,7 @@ def first_start(m):
     m.restart()
     m.ready("s100")
     m.cut()
-    house.tells, m.more = False, ["-rtc", "base=1970-01-01"]
+    house.tells, m.more = False, ["-rtc", "base=2000-01-01"]
     m.on().ready("s100")
     late = time.time() + house.off - int(m.ask("clock")) / 1000
     assert 0 < late < 60 * SLOW, late
@@ -415,6 +417,9 @@ def cable(m):
 
 
 TRIALS = [first_start, falls, greed, no_data, other_disk, fallback, power, cuts_at_first, update, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable]
+# These count on what the disk has said to be written. They have it on USB, because the emulator's NVMe takes "write this through"
+# (FUA) and does not do it, up to QEMU 11.2 at the least.
+CUTS = {no_data, other_disk, fallback, power, cuts_at_first, update, cut_on_trial, cuts_in_update}
 NAMES = {next(k for k, v in list(globals().items()) if v is t): t for t in TRIALS}
 
 if __name__ == "__main__":
@@ -424,7 +429,7 @@ if __name__ == "__main__":
         sys.exit()
     house.begin()
     for name in NAMES if sys.argv[3:] == ["all"] else sys.argv[3:]:
-        m = Machine()
+        m = Machine(NAMES[name] in CUTS)
         print(f"{ARCH} {name}: {NAMES[name].__doc__} (SEED={SEED})", flush=True)
         try:
             NAMES[name](m)
