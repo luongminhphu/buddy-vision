@@ -40,7 +40,7 @@ Thêm một tính năng, một loại phần cứng hoặc một công nghệ m�
 - **Một giao diện chung**: phần còn lại của app chỉ biết việc cần làm, như "tìm người" hay "xoay camera", không biết hãng nào. Thêm loại mới là thêm một driver, không sửa nơi gọi.
 - **Hỏng riêng**: driver lỗi, treo hoặc bị rút ra thì app vẫn chạy, báo rõ trong app, và dùng đường dự phòng nếu có.
 - **Có số đo**: đo độ trễ, CPU và bộ nhớ trước và sau. Lớp trung gian nào không chứng minh được lợi ích thì bỏ.
-- **Driver có sẵn trong Linux thì dùng**: mạng, ổ đĩa, USB, quạt, cảm biến và chip AI của hãng. Chỉ tự viết khi Linux chưa có, hoặc số đo cho thấy bản có sẵn không đủ.
+- **Phần nằm trong nhân thì dùng của Linux**: mạng, ổ đĩa, USB, quạt, cảm biến, bộ giải mã video và chip AI. Chỉ tự viết driver trong nhân khi Linux chưa có. Từ đó trở lên là phần Rust của mình, nói thẳng với cửa mà nhân mở ra, xem *Cầu nối phần cứng*.
 
 Chỉ giữ một thành phần trung gian có sẵn khi tự viết sẽ kém an toàn hoặc mất tính năng, ví dụ mã hoá, PostgreSQL và ffmpeg. Khi đó ghi lý do một câu cạnh chỗ dùng.
 
@@ -52,15 +52,26 @@ Người dùng chọn ngày 30/12/2026: Buddy OS chạy trên nhân Linux rút g
 - **Tự viết bằng Rust, đi từ nhu cầu của app**: khởi động, giữ các chương trình chạy, cập nhật và quay về bản cũ, theo dõi sức khoẻ máy. Không mang theo Docker, systemd, SSH hay trình quản lý gói.
 - **Mượn có kiểm soát**: đồ có sẵn được dựng từ mã nguồn ở phiên bản cố định, chỉnh cho đúng chip, bộ nhớ và ổ đĩa của máy đích, đo trước và sau. Chỉnh nào không cho lợi ích đo được thì bỏ. Mỗi thay đổi là một bản vá nhỏ áp lại tự động, để lấy được bản vá bảo mật ngay khi có. Không đổi định dạng dữ liệu, giao thức sao chép hay thuật toán mã hoá.
 - **Tự viết phải chứng minh được**: qua cùng bộ thử với thứ nó thay, gồm cả lúc hỏng, bị tấn công và mất điện, và số đo không kém hơn. Chưa đạt thì chưa thay. Mã nguồn của người khác chỉ đọc để lấy sự kiện, không chép, giữ đúng giấy phép.
+- **Nhiều nền phần cứng**: không gắn với riêng Raspberry Pi. Cùng một dòng nhân Linux 7.3 hỗ trợ dài hạn, một ảnh cho chip ARM và một ảnh cho chip Intel, AMD. Ảnh tự nhận ra máy lúc khởi động và chỉ bật driver máy đó cần. Thứ tự làm: Pi 5 với Hailo-8, máy tính mini có chip AI của Intel hoặc AMD, rồi Rockchip RK3588.
 - **Người dùng đánh giá bằng kết quả trên máy thật**, không cần đọc code: app chạy liên tục 30 ngày, rút điện 20 lần không mất dữ liệu đã báo là lưu xong, bản cập nhật lỗi thì tự quay về bản cũ. Chưa đạt cả ba thì chưa thay Docker, và phải nói rõ điều nào mới thử trên máy ảo.
 - **Không viết lại thứ của app đang chạy tốt** chỉ vì nó không phải của mình.
+
+### Cầu nối phần cứng
+
+Người dùng yêu cầu ngày 30/12/2026: phần Rust tương tác sâu và trực tiếp với phần cứng, là cầu nối trong suốt, bỏ các bước trung gian và chuyển đổi.
+
+- **Một đường thẳng**: camera, bộ giải mã của máy, chip AI, kết quả cho app. Khung hình nằm yên một chỗ, các phần cứng chuyền tay nhau cùng vùng nhớ đó (DMA-BUF). Không chép, không nén lại, không đổi qua ảnh JPEG ở giữa.
+- **Bỏ thư viện của hãng lúc chạy**: Rust nói thẳng với driver trong nhân (`/dev/accel`, V4L2, DRM), không qua OpenVINO, HailoRT hay RKNN. Công cụ của hãng chỉ dùng lúc dựng, để đổi mô hình AI sang dạng của chip. Chip nào chưa làm được vậy thì ghi rõ, và dùng thư viện của hãng sau cùng một giao diện hẹp.
+- **Một giao diện, mỗi chip một driver**: phần gọi chỉ biết "tìm người" hay "đọc khuôn mặt". Thêm chip mới là thêm một driver.
+- **Luôn có đường dự phòng**: chip hỏng, treo hoặc không có thì CPU làm thay, app báo rõ.
+- **Đo số lần chép và độ trễ từng chặng** trên mỗi nền. Chặng nào không bỏ được thì ghi lý do.
 
 Những thứ còn mượn và vì sao:
 
 | Thứ còn mượn | Vì sao | Làm lại cho Buddy OS | Khi nào thay |
 |---|---|---|---|
-| Nhân Linux | Driver, mạng, ổ đĩa và bản vá đã được rất nhiều người dùng thử | Chỉ dựng phần Pi 4, Pi 5 và app cần | Không thay |
-| Driver Hailo của hãng | Có sẵn cho Linux, hãng bảo trì | Dùng nguyên bản ở phiên bản cố định | Khi số đo cho thấy driver riêng tốt hơn |
+| Nhân Linux | Driver, mạng, ổ đĩa và bản vá đã được rất nhiều người dùng thử, có sẵn driver cho chip AI của Intel, AMD, Rockchip | Chỉ dựng phần máy đích và app cần | Không thay |
+| Driver Hailo của hãng, chỉ phần trong nhân | Khe PCIe của Pi 5 không có lớp chắn bộ nhớ (IOMMU), nên không giao chip cho một chương trình thường một cách an toàn | Phần trên nhân là Rust của mình, không dùng HailoRT | Máy có IOMMU thì dùng thẳng driver Rust trong `server/face/hailo` |
 | PostgreSQL | Toàn vẹn dữ liệu, sao chép giữa hai máy | Bỏ phần không dùng, chỉnh bộ nhớ, tiến trình, cách ghi và cách nối cho máy đích; giữ nguyên định dạng và giao thức sao chép | Không thay |
 | Mã hoá, TLS | Tự viết dễ có lỗ hổng không ai thấy | Chỉ chọn phần cần và bật lệnh mã hoá của chip, không sửa thuật toán | Không thay |
 | ffmpeg | Quá nhiều định dạng video của các hãng | Chỉ dựng các định dạng camera thật sự dùng, ảnh đi thẳng vào vùng nhớ mà phần nhận diện đọc | Thay từng phần khi có bộ giải mã riêng cho phần cứng |
