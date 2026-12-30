@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/eventfd.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -182,6 +183,93 @@ static void watched(void) {
   for (int i = 0; i < 200; i++) IS(seen[i], i % 10 ? 0 : 2);
   for (int i = 0; i < 200; i++) close(many[i][0]), close(many[i][1]);
   close(e), close(l), close(o), close(s[1]);
+}
+
+// Calls that wait, and signals in the middle of them.
+static int ends[2];
+static pthread_t writer;
+static long arrived, bent;
+static unsigned char byte(long i) { return i * 31 + (i >> 11); }
+static void nothing(int x) {}
+static void *drinks(void *signals) {
+  static unsigned char b[50000];
+  long n;
+  usleep(200000);
+  if (signals) pthread_kill(writer, SIGUSR1), usleep(100000);
+  while ((n = read(ends[1], b, sizeof b)) > 0) for (long i = 0; i < n; i++) bent += b[i] != byte(arrived++);
+  return 0;
+}
+static void *pokes(void *x) { usleep(100000); pthread_kill(writer, SIGUSR1); usleep(100000); write(ends[0], "x", 1); return 0; }
+
+static void signals(void) {
+  static unsigned char one[70000], two[5000];
+  char b[10];
+  writer = pthread_self();
+  pthread_t t;
+  for (int i = 0; i < 70000; i++) one[i] = byte(i);
+  for (int i = 0; i < 5000; i++) two[i] = byte(70000 + i);
+  for (long round = 0; round < 2; round++) {
+    struct iovec a = {one, sizeof one}, c = {two, sizeof two};
+    struct mmsghdr m[2] = {{{.msg_iov = &a, .msg_iovlen = 1}}, {{.msg_iov = &c, .msg_iovlen = 1}}};
+    sigaction(SIGUSR1, &(struct sigaction){.sa_handler = nothing, .sa_flags = SA_RESTART}, 0);
+    arrived = bent = 0;
+    IS(socketpair(AF_UNIX, SOCK_STREAM, 0, ends), 0);
+    pthread_create(&t, 0, drinks, (void *)round);
+    int n = sendmmsg(ends[0], m, 2 - round, 0);
+    long said = m[0].msg_len + (n > 1 ? m[1].msg_len : 0);
+    close(ends[0]), pthread_join(t, 0), close(ends[1]);
+    IS(arrived, said);
+    IS(bent, 0);
+  }
+  // Without SA_RESTART a call that waits ends, and with a time it always does. Else it is made again.
+  for (int round = 0; round < 3; round++) {
+    IS(socketpair(AF_UNIX, SOCK_STREAM, 0, ends), 0);
+    sigaction(SIGUSR1, &(struct sigaction){.sa_handler = nothing, .sa_flags = round ? SA_RESTART : 0}, 0);
+    if (round == 1) setsockopt(ends[1], SOL_SOCKET, SO_RCVTIMEO, &(struct timeval){5}, sizeof(struct timeval));
+    pthread_create(&t, 0, pokes, 0);
+    if (round < 2) FAILS(read(ends[1], b, 10), EINTR); else IS(read(ends[1], b, 10), 1);
+    pthread_join(t, 0), close(ends[0]), close(ends[1]);
+  }
+  signal(SIGUSR1, SIG_DFL);
+}
+
+// One program connects to itself until nothing is left for that. Others still get a socket.
+static void hog(void) {
+  static int s[600];
+  int door = socket(AF_INET, SOCK_STREAM, 0), n = 0, more;
+  struct sockaddr_in a = at("127.0.0.1", 6100);
+  IS(bind(door, (void *)&a, sizeof a), 0);
+  IS(listen(door, 200), 0);
+  for (; n < 600 && (s[n] = socket(AF_INET, SOCK_STREAM, 0)) >= 0; n++) {
+    fcntl(s[n], F_SETFL, O_NONBLOCK);
+    if (connect(s[n], (void *)&a, sizeof a) && errno == ENOBUFS) break;
+    if (n % 100 == 99) { close(door); a.sin_port++; door = dup2(socket(AF_INET, SOCK_STREAM, 0), 900 + n / 100); bind(door, (void *)&a, sizeof a); listen(door, 200); }
+  }
+  IS(errno, ENOBUFS);
+  IS((more = socket(AF_INET, SOCK_STREAM, 0)) >= 0, 1);
+  close(more), close(door);
+  for (; n >= 0; n--) close(s[n]);
+}
+
+// Everything at its limits, for the longest visit to the kernel: as many lists as may watch one thing, and all 1024 numbers at once.
+static void heavy(void) {
+  int e[16], many = 0, thing = eventfd(0, EFD_NONBLOCK), again[255], s[2];
+  unsigned long long u = 1;
+  struct epoll_event w = {EPOLLIN};
+  static struct pollfd p[1024];
+  for (int i = 0; i < 16; i++) e[i] = epoll_create1(0);
+  for (int k = 0; k < 255; k++) again[k] = dup(thing);
+  for (int i = 0; i < 16; i++) for (int k = 0; k < 255; k++) many += epoll_ctl(e[i], EPOLL_CTL_ADD, again[k], &w) == 0;
+  printf("net heavy: %d are watched\n", many);
+  IS(write(thing, &u, 8), 8);
+  IS(read(thing, &u, 8), 8);
+  close(e[0]), close(e[15]);
+  close(thing);
+  for (int k = 0; k < 200; k++) close(again[k]);
+  IS(socketpair(AF_UNIX, SOCK_STREAM, 0, s), 0);
+  while (dup(s[0]) >= 0);
+  for (int i = 0; i < 1024; i++) p[i] = (struct pollfd){i, POLLIN | POLLOUT};
+  IS(poll(p, 1024, 0) > 0, 1);
 }
 
 static void outside(void) {
@@ -410,7 +498,8 @@ int main(int count, char **words) {
   pthread_t t;
   pthread_create(&t, 0, patience, 0);
   char *what = count > 1 ? words[1] : "";
-  if (!strcmp(what, "inside")) inside(), watched();
+  if (!strcmp(what, "inside")) inside(), watched(), signals(), hog();
+  else if (!strcmp(what, "heavy")) heavy();
   else {
     wait_for_address();
     if (!strcmp(what, "outside")) outside(), about();

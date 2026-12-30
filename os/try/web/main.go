@@ -102,7 +102,7 @@ func secure() {
 	pool := x509.NewCertPool()
 	pool.AddCert(mine)
 	for _, h2 := range []bool{false, true} {
-		client := &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}, ForceAttemptHTTP2: h2, MaxIdleConnsPerHost: 100}}
+		client := &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}, ForceAttemptHTTP2: h2, MaxIdleConnsPerHost: 100, MaxConnsPerHost: 80}}
 		var all sync.WaitGroup
 		for i := range 100 {
 			all.Go(func() {

@@ -16,6 +16,7 @@ const TURN: u64 = 10_000_000; // ns
 /// shortcut: each thread is judged for itself, so a program with very many can get several times the share of one that
 /// computes; count by program once programs have a list of what they may.
 /// One that goes on computing after it woke gives way after SHORT, and has the rest of its turn like the others.
+const RESTART: usize = 0x1000_0000;
 const SHORT: u64 = 1_000_000;
 const WINDOW: u64 = 100_000_000;
 const QUICK: u64 = 20_000_000;
@@ -921,7 +922,7 @@ impl All {
             if let Some(h) = self.programs[p].held[i].take() {
                 things::all().close(h.thing);
             }
-            if i > from + 8 && cpu::visited() > CLOSING && i + 1 < HOLDS {
+            if cpu::visited() > CLOSING && i + 1 < HOLDS {
                 self.programs[p].closing = Some(i + 1);
                 return;
             }
@@ -1005,10 +1006,7 @@ impl All {
                 (own.frame.x[0], own.until) = (-4isize as usize, 0);
                 self.ready(t);
             }
-            State::Change => {
-                own.until = 0;
-                self.ready(t);
-            }
+            State::Change => self.ready(t), // its time goes on, should nothing handle the signal
             _ => {}
         }
     }
@@ -1040,16 +1038,25 @@ impl All {
             }
             return true;
         }
-        // A call that waited is made again after the handler, as if nothing had been. But a write says how far it came,
-        // and a wait for several things ends, or its time would begin anew.
+        // A call that waited is made again after the handler, if that was asked for. But a write says how far it came, and
+        // a wait for several things ends, or one that has a time, which would begin anew. The disk is always waited for.
+        let mut to_tell = None;
         if core::mem::take(&mut own.again) {
-            let done = core::mem::take(&mut own.done);
+            let (done, timed) = (core::mem::take(&mut own.done), core::mem::take(&mut own.until) != 0);
             match f.x[8] {
                 63 | 64 | 66..=68 | 206 | 211 if done > 0 => (f.x[0], f.at) = (done, f.at + 4),
+                // The first of several messages came so far: that is said where its size goes, and it counts as one.
+                269 if done > 0 => to_tell = Some((f.x[1].wrapping_add(56), done as u32)),
                 22 | 73 => (f.x[0], f.at) = (-4isize as usize, f.at + 4),
+                _ if own.wants & things::DISK == 0 && (timed || flags & RESTART == 0) => (f.x[0], f.at) = (-4isize as usize, f.at + 4),
                 _ => {}
             }
         }
+        if let Some((at, done)) = to_tell {
+            let _ = self.space(t).put(at, &done.to_le_bytes());
+            (f.x[0], f.at) = (1, f.at + 4);
+        }
+        let own = &mut self.threads[t];
         // What Linux leaves on the stack: about the signal, then everything the thread had.
         let mut frame = [0u8; KEPT];
         let mut put = |at: usize, x: usize| frame[at..at + 8].copy_from_slice(&x.to_le_bytes());

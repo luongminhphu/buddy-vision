@@ -73,15 +73,16 @@ impl Genet {
         self.write(PHY, 1 << 29 | how | self.1 << 21 | what << 16 | set.unwrap_or(0) as u32);
     }
 
-    fn answer(&self) -> Option<u16> {
+    /// None as long as it has not answered, and an error when it could not be read.
+    fn answer(&self) -> Option<Result<u16, &'static str>> {
         let x = self.read(PHY);
-        (x & 1 << 29 == 0).then_some(if x & 1 << 28 != 0 { 0 } else { x as u16 })
+        (x & 1 << 29 == 0).then_some(if x & 1 << 28 != 0 { Err("the chip at the cable cannot be read") } else { Ok(x as u16) })
     }
 
     /// The same with waiting, for the start.
     fn phy(&self, what: u32, set: Option<u16>) -> Result<u16, &'static str> {
         self.ask(what, set);
-        wait(1000, || self.answer()).ok_or("the chip at the cable does not answer")
+        wait(1000, || self.answer()).ok_or("the chip at the cable does not answer")?
     }
 
     fn descriptor(&self, half: usize, i: usize, buffer: usize) {
@@ -200,7 +201,7 @@ pub fn start(c: &tree::Cable) -> Result<(In, Out, [u8; 6]), &'static str> {
     }
 
     // It is number 1 on a Raspberry Pi 4 and 400, and number 0 on a Compute Module 4.
-    if g.phy(MAKER, None)? != BROADCOM {
+    if g.phy(MAKER, None) != Ok(BROADCOM) {
         g.1 = 0;
         if g.phy(MAKER, None)? != BROADCOM {
             return Err("the chip at the cable is not known");
@@ -245,6 +246,10 @@ impl In {
             None => Some(STATE),
             Some(what) => {
                 let Some(x) = g.answer() else { return (p.up, now + 30_000) };
+                let Ok(x) = x else {
+                    p.asked = None; // that says nothing about the cable
+                    return (p.up, now + SECOND / 10);
+                };
                 match what {
                     // Once it was out this says so, also when it is in again: what is on the other side may be another.
                     STATE if x & 4 == 0 => {
@@ -303,7 +308,7 @@ impl Coming for In {
             let note = unsafe { (start as *const u32).read_volatile() };
             let size = (note >> 16) as usize & 0xfff;
             if note & (WHOLE | WRONG) == WHOLE && size > HEAD && size <= ROOM {
-                share(start, size, true);
+                share(unsafe { start.add(NOTE) }, size - NOTE, true);
                 self.size = size;
             } else {
                 self.give();

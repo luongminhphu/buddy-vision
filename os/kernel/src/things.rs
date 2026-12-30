@@ -79,6 +79,7 @@ struct Watched {
     what: u32,
     word: u64,
     next: usize, // the next place of the same thing
+    before: usize, // and the one before it, so that one leaves without a walk through all
     ready: bool, // it stands in the second row too
     beside: [[usize; 2]; 2], // before and after it, in each row
 }
@@ -156,7 +157,7 @@ pub fn start() {
         free_pipes: Free::new(PIPES),
         lists: memory::list(LISTS, |_| List { thing: NONE, rows: [[NONE; 2]; 2], ready: 0 }),
         free_lists: Free::new(LISTS),
-        watched: memory::list(WATCHED, |_| Watched { list: 0, number: 0, thing: NONE, what: 0, word: 0, next: NONE, ready: false, beside: [[NONE; 2]; 2] }),
+        watched: memory::list(WATCHED, |_| Watched { list: 0, number: 0, thing: NONE, what: 0, word: 0, next: NONE, before: NONE, ready: false, beside: [[NONE; 2]; 2] }),
         free_watched: Free::new(WATCHED),
         changed: 0,
         maker: (0, 0),
@@ -384,7 +385,7 @@ impl All {
         match kind {
             Kind::FromPipe(p) => self.close_end(p, 0),
             Kind::ToPipe(p) => self.close_end(p, 1),
-            Kind::Socket(s) => sockets::close(s),
+            Kind::Socket(s) => sockets::close(s, self),
             Kind::Made { page, .. } => {
                 memory::give(page);
                 self.pages -= 1;
@@ -493,7 +494,7 @@ impl All {
                 let (room, open) = self.room_in_pipe(*p);
                 (if room { OUT } else { 0 }) | if open { 0 } else { FAILED }
             }
-            Kind::Socket(s) => sockets::ready(*s),
+            Kind::Socket(s) => sockets::ready(*s, self),
             Kind::Count(n) => if *n > 0 { IN | OUT } else { OUT },
             Kind::Watch(w) => if self.lists[*w].ready > 0 { IN } else { 0 },
             _ => IN | OUT,
@@ -553,19 +554,17 @@ impl All {
     }
 
     fn watch_no_more(&mut self, at: usize) {
-        let Watched { thing, next, ready, .. } = self.watched[at];
+        let Watched { thing, next, before, ready, .. } = self.watched[at];
         if ready {
             self.take_out(READY, at);
         }
         self.take_out(ALL_OF_IT, at);
-        if self.things[thing].watched == at {
-            self.things[thing].watched = next;
-        } else {
-            let mut before = self.things[thing].watched;
-            while self.watched[before].next != at {
-                before = self.watched[before].next;
-            }
-            self.watched[before].next = next;
+        match before {
+            NONE => self.things[thing].watched = next,
+            _ => self.watched[before].next = next,
+        }
+        if next != NONE {
+            self.watched[next].before = before;
         }
         self.free_watched.give(at);
     }
@@ -577,15 +576,20 @@ impl All {
         if !matches!(self.things[thing].kind, Kind::FromPipe(_) | Kind::ToPipe(_) | Kind::Count(_) | Kind::Socket(_)) {
             return Err(NOT_ALLOWED);
         }
-        let mut at = self.things[thing].watched;
+        let (mut at, mut places) = (self.things[thing].watched, 0);
         while at != NONE && (self.watched[at].list, self.watched[at].number) != (list, number) {
-            at = self.watched[at].next;
+            (at, places) = (self.watched[at].next, places + 1);
         }
         match (how, at) {
+            // One thing in so many places at most: whatever happens to it is told to each of them in one visit.
+            (1, NONE) if places >= PLACES => return Err(-28),
             (1, NONE) => {
                 at = self.free_watched.take().ok_or(-28isize)?;
                 let next = core::mem::replace(&mut self.things[thing].watched, at);
-                self.watched[at] = Watched { list, number, thing, what: 0, word, next, ready: false, beside: [[NONE; 2]; 2] };
+                if next != NONE {
+                    self.watched[next].before = at;
+                }
+                self.watched[at] = Watched { list, number, thing, what: 0, word, next, before: NONE, ready: false, beside: [[NONE; 2]; 2] };
                 self.put_last(ALL_OF_IT, at);
             }
             (1, _) => return Err(-17),
@@ -669,6 +673,8 @@ impl All {
 
 /// How many of a list that may be ready are looked at in one visit.
 const LOOKS: usize = 512;
+/// In how many places of lists one thing may be.
+const PLACES: usize = 64;
 
 /// Writes into a page, and what does not fit is lost.
 pub struct Words {

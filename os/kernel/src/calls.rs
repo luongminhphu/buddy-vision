@@ -791,12 +791,18 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             2
         }
         19 => {
+            if a[1] & !0x8_0800 != 0 {
+                return Err(WRONG);
+            }
             let thing = things::all().new(Kind::Count(a[0] as u64), a[1] & 0x800 == 0)?;
             hold(all, t, thing, a[1] & 0x8_0000 != 0, 0)?
         }
 
         /* ---------- waiting for several things ---------- */
         20 => {
+            if a[0] & !0x8_0000 != 0 {
+                return Err(WRONG);
+            }
             let thing = things::all().watch()?;
             hold(all, t, thing, a[0] & 0x8_0000 != 0, 0)?
         }
@@ -812,8 +818,10 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 return Err(WRONG);
             }
             let n = things::all().watched(list, a[2].min(1 << 20), |i, what, word| {
-                space.put(a[1].checked_add(i * 16)?, &(what as u64).to_le_bytes())?;
-                space.put(a[1].checked_add(i * 16 + 8)?, &word.to_le_bytes())
+                let mut one = [0; 16];
+                one[..4].copy_from_slice(&what.to_le_bytes());
+                one[8..].copy_from_slice(&word.to_le_bytes());
+                space.put(a[1].checked_add(i * 16)?, &one)
             })?;
             let ms = a[3] as i32;
             match n.ok_or(BAD_ADDRESS)? {
@@ -824,20 +832,26 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
         73 => {
             let ns = if a[2] == 0 { None } else { Some(time(all, t, a[2])?) };
             let (mut n, mut wants) = (0, 0);
-            for i in 0..a[1].min(HOLDS) {
-                let at = a[0].wrapping_add(i * 8);
-                let asked = get(all, t, at)?;
-                let number = asked as i32;
-                let now = match held(all, t, number as usize) {
-                    _ if number < 0 => 0,
-                    Ok(thing) => {
-                        wants |= things::all().waits_for(thing);
-                        things::all().ready(thing) & (asked >> 32 & 0xffff | 0x18) as u32
-                    }
-                    Err(_) => 0x20,
-                };
-                space.put(at.wrapping_add(6), &(now as u16).to_le_bytes()).ok_or(BAD_ADDRESS)?;
-                n += (now != 0) as isize;
+            // 64 at a time: one look at the program's memory to read them and one to answer, not two for each.
+            let (count, mut b) = (a[1].min(HOLDS), [0u8; 64 * 8]);
+            for first in (0..count).step_by(64) {
+                let (at, b) = (a[0].wrapping_add(first * 8), &mut b[..(count - first).min(64) * 8]);
+                space.get(at, b).ok_or(BAD_ADDRESS)?;
+                for one in b.chunks_exact_mut(8) {
+                    let asked = u64::from_le_bytes((&*one).try_into().unwrap());
+                    let number = asked as i32;
+                    let now = match held(all, t, number as usize) {
+                        _ if number < 0 => 0,
+                        Ok(thing) => {
+                            wants |= things::all().waits_for(thing);
+                            things::all().ready(thing) & (asked >> 32 & 0xffff | 0x18) as u32
+                        }
+                        Err(_) => 0x20,
+                    };
+                    one[6..].copy_from_slice(&(now as u16).to_le_bytes());
+                    n += (now != 0) as isize;
+                }
+                space.put(at, b).ok_or(BAD_ADDRESS)?;
             }
             match ns {
                 None if n == 0 => return Err(later(all, t, wants)),

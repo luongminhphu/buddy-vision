@@ -30,8 +30,6 @@ const DO_NOT_WAIT: usize = 0x40;
 const NO_SIGNAL: usize = 0x4000;
 
 const HOME: Ipv4Address = Ipv4Address::new(127, 0, 0, 1);
-/// So many may wait at a door inside this machine.
-const WAITING: usize = 128;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Sort {
@@ -77,8 +75,8 @@ pub fn news(i: usize) {
     things::all().touch(own(i).thing);
 }
 
-pub fn ready(i: usize) -> u32 {
-    let (o, all) = (own(i), things::all());
+pub fn ready(i: usize, all: &things::All) -> u32 {
+    let o = own(i);
     match o.sort {
         Sort::Net => cable::net().ready(i) | if o.waiting > 0 { IN } else { 0 },
         Sort::Cards(question) => OUT | if question.is_some() { IN } else { 0 },
@@ -94,23 +92,23 @@ pub fn ready(i: usize) -> u32 {
 }
 
 /// The last program lets go of it.
-pub fn close(i: usize) {
+pub fn close(i: usize, all: &mut things::All) {
     let o = core::mem::replace(own(i), NEW);
     if let Sort::Pair(pipes) = o.sort {
-        (0..2).filter(|end| pipes[*end] != NONE).for_each(|end| things::all().close_end(pipes[end], end));
+        (0..2).filter(|end| pipes[*end] != NONE).for_each(|end| all.close_end(pipes[end], end));
     }
     let mut next = o.first;
     while next != NONE {
         let this = next;
         next = own(this).next;
-        close(this);
+        close(this, all);
     }
     if o.hard { cable::net().abort(i) } else { cable::net().close(i) }
 }
 
 /// Makes a socket something that a program holds.
 fn show(i: usize, patient: bool) -> Result<usize, isize> {
-    let thing = things::all().new(Kind::Socket(i), patient).inspect_err(|_| close(i))?;
+    let thing = things::all().new(Kind::Socket(i), patient).inspect_err(|_| close(i, things::all()))?;
     belongs(i, thing);
     Ok(thing)
 }
@@ -134,7 +132,7 @@ fn socket(all: &mut All, t: usize, number: usize) -> Result<(usize, bool), isize
 
 /// What a program names to be read or written: one piece of its memory or several, taken as one.
 struct Parts {
-    list: [(usize, usize); 64],
+    list: [core::mem::MaybeUninit<(usize, usize)>; 64], // the first `count` are written; the rest is never looked at
     count: usize,
     size: usize,
     at: usize, // in the whole
@@ -144,22 +142,25 @@ struct Parts {
 
 impl Parts {
     fn one(at: usize, size: usize) -> Parts {
-        let mut p = Parts { list: [(0, 0); 64], count: 1, size, at: 0, part: 0, within: 0 };
-        p.list[0] = (at, size);
+        let mut p = Parts { list: [core::mem::MaybeUninit::uninit(); 64], count: 1, size, at: 0, part: 0, within: 0 };
+        p.list[0].write((at, size));
         p
     }
 
     /// As many as there is room for: to say that less was done is always allowed, except for a datagram.
     fn several(all: &mut All, t: usize, at: usize, count: usize) -> Result<Parts, isize> {
         if count > 1024 {
-            return Err(net::TOO_LONG);
+            return Err(WRONG);
         }
         let mut p = Parts::one(0, 0);
         p.count = count.min(p.list.len());
+        // All of them at once: one look at the program's memory for each page that they lie on, not two for each.
+        let mut raw = [0u8; 64 * 16];
+        all.space(t).get(at, &mut raw[..p.count * 16]).ok_or(BAD_ADDRESS)?;
         for i in 0..p.count {
-            let at = at.wrapping_add(i * 16);
-            p.list[i] = (get(all, t, at)?, get(all, t, at.wrapping_add(8))?);
-            p.size = p.size.checked_add(p.list[i].1).filter(|s| *s <= isize::MAX as usize).ok_or(WRONG)?;
+            let word = |k: usize| usize::from_le_bytes(raw[i * 16 + k..i * 16 + k + 8].try_into().unwrap());
+            p.list[i].write((word(0), word(8)));
+            p.size = p.size.checked_add(word(8)).filter(|s| *s <= isize::MAX as usize).ok_or(WRONG)?;
         }
         Ok(p)
     }
@@ -170,7 +171,7 @@ impl Parts {
             (self.at, self.part, self.within) = (0, 0, 0);
         }
         loop {
-            let (start, size) = *self.list[..self.count].get(self.part)?;
+            let (start, size) = unsafe { self.list[..self.count].get(self.part)?.assume_init() };
             let left = size - self.within;
             if at - self.at >= left {
                 (self.at, self.part, self.within) = (self.at + left, self.part + 1, 0);
@@ -276,13 +277,18 @@ fn connect_here(i: usize, mut to: Address) -> Result<(), isize> {
         to.0 = HOME;
     }
     let net = cable::net();
-    let door = net.door(to).filter(|d| own(*d).waiting < WAITING).ok_or(net::REFUSED)?;
+    let door = net.door(to).ok_or(net::REFUSED)?;
     if net.names(i).0.1 == 0 {
         net.bind(i, (NOWHERE, 0))?;
     }
     let from = (to.0, net.names(i).0.1);
+    // Nobody holds the other end until it is taken in: the last quarter is not for those. That is also
+    // all that keeps many from waiting at one door.
+    if net.in_use().0 >= net::SOCKETS / 4 * 3 {
+        return Err(net::NO_ROOM);
+    }
     let j = net.open(false)?;
-    join(i, j, (from, to), FAMILY).inspect_err(|_| close(j))?;
+    join(i, j, (from, to), FAMILY).inspect_err(|_| close(j, things::all()))?;
     belongs(i, own(i).thing);
     let d = own(door);
     match d.last {
@@ -512,7 +518,7 @@ fn write_once(all: &mut All, t: usize, i: usize, parts: &mut Parts, from: usize,
 fn write(all: &mut All, t: usize, number: usize, parts: &mut Parts, flags: usize, to: Option<Address>) -> Result<isize, isize> {
     let (i, patient) = socket(all, t, number)?;
     let (o, waits) = (own(i), patient && flags & DO_NOT_WAIT == 0);
-    let mut done = all.threads[t].done.min(parts.size);
+    let mut done = core::mem::take(&mut all.threads[t].done).min(parts.size); // of this message only: sendmmsg has more
     let again = match write_once(all, t, i, parts, done, to) {
         Ok(n) => {
             done += n;
@@ -550,9 +556,12 @@ pub fn plain(all: &mut All, t: usize, number: usize, writes: bool, at: usize, si
 
 /// What a program says about a message: its parts and where the name is.
 fn message(all: &mut All, t: usize, at: usize, whole: bool) -> Result<(Parts, usize, usize), isize> {
-    let (name, long) = (get(all, t, at)?, get_half(all, t, at.wrapping_add(8))? as usize);
-    let (list, count) = (get(all, t, at.wrapping_add(16))?, get(all, t, at.wrapping_add(24))?);
-    if whole && count > 64 {
+    let mut raw = [0u8; 32];
+    all.space(t).get(at, &mut raw).ok_or(BAD_ADDRESS)?;
+    let word = |k: usize| usize::from_le_bytes(raw[k..k + 8].try_into().unwrap());
+    let (name, long, list, count) = (word(0), word(8) as u32 as usize, word(16), word(24));
+    // shortcut: 64 parts of a datagram, more when a program sends such
+    if count > 1024 || whole && count > 64 {
         return Err(net::TOO_LONG);
     }
     Ok((Parts::several(all, t, list, count)?, name, long))
@@ -569,7 +578,7 @@ fn take_message(all: &mut All, t: usize, number: usize, at: usize, flags: usize)
     let (i, _) = socket(all, t, number)?;
     let (mut parts, name, _) = message(all, t, at, own(i).datagrams)?;
     let (n, whole, from) = read(all, t, number, &mut parts, flags)?;
-    if own(i).datagrams || !matches!(own(i).sort, Sort::Net) {
+    if own(i).datagrams {
         tell_name(all, t, i, from, name, at.wrapping_add(8))?;
     } else if name != 0 {
         all.space(t).put(at.wrapping_add(8), &[0; 4]).ok_or(BAD_ADDRESS)?;
@@ -628,6 +637,17 @@ fn get_option(all: &mut All, t: usize, a: [usize; 6]) -> Result<isize, isize> {
         (1, 3) => if o.datagrams { 2 } else { 1 },
         (1, 7 | 8) => 128 << 10,
         (1, 9) => o.alive.0 as u32,
+        (1, 13) => {
+            let mut long = [0; 8]; // on, and no second to wait
+            long[0] = o.hard as u8;
+            let room = get_half(all, t, a[4])? as usize;
+            if room > i32::MAX as usize {
+                return Err(WRONG);
+            }
+            all.space(t).put(a[3], &long[..room.min(8)]).ok_or(BAD_ADDRESS)?;
+            all.space(t).put(a[4], &(room.min(8) as u32).to_le_bytes()).ok_or(BAD_ADDRESS)?;
+            return Ok(0);
+        }
         (1, 30) => (nets && cable::net().listens(i)) as u32,
         (1, 38) => if o.family != FAMILY { 0 } else if o.datagrams { 17 } else { 6 },
         (1, 39) => o.family as u32,
@@ -674,12 +694,12 @@ pub fn ask(all: &mut All, t: usize, number: usize, a: [usize; 6]) -> Result<isiz
             }
             let (patient, leave) = (a[1] & 0x800 == 0, a[1] & 0x8_0000 != 0);
             let i = net.open(false)?;
-            let j = net.open(false).inspect_err(|_| close(i))?;
+            let j = net.open(false).inspect_err(|_| close(i, things::all()))?;
             join(i, j, ((NOWHERE, 0), (NOWHERE, 0)), 1).inspect_err(|_| {
-                close(i);
-                close(j);
+                close(i, things::all());
+                close(j, things::all());
             })?;
-            let one = show(i, patient).inspect_err(|_| close(j))?;
+            let one = show(i, patient).inspect_err(|_| close(j, things::all()))?;
             let two = show(j, patient).inspect_err(|_| things::all().close(one))?;
             crate::calls::hold_both(all, t, [one, two], leave, a[3])?
         }

@@ -61,7 +61,7 @@ def quiet(f):
     def g(x):
         try:
             f(x)
-        except OSError:
+        except (OSError, ValueError): # a program that is tried at random says anything
             pass
     return g
 
