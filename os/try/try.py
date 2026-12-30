@@ -51,10 +51,10 @@ class Machine:
         self.began = time.monotonic()
         said = len(self.words)
         threading.Thread(target=self.hear, args=(self.emulator,), daemon=True).start()
-        while len(self.words) == said and time.monotonic() < self.began + 20 * SLOW:
+        while "BdsDxe: loading" not in self.words[said:] and time.monotonic() < self.began + 20 * SLOW:
             time.sleep(0.02)
-        if len(self.words) == said:
-            # Seen on GitHub, a machine in a machine: not even the firmware, which is not ours, says a word.
+        if "BdsDxe: loading" not in self.words[said:]:
+            # Seen on GitHub, a machine in a machine: the firmware, which is not ours, waits for ever before it reads any disk.
             print("   the emulator stood still from the start: once more", flush=True)
             self.cut()
             return self.on()
@@ -386,14 +386,15 @@ def cuts_in_update(m):
         while True:
             subprocess.run(["cp", "--sparse=always", keep, m.image], check=True)
             m.on().ready("s200" if what == "keep" else "s100")
-            left = [n]
+            left, end = [n], PLACES + 2 * PLACE
 
             def here(at):
                 if n == 0:
                     return luck.random() < 0.05
-                if at < PLACES or at == PLACES + 2 * PLACE - 512:
+                if at < PLACES or end - 4096 <= at < end:  # the small files, and the page with the label
                     left[0] -= 1
-                return left[0] == 0 and (at < PLACES or at == PLACES + 2 * PLACE - 512)
+                    return left[0] == 0
+                return False
             m.disk.cut_at = here
             answers = []
             t = threading.Thread(target=lambda: quiet(lambda: answers.append(m.ask("init " + what, 60))), daemon=True)

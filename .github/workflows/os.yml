@@ -25,13 +25,15 @@ jobs:
           sudo apt-get install -qy --no-install-recommends clang lld llvm flex bison bc zstd cpio erofs-utils fdisk dosfstools mtools libelf-dev libssl-dev ${{ matrix.more }}
           rustup target add ${{ matrix.chip }}-unknown-linux-musl ${{ matrix.chip }}-unknown-uefi
           sudo chmod 666 /dev/kvm || true
-      # The kernel takes the longest and seldom changes.
+      # The kernel takes the longest and seldom changes. Its key is made here: made in the last step again, it once failed there.
+      - id: made
+        run: echo "of=$(git rev-parse HEAD:os/kernel HEAD:os/image/tools.sh | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: |
             made/kernel
             made/tools
-          key: ${{ matrix.arch }}-${{ hashFiles('os/kernel/**', 'os/image/tools.sh') }}
+          key: ${{ matrix.arch }}-${{ steps.made.outputs.of }}
       - run: cargo test --locked
         working-directory: os/init
       - run: sudo --preserve-env=PATH,HOME os/try/prepare.sh ${{ matrix.arch }} made
