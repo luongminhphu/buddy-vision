@@ -141,7 +141,8 @@ impl<R: Registers> Driver<R> {
     /// Whether the card is still as it was started. One that was out for a moment has forgotten it all.
     pub fn is_open(&self) -> bool {
         let there = |w: &Range<usize>| (w.start - self.b.window.start + self.b.there) as u32;
-        self.is_there() && self.read(SETTINGS + 0x10) & !15 == there(&self.windows[0])
+        let first = &self.windows[0];
+        self.is_there() && (first.is_empty() || self.read(SETTINGS + 0x10) & !15 == there(first))
     }
 
     fn line(&self) -> bool {

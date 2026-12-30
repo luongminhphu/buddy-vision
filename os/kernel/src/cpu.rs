@@ -130,10 +130,21 @@ pub fn heard() {
     }
 }
 
-/// A device may call from now on, by its line. One processor hears it, the first.
+/// A device may call from now on, by its line, which it holds until somebody looks. One processor hears it, the first.
 pub fn listen(line: usize) {
+    listen_as(line, 0);
+}
+
+/// The same for a line that is not held: each call counts by itself.
+pub fn listen_once(line: usize) {
+    listen_as(line, 2);
+}
+
+fn listen_as(line: usize, how: u32) {
     let shared = CONTROLLER.get().0;
     let (byte, bits) = (line & 3, |at: usize| unsafe { ((shared + at) as *const u32).read_volatile() });
+    let at = 0xc00 + line / 16 * 4;
+    write(shared + at, bits(at) & !(2 << (line % 16 * 2)) | how << (line % 16 * 2));
     for (at, x) in [(0x400, 0xa0), (0x800, CALLED.get()[0] & 0xff)] {
         let at = at + (line & !3);
         write(shared + at, bits(at) & !(0xff << (byte * 8)) | x << (byte * 8));
@@ -148,13 +159,6 @@ pub fn listen_again(line: usize) {
 
 pub fn quiet(line: usize) {
     write(CONTROLLER.get().0 + 0x180 + line / 32 * 4, 1 << (line % 32));
-}
-
-/// The same for a line that is not held until someone looks: each call counts by itself.
-pub fn listen_once(line: usize) {
-    let at = CONTROLLER.get().0 + 0xc00 + line / 16 * 4;
-    write(at, unsafe { (at as *const u32).read_volatile() } | 2 << (line % 16 * 2));
-    listen(line);
 }
 
 /// Makes another processor enter the kernel.

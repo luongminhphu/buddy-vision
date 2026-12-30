@@ -71,6 +71,8 @@ const COMMAND: usize = 4;
 const ANSWERS: u16 = 1 << 1;
 const REACHES: u16 = 1 << 2;
 
+/// When the kernel last asked the card itself, in ns.
+static ASKED: Cell<u64> = Cell::new(0);
 static LENT: Cell<Option<Lent>> = Cell::new(None);
 
 fn get() -> Option<&'static mut Lent> {
@@ -92,6 +94,7 @@ impl Lent {
     }
 
     fn is_there(&self) -> bool {
+        *ASKED.get() = since_start();
         self.bridge.is_there()
     }
 
@@ -177,6 +180,7 @@ pub fn tick(now: u64) {
         return;
     }
     l.tried = now;
+    *ASKED.get() = now;
     if let Some(why) = b.nobody() {
         say!("{why}");
     } else {
@@ -193,19 +197,21 @@ const AGAIN: u64 = 1_000_000_000;
 
 /// Whether a program that wants the card has to wait until the slot has started. If it was in vain a while ago, or the
 /// card was out in between, it starts again: somebody may have put a card in, or it was too slow.
+/// Not at once, or a card that never gets right would keep its program here for ever.
 pub fn is_starting() -> bool {
     let Some(l) = get() else { return false };
     let b = &mut l.bridge;
     if b.until() == u64::MAX && l.held == [false; 2] && l.shown == 0 && since_start() - l.tried > AGAIN && !b.is_open() {
         b.restart(since_start());
+        cpu::quiet(l.slot.line);
     }
     b.until() != u64::MAX
 }
 
-/// A memory error came that no program explains. On a CM4 a question to a card that is just going away is one, and it may
-/// come when the slot is starting again already, or has just found nothing.
+/// A memory error came that no program explains. On a CM4 a question to a card that does not answer is one, and it may
+/// come when its program has ended, and the slot is starting again already or has done so.
 pub fn is_gone() -> bool {
-    get().is_some_and(|l| !l.is_there() && (l.bridge.nobody().is_none() || since_start() - l.tried < AGAIN))
+    get().is_some_and(|l| l.bridge.until() != u64::MAX || since_start() - *ASKED.get() < AGAIN)
 }
 
 /// Its interrupt came.

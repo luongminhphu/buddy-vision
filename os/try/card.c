@@ -216,7 +216,11 @@ static int pulled(void) {
   /* out for a moment while nobody has it */
   usleep(1200000);
   is(syscall(9015), 0);
-  in_turn();
+  card = open(CARD, O_RDWR), reach = open(REACH, O_RDWR);
+  is(bind_to(card, reach), 0);
+  is(pread(card, &w, 4, SETTINGS + 0x10), 4);
+  is(w >> 4 != 0, 1); /* its first window has a place again */
+  close(card), close(reach);
   return printf(wrong ? "card: %d WRONG\n" : "card: fine after it was pulled\n", wrong), !!wrong;
 }
 

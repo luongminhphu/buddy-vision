@@ -326,7 +326,11 @@ impl All {
     /// A card did not answer. True if that explains it, so that the machine goes on.
     fn memory_fails(&mut self) -> bool {
         let gone = lent::is_gone(); // before its program is ended, and the slot started again
-        self.end_with_device() || gone
+        let ended = self.end_with_device();
+        if gone && !ended {
+            say!("the card in the slot did not answer");
+        }
+        ended || gone
     }
 
     /// A card did not answer. A processor says so late, perhaps when somebody else runs already, so it ends whoever
