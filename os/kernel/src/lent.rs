@@ -11,9 +11,10 @@
 use crate::memory::{self, PAGE, READ, Space, WRITE};
 use crate::program::{BAD_ADDRESS, Cell, NO_FILE, NO_MEMORY, NOT_ALLOWED, WRONG};
 use crate::things::{self, Kind, NONE};
-use crate::slot::{self, Driver, Registers};
-use crate::tree::{Machine, Slot};
+use crate::slot::{self, Driver, HAILO_8, Registers};
+use crate::tree::{Bridge, Machine, Slot};
 use crate::{KOFF, cpu, say, since_start};
+use core::sync::atomic::AtomicU8;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Part {
@@ -21,8 +22,9 @@ pub enum Part {
     Reach, // what it may reach
 }
 
-/// The slot of a Raspberry Pi. Where it is mapped, the kernel sees each register at KOFF.
-struct Real;
+/// A machine's own registers. Where they are mapped, the kernel sees each at KOFF.
+#[derive(Clone, Copy)]
+pub struct Real;
 
 impl Registers for Real {
     fn read(&self, at: usize) -> u32 {
@@ -39,6 +41,20 @@ impl Registers for Real {
             return crate::emulated::play(at, x);
         }
         unsafe { ((at + KOFF) as *mut u32).write_volatile(x) }
+    }
+
+    fn settled(&self) -> &AtomicU8 {
+        static SETTLED: AtomicU8 = AtomicU8::new(0);
+        &SETTLED
+    }
+}
+
+/// Maps what a controller for PCI Express needs.
+pub fn show_bridge(b: &Bridge) {
+    memory::device(b.at, 0xa000);
+    if let Some(five) = &b.five {
+        memory::device(five.reset.0, 8);
+        memory::device(five.settle, 12);
     }
 }
 
@@ -123,17 +139,13 @@ pub fn start(m: &mut Machine) {
     let slot = match m.slot.take() {
         Some(slot) => slot, // of the emulator
         None => {
-            memory::device(b.at, 0xa000);
-            if let Some(five) = &b.five {
-                memory::device(five.reset.0, 8);
-                memory::device(five.settle, 12);
-            }
+            show_bridge(&b);
             let at = b.at + KOFF;
             Slot { settings: at + slot::SETTINGS, line: b.line, bell: slot::RING, reach: b.reach.clone(), shift: Driver::<Real>::shift(&b), together: false, rung: Some(at + slot::RUNG) }
         }
     };
     let Some(room) = memory::reachable_at(ROOM, ROOM, &slot.reach) else { return say!("no memory for the AI chip") };
-    let bridge = Driver::new(Real, b, room..room + ROOM);
+    let bridge = Driver::new(Real, b, HAILO_8, room..room + ROOM);
     *LENT.get() = Some(Lent { slot, bridge, tried: 0, worn: false, room, message: 0, held: [false; 2], shown: 0, used: [0; ROOM / PAGE / 64], bound: false, attached: false, ring: NONE });
 }
 

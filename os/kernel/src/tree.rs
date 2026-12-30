@@ -51,6 +51,7 @@ pub struct Bridge {
     pub there: usize,         // and where that begins to the card
     pub reach: Range<usize>,  // the memory that a card may be shown
     pub speed: u32,           // which generation of the standard, 0 when the tree does not say
+    pub lanes: u32,           // how many it has, 0 when that is what the controller says
     pub five: Option<Five>,
 }
 
@@ -117,6 +118,7 @@ pub struct Machine {
     pub card: Option<Card>,
     pub net: Option<Cable>,
     pub bridge: Option<Bridge>,
+    pub south: Option<(Bridge, [u8; 6])>, // of a Raspberry Pi 5: the way to the chip with the network, and that one's address
     pub slot: Option<Slot>, // what is different about it in an emulator
     pub ask: Ask,
     pub cpus: Few<Cpu, 16>,
@@ -184,6 +186,11 @@ fn line(node: &Node, which: usize) -> Option<usize> {
     Some(32 * (number(&i[..4]) == 0) as usize + number(&i[4..8]))
 }
 
+/// Of a network card, which the machine's software writes there. Zeros when it did not.
+fn address(node: &Node) -> [u8; 6] {
+    ["mac-address", "local-mac-address"].into_iter().find_map(|n| node.get(n)?.try_into().ok()).unwrap_or([0; 6])
+}
+
 /// Goes through all nodes. Each is shown at the end of the way that leads to it from the root.
 fn walk<'a>(all: &'a [u8], mut f: impl FnMut(&[Node<'a>])) {
     let field = |i: usize| number(&all[i * 4..i * 4 + 4]);
@@ -227,6 +234,11 @@ fn seen(buses: &[Node], mut at: usize) -> Option<usize> {
     Some(at)
 }
 
+/// Which of the machine's resets is the one of this node, the last that it names.
+fn which(node: &Node) -> usize {
+    node.get("resets").and_then(|r| r.chunks_exact(4).last()).map_or(0, number)
+}
+
 /// The slot for cards. Of its own addresses it says what kind they are, in 4 bytes before each.
 fn bridge(way: &[Node], five: bool) -> Option<Bridge> {
     let (node, above) = way.split_last().unwrap();
@@ -235,7 +247,8 @@ fn bridge(way: &[Node], five: bool) -> Option<Bridge> {
     let plain = |r: &&[u8]| number(&r[..4]) >> 24 & 3 == 2 && number(&r[4..12]) < 1 << 32;
     let window = parts("ranges").find(plain)?;
     let (from, size) = (seen(above, number(&window[12..12 + cells]))?, number(&window[12 + cells..]));
-    let memory = parts("dma-ranges").next()?;
+    // The chip with the network also finds itself there. Memory is what may be read ahead.
+    let memory = parts("dma-ranges").find(|r| number(&r[..4]) >> 30 & 1 == 1).or(parts("dma-ranges").next())?;
     let reach = number(&memory[12..12 + cells]);
     Some(Bridge {
         at: places(way).next()?.start,
@@ -244,7 +257,8 @@ fn bridge(way: &[Node], five: bool) -> Option<Bridge> {
         there: number(&window[4..12]),
         reach: reach..reach + number(&memory[12 + cells..]),
         speed: node.get("max-link-speed").map_or(0, number) as u32,
-        five: five.then_some(Five { reset: (0, 0), settle: 0 }), // see the end of read()
+        lanes: node.get("num-lanes").map_or(0, number) as u32,
+        five: five.then_some(Five { reset: (which(node), 0), settle: 0 }), // see the end of read()
     })
 }
 
@@ -277,6 +291,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
         card: None,
         net: None,
         bridge: None,
+        south: None,
         slot: None,
         ask: Ask::Nobody,
         cpus: Few::new(),
@@ -313,14 +328,13 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
     if !port.starts_with(b"/") {
         port = other_names.and_then(|n| n.each().find(|v| v.0 == port)).map_or(&[], |v| text(v.1));
     }
-    let (mut reset, mut settle, mut which) = (None, None, 0);
+    let (mut reset, mut settle) = (None, None);
     walk(all, |way| {
         let (node, above) = way.split_last().unwrap();
         // The slot of a Pi 5 is switched off in its tree until somebody writes a line in a file, for which nobody shall
-        // have to ask. The other two there are for the chip with the network, which its software has started, and for none.
+        // have to ask. Of the other two one is for the chip with the network, and one for nobody.
         if node.is("brcm,bcm2712-pcie") && node.name == b"pcie@1000110000" {
             m.bridge = bridge(way, true);
-            which = node.get("resets").and_then(|r| r.chunks_exact(4).last()).map_or(0, number);
         }
         if !node.works() {
             return;
@@ -367,9 +381,10 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             m.random = first();
         } else if node.is("brcm,bcm2711-genet-v5") {
             if let (Some(at), Some(line)) = (first(), line(node, 0)) {
-                let me = ["mac-address", "local-mac-address"].into_iter().find_map(|n| node.get(n)?.try_into().ok()).unwrap_or([0; 6]);
-                m.net = Some(Cable { at, line, me });
+                m.net = Some(Cable { at, line, me: address(node) });
             }
+        } else if node.is("raspberrypi,rp1-gem") && let Some(i) = way.iter().position(|n| n.is("brcm,bcm2712-pcie")) {
+            m.south = bridge(&way[..=i], true).map(|b| (b, address(node)));
         } else if m.card.is_none() && (node.is("brcm,bcm2711-emmc2") || node.is("brcm,bcm2712-sdhci")) {
             // The first one: the other of a Raspberry Pi 5 is for its radio.
             let mut p = places(way).map(|r| r.start);
@@ -396,13 +411,16 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             };
         }
     });
-    if let Some(five) = m.bridge.as_mut().and_then(|b| b.five.as_mut()) {
-        match (reset, settle) {
-            // 32 to a bank, and each bank has six registers.
-            (Some(reset), Some(settle)) => *five = Five { reset: (reset + which / 32 * 24, 1 << (which % 32)), settle },
-            _ => m.bridge = None,
-        }
-    }
+    let ready = |b: &mut Bridge| {
+        let Some(five) = &mut b.five else { return true };
+        let (Some(reset), Some(settle)) = (reset, settle) else { return false };
+        // 32 to a bank, and each bank has six registers.
+        let which = five.reset.0;
+        *five = Five { reset: (reset + which / 32 * 24, 1 << (which % 32)), settle };
+        true
+    };
+    m.bridge = m.bridge.take_if(|b| ready(b));
+    m.south = m.south.take_if(|s| ready(&mut s.0));
     // The clock is another node. Only one that never changes says how fast it is.
     if let Some(card) = &mut m.card {
         let which = card.clock.take();

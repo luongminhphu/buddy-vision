@@ -3,8 +3,9 @@
 //! shortcut: every frame that the switch sends here is taken and the library passes over those of others; sums are made by
 //! the processor. Both are the card's own to do when the network shows up among what costs time
 use crate::memory::{self, share};
+use crate::phy::{Change, Phy, Wires};
 use crate::{KOFF, since_start, tree};
-use net::{Coming, FRAME, Going, SECOND};
+use net::{Coming, FRAME, Going};
 
 const PORT: usize = 0x004;
 const FLUSH: usize = 0x008;
@@ -42,21 +43,8 @@ const ROOM: usize = 2048; // of a buffer
 const NOTE: usize = 64; // what the card says about a frame, or is told, in front of it
 const HEAD: usize = NOTE + 2; // and two more in front of one that came, so that addresses in it are at multiples of four
 
-// The PHY's registers: every network chip has these.
-const CONTROL: u32 = 0;
-const STATE: u32 = 1;
-const MAKER: u32 = 2;
-const BROADCOM: u16 = 0x600d;
-const WE_CAN: u32 = 4;
-const THEY_CAN: u32 = 5;
-const WE_CAN_GIGABIT: u32 = 9;
-const THEY_CAN_GIGABIT: u32 = 10;
-// And two of this maker, with more registers behind them.
-const MORE: u32 = 0x18;
-const SHADOW: u32 = 0x1c;
-
 #[derive(Clone, Copy)]
-struct Genet(usize, u32); // where it is, and the PHY's number
+struct Genet(usize); // where it is
 
 impl Genet {
     fn read(&self, what: usize) -> u32 {
@@ -67,27 +55,21 @@ impl Genet {
         unsafe { ((self.0 + what) as *mut u32).write_volatile(x) };
     }
 
-    /// Asks the PHY for a register, or sets it. It takes about 30 us: `answer` has it then.
-    fn ask(&self, what: u32, set: Option<u16>) {
-        let how = if set.is_some() { 1 << 26 } else { 1 << 27 };
-        self.write(PHY, 1 << 29 | how | self.1 << 21 | what << 16 | set.unwrap_or(0) as u32);
-    }
-
-    /// None as long as it has not answered, and an error when it could not be read.
-    fn answer(&self) -> Option<Result<u16, &'static str>> {
-        let x = self.read(PHY);
-        (x & 1 << 29 == 0).then_some(if x & 1 << 28 != 0 { Err("the chip at the cable cannot be read") } else { Ok(x as u16) })
-    }
-
-    /// The same with waiting, for the start.
-    fn phy(&self, what: u32, set: Option<u16>) -> Result<u16, &'static str> {
-        self.ask(what, set);
-        wait(1000, || self.answer()).ok_or("the chip at the cable does not answer")?
-    }
-
     fn descriptor(&self, half: usize, i: usize, buffer: usize) {
         self.write(half + i * 12 + 4, buffer as u32);
         self.write(half + i * 12 + 8, (buffer >> 32) as u32);
+    }
+}
+
+impl Wires for Genet {
+    fn ask(&self, phy: u32, what: u32, set: Option<u16>) {
+        let how = if set.is_some() { 1 << 26 } else { 1 << 27 };
+        self.write(PHY, 1 << 29 | how | phy << 21 | what << 16 | set.unwrap_or(0) as u32);
+    }
+
+    fn answer(&self) -> Option<Result<u16, ()>> {
+        let x = self.read(PHY);
+        (x & 1 << 29 == 0).then_some(if x & 1 << 28 != 0 { Err(()) } else { Ok(x as u16) })
     }
 }
 
@@ -116,15 +98,6 @@ pub struct In {
     phy: Phy,
 }
 
-/// What is asked of the PHY, one register after the other without waiting for it.
-struct Phy {
-    asked: Option<u32>,
-    gigabit: u16, // what this side can do
-    slow: u16,
-    both: u16, // what both can do: a bit of WE_CAN_GIGABIT
-    up: bool,
-}
-
 pub struct Out {
     genet: Genet,
     memory: usize,
@@ -137,7 +110,7 @@ fn bytes(at: usize, size: usize) -> &'static mut [u8] {
 }
 
 pub fn start(c: &tree::Cable) -> Result<(In, Out, [u8; 6]), &'static str> {
-    let mut g = Genet(memory::device(c.at, 0x10000), 1);
+    let g = Genet(memory::device(c.at, 0x10000));
     let mut me = c.me;
     if me == [0; 6] {
         me[..4].copy_from_slice(&g.read(ME).to_be_bytes());
@@ -200,35 +173,10 @@ pub fn start(c: &tree::Cable) -> Result<(In, Out, [u8; 6]), &'static str> {
         g.write(half + RUN, RUNS);
     }
 
-    // It is number 1 on a Raspberry Pi 4 and 400, and number 0 on a Compute Module 4.
-    if g.phy(MAKER, None) != Ok(BROADCOM) {
-        g.1 = 0;
-        if g.phy(MAKER, None)? != BROADCOM {
-            return Err("the chip at the cable is not known");
-        }
-    }
-    // The PHY moves the clock of what comes by a quarter of its beat, this side that of what goes.
-    g.phy(MORE, Some(0x7007))?;
-    let more = g.phy(MORE, None)? & 0x7ff8;
-    g.phy(MORE, Some(0x8007 | more | 0x100))?;
-    g.phy(SHADOW, Some(3 << 10))?;
-    let clock = g.phy(SHADOW, None)? & 0x3ff;
-    g.phy(SHADOW, Some(0x8000 | 3 << 10 | clock & !0x200))?;
-    // It has looked for the other end by itself since the power came. Only if it was told otherwise it starts anew, as
-    // that takes seconds.
-    // shortcut: no frames that ask the other to wait: what does not fit is lost and sent again
-    let (slow, gigabit) = (g.phy(WE_CAN, None)?, g.phy(WE_CAN_GIGABIT, None)?);
-    let (want_slow, want_gigabit) = (0x01e1, gigabit & !0x300 | 0x200);
-    if g.phy(CONTROL, None)? & 0x5c00 != 0x1000 || slow & 0xfff != want_slow || gigabit != want_gigabit {
-        g.phy(WE_CAN, Some(want_slow))?;
-        g.phy(WE_CAN_GIGABIT, Some(want_gigabit))?;
-        g.phy(CONTROL, Some(0x1200))?;
-    }
     g.write(NEWS_SEEN, !0);
     g.write(NEWS_CALLS, CAME);
-    let phy = Phy { asked: None, gigabit: want_gigabit, slow: want_slow, both: 0, up: false };
     Ok((
-        In { genet: g, memory, seen: came, ready: came, size: 0, phy },
+        In { genet: g, memory, seen: came, ready: came, size: 0, phy: Phy::new(false) },
         Out { genet: g, memory: memory + SIZE * ROOM, sent: went, done: went },
         me,
     ))
@@ -241,55 +189,19 @@ impl In {
 
     /// Whether the cable is in, and when to ask again.
     pub fn up(&mut self, now: u64) -> (bool, u64) {
-        let (g, p) = (self.genet, &mut self.phy);
-        let next = match p.asked {
-            None => Some(STATE),
-            Some(what) => {
-                let Some(x) = g.answer() else { return (p.up, now + 30_000) };
-                let Ok(x) = x else {
-                    p.asked = None; // that says nothing about the cable
-                    return (p.up, now + SECOND / 10);
-                };
-                match what {
-                    // Once it was out this says so, also when it is in again: what is on the other side may be another.
-                    STATE if x & 4 == 0 => {
-                        p.up = false;
-                        None
-                    }
-                    STATE => (!p.up).then_some(THEY_CAN_GIGABIT),
-                    THEY_CAN_GIGABIT => {
-                        p.both = x >> 2 & p.gigabit;
-                        Some(THEY_CAN)
-                    }
-                    _ => {
-                        p.up = true;
-                        go(&g, p.both & 0x300, x & p.slow);
-                        None
-                    }
-                }
-            }
-        };
-        p.asked = next;
-        match next {
-            Some(what) => {
-                g.ask(what, None);
-                (p.up, now + 40_000)
-            }
-            None => (p.up, now + if p.up { SECOND } else { SECOND / 10 }),
+        let g = self.genet;
+        let (change, next) = self.phy.tick(&g, now);
+        if let Change::In { speed, whole } = change {
+            g.write(PINS, g.read(PINS) & !(1 << 16 | 1 << 5) | 1 << 6 | 1 << 4);
+            // It takes everything (1 << 4), and nobody makes it wait (1 << 8, 1 << 28).
+            g.write(COMMAND, 3 | speed << 2 | 1 << 4 | 1 << 8 | 1 << 28 | if whole { 0 } else { 1 << 10 });
         }
+        (self.phy.up, next)
     }
-}
 
-/// The card works at the best that both sides can do.
-fn go(g: &Genet, gigabit: u16, slow: u16) {
-    let (speed, whole) = match (gigabit, slow) {
-        (1.., _) => (2, gigabit & 0x200 != 0),
-        (_, x) if x & 0x180 != 0 => (1, x & 0x100 != 0),
-        (_, x) => (0, x & 0x40 != 0),
-    };
-    g.write(PINS, g.read(PINS) & !(1 << 16 | 1 << 5) | 1 << 6 | 1 << 4);
-    // It takes everything (1 << 4), and nobody makes it wait (1 << 8, 1 << 28).
-    g.write(COMMAND, 3 | speed << 2 | 1 << 4 | 1 << 8 | 1 << 28 | if whole { 0 } else { 1 << 10 });
+    pub fn trouble(&self) -> Option<&'static str> {
+        (self.phy.known == Some(false)).then_some("the chip at the cable is not known")
+    }
 }
 
 impl Coming for In {

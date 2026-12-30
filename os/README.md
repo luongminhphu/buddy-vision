@@ -14,11 +14,11 @@ A real board needs from its `config.txt`: `enable_uart=1` for the serial port, a
 
 Files that programs write are on the memory card, and stay whole whenever the power goes: a change is there or it is not, and `fsync` returns when it is. The card needs no repair afterwards. Tried with a hundred thousand simulated cuts, and with the emulator stopped in the middle of writing. The kernel uses a card, or one of its first four partitions, only if it begins with `BUDDYSTO` (one it made) or `BUDDYNEW` (make one here); it never writes to anything else. QEMU's Raspberry Pi has no card slot that works, so the driver is tried with the same standard controller on another machine. Not yet: the fastest modes of a card, memory that is soldered on a board, more than 65536 files.
 
-The network: the kernel gets an address from the router (DHCP), asks what time it is (SNTP), and gives programs connections and datagrams through Linux's own calls, up to 512 at once (248 on a machine with 2 GB). Programs in Go serve and fetch HTTPS on it as they are. All of it is our own, TCP too: it finds the pace that the way takes and keeps it when radio loses packets, instead of slowing down (`net/src/pace.rs`). There is a driver for the network card of the Raspberry Pi 4 generation, which only an emulator has tried. Not yet: the card of a Raspberry Pi 5, which sits behind another chip; IPv6; Wi-Fi; sockets with names in the file system, which PostgreSQL can do without.
+The network: the kernel gets an address from the router (DHCP), asks what time it is (SNTP), and gives programs connections and datagrams through Linux's own calls, up to 512 at once (248 on a machine with 2 GB). Programs in Go serve and fetch HTTPS on it as they are. All of it is our own, TCP too: it finds the pace that the way takes and keeps it when radio loses packets, instead of slowing down (`net/src/pace.rs`). There are drivers for the network cards of both generations of Raspberry Pi, and neither has run on a board. That of the Pi 4 is tried in an emulator. That of the Pi 5 sits in a second chip, RP1, behind PCI Express: the kernel starts that way itself, so `config.txt` needs no line for it. No emulator has that chip, so it is tried with one that is played (`try/rp1.rs`), with cables, clocks and chips that fail. Not yet: IPv6; Wi-Fi; sockets with names in the file system, which PostgreSQL can do without.
 
 An AI chip: the Hailo-8, a card for PCI Express, has a driver of our own in `../server/face/hailo`, inside the program that finds people. The kernel only lends the card to that program, in the words that Linux has for it (VFIO and iommufd), so the same driver runs on both, and when it fails the processor finds people instead. What it tells the chip is the same, byte for byte, as what the maker's own software tells it for the same model. But no real chip has ever heard it: it is tried with a stand-in that plays the chip, also when it hangs, gets too hot or is pulled out. The slots of the Raspberry Pi 5 and the Compute Module 4 have a driver too (`kernel/src/slot.rs`), which starts the card afresh for each program, also behind a switch; no emulator has such a slot, so it is tried with one that is played (`try/slot.rs`), and never ran on a board.
 
-What there is not: USB, users or rights for each program, copies of a whole program (`fork`), and so no camera, database or web app yet.
+What there is not: the fan of a Raspberry Pi 5, which RP1 drives too and which stands still until there is a driver; USB, users or rights for each program, copies of a whole program (`fork`), and so no camera, database or web app yet.
 
     os/try/try.sh    builds the kernel, starts it with programs that behave and that do not, and checks the outcome
 
@@ -40,6 +40,8 @@ GitHub runs the same after each change. Among other things it counts how long on
 - `kernel/src/sockets.rs` Linux's calls for the network
 - `kernel/src/cable.rs` where the network card, the network library and the rest of the kernel meet
 - `kernel/src/genet.rs` the network card of a Raspberry Pi 4 and Compute Module 4
+- `kernel/src/gem.rs` the network card of a Raspberry Pi 5, and `kernel/src/rp1.rs` the chip it is in
+- `kernel/src/phy.rs` the chip that drives the cable, the same on both
 - `net/` addresses, connections, datagrams, DHCP, time, and who gets which frame; it knows nothing of the kernel and is tried on any computer, over a simulated bad wire, with `net/try.sh`
 - `kernel/src/lent.rs` a card that a program drives by itself
 - `kernel/src/program.rs` loading a program

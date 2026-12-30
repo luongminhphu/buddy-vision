@@ -18,9 +18,9 @@ pub fn find(m: &mut Machine) {
         let at = bus + (slot << 15);
         let read = |x: usize| unsafe { ((at + x) as *const u32).read_volatile() };
         let write = |x: usize, value: u32| unsafe { ((at + x) as *mut u32).write_volatile(value) };
-        if read(0) == HAILO_8 {
+        if read(0) == HAILO_8.who {
             m.slot = Some(open(at));
-            m.bridge = Some(Bridge { at: PLAYED, line: 0, window: CARDS..CARDS + (1 << 20), there: CARDS, reach: 0..0, speed: 0, five: None });
+            m.bridge = Some(Bridge { at: PLAYED, line: 0, window: CARDS..CARDS + (1 << 20), there: CARDS, reach: 0..0, speed: 0, lanes: 0, five: None });
             PLAY.get().1 = at;
             continue;
         }

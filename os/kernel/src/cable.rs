@@ -2,7 +2,10 @@
 //! through the kernel, and what became possible is told to those who wait.
 #[cfg(feature = "emulated")]
 use crate::virtio;
-use crate::{KOFF, cpu, genet, memory, program::Cell, random, say, since_start, sockets, tree::Machine};
+use crate::lent::{Real, show_bridge};
+use crate::rp1::{self, Chip};
+use crate::{KOFF, cpu, gem, genet, memory, program::Cell, random, say, since_start, slot::Driver, sockets, tree::Machine};
+use core::arch::asm;
 use net::{BLOCK, Coming, Going, Home, NOWHERE, Net, SOCKETS};
 
 /// After so long in one visit the network goes on in the next one, a little later, so that programs run in between.
@@ -37,10 +40,32 @@ impl Home for Here {
     }
 }
 
+/// The card of a Raspberry Pi 5. What comes and what goes is one thing there.
+pub struct South;
+
+static SOUTH: Cell<Option<Chip<Real>>> = Cell::new(None);
+
+impl South {
+    fn chip() -> &'static mut Chip<Real> {
+        SOUTH.get().as_mut().unwrap()
+    }
+}
+
+impl gem::World for Real {
+    fn share(&self, at: *const u8, size: usize, forget: bool) {
+        memory::share(at, size, forget);
+    }
+
+    fn order(&self) {
+        unsafe { asm!("dmb osh") };
+    }
+}
+
 /// The cards that this kernel has a driver for. Without one there are still connections inside the machine.
 pub enum Card<G, #[cfg(feature = "emulated")] V> {
     Nobody,
     Genet(G),
+    Rp1(South),
     #[cfg(feature = "emulated")]
     Virtio(V),
 }
@@ -59,6 +84,7 @@ impl Coming for In {
         match self {
             Card::Nobody => None,
             Card::Genet(c) => c.frame(),
+            Card::Rp1(_) => South::chip().frame(),
             #[cfg(feature = "emulated")]
             Card::Virtio(c) => c.frame(),
         }
@@ -68,6 +94,7 @@ impl Coming for In {
         match self {
             Card::Nobody => {}
             Card::Genet(c) => c.seen(),
+            Card::Rp1(_) => South::chip().gem.seen(),
             #[cfg(feature = "emulated")]
             Card::Virtio(c) => c.seen(),
         }
@@ -79,6 +106,7 @@ impl Going for Out {
         match self {
             Card::Nobody => None,
             Card::Genet(c) => c.room(),
+            Card::Rp1(_) => South::chip().gem.room(),
             #[cfg(feature = "emulated")]
             Card::Virtio(c) => c.room(),
         }
@@ -88,6 +116,7 @@ impl Going for Out {
         match self {
             Card::Nobody => {}
             Card::Genet(c) => c.send(size),
+            Card::Rp1(_) => South::chip().gem.send(size),
             #[cfg(feature = "emulated")]
             Card::Virtio(c) => c.send(size),
         }
@@ -100,6 +129,7 @@ impl In {
         match self {
             Card::Nobody => {}
             Card::Genet(c) => c.heard(),
+            Card::Rp1(_) => South::chip().heard(),
             #[cfg(feature = "emulated")]
             Card::Virtio(c) => c.heard(),
         }
@@ -110,9 +140,27 @@ impl In {
         match self {
             Card::Nobody => (false, u64::MAX),
             Card::Genet(c) => c.up(now),
+            Card::Rp1(_) => South::chip().up(now),
             #[cfg(feature = "emulated")]
             Card::Virtio(c) => (c.up(), now + net::SECOND),
         }
+    }
+
+    /// Why there is no network, or none for a moment.
+    fn trouble(&self) -> Option<&'static str> {
+        match self {
+            Card::Genet(c) => c.trouble(),
+            Card::Rp1(_) => South::chip().trouble,
+            _ => None,
+        }
+    }
+
+    /// Whether it may have news although nobody called, whether it has to begin again, and whether it was given frames
+    /// that nobody has seen go.
+    fn wants(&self) -> (bool, bool, bool) {
+        let Card::Rp1(_) = self else { return (false, false, false) };
+        let gem = &South::chip().gem;
+        (gem.called, gem.wrong, gem.going)
     }
 }
 
@@ -122,6 +170,7 @@ struct Cable {
     called: bool,
     rest: u64, // it does nothing until then
     up: bool,
+    trouble: Option<&'static str>,
     ask: u64, // when to look whether the cable is in
     told: u64, // which place was told
 }
@@ -130,6 +179,15 @@ static CABLE: Cell<Option<Cable>> = Cell::new(None);
 
 pub fn net() -> &'static mut Net<Here, impl Coming, impl Going> {
     &mut CABLE.get().as_mut().unwrap().net
+}
+
+/// The address of a card, or one of our own when it has none.
+fn mine(mut me: [u8; 6], home: &mut Here) -> [u8; 6] {
+    if me == [0; 6] || me[0] & 1 != 0 {
+        me[..].copy_from_slice(&home.luck().to_le_bytes()[..6]);
+        me[0] = me[0] & 0xfc | 2; // not of a maker
+    }
+    me
 }
 
 pub fn start(m: &Machine, total: usize) {
@@ -146,16 +204,28 @@ pub fn start(m: &Machine, total: usize) {
             Err(why) => say!("no network: {why}"),
         }
     }
+    if let Some((b, address)) = m.south.clone() {
+        show_bridge(&b);
+        memory::device(b.window.start, rp1::RP1.shown);
+        match memory::reachable_at(gem::SIZE, gem::SIZE, &b.reach) {
+            None => say!("no network: no memory for the card"),
+            Some(at) => {
+                memory::share((at + KOFF) as *const u8, gem::SIZE, true);
+                let rings = memory::past_caches(at, gem::RINGS);
+                let gem = gem::Gem::new(Real, at + Driver::<Real>::shift(&b), rings as *mut u8, (at + gem::RINGS + KOFF) as *mut u8);
+                line = b.line;
+                (card, out, me) = (Card::Rp1(South), Card::Rp1(South), mine(address, &mut home));
+                *SOUTH.get() = Some(Chip::new(Driver::new(Real, b, rp1::RP1, at..at + gem::SIZE), gem, me));
+            }
+        }
+    }
     #[cfg(feature = "emulated")]
     if m.net.is_none() && m.watchdog.is_none() && let Some((i, o, address, l)) = virtio::start() {
         (card, out, me, line) = (Card::Virtio(i), Card::Virtio(o), address, l);
     }
-    if me == [0; 6] || me[0] & 1 != 0 {
-        me[..].copy_from_slice(&home.luck().to_le_bytes()[..6]);
-        me[0] = me[0] & 0xfc | 2; // one of our own, not of a maker
-    }
+    me = mine(me, &mut home);
     sockets::start();
-    *CABLE.get() = Some(Cable { net: Net::new(home, card, out, me), line, called: true, rest: 0, up: false, ask: 0, told: 0 });
+    *CABLE.get() = Some(Cable { net: Net::new(home, card, out, me), line, called: true, rest: 0, up: false, trouble: None, ask: 0, told: 0 });
     if line != 0 {
         let [a, b, c, d, e, f] = me;
         say!("the network card is {a:02x}:{b:02x}:{c:02x}:{d:02x}:{e:02x}:{f:02x}; {} MB for connections", size >> 20);
@@ -180,6 +250,12 @@ pub fn tick(now: u64) {
             (c.up, c.called) = (up, true);
             say!("the network cable is {}", if up { "in" } else { "out" });
         }
+        let trouble = c.net.card.trouble();
+        if trouble != c.trouble {
+            c.trouble = trouble;
+            trouble.inspect(|why| say!("no network: {why}"));
+        }
+        c.called |= c.net.card.wants().0;
     }
     if now >= c.rest && (c.called || now >= c.net.until()) {
         c.called = false;
@@ -187,6 +263,13 @@ pub fn tick(now: u64) {
         if cpu::visited() > ENOUGH {
             c.rest = since_start() + PAUSE;
         }
+        if c.net.card.wants().1 {
+            c.ask = 0;
+        }
+    }
+    // Here at the end: what was sent on the way through this counts, too.
+    if c.net.card.wants().2 {
+        c.ask = c.ask.min(now + gem::PUSH);
     }
     while let Some(i) = c.net.news() {
         sockets::news(i);

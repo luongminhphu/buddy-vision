@@ -23,7 +23,8 @@ fn main() {
             // Its window ends where the machine's own registers begin, and it does not reach beyond 3 GB.
             // On the others it is for the USB chip.
             let slot = file.contains("cm4");
-            assert_eq!(m.bridge, slot.then_some(Bridge { at: 0xfd50_0000, line: 180, window: 0x6_0000_0000..0x6_4000_0000, there: 0xc000_0000, reach: 0..0xc000_0000, speed: 0, five: None }));
+            assert_eq!(m.bridge, slot.then_some(Bridge { at: 0xfd50_0000, line: 180, window: 0x6_0000_0000..0x6_4000_0000, there: 0xc000_0000, reach: 0..0xc000_0000, speed: 0, lanes: 0, five: None }));
+            assert_eq!(m.south, None);
             assert_eq!(cpus, [(0, Some(0xd8)), (1, Some(0xe0)), (2, Some(0xe8)), (3, Some(0xf0))]);
             assert_eq!(m.reserved.iter().next(), Some(&(0..0x1000))); // where the processors wait
             assert_eq!(memory, [0..0x3b40_0000, 0x4000_0000..0xfc00_0000, 0x1_0000_0000..0x1_8000_0000, 0x1_8000_0000..0x2_0000_0000]);
@@ -32,9 +33,11 @@ fn main() {
             assert_eq!((m.interrupts, m.ask), ([0x10_7fff_9000, 0x10_7fff_a000], Ask::Smc));
             assert_eq!(m.random, Some(0x10_7d20_8000));
             assert_eq!(m.card, Some(Card { at: 0x10_00ff_f000, more: Some(0x10_00ff_f400), line: 305, clock: Some(200_000_000), reach: 0..1 << 32, shift: 0 }));
-            assert_eq!(m.net, None); // its card is behind another chip
+            assert_eq!(m.net, None); // it is behind another chip
             let five = Some(Five { reset: (0x10_0150_4330, 1 << 11), settle: 0x10_0011_9500 });
-            assert_eq!(m.bridge, Some(Bridge { at: 0x10_0011_0000, line: 256, window: 0x1b_8000_0000..0x1c_0000_0000, there: 0x8000_0000, reach: 0..0x10_0000_0000, speed: 2, five }));
+            assert_eq!(m.bridge, Some(Bridge { at: 0x10_0011_0000, line: 256, window: 0x1b_8000_0000..0x1c_0000_0000, there: 0x8000_0000, reach: 0..0x10_0000_0000, speed: 2, lanes: 1, five }));
+            let five = Some(Five { reset: (0x10_0150_4330, 1 << 12), settle: 0x10_0011_9500 });
+            assert_eq!(m.south, Some((Bridge { at: 0x10_0012_0000, line: 266, window: 0x1f_0000_0000..0x1f_ffff_fffc, there: 0, reach: 0..0x10_0000_0000, speed: 2, lanes: 4, five }, [0; 6])));
             assert_eq!(cpus, [(0, None), (0x100, None), (0x200, None), (0x300, None)]);
             assert_eq!(m.hidden.iter().next(), Some(&(0..0x8_0000))); // the machine's software
             assert_eq!(memory, [0..0x3fc0_0000, 0x4000_0000..0x4_0000_0000]);

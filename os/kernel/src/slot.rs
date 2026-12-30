@@ -1,5 +1,6 @@
 //! The PCI Express slot of a Raspberry Pi 5 and of a Compute Module 4, from no power to a card that a program can drive:
-//! the controller, the line to the card, a switch between them if there is one, and the card's windows.
+//! the controller, the line to the card, a switch between them if there is one, and the card's windows. On a Pi 5 the
+//! same controller also leads to the chip with the network, see rp1.rs.
 //!
 //! It never waits: the scheduler calls `tick`, and each step says when the next is due. So the kernel serves everybody
 //! else in the 0.1 s that the standard gives a card to wake. It touches nothing but `Registers`, so it is tried on any
@@ -9,15 +10,29 @@
 //! description.
 use crate::tree::Bridge;
 use core::ops::Range;
+use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
-/// The one kind of card that a program of ours can drive.
-pub const HAILO_8: u32 = 0x2864_1e60;
+/// What shall be behind a controller, and how much of the processor's addresses leads to it.
+#[derive(Clone, Copy)]
+pub struct Wanted {
+    pub who: u32,
+    pub shown: usize,
+    pub missing: &'static str,
+}
+
+/// The one kind of card that a program of ours can drive. Its three windows need 36 KB.
+pub const HAILO_8: Wanted = Wanted { who: 0x2864_1e60, shown: 1 << 20, missing: "no AI chip is in the slot" };
 
 /// By physical address, 32 bits at a time.
 pub trait Registers {
     fn read(&self, at: usize) -> u32;
     fn write(&self, at: usize, x: u32);
+    /// How far the lines of a Pi 5 are measured, which all its controllers share: see SETTLED.
+    fn settled(&self) -> &AtomicU8;
 }
+
+const BY_ANOTHER: u8 = 1; // it goes on now
+const SETTLED: u8 = 2;
 
 // Of the controller. Up to 0x1000 it is a bridge as the standard describes it.
 const ABILITY: usize = 0xac; // what the standard says about its line
@@ -45,7 +60,7 @@ const IN_MORE: usize = 0x40d4;
 const IN_MORE_WHERE: usize = 0x410c;
 const SILENCE: usize = 0x4170;
 pub const RUNG: usize = 0x4508; // a 1 says that the call was heard
-const DEAF: usize = 0x4510;
+pub const DEAF: usize = 0x4510;
 const HEARS: usize = 0x4514;
 pub const SETTINGS: usize = 0x8000; // of the card that WHOSE names
 const WHOSE: usize = 0x9000;
@@ -53,8 +68,6 @@ const SWITCHES: usize = 0x9210; // of a CM4 only: 1 holds the card in reset, 2 t
 
 /// Where the card writes to call, and what. Below 4 GB, as some cards know no more.
 pub const RING: (usize, usize) = (0xffff_fffc, 0x6540);
-/// How much of the processor's addresses leads to the card. The three windows of a Hailo-8 need 36 KB.
-const SHOWN: usize = 1 << 20;
 
 const US: u64 = 1_000;
 const MS: u64 = 1_000_000;
@@ -85,31 +98,31 @@ enum Seen {
 
 pub struct Driver<R> {
     r: R,
-    b: Bridge,
+    pub b: Bridge,
+    wanted: Wanted,
     room: Range<usize>, // all the memory that the card shall reach. A power of two, at a multiple of itself
     step: Step,
     next: u64, // when the next step is due, in ns
     until: u64, // when a step gives up
-    settled: bool,
     card: u32, // its number behind the slot, for WHOSE
     pub windows: [Range<usize>; 6], // of the card, as the processor sees them
 }
 
 impl<R: Registers> Driver<R> {
-    pub fn new(r: R, b: Bridge, room: Range<usize>) -> Self {
+    pub fn new(r: R, b: Bridge, wanted: Wanted, room: Range<usize>) -> Self {
         assert!(room.len().is_power_of_two() && room.start.is_multiple_of(room.len()));
-        Driver { r, b, room, step: Step::Begin, next: 0, until: 0, settled: false, card: 0, windows: [const { 0..0 }; 6] }
+        Driver { r, b, wanted, room, step: Step::Begin, next: 0, until: 0, card: 0, windows: [const { 0..0 }; 6] }
     }
 
-    fn read(&self, at: usize) -> u32 {
+    pub fn read(&self, at: usize) -> u32 {
         self.r.read(self.b.at + at)
     }
 
-    fn write(&self, at: usize, x: u32) {
+    pub fn write(&self, at: usize, x: u32) {
         self.r.write(self.b.at + at, x);
     }
 
-    fn change(&self, at: usize, mask: u32, x: u32) {
+    pub fn change(&self, at: usize, mask: u32, x: u32) {
         self.write(at, self.read(at) & !mask | x);
     }
 
@@ -121,6 +134,9 @@ impl<R: Registers> Driver<R> {
 
     /// From the start: whatever the card was at, it forgets.
     pub fn restart(&mut self, now: u64) {
+        if self.step == Step::Settling {
+            self.r.settled().store(0, Relaxed);
+        }
         (self.step, self.next) = (Step::Begin, now);
     }
 
@@ -185,7 +201,7 @@ impl<R: Registers> Driver<R> {
     fn go(&mut self, now: u64) -> (Step, u64) {
         match self.step {
             Step::Begin => {
-                if self.b.five.is_none() || self.settled {
+                if self.b.five.is_none() || self.r.settled().load(Relaxed) == SETTLED {
                     self.hold_card(true);
                     (Step::Hold, 200 * US)
                 } else {
@@ -193,8 +209,12 @@ impl<R: Registers> Driver<R> {
                     (Step::Settle, 200 * US)
                 }
             }
-            // The Pi 5 measures its lines once. All its slots share that, so what is done already stays done.
+            // The Pi 5 measures its lines once. All its slots share that, so what is done already stays done, and what
+            // another one began is left to it.
+            Step::Settle if self.r.settled().load(Relaxed) == BY_ANOTHER => (Step::Settle, 100 * US),
+            Step::Settle if self.r.settled().load(Relaxed) == SETTLED => (Step::Begin, 0),
             Step::Settle => {
+                self.r.settled().store(BY_ANOTHER, Relaxed);
                 let at = self.b.five.as_ref().unwrap().settle;
                 if self.r.read(at + 8) & 1 == 0 {
                     self.r.write(at, self.r.read(at) | 1);
@@ -205,10 +225,14 @@ impl<R: Registers> Driver<R> {
             Step::Settling => {
                 let at = self.b.five.as_ref().unwrap().settle;
                 if self.r.read(at + 8) & 1 == 0 {
-                    return if now < self.until { (Step::Settling, 100 * US) } else { (Step::Nobody("the slot does not settle"), 0) };
+                    if now < self.until {
+                        return (Step::Settling, 100 * US);
+                    }
+                    self.r.settled().store(0, Relaxed);
+                    return (Step::Nobody("the slot does not settle"), 0);
                 }
                 self.r.write(at, self.r.read(at) & !1);
-                self.settled = true;
+                self.r.settled().store(SETTLED, Relaxed);
                 self.hold_card(true); // its software may have looked for a disk there, and left it running
                 (Step::Hold, 200 * US)
             }
@@ -269,14 +293,14 @@ impl<R: Registers> Driver<R> {
                 }
                 self.write(0x18, 0xff_0100); // whatever is not the controller itself is behind it
                 match self.look(1, 1) {
-                    Seen::Card if self.windows.iter().all(|w| w.end <= self.b.window.start + SHOWN) => {
+                    Seen::Card if self.windows.iter().all(|w| w.end <= self.b.window.start + self.wanted.shown) => {
                         self.pass(0);
                         self.write(WHOSE, self.card); // and that stays so
                         (Step::Ready, 0)
                     }
                     Seen::Card => (Step::Nobody("the card in the slot wants too much room"), 0),
                     Seen::Perhaps if now < self.until => (Step::Look, 10 * MS),
-                    _ => (Step::Nobody("no AI chip is in the slot"), 0),
+                    _ => (Step::Nobody(self.wanted.missing), 0),
                 }
             }
             Step::Ready | Step::Nobody(_) => (self.step, 0),
@@ -320,7 +344,7 @@ impl<R: Registers> Driver<R> {
         }
         self.write(OUT, b.there as u32);
         self.write(OUT + 4, high(b.there));
-        let (first, last) = (b.window.start >> 20, (b.window.start + SHOWN - 1) >> 20);
+        let (first, last) = (b.window.start >> 20, (b.window.start + self.wanted.shown - 1) >> 20);
         self.change(OUT_MB, 0xfff0_fff0, (last as u32 & 0xfff) << 20 | (first as u32 & 0xfff) << 4);
         self.change(OUT_HIGH, 0xff, first as u32 >> 12);
         self.change(OUT_HIGH + 4, 0xff, last as u32 >> 12);
@@ -333,10 +357,10 @@ impl<R: Registers> Driver<R> {
         self.write(BELL_WHAT, 0xffe0_0000 | RING.1 as u32);
         self.change(ENDS, 0xc, 0); // the lower byte first
         self.change(KIND, 0xff_ffff, 0x06_0400); // a bridge
-        // The line never dozes, see above; one lane on a Pi 5, which has pins for no more.
+        // The line never dozes, see above. A slot of a Pi 5 has pins for one lane, whatever its controller says.
         self.change(LINE, 0xc00, 0);
-        if five {
-            self.change(LINE, 0x3f0, 1 << 4);
+        if b.lanes != 0 && self.read(LINE) >> 4 & 0x3f != b.lanes {
+            self.change(LINE, 0x3f0, b.lanes << 4);
             self.change(PHY, 8, 8);
         }
         if b.speed != 0 {
@@ -345,7 +369,7 @@ impl<R: Registers> Driver<R> {
         }
     }
 
-    /// Looks for the AI chip, also behind a switch, which is how a board with two places does it. Only the way that is
+    /// Looks for the card, also behind a switch, which is how a board with two places does it. Only the way that is
     /// looked at has numbers for its buses, so that no two parts ever answer to the same one; and only the way to the
     /// chip is opened. `places` is how many may be on this bus: a line has one at its end, a switch has many inside.
     fn look(&mut self, bus: u32, places: u32) -> Seen {
@@ -354,7 +378,7 @@ impl<R: Registers> Driver<R> {
             let name = bus << 20 | place << 15;
             self.write(WHOSE, name);
             let who = self.read(SETTINGS);
-            if who == HAILO_8 {
+            if who == self.wanted.who {
                 self.card = name;
                 let windows = windows(|at| self.read(SETTINGS + at), |at, x| self.write(SETTINGS + at, x), self.b.there);
                 let here = |at: usize| at - self.b.there + self.b.window.start;
@@ -400,7 +424,7 @@ impl<R: Registers> Driver<R> {
 
     /// A bridge lets through what is for the card, and what the card says.
     fn pass(&self, settings: usize) {
-        let (first, last) = (self.b.there as u32, (self.b.there + SHOWN - 1) as u32);
+        let (first, last) = (self.b.there as u32, (self.b.there + self.wanted.shown - 1) as u32);
         self.write(settings + 0x1c, 0xf0); // no ports,
         self.write(settings + 0x20, last & 0xfff0_0000 | first >> 16 & 0xfff0);
         self.write(settings + 0x24, 0xfff0); // and no second window: they end before they begin
@@ -410,26 +434,29 @@ impl<R: Registers> Driver<R> {
     }
 }
 
-/// Asks a card how large its windows are, and puts them one behind the other, from this address on. Says where they are.
+/// Asks a card how large its windows are, and puts them one behind the other, from this address on, the largest first:
+/// so none leaves a gap. Says where they are.
 pub fn windows(read: impl Fn(usize) -> u32, write: impl Fn(usize, u32), mut free: usize) -> [Range<usize>; 6] {
-    let mut windows = [const { 0..0 }; 6];
+    let mut sizes = [0; 6];
     let mut i = 0;
     while i < 6 {
         let at = 0x10 + i * 4;
         write(at, !0);
         let said = read(at);
-        let size = (!(said & !15)).wrapping_add(1) as usize;
-        if size > 0 {
-            free = free.next_multiple_of(size.max(4096)); // no two in one page, as pages are what programs get
-            windows[i] = free..free + size;
-            write(at, free as u32);
-            free += size;
-        }
-        if said & 6 == 4 {
+        sizes[i] = (!(said & !15)).wrapping_add(1) as usize;
+        if said & 6 == 4 && i < 5 {
             i += 1;
             write(0x10 + i * 4, 0); // the upper half
         }
         i += 1;
+    }
+    let mut windows = [const { 0..0 }; 6];
+    while let Some(i) = (0..6).filter(|i| sizes[*i] > 0).max_by_key(|i| sizes[*i]) {
+        let size = core::mem::take(&mut sizes[i]);
+        free = free.next_multiple_of(size.max(4096)); // no two in one page, as pages are what programs get
+        windows[i] = free..free + size;
+        write(0x10 + i * 4, free as u32);
+        free += size;
     }
     windows
 }

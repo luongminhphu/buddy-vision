@@ -78,6 +78,8 @@ done
 rustc=$(cd "$here/../kernel" && rustup which rustc)
 "$rustc" --edition 2024 -o "$out/boards" "$here/boards.rs"
 "$rustc" --edition 2024 -O -o "$out/slot" "$here/slot.rs"
+"$rustc" --edition 2024 -O --crate-type rlib --crate-name net -o "$out/libnet.rlib" "$here/../net/src/lib.rs"
+"$rustc" --edition 2024 -O -C debug-assertions --extern "net=$out/libnet.rlib" -o "$out/rp1" "$here/rp1.rs"
 # The driver of the AI chip, and what stands in for the chip.
 hailo=$here/../../server/face/hailo
 (cd "$hailo" && cargo build --release --quiet --locked --features stand-in --example stand_in
@@ -215,6 +217,8 @@ beside board 4 "$out"/bcm2711*
 beside board 5 "$out"/bcm2712*
 slot_starts() { if said=$("$out/slot" 2>&1); then echo 'ok   the slot of a Raspberry Pi 5 and a CM4 starts, stops and says what is in it'; else echo 'FAIL the slot of a Raspberry Pi'; echo "$said"; fi; }
 beside slot_starts
+rp1_works() { if said=$("$out/rp1" 2>&1); then echo 'ok   the network card of a Raspberry Pi 5 sends and receives, and comes back after every fault'; else echo 'FAIL the network card of a Raspberry Pi 5'; echo "$said"; fi; }
+beside rp1_works
 ready='4 processors are ready.*all programs are done'
 kernel=moved extra=,virtualization=on check 'another address, and started as a Raspberry Pi 5 does it' 'once /together' "$ready"
 # What starts the kernel may leave more switched on above it than Linux's rules promise: here, that a look at the

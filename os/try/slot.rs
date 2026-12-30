@@ -2,37 +2,46 @@
 //! strict as the machine is known to be, or stricter: whoever asks what is held in reset, or a card before its time,
 //! would make the real one stand still, and fails here.
 #[path = "../kernel/src/slot.rs"]
-mod slot;
+#[allow(dead_code)]
+pub mod slot;
 #[path = "../kernel/src/tree.rs"]
 #[allow(dead_code)]
-mod tree;
-use slot::{Driver, HAILO_8, RING, Registers, SETTINGS};
+pub mod tree;
+use slot::{Driver, RING, Registers, SETTINGS};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use tree::{Bridge, Five};
 
-const MS: u64 = 1_000_000;
+pub const CHIP: u32 = slot::HAILO_8.who;
+pub const MS: u64 = 1_000_000;
 const NVME: u32 = 0x5008_1e4b;
-const AT: usize = 0x10_0011_0000;
+pub const AT: usize = 0x10_0011_0000;
 const RESETS: usize = 0x10_0150_4330;
 const SETTLE: usize = 0x10_0011_9500;
-const ROOM: std::ops::Range<usize> = 0x80_0000..0x100_0000;
+pub const ROOM: std::ops::Range<usize> = 0x80_0000..0x100_0000;
 
 /// A card, or one end of a switch. Its settings are those that a driver may change.
 #[derive(Default)]
-struct Part {
-    who: u32,
+pub struct Part {
+    pub who: u32,
     port: u32, // 5 the upper end of a switch, 6 a lower one, 0 a card
     wakes: u64, // so long after the reset it can say what it is
-    windows: [u32; 6], // size, and what kind
-    set: BTreeMap<usize, u32>,
+    pub windows: [u32; 6], // size, and what kind
+    pub list: bool, // it has a list of whom it calls, in its first window
+    pub set: BTreeMap<usize, u32>,
     behind: Vec<(u32, Part)>, // by its place
 }
 
 impl Part {
-    fn card(who: u32, wakes: u64) -> Part {
-        Part { who, wakes, windows: if who == HAILO_8 { [0x4000 | 12, 0, 0x1000 | 12, 0, 0x4000 | 12, 0] } else { [0x4000 | 4, 0, 0, 0, 0, 0] }, ..Default::default() }
+    pub fn card(who: u32, wakes: u64) -> Part {
+        Part { who, wakes, windows: if who == CHIP { [0x4000 | 12, 0, 0x1000 | 12, 0, 0x4000 | 12, 0] } else { [0x4000 | 4, 0, 0, 0, 0, 0] }, ..Default::default() }
+    }
+
+    /// The chip with the network, see rp1.rs.
+    pub fn south(who: u32) -> Part {
+        Part { who, list: true, windows: [0x4000, 0x40_0000, 0x1_0000, 0, 0, 0], ..Default::default() }
     }
 
     /// With two places, as the boards for a chip and a disk have it.
@@ -46,7 +55,7 @@ impl Part {
         self.behind.iter_mut().for_each(|b| b.1.forget());
     }
 
-    fn get(&self, at: usize) -> u32 {
+    pub fn get(&self, at: usize) -> u32 {
         let set = self.set.get(&at).copied().unwrap_or(0);
         let bridge = self.port != 0;
         match at {
@@ -54,7 +63,9 @@ impl Part {
             0xc => (bridge as u32) << 16,
             0x34 => 0x40,
             0x40 => 0x5005, // may call; the next one is at 0x50
-            0x50 => self.port << 20 | 0x10,
+            0x50 => self.port << 20 | 0x10 | (self.list as u32) * 0xb000,
+            0xb0 if self.list => set & 3 << 30 | 60 << 16 | 0x11,
+            0xb4 if self.list => 0x2000,
             0x10..0x28 if !bridge => match self.windows[(at - 0x10) / 4] {
                 0 if at > 0x10 && self.windows[(at - 0x14) / 4] & 4 != 0 => set, // the upper half
                 0 => 0,
@@ -107,42 +118,43 @@ impl Part {
 
     /// Whether the AI chip may write to memory: every bridge on the way must pass that on.
     fn speaks(&self) -> bool {
-        self.who == HAILO_8 && self.windows[0] != 0 || self.get(4) & 4 != 0 && self.behind.iter().any(|b| b.1.speaks())
+        self.who == CHIP && self.windows[0] != 0 || self.get(4) & 4 != 0 && self.behind.iter().any(|b| b.1.speaks())
     }
 
     /// No part that is not on the way to the chip may hear or say anything.
     fn others_sleep(&self) -> bool {
-        let on_way = self.who == HAILO_8 || self.speaks_somewhere();
+        let on_way = self.who == CHIP || self.speaks_somewhere();
         (on_way || self.get(4) == 0) && self.behind.iter().all(|b| b.1.others_sleep())
     }
 
     fn speaks_somewhere(&self) -> bool {
-        self.who == HAILO_8 || self.behind.iter().any(|b| b.1.speaks_somewhere())
+        self.who == CHIP || self.behind.iter().any(|b| b.1.speaks_somewhere())
     }
 }
 
-struct Board {
-    now: u64,
+pub struct Board {
+    pub now: u64,
     five: bool,
     bridge_on: bool,
     changed: u64, // when the bridge was last switched
     settled: Option<u64>,
+    measured: usize, // how often somebody wrote to what measures the lines
     card_on: Option<u64>, // since when it is out of reset
     held: u64,
     pll: Vec<u32>,
     pll_free: u64,
     set: BTreeMap<usize, u32>,
     line_after: u64,
-    out: bool, // somebody pulled the card
-    slot: Option<Part>,
-    resets: usize,
+    pub out: bool, // somebody pulled the card
+    pub slot: Option<Part>,
+    pub resets: usize,
 }
 
 #[derive(Clone)]
-struct Played(Rc<RefCell<Board>>);
+pub struct Played(pub Rc<RefCell<Board>>, pub Rc<AtomicU8>);
 
 impl Board {
-    fn has_line(&self) -> bool {
+    pub fn has_line(&self) -> bool {
         self.slot.is_some() && !self.out && self.bridge_on && self.card_on.is_some_and(|t| self.now >= t + self.line_after)
     }
 
@@ -190,7 +202,7 @@ impl Board {
     }
 
     /// Where a card finds what it asks for at this address: in memory, or it rings.
-    fn reaches(&self, at: usize) -> Option<usize> {
+    pub fn reaches(&self, at: usize) -> Option<usize> {
         let get = |at| self.set.get(&at).copied().unwrap_or(0) as usize;
         let count = if self.five { 10 } else { 3 };
         let hits: Vec<usize> = (0..count).filter_map(|i| {
@@ -208,7 +220,7 @@ impl Board {
     }
 
     /// Who hears the processor at this address.
-    fn shown(&self, at: usize) -> Vec<(u32, usize, u32)> {
+    pub fn shown(&self, at: usize) -> Vec<(u32, usize, u32)> {
         let get = |at| self.set.get(&at).copied().unwrap_or(0) as usize;
         let (mb, high) = (get(0x4070), (get(0x4080) & 0xff, get(0x4084) & 0xff));
         let (first, last) = (high.0 << 12 | mb >> 4 & 0xfff, high.1 << 12 | mb >> 20);
@@ -224,6 +236,10 @@ impl Board {
 }
 
 impl Registers for Played {
+    fn settled(&self) -> &AtomicU8 {
+        &self.1
+    }
+
     fn read(&self, at: usize) -> u32 {
         let mut b = self.0.borrow_mut();
         if (SETTLE..SETTLE + 12).contains(&at) {
@@ -252,6 +268,7 @@ impl Registers for Played {
         let now = b.now;
         match at {
             SETTLE => {
+                b.measured += 1;
                 b.settled = b.settled.or(Some(now + 300_000));
                 return;
             }
@@ -284,20 +301,20 @@ impl Registers for Played {
     }
 }
 
-fn board(five: bool, slot: Option<Part>) -> (Played, Driver<Played>) {
+pub fn board(five: bool, slot: Option<Part>) -> (Played, Driver<Played>) {
     board_left(five, slot, !five)
 }
 
 /// `on`: its software has been there before, and left the card running.
 fn board_left(five: bool, slot: Option<Part>, on: bool) -> (Played, Driver<Played>) {
-    let b = Board { now: 5 * MS, five, bridge_on: on, changed: 0, settled: (five && on).then_some(0), card_on: on.then_some(0), held: 0, pll: vec![], pll_free: 0, set: BTreeMap::new(), line_after: 30 * MS, out: false, slot, resets: 0 };
-    let played = Played(Rc::new(RefCell::new(b)));
+    let b = Board { now: 5 * MS, five, bridge_on: on, changed: 0, settled: (five && on).then_some(0), measured: 0, card_on: on.then_some(0), held: 0, pll: vec![], pll_free: 0, set: BTreeMap::new(), line_after: 30 * MS, out: false, slot, resets: 0 };
+    let played = Played(Rc::new(RefCell::new(b)), Rc::default());
     let b = if five {
-        Bridge { at: AT, line: 256, window: 0x1b_8000_0000..0x1c_0000_0000, there: 0x8000_0000, reach: 0..64 << 30, speed: 2, five: Some(Five { reset: (RESETS, 1 << 11), settle: SETTLE }) }
+        Bridge { at: AT, line: 256, window: 0x1b_8000_0000..0x1c_0000_0000, there: 0x8000_0000, reach: 0..64 << 30, speed: 2, lanes: 1, five: Some(Five { reset: (RESETS, 1 << 11), settle: SETTLE }) }
     } else {
-        Bridge { at: AT, line: 180, window: 0x6_0000_0000..0x6_4000_0000, there: 0xc000_0000, reach: 0..3 << 30, speed: 0, five: None }
+        Bridge { at: AT, line: 180, window: 0x6_0000_0000..0x6_4000_0000, there: 0xc000_0000, reach: 0..3 << 30, speed: 0, lanes: 0, five: None }
     };
-    (played.clone(), Driver::new(played, b, ROOM))
+    (played.clone(), Driver::new(played, b, slot::HAILO_8, ROOM))
 }
 
 /// Lets time go on until the driver is done. Says how long that took, in ms.
@@ -318,7 +335,7 @@ fn wait(b: &Played, d: &mut Driver<Played>) -> u64 {
 /// The chip is there, and all that a program and the chip may do works; all that they may not does not.
 fn works(b: &Played, d: &Driver<Played>, five: bool) {
     assert!(d.is_ready() && d.is_there() && d.nobody().is_none());
-    assert_eq!(b.read(AT + SETTINGS), HAILO_8);
+    assert_eq!(b.read(AT + SETTINGS), CHIP);
     let (sizes, b) = ([0x4000, 0, 0x1000, 0, 0x4000, 0], b.0.borrow());
     let from = if five { 0x1b_8000_0000 } else { 0x6_0000_0000 };
     b.slot.as_ref().unwrap().hears(0); // looks at all windows on the way
@@ -342,13 +359,14 @@ fn answers(b: &Played, d: &Driver<Played>) {
     b.write(AT + SETTINGS + 4, 6);
     let b = b.0.borrow();
     for (i, w) in d.windows.iter().enumerate().filter(|w| !w.1.is_empty()) {
-        assert_eq!(b.shown(w.start), [(HAILO_8, i, 0)]);
-        assert_eq!(b.shown(w.end - 1), [(HAILO_8, i, w.len() as u32 - 1)]);
+        assert_eq!(b.shown(w.start), [(CHIP, i, 0)]);
+        assert_eq!(b.shown(w.end - 1), [(CHIP, i, w.len() as u32 - 1)]);
     }
 }
 
+#[allow(dead_code)]
 fn main() {
-    let chip = || Part::card(HAILO_8, 0);
+    let chip = || Part::card(CHIP, 0);
     for five in [true, false] {
         // Alone, behind a switch with a disk, behind two switches, and both ways round.
         let behind = |a, b| Part::switch(vec![(1, a), (2, b)]);
@@ -378,7 +396,7 @@ fn main() {
             assert!(d.is_there() && !d.is_open());
         }
         // One that takes its time.
-        for slot in [Part::card(HAILO_8, 700 * MS), behind(Part::card(NVME, 900 * MS), Part::card(HAILO_8, 600 * MS))] {
+        for slot in [Part::card(CHIP, 700 * MS), behind(Part::card(NVME, 900 * MS), Part::card(CHIP, 600 * MS))] {
             let (b, mut d) = board(five, Some(slot));
             wait(&b, &mut d);
             works(&b, &d, five);
@@ -388,7 +406,7 @@ fn main() {
             (None, 0, "no card is in the slot", 310),
             (Some(Part::card(NVME, 0)), 0, "no AI chip is in the slot", 110),
             (Some(Part::switch(vec![(1, Part::card(NVME, 0))])), 0, "no AI chip is in the slot", 110),
-            (Some(Part::card(HAILO_8, 5000 * MS)), 0, "no AI chip is in the slot", 1120),
+            (Some(Part::card(CHIP, 5000 * MS)), 0, "no AI chip is in the slot", 1120),
             (Some(chip()), 400 * MS, "no card is in the slot", 310),
         ] {
             let (b, mut d) = board(five, slot);
@@ -418,7 +436,7 @@ fn main() {
         }
         // It goes away at any moment of the start: the driver comes to an end and asks nobody who is not there.
         for at in 0..400 {
-            let (b, mut d) = board(five, Some(behind(Part::card(NVME, 0), Part::card(HAILO_8, 150 * MS))));
+            let (b, mut d) = board(five, Some(behind(Part::card(NVME, 0), Part::card(CHIP, 150 * MS))));
             let until = b.0.borrow().now + at * MS / 2;
             while d.until() != u64::MAX && d.until() < until {
                 let now = b.0.borrow().now.max(d.until());
@@ -432,5 +450,17 @@ fn main() {
             }
         }
     }
+    // Another controller measures the lines right now: this one waits for it, and then does not do it again.
+    let (b, mut d) = board(true, Some(chip()));
+    b.1.store(1, Relaxed);
+    for _ in 0..100 {
+        let now = b.0.borrow().now.max(d.until());
+        b.0.borrow_mut().now = now;
+        assert!(!d.tick(now) && b.0.borrow().settled.is_none());
+    }
+    (b.0.borrow_mut().settled, _) = (Some(0), b.1.store(2, Relaxed));
+    wait(&b, &mut d);
+    works(&b, &d, true);
+    assert_eq!((b.0.borrow().settled, b.0.borrow().measured), (Some(0), 0));
     println!("slot: fine");
 }

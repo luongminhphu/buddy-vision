@@ -100,6 +100,15 @@ pub fn device(at: usize, size: usize) -> usize {
     at + KOFF
 }
 
+/// The same memory once more, for the kernel, on a way that goes past the caches: for what a card writes at any time.
+/// Nobody may use the usual way to it any more.
+pub fn past_caches(at: usize, size: usize) -> usize {
+    const AGAIN: usize = 0x60_0000_0000; // no machine has anything there
+    share((at + KOFF) as *const u8, size, true);
+    map(at + KOFF + AGAIN, at..at + size, PAST_CACHES | NOT_BY_KERNEL);
+    at + KOFF + AGAIN
+}
+
 /// The whole pages of memory that are left without some of its pieces.
 fn without(memory: &Few<Range<usize>, 16>, taken: &mut [Range<usize>], mut f: impl FnMut(Range<usize>)) {
     taken.sort_unstable_by_key(|r| r.start);
