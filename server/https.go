@@ -215,7 +215,8 @@ func (a *app) obtainCertificate(ctx context.Context) error {
 			return err
 		}
 	}
-	if order, err = client.WaitOrder(ctx, order.URI); err != nil {
+	where := order.URI // only the first answer has it for certain
+	if order, err = client.WaitOrder(ctx, where); err != nil {
 		return err
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -226,7 +227,8 @@ func (a *app) obtainCertificate(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	chain, _, err := client.CreateOrderCert(ctx, order.FinalizeURL, ask, true)
+	order.URI = where
+	chain, _, err := client.CreateCertFromOrder(ctx, order, ask, true)
 	if err != nil {
 		return err
 	}
