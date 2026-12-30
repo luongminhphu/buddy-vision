@@ -542,8 +542,24 @@ impl All {
     }
 
     /// Looks at the clock and at what changed.
+    /// Once a minute, who waits for what: a check that never ends says why.
+    #[cfg(feature = "try")]
+    fn tell(&mut self, now: u64) {
+        static NEXT: Cell<u64> = Cell::new(60_000_000_000);
+        if now < *NEXT.get() {
+            return;
+        }
+        *NEXT.get() = now + 60_000_000_000;
+        say!("after a minute: {} spaces to empty, {} to close; the disk looks again at {}, the network at {}", self.emptying, self.closing, disk::until(), cable::until());
+        for own in self.threads.iter().filter(|own| own.state != State::Free) {
+            say!("  thread {} of {}: {:?}, until {}, for {:x}, in call {} {:x?}", own.id, self.programs[own.program].id, own.state, own.until, own.wants, own.frame.x[8], &own.frame.x[..4]);
+        }
+    }
+
     fn news(&mut self) {
         let now = since_start();
+        #[cfg(feature = "try")]
+        self.tell(now);
         disk::tick(now);
         cable::tick(now);
         self.feed_port(now);
