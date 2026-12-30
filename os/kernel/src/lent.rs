@@ -107,9 +107,11 @@ pub fn start(slot: Option<Slot>) {
 
 /// Its interrupt came.
 pub fn heard(line: usize) {
-    if let Some(l) = get().filter(|l| l.slot.line == line && l.ring != NONE) {
+    if let Some(l) = get().filter(|l| l.slot.line == line) {
         cpu::quiet(line); // until its program has looked: one that rings without end must not keep everybody busy
-        things::all().count(l.ring);
+        if l.ring != NONE {
+            things::all().count(l.ring);
+        }
     }
 }
 
@@ -130,8 +132,9 @@ pub fn part(name: &[u8]) -> Option<Part> {
 
 pub fn open(part: Part) -> Result<Kind, isize> {
     let l = get().ok_or(NO_FILE)?;
-    // Nobody gets in who would share its memory with someone else.
-    if l.held[part as usize] || l.shown > 0 {
+    // Nobody gets in who would share its memory with someone else. While somebody holds what it may reach, whatever is
+    // shown is theirs, and the card is of no use to others.
+    if l.held[part as usize] || l.shown > 0 && !l.held[Part::Reach as usize] {
         return Err(BUSY);
     }
     l.held[part as usize] = true;
@@ -305,7 +308,8 @@ pub fn ask(part: Part, space: &mut Space, what: usize, at: usize, done: usize, m
             }
             let end = part.end - ours;
             let pages = (place + done) / PAGE..(place + end) / PAGE;
-            if pages.clone().any(|i| l.used[i / 64] >> (i % 64) & 1 != 0) {
+            let look = if done == 0 { place / PAGE..(place + size) / PAGE } else { pages.clone() }; // all or nothing
+            if look.into_iter().any(|i| l.used[i / 64] >> (i % 64) & 1 != 0) {
                 return Err(THERE);
             }
             space.lend(part, l.room + place + done, l.slot.together).ok_or(NO_MEMORY)?;

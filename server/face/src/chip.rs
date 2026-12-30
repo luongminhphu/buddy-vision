@@ -77,15 +77,15 @@ impl<M: Machine> Finder for Chip<M> {
 
 type Load<'a> = Box<dyn Fn() -> TractResult<Box<dyn Finder>> + 'a>;
 type Started = hailo::Result<Option<Box<dyn Finder>>>;
-/// Begins to start the chip, and gives what says how that went. None: not yet.
-type Start = Box<dyn FnMut() -> Box<dyn FnMut() -> Option<Started>>>;
+/// Begins to start the chip, and gives what waits so long to hear how that went. None: not yet.
+type Start = Box<dyn FnMut() -> Box<dyn FnMut(Duration) -> Option<Started>>>;
 
 /// The chip if it works, else the processor. Starting the chip takes a while, and one that is broken takes seconds; so
-/// nobody waits for it, and the processor finds the people until it is there.
+/// nobody waits for it longer than the processor needs to get ready, which finds the people until it is there.
 pub struct Either<'a> {
     start: Start,
     chip: Option<Box<dyn Finder>>,
-    starting: Option<Box<dyn FnMut() -> Option<Started>>>,
+    starting: Option<Box<dyn FnMut(Duration) -> Option<Started>>>,
     seen: bool, // there is a chip, or was
     /// When to try the chip again, and how long to wait after that. None where there is no chip.
     again: Option<(Instant, Duration)>,
@@ -94,6 +94,7 @@ pub struct Either<'a> {
 }
 
 const REST: Duration = Duration::from_secs(60);
+const READY: Duration = Duration::from_secs(1); // about what the processor takes to load its model
 
 impl<'a> Either<'a> {
     /// The maker's files are not part of this program: without them the processor does it.
@@ -109,9 +110,9 @@ impl<'a> Either<'a> {
                 let (tell, told) = mpsc::channel();
                 let start = start.clone();
                 std::thread::spawn(move || tell.send(start()));
-                Box::new(move || match told.try_recv() {
+                Box::new(move |wait| match told.recv_timeout(wait) {
                     Ok(how) => Some(how.map(|chip| chip.map(|c| Box::new(c) as Box<dyn Finder>))),
-                    Err(mpsc::TryRecvError::Empty) => None,
+                    Err(mpsc::RecvTimeoutError::Timeout) => None,
                     Err(_) => Some(Err("the driver of the AI chip failed".into())),
                 })
             }),
@@ -121,18 +122,18 @@ impl<'a> Either<'a> {
 
     fn with(start: Start, load: Load<'a>) -> TractResult<Either<'a>> {
         let mut e = Either { start, chip: None, starting: None, seen: false, again: Some((Instant::now(), REST)), load, processor: None };
-        e.try_the_chip();
+        e.try_the_chip(READY);
         if e.chip.is_none() {
             e.processor = Some((e.load)()?); // a home without its models hears of it now
         }
         Ok(e)
     }
 
-    fn try_the_chip(&mut self) {
+    fn try_the_chip(&mut self, wait: Duration) {
         if self.starting.is_none() && self.chip.is_none() && self.again.is_some_and(|(at, _)| Instant::now() >= at) {
             self.starting = Some((self.start)());
         }
-        let Some(how) = self.starting.as_mut().and_then(|s| s()) else { return };
+        let Some(how) = self.starting.as_mut().and_then(|s| s(wait)) else { return };
         self.starting = None;
         let rest = self.again.map_or(REST, |a| a.1);
         match how {
@@ -156,7 +157,7 @@ impl<'a> Either<'a> {
 
 impl Finder for Either<'_> {
     fn find(&mut self, small: &RgbImage, least: f32, tell: &mut dyn FnMut(Cell)) -> TractResult<()> {
-        self.try_the_chip();
+        self.try_the_chip(Duration::ZERO);
         if let Some(chip) = &mut self.chip {
             match chip.find(small, least, tell) {
                 Ok(()) => return Ok(()),
@@ -225,7 +226,7 @@ mod tests {
         let mut finder = Either {
             start: Box::new(move || {
                 let mut how = Some(Chip::start(card.clone(), &fake::program(), model()).map(|c| Some(Box::new(c) as Box<dyn Finder>)));
-                Box::new(move || how.take())
+                Box::new(move |_| how.take())
             }),
             chip: None,
             starting: None,

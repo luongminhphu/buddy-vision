@@ -156,7 +156,12 @@ static void in_turn(void) {
   is(open(REACH, O_RDWR), -EBUSY);
   munmap(ours + ROOM - 4096, 4096);
   is((reach = open(REACH, O_RDWR)) > 0, 1);
-  is(map(reach, other, 1 << 16, at), 0);
+  is(map(reach, other, 1 << 16, at + (1 << 20)), 0);
+  is(map(reach, ours = some(2 << 20), 2 << 20, at), -EEXIST);
+  is(mprotect(ours, 4096, 1), 0); /* all or nothing: none of it went to the card */
+  is((card = open(CARD, O_RDWR)) > 0, 1); /* this order is right too */
+  is(bind_to(card, reach), 0);
+  close(card);
   close(reach);
   is(open(REACH, O_RDWR), -EBUSY);
   munmap(other, 1 << 16);
