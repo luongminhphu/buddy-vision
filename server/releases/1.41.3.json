@@ -1,0 +1,8 @@
+{
+  "version": "1.41.3",
+  "date": "2026-12-30T11:19:51+07:00",
+  "title": {"vi": "Tìm thiết bị cho cổng nhanh hơn", "en": "Devices for the gateway are found sooner"},
+  "better": [
+    {"vi": "Tìm thiết bị Shelly và Tasmota để nối vào cổng thiết bị mất ít thời gian hơn.", "en": "Looking for Shelly and Tasmota devices to connect to the device gateway takes less time."}
+  ]
+}
