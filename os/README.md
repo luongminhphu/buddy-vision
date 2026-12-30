@@ -98,7 +98,7 @@ Not there yet, and what then does not work:
 ## Trying it
 
 ```sh
-os/try/prepare.sh x86_64 /tmp/pc                          # builds everything, 10 minutes the first time
+sh os/try/prepare.sh x86_64 /tmp/pc                          # builds everything, 10 minutes the first time
 unshare -rn python3 os/try/try.py x86_64 /tmp/pc          # lists the trials
 unshare -rn python3 os/try/try.py x86_64 /tmp/pc power update
 ```
@@ -106,10 +106,10 @@ unshare -rn python3 os/try/try.py x86_64 /tmp/pc power update
 A whole hub takes half an hour the first time. The trial `second` has two hubs and needs a real root:
 
 ```sh
-os/try/prepare-hub.sh x86_64 /tmp/hub
+sh os/try/prepare-hub.sh x86_64 /tmp/hub
 unshare -rn python3 os/try/hub.py x86_64 /tmp/hub all
 sudo unshare -nmp --fork --mount-proc python3 os/try/hub.py x86_64 /tmp/hub second
-sudo os/try/copy.sh <the files of postgres:19-alpine> /tmp/hub/hub   # a copy from a hub on Docker
+sudo sh os/try/copy.sh <the files of postgres:19-alpine> /tmp/hub/hub   # a copy from a hub on Docker
 ```
 
 The same with `arm64`. It needs clang, lld, llvm, flex, bison, bc, zstd, cpio, erofs-utils, fdisk, dosfstools, mtools, QEMU and its

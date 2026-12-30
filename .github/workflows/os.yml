@@ -76,7 +76,7 @@ jobs:
           key: hub-${{ matrix.arch }}-${{ steps.made.outputs.hub }}
       - run: cargo test --locked
         working-directory: os/hub/db
-      - run: sudo --preserve-env=PATH,HOME,WORK os/try/prepare-hub.sh ${{ matrix.arch }} made
+      - run: sudo --preserve-env=PATH,HOME,WORK sh os/try/prepare-hub.sh ${{ matrix.arch }} made
         env: {WORK: "${{ github.workspace }}/work"}
       - run: |
           sudo chown -R "$USER" work made
@@ -85,5 +85,5 @@ jobs:
         run: |
           docker create --name db postgres:19-alpine
           mkdir docker && docker export db | sudo tar x -C docker
-          sudo os/try/copy.sh docker made/hub
+          sudo sh os/try/copy.sh docker made/hub
           sudo unshare -nmp --fork --mount-proc python3 os/try/hub.py x86_64 made second
