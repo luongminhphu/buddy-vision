@@ -80,7 +80,6 @@ type onvifConn struct {
 	tapo   *tapoLink                                                                            // signs in at a Tapo camera
 	more   func(context.Context) []option                                                       // what its maker's cloud adds, nil for most
 	traits atomic.Pointer[traits]                                                               // does not change while the camera stays open
-	noTile atomic.Bool                                                                          // its light profile gave no good picture
 
 	pictures sync.Map // profile token -> address of its snapshot: asking for it takes as long as a move
 }
@@ -264,6 +263,9 @@ func (c *onvifConn) snapshot(ctx context.Context) ([]byte, string, error) {
 
 const tileWidth = 640 // at least, for a picture in a list
 
+// noTile remembers until when the light profile of a camera is not asked for a picture again, as it gave no good one.
+var noTile sync.Map // camera -> time.Time
+
 // sameShape allows for sizes that are rounded to what a video encoder takes.
 func sameShape(w, h, w2, h2 int) bool {
 	return w > 0 && h > 0 && max(w*h2-w2*h, w2*h-w*h2)*33 <= w*h2
@@ -280,17 +282,20 @@ func (c *onvifConn) tilePicture(ctx context.Context) ([]byte, string, error) {
 			light = p
 		}
 	}
-	if light.Token == first.Token || c.noTile.Load() {
+	until, _ := noTile.Load(c.cam)
+	if again, known := until.(time.Time); light.Token == first.Token || known && time.Now().Before(again) {
 		return c.snapshotOf(ctx, first)
 	}
 	data, kind, err := c.snapshotOf(ctx, light)
+	rest := connLife // whatever went wrong, the first profile is asked for a while
 	if err == nil {
 		size, bad := jpeg.DecodeConfig(bytes.NewReader(data))
 		if bad == nil && size.Width >= tileWidth && sameShape(first.Width, first.Height, size.Width, size.Height) {
 			return data, kind, nil
 		}
+		rest = 24 * time.Hour // it is made that way, and only new firmware may change it
 	}
-	c.noTile.Store(true) // whatever went wrong, the first profile is asked from now on
+	noTile.Store(c.cam, time.Now().Add(rest))
 	if errors.Is(err, errCameraUnreachable) {
 		return nil, "", err // waiting for it twice would not help
 	}

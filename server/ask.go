@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -9,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -144,19 +142,6 @@ func parseAnswer(text string) (answer, error) {
 		a.State = "unknown"
 	}
 	return a, nil
-}
-
-// shrink bounds what is sent: camera pictures reach 4K, which costs more and can pass API limits.
-// A higher quality number makes a smaller and rougher picture, as ffmpeg counts it.
-func shrink(ctx context.Context, picture []byte, width, quality int) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-i", "pipe:0", "-vf", fmt.Sprintf("scale='min(%d,iw)':-2", width), "-frames:v", "1", "-q:v", strconv.Itoa(quality), "-f", "mjpeg", "pipe:1")
-	cmd.Stdin = bytes.NewReader(picture)
-	var out, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &stderr
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("shrink picture: %w: %s", err, stderr.String())
-	}
-	return out.Bytes(), nil
 }
 
 func (a *app) answer(ctx context.Context, text, cameraID string, sees scope) (answer, error) {

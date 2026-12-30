@@ -1219,6 +1219,7 @@ func (a *app) listOptions(w http.ResponseWriter, r *request) error {
 			vendorRefused.Delete(conn.cam)
 			vendorRefused.Delete(refusedPort(conn.cam))
 			makerClosed.Delete(conn.cam)
+			noTile.Delete(conn.cam)
 		}
 		at = time.Now()
 		if list, err = conn.options(r.Context()); err != nil {

@@ -643,13 +643,13 @@ func TestTilePicture(t *testing.T) {
 		name, source, size string
 		picture            []byte
 		want               string
-		asked              string // where a profile's picture is, in two calls
+		asked              string // where a profile's picture is, by two connections
 	}{
-		{"light", "src", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", small, string(small), "light"},
-		{"useless", "src", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", []byte("no picture"), "main", "light main"},
-		{"squeezed", "src", "<tt:Width>704</tt:Width><tt:Height>576</tt:Height>", small, "main", "main"},
-		{"tiny", "src", "<tt:Width>320</tt:Width><tt:Height>180</tt:Height>", small, "main", "main"},
-		{"another lens", "src2", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", small, "main", "main"},
+		{"light", "src", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", small, string(small), "light light"},
+		{"useless", "src", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", []byte("no picture"), "main", "light main main"},
+		{"squeezed", "src", "<tt:Width>704</tt:Width><tt:Height>576</tt:Height>", small, "main", "main main"},
+		{"tiny", "src", "<tt:Width>320</tt:Width><tt:Height>180</tt:Height>", small, "main", "main main"},
+		{"another lens", "src2", "<tt:Width>640</tt:Width><tt:Height>360</tt:Height>", small, "main", "main main"},
 	} {
 		f := newFakeCamera(t, "Generic")
 		var asked []string
@@ -676,8 +676,8 @@ func TestTilePicture(t *testing.T) {
 			}
 			return true
 		}
-		conn := mustOpen(t, f.camera())
 		for range 2 {
+			conn := mustOpen(t, f.camera()) // what was learnt outlives the connection
 			if data, _, err := conn.tilePicture(t.Context()); err != nil || !strings.Contains(string(data), x.want) {
 				t.Errorf("%s: %d bytes, %v", x.name, len(data), err)
 			}
