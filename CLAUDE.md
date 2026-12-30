@@ -46,13 +46,13 @@ Chỉ giữ một thành phần trung gian có sẵn khi tự viết sẽ kém a
 
 ## Buddy OS: nền Linux, phần riêng tự viết
 
-Người dùng chọn ngày 30/12/2026: Buddy OS chạy trên nhân Linux rút gọn, phần riêng viết bằng Rust. Nhân tự viết trước đó đã xoá khỏi repo (bản cuối ở commit `2749643`), không viết lại nếu người dùng không yêu cầu.
+Người dùng chọn ngày 30/12/2026: Buddy OS chạy trên nhân Linux 7.4 rút gọn, phần riêng viết bằng Rust. Nhân tự viết trước đó đã xoá khỏi repo (bản cuối ở commit `2749643`), không viết lại nếu người dùng không yêu cầu.
 
-- **Linux lo**: nhân, driver, mạng, hệ thống file, bản vá bảo mật. Dùng bản hỗ trợ dài hạn ở một phiên bản cố định, bỏ phần app không dùng, không vá nhân nếu còn cách khác.
+- **Linux lo**: nhân, driver, mạng, hệ thống file, bản vá bảo mật. Dùng một phiên bản cố định, bỏ phần app không dùng, không vá nhân nếu còn cách khác. Linux 7.4 không phải bản dài hạn: khi bản 7.4 hết được vá thì lên bản kế tiếp, sau khi qua hết phép thử. Có bản dài hạn mới thì hỏi người dùng có muốn dừng ở đó không.
 - **Tự viết bằng Rust, đi từ nhu cầu của app**: khởi động, giữ các chương trình chạy, cập nhật và quay về bản cũ, theo dõi sức khoẻ máy. Không mang theo Docker, systemd, SSH hay trình quản lý gói.
 - **Mượn có kiểm soát**: đồ có sẵn được dựng từ mã nguồn ở phiên bản cố định, chỉnh cho đúng chip, bộ nhớ và ổ đĩa của máy đích, đo trước và sau. Chỉnh nào không cho lợi ích đo được thì bỏ. Mỗi thay đổi là một bản vá nhỏ áp lại tự động, để lấy được bản vá bảo mật ngay khi có. Không đổi định dạng dữ liệu, giao thức sao chép hay thuật toán mã hoá.
 - **Tự viết phải chứng minh được**: qua cùng bộ thử với thứ nó thay, gồm cả lúc hỏng, bị tấn công và mất điện, và số đo không kém hơn. Chưa đạt thì chưa thay. Mã nguồn của người khác chỉ đọc để lấy sự kiện, không chép, giữ đúng giấy phép.
-- **Nhiều nền phần cứng**: không gắn với riêng Raspberry Pi. Cùng một dòng nhân Linux 7.3 hỗ trợ dài hạn, một ảnh cho chip ARM và một ảnh cho chip Intel, AMD. Ảnh tự nhận ra máy lúc khởi động và chỉ bật driver máy đó cần. Thứ tự làm: Pi 5 với Hailo-8, máy tính mini có chip AI của Intel hoặc AMD, rồi Rockchip RK3588.
+- **Nhiều nền phần cứng**: không gắn với riêng Raspberry Pi. Cùng một mã nguồn nhân, một ảnh cho chip ARM và một ảnh cho chip Intel, AMD. Ảnh tự nhận ra máy lúc khởi động và chỉ bật driver máy đó cần. Thứ tự làm: Pi 5 với Hailo-8, máy tính mini có chip AI của Intel hoặc AMD, rồi Rockchip RK3588.
 - **Người dùng đánh giá bằng kết quả trên máy thật**, không cần đọc code: app chạy liên tục 30 ngày, rút điện 20 lần không mất dữ liệu đã báo là lưu xong, bản cập nhật lỗi thì tự quay về bản cũ. Chưa đạt cả ba thì chưa thay Docker, và phải nói rõ điều nào mới thử trên máy ảo.
 - **Không viết lại thứ của app đang chạy tốt** chỉ vì nó không phải của mình.
 
