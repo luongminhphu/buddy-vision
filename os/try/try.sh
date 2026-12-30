@@ -21,7 +21,7 @@ start() { # <command line of the kernel> <more for the emulator>...
   command=$1
   shift
   if [ "${board:-}" = pi4 ]; then
-    machine=(-M raspi4b -dtb "$out/pi4.dtb" -monitor none -serial null -serial stdio)
+    machine=(-M raspi4b -dtb "$out/pi4.dtb" ${most:+-monitor none} -serial null -serial stdio)
   else
     machine=(-M "virt,gic-version=2,highmem-ecam=off${extra:-}" -cpu "${cpu:-cortex-a72}" -smp 4 -m 2048)
     [ -n "${wire+wire}" ] || machine+=(-nic none)
@@ -34,7 +34,15 @@ start() { # <command line of the kernel> <more for the emulator>...
     if [ "${board:-}" = pi4 ]; then machine+=(-net nic,netdev=n); else machine+=(-global virtio-mmio.force-legacy=false -device virtio-net-device,netdev=n); fi
     house="$apart python3 $here/wire.py $wire --"
   fi
-  timeout -k 5 ${signal:+-s $signal} "${most:-200}" $house $pin "${QEMU:-qemu-system-aarch64}" "${machine[@]}" -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/${files:-files}" -append "$command" "$@" < /dev/null
+  local how=0 asks= door=$out/door$BASHPID
+  if [ -z "${most:-}" ]; then # it should end by itself
+    machine+=(-monitor "unix:$door,server=on,wait=off")
+    python3 "$here/still.py" "$door" "${asks_after:-190}" "$here/../kernel/target/${kernel:-kernel}/aarch64-unknown-none-softfloat/release/buddy-kernel" &
+    asks=$!
+  fi
+  timeout -k 5 ${signal:+-s $signal} "${most:-200}" $house $pin "${QEMU:-qemu-system-aarch64}" "${machine[@]}" -nographic ${again--no-reboot} -kernel "$out/${kernel:-kernel}" -initrd "$out/${files:-files}" -append "$command" "$@" < /dev/null || how=$?
+  [ -z "$asks" ] || kill "$asks" 2> /dev/null
+  return $how
 }
 apart="unshare -n"
 [ "$(id -u)" = 0 ] || apart="sudo env PATH=$PATH unshare -n"
