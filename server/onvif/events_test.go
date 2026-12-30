@@ -30,8 +30,8 @@ func newFlaky(t *testing.T, answer func(op string, nth int, body string) string)
 		op := operation.FindStringSubmatch(string(body))[1]
 		f.mu.Lock()
 		f.asks = append(f.asks, op)
-		nth := f.count(op)
 		f.mu.Unlock()
+		nth := f.count(op)
 		inner := ""
 		switch said := answer(op, nth, string(body)); {
 		case said == "cut":
@@ -51,8 +51,15 @@ func newFlaky(t *testing.T, answer func(op string, nth int, body string) string)
 	return f, &Client{Web: f.Client(), Device: f.URL}
 }
 
+// asked is safe while the camera still answers: a cut connection ends the call before the handler.
+func (f *flaky) asked() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.asks)
+}
+
 func (f *flaky) count(op string) (n int) {
-	for _, x := range f.asks {
+	for _, x := range f.asked() {
 		if x == op {
 			n++
 		}
@@ -102,8 +109,8 @@ func TestPullSendsNothingToAnotherDevice(t *testing.T) {
 	})
 	other := fmt.Errorf("%w: another device", ErrUnreachable)
 	err := c.Pull(t.Context(), f.URL, func() {}, func(context.Context) error { return other }, func(string) {})
-	if want := []string{"CreatePullPointSubscription", "PullMessages"}; !errors.Is(err, other) || !slices.Equal(f.asks, want) {
-		t.Errorf("%v after %v", err, f.asks)
+	if want := []string{"CreatePullPointSubscription", "PullMessages"}; !errors.Is(err, other) || !slices.Equal(f.asked(), want) {
+		t.Errorf("%v after %v", err, f.asked())
 	}
 }
 
@@ -139,6 +146,8 @@ func TestPullLives(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 400*time.Millisecond)
 			defer cancel()
 			c.Pull(ctx, f.URL, func() {}, here, func(string) {})
+			mu.Lock()
+			defer mu.Unlock()
 			if n := f.count("CreatePullPointSubscription"); n != x.creates || longOnes != x.longOnes {
 				t.Errorf("%d subscriptions, %d of them long", n, longOnes)
 			}
