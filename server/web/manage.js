@@ -11,6 +11,15 @@ const UNITS = [[/(tC|temperature|temp)$/i, '°C'], [/(rh|humidity|percent)$/i, '
 /** The unit that a device most likely means, from what it calls the number. */
 export const unitOf = path => UNITS.find(([x]) => x.test(path))?.[1] ?? '';
 
+const POINTS = { power: tr('Công suất'), energy: tr('Điện đã dùng'), energyOut: tr('Điện đã phát'), voltage: tr('Điện áp'), current: tr('Dòng điện'), frequency: tr('Tần số'), temperature: tr('Nhiệt độ'), battery: tr('Pin'), health: tr('Độ bền pin') };
+const KINDS = { u16: tr('16 bit'), i16: tr('16 bit có dấu'), u32: tr('32 bit'), i32: tr('32 bit có dấu'), f32: tr('32 bit số lẻ'), u32s: tr('32 bit đảo'), i32s: tr('32 bit có dấu đảo'), f32s: tr('32 bit số lẻ đảo'), u64: tr('64 bit'), bit: tr('Bật tắt') };
+/** What a device calls a number, or what it is when that is known: "voltage2" is the voltage of the second phase. */
+const sayField = n => {
+  const [, what, phase] = /^([a-zA-Z]+)(\d?)$/.exec(n.measures ?? '') ?? [];
+  if (POINTS[what]) return phase ? tr`${POINTS[what]} pha ${phase}` : POINTS[what];
+  return n.path?.startsWith('modbus:') ? KINDS[n.field.split('/')[2]] : n.field;
+};
+
 const PLACES = [[/xưởng|nhà máy|factory|plant|workshop/i, 'factory'], [/(^|\s)kho(\s|$)|warehouse|depot/i, 'warehouse'], [/văn phòng|công ty|chi nhánh|cửa hàng|quán|office|branch|company|shop|store/i, 'building-2'], [/vườn|trang trại|garden|farm/i, 'trees']];
 /** The picture for a place, from the name that people gave it. */
 export const pictureOf = name => PLACES.find(([x]) => x.test(name.normalize()))?.[1] ?? 'house';
@@ -268,40 +277,72 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
     const which = h('div', { className: 'stack' }), what = h('div', { className: 'stack' }), save = h('button', { className: 'primary', disabled: true }, tr('Lưu'));
     let turn = 0;
     const ready = () => { save.disabled = !next.address || (next.kind === 'number' && !next.field); };
+    let modbus = false, choosing = () => measure();
+    /** What was read, to choose one of. */
+    const choose = (list, label, start, more) => {
+      const pick = i => { const n = list[i]; next.field = n?.field ?? ''; next.path = n?.path ?? ''; unit.value = n?.unit ?? unitOf(next.field); ready(); };
+      pick(start);
+      return [field(label, select(list.map((n, i) => [String(i), `${sayField(n)}: ${figure(n.value, 2)}${n.unit ? ` ${n.unit}` : ''}`]), String(start), v => pick(+v))), more, h('div', { className: 'pair' }, field(tr('Tên gọi'), name), field(tr('Đơn vị'), unit)), limits(next)].filter(Boolean);
+    };
     const measure = () => {
       if (next.kind === 'online') { what.replaceChildren(field(tr('Tên gọi'), name)); return ready(); }
-      const path = h('input', { type: 'text', spellcheck: false, placeholder: '/rpc/Shelly.GetStatus', maxLength: 300 }), found = h('div', { className: 'stack' }), clear = () => { next.field = ''; found.replaceChildren(); ready(); };
-      path.oninput = clear;
+      const found = h('div', { className: 'stack' }), clear = () => { next.field = ''; found.replaceChildren(); ready(); };
       clear();
+      if (modbus) return measureModbus(found, clear);
+      const path = h('input', { type: 'text', spellcheck: false, placeholder: '/rpc/Shelly.GetStatus', maxLength: 300, oninput: clear });
       what.replaceChildren(h('p', { className: 'muted' }, tr('Dùng được với thiết bị trả lời JSON qua HTTP trong mạng, như Shelly và Tasmota.')),
         h('details', {}, h('summary', {}, tr('Thiết bị loại khác')), field(tr('Đường dẫn tới số đo'), path, tr('Để trống với Shelly và Tasmota.'))),
         h('div', { className: 'row' }, button('search', tr('Đọc thử'), e => run(e.currentTarget, async () => {
           if (!next.address) return name.focus();
           const list = await api('POST', `/api/nodes/${next.node}/numbers`, { address: next.address, path: path.value.trim() });
-          const pick = i => { const n = list[i]; next.field = n?.field ?? ''; next.path = n?.path ?? ''; unit.value = unitOf(next.field); ready(); }, likely = list.findIndex(n => unitOf(n.field));
-          pick(Math.max(0, likely));
-          found.replaceChildren(field(tr('Theo dõi số nào'), select(list.map((n, i) => [String(i), `${n.field}: ${figure(n.value, 2)}`]), String(Math.max(0, likely)), v => pick(+v))), h('div', { className: 'pair' }, field(tr('Tên gọi'), name), field(tr('Đơn vị'), unit)), limits(next));
+          found.replaceChildren(...choose(list, tr('Theo dõi số nào'), Math.max(0, list.findIndex(n => unitOf(n.field)))));
+        }))), found);
+    };
+    /** Meters that the app knows show their numbers by themselves. For all others the register from the manual is enough. */
+    const measureModbus = (found, clear) => {
+      const box = (more = {}) => h('input', { type: 'text', inputMode: 'numeric', spellcheck: false, maxLength: 6, oninput: clear, ...more });
+      const station = box({ value: '1', maxLength: 3 }), register = box({ placeholder: '40101' });
+      let table = '', divide = 1;
+      what.replaceChildren(h('div', { className: 'row between' }, h('p', { className: 'muted' }, tr('App chỉ đọc, không bao giờ ghi vào máy. Đồng hồ điện Eastron, Chint, ABB, Orno và inverter điện mặt trời theo SunSpec thì tự hiện số đo.')), helpLink('modbus')),
+        field(tr('Số trạm'), station, tr('Thường là 1. Có bộ chuyển RS485 thì mỗi thiết bị một số.')),
+        h('details', {}, h('summary', {}, tr('Thiết bị loại khác')), h('div', { className: 'pair' }, field(tr('Số thanh ghi'), register, tr('Xem trong tài liệu của thiết bị.')),
+          field(tr('Bảng'), select([['', tr('Theo số thanh ghi')], ['holding', 'Holding (4x)'], ['input', 'Input (3x)'], ['discrete', 'Discrete (1x)'], ['coil', 'Coil (0x)']], '', v => { table = v; clear(); })))),
+        h('div', { className: 'row' }, button('search', tr('Đọc thử'), e => run(e.currentTarget, async () => {
+          if (!next.address) return name.focus();
+          const one = register.value.trim();
+          const list = await api('POST', `/api/nodes/${next.node}/numbers`, { address: next.address, path: `modbus:${station.value.trim()}${one && `/${table && `${table}/`}${one}`}` });
+          if (!one) return found.replaceChildren(...choose(list, tr('Theo dõi số nào'), 0));
+          const show = () => {
+            const at = list.findIndex(n => n.field.split('/')[2] === kind);
+            found.replaceChildren(...choose(list.map(n => (divide === 1 ? n : { ...n, field: `${n.field}/${1 / divide}`, value: n.value / divide })), tr('Số nào giống trên màn hình của thiết bị'), Math.max(0, at),
+              table !== 'coil' && table !== 'discrete' && field(tr('Chia cho'), select([1, 10, 100, 1000].map(n => [String(n), String(n)]), String(divide), v => { divide = +v; kind = next.field.split('/')[2]; show(); }), tr('Nhiều máy gửi 2301 để nói 230,1.'))));
+          };
+          let kind = '';
+          show();
         }))), found);
     };
     const find = async () => {
       const mine = ++turn;
       next.address = next.mac = '';
       const typed = h('input', { type: 'text', inputMode: 'decimal', spellcheck: false, placeholder: '192.168.1.50', oninput: e => { next.address = e.target.value.trim(); next.mac = ''; next.field = ''; measure(); } }), byHand = h('div', { hidden: true }, field(tr('Địa chỉ trong mạng đó'), typed));
+      choosing = measure;
       which.replaceChildren(h('p', { className: 'loading', role: 'status' }, tr('Đang tìm thiết bị trong mạng, khoảng 10 giây')));
       measure();
       let list = [], problem;
       try { list = await api('GET', `/api/nodes/${next.node}/devices`); } catch (error) { problem = error.message; }
       if (mine !== turn) return;
       const pick = v => { const d = list[+v]; byHand.hidden = !!d; next.address = d?.address ?? typed.value.trim(); next.mac = d?.mac ?? ''; measure(); };
+      const first = () => String(modbus ? Math.max(0, list.findIndex(d => d.modbus)) : 0);
       which.replaceChildren(...[problem && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, problem)),
-        field(tr('Thiết bị nào'), select([...list.map((d, i) => [String(i), [d.camera || d.maker || tr('Chưa rõ hãng'), d.address].join(', ')]), ['hand', tr('Nhập địa chỉ')]], list.length ? '0' : 'hand', pick), list.length ? tr`Thấy ${list.length} thiết bị. Thiết bị đổi địa chỉ thì app tự tìm lại.` : tr('Không thấy thiết bị nào. Bạn vẫn nhập được địa chỉ.')), byHand].filter(Boolean));
-      pick(list.length ? '0' : 'hand');
+        field(tr('Thiết bị nào'), select([...list.map((d, i) => [String(i), [d.camera || d.maker || tr('Chưa rõ hãng'), d.address, d.modbus && 'Modbus'].filter(Boolean).join(', ')]), ['hand', tr('Nhập địa chỉ')]], list.length ? first() : 'hand', pick), list.length ? tr`Thấy ${list.length} thiết bị. Thiết bị đổi địa chỉ thì app tự tìm lại.` : tr('Không thấy thiết bị nào. Bạn vẫn nhập được địa chỉ.')), byHand].filter(Boolean));
+      pick(list.length ? first() : 'hand');
+      choosing = () => { const to = which.querySelector('select'); if (modbus && list.some(d => d.modbus) && to.value !== 'hand' && !list[+to.value].modbus) pick(to.value = first()); else measure(); };
     };
     const el = dialog(tr('Thêm cảm biến'), h('form', { className: 'stack', onsubmit: e => {
       e.preventDefault();
       run(save, async () => { await api('POST', '/api/sensors', { ...next, name: name.value, unit: unit.value }); el.close(); changed(); }, tr('Đã thêm cảm biến'));
     } }, places.length > 1 && field(tr('Ở đâu'), select(places.map(n => [String(n.id), nameOf(n)]), String(next.node), v => { next.node = +v; find(); })), which,
-    field(tr('Theo dõi gì'), select([['online', tr('Thiết bị còn hoạt động không')], ['number', tr('Một số đo, như nhiệt độ')]], next.kind, v => { next.kind = v; measure(); })), what, h('p', { className: 'info' }, tr('Cảm biến cửa, rò nước, khói và thiết bị Zigbee thì nối qua cổng thiết bị.'), ' ', h('a', { href: '#/settings/gadgets' }, tr('Mở cổng thiết bị'))), h('div', { className: 'row end' }, save)), () => { turn++; }, { guarded: true });
+    field(tr('Theo dõi gì'), select([['online', tr('Thiết bị còn hoạt động không')], ['number', tr('Một số đo, như nhiệt độ')], ['modbus', tr('Một số đo qua Modbus, như đồng hồ điện')]], next.kind, v => { modbus = v === 'modbus'; next.kind = modbus ? 'number' : v; choosing(); })), what, h('p', { className: 'info' }, tr('Cảm biến cửa, rò nước, khói và thiết bị Zigbee thì nối qua cổng thiết bị.'), ' ', h('a', { href: '#/settings/gadgets' }, tr('Mở cổng thiết bị'))), h('div', { className: 'row end' }, save)), () => { turn++; }, { guarded: true });
     find();
   }
 

@@ -1,0 +1,11 @@
+{
+  "version": "1.40.0",
+  "date": "2026-12-30T08:01:00+07:00",
+  "title": {"vi": "Đọc đồng hồ điện và máy móc qua Modbus", "en": "Read electricity meters and machines over Modbus"},
+  "new": [
+    {"vi": "Cảm biến trong Quản trị đọc được số đo qua Modbus TCP, ở cả Hub và Spoke. App chỉ đọc, không bao giờ ghi vào máy.", "en": "Sensors in Management can read figures over Modbus TCP, at the Hub and at Spokes. The app only reads and never writes to a machine."},
+    {"vi": "Đồng hồ điện Eastron, Chint, ABB, Orno và inverter điện mặt trời theo SunSpec tự hiện công suất, điện đã dùng, điện áp. Máy khác thì nhập số thanh ghi và chọn số giống trên màn hình của máy.", "en": "Electricity meters by Eastron, Chint, ABB and Orno, and solar inverters that follow SunSpec, show power, energy used and voltage by themselves. For other machines enter a register and choose the number that matches the display."},
+    {"vi": "Khi tìm thiết bị, máy nào nói Modbus thì được ghi rõ và chọn sẵn.", "en": "When looking for devices, those that speak Modbus are marked and chosen for you."},
+    {"vi": "Trợ giúp có chủ đề Modbus bằng hình.", "en": "Help has a Modbus topic with pictures."}
+  ]
+}

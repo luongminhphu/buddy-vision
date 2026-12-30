@@ -35,7 +35,7 @@ type Sensor struct {
 	Kind     string   `json:"kind"`     // online: the device is there | number: one that it tells | device: a point of a Thing, see gateway.go
 	MAC      string   `json:"mac"`      // finds the device again at a new address; may be empty
 	Address  string   `json:"address"`  // its IPv4 address when it was chosen, with a port if it is an odd one; device: the Thing
-	Path     string   `json:"path"`     // number: where it tells it, over HTTP and as JSON
+	Path     string   `json:"path"`     // number: where it tells it, over HTTP and as JSON, or see modbus.go
 	Field    string   `json:"field"`    // number: which one, see Numbers; device: the Point
 	Measures string   `json:"measures"` // device: what the Point does
 	Low      *float64 `json:"low"`      // what is outside of these is news; a yes is above a High of one half
@@ -503,6 +503,9 @@ type Number struct {
 	Path  string  `json:"path"`
 	Field string  `json:"field"`
 	Value float64 `json:"value"`
+
+	Measures string `json:"measures,omitempty"` // where the device's kind is known
+	Unit     string `json:"unit,omitempty"`
 }
 
 // Where Shelly, Tasmota and older Shelly devices tell what they measure, without being set up for it.
@@ -512,6 +515,9 @@ const maxNumbers = 200
 
 // Numbers lists what a device tells, at the given path or at the usual ones.
 func Numbers(ctx context.Context, address, path string) ([]Number, error) {
+	if unit, ok := strings.CutPrefix(path, modbusPrefix); ok {
+		return modbusNumbers(ctx, address, unit)
+	}
 	paths := usualPaths
 	if path != "" {
 		paths = []string{path}
@@ -531,6 +537,9 @@ func Numbers(ctx context.Context, address, path string) ([]Number, error) {
 }
 
 func number(ctx context.Context, address, path, field string) (float64, error) {
+	if unit, ok := strings.CutPrefix(path, modbusPrefix); ok {
+		return modbusNumber(ctx, address, unit, field)
+	}
 	found, err := numbers(ctx, address, path)
 	if err != nil {
 		return 0, err
@@ -596,10 +605,10 @@ func flatten(list []Number, path, field string, v any) []Number {
 	switch v := v.(type) {
 	case float64:
 		if !math.IsInf(v, 0) && len(field) <= 200 {
-			list = append(list, Number{path, field, v})
+			list = append(list, Number{Path: path, Field: field, Value: v})
 		}
 	case bool:
-		n := Number{path, field, 0}
+		n := Number{Path: path, Field: field}
 		if v {
 			n.Value = 1
 		}

@@ -1024,5 +1024,11 @@
   "Chưa gỡ được thiết bị này. Hãy thử lại.": "This device could not be removed. Try again.",
   "Đổi Zigbee": "Changed Zigbee",
   "Ghép thiết bị Zigbee": "Paired Zigbee devices",
-  "Gỡ thiết bị Zigbee": "Removed a Zigbee device"
+  "Gỡ thiết bị Zigbee": "Removed a Zigbee device",
+  "Thiết bị có trả lời Modbus nhưng app chưa biết loại này. Hãy nhập số thanh ghi ghi trong tài liệu của thiết bị.": "The device answers over Modbus, but the app doesn't know this kind. Enter a register number from the device's manual.",
+  "Spoke ở nơi này đang chạy bản cũ. Hãy cập nhật rồi thử lại.": "The Spoke in this place runs an old version. Update it, then try again.",
+  "Số thanh ghi chưa đúng. Ví dụ: 40101, hoặc 100 và chọn bảng.": "This register number isn't right. For example: 40101, or 100 with a table chosen.",
+  "Bộ chuyển trả lời nhưng không thấy thiết bị phía sau. Hãy kiểm tra số trạm và dây RS485.": "The converter answers but can't reach the device behind it. Check the unit number and the RS485 wires.",
+  "Thiết bị không có thanh ghi này. Hãy xem lại số và bảng trong tài liệu.": "The device has no such register. Check the number and the table in the manual.",
+  "Thiết bị không trả lời Modbus. Hãy kiểm tra Modbus TCP đã bật trên thiết bị và số trạm đã đúng.": "The device doesn't answer over Modbus. Check that Modbus TCP is on in the device and that the unit number is right."
 }
