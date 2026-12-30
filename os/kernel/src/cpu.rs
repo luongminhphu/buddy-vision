@@ -55,6 +55,11 @@ pub fn lock() {
     (v.since, v.call) = (read_reg!("cntvct_el0"), 0);
 }
 
+/// How long this visit takes so far, in ns.
+pub fn visited() -> u64 {
+    ns(read_reg!("cntvct_el0") - VISIT.get().since)
+}
+
 pub fn unlock() {
     let v = VISIT.get();
     let ticks = read_reg!("cntvct_el0") - v.since;

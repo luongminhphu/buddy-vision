@@ -176,7 +176,8 @@ pub fn heard() {
 
 /// The scheduler looks at the clock.
 pub fn tick(now: u64) {
-    if let Some(d) = get() && now >= d.until() {
+    // It looks more than once in a visit, but who rests does so until the next.
+    if let Some(d) = get() && now >= d.until() && !(d.rests && crate::cpu::visited() > ENOUGH) {
         let since = since_start();
         d.look();
         d.rests = since_start() - since > ENOUGH;
