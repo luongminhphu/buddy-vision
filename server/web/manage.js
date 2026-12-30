@@ -30,7 +30,7 @@ export const pictureOf = name => PLACES.find(([x]) => x.test(name.normalize()))?
  */
 export function around(count, width, height) {
   const narrow = width < 600, rings = [[1], [1, .64], [1, .76, .52]][count <= 8 ? 0 : count <= 18 ? 1 : 2], size = (narrow ? [54, 38, 30] : [70, 52, 44])[rings.length - 1], hub = size * 1.1 + 24;
-  const x = width / 2, y = height / 2 - 14, across = Math.min(x - size / 2 - (narrow ? 20 : 48), height * .75), up = y - size / 2 - (narrow ? 30 : 32);
+  const x = width / 2, middle = height / 2 - 14, across = Math.min(x - size / 2 - (narrow ? 20 : 48), height * .75), up = middle - size / 2 - (narrow ? 30 : 32), y = count === 1 ? middle - up / 2 : middle; // one spoke stands below the hub, the two of them in the middle
   const spots = Array.from({ length: count }, (_, i) => {
     const angle = (i + .5) / count * 2 * Math.PI - Math.PI / 2, far = rings[i % rings.length];
     return { angle, x: x + Math.cos(angle) * across * far, y: y + Math.sin(angle) * up * far };
@@ -158,7 +158,7 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
       }));
       keepFocus(card, () => card.replaceChildren(...node ? about(node) : []));
       card.hidden = !node;
-      keepFocus(tally, () => tally.replaceChildren(...Object.keys(LOOKS).toReversed().map(s => { const count = nodes.filter(n => n.state === s).length; return count > 0 && h('button', { type: 'button', className: `state-${s}`, title: LOOKS[s][0], 'aria-label': `${LOOKS[s][0]}: ${count}`, 'aria-pressed': String(only === s), onclick: () => { [only, open] = [only === s ? '' : s, null]; draw(); } }, icon(LOOKS[s][1]), h('b', {}, count)); }).filter(Boolean)));
+      keepFocus(tally, () => tally.replaceChildren(...Object.keys(LOOKS).toReversed().map(s => { const count = nodes.filter(n => n.state === s).length; return count > 0 && h('button', { type: 'button', className: `state-${s}`, 'aria-pressed': String(only === s), onclick: () => { [only, open] = [only === s ? '' : s, null]; draw(); } }, icon(LOOKS[s][1]), LOOKS[s][0], ' ', h('b', {}, count)); }).filter(Boolean)));
     }
 
     const about = n => {

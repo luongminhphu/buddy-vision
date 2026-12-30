@@ -1,0 +1,17 @@
+{
+  "version": "1.41.4",
+  "date": "2026-12-30T15:08:09+07:00",
+  "title": {"vi": "Giao diện gọn và dễ bấm hơn", "en": "A tidier app that is easier to press"},
+  "better": [
+    {"vi": "Cảnh báo chưa ai lo đứng trên cảnh báo đã có người lo.", "en": "Alerts nobody has taken yet stand above those somebody is looking after."},
+    {"vi": "Trong Quản trị, bộ lọc tình trạng ghi rõ bằng chữ, không chỉ có biểu tượng.", "en": "In Management, the status filter says each status in words, not only with a sign."},
+    {"vi": "Nút và liên kết nhỏ dễ bấm hơn và cách nhau xa hơn.", "en": "Small buttons and links are easier to press and stand further apart."},
+    {"vi": "Câu hỏi trước khi xoá hoặc gỡ ngắn hơn, phần giải thích nằm bên dưới.", "en": "Questions before removing something are shorter, with the explanation below."}
+  ],
+  "fixed": [
+    {"vi": "Trên điện thoại, nút con mắt không còn che chữ báo lỗi của camera, và số cảnh báo không còn che biểu tượng Nhà.", "en": "On a phone, the eye button no longer covers a camera's error, and the alert count no longer covers the Home icon."},
+    {"vi": "Trên điện thoại, vai trò của người dùng hiện đủ chữ và nút Khác ở Màn hình quầy không còn lệch ra ngoài.", "en": "On a phone, a person's role is shown in full and the More button on the Counter screen no longer sticks out."},
+    {"vi": "Dựng bản đồ nói rõ khi trình duyệt không hiện được hình 3D, thay vì mở ra một khung trống.", "en": "Building the map says so when the browser can't show 3D, instead of opening an empty box."},
+    {"vi": "Mục thời tiết của camera ngoài trời dùng được cả khi camera không trả lời.", "en": "The weather section of an outdoor camera works even when the camera doesn't answer."}
+  ]
+}
