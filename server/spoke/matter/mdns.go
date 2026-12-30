@@ -50,7 +50,7 @@ type place struct {
 }
 
 // search asks until enough says that it is, or the time is over, and returns whatever was found.
-func search(ctx context.Context, questions func(known []record) []record, enough func(known []record) bool) (known []record) {
+func search(ctx context.Context, questions func(known []record) []record, enough func(known []record) bool) []record {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	type ear struct {
@@ -58,6 +58,7 @@ func search(ctx context.Context, questions func(known []record) []record, enough
 		to   *net.UDPAddr
 		via  string
 	}
+	var known []record
 	var ears []ear
 	add := func(conn *net.UDPConn, err error, to *net.UDPAddr, via string) {
 		if err == nil {

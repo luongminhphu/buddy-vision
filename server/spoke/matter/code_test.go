@@ -2,6 +2,8 @@ package matter
 
 import (
 	"bytes"
+	"context"
+	"fmt"
 	"net"
 	"net/netip"
 	"reflect"
@@ -110,4 +112,32 @@ func FuzzReceive(f *testing.F) {
 		default:
 		}
 	})
+}
+
+// TestBusyNetwork is about answers that still arrive while a search is ending; the race detector judges it.
+func TestBusyNetwork(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	conn, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: group4, Port: mdnsPort})
+	if err != nil {
+		t.Skip("no network here:", err)
+	}
+	defer conn.Close()
+	go func() {
+		for n := 0; ctx.Err() == nil; n++ {
+			b := ask(nil)
+			b[2], b[7] = 0x84, 1 // an answer, with one record
+			b = append(b, 8)
+			b = fmt.Appendf(b, "%08d", n)
+			conn.Write(append(b, 0, 0, typeA, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, 1))
+		}
+	}()
+	for range 50 {
+		short, done := context.WithTimeout(ctx, time.Second)
+		found := search(short, func([]record) []record { return nil }, func(known []record) bool { return len(known) > 5 })
+		done()
+		if len(found) == 0 {
+			t.Skip("multicast doesn't come back here")
+		}
+	}
 }
