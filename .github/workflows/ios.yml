@@ -1,7 +1,7 @@
 name: iPhone
 on:
   push:
-    paths: ["ios/**", ".github/workflows/ios.yml", ".github/ios-tests.sh"] # the Macs are few and slow
+    paths: ["ios/**", ".github/workflows/ios.yml", ".github/ios-tests.sh", "!**/*.md"] # the Macs are few and slow
 permissions:
   actions: read
   contents: read

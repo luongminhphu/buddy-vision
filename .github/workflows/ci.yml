@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    paths: ["server/**", "deploy/**", ".github/workflows/ci.yml", ".github/card-starts.sh"] # what the image is made of; a tag always runs
+    paths: ["server/**", "deploy/**", ".github/workflows/ci.yml", ".github/ci-parts.sh", ".github/card-starts.sh", "!**/*.md"] # what the image is made of; a tag always runs
 permissions:
   contents: read
 concurrency:
@@ -10,13 +10,26 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # main and tags do everything below, on both kinds of chip, before a version goes out. A branch does what its changes need.
+  choose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      chips: ${{ steps.parts.outputs.chips }}
+      rust: ${{ steps.parts.outputs.rust }}
+      package: ${{ steps.parts.outputs.package }}
+    steps:
+      - uses: actions/checkout@v6
+        with: {fetch-depth: 0, filter: "blob:none"}
+      - id: parts
+        run: bash .github/ci-parts.sh >> "$GITHUB_OUTPUT"
+
   test:
+    needs: choose
     # A home server is often a Raspberry Pi, which has an ARM chip.
     strategy:
       matrix:
-        include:
-          - {arch: amd64, runner: ubuntu-latest}
-          - {arch: arm64, runner: ubuntu-24.04-arm}
+        include: ${{ fromJSON(needs.choose.outputs.chips) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     services:
@@ -44,18 +57,25 @@ jobs:
       - name: Web tests
         working-directory: server
         run: node --test room.test.mjs i18n.test.mjs globals.test.mjs across.test.mjs house.test.mjs manage.test.mjs sensors.test.mjs
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends ffmpeg
       - name: Matter devices to try with
         working-directory: server/spoke/matter/trydevices
         run: npm ci --ignore-scripts
       - name: Server tests
         working-directory: server
-        run: go test -race ./...
+        run: |
+          set -o pipefail
+          go test -race ./... 2>&1 | tee "$RUNNER_TEMP/tests.log" && exit
+          # What failed is then on the page of the run too, without a search in the log.
+          grep -E '^ *(--- FAIL|[A-Za-z0-9_]+_test\.go:[0-9]+:)|DATA RACE|^panic:|^FAIL.*\[' "$RUNNER_TEMP/tests.log" | head -10 | sed 's/^ */::error::/'
+          exit 1
 
   rust:
+    needs: choose
+    if: needs.choose.outputs.rust == 'true'
     strategy:
       matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm]
+        include: ${{ fromJSON(needs.choose.outputs.chips) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
@@ -69,6 +89,8 @@ jobs:
   # server. On main they are signed: this very workflow is what a spoke trusts, see server/spoke/release.go. Whoever can
   # push to main can thus give every home a new program, and nobody else.
   spokes:
+    needs: choose
+    if: needs.choose.outputs.package == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -108,12 +130,10 @@ jobs:
         with: {name: spokes, path: out, retention-days: 3, compression-level: 0}
 
   image:
-    needs: spokes
+    needs: [choose, spokes]
     strategy:
       matrix:
-        include:
-          - {arch: amd64, runner: ubuntu-latest}
-          - {arch: arm64, runner: ubuntu-24.04-arm}
+        include: ${{ fromJSON(needs.choose.outputs.chips) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     permissions:
