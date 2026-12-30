@@ -27,7 +27,7 @@ const LEAST: u32 = 64; // and nobody means less
 
 const FIRST_WAIT: u64 = SECOND;
 const LEAST_WAIT: u64 = 200 * MS;
-const MOST_WAIT: u64 = 60 * SECOND;
+const MOST_WAIT: u64 = 30 * SECOND; // a few times shorter than what counts as gone, or one lost question would end it
 /// An answer may wait so long for something to go with it.
 const ANSWER: u64 = 40 * MS;
 /// How long one that has ended waits for stray packets. Others wait a minute; its room is worth more here, and the numbers
@@ -304,6 +304,18 @@ impl Tcp {
         *self.sent(0) = first;
     }
 
+    /// It did not come in after all: the numbers were wrong. True when it has no use for its block.
+    pub fn stays_out(&mut self) -> bool {
+        if self.state != SynReceived || self.block.is_null() {
+            return false;
+        }
+        if self.count > 0 {
+            *self.alone.get_mut() = *self.sent(0);
+        }
+        (self.block, self.first) = (core::ptr::null_mut(), 0);
+        true
+    }
+
     /// It needs its block no more: all is said, and all was heard.
     pub fn leaves_block(&mut self) -> bool {
         if self.state != TimeWait || self.count > 0 || self.block.is_null() {
@@ -520,6 +532,10 @@ impl Tcp {
             self.their_time = (time, now);
         }
         self.answered(now, s);
+        if s.has(SYN) {
+            self.owes = true; // what else is in it comes again
+            return true;
+        }
         if old {
             // All of it was here before. The other is told, or it would send it for ever.
             if s.size() > 0 && s.data.len() as u32 == s.size() {
@@ -642,7 +658,7 @@ impl Tcp {
     /// What an answer says about what we sent.
     fn answered(&mut self, now: u64, s: &Said) {
         let was_flying = self.flying;
-        let new_window = (s.window as u32) << if self.scale == NO_SCALE { 0 } else { self.scale };
+        let new_window = (s.window as u32) << if self.scale == NO_SCALE || s.has(SYN) { 0 } else { self.scale };
         let (seq, ack) = self.window_from;
         let grows = new_window != self.window;
         if before(ack, s.ack) || ack == s.ack && !before(s.seq, seq) {

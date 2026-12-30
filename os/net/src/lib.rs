@@ -373,7 +373,11 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             // One whose program is gone, and that gets nowhere, gives way.
             let stuck = |i: &usize| self.slots[*i].sort == Use::Left && !self.slots[*i].block.is_null() && self.slots[*i].until < self.home.now() + LAST_WORDS / 2;
             let i = (0..SOCKETS).filter(stuck).min_by_key(|i| self.slots[*i].until)?;
-            self.release(i);
+            self.slots[i].tcp.as_mut().unwrap().abort();
+            self.serve(i, By::Us); // the other hears of it, if the card has room
+            if !self.slots[i].block.is_null() {
+                self.release(i);
+            }
         }
         self.blocks_free -= 1;
         Some(self.blocks[self.blocks_free])
@@ -1016,8 +1020,9 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             self.blocks_free += 1;
         }
         let t = s.tcp.as_ref().unwrap();
-        if s.sort == Use::Left && t.unsent() < s.rest {
-            s.rest = t.unsent();
+        let rest = t.unsent() + t.waits() as usize; // the last word counts too
+        if s.sort == Use::Left && rest < s.rest {
+            s.rest = rest;
             s.until = now + if s.rest == 0 { LAST_WAIT } else { LAST_WORDS };
         }
         let (state, unread, gone) = (t.state, t.unread(), t.is_gone());
@@ -1066,14 +1071,20 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
 
     /// A packet for a connection.
     fn came(&mut self, i: usize, said: &Said) {
-        if self.slots[i].tcp.as_ref().is_some_and(|t| t.comes_in(said)) {
+        let comes_in = self.slots[i].tcp.as_ref().is_some_and(|t| t.comes_in(said));
+        if comes_in {
             let Some(b) = self.block() else { return }; // it will say it again
             let s = &mut self.slots[i];
             s.block = b;
             s.tcp.as_mut().unwrap().takes_block(b);
         }
         let Some(t) = &mut self.slots[i].tcp else { return };
-        if !t.came(self.wire.now, said) {
+        let right = t.came(self.wire.now, said);
+        if comes_in && t.stays_out() {
+            self.blocks[self.blocks_free] = core::mem::replace(&mut self.slots[i].block, core::ptr::null_mut());
+            self.blocks_free += 1;
+        }
+        if !right {
             self.refuse(said);
         }
         // What it made of it is seen first, so that the reason is right.
