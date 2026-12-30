@@ -9,16 +9,25 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"strings"
+	"sync"
 	"testing"
 )
 
 func TestDomainFollowsThePublicAddress(t *testing.T) {
+	var mu sync.Mutex                                             // the third service may still be answering when two agree
 	seen := []string{"116.100.7.7", "116.100.7.7", "116.100.7.7"} // what the three services answer
+	see := func(answers ...string) {
+		mu.Lock()
+		defer mu.Unlock()
+		seen = answers
+	}
 	records := []dnsRecord{{ID: "r1", Name: "smart.example.com", Type: "A", Content: "116.100.1.1", TTL: 1}, {ID: "r2", Name: "www.example.com", Type: "A", Content: "116.100.1.1"}}
 	var patches []string
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if n := strings.TrimPrefix(r.URL.Path, "/ip"); n != r.URL.Path {
+			mu.Lock()
 			text := seen[n[0]-'0']
+			mu.Unlock()
 			if n == "0" {
 				text = "fl=1\nip=" + text + "\nts=2\n"
 			}
@@ -66,11 +75,11 @@ func TestDomainFollowsThePublicAddress(t *testing.T) {
 	}
 	refused("a token that Cloudflare refuses")
 	t.Setenv("CLOUDFLARE_API_TOKEN", "good")
-	seen = []string{"116.100.7.7", "nonsense", "8.8.8.8"}
+	see("116.100.7.7", "nonsense", "8.8.8.8")
 	refused("services that disagree")
-	seen = []string{"100.64.3.3", "100.64.3.3", "192.168.1.1"}
+	see("100.64.3.3", "100.64.3.3", "192.168.1.1")
 	refused("addresses that are not public")
-	seen = []string{"116.100.7.7", "", "116.100.7.7"}
+	see("116.100.7.7", "", "116.100.7.7")
 	records[0].Content = "192.168.1.3"
 	refused("a domain that points home on purpose")
 	records[0].Content = "100.90.1.1"
@@ -93,7 +102,7 @@ func TestDomainFollowsThePublicAddress(t *testing.T) {
 	if !strings.Contains(raw, `"ip":"116.100.7.7"`) || !strings.Contains(raw, `"on":true`) || strings.Contains(raw, `"changedAt":0`) || strings.Contains(raw, "good") {
 		t.Errorf("admins see %s", raw)
 	}
-	seen = []string{"", "", ""}
+	see("", "", "")
 	if a.followAddress(t.Context(), "good"); len(patches) != 1 {
 		t.Error("changed without an address")
 	}

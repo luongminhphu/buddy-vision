@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -354,6 +355,45 @@ func TestLeakWhileAlone(t *testing.T) {
 	defer s.mu.Unlock()
 	if n := len(s.kept); n != 2 || !s.kept[1].Late {
 		t.Errorf("%+v", s.kept)
+	}
+}
+
+// A device that says nothing is asked once only, and a Tasmota, which knows no /shelly, is still found.
+func TestSilentDevicesAreAskedOnce(t *testing.T) {
+	old, oldNetworks := quick, Networks
+	quick = nearby(time.Second, 0)
+	Networks = func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")} }
+	defer func() { quick, Networks = old, oldNetworks }()
+	serve := func(ip string, h http.HandlerFunc) string {
+		l, err := net.Listen("tcp4", ip+":0")
+		if err != nil {
+			t.Skip(err)
+		}
+		server := httptest.NewUnstartedServer(h)
+		server.Listener = l
+		server.Start()
+		t.Cleanup(server.Close)
+		return l.Addr().String()
+	}
+	var asked atomic.Int32
+	quiet := serve("127.0.0.4", func(_ http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		<-r.Context().Done()
+	})
+	tasmota := serve("127.0.0.5", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/cm" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"StatusMQT":{"MqttHost":"","MqttPort":1883,"MqttClient":"DVES_1"}}`))
+	})
+	s := &Station{Table: func() map[string]string { return map[string]string{quiet: "aa", tasmota: "bb"} }}
+	got := s.joinable(t.Context(), "")
+	if len(got) != 1 || got[0].Make != "Tasmota" || got[0].Name != "DVES_1" || got[0].State != "free" {
+		t.Errorf("%+v", got)
+	}
+	if n := asked.Load(); n != 1 {
+		t.Errorf("the silent device was asked %d times", n)
 	}
 }
 
