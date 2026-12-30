@@ -15,7 +15,7 @@ export default function childrenOf({ h, button, iconButton, field, select, empty
 
   /* ---------- what was seen ---------- */
 
-  const company = s => (s.with === 'known' ? s.held ? tr`${s.adult} đang bế hoặc dắt` : tr`cùng ${s.adult}` : s.with === 'stranger' ? s.held ? tr('người chưa nhận ra đang bế hoặc dắt') : tr('cạnh người chưa nhận ra')
+  const company = s => (s.with === 'known' ? s.held ? tr`${s.adult || tr('người quen')} đang bế hoặc dắt` : tr`cùng ${s.adult || tr('người quen')}` : s.with === 'stranger' ? s.held ? tr('người chưa nhận ra đang bế hoặc dắt') : tr('cạnh người chưa nhận ra')
     : s.with === 'unclear' ? s.held ? tr('có người bế hoặc dắt, không rõ là ai') : tr('có người lớn ở gần') : tr('không thấy người lớn'));
   const odd = s => s.with === 'stranger' || s.with === 'unclear' && s.held;
   const isHere = c => c.enabled && !state.children.problem && !c.blind.some(b => b.cameraId === c.last?.cameraId) && !!c.last?.sure && now() - c.last.until < HERE;

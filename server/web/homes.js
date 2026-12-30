@@ -93,7 +93,7 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
     const find = button('search', tr('Tìm trên camera'), e => run(e.currentTarget, async () => {
       const { found, silent } = await api('GET', '/api/gadgets/found');
       offer.replaceChildren(...[found.length ? h('ul', { className: 'people' }, found.map(g => h('li', {}, icon('plug'), h('div', {}, h('strong', {}, cameraName(g.cameraId)), h('small', {}, g.option.startsWith('relay/') ? tr`Ngõ ra ${g.name}` : tr`Lệnh ${g.name}`)), button('plus', tr('Thêm'), () => editGadget(g, reload), { 'aria-label': tr`Thêm ${g.name} của ${cameraName(g.cameraId)}` }))))
-        : h('p', { className: 'info' }, tr('Không camera nào có thêm ngõ ra hoặc lệnh bật tắt.')), silent.length > 0 && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, tr`Chưa hỏi được: ${silent.map(cameraName).join(', ')}`))].filter(Boolean));
+        : h('p', { className: 'info' }, tr('Không camera nào có thêm ngõ ra hoặc lệnh bật tắt.')), silent.length > 0 && h('p', { className: 'told failed' }, icon('triangle-alert'), h('span', {}, tr`Chưa hỏi được: ${silent.map(cameraName).join(', ')}`))].filter(Boolean));
     }));
     box.replaceChildren(...[h('h2', {}, icon('lightbulb'), tr('Thiết bị thông minh'), helpLink('gadgets')), h('p', { className: 'muted' }, tr('Đèn, còi, khoá nối vào camera, hoặc nối qua cổng thiết bị bên dưới. Lời nhắc và Tự động hoá bật được đèn và còi, kể cả khi camera thấy người ở nhà khác.')),
       h('ul', { className: 'people' }, list.map(g => h('li', {}, icon(GADGETS[g.kind][1]), h('div', {}, h('strong', {}, g.name), h('small', {}, `${GADGETS[g.kind][0]}, ${beside(g)}`)), iconButton('pencil', tr`Sửa ${g.name}`, () => editGadget(g, reload)),
