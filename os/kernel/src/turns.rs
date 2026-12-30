@@ -448,12 +448,12 @@ impl All {
         }
     }
 
-    /// A thread no longer runs on a processor: how long it did is noted.
     /// How long each processor had nothing to do, from the start to this moment.
     pub fn rested(&self, now: u64) -> impl Iterator<Item = u64> + Clone {
         self.cpus[..self.cpu_count].iter().map(move |c| c.rested + if c.rests > 0 { now - c.rests } else { 0 })
     }
 
+    /// A thread no longer runs on a processor: how long it did is noted.
     fn stops(&mut self, c: usize, t: usize) {
         let now = since_start();
         let Cpu { since, turn_ends, cut, quick, .. } = self.cpus[c];

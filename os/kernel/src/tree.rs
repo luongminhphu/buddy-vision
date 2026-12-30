@@ -384,6 +384,9 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             // No Raspberry Pi has two of these.
             heat = node.get("coefficients").filter(|c| c.len() == 8).map(|c| (number(&c[..4]) as i32, number(&c[4..]) as i32));
         }
+        if node.is("brcm,bcm2711-thermal") && above[above.len() - 1].works() {
+            measures = places(above).next().map(|r| r.start); // it is a part of another
+        }
         let Some(_) = node.get("reg") else { return };
         let first = || places(way).next().map(|r| r.start);
         if node.is("arm,gic-400") || node.is("arm,cortex-a15-gic") {
@@ -401,8 +404,6 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
             reset = first();
         } else if node.is("brcm,bcm7216-pcie-sata-rescal") {
             settle = first();
-        } else if node.is("brcm,bcm2711-avs-monitor") {
-            measures = first();
         } else if node.is("brcm,bcm2835-pm-wdt") {
             m.watchdog = first();
         } else if node.is("brcm,bcm2711-rng200") {

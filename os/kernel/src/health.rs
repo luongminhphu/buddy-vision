@@ -15,10 +15,11 @@ const HEAT: &[u8] = b"sys/class/thermal/thermal_zone0/temp";
 const FAILED: isize = -5;
 
 static WHOLE: Cell<usize> = Cell::new(0);
+static BEGAN: Cell<u64> = Cell::new(0); // the clock runs since the power came, and nobody rested before the kernel was there
 static SENSOR: Cell<Option<Heat>> = Cell::new(None);
 
 pub fn start(m: &Machine, whole: usize) {
-    (*WHOLE.get(), *SENSOR.get()) = (whole, m.heat);
+    (*WHOLE.get(), *SENSOR.get(), *BEGAN.get()) = (whole, m.heat, since_start());
     m.heat.inspect(|h| _ = memory::device(h.at & !0xfff, 4096));
 }
 
@@ -28,7 +29,7 @@ pub fn is_file(path: &[u8]) -> bool {
 
 pub fn write_file(path: &[u8], to: &mut Words, all: &All) -> Result<(), isize> {
     let now = since_start();
-    let rested = all.rested(now);
+    let (rested, ran) = (all.rested(now), now - *BEGAN.get());
     let count = rested.clone().count() as u64;
     // Whatever is longer than the page is cut off, and nothing here is.
     let _ = match path {
@@ -41,12 +42,12 @@ pub fn write_file(path: &[u8], to: &mut Words, all: &All) -> Result<(), isize> {
                     Some(i) => write!(to, "cpu{i}"),
                     None => write!(to, "cpu "),
                 };
-                let rest = rested / 10_000_000;
-                writeln!(to, " {} 0 0 {rest} 0 0 0 0 0 0", (of / 10_000_000).saturating_sub(rest))
+                // Each is rounded by itself, so that neither ever goes back.
+                writeln!(to, " {} 0 0 {} 0 0 0 0 0 0", of.saturating_sub(rested) / 10_000_000, rested / 10_000_000)
             };
-            let _ = line(None, rested.clone().sum(), now * count);
+            let _ = line(None, rested.clone().sum(), ran * count);
             for (i, rested) in rested.enumerate() {
-                let _ = line(Some(i), rested, now);
+                let _ = line(Some(i), rested, ran);
             }
             Ok(())
         }
@@ -55,8 +56,8 @@ pub fn write_file(path: &[u8], to: &mut Words, all: &All) -> Result<(), isize> {
             writeln!(to, "MemTotal: {:>15} kB\nMemFree: {left:>16} kB\nMemAvailable: {left:>11} kB", *WHOLE.get() >> 10)
         }
         TIME => {
-            let [now, rested] = [now, rested.sum()].map(|ns| (ns / 1_000_000_000, ns / 10_000_000 % 100));
-            writeln!(to, "{}.{:02} {}.{:02}", now.0, now.1, rested.0, rested.1)
+            let [ran, rested] = [ran, rested.sum()].map(|ns| (ns / 1_000_000_000, ns / 10_000_000 % 100));
+            writeln!(to, "{}.{:02} {}.{:02}", ran.0, ran.1, rested.0, rested.1)
         }
         _ => {
             let h = SENSOR.get().ok_or(FAILED)?;

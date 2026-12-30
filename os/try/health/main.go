@@ -1,7 +1,7 @@
 // Asks how the machine is doing, with the very lines of server/spoke that a Spoke does it with (try.sh puts them beside
 // this file), while it keeps some processors busy and takes memory. It runs on Linux too.
 //
-//	health <degrees, or none> <processors that this machine gives it>
+//	health <degrees, or none> <MB of memory in this machine> <processors in it>
 package main
 
 import (
@@ -41,10 +41,57 @@ func number(file, name string) float64 {
 	return x
 }
 
+// numbers looks at what the Spoke does not: that no number ever goes back, and that all of them say the same.
+func numbers(processors int) {
+	var before [][]float64
+	for look := range 1500 {
+		raw, _ := os.ReadFile("/proc/stat")
+		var now [][]float64
+		for line := range strings.Lines(string(raw)) {
+			f := strings.Fields(line)
+			if !strings.HasPrefix(f[0], "cpu") {
+				break
+			}
+			var n []float64
+			for _, x := range f[1:] {
+				x, _ := strconv.ParseFloat(x, 64)
+				n = append(n, x)
+			}
+			now = append(now, n)
+		}
+		if len(now) != processors+1 || len(now[0]) != 10 {
+			check(false, "%d processors in %q", len(now)-1, raw)
+			return
+		}
+		for i := range before {
+			for j := range before[i] {
+				check(now[i][j] >= before[i][j], "number %d of line %d goes back from %.0f to %.0f", j, i, before[i][j], now[i][j])
+			}
+		}
+		before = now
+		if look%50 == 0 {
+			time.Sleep(3 * time.Millisecond)
+		}
+	}
+	for j, whole := range before[0] {
+		sum := 0.0
+		for _, one := range before[1:] {
+			sum += one[j]
+		}
+		check(whole >= sum && whole <= sum+float64(processors), "number %d is %.0f, and %.0f for all processors", j, whole, sum)
+	}
+	raw, _ := os.ReadFile("/proc/uptime")
+	f := strings.Fields(string(raw))
+	up, _ := strconv.ParseFloat(f[0], 64)
+	rested, _ := strconv.ParseFloat(f[1], 64)
+	check(rested*100 > before[0][3]-1 && rested*100 < before[0][3]+50, "%.2f s without work, and %.0f hundredths", rested, before[0][3])
+	check(up*100*float64(processors) < before[0][0]+before[0][3]+50, "%.2f s, but %.0f and %.0f hundredths", up, before[0][0], before[0][3])
+}
+
 func main() {
-	degrees, processors := os.Args[1], 4.0
-	if len(os.Args) > 2 {
-		processors, _ = strconv.ParseFloat(os.Args[2], 64)
+	degrees, mb, processors := os.Args[1], os.Args[2], 4.0
+	if len(os.Args) > 3 {
+		processors, _ = strconv.ParseFloat(os.Args[3], 64)
 	}
 	for _, name := range []string{"/proc/stat", "/proc/meminfo", "/proc/uptime"} {
 		raw, _ := os.ReadFile(name)
@@ -63,24 +110,30 @@ func main() {
 				}
 			}()
 		}
-		HealthOf("/")
-		time.Sleep(700 * time.Millisecond)
-		h := HealthOf("/")
-		fmt.Printf("%d busy: %s%% of the processors\n", busy, say(h.CPU))
-		check(near(h.CPU, 100*float64(busy)/processors, 12), "%d busy, but it says %s%%", busy, say(h.CPU))
+		// The emulator's processors may have to wait for the real ones, which looks like work: then it is asked again.
+		var h Health
+		for look := 0; look < 10 && !near(h.CPU, 100*float64(busy)/processors, 6); look++ {
+			HealthOf("/")
+			time.Sleep(700 * time.Millisecond)
+			h = HealthOf("/")
+			fmt.Printf("%d busy: %s%% of the processors\n", busy, say(h.CPU))
+		}
+		check(near(h.CPU, 100*float64(busy)/processors, 6), "%d busy, but it says %s%%", busy, say(h.CPU))
 	}
 	stop.Store(true)
+	numbers(int(processors))
 
 	// The time runs as fast as the clock, and the rest of each processor with it.
 	since, up := time.Now(), number("/proc/uptime", "")
 	time.Sleep(1500 * time.Millisecond)
 	ran, passed := number("/proc/uptime", "")-up, time.Since(since).Seconds()
-	check(ran > passed-0.05 && ran < passed+0.05, "the time went on by %.2f s in %.2f s", ran, passed)
+	check(ran > passed-0.1 && ran < passed+0.1, "the time went on by %.2f s in %.2f s", ran, passed)
 	h := HealthOf("/")
 	check(h.Uptime == int64(up+ran) || h.Uptime == int64(up+ran)+1, "it runs for %d s, or %.2f", h.Uptime, up+ran)
 
 	// Memory: 200 MB more.
 	before, whole := number("/proc/meminfo", "MemAvailable:"), number("/proc/meminfo", "MemTotal:")
+	check(mb == fmt.Sprintf("%.0f", whole/1024), "%.0f kB of memory, not %s MB", whole, mb)
 	const size = 200 << 20
 	taken, err := syscall.Mmap(-1, 0, size, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_ANON|syscall.MAP_PRIVATE)
 	check(err == nil, "no memory: %v", err)

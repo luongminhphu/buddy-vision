@@ -216,21 +216,23 @@ check 'programs and threads wait for one another' 'once waits' '\|right'
 check 'who sleeps is back soon beside threads that only compute' 'once turns' '\|soon'
 for look in 1 2 3; do check "on one processor a sleeper comes back beside eight busy threads, $look" 'once waits' '\|right' -smp 1; done
 # How it is doing. The emulator has no sensor for the heat, so its tree says that one is where it has other memory.
-check 'a Spoke sees how busy, how full and how old the machine is' 'once /health none' 'health: all fine'
-kernel=trying check 'and so with a kernel that looks after itself' 'once /health none' 'health: all fine'
+check 'a Spoke sees how busy, how full and how old the machine is' 'once /health none 2048' 'health: all fine'
+kernel=trying check 'and so with a kernel that looks after itself' 'once /health none 2048' 'health: all fine'
 "${QEMU:-qemu-system-aarch64}" -M "virt,gic-version=2,highmem-ecam=off,dumpdtb=$out/hot.dtb" -cpu cortex-a72 -smp 4 -m 2048 -nic none 2> /dev/null
-fdtput -pt s "$out/hot.dtb" /avs-monitor@4000000 compatible brcm,bcm2711-avs-monitor
+fdtput -pt s "$out/hot.dtb" /avs-monitor@4000000/thermal compatible brcm,bcm2711-thermal
 fdtput -t x "$out/hot.dtb" /avs-monitor@4000000 reg 0 4000000 0 f00
 fdtput -pt x "$out/hot.dtb" /thermal-zones/cpu-thermal coefficients fffffdda 6ddd0
 hot() {
   python3 -c 'import sys; open(sys.argv[1], "wb").write(int(sys.argv[2], 16).to_bytes(4, "little"))' "$out/says$3" "$3"
-  check "$1" "once /health $2" 'health: all fine' -dtb "$out/hot.dtb" -device "loader,file=$out/says$3,addr=0x4000200,force-raw=on"
+  check "$1" "once /health $2 2048" 'health: all fine' -dtb "$out/hot.dtb" -device "loader,file=$out/says$3,addr=0x4000200,force-raw=on"
 }
 hot 'and how hot it is' 61.7 0x102c2
 hot 'a sensor that does not know makes no number' broken 0x2c2
 hot 'nor does one that says what cannot be' broken 0x10000
-if "${QEMU:-qemu-system-aarch64}" -M help | grep -q raspi4b; then # it plays the sensor, too
-  board=pi4 check 'Raspberry Pi 4: how it is doing' 'once /health 25.3' 'health: all fine'
+if "${QEMU:-qemu-system-aarch64}" -M help | grep -q raspi4b; then
+  # Its sensor came to the emulator after version 10, which says in the tree that it has none.
+  if grep -qa bcm2838-thermal "$(command -v "${QEMU:-qemu-system-aarch64}")"; then there='25.3 1984'; else there='none 960'; fi
+  board=pi4 check 'Raspberry Pi 4: how it is doing' "once /health $there" 'health: all fine'
 fi
 wait
 most_jobs=$((($(nproc) + 1) / 2))
@@ -297,11 +299,11 @@ visit_now() { # <command line> <more for the emulator>...
     took=$(sed -n 's/.*visit to the kernel took \([0-9]*\) us.*/\1/p' <<< "$said")
     [ "${took:-9999}" -gt 250 ] || break
   done
-  if [ "${took:-9999}" -le 250 ] && ! grep -q "wrong at\|NOT AS" <<< "$said"; then echo "ok   nobody waits longer than $took us for the kernel: $1"; else echo "FAIL the kernel was busy for $took us: $1"; echo "$said"; fi
+  if [ "${took:-9999}" -le 250 ] && ! grep -q "wrong at\|NOT AS\|^WRONG" <<< "$said"; then echo "ok   nobody waits longer than $took us for the kernel: $1"; else echo "FAIL the kernel was busy for $took us: $1"; echo "$said"; fi
 }
 wait
 most_jobs=$(nproc)
-for command in 'once waits' 'once /together' 'once bad 10 1' 'once bad 6' 'once long 1' 'once long 2' 'once long 3' 'once long 4' 'once long 5' 'once long 6'; do visit "$command"; done
+for command in 'once waits' 'once /together' 'once bad 10 1' 'once bad 6' 'once long 1' 'once long 2' 'once long 3' 'once long 4' 'once long 5' 'once long 6' 'once /health none 2048 1'; do visit "$command"; done
 export kernel=emulated
 wire= visit 'once /net fast 50'
 visit 'once /net heavy'
