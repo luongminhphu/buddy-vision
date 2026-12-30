@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"regexp"
@@ -19,25 +20,47 @@ const (
 	Notification = "http://docs.oasis-open.org/wsn/b-2"
 	Addressing   = "http://www.w3.org/2005/08/addressing"
 
-	subscriptionLife = "PT10M"
-	renewEvery       = 8 * time.Minute
+	longLife = 10 * time.Minute // for cameras that cannot renew
+)
+
+// Tests replace these.
+var (
+	shortLife = 2 * time.Minute // a subscription that the network cut off frees its place on the camera this soon
+	patience  = time.Minute     // how long one is kept while the camera does not answer; less than its life
+	retry     = 2 * time.Second
 )
 
 // Pull tells what the camera detects, through its event service at the given address, until something ends it. ready is
-// called once it listens.
-func (c *Client) Pull(ctx context.Context, events string, ready func(), found func(kind string)) error {
+// called once it listens. After a lost answer nothing is sent, as it carries the login, until same finds the camera still
+// at its address.
+func (c *Client) Pull(ctx context.Context, events string, ready func(), same func(context.Context) error, found func(kind string)) error {
 	if events == "" {
 		return ErrUnsupported
 	}
+	tooShort, err := c.pull(ctx, events, shortLife, ready, same, found)
+	if tooShort {
+		_, err = c.pull(ctx, events, longLife, ready, same, found)
+	}
+	return err
+}
+
+// pull holds one subscription. tooShort tells that the camera seems unable to give or renew one with a life this short.
+func (c *Client) pull(ctx context.Context, events string, life time.Duration, ready func(), same func(context.Context) error, found func(kind string)) (tooShort bool, err error) {
+	created, lost := time.Now(), false
+	refused := func(err error) bool {
+		var fault Fault
+		return life < longLife && !lost && time.Since(created) < 2*life && errors.As(err, &fault)
+	}
+	ends := fmt.Sprintf("PT%dS", max(1, int(life.Seconds())))
 	r, err := c.eventCall(ctx, events, "", nsEvents, "EventPortType", "CreatePullPointSubscription",
-		`<InitialTerminationTime>`+subscriptionLife+`</InitialTerminationTime>`)
+		`<InitialTerminationTime>`+ends+`</InitialTerminationTime>`)
 	if err != nil {
-		return err
+		return refused(err) && !errors.Is(err, ErrUnsupported), err
 	}
 	ref := r.Get("SubscriptionReference")
 	addr := c.SameHost(ref.Text("Address"))
 	if addr == "" {
-		return ErrUnsupported
+		return false, ErrUnsupported
 	}
 	ready()
 	// Some cameras name the subscription here instead of in the address.
@@ -48,24 +71,54 @@ func (c *Client) Pull(ctx context.Context, events string, ready func(), found fu
 		}
 	}
 	// Cameras allow only a few subscriptions, so one is never left behind.
+	away := false
 	defer func() {
+		if away {
+			return // it ends by itself soon
+		}
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		c.eventCall(ctx, addr, echo.String(), Notification, "", "Unsubscribe", "")
 	}()
-	renewed := time.Now()
+	pause := func(d time.Duration) bool {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(d):
+			return true
+		}
+	}
+	renewed, heard := time.Now(), time.Now()
 	for {
-		if time.Since(renewed) > renewEvery {
-			// Not every camera has Renew; for those the next pull fails and we subscribe again.
-			c.eventCall(ctx, addr, echo.String(), Notification, "", "Renew", `<TerminationTime>`+subscriptionLife+`</TerminationTime>`)
+		if time.Since(renewed) > life/2 {
+			// Not every camera has Renew; those get a long life, and when it ends the next pull fails and we subscribe again.
+			if _, err := c.eventCall(ctx, addr, echo.String(), Notification, "", "Renew", `<TerminationTime>`+ends+`</TerminationTime>`); refused(err) {
+				return true, err
+			}
 			renewed = time.Now()
 		}
 		asked := time.Now()
 		r, err := c.eventCall(ctx, addr, echo.String(), nsEvents, "PullPointSubscription", "PullMessages",
 			`<Timeout>PT5S</Timeout><MessageLimit>50</MessageLimit>`)
-		if err != nil {
-			return err
+		if errors.Is(err, ErrUnreachable) && ctx.Err() == nil && time.Since(heard) < patience {
+			// Weak Wi-Fi. The camera keeps the subscription and what it sees meanwhile; a new one would take another place.
+			for lost, away = true, true; away && time.Since(heard) < patience; away = err != nil {
+				if !pause(retry) {
+					return false, ctx.Err()
+				}
+				err = same(ctx)
+			}
+			if !away {
+				if time.Since(renewed) > life/4 {
+					renewed = time.Time{} // little of its life may be left
+				}
+				continue
+			}
 		}
+		if err != nil {
+			return refused(err), err
+		}
+		heard = time.Now()
 		messages := r.All("NotificationMessage")
 		for _, m := range messages {
 			if kind := EventKind(m); kind != "" {
@@ -73,15 +126,8 @@ func (c *Client) Pull(ctx context.Context, events string, ready func(), found fu
 			}
 		}
 		// A camera that ignores Timeout answers at once; do not hammer it.
-		if len(messages) == 0 && time.Since(asked) < time.Second && func() bool {
-			select {
-			case <-ctx.Done():
-				return true
-			case <-time.After(time.Second):
-				return false
-			}
-		}() {
-			return ctx.Err()
+		if len(messages) == 0 && time.Since(asked) < time.Second && !pause(time.Second) {
+			return false, ctx.Err()
 		}
 	}
 }
