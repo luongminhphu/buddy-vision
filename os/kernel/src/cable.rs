@@ -134,8 +134,8 @@ pub fn net() -> &'static mut Net<Here, impl Coming, impl Going> {
 
 pub fn start(m: &Machine, total: usize) {
     // Room for what connections have on their way, for good: they never wait for memory that programs hold, and never
-    // take any from them. A 32nd of the memory, as large as that of all sockets at most.
-    let size = (total / 32 / BLOCK).min(SOCKETS) * BLOCK;
+    // take any from them. A 16th of the memory, as large as that of all sockets at most.
+    let size = (total / 16 / BLOCK).min(SOCKETS) * BLOCK;
     let at = memory::reachable(size, &(0..usize::MAX)).expect("memory in one piece for connections") + KOFF;
     let room = unsafe { core::slice::from_raw_parts_mut(at as *mut u8, size) }.chunks_exact_mut(BLOCK);
     let mut home = Here { room };

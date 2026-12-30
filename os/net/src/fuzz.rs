@@ -390,7 +390,7 @@ fn fuzz() {
             assert_eq!((w.a.in_use().0, w.b.in_use().0), (0, 0), "sockets are left after all were closed (epoch {epochs}): {:?} {:?}", w.a, w.b);
             let blocks = |net: &Machine| (net.blocks_free, net.small_free);
             let (a, b) = (blocks(&w.a), blocks(&w.b));
-            assert_eq!(a.0 + b.0 + (a.1 + b.1) / 4, w.shared.made.get(), "blocks are lost: {a:?} {b:?}");
+            assert_eq!(a.0 + b.0 + (a.1 + b.1) / (BLOCK / SMALL), w.shared.made.get(), "blocks are lost: {a:?} {b:?}");
             // And all still works.
             let (x, y, door) = w.pair(443);
             w.a.write(x, 5, |_, _| true).unwrap();

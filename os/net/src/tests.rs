@@ -881,5 +881,7 @@ fn trace() {
 mod found;
 #[path = "found2.rs"]
 mod found2;
+#[path = "found3.rs"]
+mod found3;
 #[path = "fuzz.rs"]
 mod fuzz;

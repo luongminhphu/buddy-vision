@@ -2,6 +2,9 @@
 //! long it is (the shortest time there and back, of late), sends just as fast as that, and keeps twice as much on its way
 //! as fits on it. So a packet that is lost by bad radio does not slow it down, and it does not fill the router's queue,
 //! where the packets of everyone else in the house would wait. (The idea is BBR's, Cardwell and others, 2016.)
+//!
+//! shortcut: where the router's queue is short, it leaves little to somebody else's ordinary long transfer, as it does not
+//! mind their losses; answer to many losses when a home complains that others get too little
 use crate::SECOND;
 
 const FIRST: u32 = 10 * 1460; // before anything is known (RFC 6928)
@@ -12,12 +15,14 @@ const TRY: [u64; 8] = [320, 192, 256, 256, 256, 256, 256, 256];
 /// The shortest time counts for so long. Then little is sent for a moment, to see it again behind an empty queue.
 const LASTS: u64 = 10 * SECOND;
 const REST: u64 = SECOND / 5;
+/// When all takes much longer than that for so many rounds, the way has changed, or others fill its queue.
+const LONGER: u8 = 8;
 const ROUNDS: u32 = 10; // and the most that arrived for so many times there and back
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Step {
     Hurry,
-    Drain,
+    Drain, // without it three long transfers of ours on a slow way stand in the queue for good
     Go,
     Rest,
 }
@@ -43,6 +48,7 @@ pub struct Pace {
     mends: Option<u32>, // the round in which that was
     speeds: [(u32, u64); 3], // the best of late, the best after that one, and the best after that: round and speed
     round: u32,
+    busy: u32, // rounds in which there was enough to send: silence does not make what was measured old
     round_ends: u64, // when what was sent now has arrived
     full: (u64, u8), // what it was when it last grew by a quarter, and for how many rounds it did not
     filled: bool,
@@ -51,6 +57,7 @@ pub struct Pace {
     rests: u64, // until then
     phase: usize,
     phase_at: u64,
+    longer: (u8, u64), // for so many rounds all took longer than what is ours on the way explains, and the least of those
     rate: u64, // bytes a second; 0 is as fast as it goes
     pub next: u64, // when the next may go
 }
@@ -58,8 +65,8 @@ pub struct Pace {
 impl Pace {
     pub fn new() -> Self {
         Pace {
-            step: Step::Hurry, most: FIRST, kept: 0, mends: None, speeds: [(0, 0); 3], round: 0, round_ends: 0, full: (0, 0), filled: false,
-            shortest: u64::MAX, shortest_at: 0, rests: 0, phase: 0, phase_at: 0, rate: 0, next: 0,
+            step: Step::Hurry, most: FIRST, kept: 0, mends: None, speeds: [(0, 0); 3], round: 0, busy: 0, round_ends: 0, full: (0, 0), filled: false,
+            shortest: u64::MAX, shortest_at: 0, rests: 0, phase: 0, phase_at: 0, longer: (0, u64::MAX), rate: 0, next: 0,
         }
     }
 
@@ -78,8 +85,8 @@ impl Pace {
 
     /// Keeps the highest of the last rounds, and what comes after it when that one is too old.
     fn faster(&mut self, speed: u64) {
-        let (now, s) = ((self.round, speed), &mut self.speeds);
-        if speed >= s[0].1 || self.round.wrapping_sub(s[2].0) > ROUNDS {
+        let (now, s) = ((self.busy, speed), &mut self.speeds);
+        if speed >= s[0].1 || self.busy.wrapping_sub(s[2].0) > ROUNDS {
             *s = [now; 3];
             return;
         }
@@ -88,10 +95,10 @@ impl Pace {
         } else if speed >= s[2].1 {
             s[2] = now;
         }
-        let old = self.round.wrapping_sub(s[0].0);
+        let old = self.busy.wrapping_sub(s[0].0);
         if old > ROUNDS {
             *s = [s[1], s[2], now];
-            if self.round.wrapping_sub(s[0].0) > ROUNDS {
+            if self.busy.wrapping_sub(s[0].0) > ROUNDS {
                 *s = [s[1], s[2], now];
             }
         } else if s[1].0 == s[0].0 && old > ROUNDS / 4 {
@@ -106,6 +113,7 @@ impl Pace {
         if new_round {
             self.round = self.round.wrapping_add(1);
             self.round_ends = s.total;
+            self.busy = self.busy.wrapping_add(!s.idle as u32);
         }
         if s.speed > 0 && (!s.idle || s.speed >= self.speed()) {
             self.faster(s.speed);
@@ -116,6 +124,18 @@ impl Pace {
             } else {
                 self.full.1 += 1;
                 self.filled = self.full.1 >= 3;
+            }
+        }
+        // Half as long again as all that may be on the way would take, even one behind the other: waiting for the old time to
+        // wear off would starve us.
+        if let Some(back) = s.back.filter(|_| !s.idle && self.filled && self.speed() > 0) {
+            let ours = self.most as u64 * SECOND / self.speed();
+            self.longer = if back > ours + ours / 2 { (self.longer.0, self.longer.1.min(back)) } else { (0, u64::MAX) };
+        }
+        if new_round && self.longer.1 != u64::MAX {
+            self.longer.0 += 1;
+            if self.longer.0 >= LONGER {
+                (self.shortest, self.shortest_at, self.longer) = (self.longer.1, now, (0, u64::MAX));
             }
         }
         let old = self.shortest != u64::MAX && now > self.shortest_at + LASTS;
@@ -187,9 +207,9 @@ impl Pace {
             self.mends = None;
             self.most = self.most.max(core::mem::take(&mut self.kept));
         }
-        // Three bursts more than twice what fits: answers come together, and late.
+        // Three times what a millisecond takes, more than twice what fits: answers come together, and late.
         let part = if self.step == Step::Hurry { HURRY } else { 512 };
-        let goal = self.fits(part).saturating_add(3 * self.burst(packet));
+        let goal = self.fits(part).saturating_add(3 * ((self.rate / 1000) as u32).clamp(packet, 64 << 10));
         if self.filled {
             self.most = self.most.saturating_add(s.arrived).min(goal);
         } else if self.most < goal || s.total < FIRST as u64 {

@@ -56,9 +56,9 @@ pub trait Home {
 }
 
 /// Room for what one connection has on its way in both directions, and for what it has to remember about that.
-pub const BLOCK: usize = 2 * HALF + (8 << 10);
+pub const BLOCK: usize = 2 * HALF + (16 << 10);
 /// And for the datagrams of one socket.
-const SMALL: usize = BLOCK / 4;
+const SMALL: usize = BLOCK / 8;
 
 pub const SOCKETS: usize = 512;
 const CHAINS: usize = 2 * SOCKETS;
@@ -774,6 +774,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             t.written(n);
             done += n;
         }
+        t.short = done < size;
         s.wants_room = done < size;
         if done > 0 {
             self.serve(i, By::Us);

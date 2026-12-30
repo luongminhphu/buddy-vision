@@ -9,12 +9,13 @@ use core::cell::UnsafeCell;
 use crate::{Address, BLOCK, SECOND, checksum, pace::{Pace, Sample}, ranges::Ranges, udp, wire::PACKET};
 
 const MS: u64 = SECOND / 1000;
-/// So much waits in each direction. At 100 ms there and back that lets 10 Mbit/s through.
-pub const HALF: usize = 128 << 10;
-const SCALE: u8 = 2; // the window counts by fours, or HALF would not fit into it
+/// So much waits in each direction. At 100 ms there and back that lets 20 Mbit/s through, and half as much when packets
+/// are lost all the time.
+pub const HALF: usize = 256 << 10;
+const SCALE: u8 = 3; // the window counts by eights, or HALF would not fit into it
 /// Packets on their way at once.
 /// shortcut: very many small ones wait for each other; larger when a program sends such
-const FLYING: usize = 160;
+const FLYING: usize = 256;
 const _: () = assert!(2 * HALF + FLYING * size_of::<Sent>() <= BLOCK);
 const GAPS: usize = 32;
 
@@ -263,6 +264,7 @@ pub struct Tcp {
     challenged: u64,
     pub alive: Option<u64>, // looks whether the other is there after so long
     pub nodelay: bool,
+    pub short: bool, // the program has more to say than there was room for
     goodbye: bool, // it breaks off, and the other does not know yet
 }
 
@@ -275,7 +277,7 @@ impl Tcp {
             arrived_at: now, first_at: now, idle_until: 0, pace: Pace::new(), smooth: 0, varies: 0, silent: 0, same: 0, tail: false, tailed: false, look: false,
             first_came: 0, read: 0, came: 0, gaps: Ranges::new(), last_gap: 0, twice: None, finished: None, told: 0, said: 0, can_tell_gaps: true, times: true,
             their_time: (0, now), my_time: luck, owes: false, resend_at: u64::MAX, lost_at: u64::MAX, answer_at: u64::MAX, ends_at: u64::MAX,
-            quiet_since: now, lately: 0, challenged: 0, alive: None, nodelay: false, goodbye: false,
+            quiet_since: now, lately: 0, challenged: 0, alive: None, nodelay: false, short: false, goodbye: false,
         }
     }
 
@@ -965,7 +967,7 @@ impl Tcp {
             self.lose(i);
             return Some(Part::Old(i));
         }
-        if fresh == 0 && self.lost == 0 && self.flying < self.pace.most {
+        if fresh == 0 && self.lost == 0 && self.flying < self.pace.most && !self.short {
             self.idle_until = self.arrived + self.flying as u64 + 1; // there is not enough to say
         }
         if core::mem::take(&mut self.look) {
