@@ -18,7 +18,6 @@
 //! what is in a file is written and flushed before `written` is called, and a write is reported as done only when it is.
 //!
 //! shortcut: all names and places in memory, about 400 bytes a file, up to 65536 files; beyond that a tree on the disk
-//! shortcut: what a file had comes free at once, 30 ms for a terabyte; in parts when files get larger than some GB
 //! shortcut: the pieces of a file are a chain, walked from its front; a file in thousands of pieces needs a tree
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)] // but for the processor's own sums, in blocks.rs
@@ -166,7 +165,8 @@ pub struct Store<'a> {
     free: u32, // blocks
     free_pieces: u32,
     look: u32, // for free blocks from here on
-    leaving: [u32; 2], // pieces whose blocks come free with the running commit, and with the one after
+    leaving: [u32; 2], // chains of pieces that go with the running commit, and with the one after
+    gone: u32,         // and those that the disk knows are gone, but whose blocks are not free yet
     clock: u64, // counts what is given out and flushed
     // The log.
     number: u64, // of the area that counts
@@ -208,7 +208,7 @@ impl<'a> Store<'a> {
             return Err(Wrong);
         }
         let mut s = Store {
-            m, shape, free_node: 0, free_piece: 0, free: 0, free_pieces: 0, look: shape.data(), leaving: [NONE; 2], clock: 1, number: 0, end: 0, last: 0,
+            m, shape, free_node: 0, free_piece: 0, free: 0, free_pieces: 0, look: shape.data(), leaving: [NONE; 2], gone: NONE, clock: 1, number: 0, end: 0, last: 0,
             pending: Filled::default(), running: Filled::default(), work: Work::Idle, committed: 0, asked: 0, walk: START, broken: false, turn_away: false,
         };
         s.clear();
@@ -471,7 +471,7 @@ impl<'a> Store<'a> {
 
     /// Whether blocks or pieces are on their way back to those that are free: with the running commit, or the next.
     pub fn more_to_come(&self) -> bool {
-        self.leaving != [NONE; 2]
+        self.gone != NONE || self.leaving != [NONE; 2]
     }
 
     /// So many blocks can surely get a place, wherever in files they are.
@@ -600,6 +600,9 @@ impl<'a> Store<'a> {
         // Two pieces may come out of one, never more. One is always kept for that (see `allocate`): without it a full disk
         // could not be tidied. It comes back with the next commit.
         if self.free_piece == NONE {
+            self.tidy(64);
+        }
+        if self.free_piece == NONE {
             return Err(Busy);
         }
         if self.node(id)?.is_named() {
@@ -664,8 +667,13 @@ impl<'a> Store<'a> {
     /// The first `size` bytes of a file are on the disk, in the blocks that it had at that moment: all of those blocks are
     /// written, and flushed. If one is not, a cut shows what a file that is long gone had there. After Busy, again.
     pub fn written(&mut self, id: u32, moment: u64, size: u64, time: u64) -> Result<(), Error> {
+        self.written_some(id, moment, size, time, u32::MAX).map(|_| ())
+    }
+
+    /// The same, but it tells the log of so many pieces at most. False when there are more: again, with the same words.
+    pub fn written_some(&mut self, id: u32, moment: u64, size: u64, time: u64, mut most: u32) -> Result<bool, Error> {
         if !self.node(id)?.is_named() {
-            return Ok(()); // gone after a cut in any case
+            return Ok(true); // gone after a cut in any case
         }
         if self.frozen() {
             return Err(Busy); // the pieces are being read, so they must not be joined
@@ -675,6 +683,10 @@ impl<'a> Store<'a> {
         while i != NONE {
             let Piece { at, start, count, next, since } = self.m.pieces[i as usize];
             if since != 0 && since <= moment {
+                if most == 0 {
+                    return Ok(false);
+                }
+                most -= 1;
                 self.say(&[Record::Piece { id, at, start, count }])?;
                 self.m.pieces[i as usize].since = 0;
             }
@@ -688,7 +700,7 @@ impl<'a> Store<'a> {
             self.say(&[Record::Size { id, size, time }])?;
             self.m.nodes[id as usize].kept = size;
         }
-        Ok(())
+        Ok(true)
     }
 
     // Keeping.
@@ -765,24 +777,25 @@ impl<'a> Store<'a> {
 
     fn kept(&mut self) {
         self.committed += 1;
-        self.free_leaving(0);
+        debug_assert!(self.gone == NONE);
+        self.gone = core::mem::replace(&mut self.leaving[0], NONE); // that was empty since the commit began
         self.work = Work::Idle;
         self.settle();
     }
 
     /// When the disk knows everything, no commit will come that what was given back could wait for.
     fn settle(&mut self) {
-        if self.is_clean() {
-            self.come_free();
+        if self.gone == NONE && self.is_clean() {
+            self.gone = core::mem::replace(&mut self.leaving[1], NONE);
         }
     }
 
     fn come_free(&mut self) {
-        self.free_leaving(0);
-        self.free_leaving(1);
+        while self.tidy(u32::MAX / 64) {}
     }
 
     fn begin(&mut self) {
+        self.come_free();
         // The next commit may be a whole buffer, so there must always be room for one more.
         if self.end + 2 * self.shape.buffer_blocks() > self.shape.log_blocks() || self.turn_away {
             return self.begin_all();
@@ -807,6 +820,7 @@ impl<'a> Store<'a> {
     }
 
     fn begin_all(&mut self) {
+        self.come_free();
         // What is gathered is part of it all.
         self.pending = Filled::default();
         self.turn();
@@ -823,8 +837,8 @@ impl<'a> Store<'a> {
         self.running = Filled::default();
         let first = self.walk.blocks;
         let mut w = self.walk;
-        // Half a buffer at a time: more takes too long at once.
-        let most = self.shape.buffer_blocks().div_ceil(2) as usize * BLOCK;
+        // A quarter of a buffer at a time: more takes too long at once.
+        let most = self.shape.buffer_blocks().div_ceil(4) as usize * BLOCK;
         while !w.over {
             let n = &self.m.nodes[w.node as usize];
             let buffer = &mut self.m.buffers[1][..most];
@@ -998,25 +1012,41 @@ impl<'a> Store<'a> {
 
     /// A chain of pieces goes. Its blocks are free only when the disk knows that: until then the old state may come back.
     fn leave(&mut self, first: u32) {
-        if first == NONE {
-            return;
+        if first != NONE {
+            self.m.pieces[first as usize].at = self.leaving[1]; // chains that go are a chain themselves, by their first pieces
+            self.leaving[1] = first;
         }
-        let mut last = first;
-        while self.m.pieces[last as usize].next != NONE {
-            last = self.m.pieces[last as usize].next;
-        }
-        self.m.pieces[last as usize].next = self.leaving[1];
-        self.leaving[1] = first;
     }
 
-    fn free_leaving(&mut self, which: usize) {
-        let mut i = core::mem::replace(&mut self.leaving[which], NONE);
-        while i != NONE {
+    /// Whether the disk knows of pieces that they went, and `tidy` can give them back.
+    pub fn is_untidy(&self) -> bool {
+        self.gone != NONE || self.is_clean() && self.leaving[1] != NONE
+    }
+
+    /// Gives back what the disk knows is gone, a part at a time: a file may have had thousands of pieces, or a terabyte.
+    /// It costs one for each piece, and one for 256 KB. Who never calls this pays all of it when a commit begins.
+    pub fn tidy(&mut self, mut most: u32) -> bool {
+        self.settle();
+        while self.gone != NONE && most > 0 {
+            let i = self.gone;
             let p = self.m.pieces[i as usize];
-            self.mark(p.start, p.count, false);
+            let n = p.count.min(most * 64);
+            self.mark(p.start, n, false);
+            most -= n.div_ceil(64);
+            if n < p.count {
+                (self.m.pieces[i as usize].start, self.m.pieces[i as usize].count) = (p.start + n, p.count - n);
+                break;
+            }
             self.give_piece(i);
-            i = p.next;
+            self.gone = p.next;
+            if p.next == NONE {
+                self.gone = p.at;
+                self.settle();
+            } else {
+                self.m.pieces[p.next as usize].at = p.at;
+            }
         }
+        self.gone != NONE
     }
 
     fn take_piece(&mut self) -> Result<u32, Error> {
@@ -1214,7 +1244,7 @@ impl<'a> Store<'a> {
             while i != NONE {
                 let p = self.m.pieces[i as usize];
                 assert!(p.count > 0 && (p.start..p.start + p.count).all(|b| self.is_used(b)), "a block of a file is free");
-                (seen, pieces, end, i) = (seen + p.count as u64, pieces + 1, p.at + p.count, p.next);
+                (seen, pieces, end, i) = (seen + p.count as u64, pieces + 1, p.at.wrapping_add(p.count), p.next);
             }
             end
         };
@@ -1227,9 +1257,12 @@ impl<'a> Store<'a> {
             }
             assert!(n.is_named() || n.users > 0, "nobody needs it");
         }
-        self.leaving.iter().for_each(|l| {
-            chain(*l);
-        });
+        for mut first in [self.leaving[0], self.leaving[1], self.gone] {
+            while first != NONE {
+                chain(first);
+                first = self.m.pieces[first as usize].at;
+            }
+        }
         let used: u64 = self.m.map.iter().map(|w| w.count_ones() as u64).sum();
         assert_eq!(used, seen + self.shape.data() as u64, "blocks");
         assert_eq!(used + self.free as u64, self.shape.blocks as u64, "free blocks");

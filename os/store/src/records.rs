@@ -48,8 +48,10 @@ impl<'a> Record<'a> {
                 put(&n(id));
             }
             Record::Piece { id, at, start, count } => {
-                put(&[4]);
-                [id, at, start, count].iter().for_each(|x| put(&n(x)));
+                // There can be thousands at once: written in one go.
+                let all = 4u8 as u128 | (*id as u128) << 8 | (*at as u128) << 40 | (*start as u128) << 72 | (*count as u128) << 104;
+                put(&all.to_le_bytes());
+                put(&[(count >> 24) as u8]);
             }
             Record::Size { id, size, time } | Record::Cut { id, size, time } => {
                 put(&[if matches!(self, Record::Size { .. }) { 5 } else { 6 }]);

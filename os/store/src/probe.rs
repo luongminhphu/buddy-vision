@@ -6,6 +6,38 @@ use super::*;
 const SMALL: Shape = Shape::with(700, 30);
 
 /// A file grows in memory only, is cut to a size between what is kept and what programs see, and the power goes.
+/// What a file had comes free in parts, whether it is many pieces or a long one.
+#[test]
+fn what_is_gone_comes_free_in_parts() {
+    let shape = Shape::with(60000, 200);
+    let mut disk = Disk::new(shape.blocks);
+    let mut s = make(&mut disk, shape, 7);
+    let (free, _) = s.room();
+    for (n, want) in [(200, 1), (1, 40000)] {
+        let ids = [b"a", b"b"].map(|name| s.create(ROOT, name, FILE, 0).unwrap());
+        for id in ids {
+            for i in 0..n {
+                s.allocate(id, i * (want + 1), want).unwrap();
+            }
+            if want > 1 {
+                break;
+            }
+        }
+        finish(&mut s, &mut disk);
+        ids.iter().for_each(|id| s.remove(*id).unwrap());
+        finish(&mut s, &mut disk);
+        let (mut before, mut parts) = (s.room().0, 0);
+        assert!(before < free && s.is_untidy());
+        while s.tidy(16) {
+            s.check();
+            assert!(s.room().0 > before && s.room().0 - before <= 16 * 64, "as much as was asked for");
+            (before, parts) = (s.room().0, parts + 1);
+        }
+        s.check();
+        assert!(parts > 20 && s.room().0 == free && !s.is_untidy() && !s.more_to_come());
+    }
+}
+
 #[test]
 fn cut_above_kept_is_not_a_size() {
     let mut disk = Disk::new(SMALL.blocks);

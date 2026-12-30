@@ -153,6 +153,9 @@ fn life(seed: u64, seen: &mut Seen) {
         let mut held: Vec<u32> = vec![];
         let time = 5;
         for _ in 0..c.below(250) {
+            if c.below(3) == 0 {
+                s.tidy(c.below(4) as u32); // or none of it, and the next commit pays
+            }
             let ids = all(&s);
             let any = |c: &mut Chance| if ids.is_empty() { None } else { Some(ids[c.below(ids.len() as u64) as usize]) };
             let folder = |c: &mut Chance| any(c).filter(|i| s.node(*i).unwrap().is_folder()).unwrap_or(ROOT);

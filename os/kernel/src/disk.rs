@@ -28,9 +28,12 @@ const MOST_CHANGED: usize = 4096;
 const FAILED: isize = -5;
 const TOO_LARGE: isize = -27;
 const NO_ROOM: isize = -28;
-/// The most pages that a file loses in one visit, and the most files that the store hears of in one.
+/// The most pages that a file loses in one visit.
 const CUT: u64 = 1024;
-const TOLD: usize = 32;
+const TIDY: u32 = 256; // pieces of files that are gone, given back in one visit
+const PIECES: u32 = 256; // new ones of a file, that the store hears of at once
+/// After so many nanoseconds the rest of a round's work waits for the next visit.
+const ENOUGH: u64 = 30_000;
 /// At how many pages a look for a free one stops: a call takes up to 64, and the looks add up.
 const LOOKS: usize = 32;
 /// So many requests of a round go before readers get the card again: who waits for a small round (a database, for
@@ -138,7 +141,7 @@ pub struct Disk {
     flying: Flying,
     list: [u32; MOST],
     run: u32, // requests of a round since the last one for readers
-    told: usize, // files that the store heard of in this visit
+    rests: bool, // there was enough work for one visit, and there is more
     careful: u32, // the card has bad places: so many pages are read one at a time
     broken: bool,
 }
@@ -174,8 +177,12 @@ pub fn heard() {
 /// The scheduler looks at the clock.
 pub fn tick(now: u64) {
     if let Some(d) = get() && now >= d.until() {
+        let since = since_start();
         d.look();
-        d.work();
+        d.rests = since_start() - since > ENOUGH;
+        if !d.rests {
+            d.work();
+        }
     }
 }
 
@@ -323,7 +330,7 @@ fn open(mut card: Card, reach: &core::ops::Range<usize>, total: usize) -> Result
         asked: Files { list: [(0, 0); FILES], count: 0 },
         going: Files { list: [(0, 0); FILES], count: 0 },
         more: false, all: false, latest: NEVER, step: Step::Idle, cursor: NONE, until_order: 0, moment: 0, begun: 0, ended: 0, kept: 0,
-        flying: Flying::Nothing, list: [0; MOST], run: 0, told: 0, careful: 0, broken: false,
+        flying: Flying::Nothing, list: [0; MOST], run: 0, rests: false, careful: 0, broken: false,
     };
     // A cut can leave blocks behind the end of a file.
     while let Some(id) = d.store.too_long() {
@@ -938,7 +945,7 @@ impl Disk {
     }
 
     fn until(&self) -> u64 {
-        if self.told == TOLD && self.flying == Flying::Nothing && matches!(self.step, Step::Tell(_)) {
+        if self.flying == Flying::Nothing && (self.rests || self.store.is_untidy()) {
             return 0; // at once, after others had their turn
         }
         if self.step == Step::Idle && !self.broken { self.card.until().min(self.latest) } else { self.card.until() }
@@ -946,8 +953,14 @@ impl Disk {
 
     /// Gives the card its next work, if it has none.
     fn work(&mut self) {
-        self.told = 0;
+        let since = since_start();
+        self.rests = false;
+        self.store.tidy(TIDY);
         while self.flying == Flying::Nothing {
+            if since_start() - since > ENOUGH {
+                self.rests = true; // tick() goes on
+                return;
+            }
             // A round that is due begins beside any number of readers: else those who wait for it wait as long as two
             // readers keep the card busy in turn.
             if self.step == Step::Idle && !self.broken && (self.more || since_start() >= self.latest) {
@@ -974,20 +987,20 @@ impl Disk {
                 Step::Tell(i) if i == self.going.count => {
                     self.step = Step::Store(Then::End(self.store.commit()));
                 }
-                Step::Tell(_) if self.told == TOLD => return, // tick() goes on
                 Step::Tell(i) => {
-                    self.told += 1;
                     let (file, size) = self.going.list[i];
-                    let told = if file == NONE { Ok(()) } else { self.store.written(file, self.moment, size, date()) };
+                    let told = if file == NONE { Ok(true) } else { self.store.written_some(file, self.moment, size, date(), PIECES) };
                     match told {
                         Err(Error::Busy) => {
                             self.store.commit();
                             self.step = Step::Store(Then::Tell(i));
                         }
                         Err(Error::Broken) => self.breaks(),
+                        Ok(false) => {} // there is more of it
                         _ => self.step = Step::Tell(i + 1),
                     }
                 }
+                Step::Store(_) if self.store.is_untidy() => return, // tick() goes on
                 Step::Store(then) => match self.store.next() {
                     Io::Flush => self.store.done(true),
                     Io::Write { at, bytes } => {
