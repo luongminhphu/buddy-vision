@@ -3,7 +3,7 @@ use crate::memory::{AT_ONCE, Full, PAGE, Piece, READ, RUN, TOP, WRITE, up};
 use crate::program::*;
 use crate::things::{self, AT_END, DISK, FOLDER, Kind, LISTED, MAY_READ, MAY_WRITE};
 use crate::turns::{All, Frame, PROGRAMS, THREADS, HOLDS, Held, Life, State, blockable, keep_floats};
-use crate::{KOFF, cpu, date, disk, files, random, say, since_start, sockets};
+use crate::{KOFF, cpu, date, disk, files, lent, random, say, since_start, sockets};
 use core::arch::asm;
 
 /// How much one call copies at most. Nobody else gets into the kernel meanwhile, and programs ask again for the rest.
@@ -440,6 +440,8 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             let name = path(all, t, a[1], &mut to)?;
             let kind = if name == b"dev/null" {
                 Kind::Nothing
+            } else if let Some(part) = lent::part(name) {
+                lent::open(part)?
             } else if sockets::is_file(name) {
                 if flags & 3 != 0 {
                     return Err(READ_ONLY);
@@ -484,8 +486,10 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                 }
             };
             let thing = things::all().new(kind, flags & 0x800 == 0).inspect_err(|_| {
-                if let (Kind::Kept { file, .. }, Some(disk)) = (kind, disk::get()) {
-                    disk.let_go(file);
+                match kind {
+                    Kind::Kept { file, .. } => disk::get().unwrap().let_go(file),
+                    Kind::Lent(part) => lent::close(part),
+                    _ => {}
                 }
             })?;
             hold(all, t, thing, a[2] & 0x8_0000 != 0, 0)?
@@ -576,6 +580,11 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             let thing = held(all, t, a[0])?;
             match things::all().thing(thing).kind {
                 Kind::Kept { .. } => all_kept(all, t, f, thing, true, a[1], a[2], (number == 68).then_some(a[3]))?,
+                Kind::Lent(part) => {
+                    let mut b = [0; 2];
+                    space.get(a[1], b.get_mut(..a[2]).ok_or(WRONG)?).ok_or(BAD_ADDRESS)?;
+                    lent::write(part, if number == 68 { a[3] } else { 0 }, &b[..a[2]])? as isize
+                }
                 _ if number == 68 => return Err(-29),
                 Kind::Socket(_) => sockets::plain(all, t, a[0], true, a[1], a[2], false)?,
                 _ => write_all(all, t, a[0], a[1], a[2])?,
@@ -623,6 +632,12 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             let data = match things::all().thing(thing).kind {
                 Kind::File { data, .. } => data,
                 Kind::Kept { .. } => return all_kept(all, t, f, thing, false, a[1], a[2], Some(a[3])),
+                Kind::Lent(part) => {
+                    let mut b = [0; 64];
+                    let n = lent::read(part, a[3], &mut b[..a[2].min(64)])?;
+                    space.put(a[1], &b[..n]).ok_or(BAD_ADDRESS)?;
+                    return Ok(n as isize);
+                }
                 _ => return Err(-29),
             };
             let rest = &data[a[3].min(data.len())..];
@@ -782,6 +797,13 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
                     things::all().thing(thing).patient = get_half(all, t, a[2])? == 0;
                     0
                 }
+                (Kind::Lent(part), what) => {
+                    let done = all.threads[t].done;
+                    match lent::ask(part, space, what, a[2], done, |n| held(all, t, n))? {
+                        Some(done) => return Ok(go_on(all, t, f, done)),
+                        None => 0,
+                    }
+                }
                 _ => return Err(NOT_HERE), // a terminal: there is none
             }
         }
@@ -929,8 +951,11 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             let file = match flags & 0x20 {
                 0 => {
                     let thing = held(all, t, a[4])?;
-                    let Kind::File { data, .. } = things::all().thing(thing).kind else { return Err(-19) };
-                    Some(data)
+                    match things::all().thing(thing).kind {
+                        Kind::File { data, .. } => Some(data),
+                        Kind::Lent(part) if flags & 0x11 == 1 => return lent::show(part, space, size, may, a[5]),
+                        _ => return Err(-19),
+                    }
                 }
                 _ => None,
             };
@@ -983,6 +1008,9 @@ fn ask(all: &mut All, t: usize, f: &mut Frame, number: usize, a: [usize; 6]) -> 
             let part = space.part(r.start + all.threads[t].done..r.end);
             if may & WRITE != 0 && space.borrows(part.clone()) {
                 return Err(-13);
+            }
+            if space.is_lent(part.clone()) {
+                return Err(-13); // what it may do with a card's pages stays as it is
             }
             space.allow(part.clone(), may).map_err(full)?;
             if part.end < r.end {

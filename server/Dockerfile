@@ -52,6 +52,7 @@ RUN cargo build --release --locked && mv target/release/bv-camera / && rm -rf ta
 FROM rust:1-alpine AS face
 WORKDIR /src
 COPY face/Cargo.toml face/Cargo.lock ./
+COPY face/hailo ./hailo
 # The libraries take the longest and seldom change, so they are built before our own code, with an empty program.
 RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo build --release --locked && rm -r src
 COPY face/src ./src

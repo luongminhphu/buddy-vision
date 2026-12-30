@@ -1,0 +1,5 @@
+# The driver is tried under Buddy OS's kernel, as a program for ARM that needs nothing beside it.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+targets = ["aarch64-unknown-linux-musl"]

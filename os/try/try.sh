@@ -55,7 +55,7 @@ if [ $# -gt 0 ]; then
 fi
 build trying --features try --config profile.release.overflow-checks=true --config profile.release.debug-assertions=true # the same kernel, with ways to break it and a check of its own lists on every visit
 build emulated --features emulated # the same kernel as the first, which also finds the memory card of the emulator
-for c in files crowd bad waits fuzz space long undone words broken killed turns ahead copies random net race; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
+for c in files crowd bad waits fuzz space long undone words broken killed turns ahead copies random net race card; do aarch64-linux-gnu-gcc -static -O1 -w -o "$out/$c" "$here/$c.c"; done
 mv "$out/files" "$out/files_c" # "files" is what the machine gets
 for c in together web; do (cd "$here/$c" && GOARCH=arm64 CGO_ENABLED=0 go build -o "$out/$c" .); done
 # What the maker of the Raspberry Pi says about its boards, with what the board's own software adds at the start.
@@ -77,6 +77,11 @@ for b in "$out"/bcm*; do
 done
 rustc=$(cd "$here/../kernel" && rustup which rustc)
 "$rustc" --edition 2024 -o "$out/boards" "$here/boards.rs"
+# The driver of the AI chip, and what stands in for the chip.
+hailo=$here/../../server/face/hailo
+(cd "$hailo" && cargo build --release --quiet --locked --features stand-in --example stand_in
+  CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld cargo build --release --quiet --locked --features stand-in --example drive --target aarch64-unknown-linux-musl)
+python3 "$here/pack.py" "$out/files_chip" card="$out/card" fuzz="$out/fuzz" drive="$hailo/target/aarch64-unknown-linux-musl/release/examples/drive"
 python3 -c 'import sys; [sys.stdout.buffer.write(bytes([i % 251]) * 4096) for i in range(16384)]' > "$out/many"
 python3 "$here/pack.py" "$out/files" files="$out/files_c" crowd="$out/crowd" many="$out/many" bad="$out/bad" waits="$out/waits" fuzz="$out/fuzz" space="$out/space" long="$out/long" undone="$out/undone" words="$out/words" broken="$out/broken" killed="$out/killed" turns="$out/turns" ahead="$out/ahead" copies="$out/copies" random="$out/random" together="$out/together" net="$out/net" race="$out/race" web="$out/web" input="$here/bad.c"
 # The same kernel, for a machine that puts it elsewhere: not on a border of 2 MB, and across one.
@@ -84,6 +89,17 @@ python3 -c 'import struct, sys; b = bytearray(open(sys.argv[1], "rb").read()); b
 count=0
 store() { if said=$("$here/../store/try.sh" 2>&1); then echo 'ok   files outlive thousands of cuts of the power'; else echo 'FAIL the store'; echo "$said"; fi; }
 library() { if said=$("$here/../net/try.sh" 2>&1); then echo 'ok   connections get through a wire that loses, doubles and delays'; else echo 'FAIL the network library'; echo "$said"; fi; }
+chip() { # <what the stand-in does wrong, and when> <a check, or a look at how long a visit takes> <its words>...
+  # The stand-in is a program beside the emulator, which it shows the memory of the machine.
+  local door=$out/chip$BASHPID log=$out/chip_said$BASHPID
+  "$hailo/target/release/examples/stand_in" "$door" $1 > "$log" 2>&1 &
+  local there=$!
+  while [ ! -S "$door" ] && kill -0 $there; do sleep 0.1; done
+  files=files_chip extra=,memory-backend=m "${@:2}" -object memory-backend-memfd,id=m,size=2G,share=on -device "{\"driver\":\"vfio-user-pci\",\"socket\":{\"type\":\"unix\",\"path\":\"$door\"}}" 2> >(grep -v 'enable error recovery' >&2)
+  for wait in {1..50}; do ! grep -q '^stand-in' "$log" || break; sleep 0.1; done
+  kill $there 2> /dev/null || true
+  if ! grep -q ' 0 strays, wrong: None' "$log"; then echo 'FAIL the stand-in for the AI chip'; cat "$log"; fi
+}
 network() { # on the machine of $board
   local on=${board:+Raspberry Pi 4: } bad='lose=30 double=30 late=30'
   export never='WRONG|a mistake'
@@ -263,6 +279,22 @@ wire='crowd short large flood finish' visit 'once /net serves'
 export kernel=
 wait
 most_jobs=$((($(nproc) + 1) / 2))
+# The AI chip, driven by a program. The kernel that is there to be broken also keeps its memory out of the caches.
+if "${QEMU:-qemu-system-aarch64}" -device help 2>&1 | grep -q '"vfio-user-pci"'; then
+  faults='Hangs@3 Breaks@6 Hot@9 HangsLate@12 Gone@15 Warns@20'
+  for cpu in cortex-a72 cortex-a76; do
+    export cpu
+    kernel=trying beside chip "$faults" check_now "the AI chip: each of its faults is seen and mended, $cpu" 'once /drive 30 5' 'drive: 30 pictures.*drive: fine'
+    kernel=trying beside chip '' check_now "the AI chip: programs that ask wrongly, or are ended at any moment, $cpu" 'once /card 80; once /fuzz 8' 'card: as it should be.*all programs are done'
+  done
+  export cpu=
+  kernel=emulated beside chip '' check_now 'the AI chip: one program after another has it' 'once /drive 100 0; once /fuzz 3' 'drive: fine.*all programs are done'
+  for one in 20 300; do kernel=trying beside chip '' check_now "the AI chip, one page in $one refused" "once /fuzz 3 $one; once /card 40; once /card 40; once /drive 50 0" 'all programs are done'; done
+  for command in 'once /card' 'once /drive 20 0'; do kernel=emulated beside chip '' visit_now "$command"; done
+  wait
+else
+  echo 'skip the AI chip: this emulator does not take a card that another program plays'
+fi
 # Files on a memory card. QEMU's Raspberry Pi has none that works, so it is on the bus of the other machine: the same
 # standard, the same driver.
 card() { # <name> <megabytes, a power of two> [<what stands at its start>]

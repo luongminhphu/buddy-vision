@@ -18,6 +18,7 @@ mod emulated;
 mod fall;
 mod files;
 mod genet;
+mod lent;
 mod memory;
 mod program;
 mod random;
@@ -240,7 +241,6 @@ extern "C" fn main(tree: usize, loaded: usize) -> ! {
     let head = unsafe { core::slice::from_raw_parts((tree + KOFF) as *const u8, 8) };
     let size = u32::from_be_bytes(head[4..].try_into().unwrap()) as usize;
     assert!(head[..4] == [0xd0, 0x0d, 0xfe, 0xed] && size <= 1 << 21, "no device tree");
-    #[allow(unused_mut)]
     let mut machine = tree::read(unsafe { core::slice::from_raw_parts(head.as_ptr(), size) }, tree);
     *ASK.get() = machine.ask;
     memory::start(&machine, loaded);
@@ -266,6 +266,7 @@ extern "C" fn main(tree: usize, loaded: usize) -> ! {
     emulated::find(&mut machine);
     disk::start(&machine, size);
     cable::start(&machine, size);
+    lent::start(machine.slot.take());
     turns::start(machine.command);
     cpu::lock(); // the others are in the kernel from here on
     let count = cpu::start_others(&machine);

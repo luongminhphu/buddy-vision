@@ -19,8 +19,24 @@ pub struct Person {
     pub score: f32,
 }
 
+/// Something that finds people in a small picture: the processor, or a chip made for it.
+pub trait Finder {
+    /// Tells of everything that may be a person and of which it is as sure as `least`.
+    fn find(&mut self, small: &RgbImage, least: f32, tell: &mut dyn FnMut(Cell)) -> TractResult<()>;
+}
+
+/// What the model says about one square of the picture: where from its corner somebody is, in squares, and how large, as
+/// logarithms.
+pub struct Cell {
+    pub stride: usize,
+    pub column: usize,
+    pub row: usize,
+    pub frame: [f32; 4],
+    pub score: f32,
+}
+
 /// The people in a picture, from large to small.
-pub fn find(model: &Model, picture: &RgbImage, faint: bool) -> TractResult<Vec<Person>> {
+pub fn find(finder: &mut dyn Finder, picture: &RgbImage, faint: bool) -> TractResult<Vec<Person>> {
     let (w, h) = picture.dimensions();
     if w < 16 || h < 16 {
         return Ok(vec![]);
@@ -28,32 +44,39 @@ pub fn find(model: &Model, picture: &RgbImage, faint: bool) -> TractResult<Vec<P
     let scale = SIDE as f32 / w.max(h) as f32;
     let (sw, sh) = (((w as f32 * scale) as u32).max(1), ((h as f32 * scale) as u32).max(1));
     let small = if scale < 1.0 { imageops::thumbnail(picture, sw, sh) } else { imageops::resize(picture, sw, sh, imageops::FilterType::Triangle) };
-    let blob = tract_ndarray::Array4::from_shape_fn((1, 3, SIDE, SIDE), |(_, c, y, x)| {
-        small.get_pixel_checked(x as u32, y as u32).map_or(114.0, |p| p[2 - c] as f32) // blue comes first
-    });
-    let out = model.run(tvec!(Tensor::from(blob).into()))?;
-    let rows = out[0].as_slice::<f32>()?;
     let mut people = vec![];
-    let mut row = 0;
-    for stride in [8, 16, 32] {
-        for i in 0..(SIDE / stride).pow(2) {
-            let r = &rows[row * 85..][..85];
-            row += 1;
-            let score = r[4] * r[5]; // something is there, and it is a person
-            if score < if faint { FAINT } else { LEAST } {
-                continue;
-            }
-            let (x, y, s) = ((i % (SIDE / stride)) as f32, (i / (SIDE / stride)) as f32, stride as f32);
-            let (pw, ph) = (r[2].exp() * s, r[3].exp() * s);
-            let (left, top) = (((r[0] + x) * s - pw / 2.0) / scale, ((r[1] + y) * s - ph / 2.0) / scale);
-            let (right, bottom) = ((left + pw / scale).min(w as f32), (top + ph / scale).min(h as f32));
-            let (left, top) = (left.max(0.0), top.max(0.0));
-            if right - left >= 1.0 && bottom - top >= 1.0 {
-                people.push(Person { frame: [left, top, right - left, bottom - top], score });
+    finder.find(&small, if faint { FAINT } else { LEAST }, &mut |c| {
+        let (x, y, s, r) = (c.column as f32, c.row as f32, c.stride as f32, c.frame);
+        let (pw, ph) = (r[2].exp() * s, r[3].exp() * s);
+        let (left, top) = (((r[0] + x) * s - pw / 2.0) / scale, ((r[1] + y) * s - ph / 2.0) / scale);
+        let (right, bottom) = ((left + pw / scale).min(w as f32), (top + ph / scale).min(h as f32));
+        let (left, top) = (left.max(0.0), top.max(0.0));
+        if right - left >= 1.0 && bottom - top >= 1.0 {
+            people.push(Person { frame: [left, top, right - left, bottom - top], score: c.score });
+        }
+    })?;
+    Ok(largest(people))
+}
+
+/// The processor finds them.
+impl Finder for Model {
+    fn find(&mut self, small: &RgbImage, least: f32, tell: &mut dyn FnMut(Cell)) -> TractResult<()> {
+        let blob = tract_ndarray::Array4::from_shape_fn((1, 3, SIDE, SIDE), |(_, c, y, x)| {
+            small.get_pixel_checked(x as u32, y as u32).map_or(114.0, |p| p[2 - c] as f32) // blue comes first
+        });
+        let out = self.run(tvec!(Tensor::from(blob).into()))?;
+        let mut rows = out[0].as_slice::<f32>()?.chunks_exact(85);
+        for stride in [8, 16, 32] {
+            let side = SIDE / stride;
+            for (i, r) in rows.by_ref().take(side * side).enumerate() {
+                let score = r[4] * r[5]; // something is there, and it is a person
+                if score >= least {
+                    tell(Cell { stride, column: i % side, row: i / side, frame: [r[0], r[1], r[2], r[3]], score });
+                }
             }
         }
+        Ok(())
     }
-    Ok(largest(people))
 }
 
 /// Leaves one frame for each person, the largest people first.

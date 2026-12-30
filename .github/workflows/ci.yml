@@ -84,6 +84,8 @@ jobs:
         run: cargo test --locked
       - working-directory: server/face
         run: cargo test --locked
+      - working-directory: server/face/hailo # the driver of an AI chip, against a stand-in for the chip
+        run: cargo test --locked --release
 
   # What runs in other homes: the programs, and the system for a Raspberry Pi. They are built once, for both kinds of
   # server. On main they are signed: this very workflow is what a spoke trusts, see server/spoke/release.go. Whoever can

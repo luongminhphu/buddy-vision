@@ -47,7 +47,7 @@
     msr ttbr0_el1, x1
     add x1, x1, #(3 * 4096)
     msr ttbr1_el1, x1
-    mov x2, #0x4ff                  // 0: memory, 1: devices
+    ldr x2, =0x4404ff               // 0: memory, 1: devices, 2: memory that is not kept in caches
     msr mair_el1, x2
     ldr x2, =0x2b5193519            // 39 bit addresses, 4 KB pages, 40 bit memory
     msr tcr_el1, x2

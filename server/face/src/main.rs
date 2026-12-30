@@ -16,6 +16,7 @@ use std::sync::Arc;
 use image::{RgbImage, imageops};
 use tract_onnx::prelude::*;
 
+mod chip;
 mod people;
 
 type Model = Arc<TypedRunnableModel<TypedModel>>;
@@ -41,7 +42,7 @@ fn main() -> TractResult<()> {
     let faces = || TractResult::Ok((at("yunet.onnx", SIDE, SIDE)?, at("sface.onnx", FACE, FACE)?));
     let (mut input, mut output) = (std::io::stdin().lock(), std::io::stdout().lock());
     if std::env::args_os().nth(2).is_some_and(|a| a == "people") {
-        let finder = at("yolox.onnx", people::SIDE, people::SIDE)?;
+        let mut finder = chip::Either::new(Path::new(&folder), Box::new(|| Ok(Box::new(at("yolox.onnx", people::SIDE, people::SIDE)?))))?;
         let looker = at("person.onnx", people::LOOK.0, people::LOOK.1)?;
         let mut readers = None; // most homes start without a face to compare with
         let mut wants = [0];
@@ -49,7 +50,7 @@ fn main() -> TractResult<()> {
             let Some(picture) = next(&mut input)? else { break };
             let mut list = Vec::new();
             let mut heads = Vec::new();
-            for p in people::find(&finder, &picture, wants[0] & 2 != 0)? {
+            for p in people::find(&mut finder, &picture, wants[0] & 2 != 0)? {
                 heads.push(head(p.frame));
                 let look = people::look(&looker, &picture, p.frame)?;
                 let [x, y, w, h] = p.frame;

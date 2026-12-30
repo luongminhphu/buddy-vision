@@ -42,6 +42,18 @@ pub struct Cable {
     pub me: [u8; 6], // its address, when the tree says it
 }
 
+/// A card in the PCI Express slot that a program may drive. Its windows are open already.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Slot {
+    pub settings: usize, // where the kernel sees them
+    pub windows: [Range<usize>; 6],
+    pub line: usize,          // the interrupt that it causes when it writes
+    pub bell: (usize, usize), // where, and what
+    pub reach: Range<usize>,  // the memory it can read and write by itself
+    pub shift: usize,         // it finds that memory at an address larger by this
+    pub together: bool,       // it sees what is in the caches
+}
+
 /// A list of a few things, as there is no memory to give yet.
 #[derive(Clone, Debug)]
 pub struct Few<T, const N: usize>([Option<T>; N]);
@@ -85,6 +97,7 @@ pub struct Machine {
     pub random: Option<usize>, // its source of random numbers
     pub card: Option<Card>,
     pub net: Option<Cable>,
+    pub slot: Option<Slot>, // shortcut: no driver for the slot of a Raspberry Pi yet, only for that of the emulator
     pub ask: Ask,
     pub cpus: Few<Cpu, 16>,
 }
@@ -216,6 +229,7 @@ pub fn read(all: &'static [u8], at: usize) -> Machine {
         random: None,
         card: None,
         net: None,
+        slot: None,
         ask: Ask::Nobody,
         cpus: Few::new(),
     };

@@ -4,8 +4,12 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+hailo = { path = "hailo" }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 tract-onnx = "0.22"
+
+[dev-dependencies]
+hailo = { path = "hailo", features = ["stand-in"] }
 
 [profile.release]
 codegen-units = 1

@@ -1,0 +1,21 @@
+[package]
+name = "hailo"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+doctest = false
+
+[profile.release]
+overflow-checks = true
+
+[features]
+stand-in = [] # a chip for trials, without a chip
+
+[[example]]
+name = "drive"
+required-features = ["stand-in"]
+
+[[example]]
+name = "stand_in"
+required-features = ["stand-in"]

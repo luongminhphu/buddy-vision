@@ -1,6 +1,6 @@
 //! What a program holds by number: files, the console, pipes between programs, connections, counters, and lists of things
 //! to watch.
-use crate::{Console, disk, sockets};
+use crate::{Console, disk, lent, sockets};
 use crate::memory::{self, PAGE};
 use crate::program::{AGAIN, BAD_NUMBER, Cell, FULL, NOT_ALLOWED, NO_MEMORY, NO_READER, WRONG};
 use crate::turns::PROGRAMS;
@@ -37,6 +37,8 @@ pub enum Kind {
     Watch(usize),
     /// A file or a folder of the memory card. In a folder, `at` says what was listed last.
     Kept { file: u32, at: u64, how: u8 },
+    /// A card that the program drives itself, or what that card may reach.
+    Lent(lent::Part),
 }
 
 // What may be done with a Kept.
@@ -401,6 +403,7 @@ impl All {
                     d.let_go(file);
                 }
             }
+            Kind::Lent(part) => lent::close(part),
             _ => {}
         }
     }
@@ -480,6 +483,14 @@ impl All {
                 Ok(8)
             }
             _ => Err(BAD_NUMBER),
+        }
+    }
+
+    /// One more, from the kernel itself. Like Linux, it stops before the highest number.
+    pub fn count(&mut self, i: usize) {
+        if let Kind::Count(n) = &mut self.things[i].kind {
+            *n = n.saturating_add(1).min(u64::MAX - 1);
+            self.touch(i);
         }
     }
 
@@ -664,6 +675,8 @@ impl All {
         let of_things: usize = self.things.iter().filter(|t| t.users > 0).map(|t| core::iter::successors(Some(t.watched).filter(|a| *a != NONE), |a| Some(self.watched[*a].next).filter(|a| *a != NONE)).count()).sum();
         assert!(on == WATCHED - self.free_watched.count && on == of_things, "places in lists");
         assert_eq!(self.things.iter().filter(|t| t.users > 0).count(), THINGS - self.free.count, "free things");
+        let of_card = |t: &&Thing| t.users > 0 && matches!(t.kind, Kind::Lent(_));
+        lent::audit(self.things.iter().filter(of_card).count());
         for (place, (number, made)) in self.made.iter().enumerate() {
             let own = |s: usize| self.things.iter().filter(|t| t.users > 0 && t.maker == (place, *number) && sort(&t.kind) == s).count();
             assert!([0, 2, 3].iter().all(|s| made[*s] == own(*s)), "what a program made");

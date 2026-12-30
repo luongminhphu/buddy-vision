@@ -1,3 +1,4 @@
 *_test.go
 camera/target
 face/target
+face/hailo/target

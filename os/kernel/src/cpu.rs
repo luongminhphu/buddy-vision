@@ -1,6 +1,6 @@
 //! The processors: starting them, waking one another, the timer, and the lock that lets one at a time into the kernel.
 //! shortcut: one lock for the whole kernel. Programs themselves run side by side; split it when a measurement says so.
-use crate::{Ask, KOFF, ask, cable, disk, memory, ns, program::Cell, read_reg, since_start, tree::Machine};
+use crate::{Ask, KOFF, ask, cable, disk, lent, memory, ns, program::Cell, read_reg, since_start, tree::Machine};
 use core::fmt;
 use core::arch::asm;
 use core::sync::atomic::{AtomicU32, AtomicUsize, Ordering::*};
@@ -124,6 +124,7 @@ pub fn heard() {
         } else if which & 0x3ff >= 32 {
             disk::heard();
             cable::heard(which as usize & 0x3ff);
+            lent::heard(which as usize & 0x3ff);
         }
         write(own + 0x10, which);
     }
@@ -138,6 +139,13 @@ pub fn listen(line: usize) {
         write(shared + at, bits(at) & !(0xff << (byte * 8)) | x << (byte * 8));
     }
     write(shared + 0x100 + line / 32 * 4, 1 << (line % 32));
+}
+
+/// The same for a line that is not held until someone looks: each call counts by itself.
+pub fn listen_once(line: usize) {
+    let at = CONTROLLER.get().0 + 0xc00 + line / 16 * 4;
+    write(at, unsafe { (at as *const u32).read_volatile() } | 2 << (line % 16 * 2));
+    listen(line);
 }
 
 /// Makes another processor enter the kernel.

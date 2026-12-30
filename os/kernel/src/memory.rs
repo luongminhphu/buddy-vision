@@ -1,5 +1,5 @@
 //! Memory: which pieces are free, and what a program sees at which address.
-use crate::{KOFF, cpu, program::Cell, random, tree::{Few, Machine}};
+use crate::{KOFF, cpu, lent, program::Cell, random, tree::{Few, Machine}};
 use core::arch::asm;
 use core::ops::Range;
 
@@ -14,6 +14,7 @@ const FIXED: usize = 1 << 7; // cannot be written
 const NOT_BY_KERNEL: usize = 1 << 53; // cannot be run by the kernel
 const NOT_BY_PROGRAM: usize = 1 << 54;
 const OF_ONE: usize = 1 << 11; // this program's only, so the processor keeps it apart by the program's number
+const LENT: usize = 1 << 56; // it belongs to a card that is lent to the program, see lent.rs
 const OWN: usize = 1 << 55; // the page goes back when it is unmapped; one of a file does not
 const PLACE: usize = 0xffff_ffff_f000;
 
@@ -60,6 +61,8 @@ pub fn place<T>(p: *const T) -> usize {
 }
 
 const DEVICE: usize = 1 << 2;
+const PAST_CACHES: usize = 2 << 2;
+const SORT: usize = 7 << 2;
 
 /// Shows memory to the kernel, in the largest pieces that fit.
 fn map(at: usize, from: Range<usize>, more: usize) {
@@ -242,12 +245,22 @@ pub fn list<T>(count: usize, mut new: impl FnMut(usize) -> T) -> &'static mut [T
 /// Memory for good that a device can reach by itself, in one piece: its physical address. Called before any page is
 /// taken, so what is free is still in pieces.
 pub fn reachable(size: usize, within: &Range<usize>) -> Option<usize> {
+    reachable_at(size, PAGE, within)
+}
+
+/// The same, at a multiple of `grain`.
+pub fn reachable_at(size: usize, grain: usize, within: &Range<usize>) -> Option<usize> {
     let f = FREE.get();
-    let fits = |r: &&mut Range<usize>| r.start >= within.start && r.start + size <= r.end.min(within.end);
+    let fits = |r: &&mut Range<usize>| r.start >= within.start && r.start.next_multiple_of(grain) + size <= r.end.min(within.end);
     let r = core::iter::once(&mut f.fresh).chain(f.more.iter_mut()).find(fits)?;
-    r.start += up(size);
+    let before = r.start..r.start.next_multiple_of(grain);
+    r.start = before.end + up(size);
     f.left -= up(size) / PAGE;
-    Some(r.start - up(size))
+    let at = before.end;
+    if !before.is_empty() {
+        f.more.push(before);
+    }
+    Some(at)
 }
 
 /// What a device reads or writes by itself does not go through the caches on a Raspberry Pi: what is in them goes to
@@ -337,8 +350,8 @@ impl Space {
                 if given >= AT_ONCE {
                     return false;
                 }
-                for e in table(*third).iter().filter(|e| **e & OWN != 0) {
-                    give(e & PLACE);
+                for e in table(*third).iter().filter(|e| **e & (OWN | LENT) != 0) {
+                    if e & LENT != 0 { lent::unseen() } else { give(e & PLACE) }
                     given += 1;
                 }
                 give(*third & PLACE);
@@ -379,6 +392,9 @@ impl Space {
         }
         let there = self.entry(at, false).map_or(0, |e| *e);
         let e = if there & 0b11 != 0 { there } else { self.touch(at, may).then(|| *self.entry(at, false).unwrap())? };
+        if e & SORT != 0 {
+            return None; // a card's: the kernel sees no such memory, or not in this way
+        }
         let within = at % PAGE;
         Some(unsafe { core::slice::from_raw_parts_mut(((e & PLACE) + within + KOFF) as *mut u8, PAGE - within) })
     }
@@ -423,6 +439,8 @@ impl Space {
             if *e & OWN != 0 {
                 give(*e & PLACE);
                 s.used -= 1;
+            } else if *e & LENT != 0 {
+                lent::unseen();
             }
             *e = 0;
         });
@@ -434,6 +452,50 @@ impl Space {
         let mut any = false;
         self.each(r, |_, _, e| any |= *e & OWN == 0);
         any
+    }
+
+    /// Whether any page in there belongs to a card.
+    pub fn is_lent(&mut self, r: Range<usize>) -> bool {
+        let mut any = false;
+        self.each(r, |_, _, e| any |= *e & LENT != 0);
+        any
+    }
+
+    /// Puts pages that a card reaches in the place of the program's own, with what was in them. `together`: the card
+    /// sees what is in the caches; else the program goes past them.
+    pub fn lend(&mut self, r: Range<usize>, to: usize, together: bool, shown: &mut usize) -> Option<()> {
+        for at in r.clone().step_by(PAGE) {
+            self.entry(at, true)?;
+        }
+        self.each(r.clone(), |_, _, e| *e &= !0b11);
+        self.flush(r.clone());
+        for at in r.clone().step_by(PAGE) {
+            let (e, page) = (self.entry(at, false)?, to + at - r.start);
+            let new = unsafe { core::slice::from_raw_parts_mut((page + KOFF) as *mut u8, PAGE) };
+            if *e == 0 {
+                new.fill(0);
+            } else {
+                new.copy_from_slice(unsafe { core::slice::from_raw_parts(((*e & PLACE) + KOFF) as *const u8, PAGE) });
+            }
+            if *e & OWN != 0 {
+                give(*e & PLACE);
+                self.used -= 1;
+            }
+            if !together {
+                share(new.as_ptr(), PAGE, true);
+            }
+            *e = page | LENT | Self::bits(READ | WRITE) | if together { 0 } else { PAST_CACHES };
+            *shown += 1;
+        }
+        unsafe { asm!("dsb ishst", "isb") };
+        Some(())
+    }
+
+    /// Shows a page of a card's registers at an address where nothing is.
+    pub fn show_device(&mut self, at: usize, page: usize, may: u32) -> Option<()> {
+        *self.entry(at, true)? = page | LENT | Self::bits(may) | NOT_BY_PROGRAM | DEVICE;
+        unsafe { asm!("dsb ishst", "isb") };
+        Some(())
     }
 
     fn pieces(&self) -> &[Piece] {
