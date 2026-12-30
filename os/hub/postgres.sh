@@ -14,7 +14,7 @@ icu=21d1eb0f306e1141c10931e914dfc038c06121da # 78.3
 get postgres postgres/postgres $pg 7b31aad7c9c2b4b1c51dd1e50b421eb0db4e0a7b598122eabd3dad1e85c266cf
 lz4=ebb370ca83af193212df4dcbadcc5d87bc0de2f0 # 1.10.0
 get lz4 lz4/lz4 $lz4 eb1a93e934d4fd29df6e2061ba0bf447568561764d758f4a5662c0e29370ffa9
-get icu unicode-org/icu $icu f06bcab72736ee9d55689033b8198a178562354128cf38edb2afc2e67e3fd931
+get icu unicode-org/icu $icu 57fd3f928e6c5350622076ea790f26571acffe07e9279bf2cb72aa99218d248e
 
 # Names sort the Vietnamese way, which is all that ICU is for. Of its 30 MB of data that needs under one.
 cat > "$work/icu.json" <<-'JSON'
