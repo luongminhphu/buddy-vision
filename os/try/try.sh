@@ -88,6 +88,7 @@ card_crowd() { # more in use than the memory for files holds
   kernel=trying never='it went on' check_now 'all of 600 files are kept when sync is back: the kernel is broken then' "once /crowd many $slow" 'starts again after a mistake: on purpose' $(slot crowd) -m 512 -smp 1 -icount shift=0
   part 'and they are there' 'counted'
   part 'sync comes back while 600 files change all the time' "always $slow" -smp 1 -icount shift=0
+  part 'sync waits for a page that changed again on its way' "late 42949672960000" -smp 1 -icount shift=0
   part 'no room is said beside one who goes on to write' pieces
   part 'readers go on when the card takes nothing more' 'refused'
   for command in 'long' 'folder' 'pieces'; do kernel=emulated visit_now "once /crowd $command" $(slot crowd); done

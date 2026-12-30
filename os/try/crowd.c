@@ -67,6 +67,12 @@ static void *reads_on(void *name) {
     }
     return 0;
 }
+static void *keeps_x(void *none) {
+    over = 1;
+    must(!fsync(x));
+    over = 2;
+    return 0;
+}
 static void *rewrites(void *none) {
     int f = open("/G", O_WRONLY);
     for (int i = 0; !over; i++) pwrite(f, room, PAGE, i % 64 * PAGE);
@@ -159,6 +165,22 @@ int main(int count, char **words) {
         pthread_join(a, 0);
         must(!close(f) && !unlink("/holes"));
         sync();
+    } else if (!strcmp(what, "late")) { // a page changes again on its way to the card, then sync; others fill the next round
+        syscall(9008, n);
+        x = open("/X", O_RDWR);
+        for (int i = 0; i < 256; i++) {
+            sprintf(name, "/w/%d", i);
+            int f = open(name, O_WRONLY);
+            must(pwrite(f, room, PAGE, 0) == PAGE && !close(f));
+        }
+        room[0] = 'X';
+        must(pwrite(x, room, PAGE, 0) == PAGE);
+        pthread_create(&a, 0, keeps_x, 0);
+        while (!over) usleep(100);
+        usleep(1000);
+        must(pwrite(x, room, PAGE, 0) == PAGE && over == 1);
+        sync(); // the kernel looks whether all of it is there
+        pthread_join(a, 0);
     } else if (!strcmp(what, "always")) { // sync comes to an end while more files change than a round takes
         syscall(9008, n);
         pthread_create(&a, 0, changes_on, 0);

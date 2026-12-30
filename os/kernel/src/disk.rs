@@ -60,7 +60,9 @@ struct Page {
     same: u32,  // the next one in the same place of the table
     before: u32, // in the list of those that changed, or are wanted
     next: u32,
-    order: u64, // when it changed
+    order: u64, // when it changed, or before that; the list of the changed ones is sorted by it
+    #[cfg(feature = "try")]
+    oldest: u64, // the number of changes before the first one that the card does not have
     state: State,
     used: bool, // since the last look for one that can go
 }
@@ -319,7 +321,7 @@ fn open(mut card: Card, reach: &core::ops::Range<usize>, total: usize) -> Result
     let count = (total / 32 / PAGE).clamp(256, 65536);
     let memory = memory::reachable(count * PAGE, reach).ok_or(("no memory that the card can reach", ""))?;
     let empty = List { first: NONE, last: NONE };
-    let page = Page { file: 0, block: 0, place: NONE, same: NONE, before: NONE, next: NONE, order: 0, state: State::Free, used: false };
+    let page = Page { file: 0, block: 0, place: NONE, same: NONE, before: NONE, next: NONE, order: 0, #[cfg(feature = "try")] oldest: 0, state: State::Free, used: false };
     let card = card.into_inner();
     let card = core::mem::replace(card, Card::nothing());
     let mut d = Disk {
@@ -474,7 +476,7 @@ impl Disk {
         }
         let key = self.key(file);
         let at = self.place(key, block);
-        self.pages[i as usize] = Page { file: key, block, place, same: self.table[at], before: NONE, next: NONE, order: 0, state, used: true };
+        self.pages[i as usize] = Page { file: key, block, place, same: self.table[at], before: NONE, next: NONE, order: 0, #[cfg(feature = "try")] oldest: 0, state, used: true };
         self.table[at] = i;
         if state == State::Wanted {
             self.push(false, i);
@@ -488,7 +490,14 @@ impl Disk {
         self.pages[i as usize].used = true;
         match state {
             State::Changed => return,
-            State::Leaving { .. } => return self.pages[i as usize].state = State::Leaving { again: true },
+            State::Leaving { again: true } => return,
+            State::Leaving { .. } => {
+                let page = &mut self.pages[i as usize];
+                (page.state, page.order) = (State::Leaving { again: true }, self.order);
+                #[cfg(feature = "try")]
+                (page.oldest = self.order);
+                return;
+            }
             _ => {}
         }
         let own = &mut self.own[file as u32 as usize];
@@ -498,14 +507,25 @@ impl Disk {
             own.placeless += 1;
             self.placeless += 1;
         }
-        self.pages[i as usize].state = State::Changed;
-        self.changes(i);
+        #[cfg(feature = "try")]
+        (self.pages[i as usize].oldest = self.order);
+        self.order += 1;
+        (self.pages[i as usize].state, self.pages[i as usize].order) = (State::Changed, self.order);
+        self.push(true, i);
+        self.soon();
     }
 
-    fn changes(&mut self, i: u32) {
-        self.order += 1;
-        self.pages[i as usize].order = self.order;
-        self.push(true, i);
+    /// A page that was changed on its way to the card has to go there again. It does not count as changed only now, for a
+    /// `sync` may have come in between: it goes before all others, as old as it is or older.
+    fn goes_again(&mut self, i: u32) {
+        let first = core::mem::replace(&mut self.changed.first, i);
+        if first == NONE {
+            self.changed.last = i;
+        } else {
+            self.pages[first as usize].before = i;
+            self.pages[i as usize].order = self.pages[i as usize].order.min(self.pages[first as usize].order);
+        }
+        (self.pages[i as usize].before, self.pages[i as usize].next) = (NONE, first);
         self.soon();
     }
 
@@ -731,6 +751,9 @@ impl Disk {
                 if !self.open_end(file, old)? {
                     return Err(AGAIN);
                 }
+                if self.asked.count == FILES && !self.own[file as usize].asked {
+                    self.ask(file)?; // which must not fail after the file has grown: the next try would find nothing to do
+                }
                 self.store.grow(file, size, date());
                 self.ask(file)?;
             }
@@ -928,7 +951,7 @@ impl Disk {
     /// The same for everything there is. The answer is for `all_kept`.
     pub fn keep_all(&mut self) -> Result<u64, isize> {
         self.works()?;
-        if self.step == Step::Idle && self.store.is_clean() && self.changed_count == 0 {
+        if self.step == Step::Idle && self.store.is_clean() && self.changed_count == 0 && self.asked.count == 0 {
             return Ok(0);
         }
         self.order += 1; // what a round must come to, also when no page is changed
@@ -942,6 +965,11 @@ impl Disk {
 
     /// Whether all that was changed before `keep_all` gave this number is kept.
     pub fn all_kept(&self, order: u64) -> Result<bool, isize> {
+        #[cfg(feature = "try")]
+        for (i, p) in self.pages.iter().enumerate().filter(|_| self.kept >= order) {
+            let waits = matches!(p.state, State::Changed | State::Leaving { .. }) && !self.is_void(i as u32);
+            assert!(!waits || p.oldest >= order, "sync is done, and a page that changed before it is not on the card");
+        }
         if self.kept >= order { Ok(true) } else if self.broken { Err(FAILED) } else { Ok(false) }
     }
 
@@ -1236,7 +1264,7 @@ impl Disk {
             }
         };
         if state == (State::Leaving { again: true }) {
-            self.changes(i);
+            self.goes_again(i);
         }
     }
 
