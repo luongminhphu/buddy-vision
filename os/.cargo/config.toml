@@ -1,0 +1,5 @@
+# Rust brings all that a program without shared libraries needs, for both kinds of chip.
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+[target.x86_64-unknown-linux-musl]
+linker = "rust-lld"

@@ -1,0 +1,11 @@
+On ARM the NVMe driver of this tree calls sgl_free(), which is only there when something else asks for it.
+
+--- a/drivers/nvme/host/Kconfig
++++ b/drivers/nvme/host/Kconfig
+@@ -6,5 +6,6 @@
+ 	tristate "NVM Express block device"
+ 	depends on PCI && BLOCK
+ 	select NVME_CORE
++	select SGL_ALLOC if ARM64
+ 	help
+ 	  The NVM Express driver is for solid state drives directly

@@ -1,0 +1,111 @@
+//! The few things that Rust's own library does not ask of Linux.
+use std::ffi::CString;
+use std::fs;
+use std::io::{Error, Result, Write};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::sync::OnceLock;
+use std::time::Duration;
+
+/// For calls that say -1 when something went wrong.
+pub fn done(code: impl Into<i64>) -> Result<i64> {
+    match code.into() {
+        -1 => Err(Error::last_os_error()),
+        n => Ok(n),
+    }
+}
+
+pub fn own(fd: i32) -> Result<OwnedFd> {
+    done(fd).map(|fd| unsafe { OwnedFd::from_raw_fd(fd as i32) })
+}
+
+pub fn c(s: &str) -> CString {
+    CString::new(s).expect("a zero in a name")
+}
+
+pub fn mount(from: &str, to: &str, kind: &str, flags: libc::c_ulong, words: &str) -> Result<()> {
+    let (f, t, k, w) = (c(from), c(to), c(kind), c(words));
+    done(unsafe { libc::mount(f.as_ptr(), t.as_ptr(), k.as_ptr(), flags, w.as_ptr().cast()) }).map(drop).map_err(|e| Error::new(e.kind(), format!("{from} at {to}: {e}")))
+}
+
+pub fn unmount(from: &str) -> Result<()> {
+    done(unsafe { libc::umount2(c(from).as_ptr(), 0) }).map(drop)
+}
+
+/// How long the machine runs.
+pub fn up() -> Duration {
+    let mut t = unsafe { std::mem::zeroed::<libc::timespec>() };
+    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
+    Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+}
+
+pub fn luck() -> u64 {
+    let mut b = [0; 8];
+    unsafe { libc::getrandom(b.as_mut_ptr().cast(), 8, 0) };
+    u64::from_ne_bytes(b)
+}
+
+/// Everything written to that file is on the disk, and will not be read from memory any more.
+pub fn settle(file: &fs::File) -> Result<()> {
+    file.sync_all()?;
+    unsafe { libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
+    Ok(())
+}
+
+static LOG: OnceLock<fs::File> = OnceLock::new();
+
+/// Writes a line into the kernel's own log, which is in memory and has a fixed size. Only what is grave also goes out at the
+/// serial port, because that one is slow.
+pub fn log(grave: bool, who: &str, what: &str) {
+    let file = LOG.get_or_init(|| fs::File::options().write(true).open("/dev/kmsg").unwrap_or_else(|_| fs::File::options().write(true).open("/dev/null").unwrap()));
+    // The kernel takes just under 1000 bytes in one go.
+    for part in what.as_bytes().chunks(900) {
+        // Without the end of a line it would wait for more, and not be shown.
+        let line = [format!("<{}>{who}: ", if grave { 3 } else { 6 }).as_bytes(), part, b"\n"].concat();
+        let _ = (&*file).write(&line);
+    }
+}
+
+static DOG: OnceLock<fs::File> = OnceLock::new();
+
+/// The machine's own watchdog starts everything again unless it hears from us. Only one thread feeds it: the one that
+/// everything depends on.
+pub fn wake_dog() {
+    match fs::File::options().write(true).open("/dev/watchdog") {
+        Ok(dog) => {
+            let mut seconds = 15; // the longest that a Raspberry Pi's can wait
+            unsafe { libc::ioctl(dog.as_raw_fd(), 0xc004_5706u32 as _, &mut seconds) };
+            log(false, "init", &format!("the watchdog waits {seconds} s"));
+            let _ = DOG.set(dog);
+        }
+        Err(e) => log(true, "init", &format!("this machine has no watchdog: {e}")),
+    }
+}
+
+pub fn feed_dog() {
+    if let Some(mut dog) = DOG.get() {
+        let _ = dog.write(b"1");
+    }
+}
+
+#[macro_export]
+macro_rules! say {
+    ($($what:tt)*) => { $crate::sys::log(false, "init", &format!($($what)*)) };
+}
+
+#[macro_export]
+macro_rules! grave {
+    ($($what:tt)*) => { $crate::sys::log(true, "init", &format!($($what)*)) };
+}
+
+/// Starts the machine again, at once. With words for the firmware of a Raspberry Pi, if there are any.
+pub fn restart(words: Option<&str>) -> ! {
+    unsafe {
+        libc::sync();
+        if let Some(words) = words {
+            let (one, two, how) = (libc::LINUX_REBOOT_MAGIC1, libc::LINUX_REBOOT_MAGIC2, libc::LINUX_REBOOT_CMD_RESTART2);
+            libc::syscall(libc::SYS_reboot, one, two, how, c(words).as_ptr());
+        }
+        libc::reboot(libc::RB_AUTOBOOT);
+    }
+    std::process::exit(1) // the kernel cannot be without us, and starts again too
+}

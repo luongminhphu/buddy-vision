@@ -1,0 +1,243 @@
+//! Finds the disk that this system came from, and makes room for the data on it at the first start.
+//!
+//! A disk of ours has a GPT with two partitions. The first is FAT, for the firmware: the systems are on it, each in a folder.
+//! The second is all the rest, for the data. On a new disk it is small and called "buddy-new". Only when it has got its size
+//! and its file system is it called "buddy-data". So a power cut in between only means that this is done again, and nothing
+//! that holds data is ever formatted.
+use crate::{grave, say, sys};
+use std::fs::{self, File};
+use std::io::{Error, Result};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::FileExt;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const SECTOR: u64 = 512;
+const NEW: &str = "buddy-new";
+const DATA: &str = "buddy-data";
+const FLAGS: libc::c_ulong = libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOATIME;
+
+/// Every partition that the kernel knows: its name, its disk, and its number.
+fn parts() -> Vec<(String, String, u32)> {
+    let mut all = vec![];
+    for e in fs::read_dir("/sys/class/block").into_iter().flatten().flatten() {
+        let Some(number) = fs::read_to_string(e.path().join("partition")).ok().and_then(|n| n.trim().parse().ok()) else { continue };
+        let Some(disk) = fs::canonicalize(e.path()).ok().and_then(|p| Some(p.parent()?.file_name()?.to_str()?.to_owned())) else { continue };
+        all.push((e.file_name().to_string_lossy().into_owned(), disk, number));
+    }
+    all.sort();
+    all
+}
+
+/// Mounts the partition with the systems at /boot and tells which disk it is on. Disks on USB take their time to wake up.
+pub fn find(system: &str) -> String {
+    loop {
+        for (name, disk, number) in parts() {
+            if number == 1 && sys::mount(&format!("/dev/{name}"), "/boot", "vfat", FLAGS | libc::MS_NOEXEC | libc::MS_RDONLY, "").is_ok() {
+                if fs::exists(format!("/boot/{system}/system")).unwrap_or(false) {
+                    say!("this is {system} from {name}");
+                    return disk;
+                }
+                let _ = sys::unmount("/boot");
+            }
+        }
+        if sys::up() > Duration::from_secs(60) {
+            grave!("no disk with {system} was found in a minute. Starting again");
+            sys::restart(None);
+        }
+        sys::feed_dog();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn second(disk: &str) -> Result<String> {
+    parts().into_iter().find(|(_, d, n)| d == disk && *n == 2).map(|(name, ..)| format!("/dev/{name}")).ok_or_else(|| Error::other("the disk has no place for data"))
+}
+
+/// Mounts the data at `to`.
+pub fn data(disk: &str, to: &str) -> Result<()> {
+    let file = File::options().read(true).write(true).open(format!("/dev/{disk}"))?;
+    let size = fs::read_to_string(format!("/sys/class/block/{disk}/size"))?.trim().parse::<u64>().map_err(Error::other)?;
+    let mut table = Table::read(&file, size)?;
+    if table.name(1) == NEW {
+        let (first, last) = table.grow(size)?;
+        table.write(&file, size)?;
+        resize(&file, 2, first, last)?;
+        let part = second(disk)?;
+        say!("the first start: making room for the data, {} MB", (last - first + 1) * SECTOR >> 20);
+        // Whole groups of the file system are laid out when they are needed, so this takes a moment on any size.
+        run("mke2fs", &["-q", "-F", "-t", "ext4", "-L", "buddy", "-m", "1", "-E", "lazy_itable_init=1,lazy_journal_init=0", &part], &[0])?;
+        File::open(&part)?.sync_all()?;
+        table.rename(1, DATA);
+        table.write(&file, size)?;
+    } else if table.name(1) != DATA {
+        return Err(Error::other("the second partition is not ours"));
+    }
+    let part = second(disk)?;
+    // After a power cut the kernel itself puts right what was under way. This finds what a worn disk has done; 1 means repaired.
+    if let Err(e) = run("e2fsck", &["-p", &part], &[0, 1]) {
+        grave!("{e}. Repairing all of it");
+        run("e2fsck", &["-y", "-f", &part], &[0, 1])?;
+    }
+    // A file system that finds itself broken starts the machine again, and so gets here.
+    sys::mount(&part, to, "ext4", FLAGS, "errors=panic")
+}
+
+/// Runs one of the tools for file systems. A large disk may keep it busy for minutes, so the watchdog is fed meanwhile, but
+/// not for ever.
+fn run(program: &str, words: &[&str], good: &[i32]) -> Result<()> {
+    let began = Instant::now();
+    let said = File::create("/run/said")?;
+    let mut child = Command::new(format!("/bin/{program}")).args(words).stdin(Stdio::null()).stdout(said.try_clone()?).stderr(said).spawn()?;
+    let how = loop {
+        if let Some(how) = child.try_wait()? {
+            break how;
+        }
+        if began.elapsed() < Duration::from_secs(3600) {
+            sys::feed_dog();
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    for line in fs::read("/run/said")?.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
+        sys::log(false, program, &String::from_utf8_lossy(line));
+    }
+    if how.code().is_some_and(|c| good.contains(&c)) { Ok(()) } else { Err(Error::other(format!("{program}: {how}"))) }
+}
+
+/// Tells the kernel that a partition has another size now, though another one of that disk is in use.
+fn resize(disk: &File, number: i32, first: u64, last: u64) -> Result<()> {
+    #[repr(C)]
+    struct Part {
+        start: i64,
+        length: i64,
+        number: i32,
+        names: [u8; 128],
+    }
+    #[repr(C)]
+    struct Ask {
+        what: i32,
+        flags: i32,
+        size: i32,
+        part: *mut Part,
+    }
+    let mut part = Part { start: (first * SECTOR) as i64, length: ((last - first + 1) * SECTOR) as i64, number, names: [0; 128] };
+    let ask = Ask { what: 3, flags: 0, size: size_of::<Part>() as i32, part: &mut part };
+    sys::done(unsafe { libc::ioctl(disk.as_raw_fd(), 0x1269, &ask) }).map(drop)
+}
+
+/// The list of partitions (GPT). It stands twice on a disk: at the beginning, and at the end.
+struct Table {
+    head: Vec<u8>,
+    list: Vec<u8>,
+}
+
+const ENTRY: usize = 128;
+
+fn number(b: &[u8], at: usize) -> u64 {
+    u64::from_le_bytes(b[at..at + 8].try_into().unwrap())
+}
+
+impl Table {
+    fn at(disk: &impl FileExt, sector: u64) -> Result<Self> {
+        let mut head = vec![0; SECTOR as usize];
+        disk.read_exact_at(&mut head, sector * SECTOR)?;
+        let mut unsummed = head[..92].to_vec();
+        unsummed[16..20].fill(0);
+        let whole = &head[..8] == b"EFI PART" && head[12..16] == 92u32.to_le_bytes() && head[16..20] == crc(&unsummed).to_le_bytes();
+        // 128 entries of 128 bytes, as every tool makes them
+        if !whole || number(&head, 24) != sector || head[80..84] != 128u32.to_le_bytes() || head[84..88] != 128u32.to_le_bytes() {
+            return Err(Error::other("no list of partitions"));
+        }
+        let mut list = vec![0; 128 * ENTRY];
+        disk.read_exact_at(&mut list, number(&head, 72) * SECTOR)?;
+        if head[88..92] != crc(&list).to_le_bytes() {
+            return Err(Error::other("the list of partitions is damaged"));
+        }
+        Ok(Table { head, list })
+    }
+
+    /// The first, or when the power failed while that was written, the other.
+    fn read(disk: &impl FileExt, size: u64) -> Result<Self> {
+        Self::at(disk, 1).or_else(|e| Self::at(disk, size - 1).map_err(|_| e))
+    }
+
+    fn name(&self, i: usize) -> String {
+        let name = self.list[i * ENTRY + 56..(i + 1) * ENTRY].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|c| *c != 0);
+        char::decode_utf16(name).map(|c| c.unwrap_or('?')).collect()
+    }
+
+    fn rename(&mut self, i: usize, name: &str) {
+        let to = &mut self.list[i * ENTRY + 56..(i + 1) * ENTRY];
+        to.fill(0);
+        to.chunks_exact_mut(2).zip(name.encode_utf16()).for_each(|(to, c)| to.copy_from_slice(&c.to_le_bytes()));
+    }
+
+    /// Gives the second partition all that is left of the disk. The first and the last sector of it.
+    fn grow(&mut self, size: u64) -> Result<(u64, u64)> {
+        let first = number(&self.list, ENTRY + 32);
+        let last = ((size - 33) & !2047) - 1; // the other list needs 33 sectors
+        if first >= last || self.list[2 * ENTRY..].iter().any(|b| *b != 0) {
+            return Err(Error::other("unusual partitions"));
+        }
+        self.list[ENTRY + 40..ENTRY + 48].copy_from_slice(&last.to_le_bytes());
+        Ok((first, last))
+    }
+
+    /// Writes both, the other one first: at any moment one of them is whole.
+    fn write(&mut self, disk: &File, size: u64) -> Result<()> {
+        for (here, there, list) in [(size - 1, 1, size - 33), (1, size - 1, 2)] {
+            for (at, n) in [(24, here), (32, there), (48, size - 34), (72, list)] {
+                self.head[at..at + 8].copy_from_slice(&n.to_le_bytes());
+            }
+            self.head[88..92].copy_from_slice(&crc(&self.list).to_le_bytes());
+            self.head[16..20].fill(0);
+            let sum = crc(&self.head[..92]);
+            self.head[16..20].copy_from_slice(&sum.to_le_bytes());
+            disk.write_all_at(&self.list, list * SECTOR)?;
+            disk.write_all_at(&self.head, here * SECTOR)?;
+            disk.sync_all()?;
+        }
+        Ok(())
+    }
+}
+
+fn crc(b: &[u8]) -> u32 {
+    !b.iter().fold(!0u32, |sum, b| (0..8).fold(sum ^ *b as u32, |s, _| (s >> 1) ^ (0xedb8_8320 & (s & 1).wrapping_neg())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Tables made by another tool are read, and ours are good in its eyes.
+    #[test]
+    fn another_tool_agrees() {
+        let path = std::env::temp_dir().join(format!("buddy-gpt-{}", std::process::id()));
+        let (small, large) = ((64 << 20) / SECTOR, (300 << 20) / SECTOR);
+        let tool = |words: &[&str], script: &str| {
+            use std::io::Write;
+            let mut c = Command::new("sfdisk").args(words).arg(&path).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+            c.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
+            let out = c.wait_with_output().unwrap();
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8([out.stdout, out.stderr].concat()).unwrap()
+        };
+        let disk = File::options().read(true).write(true).create(true).truncate(true).open(&path).unwrap();
+        disk.set_len(small * SECTOR).unwrap();
+        tool(&["-q"], "label: gpt\nstart=2048, size=65536, type=U, name=buddy-boot\nstart=67584, type=L, name=buddy-new\n");
+        disk.set_len(large * SECTOR).unwrap(); // the image, on a larger disk
+        let mut t = Table::read(&disk, large).unwrap();
+        assert_eq!((t.name(0), t.name(1)), ("buddy-boot".into(), NEW.into()));
+        let (first, last) = t.grow(large).unwrap();
+        t.rename(1, DATA);
+        t.write(&disk, large).unwrap();
+        let seen = tool(&["--verify"], "");
+        assert!(seen.contains("No errors detected"), "{seen}");
+        let seen = tool(&["--dump"], "");
+        assert!(seen.contains(&format!("start={first:>12}, size={:>12}", last - first + 1)) && seen.contains("name=\"buddy-data\""), "{seen}");
+        // The power failed in the middle of the first: the other one still tells.
+        disk.write_all_at(&[7; 300], SECTOR + 40).unwrap();
+        assert_eq!(Table::read(&disk, large).unwrap().name(1), DATA);
+        fs::remove_file(&path).unwrap();
+    }
+}
