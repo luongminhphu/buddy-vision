@@ -5,6 +5,7 @@
 //! What is on its way is remembered packet by packet. A packet counts as lost when one that went out later has arrived and
 //! some time has gone by since. So what is missing goes out again after one time there and back, however much it is, and
 //! nothing that arrived goes twice.
+use core::cell::UnsafeCell;
 use crate::{Address, BLOCK, SECOND, checksum, pace::{Pace, Sample}, ranges::Ranges, udp, wire::PACKET};
 
 const MS: u64 = SECOND / 1000;
@@ -20,7 +21,8 @@ const GAPS: usize = 32;
 const HEAD: usize = 20;
 const TIMES: usize = 12;
 const LARGEST: u32 = (PACKET - 20 - HEAD) as u32;
-const SMALLEST: u32 = 536;
+const SMALLEST: u32 = 536; // whoever says nothing takes that much
+const LEAST: u32 = 64; // and nobody means less
 
 const FIRST_WAIT: u64 = SECOND;
 const LEAST_WAIT: u64 = 200 * MS;
@@ -106,8 +108,8 @@ impl<'a> Said<'a> {
                 0 => break,
                 1 => o = rest,
                 _ => {
-                    let size = *rest.first()? as usize;
-                    let body = o.get(2..size)?;
+                    let size = rest.first().map_or(0, |n| *n as usize);
+                    let Some(body) = o.get(2..size) else { break }; // what makes no sense, and all after it, says nothing
                     match (kind, body.len()) {
                         (2, 2) => s.largest = Some(two(body)),
                         (3, 1) => s.scale = Some(body[0].min(14)),
@@ -202,7 +204,8 @@ enum Part {
 
 pub struct Tcp {
     pub state: State,
-    block: *mut u8, // what came, what goes, and what is on its way
+    block: *mut u8, // what came, what goes, and what is on its way; null for one that only knocks, or only waits for strays
+    alone: UnsafeCell<Sent>, // then this is what is on its way
     // What goes: `heard` is where the other has everything before, `next` is new, `end` is where the data ends.
     origin: u32,
     heard: u32,
@@ -256,6 +259,7 @@ pub struct Tcp {
     answer_at: u64,
     ends_at: u64,
     quiet_since: u64,
+    pub lately: u64, // the other said something
     challenged: u64,
     pub alive: Option<u64>, // looks whether the other is there after so long
     pub nodelay: bool,
@@ -266,12 +270,12 @@ impl Tcp {
     fn new(block: *mut u8, state: State, seq: u32, now: u64, luck: u32) -> Self {
         debug_assert!(block as usize % align_of::<Sent>() == 0);
         Tcp {
-            state, block, origin: seq.wrapping_add(1), heard: seq, next: seq, end: seq.wrapping_add(1), ends: false, window: 1, window_max: 0, window_from: (0, 0),
+            state, block, alone: UnsafeCell::new(Sent { end: seq, how: How::There, again: false, idle: true, at: 0, arrived: 0, arrived_at: 0, first_at: 0 }), origin: seq.wrapping_add(1), heard: seq, next: seq, end: seq.wrapping_add(1), ends: false, window: 1, window_max: 0, window_from: (0, 0),
             largest: SMALLEST, scale: 0, first: 0, count: 0, flying: 0, lost: 0, mends: None, newest: (0, seq), took: 0, small: seq, mixed: 1, arrived: 0,
             arrived_at: now, first_at: now, idle_until: 0, pace: Pace::new(), smooth: 0, varies: 0, silent: 0, same: 0, tail: false, tailed: false, look: false,
             first_came: 0, read: 0, came: 0, gaps: Ranges::new(), last_gap: 0, twice: None, finished: None, told: 0, said: 0, can_tell_gaps: true, times: true,
             their_time: (0, now), my_time: luck, owes: false, resend_at: u64::MAX, lost_at: u64::MAX, answer_at: u64::MAX, ends_at: u64::MAX,
-            quiet_since: now, challenged: 0, alive: None, nodelay: false, goodbye: false,
+            quiet_since: now, lately: 0, challenged: 0, alive: None, nodelay: false, goodbye: false,
         }
     }
 
@@ -280,17 +284,37 @@ impl Tcp {
         Self::new(block, SynSent, seq, now, luck)
     }
 
-    /// Somebody knocked.
-    pub fn open(block: *mut u8, said: &Said, seq: u32, now: u64, luck: u32) -> Self {
-        let mut t = Self::new(block, SynReceived, seq, now, luck);
+    /// Somebody knocked. It gets a block when it comes in: whoever never does costs no more than his place.
+    pub fn open(said: &Said, seq: u32, now: u64, luck: u32) -> Self {
+        let mut t = Self::new(core::ptr::null_mut(), SynReceived, seq, now, luck);
         t.begins(said, now);
         t
+    }
+
+    /// With this one it comes in, and needs a block.
+    pub fn comes_in(&self, said: &Said) -> bool {
+        self.block.is_null() && self.state == SynReceived && said.has(ACK) && !said.has(RST) && said.ack == self.next && self.count > 0
+    }
+
+    pub fn takes_block(&mut self, block: *mut u8) {
+        let first = *self.alone.get_mut();
+        (self.block, self.first) = (block, 0);
+        *self.sent(0) = first;
+    }
+
+    /// It needs its block no more: all is said, and all was heard.
+    pub fn leaves_block(&mut self) -> bool {
+        if self.state != TimeWait || self.count > 0 || self.block.is_null() {
+            return false;
+        }
+        self.block = core::ptr::null_mut();
+        true
     }
 
     fn begins(&mut self, said: &Said, now: u64) {
         let first = said.seq.wrapping_add(1);
         (self.first_came, self.read, self.came, self.told, self.said) = (first, first, first, first, first);
-        self.largest = (said.largest.unwrap_or(0) as u32).max(SMALLEST).min(LARGEST);
+        self.largest = (said.largest.map_or(SMALLEST, u32::from)).clamp(LEAST, LARGEST);
         self.can_tell_gaps = said.gaps;
         self.times = said.times.is_some();
         self.their_time = (said.times.map_or(0, |t| t.0), now);
@@ -308,12 +332,18 @@ impl Tcp {
     /// The bytes from a place in a row on, as far as they lie side by side.
     #[allow(clippy::mut_from_ref)]
     fn piece(&self, half: usize, from: u32, origin: u32, size: usize) -> &mut [u8] {
+        if self.block.is_null() {
+            return &mut [];
+        }
         let at = from.wrapping_sub(origin) as usize % HALF;
         unsafe { core::slice::from_raw_parts_mut(self.ring(half).add(at), size.min(HALF - at)) }
     }
 
     fn sent(&self, i: usize) -> &'static mut Sent {
-        debug_assert!(i < self.count);
+        debug_assert!(i < self.count && (i == 0 || !self.block.is_null()));
+        if self.block.is_null() {
+            return unsafe { &mut *self.alone.get() };
+        }
         unsafe { &mut *(self.ring(2) as *mut Sent).add((self.first + i) % FLYING) }
     }
 
@@ -397,10 +427,15 @@ impl Tcp {
         (self.state, self.goodbye) = (Closed, false);
     }
 
+    /// Somebody on the way says that the first packet cannot get there; `seq` was in it.
+    pub fn fails(&self, seq: u32) -> bool {
+        self.state == SynSent && self.count > 0 && seq == self.heard
+    }
+
     /// A router on the way takes no larger packets than that, and `seq` was in one that was larger.
     pub fn narrow(&mut self, packet: usize, seq: u32) {
         if !before(seq, self.heard) && before(seq, self.next) {
-            self.largest = self.largest.min(packet.saturating_sub(40) as u32).max(SMALLEST);
+            self.largest = self.largest.min((packet.saturating_sub(40) as u32).max(SMALLEST));
         }
     }
 
@@ -426,7 +461,7 @@ impl Tcp {
     /// Something came. False when it deserves a refusal.
     pub fn came(&mut self, now: u64, s: &Said) -> bool {
         match self.state {
-            Closed => return true,
+            Closed => return false,
             SynSent => return self.first_answer(now, s),
             _ => {}
         }
@@ -442,7 +477,8 @@ impl Tcp {
             }
             return true;
         }
-        if s.has(SYN) {
+        let both = self.state == SynReceived && s.has(ACK) && s.ack == self.next && s.seq.wrapping_add(1) == self.came; // both began at once
+        if s.has(SYN) && !both {
             if self.state == SynReceived && s.seq.wrapping_add(1) == self.came {
                 self.lose_all(); // our answer did not arrive
             } else {
@@ -456,9 +492,6 @@ impl Tcp {
                 self.challenge(now);
                 return true;
             }
-            if !before(self.said, s.seq) && !before(time, self.their_time.0) {
-                self.their_time = (time, now);
-            }
         }
         if before(until, s.seq) || before(end, expects.wrapping_sub(HALF as u32)) {
             self.challenge(now);
@@ -467,7 +500,6 @@ impl Tcp {
         if !s.has(ACK) {
             return true;
         }
-        self.quiet_since = now;
         if self.state == SynReceived {
             if s.ack != self.next || self.count == 0 {
                 return false;
@@ -479,6 +511,11 @@ impl Tcp {
         if before(self.next, s.ack) || before(s.ack, self.heard.wrapping_sub(self.window_max.max(HALF as u32))) {
             self.challenge(now);
             return true;
+        }
+        // Only now is it surely from the other, or from somebody who sees what is said.
+        (self.quiet_since, self.lately) = (now, now);
+        if self.times && let Some((time, _)) = s.times && !before(self.said, s.seq) && !before(time, self.their_time.0) {
+            self.their_time = (time, now);
         }
         self.answered(now, s);
         if old {
@@ -514,7 +551,7 @@ impl Tcp {
             return true;
         }
         self.begins(s, now);
-        self.quiet_since = now;
+        (self.quiet_since, self.lately) = (now, now);
         self.owes = true;
         if right {
             self.state = Established;
@@ -558,7 +595,8 @@ impl Tcp {
                 self.owes = true;
                 return;
             }
-            if !(at == 0 && self.gaps.list().is_empty()) && !self.gaps.add(at, at + size) {
+            // What comes next is always taken: whoever begins again after a long silence says nothing else.
+            if !(at == 0 && self.gaps.list().is_empty()) && !self.gaps.add(at, at + size) && at > 0 {
                 self.owes = true;
                 return;
             }
@@ -570,7 +608,7 @@ impl Tcp {
             if at > 0 {
                 (self.last_gap, self.owes, new) = (from, true, 0);
             } else if let Some(g) = self.gaps.list().first() {
-                (new, self.owes) = (g.1, true); // a gap is filled: the other wants to know
+                (new, self.owes) = (if g.0 == 0 { g.1 } else { size }, true); // a gap is filled: the other wants to know
                 self.gaps.forward(new);
             }
             self.came = self.came.wrapping_add(new);
@@ -938,19 +976,22 @@ impl Tcp {
 
     /// Writes the next packet, if there is one to send now. `room` says where to, once the size is known, and may have none.
     pub fn next(&mut self, now: u64, me: Address, other: Address, send: impl FnOnce(usize, &dyn Fn(&mut [u8])) -> bool) -> bool {
-        let Some(part) = self.choose(now) else { return false };
+        let Some(mut part) = self.choose(now) else { return false };
         // Its place in the row, and what goes with it.
         let (mut seq, mut end) = (self.next, self.next);
         let mut flags = ACK;
         match part {
-            Part::Old(i) => {
+            Part::Old(ref mut i) => {
+                if self.count == FLYING && *i > 1 && before(self.sent(*i - 1).end.wrapping_add(self.full()), self.sent(*i).end) {
+                    self.join();
+                    *i -= 1;
+                }
+                let i = *i;
                 seq = if i == 0 { self.heard } else { self.sent(i - 1).end };
                 end = self.sent(i).end;
                 let most = seq.wrapping_add(self.full());
                 if before(most, end) {
-                    if self.count == FLYING || !self.cut(i, most) {
-                        return false;
-                    }
+                    self.cut(i, most);
                     end = most;
                 }
             }
@@ -1047,15 +1088,37 @@ impl Tcp {
         self.resend_at = at;
     }
 
-    /// Makes two of a packet that is on its way, or was.
-    fn cut(&mut self, i: usize, at: u32) -> bool {
-        self.count += 1;
-        for k in (i + 1..self.count).rev() {
-            *self.sent(k) = *self.sent(k - 1);
+    /// Makes two of a packet that was lost.
+    fn cut(&mut self, i: usize, at: u32) {
+        if self.count == FLYING && i + 1 < self.count {
+            // No place for one more: the rest goes with the next one.
+            let size = self.sent(i + 1).end.wrapping_sub(self.sent(i).end);
+            if self.sent(i + 1).how == How::Flies {
+                self.flying -= size;
+            }
+            self.lost += (self.sent(i + 1).how != How::Lost) as usize;
+            self.sent(i + 1).how = How::Lost;
+        } else {
+            self.count += 1;
+            for k in (i + 1..self.count).rev() {
+                *self.sent(k) = *self.sent(k - 1);
+            }
+            self.lost += 1; // both are lost
         }
         self.sent(i).end = at;
-        self.lost += 1; // both are lost
-        true
+    }
+
+    /// Makes one of the oldest two, when there are too many. It goes again.
+    fn join(&mut self) {
+        for i in 0..2 {
+            if self.sent(i).how == How::Flies {
+                self.lose(i);
+            }
+        }
+        let lost = (0..2).filter(|i| self.sent(*i).how == How::Lost).count();
+        self.sent(1).how = How::Lost;
+        self.lost = self.lost + 1 - lost;
+        (self.first, self.count) = ((self.first + 1) % FLYING, self.count - 1);
     }
 
     /// What else the other should know.

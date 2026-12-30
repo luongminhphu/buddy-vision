@@ -68,8 +68,10 @@ const NONE: usize = usize::MAX;
 /// 9000 a second to keep others out.
 const KNOCKING: usize = 192;
 const YOUNG: u64 = 20 * SECOND / 1000;
-/// A connection whose program is gone may take this long to end.
-const LAST_WORDS: u64 = 60 * SECOND;
+/// A connection whose program is gone may take this long to end when nothing of what it still has to say arrives.
+const LAST_WORDS: u64 = 180 * SECOND;
+/// And this long when the other has heard it all and says no last word of its own.
+const LAST_WAIT: u64 = 60 * SECOND;
 /// So long without an answer that is owed, then it is over.
 const SILENCE: u64 = 120 * SECOND;
 const FIRST_PORT: u16 = 32768;
@@ -117,6 +119,7 @@ struct Slot {
     knocking: usize,
     until: u64,       // when one that is Left has to end
     heard: u64,       // the other said something then, or began to owe an answer
+    rest: usize,      // so much one that is Left had to say when it got on last
     owes: bool,
     busy: bool,       // it stands in the line of those with something to send
     new: bool,        // and in the one of those with news; both even when it is free again
@@ -215,6 +218,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             knocking: 0,
             until: u64::MAX,
             heard: 0,
+            rest: 0,
             owes: false,
             busy: false,
             new: false,
@@ -363,7 +367,13 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
 
     fn block(&mut self) -> Option<*mut u8> {
         if self.blocks_free == 0 {
-            return self.home.block().map(|b| b.as_mut_ptr());
+            if let Some(b) = self.home.block() {
+                return Some(b.as_mut_ptr());
+            }
+            // One whose program is gone, and that gets nowhere, gives way.
+            let stuck = |i: &usize| self.slots[*i].sort == Use::Left && !self.slots[*i].block.is_null() && self.slots[*i].until < self.home.now() + LAST_WORDS / 2;
+            let i = (0..SOCKETS).filter(stuck).min_by_key(|i| self.slots[*i].until)?;
+            self.release(i);
         }
         self.blocks_free -= 1;
         Some(self.blocks[self.blocks_free])
@@ -384,7 +394,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
     fn release(&mut self, i: usize) {
         self.unlink(i);
         let s = &mut self.slots[i];
-        if s.tcp.take().is_some() {
+        if s.tcp.take().is_some() && !s.block.is_null() {
             self.blocks[self.blocks_free] = s.block;
             self.blocks_free += 1;
         }
@@ -392,7 +402,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             self.small[self.small_free] = s.block;
             self.small_free += 1;
         }
-        s.sort = Use::Free;
+        (s.sort, s.block) = (Use::Free, core::ptr::null_mut());
         self.when[i] = u64::MAX;
         self.free.push(i);
     }
@@ -627,10 +637,9 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         (s.nodelay, s.alive, s.until) = (nodelay, alive, self.wire.now); // since when, as long as it knocks
         self.link(i);
         self.slots[door].knocking += 1;
-        let Some(b) = self.block() else { return self.release_knock(i) };
         let ((seq, luck), now) = (self.begin(said.to, said.from), self.wire.now);
         let s = &mut self.slots[i];
-        (s.block, s.tcp) = (b, Some(Tcp::open(b, said, seq, now, luck)));
+        s.tcp = Some(Tcp::open(said, seq, now, luck));
         self.options(i);
         self.serve(i, By::Them);
     }
@@ -680,7 +689,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             return self.release(i);
         }
         if hard || s.unread > 0 { t.abort() } else { t.close() }
-        (s.sort, s.until) = (Use::Left, self.home.now() + LAST_WORDS);
+        (s.sort, s.until, s.rest) = (Use::Left, self.home.now() + LAST_WORDS, usize::MAX);
         self.serve(i, By::Us);
     }
 
@@ -887,7 +896,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             return if s.inside > 0 { IN } else { 0 };
         }
         let Some(t) = &s.tcp else { return OUT | ENDED };
-        if s.state == State::SynSent {
+        if self.connecting(i) {
             return 0;
         }
         let reads = !s.stopped && matches!(s.state, State::SynReceived | State::Established | State::FinWait1 | State::FinWait2);
@@ -919,7 +928,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
 
     /// Whether a connection is still on its way.
     pub fn connecting(&self, i: usize) -> bool {
-        self.slots[i].state == State::SynSent && self.slots[i].tcp.is_some()
+        self.slots[i].sort == Use::Talk && matches!(self.slots[i].state, State::SynSent | State::SynReceived)
     }
 
     /// Whether others may knock there.
@@ -1001,9 +1010,17 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             self.later(i);
         }
         let s = &mut self.slots[i];
+        if s.sort == Use::Left && s.tcp.as_mut().unwrap().leaves_block() {
+            self.blocks[self.blocks_free] = core::mem::replace(&mut s.block, core::ptr::null_mut());
+            self.blocks_free += 1;
+        }
         let t = s.tcp.as_ref().unwrap();
+        if s.sort == Use::Left && t.unsent() < s.rest {
+            s.rest = t.unsent();
+            s.until = now + if s.rest == 0 { LAST_WAIT } else { LAST_WORDS };
+        }
         let (state, unread, gone) = (t.state, t.unread(), t.is_gone());
-        let (room, waits, wants) = (s.wants_room && t.room() >= HALF / 4, t.waits(), t.until());
+        let (room, waits, wants, lately) = (s.wants_room && t.room() >= HALF / 4, t.waits(), t.until(), t.lately);
         let was = core::mem::replace(&mut s.state, state);
         if s.sort == Use::Knock {
             match state {
@@ -1035,9 +1052,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         }
         // What was sent, and not acknowledged, is owed. Whoever asks now and then whether the other is there always waits.
         let owes = s.alive.is_some() || waits;
-        if owes && !s.owes || by == By::Them {
-            s.heard = now;
-        }
+        s.heard = if owes && !s.owes { now } else { s.heard.max(lately) };
         s.owes = owes;
         let until = s.gives_up().min(if s.sort == Use::Left { s.until } else { u64::MAX });
         if news {
@@ -1050,6 +1065,12 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
 
     /// A packet for a connection.
     fn came(&mut self, i: usize, said: &Said) {
+        if self.slots[i].tcp.as_ref().is_some_and(|t| t.comes_in(said)) {
+            let Some(b) = self.block() else { return }; // it will say it again
+            let s = &mut self.slots[i];
+            s.block = b;
+            s.tcp.as_mut().unwrap().takes_block(b);
+        }
         let Some(t) = &mut self.slots[i].tcp else { return };
         if !t.came(self.wire.now, said) {
             self.refuse(said);
@@ -1140,7 +1161,7 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
                     _ => self.refuse(&said),
                 }
             }
-            1 if body.len() >= 36 && body[..2] == [3, 4] => self.narrow(body),
+            1 if body.len() >= 36 && body[0] == 3 && checksum::data(body) == 0xffff => self.quoted(body),
             1 if to == me && body.len() >= 8 && body[0] == 8 => self.echo(from, body),
             2 => {
                 // A switch asks who listens. The answer is due within so many tenths of a second, and not from all at once.
@@ -1152,8 +1173,8 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
         }
     }
 
-    /// A router says that a packet of ours was too large for its way, and quotes how that began.
-    fn narrow(&mut self, body: &[u8]) {
+    /// Somebody says that a packet of ours cannot get where it should, and quotes how that began.
+    fn quoted(&mut self, body: &[u8]) {
         let half = |k: usize| u16::from_be_bytes([body[k], body[k + 1]]);
         let ip = |k: usize| Ipv4Address::new(body[k], body[k + 1], body[k + 2], body[k + 3]);
         if body[8] != 0x45 || body[17] != 6 {
@@ -1163,7 +1184,14 @@ impl<H: Home, I: Coming, O: Going> Net<H, I, O> {
             && let s = &mut self.slots[i]
             && let Some(t) = &mut s.tcp
         {
-            t.narrow(half(6) as usize, u32::from_be_bytes([body[32], body[33], body[34], body[35]]));
+            let seq = u32::from_be_bytes([body[32], body[33], body[34], body[35]]);
+            if body[1] == 4 {
+                t.narrow(half(6) as usize, seq); // too large
+            } else if t.fails(seq) {
+                t.abort();
+                s.error = if matches!(body[1], 2 | 3) { REFUSED } else { NO_WAY };
+                (self.when[i], self.earliest) = (0, 0);
+            }
         }
     }
 
