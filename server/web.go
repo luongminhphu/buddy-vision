@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"cmp"
+	"compress/gzip"
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
@@ -11,8 +13,10 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -35,9 +39,9 @@ func webUI() http.Handler {
 		return err
 	})
 	// Embedded files have no date, so browsers check this instead of downloading them again.
-	tag := `"` + base64.RawURLEncoding.EncodeToString(sum.Sum(nil)[:12]) + `"`
+	version := base64.RawURLEncoding.EncodeToString(sum.Sum(nil)[:12])
+	tag := `W/"` + version + `"` // weak: the same for a packed file and a plain one
 	// The page knows its own version, also when a browser shows an old copy, so that it can see that there is a newer one.
-	version := strings.Trim(tag, `"`)
 	index, err := fs.ReadFile(files, "index.html")
 	if err != nil {
 		panic(err)
@@ -45,6 +49,25 @@ func webUI() http.Handler {
 	index = []byte(strings.ReplaceAll(string(index), "VERSION", version))
 	mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	serve := http.FileServerFS(files)
+	packed := sync.OnceValue(func() map[string][]byte { // text, a quarter of the size on its way
+		all := map[string][]byte{}
+		fs.WalkDir(files, ".", func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !slices.Contains([]string{".js", ".css", ".json", ".svg", ".html"}, filepath.Ext(path)) {
+				return err
+			}
+			raw, err := fs.ReadFile(files, path)
+			if path == "index.html" {
+				path, raw = "", index
+			}
+			var b bytes.Buffer
+			z := gzip.NewWriter(&b)
+			z.Write(raw)
+			z.Close()
+			all["/"+path] = b.Bytes()
+			return err
+		})
+		return all
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("ETag", tag)
@@ -53,6 +76,14 @@ func webUI() http.Handler {
 			"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Vary", "Accept-Encoding")
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") && r.Header.Get("Range") == "" {
+			if raw := packed()[r.URL.Path]; raw != nil {
+				h.Set("Content-Encoding", "gzip")
+				http.ServeContent(w, r, cmp.Or(r.URL.Path[1:], "index.html"), time.Time{}, bytes.NewReader(raw))
+				return
+			}
+		}
 		if r.URL.Path == "/" {
 			http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(index))
 			return
@@ -64,7 +95,7 @@ func webUI() http.Handler {
 // clientIP trusts the last proxy entry only. It picks which private network an admin scans, and
 // an admin may scan any of them, so a forged value gains nothing.
 func clientIP(r *http.Request) string {
-	if list := r.Header.Get("X-Forwarded-For"); list != "" {
+	if list := r.Header.Get("X-Forwarded-For"); list != "" && r.TLS == nil { // with TLS here there is no proxy
 		return strings.TrimSpace(list[strings.LastIndex(list, ",")+1:])
 	}
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)

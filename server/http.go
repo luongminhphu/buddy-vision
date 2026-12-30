@@ -49,6 +49,7 @@ type app struct {
 	mu           sync.Mutex
 	conns        map[string]cachedConn
 	address      homeAddress // has its own locks
+	https        httpsDoor   // and so has this
 	sendMail     func(to, code, language string) error
 	channelNews  map[string]channelNews // the last message to each alert channel
 	missed       map[string]int         // failed health checks in a row, by camera
@@ -300,6 +301,7 @@ func (a *app) routes() http.Handler {
 		{"POST /api/signin/{provider}/try", admin, a.trySignIn},
 		{"DELETE /api/signin/{provider}", admin, a.removeSignIn},
 		{"DELETE /api/address", admin, a.removeAddressToken},
+		{"POST /api/address/https", admin, a.retryCertificate},
 		{"GET /api/imou", admin, a.getImou},
 		{"PUT /api/imou", admin, a.putImou},
 		{"DELETE /api/imou", admin, a.removeImou},

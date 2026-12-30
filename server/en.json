@@ -1064,5 +1064,9 @@
   "Một phần mềm khác trên máy chủ đang giữ chip. Hãy tắt phần mềm đó rồi thử lại.": "Another program on the server holds the chip. Close it, then try again.",
   "Chip không nhận tệp của Hailo. Hãy cập nhật app rồi thử lại.": "The chip doesn't accept Hailo's files. Update the app, then try again.",
   "Phần tìm người chưa khởi động được. Hãy thử lại. Nếu vẫn vậy, hãy cập nhật app.": "The part that finds people couldn't start. Try again. If that doesn't help, update the app.",
-  "Chip không trả lời. Hãy thử lại. Nếu vẫn vậy, tắt hẳn máy chủ rồi bật lên.": "The chip doesn't answer. Try again. If that doesn't help, turn the server off completely and on again."
+  "Chip không trả lời. Hãy thử lại. Nếu vẫn vậy, tắt hẳn máy chủ rồi bật lên.": "The chip doesn't answer. Try again. If that doesn't help, turn the server off completely and on again.",
+"Let's Encrypt tạm từ chối vì đã thử quá nhiều lần. Máy chủ sẽ tự thử lại.": "Let's Encrypt refuses for now after too many tries. The server tries again by itself.",
+"Let's Encrypt chưa kiểm tra được tên miền. Hãy nhập token Cloudflare ở đây, hoặc mở cổng 443 trên router tới máy chủ.": "Let's Encrypt could not check the domain. Enter the Cloudflare token here, or open port 443 on the router to the server.",
+"Chưa kết nối được tới Let's Encrypt. Máy chủ sẽ tự thử lại.": "Let's Encrypt can't be reached yet. The server tries again by itself.",
+"Chưa lấy được chứng chỉ HTTPS. Máy chủ sẽ tự thử lại.": "There is no HTTPS certificate yet. The server tries again by itself."
 }

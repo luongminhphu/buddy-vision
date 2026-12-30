@@ -1,9 +1,10 @@
 #!/bin/sh
-# Packs one system: system.sh <arch> <id> <kernel folder> <tools folder> <folder with the programs> <folder for the result>
+# Packs one system: system.sh <arch> <id> <kernel folder> <tools folder> <folder with the rest> <folder for the result>
+# The rest is what goes into the system as it is: the programs in bin, and what they read.
 # The result is one file, "s<id>": a line that says what it is (../init/src/boot.rs reads it), then a FAT file system that is laid
 # down as it is, on a new disk or beside a running system. It needs Rust, erofs-utils, cpio, zstd, dosfstools and mtools.
 set -eu
-arch=$1 id=s$2 kernel=$3 tools=$4 programs=$5 out=$(mkdir -p "$6" && cd "$6" && pwd)
+arch=$1 id=s$2 kernel=$3 tools=$4 more=$5 out=$(mkdir -p "$6" && cd "$6" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 case $arch in arm64) chip=aarch64 ;; x86_64) chip=x86_64 ;; esac
 work=$(mktemp -d)
@@ -25,13 +26,16 @@ find "$work/first" -exec touch -h -d @0 {} +
 
 # All the rest: the programs and what they read. Nothing else is in it, no shell either.
 root=$work/root
-mkdir -p "$root/bin" "$root/etc/ssl/certs" "$root/usr/share/zoneinfo/Asia"
+mkdir -p "$root/bin" "$root/etc/ssl/certs" "$root/usr/share"
+cp -a "$more/." "$root/"
 for d in proc sys dev run tmp data; do mkdir "$root/$d"; done
-cp "$tools/mke2fs" "$tools/e2fsck" "$programs"/* "$root/bin/"
+cp "$tools/mke2fs" "$tools/e2fsck" "$root/bin/"
 chmod 755 "$root"/bin/*
 echo "root:x:0:0::/:
+db:x:70:70::/data/db:
 app:x:10001:10001::/data:" > "$root/etc/passwd"
 echo "root:x:0:
+db:x:70:
 app:x:10001:" > "$root/etc/group"
 echo "127.0.0.1 localhost buddy" > "$root/etc/hosts"
 ln -s /run/resolv.conf "$root/etc/resolv.conf"

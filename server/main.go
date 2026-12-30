@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -37,6 +38,11 @@ func start() (err error) {
 	database := os.Getenv("BV_DATABASE_URL")
 	if database == "" {
 		return errors.New("set BV_DATABASE_URL to a PostgreSQL address, such as postgres://user:password@host/name")
+	}
+	if onBuddyOS() {
+		if err := prepareBuddyOS(); err != nil {
+			return err
+		}
 	}
 	pair, err := openPair()
 	if err != nil {
@@ -153,12 +159,14 @@ func start() (err error) {
 	go a.watchStuck(ctx)
 	go spoke.Steady(ctx, a.watchSun)
 	go spoke.Steady(ctx, a.watchAddress)
+	go spoke.Steady(ctx, watchSystem)
+	go spoke.Steady(ctx, func(ctx context.Context) { a.watchCertificate(ctx, true) })
 	go spoke.Steady(ctx, a.watchActivity)
 	go spoke.Steady(ctx, a.watchFirmware)
 	go spoke.Steady(ctx, a.watchPair)
 	failed := make(chan error, 1)
-	go func() { failed <- srv.ListenAndServe() }()
-	slog.Info("listening", "addr", srv.Addr, "url", public)
+	go func() { failed <- a.serve(srv) }()
+	slog.Info("listening", "addr", cmp.Or(httpsAddress(), srv.Addr), "url", public)
 	select {
 	case err := <-failed:
 		return err

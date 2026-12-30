@@ -148,12 +148,12 @@ func cloudflare(ctx context.Context, token, method, path string, body, out any) 
 	return json.Unmarshal(answer.Result, out)
 }
 
-// domainRecord finds the one A record of the app's domain and the zone it is in.
-func domainRecord(ctx context.Context, token, domain string) (zone string, found dnsRecord, err error) {
+// domainZone finds the zone that a domain is in.
+func domainZone(ctx context.Context, token, domain string) (zone string, err error) {
 	for name := domain; strings.Contains(name, "."); _, name, _ = strings.Cut(name, ".") {
 		var zones []struct{ ID, Name string }
 		if err = cloudflare(ctx, token, "GET", "/zones?name="+url.QueryEscape(name), nil, &zones); err != nil {
-			return "", found, err
+			return "", err
 		}
 		for _, z := range zones {
 			if strings.EqualFold(z.Name, name) {
@@ -161,11 +161,16 @@ func domainRecord(ctx context.Context, token, domain string) (zone string, found
 			}
 		}
 		if zone != "" {
-			break
+			return zone, nil
 		}
 	}
-	if zone == "" {
-		return "", found, addressRefusal("Token Cloudflare không thấy tên miền này. Token cần quyền Zone:Read và DNS:Edit cho tên miền này.")
+	return "", addressRefusal("Token Cloudflare không thấy tên miền này. Token cần quyền Zone:Read và DNS:Edit cho tên miền này.")
+}
+
+// domainRecord finds the one A record of the app's domain and the zone it is in.
+func domainRecord(ctx context.Context, token, domain string) (zone string, found dnsRecord, err error) {
+	if zone, err = domainZone(ctx, token, domain); err != nil {
+		return "", found, err
 	}
 	var records []dnsRecord
 	if err = cloudflare(ctx, token, "GET", "/zones/"+zone+"/dns_records?type=A&name.exact="+url.QueryEscape(domain), nil, &records); err != nil {
@@ -295,6 +300,15 @@ func (a *app) getAddress(w http.ResponseWriter, r *request) error {
 	} else if a.address.err != nil {
 		out["error"] = said(w, "Cloudflare đang bận. Máy chủ sẽ tự thử lại.")
 	}
+	if httpsAddress() != "" {
+		a.https.mu.Lock()
+		until := int64(0)
+		if a.https.have != nil {
+			until = a.https.have.Leaf.NotAfter.Unix()
+		}
+		a.https.mu.Unlock()
+		out["https"] = map[string]any{"until": until, "error": said(w, a.https.said())}
+	}
 	writeJSON(w, http.StatusOK, out)
 	return nil
 }
@@ -324,6 +338,7 @@ func (a *app) putAddress(w http.ResponseWriter, r *request) error {
 			if _, err := a.store.db.Exec(`UPDATE address SET token_enc = $1`, a.store.seal([]byte(fresh))); err != nil {
 				return err
 			}
+			a.https.retry()
 		}
 	}
 	if err := a.store.setAddress(in.On); err != nil {

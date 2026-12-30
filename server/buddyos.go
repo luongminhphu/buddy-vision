@@ -1,0 +1,318 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// On Buddy OS there is no helper beside the app, as deploy/docker/updater.sh is: the app downloads the whole new system, and
+// hands it to the program that started it (os/init). That one writes it beside the running one, tries it, and goes back by
+// itself when the app does not say within its time that all is well. The folder in between stays the same as on Docker, so the
+// rest of the app, and the second hub, know no difference.
+
+// Tests replace these.
+var (
+	osDoor   = "/run/buddy/init"
+	osImages = cmp.Or(os.Getenv("BV_OS_IMAGES"), "https://github.com/luongminhphu/buddy-vision/releases/download/buddy-os")
+	osWeb    = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSHandshakeTimeout: 20 * time.Second, ResponseHeaderTimeout: time.Minute}}
+	osSelf   = func(ctx context.Context) error {
+		return answersItself(ctx, "https://127.0.0.1"+httpsAddress()+"/healthz")
+	}
+	osRest = 3 * time.Second // so that open pages hear of the restart before the server is gone
+)
+
+func onBuddyOS() bool {
+	_, err := os.Stat(osDoor)
+	return err == nil
+}
+
+// prepareBuddyOS gives the app the folder that the updater makes elsewhere.
+func prepareBuddyOS() error {
+	updateDir = filepath.Join(os.Getenv("HOME"), "update")
+	return errors.Join(os.MkdirAll(filepath.Join(updateDir, "ask"), 0o700), os.MkdirAll(filepath.Join(updateDir, "state"), 0o700))
+}
+
+// notDone is init's own word why not.
+type notDone string
+
+func (e notDone) Error() string { return string(e) }
+
+func askInit(line string) (string, error) {
+	c, err := net.DialTimeout("unix", osDoor, 5*time.Second)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(15 * time.Minute)) // it writes a whole system to a memory card, and reads it again
+	if _, err := io.WriteString(c, line+"\n"); err != nil {
+		return "", err
+	}
+	raw, err := io.ReadAll(io.LimitReader(c, 4096))
+	if err != nil {
+		return "", err
+	}
+	said := strings.TrimSpace(string(raw))
+	if rest, ok := strings.CutPrefix(said, "ok"); ok {
+		return strings.TrimSpace(rest), nil
+	}
+	if said == "" {
+		return "", io.ErrUnexpectedEOF
+	}
+	return "", notDone(strings.TrimPrefix(said, "error "))
+}
+
+// systemState is what init says: running=s7 trial=false waiting= failed=
+func systemState() (map[string]string, error) {
+	said, err := askInit("state")
+	state := map[string]string{}
+	for word := range strings.FieldsSeq(said) {
+		key, value, _ := strings.Cut(word, "=")
+		state[key] = value
+	}
+	return state, err
+}
+
+// newSystem is about-<chip>.json beside the images. The number of a system is when its commit was made.
+type newSystem struct {
+	ID       int64           `json:"id"`
+	Commit   string          `json:"commit"`
+	Size     int64           `json:"size"`
+	Sum      string          `json:"sum"` // SHA-256
+	Changes  []string        `json:"changes"`
+	Releases json.RawMessage `json:"releases"`
+}
+
+func (s newSystem) name() string {
+	return fmt.Sprintf("s%d-%s", s.ID, runtime.GOARCH)
+}
+
+func writeState(name, text string) {
+	path := filepath.Join(updateDir, "state", name)
+	if err := errors.Join(os.WriteFile(path+".new", []byte(text), 0o600), os.Rename(path+".new", path)); err != nil {
+		slog.Error("update state not written", "err", err)
+	}
+}
+
+func tellUpdate(phase, reason string, percent int64) {
+	writeState("status", fmt.Sprintf("phase=%s\nreason=%s\nprogress=%d\nat=%d\n", phase, reason, percent, time.Now().Unix()))
+}
+
+func lookForSystem(ctx context.Context) (newSystem, error) {
+	var next newSystem
+	state, err := systemState()
+	if err != nil {
+		return next, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	res, err := getImage(ctx, "about-"+runtime.GOARCH+".json")
+	if err != nil {
+		return next, err
+	}
+	defer res.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&next); err != nil {
+		return next, err
+	}
+	var text strings.Builder
+	running := strings.TrimPrefix(state["running"], "s")
+	fmt.Fprintf(&text, "checked=%d\nrunning=%s\nlatest=%s %d\n", time.Now().Unix(), running, next.Commit, next.ID)
+	if fmt.Sprint(next.ID) != running {
+		for _, line := range next.Changes {
+			fmt.Fprintf(&text, "change=%s\n", strings.ReplaceAll(line, "\n", " "))
+		}
+	}
+	writeState("releases", string(next.Releases))
+	writeState("versions", text.String())
+	return next, nil
+}
+
+func getImage(ctx context.Context, name string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", osImages+"/"+name, nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := osWeb.Do(req)
+	if err == nil && res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		return nil, fmt.Errorf("%s: %s", name, res.Status)
+	}
+	return res, err
+}
+
+// fetchSystem downloads an image whole, or leaves nothing.
+func fetchSystem(ctx context.Context, next newSystem, path string) (err error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
+	defer cancel()
+	res, err := getImage(ctx, next.name())
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	to, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err = errors.Join(err, to.Close()); err != nil {
+			os.Remove(path)
+		}
+	}()
+	sum, did, told, block := sha256.New(), int64(0), int64(0), make([]byte, 1<<20)
+	for {
+		// A connection that says nothing any more does not hold the update for hours.
+		quiet := time.AfterFunc(time.Minute, cancel)
+		n, err := io.ReadFull(res.Body, block)
+		quiet.Stop()
+		if did += int64(n); did > next.Size {
+			return errors.New("the image is larger than it should be")
+		}
+		sum.Write(block[:n])
+		if _, err := to.Write(block[:n]); err != nil {
+			return err
+		}
+		if percent := did * 100 / next.Size; percent != told {
+			told = percent
+			tellUpdate("fetching", "", percent)
+		}
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if did != next.Size || hex.EncodeToString(sum.Sum(nil)) != next.Sum {
+		return errors.New("the image is not what it should be")
+	}
+	return to.Sync()
+}
+
+// updateSystem ends with a restart of the machine, or with the word why not.
+func updateSystem(ctx context.Context) {
+	tellUpdate("fetching", "", 0)
+	os.Remove(filepath.Join(updateDir, "ask", "update"))
+	failed := func(reason string, err error) {
+		slog.Error("system not updated", "reason", reason, "err", err)
+		tellUpdate("failed", reason, 0)
+	}
+	next, err := lookForSystem(ctx)
+	if err != nil {
+		failed("network", err)
+		return
+	}
+	state, err := systemState()
+	if err != nil {
+		failed("stopped", err)
+		return
+	}
+	if state["running"] == fmt.Sprintf("s%d", next.ID) {
+		tellUpdate("done", "", 0)
+		return
+	}
+	path := filepath.Join(updateDir, "system")
+	defer os.Remove(path)
+	if err := fetchSystem(ctx, next, path); err != nil {
+		failed("network", err)
+		return
+	}
+	tellUpdate("trying", "", 0)
+	if _, err := askInit("install " + path); err != nil {
+		failed("build", err)
+		return
+	}
+	tellUpdate("restarting", "", 0)
+	writeState("tried", fmt.Sprintf("system=s%d\n", next.ID))
+	sleep(ctx, osRest)
+	if _, err := askInit("restart"); errors.As(err, new(notDone)) { // or else it may be on its way already
+		failed("stopped", err)
+	}
+}
+
+// answersItself says whether this server is well: a page of its own asks it, through the same door as everybody.
+func answersItself(ctx context.Context, address string) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", address, nil)
+	if err != nil {
+		return err
+	}
+	// The certificate is for the domain, and it is us at this address.
+	res, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return errors.New(res.Status)
+	}
+	return nil
+}
+
+// settleSystem keeps a system that is on trial once the app has answered five times in a row, and tells how the update ended.
+func settleSystem(ctx context.Context) {
+	good := 0
+	for ctx.Err() == nil {
+		state, err := systemState()
+		if err == nil {
+			tried := fact(readFacts("tried"), "system")
+			if state["trial"] != "true" {
+				if tried != "" && tried == state["running"] { // kept, but the word of it was lost
+					tellUpdate("done", "", 0)
+				} else if tried != "" {
+					tellUpdate("failed", "back", 0)
+				}
+				os.Remove(filepath.Join(updateDir, "state", "tried"))
+				return
+			}
+			if err = osSelf(ctx); err != nil {
+				good = 0
+			} else if good++; good >= 5 {
+				if _, err = askInit("keep"); err == nil {
+					slog.Info("the new system stays", "system", state["running"])
+					continue // to tell it
+				}
+			}
+		}
+		if err != nil {
+			slog.Warn("not settled yet", "err", err)
+		}
+		sleep(ctx, 2*time.Second)
+	}
+}
+
+// watchSystem does what the updater does on Docker: it looks every hour, and at once when it is asked.
+func watchSystem(ctx context.Context) {
+	if !onBuddyOS() {
+		return
+	}
+	settleSystem(ctx)
+	ask := filepath.Join(updateDir, "ask")
+	for looked := (time.Time{}); ctx.Err() == nil; sleep(ctx, time.Second) {
+		waits := func(what string) bool { _, err := os.Stat(filepath.Join(ask, what)); return err == nil }
+		switch {
+		case waits("update"):
+			updateSystem(ctx)
+		case waits("check"), time.Since(looked) > time.Hour:
+			os.Remove(filepath.Join(ask, "check"))
+			looked = time.Now()
+			if _, err := lookForSystem(ctx); err != nil {
+				slog.Warn("no news of a new system", "err", err)
+			}
+		}
+	}
+}

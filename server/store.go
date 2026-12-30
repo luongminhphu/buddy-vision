@@ -182,6 +182,12 @@ CREATE TABLE IF NOT EXISTS activity ( -- what people did, for admins; kept 90 da
 );
 CREATE INDEX IF NOT EXISTS activity_user ON activity(user_id, id);
 CREATE INDEX IF NOT EXISTS activity_at ON activity(at);
+CREATE TABLE IF NOT EXISTS certificate ( -- for HTTPS, where the app has no proxy in front. The second hub shows the same one
+  id          BIGINT PRIMARY KEY CHECK (id = 1),
+  account_enc BYTEA NOT NULL, -- the key of the account at the authority
+  domain      TEXT NOT NULL DEFAULT '',
+  chain_enc   BYTEA -- the certificate and its key, in PEM. NULL: none yet
+);
 CREATE TABLE IF NOT EXISTS address ( -- the domain follows the home's public address
   id         BIGINT PRIMARY KEY CHECK (id = 1),
   is_on      BOOLEAN NOT NULL,

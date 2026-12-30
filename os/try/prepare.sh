@@ -9,8 +9,8 @@ case $arch in arm64) chip=aarch64 ;; x86_64) chip=x86_64 ;; esac
 [ -f "$out/tools/mke2fs" ] || sh "$os/image/tools.sh" "$arch" "$out/tools"
 (cd "$os/try/program" && cargo build -q --release --locked --target $chip-unknown-linux-musl)
 stand_in=$os/try/program/target/$chip-unknown-linux-musl/release/program
-mkdir -p "$out/programs"
-cp "$stand_in" "$out/programs/buddy-spoke"
+mkdir -p "$out/programs/bin"
+cp "$stand_in" "$out/programs/bin/buddy-spoke"
 # Real machines have a clock in the processor that Linux trusts. It does not trust the emulator's, compares it all the time, and in
 # that can stand still for ever (watchdog_check_skew in Linux 7.3, while the clock that it asks is being changed).
 [ "$arch" != x86_64 ] || export WORDS="tsc=reliable ${WORDS:-}"

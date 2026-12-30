@@ -78,6 +78,12 @@ pub fn find(way: &str) -> Disk {
     }
 }
 
+impl Disk {
+    pub fn whole(&self) -> String {
+        format!("/dev/{}", self.name)
+    }
+}
+
 /// Mounts the data at `to`.
 pub fn data(disk: &Disk, to: &str) -> Result<()> {
     unless_busy(|| sys::patiently(120, || mount(disk, to))).unwrap_or_else(|| Err(Error::other("it is being repaired")))

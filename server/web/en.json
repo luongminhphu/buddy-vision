@@ -2905,5 +2905,9 @@
 "Tắt máy chủ, gắn chip Hailo-8 rồi bật lên. App tự nhận ra chip.": "Turn the server off, fit the Hailo-8 chip and turn it on. The app notices the chip by itself.",
 "Lần đầu, máy chủ tự tải tệp cho chip từ Hailo, khoảng 6 MB.": "The first time, the server downloads the chip's files from Hailo, about 6 MB.",
 "Mở Chip AI để xem chip có đang chạy không.": "Open AI chip to see whether the chip is running.",
-"Chip lỗi thì bộ xử lý tìm người thay ngay. Xem lý do rồi bấm Thử lại.": "If the chip fails, the processor takes over at once. Read the reason, then press Try again."
+"Chip lỗi thì bộ xử lý tìm người thay ngay. Xem lý do rồi bấm Thử lại.": "If the chip fails, the processor takes over at once. Read the reason, then press Try again.",
+"Chứng chỉ HTTPS": "HTTPS certificate",
+"Dùng tới {0}, tự gia hạn": "Good until {0}, renews by itself",
+"Thử lấy lại chứng chỉ": "Get the certificate again",
+"Đang thử lại. Mở lại mục này sau một phút để xem kết quả.": "Trying again. Open this part again in a minute to see the result."
 }

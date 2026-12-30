@@ -28,6 +28,7 @@ class Machine:
         self.words, self.lost, self.starts = "", 0, 0
         self.emulator = None
         self.more = []  # words for the emulator
+        self.memory = "1024"
 
     def on(self):
         at = f"{self.home}/{self.starts}"
@@ -42,7 +43,7 @@ class Machine:
         }[ARCH]
         drive = ["-device", "qemu-xhci", "-device", "usb-storage,drive=d,bootindex=0"] if self.usb else ["-device", "nvme,drive=d,serial=1,bootindex=0"]
         self.emulator = subprocess.Popen(machine + kvm + [
-            "-smp", "4", "-m", "1024", "-display", "none", "-serial", "stdio", "-qmp", f"unix:{at}.qmp,server,nowait",
+            "-smp", "4", "-m", self.memory, "-display", "none", "-serial", "stdio", "-qmp", f"unix:{at}.qmp,server,nowait",
             "-drive", f"if=pflash,format=raw,readonly=on,file={MADE}/code", "-drive", f"if=pflash,format=raw,file={self.home}/vars",
             "-blockdev", f"driver=nbd,node-name=d,server.type=unix,server.path={at}.disk,cache.direct=on",
             "-netdev", "tap,id=n,ifname=house,script=no,downscript=no",
@@ -534,17 +535,19 @@ TRIALS = [first_start, falls, greed, two_dogs, no_data, ill_disk, other_disk, fa
 CUTS = {no_data, other_disk, fallback, power, cuts_at_first, update, cut_on_trial, cuts_in_update}
 NAMES = {next(k for k, v in list(globals().items()) if v is t): t for t in TRIALS}
 
-if __name__ == "__main__":
+
+def main(trials, make):
+    """Runs those that are asked for. "trials": name -> function."""
     if len(sys.argv) < 4:
-        for name, t in NAMES.items():
+        for name, t in trials.items():
             print(f"{name:16}{t.__doc__}")
         sys.exit()
     house.begin()
-    for name in NAMES if sys.argv[3:] == ["all"] else sys.argv[3:]:
-        m = Machine(NAMES[name] in CUTS)
-        print(f"{ARCH} {name}: {NAMES[name].__doc__} (SEED={SEED})", flush=True)
+    for name in trials if sys.argv[3:] == ["all"] else sys.argv[3:]:
+        m = make(name)
+        print(f"{ARCH} {name}: {trials[name].__doc__} (SEED={SEED})", flush=True)
         try:
-            NAMES[name](m)
+            trials[name](m)
             print("   good", flush=True)
         except BaseException as e:
             print(f"   FAILED: {type(e).__name__} {e} in line {[f.lineno for f in traceback.extract_tb(e.__traceback__)]}\n--- what the machine said last ---\n" + re.sub("\x1b\\[[0-9;?=]*[A-Za-z]|\r", "", m.words)[-3500:])
@@ -558,3 +561,7 @@ if __name__ == "__main__":
                 m.emulator.kill()
                 m.emulator.wait()
             shutil.rmtree(m.home, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main(NAMES, lambda name: Machine(NAMES[name] in CUTS))

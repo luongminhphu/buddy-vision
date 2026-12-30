@@ -95,9 +95,11 @@ func follow(p *pair, database, public string, key []byte) error {
 	go spoke.Steady(ctx, s.keepLink)
 	go spoke.Steady(ctx, s.watchCopy)
 	go spoke.Steady(ctx, s.watchLeader)
+	go spoke.Steady(ctx, watchSystem)
+	go spoke.Steady(ctx, func(ctx context.Context) { a.watchCertificate(ctx, false) })
 	srv := &http.Server{Addr: firstNonEmpty(os.Getenv("BV_LISTEN"), ":8080"), Handler: s.routes(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute}
 	failed := make(chan error, 1)
-	go func() { failed <- srv.ListenAndServe() }()
+	go func() { failed <- a.serve(srv) }()
 	slog.Info("this is the second hub", "addr", srv.Addr)
 	select {
 	case err := <-failed:

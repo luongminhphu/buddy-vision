@@ -1,0 +1,125 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestBuddyOSUpdatesItself(t *testing.T) {
+	oldDoor, oldImages, oldSelf, oldRest, oldUpdates := osDoor, osImages, osSelf, osRest, updateDir
+	t.Cleanup(func() { osDoor, osImages, osSelf, osRest, updateDir = oldDoor, oldImages, oldSelf, oldRest, oldUpdates })
+	t.Setenv("HOME", t.TempDir())
+	if err := prepareBuddyOS(); err != nil {
+		t.Fatal(err)
+	}
+	osDoor, osRest = filepath.Join(t.TempDir(), "init"), 0
+	door, err := net.Listen("unix", osDoor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer door.Close()
+	var mu sync.Mutex
+	running, trial, asked, installed := "s100", false, []string{}, ""
+	go func() {
+		for {
+			c, err := door.Accept()
+			if err != nil {
+				return
+			}
+			line, _ := bufio.NewReader(c).ReadString('\n')
+			line = strings.TrimSpace(line)
+			mu.Lock()
+			said := "ok"
+			switch what, more, _ := strings.Cut(line, " "); what {
+			case "state":
+				said = fmt.Sprintf("ok running=%s trial=%v waiting= failed=", running, trial)
+			case "install":
+				raw, _ := os.ReadFile(more)
+				installed = string(raw)
+				asked = append(asked, what)
+			case "keep":
+				trial = false
+				fallthrough
+			default:
+				asked = append(asked, what)
+			}
+			mu.Unlock()
+			fmt.Fprintln(c, said)
+			c.Close()
+		}
+	}()
+	image := strings.Repeat("a whole system ", 200_000)
+	sum := sha256.Sum256([]byte(image))
+	served := image
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/about-") {
+			writeJSON(w, 200, newSystem{ID: 200, Commit: "abc", Size: int64(len(image)), Sum: hex.EncodeToString(sum[:]), Changes: []string{"one\nthing"}, Releases: []byte(`[]`)})
+			return
+		}
+		w.Write([]byte(served))
+	}))
+	defer web.Close()
+	osImages = web.URL
+
+	if _, err := lookForSystem(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if s := readUpdate(time.Now()); !s.Installed || s.Running != 100 || s.Latest != 200 || len(s.Changes) != 1 || s.Silent {
+		t.Errorf("an admin sees %+v", s)
+	}
+	for why, bad := range map[string]string{"changed": image[1:] + "x", "short": image[:1000], "long": image + "more"} {
+		served = bad
+		updateSystem(t.Context())
+		if s := readUpdate(time.Now()); s.Phase != "failed" || s.Reason != updateFailures["network"] || len(asked) > 0 {
+			t.Errorf("%s: %+v, init was asked for %v", why, s, asked)
+		}
+		if _, err := os.Stat(filepath.Join(updateDir, "system")); err == nil {
+			t.Errorf("%s: it is left behind", why)
+		}
+	}
+	served = image
+	os.WriteFile(filepath.Join(updateDir, "ask", "update"), nil, 0o600)
+	updateSystem(t.Context())
+	if s := readUpdate(time.Now()); s.Phase != "restarting" || installed != image || strings.Join(asked, " ") != "install restart" {
+		t.Fatalf("%+v, init was asked for %v", s, asked)
+	}
+
+	// It starts, is well only after a while, and stays.
+	asked, running, trial = nil, "s200", true
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	osSelf = func(context.Context) error { return errors.New("not yet") }
+	settleSystem(ctx)
+	cancel()
+	if len(asked) > 0 {
+		t.Fatalf("kept though it is not well: %v", asked)
+	}
+	osSelf = func(context.Context) error { return nil }
+	settleSystem(t.Context())
+	if s := readUpdate(time.Now()); s.Phase != "done" || strings.Join(asked, " ") != "keep" {
+		t.Errorf("%+v, init was asked for %v", s, asked)
+	}
+
+	// Another did not work, and the old one is back.
+	writeState("tried", "system=s300\n")
+	settleSystem(t.Context())
+	if s := readUpdate(time.Now()); s.Phase != "failed" || s.Reason != updateFailures["back"] {
+		t.Errorf("%+v", s)
+	}
+	settleSystem(t.Context()) // and an ordinary start says nothing new
+	if s := readUpdate(time.Now()); s.Reason != updateFailures["back"] {
+		t.Errorf("%+v", s)
+	}
+}

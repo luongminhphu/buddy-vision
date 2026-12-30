@@ -16,6 +16,12 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("stay") {
         std::thread::sleep(Duration::from_secs(9999));
     }
+    if let (Some("kill"), Some(pid)) = (std::env::args().nth(1).as_deref(), std::env::args().nth(2)) {
+        unsafe extern "C" {
+            fn kill(pid: i32, signal: i32) -> i32;
+        }
+        std::process::exit(unsafe { kill(pid.parse().unwrap(), 9) });
+    }
     println!("the stand-in is here, with {:?}", std::env::args().collect::<Vec<_>>());
     for who in TcpListener::bind("0.0.0.0:7000").unwrap().incoming().flatten() {
         std::thread::spawn(move || {
@@ -77,6 +83,17 @@ fn act(line: &str) -> Result<String> {
             }
         }
         "threads" => (0..100_000).take_while(|_| std::thread::Builder::new().stack_size(16 << 10).spawn(|| std::thread::sleep(Duration::from_secs(30))).is_ok()).count().to_string(),
+        // One question to the hub's database, as one of its own programs. "ok" means that it has promised to keep it.
+        "sql" => sql(more)?,
+        // All of a name that may be seen, which are those of the same user.
+        "kill" => {
+            for e in fs::read_dir("/proc")?.flatten() {
+                if fs::read_to_string(e.path().join("comm")).is_ok_and(|name| name.trim() == more) {
+                    Command::new(std::env::current_exe()?).arg("kill").arg(e.file_name()).status()?;
+                }
+            }
+            "ok".into()
+        }
         "crash" => std::process::abort(),
         "clock" => std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string(),
         "name" => format!("{:?}", std::net::ToSocketAddrs::to_socket_addrs(&(more, 80))?.collect::<Vec<_>>()),
@@ -84,4 +101,37 @@ fn act(line: &str) -> Result<String> {
         "env" => format!("{:?}", std::env::vars().collect::<Vec<_>>()),
         _ => "what?".into(),
     })
+}
+
+/// The little of PostgreSQL's protocol that a trial needs: one question, and the first column of the answers.
+fn sql(ask: &str) -> Result<String> {
+    let mut db = UnixStream::connect("/run/db/.s.PGSQL.5432")?;
+    db.set_read_timeout(Some(Duration::from_secs(15)))?;
+    let hello = b"\0\x03\0\0user\0buddy\0database\0buddy\0\0";
+    db.write_all(&(hello.len() as u32 + 4).to_be_bytes())?;
+    db.write_all(hello)?;
+    let mut all = vec![];
+    let mut asked = false;
+    loop {
+        let mut head = [0; 5];
+        db.read_exact(&mut head)?;
+        let mut body = vec![0; u32::from_be_bytes(head[1..].try_into().unwrap()) as usize - 4];
+        db.read_exact(&mut body)?;
+        match head[0] {
+            b'Z' if asked => return Ok(if all.is_empty() { "ok".into() } else { all.join("|") }),
+            b'Z' => {
+                asked = true;
+                db.write_all(b"Q")?;
+                db.write_all(&(ask.len() as u32 + 5).to_be_bytes())?;
+                db.write_all(ask.as_bytes())?;
+                db.write_all(&[0])?;
+            }
+            b'D' => {
+                let size = i32::from_be_bytes(body[2..6].try_into().unwrap()).max(0) as usize;
+                all.push(String::from_utf8_lossy(&body[6..6 + size]).into_owned());
+            }
+            b'E' => return Err(std::io::Error::other(String::from_utf8_lossy(&body).replace('\0', " "))),
+            _ => {}
+        }
+    }
 }

@@ -10,3 +10,5 @@ deploy/docker/update/
 /server/face/target/
 /server/face/hailo/target/
 node_modules/
+/os/hub/work/
+/os/hub/db/target/

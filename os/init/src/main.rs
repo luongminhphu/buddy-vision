@@ -8,6 +8,7 @@ mod boot;
 mod dhcp;
 mod disk;
 mod net;
+mod settings;
 mod sys;
 mod time;
 
@@ -41,10 +42,36 @@ struct Program {
     words: &'static [&'static str],
     /// What it may change, and where it starts.
     home: &'static str,
+    /// More folders of its own, which others may look into: where, for which group, and who may do what.
+    folders: &'static [(&'static str, u32, u32)],
+    given: &'static [(&'static str, &'static str)],
+    memory: u64, // of all, in percent
+    dear: i32,   // -1000 to 1000: who has to go first when there is none left
+    end: i32,    // the signal that asks it to end
+    /// Runs without the data too, and says that it is lost. The others would take the machine for a new one.
+    alone: bool,
 }
 
-/// What this system may bring. A program that is not in it is not started.
-const PROGRAMS: [Program; 1] = [Program { name: "buddy-spoke", user: APP, words: &["appliance"], home: "/data/spoke" }];
+const DB: u32 = 70;
+/// What this system may bring. A program that is not in it is not started. When the machine stops, the last one ends first.
+const PROGRAMS: [Program; 3] = [
+    Program { name: "buddy-spoke", user: APP, words: &["appliance"], home: "/data/spoke", folders: &[], given: &[], memory: 90, dear: 0, end: libc::SIGTERM, alone: true },
+    // It ends at once and whole with SIGINT. With SIGTERM it would wait for the server to hang up.
+    Program { name: "buddy-db", user: DB, words: &[], home: "/data/db", folders: &[("/run/db", APP, 0o2750)], given: &[("LOCPATH", "/lib/locale")], memory: 60, dear: -900, end: libc::SIGINT, alone: false },
+    Program {
+        name: "buddy-vision",
+        user: APP,
+        words: &[],
+        home: "/data/server",
+        folders: &[("/data/hub", APP, 0o755), ("/data/backups", APP, 0o700)],
+        given: &[("BV_DATABASE_URL", "postgres://buddy@/buddy?host=/run/db"), ("BV_HTTPS", ":443")],
+        memory: 70,
+        dear: 0,
+        end: libc::SIGTERM,
+        // shortcut: nobody hears of it then, until the server has a page for that.
+        alone: false,
+    },
+];
 
 enum Event {
     Ended,                 // some program did
@@ -129,6 +156,7 @@ fn start() -> Result<()> {
     fs::write("/sys/fs/cgroup/cgroup.subtree_control", "+memory +pids")?;
     fs::write("/proc/sys/kernel/printk_devkmsg", "on\n")?;
     fs::write("/proc/sys/kernel/hostname", "buddy\n")?;
+    fs::write("/proc/sys/net/ipv4/ip_unprivileged_port_start", "80\n")?; // the app speaks HTTPS itself, without any rights
     let seconds = word("trial=").and_then(|s| s.parse().ok()).unwrap_or(TRIAL);
     // The loader could not start the usual one, now at least. Then nothing leads back, until the app says that this one stays.
     let last = word("last=").is_some();
@@ -169,6 +197,9 @@ fn start() -> Result<()> {
         }
     };
     remember_clock();
+    if lost.is_none() && let Err(e) = settings::take(&on.whole()) {
+        grave!("what came with the image: {e}");
+    }
     let (tell, hear) = channel();
     fs::create_dir("/run/buddy")?;
     let door = UnixListener::bind(ASK)?;
@@ -222,7 +253,7 @@ fn children(tell: Sender<Event>) -> Result<()> {
 }
 
 fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: Option<&str>) -> Result<()> {
-    let mut all: Vec<Running> = PROGRAMS.iter().filter(|p| fs::exists(format!("/bin/{}", p.name)).unwrap_or(false))
+    let mut all: Vec<Running> = PROGRAMS.iter().filter(|p| lost.is_none() || p.alone).filter(|p| fs::exists(format!("/bin/{}", p.name)).unwrap_or(false))
         .map(|program| Running { program, pid: 0, since: Duration::ZERO, falls: 0, next: Duration::ZERO }).collect();
     let mut clock_saved = sys::up();
     loop {
@@ -318,28 +349,34 @@ fn run(p: &'static Program, lost: Option<&str>) -> Result<i32> {
         // One that eats all memory, or starts others without end, is stopped before the machine stands still.
         let memory = fs::read_to_string("/proc/meminfo")?.split_whitespace().nth(1).and_then(|k| k.parse::<u64>().ok()).ok_or_else(|| Error::other("how much memory?"))?;
         // No memory.high: without swap it only slows a program down until it stands still, and nothing ends it.
-        fs::write(group(p) + "/memory.max", (memory / 10 * 9 * 1024).to_string())?;
+        fs::write(group(p) + "/memory.max", (memory / 100 * p.memory * 1024).to_string())?;
         fs::write(group(p) + "/pids.max", NO_MORE_THREADS.to_string())?;
     }
-    fs::create_dir_all(p.home)?;
-    chown(p.home, Some(p.user), Some(p.user))?;
-    fs::set_permissions(p.home, fs::Permissions::from_mode(0o700))?;
+    for (folder, group, mode) in [(p.home, p.user, 0o700)].iter().chain(p.folders) {
+        fs::create_dir_all(folder)?;
+        chown(folder, Some(p.user), Some(*group))?;
+        fs::set_permissions(folder, fs::Permissions::from_mode(*mode))?;
+    }
     let members = File::options().write(true).open(group(p) + "/cgroup.procs")?;
     let (said, says) = std::io::pipe()?;
     let mut c = Command::new(format!("/bin/{}", p.name));
-    c.args(p.words).env_clear().env("HOME", p.home).env("PATH", "/bin").current_dir(p.home);
+    c.args(p.words).env_clear().env("HOME", p.home).env("PATH", "/bin").envs(p.given.iter().copied()).current_dir(p.home);
+    if p.name == "buddy-vision" {
+        c.envs(settings::all()?);
+    }
     if !net::CLOCK_KNOWN.load(Relaxed) {
         c.env("BUDDY_OLD_CLOCK", "1");
     }
     if let Some(why) = lost {
         c.env("BUDDY_DATA_LOST", why);
     }
-    let user = p.user;
+    let (user, dear) = (p.user, p.dear.to_string());
     c.stdin(Stdio::null()).stdout(says.try_clone()?).stderr(says);
     unsafe {
         c.pre_exec(move || {
             (&members).write_all(b"0")?;
             sys::done(libc::sigprocmask(libc::SIG_UNBLOCK, &child_signal(), std::ptr::null_mut()))?;
+            fs::write("/proc/self/oom_score_adj", &dear)?;
             // The rights of root go after this, and nothing it starts can get them back.
             sys::done(libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0))?;
             let files = libc::rlimit { rlim_cur: NO_MORE_FD, rlim_max: NO_MORE_FD };
@@ -369,24 +406,24 @@ fn kill_rest(p: &Program) {
     }
 }
 
-/// Lets every program end by itself, for up to 20 seconds, and then takes the disk away.
+/// Lets one program after the other end by itself, each for up to 20 seconds, and then takes the disk away.
 fn stop(all: &mut [Running]) {
     ENDING.store(true, Relaxed);
-    for r in all.iter().filter(|r| r.pid != 0) {
-        unsafe { libc::kill(r.pid, libc::SIGTERM) };
-    }
-    for _ in 0..200 {
-        sys::feed_dog();
-        while let Some((pid, _)) = ended(all) {
-            all.iter_mut().filter(|r| r.pid == pid).for_each(|r| r.pid = 0);
+    for i in (0..all.len()).rev() {
+        if all[i].pid != 0 {
+            unsafe { libc::kill(all[i].pid, all[i].program.end) };
         }
-        if all.iter().all(|r| r.pid == 0) {
-            break;
+        for _ in 0..200 {
+            sys::feed_dog();
+            while let Some((pid, _)) = ended(all) {
+                all.iter_mut().filter(|r| r.pid == pid).for_each(|r| r.pid = 0);
+            }
+            if all[i].pid == 0 {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
         }
-        thread::sleep(Duration::from_millis(100));
-    }
-    for r in all.iter() {
-        kill_rest(r.program);
+        kill_rest(all[i].program);
     }
     save_clock();
     for _ in 0..100 {
