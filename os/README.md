@@ -59,6 +59,7 @@ looks for the data again each minute, and starts the machine again once it is th
 | `buddy-db` ([`hub/db`](hub/db/src/main.rs)) | lays down the empty database or takes the copy, and becomes `postgres` |
 | `bv-zigbee` | the driver of a Zigbee USB stick with a Silicon Labs chip ([`server/zigbee`](../server/zigbee)), in the place of Zigbee2MQTT. The app starts it when an admin takes a stick into use, and asks init for that one port. Once the port is open it can reach only the folder of its state file, and no socket or other program (landlock, seccomp). Tried only with the stand-in stick of [`try/stick`](try/stick) |
 | `ffmpeg`, `ffprobe` | only the kinds of video and sound that the server asks for |
+| time zones, authorities for HTTPS | [tz](https://github.com/eggert/tz) (public domain) and Mozilla's list as [certifi](https://github.com/certifi/python-certifi) packs it (MPL 2.0), each at one commit. They are as old as the system, so a new edition needs a new system |
 
 Init starts the app and the database together, and stops the app first. Each has its own user, its own part of the memory, and sees
 only its own folder in `/data`. The database answers at a socket that only the app may open, and at no port. That is no wall
@@ -165,7 +166,6 @@ and programs that only count stand for the busy database and API.
 ## Before the first real machine
 
 - **The real signing keys** and the job that publishes, see *Signatures*.
-- **Time zones and the authorities for HTTPS** come from the machine that builds, in whatever edition it has.
 - **A program that stands still.** One that ends is started again; one that hangs is not noticed yet.
 - **`repair` keeps the door shut** until it is done, which on a large disk may be hours. The app needs to hear how far it is.
 - **Limits.** Disks with sectors of 512 bytes only. Secure Boot has to be off, and a mini computer has to be told in its firmware to

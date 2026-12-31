@@ -40,8 +40,19 @@ sed -n 's/^ *get \([a-z]*\.onnx\) \([0-9a-f]*\) \([^;]*\);.*/\1 \2 \3/p' "$serve
 	echo "$sum  $work/models/$name" | sha256sum -c >&2
 	cp "$work/models/$name" "$out/usr/local/share/buddy-face/"
 done
-cp -r /usr/share/zoneinfo "$out/usr/share/"
-rm -rf "$out/usr/share/zoneinfo/posix" "$out/usr/share/zoneinfo/right"
+# The time zones and the authorities that HTTPS trusts come from pinned sources, not from the machine that builds. zic is
+# built from the same source as the zones. Newer ones: change the commit and the sum.
+tz=a6cb1a1cebcc96269a02b25323c1a9424e3349a8 # 2026f
+get tz eggert/tz $tz 2fa687a968f2a68f92d22ac2e5226f70bd177738e1a27dd88cc7b1f29ab51511
+certifi=bf6a4859116b0cba96673893e394298bbe529b1f # 2026.11.20, Mozilla's list
+get certifi certifi/python-certifi $certifi fc1553e790ab2d2b7eb1f6c469f4446b1f0bf9c832483225f3a56a222bd72e79
+rm -rf "$work/zic"
+cp -r "$work/tz-$tz" "$work/zic"
+echo 2026f > "$work/zic/version" # or make asks git for it
+make -s -C "$work/zic" zic >&2
+(cd "$work/zic" && ./zic -d "$out/usr/share/zoneinfo" africa antarctica asia australasia europe northamerica southamerica etcetera backward)
+mkdir -p "$out/etc/ssl/certs"
+cp "$work/certifi-$certifi/certifi/cacert.pem" "$out/etc/ssl/certs/ca-certificates.crt"
 # Where the server looks, and what can be written there. See ../init/src/main.rs.
 ln -s /data/hub "$out/hub"
 ln -s /data/backups "$out/backups"

@@ -27,7 +27,7 @@ find "$work/first" -exec touch -h -d @0 {} +
 
 # All the rest: the programs and what they read. Nothing else is in it, no shell either.
 root=$work/root
-mkdir -p "$root/bin" "$root/etc/ssl/certs" "$root/usr/share"
+mkdir -p "$root/bin" "$root/etc" "$root/usr/share"
 cp -a "$more/." "$root/"
 for d in proc sys dev run tmp data; do mkdir "$root/$d"; done
 cp "$tools/mke2fs" "$tools/e2fsck" "$root/bin/"
@@ -40,7 +40,6 @@ db:x:70:
 app:x:10001:" > "$root/etc/group"
 echo "127.0.0.1 localhost buddy" > "$root/etc/hosts"
 ln -s /run/resolv.conf "$root/etc/resolv.conf"
-cp /etc/ssl/certs/ca-certificates.crt "$root/etc/ssl/certs/"
 # The models are numbers that do not pack.
 echo '0 .*\.onnx$' > "$work/hints"
 mkfs.erofs --compress-hints="$work/hints" ${EROFS:--zlz4hc,12 -C65536} -T0 -U 00000000-0000-0000-0000-000000000000 --all-root "$new/system" "$root" > /dev/null
