@@ -21,11 +21,8 @@ pub fn wait(fds: &[RawFd], ms: i32) -> Vec<bool> {
 impl Port {
     pub fn open(path: &str, baud: u32, hardware_flow: bool) -> io::Result<Port> {
         let speed = match baud {
-            57600 => libc::B57600,
             115200 => libc::B115200,
-            230400 => libc::B230400,
             460800 => libc::B460800,
-            921600 => libc::B921600,
             _ => return Err(io::Error::other("this speed is not supported")),
         };
         let file = OpenOptions::new().read(true).write(true).custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK).open(path)?;

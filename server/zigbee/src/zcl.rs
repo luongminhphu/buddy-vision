@@ -14,6 +14,11 @@ pub const ILLUMINANCE: u16 = 0x0400;
 pub const TEMPERATURE: u16 = 0x0402;
 pub const HUMIDITY: u16 = 0x0405;
 pub const OCCUPANCY: u16 = 0x0406;
+pub const TIME: u16 = 0x000A;
+pub const OTA: u16 = 0x0019;
+const PRESSURE: u16 = 0x0403;
+const PM25: u16 = 0x042A;
+pub const IAS_WD: u16 = 0x0502;
 pub const IAS_ZONE: u16 = 0x0500;
 pub const METERING: u16 = 0x0702;
 pub const ELECTRICAL: u16 = 0x0B04;
@@ -28,16 +33,15 @@ pub const CONFIGURE_REPORTING: u8 = 0x06;
 pub const REPORT: u8 = 0x0A;
 pub const DEFAULT_ANSWER: u8 = 0x0B;
 
-/// What a point can be, with its unit; the names are those of gateway.go.
-pub const MEASURES: [(&str, &str); 17] = [
+/// What a point can be, with its unit; the names are those of gateway.go, which lacks voltage and current.
+pub const MEASURES: [(&str, &str); 21] = [
     ("onOff", ""), ("level", "%"), ("colorTemp", "mired"), ("cover", "%"), ("contact", ""), ("occupancy", ""), ("leak", ""), ("smoke", ""), ("gas", ""),
     ("vibration", ""), ("temperature", "°C"), ("humidity", "%"), ("illuminance", "lx"), ("battery", "%"), ("power", "W"), ("energy", "kWh"), ("co2", "ppm"),
+    ("pressure", "hPa"), ("pm25", "µg/m³"), ("voltage", "V"), ("current", "A"),
 ];
-/// Not in gateway.go yet.
-pub const ELECTRIC: [(&str, &str); 2] = [("voltage", "V"), ("current", "A")];
 
 pub fn measure(name: &str) -> Option<(&'static str, &'static str)> {
-    MEASURES.iter().chain(&ELECTRIC).find(|m| m.0 == name).copied()
+    MEASURES.iter().find(|m| m.0 == name).copied()
 }
 
 pub struct Header {
@@ -120,7 +124,10 @@ pub fn attributes(data: &[u8], with_status: bool) -> Vec<(u16, Value<'_>)> {
         if with_status {
             match r.u8() {
                 Some(0) => {}
-                Some(_) => continue,
+                Some(_) => {
+                    list.push((id, Value::Nothing)); // it has none
+                    continue;
+                }
                 None => break,
             }
         }
@@ -146,7 +153,10 @@ pub fn reporting(cluster: u16) -> &'static [(u16, u8, u16, u16, &'static [u8])] 
         HUMIDITY => &[(0, 0x21, 30, 3600, &[100, 0])],
         ILLUMINANCE => &[(0, 0x21, 30, 3600, &[0xF4, 1])],
         OCCUPANCY => &[(0, 0x18, 0, 3600, &[])],
-        POWER => &[(0x21, 0x20, 3600, 43200, &[2])],
+        // the percentage, or for those without it the voltage
+        POWER => &[(0x21, 0x20, 3600, 43200, &[2]), (0x20, 0x20, 3600, 43200, &[1])],
+        PRESSURE => &[(0, 0x29, 30, 3600, &[1, 0])],
+        PM25 => &[(0, 0x39, 30, 3600, &[0, 0, 0x80, 0x3F])],
         METERING => &[(0, 0x25, 300, 3600, &[1, 0, 0, 0, 0, 0]), (0x0400, 0x2A, 10, 600, &[1, 0, 0])],
         ELECTRICAL => &[(0x050B, 0x29, 10, 600, &[5, 0]), (0x0505, 0x21, 60, 3600, &[5, 0]), (0x0508, 0x21, 10, 600, &[10, 0])],
         _ => &[],
@@ -167,9 +177,25 @@ pub fn is_scale(cluster: u16, attribute: u16) -> bool {
     matches!((cluster, attribute), (METERING, 0x0301 | 0x0302) | (ELECTRICAL, 0x0600..=0x0605))
 }
 
-/// What a number of an attribute measures. `scale` gives the multiplier or divisor a device told before.
-pub fn meaning(cluster: u16, attribute: u16, v: f64, scale: impl Fn(u16) -> f64) -> Option<(&'static str, f64)> {
-    let ratio = |mult: u16, div: u16| scale(mult) / scale(div);
+/// Tuya's plugs name no scale or a wrong one; these are theirs. From zigbee-herdsman-converters (MIT),
+/// src/devices/tuya.ts.
+pub fn fixed_scale(model: &str, maker: &str, cluster: u16, attribute: u16) -> Option<f64> {
+    if !matches!(model, "TS011F" | "TS0121") || !["_TZ3000_", "_TZ3008_", "_TZ3210_"].iter().any(|p| maker.starts_with(p)) {
+        return None;
+    }
+    match (cluster, attribute) {
+        (ELECTRICAL, 0x0603) if maker == "_TZ3000_typdpbpg" => Some(2000.0),
+        (ELECTRICAL, 0x0603) => Some(1000.0),
+        (ELECTRICAL, 0x0600..=0x0605) | (METERING, 0x0301) => Some(1.0),
+        (METERING, 0x0302) => Some(100.0),
+        _ => None,
+    }
+}
+
+/// What a number of an attribute measures. `scale` gives the multiplier or divisor a device told before; power and
+/// energy are nothing until it has.
+pub fn meaning(cluster: u16, attribute: u16, v: f64, scale: impl Fn(u16) -> Option<f64>) -> Option<(&'static str, f64)> {
+    let ratio = |mult: u16, div: u16| Some(scale(mult)?.max(1.0) / scale(div)?.max(1.0));
     Some(match (cluster, attribute) {
         (ON_OFF, 0) => ("onOff", v.min(1.0)),
         (LEVEL, 0) => ("level", (v * 100.0 / 254.0).round()),
@@ -180,11 +206,15 @@ pub fn meaning(cluster: u16, attribute: u16, v: f64, scale: impl Fn(u16) -> f64)
         (ILLUMINANCE, 0) => ("illuminance", if v == 0.0 { 0.0 } else { 10f64.powf((v - 1.0) / 10000.0).round() }),
         (OCCUPANCY, 0) => ("occupancy", f64::from(v as u64 & 1 == 1)),
         (POWER, 0x21) if v <= 200.0 => ("battery", v / 2.0),
-        (METERING, 0) => ("energy", v * ratio(0x0301, 0x0302)),
-        (METERING, 0x0400) => ("power", v * ratio(0x0301, 0x0302) * 1000.0),
-        (ELECTRICAL, 0x050B) => ("power", v * ratio(0x0604, 0x0605)),
-        (ELECTRICAL, 0x0505) => ("voltage", v * ratio(0x0600, 0x0601)),
-        (ELECTRICAL, 0x0508) => ("current", v * ratio(0x0602, 0x0603)),
+        // two cells or a button cell: 2.5 V is empty, 3.0 V full
+        (POWER, 0x20) if v > 0.0 && v < 40.0 => ("battery", ((v - 25.0) * 20.0).clamp(0.0, 100.0)),
+        (PRESSURE, 0) => ("pressure", v),
+        (PM25, 0) if v >= 0.0 => ("pm25", v),
+        (METERING, 0) => ("energy", v * ratio(0x0301, 0x0302)?),
+        (METERING, 0x0400) => ("power", v * ratio(0x0301, 0x0302)? * 1000.0),
+        (ELECTRICAL, 0x050B) => ("power", v * ratio(0x0604, 0x0605)?),
+        (ELECTRICAL, 0x0505) => ("voltage", v * ratio(0x0600, 0x0601)?),
+        (ELECTRICAL, 0x0508) => ("current", v * ratio(0x0602, 0x0603)?),
         _ => return None,
     })
 }
@@ -202,42 +232,104 @@ pub fn zone(kind: u16) -> Option<&'static str> {
     })
 }
 
-/// Tuya sensors put everything into numbered "data points" of their own cluster, and each model numbers its own.
+/// Tuya devices put everything into numbered "data points" of their own cluster, and each model numbers its own.
 /// Numbers from Tuya's serial protocol and zigbee-herdsman-converters (MIT), src/devices/tuya.ts and lib/legacy.ts.
-pub fn tuya(maker: &str, data: &[u8]) -> Vec<(&'static str, f64)> {
+fn tuya_points(data: &[u8]) -> impl Iterator<Item = (u8, f64)> + '_ {
     let mut r = Reader(data);
-    let mut list = Vec::new();
-    if r.u16().is_none() {
-        return list;
-    }
-    while let (Some(point), Some(kind), Some(n)) = (r.u8(), r.u8(), r.array().map(u16::from_be_bytes)) {
-        let Some(bytes) = r.bytes(n.into()) else { break };
-        if !(1..=5).contains(&kind) || bytes.is_empty() || bytes.len() > 4 {
-            continue;
+    let mut some = r.u16().is_some();
+    std::iter::from_fn(move || {
+        while some {
+            let (Some(point), Some(kind), Some(n)) = (r.u8(), r.u8(), r.array().map(u16::from_be_bytes)) else { break };
+            let Some(bytes) = r.bytes(n.into()) else { break };
+            if !(1..=5).contains(&kind) || bytes.is_empty() || bytes.len() > 4 {
+                continue;
+            }
+            let v = bytes.iter().fold(0u32, |v, &b| v << 8 | u32::from(b));
+            return Some((point, if kind == 2 { f64::from(v as i32) } else { f64::from(v) }));
         }
-        let v = bytes.iter().fold(0u32, |v, &b| v << 8 | u32::from(b));
-        let v = if kind == 2 { f64::from(v as i32) } else { f64::from(v) };
-        let maker = maker.strip_prefix("_TZE200_").or_else(|| maker.strip_prefix("_TZE204_")).unwrap_or(maker);
-        list.extend(match (maker, point) {
-            // temperature and humidity; some count humidity in tenths
-            ("bq5c8xfe" | "bjawzodf" | "qyflbnbj" | "44af8vyi" | "zl1kmjqx", 1) => Some(("temperature", v / 10.0)),
-            ("bjawzodf" | "zl1kmjqx", 2) => Some(("humidity", v / 10.0)),
-            ("bq5c8xfe" | "qyflbnbj" | "44af8vyi", 2) => Some(("humidity", v)),
-            ("bq5c8xfe" | "bjawzodf" | "qyflbnbj" | "44af8vyi" | "zl1kmjqx", 4) => Some(("battery", v)),
-            // presence radar
-            ("ztc6ggyl" | "ikvncluo" | "lyetpprm" | "wukb7rhc", 1) => Some(("occupancy", v.min(1.0))),
-            // air box
-            ("yvx5lh6k", 2) => Some(("co2", v)),
-            ("yvx5lh6k", 18) => Some(("temperature", v / 10.0)),
-            ("yvx5lh6k", 19) => Some(("humidity", v)),
-            // smoke and water: 0 means alarm
-            ("ntcy3xu1", 1) => Some(("smoke", f64::from(v == 0.0))),
-            ("jthf7vb6", 1) => Some(("leak", f64::from(v == 0.0))),
-            ("jthf7vb6", 4) => Some(("battery", v)),
+        some = false;
+        None
+    })
+}
+
+fn tuya_maker(maker: &str) -> &str {
+    ["_TZE200_", "_TZE204_", "_TZE284_"].iter().find_map(|p| maker.strip_prefix(p)).unwrap_or(maker)
+}
+
+/// What a Tuya sensor says.
+pub fn tuya(maker: &str, data: &[u8]) -> Vec<(&'static str, f64)> {
+    let maker = tuya_maker(maker);
+    tuya_points(data)
+        .filter_map(|(point, v)| {
+            // some send 16 bits below zero without the sign
+            let degrees = if v > 8192.0 && v <= 65535.0 { v - 65536.0 } else { v } / 10.0;
+            Some(match (maker, point) {
+                // temperature and humidity; some count humidity in tenths
+                ("bq5c8xfe" | "bjawzodf" | "qyflbnbj" | "44af8vyi" | "zl1kmjqx", 1) => ("temperature", degrees),
+                ("bjawzodf" | "zl1kmjqx", 2) => ("humidity", v / 10.0),
+                ("bq5c8xfe" | "qyflbnbj" | "44af8vyi", 2) => ("humidity", v),
+                ("bq5c8xfe" | "bjawzodf" | "qyflbnbj" | "44af8vyi" | "zl1kmjqx", 4) => ("battery", v),
+                // presence radar
+                ("ztc6ggyl" | "ikvncluo" | "lyetpprm" | "wukb7rhc", 1) => ("occupancy", v.min(1.0)),
+                // air box
+                ("yvx5lh6k", 2) => ("co2", v),
+                ("yvx5lh6k", 18) => ("temperature", degrees),
+                ("yvx5lh6k", 19) => ("humidity", v / 10.0),
+                // smoke and water: 0 means alarm
+                ("ntcy3xu1", 1) => ("smoke", f64::from(v == 0.0)),
+                ("jthf7vb6", 1) => ("leak", f64::from(v == 0.0)),
+                ("jthf7vb6", 4) => ("battery", v),
+                _ => return None,
+            })
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy)]
+enum Control {
+    Switches(u8),
+    Dimmer,
+    Cover,
+}
+
+/// The switches, dimmers and curtain motors of the commonest makers.
+fn tuya_control(maker: &str) -> Option<Control> {
+    Some(match tuya_maker(maker) {
+        "7deq70b8" | "ptaqh9tk" | "oisqyl4o" => Control::Switches(4),
+        "nh9m9emk" | "kyfqmmyl" | "2hf7x9n3" | "bynnczcb" | "atpwqgml" => Control::Switches(3),
+        "ojtqawav" | "gbagoilo" => Control::Switches(1),
+        "3p5ydos3" | "swaamsoy" | "dfxkcots" | "9cxuhakf" | "a0syesf5" | "ojzhk75b" | "w4cryh2i" | "9i9dt8is" | "ctq0k47x" | "ebwgzdqq" | "68utemio" => Control::Dimmer,
+        "rsj5pu8y" | "yrugsphv" | "nladmfvf" | "2odrmqwq" | "lh3arisb" | "7shyddj3" | "a2jcoyuk" | "ic7jtutb" | "odlldrxx" | "wzre8hu2" | "m6lwazh9" | "zuq5xxib" | "swlgvdlh" | "2jwrgrro" | "cowvfni3" => Control::Cover,
+        _ => return None,
+    })
+}
+
+/// What such a device says about itself: data point, what it is, value.
+pub fn tuya_controls(maker: &str, data: &[u8]) -> Vec<(u8, &'static str, f64)> {
+    let Some(control) = tuya_control(maker) else { return Vec::new() };
+    tuya_points(data)
+        .filter_map(|(point, v)| match (control, point) {
+            (Control::Switches(n), _) if (1..=n).contains(&point) => Some((point, "onOff", v.min(1.0))),
+            (Control::Dimmer, 1) => Some((1, "onOff", v.min(1.0))),
+            (Control::Dimmer, 2) => Some((2, "level", (v / 10.0).clamp(0.0, 100.0).round())),
+            // 2 is where it was sent to, 3 where it arrived; told as the one point that is ordered
+            (Control::Cover, 2 | 3) => Some((2, "cover", v.clamp(0.0, 100.0))),
             _ => None,
-        });
+        })
+        .collect()
+}
+
+/// The order that sets one data point, after the ZCL header.
+pub fn tuya_order(sequence: u8, point: u8, measures: &str, value: f64) -> Vec<u8> {
+    let mut data = vec![0, sequence, point];
+    match measures {
+        "onOff" => data.extend([1, 0, 1, u8::from(value != 0.0)]),
+        _ => {
+            data.extend([2, 0, 4]);
+            data.extend((if measures == "level" { value * 10.0 } else { value } as u32).to_be_bytes());
+        }
     }
-    list
+    data
 }
 
 /// Xiaomi and Aqara send one attribute of their own that holds tag, type and value one after the other.
@@ -258,10 +350,38 @@ pub fn xiaomi(cluster: u16, attribute: u16, model: &str, data: &[u8]) -> Vec<(&'
             0x64 if weather => Some(("temperature", v / 100.0)),
             0x65 if weather => Some(("humidity", v / 100.0)),
             0x64 if model.contains("magnet") => Some(("contact", v.min(1.0))),
-            0x64 if model.contains("motion") => Some(("occupancy", v.min(1.0))),
-            0x64 if model.contains("wleak") => Some(("leak", v.min(1.0))),
             _ => None,
         });
     }
     list
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One Tuya data point of the "value" kind.
+    fn point(dp: u8, value: u32) -> Vec<u8> {
+        let mut data = vec![0, 1, dp, 2, 0, 4];
+        data.extend(value.to_be_bytes());
+        data
+    }
+
+    #[test]
+    fn tuya_readings_that_were_told_wrong() {
+        let maker = "_TZE200_bjawzodf";
+        // below zero, as 16 bits or as 32
+        assert_eq!(tuya(maker, &point(1, 0xFFF6)), [("temperature", -1.0)]);
+        assert_eq!(tuya(maker, &point(1, 0xFFFF_FFF6)), [("temperature", -1.0)]);
+        assert_eq!(tuya("_TZE204_yvx5lh6k", &point(19, 455)), [("humidity", 45.5)]);
+        assert_eq!(tuya("_TZE284_bjawzodf", &point(1, 215)), [("temperature", 21.5)]);
+    }
+
+    #[test]
+    fn xiaomi_tag_100_is_not_about_motion_or_water() {
+        let data = [0x64, 0x10, 0x01];
+        assert_eq!(xiaomi(BASIC, 0xFF01, "lumi.sensor_motion.aq2", &data), []);
+        assert_eq!(xiaomi(BASIC, 0xFF01, "lumi.sensor_wleak.aq1", &data), []);
+        assert_eq!(xiaomi(BASIC, 0xFF01, "lumi.sensor_magnet.aq2", &data), [("contact", 1.0)]);
+    }
 }

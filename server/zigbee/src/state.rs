@@ -34,9 +34,14 @@ fn network(doc: &Json) -> Option<Network> {
         return None;
     }
     let key = &doc["network_key"];
+    let mut extended_pan: [u8; 8] = array(&doc["extended_pan_id"])?;
+    // zigpy and its radio libraries write it as the specification says, the other way round
+    if doc["metadata"]["source"].as_str().is_some_and(|s| s.starts_with("zigpy") || s.starts_with("bellows")) {
+        extended_pan.reverse();
+    }
     Some(Network {
         pan: u16::from_str_radix(doc["pan_id"].as_str()?, 16).ok()?,
-        extended_pan: array(&doc["extended_pan_id"])?,
+        extended_pan,
         channel: u8::try_from(doc["channel"].as_u64()?).ok().filter(|c| (11..=26).contains(c))?,
         update_id: u8::try_from(doc["nwk_update_id"].as_u64().unwrap_or(0)).ok()?,
         key: array(&key["key"])?,
@@ -47,24 +52,31 @@ fn network(doc: &Json) -> Option<Network> {
     })
 }
 
-/// None when there is no file yet. A file that can't be understood is an error: forming a new network over it
-/// would lose the whole home.
-pub fn load(path: &Path) -> Result<Option<(Json, Network)>, String> {
-    let text = match fs::read(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("the state file can't be read: {e}")),
-    };
-    // the parser's message could quote the file, and the file holds keys
-    let doc: Json = serde_json::from_slice(&text).map_err(|_| "the state file is damaged".to_string())?;
-    let network = network(&doc).ok_or("the state file is not a coordinator backup that is understood")?;
-    Ok(Some((doc, network)))
+pub enum Found {
+    Nothing,
+    Backup(Json, Network),
+    /// Something is there that can't be understood. Forming a new network over it would lose the whole home.
+    Damaged(&'static str),
 }
 
-/// Puts what is now into the document; keeps what others put there.
-pub fn update(doc: &mut Json, n: &Network, coordinator: u64, version: u8, members: &[(u64, u16)], own: Json) {
+pub fn load(path: &Path) -> io::Result<Found> {
+    let text = match fs::read(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Found::Nothing),
+        Err(e) => return Err(e),
+    };
+    // the parser's message could quote the file, and the file holds keys
+    let Ok(doc) = serde_json::from_slice::<Json>(&text) else { return Ok(Found::Damaged("the state file is damaged")) };
+    Ok(match network(&doc) {
+        Some(network) => Found::Backup(doc, network),
+        None => Found::Damaged("the state file is not a coordinator backup that is understood"),
+    })
+}
+
+/// Puts what is now into the document; keeps what others put there, their list of devices too.
+pub fn update(doc: &mut Json, n: &Network, coordinator: u64, version: u8, own: Json) {
     if !doc.is_object() {
-        *doc = json!({});
+        *doc = json!({"devices": []});
     }
     let fields = json!({
         "metadata": {"format": "zigpy/open-coordinator-backup", "version": 1, "source": concat!("bv-zigbee@", env!("CARGO_PKG_VERSION")),
@@ -80,21 +92,9 @@ pub fn update(doc: &mut Json, n: &Network, coordinator: u64, version: u8, member
         "network_key": {"key": hex(&n.key), "sequence_number": n.key_sequence, "frame_counter": n.counter},
         "buddy": own,
     });
-    let mut devices: Vec<Json> = doc["devices"].as_array().cloned().unwrap_or_default();
-    let forgotten = fields["buddy"]["forgotten"].clone();
-    devices.retain(|d| !forgotten.as_array().into_iter().flatten().any(|f| f.as_str().is_some_and(|f| Some(&f[2..]) == d["ieee_address"].as_str())));
-    for &(ieee, nwk) in members {
-        let (ieee, nwk) = (format!("{ieee:016x}"), format!("{nwk:04x}"));
-        match devices.iter_mut().find(|d| d["ieee_address"] == ieee.as_str()) {
-            Some(d) => d["nwk_address"] = nwk.into(),
-            None => devices.push(json!({"nwk_address": nwk, "ieee_address": ieee, "is_child": false})),
-        }
-    }
-    devices.truncate(300);
     for (key, value) in fields.as_object().into_iter().flatten() {
         doc[key.as_str()] = value.clone();
     }
-    doc["devices"] = devices.into();
 }
 
 /// Either the old file or the whole new one is there after a power cut, never a part of one.
@@ -163,11 +163,35 @@ mod tests {
         let n = network(&theirs).expect("understood");
         assert_eq!((n.pan, n.channel, n.counter, n.key[15], n.link_key[15]), (0x1a62, 11, 4321, 16, 15));
         let mut ours = theirs.clone();
-        update(&mut ours, &n, 9, 13, &[(2, 0x2222)], json!({"forgotten": []}));
-        assert_eq!(ours["devices"].as_array().map(Vec::len), Some(2));
-        assert_eq!(ours["devices"][0]["link_key"], theirs["devices"][0]["link_key"]);
+        update(&mut ours, &n, 9, 13, json!({}));
+        assert_eq!(ours["devices"], theirs["devices"]);
         assert_eq!(ours["network_key"], theirs["network_key"]);
-        update(&mut ours, &n, 9, 13, &[], json!({"forgotten": ["0x00124b0000000001"]}));
-        assert_eq!(ours["devices"].as_array().map(Vec::len), Some(1));
+    }
+
+    /// The shape zigbee-herdsman's emberAdapter.backup() writes: no devices, the PAN id not padded, the coordinator's
+    /// address reversed, every channel in the mask.
+    #[test]
+    fn a_backup_of_the_ember_adapter_is_understood() {
+        let theirs = json!({"metadata": {"format": "zigpy/open-coordinator-backup", "version": 1, "source": "zigbee-herdsman@4.0.0", "internal": {"date": "2026-01-01T00:00:00.000Z", "ezspVersion": 14}},
+            "stack_specific": {"ezsp": {"hashed_tclk": "0f0e0d0c0b0a09080706050403020100"}}, "coordinator_ieee": "0807060504030201", "pan_id": "a62",
+            "extended_pan_id": "0011223344556677", "security_level": 5, "nwk_update_id": 1, "channel": 15, "channel_mask": [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26],
+            "network_key": {"key": "000102030405060708090a0b0c0d0e0f", "sequence_number": 1, "frame_counter": 70000}, "devices": []});
+        let n = network(&theirs).expect("understood");
+        assert_eq!((n.pan, n.channel, n.update_id, n.counter, n.extended_pan[1], n.link_key[0]), (0x0a62, 15, 1, 70000, 0x11, 15));
+    }
+}
+
+#[cfg(test)]
+mod other_makers {
+    use super::*;
+
+    /// zigpy writes the extended PAN id as the specification says, the other way round from zigbee-herdsman.
+    #[test]
+    fn a_backup_by_zigpy_has_its_pan_id_turned() {
+        let mut doc = json!({"metadata": {"format": "zigpy/open-coordinator-backup", "version": 1, "source": "bellows@0.40"}, "pan_id": "1a62",
+            "extended_pan_id": "0011223344556677", "channel": 11, "network_key": {"key": "0102030405060708090a0b0c0d0e0f10", "sequence_number": 0, "frame_counter": 1}});
+        assert_eq!(network(&doc).unwrap().extended_pan, [0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0x00]);
+        doc["metadata"]["source"] = "zigbee-herdsman@3.0".into();
+        assert_eq!(network(&doc).unwrap().extended_pan[0], 0x00);
     }
 }

@@ -1,5 +1,6 @@
 //! The whole program against a stand-in stick: each trial starts it as the server would.
 
+#[allow(dead_code)]
 mod sim;
 
 use std::time::{Duration, Instant};
@@ -23,7 +24,7 @@ fn a_home(version: u8) {
     let mut bv = Bv::start(&stick.path, &file);
     let ready = bv.event("ready");
     assert_eq!((ready["formed"].as_bool(), ready["channel"].as_u64()), (Some(true), Some(20)), "the quietest channel");
-    assert_eq!(stick.lock().policy, 0x08, "nobody gets in, not even without the key");
+    assert_eq!(stick.lock().policy, 0x02, "no joiner gets in; who has a key of its own may come back");
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     let network = stick.lock().stored.clone().unwrap();
@@ -31,7 +32,7 @@ fn a_home(version: u8) {
 
     assert!(!stick.lock().join(lamp()), "closed");
     bv.open();
-    assert_eq!(stick.lock().policy, 0x01, "open: joins, still no rejoin without the key");
+    assert_eq!(stick.lock().policy, 0x03, "open: joins, and rejoins");
 
     bv.joined(&stick, lamp());
     assert_eq!(bv.last(lamp().ieee, "1/onOff"), Some(0.0));
@@ -165,7 +166,7 @@ fn a_home_on_ezsp_18() {
 
 #[test]
 fn an_unsupported_stick_is_refused_clearly() {
-    for version in [8, 19] {
+    for version in [8, 20] {
         let stick = Stick::new(version);
         let mut bv = Bv::start(&stick.path, &folder(&format!("old{version}")).join("zigbee.json"));
         let fatal = bv.event("fatal");
@@ -289,6 +290,8 @@ fn a_damaged_state_file_is_never_formed_over() {
     bv.event("ready");
     bv.end();
     let whole = std::fs::read(&file).unwrap();
+    let kept = stick.lock().stored.clone().unwrap();
+    stick.lock().stored = None;
     for broken in [&whole[..whole.len() / 2], b"", b"{}"] {
         std::fs::write(&file, broken).unwrap();
         let mut bv = Bv::start(&stick.path, &file);
@@ -299,6 +302,7 @@ fn a_damaged_state_file_is_never_formed_over() {
     // what a power cut in the middle of writing leaves: the old file and a part of the new one
     std::fs::write(&file, &whole).unwrap();
     std::fs::write(dir.join("zigbee.new"), &whole[..100]).unwrap();
+    stick.lock().stored = Some(kept);
     let mut bv = Bv::start(&stick.path, &file);
     assert_eq!(bv.event("ready")["formed"], false);
     bv.end();

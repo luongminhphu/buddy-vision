@@ -143,6 +143,32 @@ pub fn lock() -> Device {
 
 /* ---------- the stick ---------- */
 
+/// What the host asked to have sent.
+#[derive(Clone)]
+pub struct Sent {
+    pub to: u16,
+    pub broadcast: bool,
+    pub profile: u16,
+    pub cluster: u16,
+    pub tag: u8,
+    pub data: Vec<u8>,
+}
+
+/// Ways in which a stick can be awkward.
+#[derive(Default)]
+pub struct Quirks {
+    /// A power-on RSTACK before the one that answers the reset, once.
+    pub two_rstacks: bool,
+    /// The next commands are answered "invalid command" with this reason.
+    pub invalid: Vec<u8>,
+    /// The stick is in somebody's network as a router.
+    pub router: bool,
+    pub ignores_the_counter: bool,
+    pub will_not_close: bool,
+    /// Restarts instead of carrying out the next on/off command.
+    pub restart_on_switching: bool,
+}
+
 #[derive(Clone)]
 pub struct Network {
     pub extended_pan: [u8; 8],
@@ -176,6 +202,10 @@ pub struct World {
     pub policy: u8,
     pub transient: Vec<(u64, [u8; 16])>,
     pub faults: Faults,
+    pub quirks: Quirks,
+    pub sent: Vec<Sent>,
+    pub tc_well_known: u8,
+    pub bad_alias: u32,
     pub forms: u32,
     pub leaves: u32,
     pub resets: u32,
@@ -222,7 +252,7 @@ impl World {
         if self.version < 14 { vec![code as u8] } else { code.to_le_bytes().to_vec() }
     }
 
-    fn stack_status(&mut self, up: bool) {
+    pub fn stack_status(&mut self, up: bool) {
         let code = match (self.version < 14, up) {
             (true, true) => 0x90,
             (true, false) => 0x91,
@@ -246,6 +276,9 @@ impl World {
         self.transient.clear();
         self.resets += 1;
         let mut out = vec![0x1A];
+        if std::mem::take(&mut self.quirks.two_rstacks) {
+            out.extend(framed(vec![0xC1, 0x02, 0x02]));
+        }
         out.extend(framed(vec![0xC1, 0x02, code]));
         self.put(out);
     }
@@ -318,6 +351,10 @@ impl World {
         let id = u16::from_le_bytes([f[3], f[4]]);
         let p = &f[5..];
         let ok = self.status(0);
+        if !self.quirks.invalid.is_empty() && id != 0 {
+            let reason = self.quirks.invalid.remove(0);
+            return self.ezsp(vec![sequence, 0x80, 0x01, 0x58, 0x00, reason]);
+        }
         let mut after: Vec<(u16, Vec<u8>)> = vec![];
         let (mut up_after, mut down_after) = (false, false);
         let answer: Vec<u8> = match id {
@@ -327,13 +364,16 @@ impl World {
                 if p[0] == 0 {
                     self.policy = p[1];
                 }
+                if p[0] == 9 {
+                    self.tc_well_known = p[1];
+                }
                 ok
             }
             0x0002 | 0x00B1 | 0x0010 => ok,
             0x00AB => {
                 if p[0] == 0x23 {
                     assert!(!self.up, "the frame counter is set while the network is up");
-                    self.pending_counter = u32::from_le_bytes(p[2..6].try_into().unwrap());
+                    self.pending_counter = if self.quirks.ignores_the_counter { 0 } else { u32::from_le_bytes(p[2..6].try_into().unwrap()) };
                 }
                 ok
             }
@@ -346,7 +386,7 @@ impl World {
                 }
             }
             0x0028 => match &self.stored {
-                Some(n) => [ok, vec![1], n.extended_pan.to_vec(), n.pan.to_le_bytes().to_vec(), vec![8, n.channel, 0, 0, 0, 0], 0x07FF_F800u32.to_le_bytes().to_vec()].concat(),
+                Some(n) => [ok, vec![if self.quirks.router { 2 } else { 1 }], n.extended_pan.to_vec(), n.pan.to_le_bytes().to_vec(), vec![8, n.channel, 0, 0, 0, 0], 0x07FF_F800u32.to_le_bytes().to_vec()].concat(),
                 None => [self.status(1), vec![0; 21]].concat(),
             },
             0x0116 => match &self.stored {
@@ -359,6 +399,7 @@ impl World {
             }
             0x0020 => {
                 (self.stored, self.up, down_after) = (None, false, true);
+                self.quirks.router = false;
                 self.leaves += 1;
                 ok
             }
@@ -395,8 +436,12 @@ impl World {
                 vec![]
             }
             0x0022 => {
-                self.joining = p[0];
-                ok
+                if p[0] == 0 && self.quirks.will_not_close {
+                    self.status(1)
+                } else {
+                    self.joining = p[0];
+                    ok
+                }
             }
             0x0026 => self.ieee.to_le_bytes().to_vec(),
             0x0034 | 0x0036 => {
@@ -412,6 +457,17 @@ impl World {
                 }
                 let (profile, cluster, endpoint) = (u16::from_le_bytes([aps[0], aps[1]]), u16::from_le_bytes([aps[2], aps[3]]), aps[5]);
                 let answer = [self.status(0), vec![7]].concat();
+                if self.quirks.restart_on_switching && cluster == 6 && data[0] & 3 == 1 {
+                    self.quirks.restart_on_switching = false;
+                    return self.restart();
+                }
+                self.sent.push(Sent { to: nwk, broadcast: id == 0x0036, profile, cluster, tag, data: data.clone() });
+                if id == 0x0036 && version14 && p[0..2] != [0xFF, 0xFF] {
+                    self.bad_alias += 1;
+                    let refused = [self.status(2), vec![0]].concat();
+                    let reply = self.response(sequence, id, &refused);
+                    return self.ezsp(reply);
+                }
                 if id == 0x0034 {
                     let reached = self.devices.iter().position(|d| d.nwk == nwk && d.joined && d.awake);
                     let mut sent = vec![];
@@ -594,6 +650,21 @@ impl World {
         let_in
     }
 
+    /// A device that lost the network key asks the trust center to let it back.
+    pub fn rejoin(&mut self, ieee: u64, own_key: bool) -> bool {
+        let d = self.get(ieee);
+        let (nwk, mains) = (d.nwk, d.mains);
+        let let_in = self.policy & 2 != 0 && (own_key || self.tc_well_known != 0);
+        let mut p = nwk.to_le_bytes().to_vec();
+        p.extend(ieee.to_le_bytes());
+        p.extend([3, if let_in { 0 } else { 2 }, 0, 0]);
+        self.callback(0x0024, &p);
+        if let_in {
+            self.announce(ieee, mains, nwk);
+        }
+        let_in
+    }
+
     pub fn announce(&mut self, ieee: u64, mains: bool, nwk: u16) {
         let mut a = vec![0];
         a.extend(nwk.to_le_bytes());
@@ -640,7 +711,7 @@ impl Stick {
         };
         let world = Arc::new(Mutex::new(World {
             version, ieee: STICK, stored: None, up: false, security: None, pending_counter: 0, devices: vec![], joining: 0, policy: 0, transient: vec![],
-            faults: Faults::default(), forms: 0, leaves: 0, resets: 0, noise: VecDeque::new(), seed: 0x9E37_79B9_7F4A_7C15, expect: 0, send: 0,
+            faults: Faults::default(), quirks: Quirks::default(), sent: vec![], tc_well_known: 0xFF, bad_alias: 0, forms: 0, leaves: 0, resets: 0, noise: VecDeque::new(), seed: 0x9E37_79B9_7F4A_7C15, expect: 0, send: 0,
             waiting: VecDeque::new(), unacked: None, raw: VecDeque::new(), last_written: Instant::now(), restart_now: false, gone: false,
         }));
         let shared = world.clone();

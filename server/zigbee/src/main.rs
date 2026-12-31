@@ -15,6 +15,7 @@ mod serial;
 mod state;
 mod zcl;
 
+use std::collections::VecDeque;
 use std::io::Write;
 use std::os::fd::RawFd;
 use std::path::{Path, PathBuf};
@@ -23,10 +24,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value as Json, json};
 
-use crate::radio::{Fail, Message, Network, Radio};
+use crate::radio::{Event, Fail, Message, Network, Radio};
 
 const LONGEST_ORDER: usize = 4096;
 const COUNTER_LOOK: Duration = Duration::from_secs(60);
+/// Details of devices are written at most this often; the network and its key at once.
+const SAVE_EVERY: Duration = Duration::from_secs(5);
 
 struct Run {
     radio: Box<dyn Radio>,
@@ -37,6 +40,8 @@ struct Run {
     version: u8,
     permit_until: Option<Instant>,
     restarts: Vec<Instant>,
+    saved: Instant,
+    damaged: Option<&'static str>, // the state file can't be understood; only the stick may say what the network is
 }
 
 enum End {
@@ -65,20 +70,33 @@ impl Run {
 
     fn save(&mut self) -> Result<(), End> {
         let Some(network) = &self.network else { return Ok(()) };
-        state::update(&mut self.doc, network, self.hub.ieee, self.version, &self.hub.members(), self.hub.save());
-        self.hub.changed = false;
+        state::update(&mut self.doc, network, self.hub.ieee, self.version, self.hub.save());
+        (self.hub.changed, self.saved) = (false, Instant::now());
         state::save(&self.path, &self.doc).map_err(|e| End::State(format!("the state file can't be written: {e}")))
     }
 
     fn start(&mut self) -> Result<(), End> {
-        let started = self.radio.start(self.network.as_ref())?;
+        let started = loop {
+            match self.radio.start(self.network.as_ref(), self.damaged.is_none()) {
+                // a stick just plugged in may say twice that it started
+                Err(Fail::Restarted) => self.count_restart()?,
+                other => break other?,
+            }
+        };
         self.version = self.radio.version();
         self.hub.ieee = started.ieee;
         let n = &started.network;
         let ready = json!({"e": "ready", "ieee": hub::id(started.ieee), "pan": n.pan, "channel": n.channel, "formed": started.formed});
         self.network = Some(started.network);
+        if self.damaged.take().is_some() {
+            // the bad file is kept for whoever wants to look
+            std::fs::rename(&self.path, self.path.with_extension("bad")).map_err(|e| End::State(format!("the damaged state file can't be set aside: {e}")))?;
+        }
         // the key is on disk before anything is allowed to join
         self.save()?;
+        if started.behind {
+            say(&json!({"e": "problem", "what": "counter"}));
+        }
         say(&ready);
         self.hub.restarted();
         self.hub.list();
@@ -86,12 +104,17 @@ impl Run {
         Ok(())
     }
 
-    fn restart(&mut self) -> Result<(), End> {
+    fn count_restart(&mut self) -> Result<(), End> {
         self.restarts.retain(|t| t.elapsed() < Duration::from_secs(600));
         if self.restarts.len() >= 5 {
             return Err(Fail::Gone("the stick keeps restarting".into()).into());
         }
         self.restarts.push(Instant::now());
+        Ok(())
+    }
+
+    fn restart(&mut self) -> Result<(), End> {
+        self.count_restart()?;
         say(&json!({"e": "restarting"}));
         self.hub.restarted();
         self.flush();
@@ -100,8 +123,13 @@ impl Run {
 
     /// Opens or closes the network, here and on all the routers in it.
     fn permit(&mut self, seconds: u8, only: Option<(u64, [u8; 16])>) -> Result<(), Fail> {
+        self.permit_until = None;
         self.radio.permit(seconds, only)?;
-        self.radio.send(&Message { nwk: 0xFFFC, profile: 0, cluster: 0x0036, source: 0, destination: 0, data: vec![0, seconds, 1] }, 0)?;
+        // to all routers; sequence 0 is nobody else's
+        let routers = Message { nwk: 0xFFFC, profile: 0, cluster: 0x0036, source: 0, destination: 0, data: vec![0, seconds, 1], broadcast: true };
+        if !self.radio.send(&routers, 0)? {
+            return Err(Fail::Refused("the routers were not told".into()));
+        }
         self.permit_until = (seconds > 0).then(|| Instant::now() + Duration::from_secs(seconds.into()));
         let until = if seconds > 0 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs() + u64::from(seconds)) } else { 0 };
         say(&json!({"e": "permit", "until": until}));
@@ -136,41 +164,64 @@ impl Run {
             }
             Some("set") => self.hub.set(&mut *self.radio, n, ieee, order["point"].as_str().unwrap_or_default(), order["value"].as_f64().unwrap_or(f64::NAN))?,
             Some("remove") => self.hub.remove(&mut *self.radio, n, ieee, order["force"] == true)?,
+            Some("again") => self.hub.again(&mut *self.radio, n, ieee)?,
             Some("list") => self.hub.list(),
             _ => no("not understood"),
         }
         Ok(())
     }
 
+    /// Takes down what the network is now; written at once when it differs.
+    fn look(&mut self) -> Result<(), End> {
+        let (pan, channel, update_id, counter) = self.radio.look()?;
+        let Some(n) = &mut self.network else { return Ok(()) };
+        if (n.pan, n.channel, n.update_id) != (pan, channel, update_id) || counter >= n.counter.saturating_add(1000) {
+            (n.pan, n.channel, n.update_id, n.counter) = (pan, channel, update_id, counter.max(n.counter));
+            self.save()?;
+        }
+        Ok(())
+    }
+
+    /// How long nothing needs doing unless the stick or the server says something.
+    fn idle_for(&self, counter_at: Instant) -> i32 {
+        let now = Instant::now();
+        let save = self.hub.changed.then(|| self.saved + SAVE_EVERY);
+        let next = [self.hub.due(now), self.permit_until, save, Some(counter_at + COUNTER_LOOK)].into_iter().flatten().min();
+        // rounded up, so that it is due when we wake
+        next.map_or(-1, |t| i32::try_from(t.saturating_duration_since(now).as_micros().div_ceil(1000)).unwrap_or(i32::MAX))
+    }
+
     fn run(&mut self) -> Result<(), End> {
         self.start()?;
         let mut input = Vec::new();
         let mut skipping = false;
+        // orders that have come and not been taken up: none is lost when the stick restarts between two
+        let mut lines: VecDeque<Vec<u8>> = VecDeque::new();
+        let mut over = false;
         let mut counter_at = Instant::now();
         loop {
             self.flush();
-            if self.hub.changed {
+            if self.hub.changed && self.saved.elapsed() >= SAVE_EVERY {
                 self.save()?;
             }
-            let busy = self.radio.waiting();
-            let ready = serial::wait(&[self.radio.fd(), 0 as RawFd], if busy { 0 } else { 100 });
+            let at_once = self.radio.waiting() || !lines.is_empty() || over;
+            let ready = serial::wait(&[self.radio.fd(), 0 as RawFd], if at_once { 0 } else { self.idle_for(counter_at) });
             let step: Result<(), End> = (|| {
                 for event in self.radio.poll()? {
+                    if matches!(event, Event::Changed) {
+                        self.look()?;
+                    }
                     self.hub.event(&mut *self.radio, event)?;
                     self.flush();
                 }
-                if ready[1] {
+                if ready[1] && !over {
                     let mut buffer = [0u8; 1024];
                     let got = unsafe { libc::read(0, buffer.as_mut_ptr().cast(), buffer.len()) };
-                    if got <= 0 {
-                        return Err(End::State(String::new())); // no more orders: done
-                    }
-                    for &byte in &buffer[..got as usize] {
+                    over = got <= 0;
+                    for &byte in &buffer[..got.max(0) as usize] {
                         if byte == b'\n' {
                             if !std::mem::take(&mut skipping) {
-                                let line = std::mem::take(&mut input);
-                                self.order(&line)?;
-                                self.flush();
+                                lines.push_back(std::mem::take(&mut input));
                             }
                         } else if input.len() < LONGEST_ORDER && !skipping {
                             input.push(byte);
@@ -180,31 +231,35 @@ impl Run {
                         }
                     }
                 }
+                while let Some(line) = lines.pop_front() {
+                    self.order(&line)?;
+                    self.flush();
+                }
                 let now = Instant::now();
                 self.hub.tick(&mut *self.radio, now)?;
                 if self.permit_until.is_some_and(|t| now >= t) {
-                    self.permit(0, None)?;
+                    match self.permit(0, None) {
+                        // it closes by itself when its seconds are over
+                        Ok(()) | Err(Fail::Refused(_)) => {}
+                        Err(fail) => return Err(fail.into()),
+                    }
                 }
                 if now - counter_at >= COUNTER_LOOK {
                     counter_at = now;
-                    let counter = self.radio.counter()?;
-                    if let Some(n) = &mut self.network && counter >= n.counter.saturating_add(1000) {
-                        n.counter = counter;
-                        self.hub.changed = true;
-                    }
+                    self.look()?;
                 }
                 Ok(())
             })();
             match step {
-                Ok(()) => {}
-                Err(End::Radio(Fail::Restarted)) => self.restart()?,
-                Err(End::State(why)) if why.is_empty() => {
+                Ok(()) if over && lines.is_empty() => {
                     self.flush();
-                    if let (Ok(counter), Some(n)) = (self.radio.counter(), &mut self.network) {
+                    if let (Ok((.., counter)), Some(n)) = (self.radio.look(), &mut self.network) {
                         n.counter = counter.max(n.counter);
                     }
                     return self.save();
                 }
+                Ok(()) => {}
+                Err(End::Radio(Fail::Restarted)) => self.restart()?,
                 Err(end) => return Err(end),
             }
         }
@@ -222,20 +277,21 @@ fn main() -> ExitCode {
     let Ok(baud) = baud.parse() else { return fatal(2, "the speed is not a number") };
     let path = Path::new(path).to_path_buf();
     let mut hub = hub::Hub::default();
-    let (doc, network) = match state::load(&path) {
-        Ok(Some((doc, network))) => {
+    let (doc, network, damaged) = match state::load(&path) {
+        Ok(state::Found::Backup(doc, network)) => {
             hub.load(&doc["buddy"]);
-            (doc, Some(network))
+            (doc, Some(network), None)
         }
-        Ok(None) => (Json::Null, None),
-        Err(why) => return fatal(5, &why),
+        Ok(state::Found::Nothing) => (Json::Null, None, None),
+        Ok(state::Found::Damaged(why)) => (Json::Null, None, Some(why)),
+        Err(e) => return fatal(5, &format!("the state file can't be read: {e}")),
     };
     let port = match serial::Port::open(port, baud, flow == "1") {
         Ok(port) => port,
         Err(e) => return fatal(3, &format!("the stick can't be opened: {e}")),
     };
     let radio = Box::new(ember::Ember::new(port));
-    let mut run = Run { radio, hub, path, doc, network, version: 0, permit_until: None, restarts: Vec::new() };
+    let mut run = Run { radio, hub, path, doc, network, version: 0, permit_until: None, restarts: Vec::new(), saved: Instant::now(), damaged };
     let end = run.run();
     run.flush();
     match end {
@@ -245,6 +301,7 @@ fn main() -> ExitCode {
             // keep what we know before going
             let _ = run.save();
             match fail {
+                Fail::Refused(why) if run.damaged.is_some() => fatal(5, &format!("{}, and it can't be taken from the stick: {why}", run.damaged.unwrap_or_default())),
                 Fail::Unsupported(why) => fatal(4, &why),
                 Fail::Gone(why) | Fail::Refused(why) => fatal(3, &why),
                 Fail::Restarted => fatal(3, "the stick restarted while it was being set up"),

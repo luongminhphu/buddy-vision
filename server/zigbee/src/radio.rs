@@ -33,6 +33,8 @@ pub struct Started {
     pub network: Network,
     pub ieee: u64,
     pub formed: bool,
+    /// The stick did not take over the frame counter it was given.
+    pub behind: bool,
 }
 
 /// A message to or from a device.
@@ -43,6 +45,13 @@ pub struct Message {
     pub source: u8,
     pub destination: u8,
     pub data: Vec<u8>,
+    /// To everybody of a kind: only ever said with this, never guessed from an address.
+    pub broadcast: bool,
+}
+
+/// An address of one device, not the coordinator's own and not one of the broadcast ones.
+pub fn unicast(nwk: u16) -> bool {
+    nwk != 0 && nwk < 0xFFF8
 }
 
 pub enum Event {
@@ -51,22 +60,25 @@ pub enum Event {
     Sent { tag: u8, ok: bool },
     Joined { nwk: u16, ieee: u64, new: bool },
     Left { ieee: u64 },
+    /// The stack changed something of the network by itself, or may have.
+    Changed,
     /// The network went down under us.
     Down,
 }
 
 pub trait Radio {
     fn fd(&self) -> RawFd;
-    /// Takes up `want`, or the network the stick has when there is none wanted, or forms one.
-    fn start(&mut self, want: Option<&Network>) -> Result<Started, Fail>;
+    /// Takes up `want`, or the network the stick has when there is none wanted, or, if it may, forms one.
+    fn start(&mut self, want: Option<&Network>, may_form: bool) -> Result<Started, Fail>;
     /// Lets new devices in for some seconds; 0 closes. With a device and its own key only that one gets in.
     fn permit(&mut self, seconds: u8, only: Option<(u64, [u8; 16])>) -> Result<(), Fail>;
-    /// false: the radio would not take it. Addresses from 0xFFF8 are broadcasts.
+    /// false: the radio would not take it.
     fn send(&mut self, message: &Message, tag: u8) -> Result<bool, Fail>;
     fn poll(&mut self) -> Result<Vec<Event>, Fail>;
     /// Whether poll() has something without the port having anything.
     fn waiting(&self) -> bool;
-    fn counter(&mut self) -> Result<u32, Fail>;
+    /// PAN id, channel, update id and frame counter as they are now.
+    fn look(&mut self) -> Result<(u16, u8, u8, u32), Fail>;
     /// Of the stick's protocol, for the backup.
     fn version(&self) -> u8;
 }

@@ -1,4 +1,4 @@
-//! EZSP, the commands of a Silicon Labs stick (UG100), versions 13 to 18. Numbers and field orders are those of
+//! EZSP, the commands of a Silicon Labs stick (UG100), versions 13 to 19. Numbers and field orders are those of
 //! Silicon Labs' own headers (simplicity_sdk, ezsp-enum.h) and of zigbee-herdsman's src/adapter/ember (MIT).
 
 use std::collections::VecDeque;
@@ -6,11 +6,13 @@ use std::os::fd::RawFd;
 use std::time::{Duration, Instant};
 
 use crate::ash::{Ash, Trouble};
-use crate::radio::{Event, Fail, Message, Network, Radio, Reader, Started, random};
+use crate::radio::{Event, Fail, Message, Network, Radio, Reader, Started, random, unicast};
 use crate::serial::{Port, wait};
 
-const VERSIONS: std::ops::RangeInclusive<u8> = 13..=18;
+const VERSIONS: std::ops::RangeInclusive<u8> = 13..=19; // 19 changes none of the commands used here
 const ANSWER: Duration = Duration::from_secs(8);
+/// The answer to a command, or why the stick would not have it.
+type Answer = Result<Vec<u8>, u8>;
 /// Frames that the stick may have used since the counter was last written down.
 pub const COUNTER_JUMP: u32 = 100_000;
 /// The key every Zigbee device knows, "ZigBeeAlliance09": used only while joining is open.
@@ -84,7 +86,7 @@ impl Ember {
     }
 
     /// Takes the frames apart that have come: callbacks are kept, the answer to `sequence` is returned.
-    fn sort(&mut self, asked: Option<(u8, u16)>) -> Result<Option<Vec<u8>>, Fail> {
+    fn sort(&mut self, asked: Option<(u8, u16)>) -> Result<Option<Answer>, Fail> {
         while let Some(f) = self.ash.got.pop_front() {
             // until the version is agreed the stick answers in the old short form
             let extended = f.len() >= 5 && f[2] & 0x03 == 0x01;
@@ -105,10 +107,10 @@ impl Ember {
                 self.callbacks.push_back((id, f[at..].to_vec()));
             } else if let Some((sequence, wanted)) = asked && f[0] == sequence {
                 if id == INVALID_COMMAND {
-                    return Err(Fail::Unsupported(format!("the stick does not know command {wanted:#06x}")));
+                    return Ok(Some(Err(f.get(at).copied().unwrap_or(0))));
                 }
                 if id == wanted && control & 0x02 == 0 {
-                    return Ok(Some(f[at..].to_vec()));
+                    return Ok(Some(Ok(f[at..].to_vec())));
                 }
             }
         }
@@ -116,6 +118,22 @@ impl Ember {
     }
 
     fn command(&mut self, id: u16, params: &[u8]) -> Result<Vec<u8>, Fail> {
+        let mut shortage = 0;
+        for attempt in 1..=5 {
+            match self.once(id, params)? {
+                Ok(answer) => return Ok(answer),
+                // no version agreed, or a command it does not have: only these say that the stick is the wrong one
+                Err(0x30 | 0x31) => return Err(Fail::Unsupported(format!("the stick does not know command {id:#06x}"))),
+                // no room to send, out of memory, queue full
+                Err(reason @ (0x25 | 0x35 | 0x41)) => shortage = reason,
+                Err(reason) => return Err(Fail::Refused(format!("the stick would not take command {id:#06x} (reason {reason:#04x})"))),
+            }
+            std::thread::sleep(Duration::from_millis(100 * attempt));
+        }
+        Err(Fail::Refused(format!("the stick has no room for command {id:#06x} (reason {shortage:#04x})")))
+    }
+
+    fn once(&mut self, id: u16, params: &[u8]) -> Result<Answer, Fail> {
         let sequence = self.sequence;
         self.sequence = sequence.wrapping_add(1);
         let [low, high] = id.to_le_bytes();
@@ -187,16 +205,18 @@ impl Ember {
         self.command(SET_POLICY, &[id, decision]).map(drop)
     }
 
-    /// Who the trust center lets in: joiners while open, nobody when closed. Never a rejoin without the network key.
+    /// Who the trust center lets in: joiners while open. A device that lost the network key may always come back
+    /// with a key of its own, never with the one everyone knows (policy 0x09 in configure).
     fn joining(&mut self, open: bool) -> Result<(), Fail> {
-        self.policy(0x00, if open { 0x01 } else { 0x08 })
+        self.policy(0x00, if open { 0x03 } else { 0x02 })
     }
 
     fn configure(&mut self) -> Result<(), Fail> {
         let offered = self.command(0x0000, &[*VERSIONS.start()])?;
         let version = *offered.first().ok_or_else(short)?;
         if !VERSIONS.contains(&version) {
-            return Err(Fail::Unsupported(format!("this stick speaks EZSP {version}; {} to {} are supported, update its firmware", VERSIONS.start(), VERSIONS.end())));
+            let advice = if version > *VERSIONS.end() { "update the app" } else { "update the stick's firmware" };
+            return Err(Fail::Unsupported(format!("this stick speaks EZSP {version}; {} to {} are known here, {advice}", VERSIONS.start(), VERSIONS.end())));
         }
         self.version = version;
         if version != *VERSIONS.start() {
@@ -210,22 +230,28 @@ impl Ember {
         self.policy(0x04, 0x40)?; // of sent messages only the tag comes back
         self.policy(0x05, 0x51)?; // a joiner gets its own link key
         self.policy(0x06, 0x60)?; // no keys between devices
+        self.policy(0x09, 0x00)?; // no way back with the well known key
         self.joining(false)?;
         // endpoint 1, home automation: what we serve and what we ask of others
         let servers: [u16; 3] = [0x0000, 0x000A, 0x0019];
-        let clients: [u16; 14] = [0x0000, 0x0003, 0x0006, 0x0008, 0x0102, 0x0300, 0x0400, 0x0402, 0x0405, 0x0406, 0x0500, 0x0702, 0x0B04, 0x0001];
+        let clients: [u16; 17] = [0x0000, 0x0001, 0x0003, 0x0006, 0x0008, 0x0102, 0x0300, 0x0400, 0x0402, 0x0403, 0x0405, 0x0406, 0x042A, 0x0500, 0x0502, 0x0702, 0x0B04];
         let mut p = vec![1, 0x04, 0x01, 0x05, 0x00, 1, servers.len() as u8, clients.len() as u8];
         p.extend(servers.iter().chain(&clients).flat_map(|c| c.to_le_bytes()));
         self.command(ADD_ENDPOINT, &p)?;
         Ok(())
     }
 
-    /// The network the stick is in, with its keys.
-    fn current(&mut self) -> Result<Network, Fail> {
+    /// The network the stick leads, without its keys; None when it is somebody else's.
+    fn parameters(&mut self) -> Result<Option<([u8; 8], u16, u8, u8)>, Fail> {
         let answer = self.command(GET_NETWORK_PARAMETERS, &[])?;
         let mut r = Reader(&answer);
-        if self.status(&mut r)? != 0 || r.u8() != Some(1) {
-            return Err(Fail::Refused("the stick is in a network that it does not lead".into()));
+        let status = self.status(&mut r)?;
+        let kind = r.u8().ok_or_else(short)?;
+        if status != 0 {
+            return Err(Fail::Refused(format!("the stick does not tell about its network (code {status:#x})")));
+        }
+        if kind != 1 {
+            return Ok(None);
         }
         let extended_pan = r.array().ok_or_else(short)?;
         let pan = r.u16().ok_or_else(short)?;
@@ -233,8 +259,14 @@ impl Ember {
         let channel = r.u8().ok_or_else(short)?;
         r.bytes(3).ok_or_else(short)?; // join method, manager
         let update_id = r.u8().ok_or_else(short)?;
+        Ok(Some((extended_pan, pan, channel, update_id)))
+    }
+
+    /// The network the stick is in, with its keys.
+    fn current(&mut self) -> Result<Option<Network>, Fail> {
+        let Some((extended_pan, pan, channel, update_id)) = self.parameters()? else { return Ok(None) };
         let (key_sequence, counter) = self.key_info()?;
-        Ok(Network { pan, extended_pan, channel, update_id, key: self.export_key(1)?, key_sequence, counter, link_key: self.export_key(2)? })
+        Ok(Some(Network { pan, extended_pan, channel, update_id, key: self.export_key(1)?, key_sequence, counter, link_key: self.export_key(2)? }))
     }
 
     fn key_info(&mut self) -> Result<(u8, u32), Fail> {
@@ -339,7 +371,7 @@ impl Ember {
             nwk
         };
         let n = r.u8()?;
-        Some(Message { nwk, profile, cluster, source, destination, data: r.bytes(n.into())?.to_vec() })
+        Some(Message { nwk, profile, cluster, source, destination, data: r.bytes(n.into())?.to_vec(), broadcast: false })
     }
 
     fn event(&self, id: u16, p: &[u8]) -> Option<Event> {
@@ -368,7 +400,7 @@ impl Ember {
             }
             STACK_STATUS => {
                 let status = if self.version < 14 { r.u8()?.into() } else { r.u32()? };
-                (status == if self.version < 14 { 0x91 } else { 0x16 }).then_some(Event::Down)
+                Some(if status == if self.version < 14 { 0x91 } else { 0x16 } { Event::Down } else { Event::Changed })
             }
             _ => None,
         }
@@ -380,7 +412,7 @@ impl Radio for Ember {
         self.port.fd()
     }
 
-    fn start(&mut self, want: Option<&Network>) -> Result<Started, Fail> {
+    fn start(&mut self, want: Option<&Network>, may_form: bool) -> Result<Started, Fail> {
         self.ash = Ash::new(Instant::now());
         (self.version, self.sequence) = (0, 0);
         self.callbacks.clear();
@@ -396,21 +428,28 @@ impl Radio for Ember {
         let mut have = None;
         if status == 0 {
             self.wait_for_network(true)?;
-            let now = self.current()?;
-            match want {
-                // another network, or a counter from before another stick led it: take up what we kept
-                Some(w) if (w.pan, w.extended_pan, w.key) != (now.pan, now.extended_pan, now.key) || now.counter.saturating_add(COUNTER_JUMP / 2) < w.counter => self.leave()?,
-                _ => have = Some(now),
+            match (self.current()?, want) {
+                // somebody else's network that it is only a part of
+                (None, _) if may_form => self.leave()?,
+                // another network, or a counter from before another stick led it: take up what we kept. The PAN id
+                // and channel are the network's to change, so they don't count.
+                (Some(now), Some(w)) if (w.extended_pan, w.key) != (now.extended_pan, now.key) || now.counter.saturating_add(COUNTER_JUMP / 2) < w.counter => self.leave()?,
+                (now, _) => have = now,
             }
         } else if status != not_joined {
             return Err(Fail::Refused(format!("the stick could not take up its network (code {status:#x})")));
         }
         let formed = have.is_none();
+        let mut least = want.map_or(0, |w| w.counter);
         if formed {
+            if !may_form {
+                return Err(Fail::Refused("the stick holds no network of its own".into()));
+            }
             match want {
                 Some(w) => {
                     let mut n = w.clone();
                     n.counter = n.counter.saturating_add(COUNTER_JUMP);
+                    least = n.counter;
                     self.form(&n, true)?;
                 }
                 None => {
@@ -420,9 +459,11 @@ impl Radio for Ember {
                     self.form(&n, false)?;
                 }
             }
-            have = Some(self.current()?);
+            have = self.current()?;
         }
         let mut network = have.ok_or_else(short)?;
+        let behind = network.counter < least;
+        network.counter = network.counter.max(least);
         if let Some(w) = want {
             // the stick holds the hashed link key; what we were told stays what we tell
             network.link_key = w.link_key;
@@ -430,13 +471,15 @@ impl Radio for Ember {
         // a many-to-one route so that devices find their way back to us
         self.command(SET_CONCENTRATOR, &[1, 0xF9, 0xFF, 5, 0, 60, 0, 3, 1, 0])?;
         let ieee = Reader(&self.command(GET_EUI64, &[])?).u64().ok_or_else(short)?;
-        Ok(Started { network, ieee, formed })
+        Ok(Started { network, ieee, formed, behind })
     }
 
     fn permit(&mut self, seconds: u8, only: Option<(u64, [u8; 16])>) -> Result<(), Fail> {
-        if seconds == 0 {
+        // closing, and one device's own code, both end what was let in before
+        if seconds == 0 || only.is_some() {
             self.command(CLEAR_TRANSIENT_KEYS, &[])?;
-        } else {
+        }
+        if seconds > 0 {
             let (device, key) = only.unwrap_or((u64::MAX, WELL_KNOWN));
             let mut p = device.to_le_bytes().to_vec();
             p.extend_from_slice(&key);
@@ -452,7 +495,10 @@ impl Radio for Ember {
     }
 
     fn send(&mut self, m: &Message, tag: u8) -> Result<bool, Fail> {
-        let broadcast = m.nwk >= 0xFFF8;
+        let broadcast = m.broadcast;
+        if !broadcast && !unicast(m.nwk) {
+            return Ok(false);
+        }
         let mut aps = m.profile.to_le_bytes().to_vec();
         aps.extend_from_slice(&m.cluster.to_le_bytes());
         // retry and find a route; a broadcast has neither
@@ -462,7 +508,7 @@ impl Radio for Ember {
         let mut p = Vec::new();
         if broadcast {
             if self.version >= 14 {
-                p.extend_from_slice(&[0, 0]); // no alias
+                p.extend_from_slice(&[0xFF, 0xFF]); // no alias: the null node id
             }
             p.extend_from_slice(&m.nwk.to_le_bytes());
             if self.version >= 14 {
@@ -496,8 +542,9 @@ impl Radio for Ember {
         !self.callbacks.is_empty()
     }
 
-    fn counter(&mut self) -> Result<u32, Fail> {
-        self.key_info().map(|(_, counter)| counter)
+    fn look(&mut self) -> Result<(u16, u8, u8, u32), Fail> {
+        let Some((_, pan, channel, update_id)) = self.parameters()? else { return Err(Fail::Restarted) };
+        Ok((pan, channel, update_id, self.key_info()?.1))
     }
 
     fn version(&self) -> u8 {

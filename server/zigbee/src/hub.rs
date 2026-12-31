@@ -1,11 +1,11 @@
 //! The devices of the network: who they are, what they said, and what they are asked to do.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value as Json, json};
 
-use crate::radio::{Event, Fail, Message, Radio, Reader};
+use crate::radio::{Event, Fail, Message, Radio, Reader, unicast};
 use crate::zcl::{self, Value};
 
 const MAX_DEVICES: usize = 250;
@@ -15,6 +15,16 @@ const PROFILE: u16 = 0x0104;
 /// A sleeping device picks a frame up from its parent within 7.68 s.
 const PATIENCE: Duration = Duration::from_secs(8);
 const TRIES: u8 = 3;
+/// A mains device whose interview stopped is asked again this often.
+const RETRY: Duration = Duration::from_secs(300);
+/// Silence after which a mains device is asked, and a battery one is taken to be gone (as Zigbee2MQTT).
+const QUIET_MAINS: Duration = Duration::from_secs(600);
+const QUIET_BATTERY: Duration = Duration::from_secs(25 * 3600);
+/// Motion sensors that only ever say yes: what Aqara names for theirs.
+const OCCUPIED: Duration = Duration::from_secs(90);
+const SIREN: Duration = Duration::from_secs(300);
+/// The address of a device that we don't know where to find.
+const NOWHERE: u16 = 0xFFFE;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Step {
@@ -58,25 +68,59 @@ struct Device {
     waiting: Option<Waiting>,
     asked: Option<Instant>, // when the interview last began
     bound: u64,             // the coordinator it reports to
+    percent: bool,          // it tells its battery as a percentage
+    heard: Option<Instant>,
+    offline: bool,
+    pings: u8,
+    ping: Option<Instant>, // when to ask next whether it is there
+    ends: Vec<(String, Instant)>, // points that go back to 0 by themselves
+    held: Vec<(u8, u16, u16)>,    // endpoint, cluster, value: said before we knew what it means
 }
 
 impl Device {
+    fn idle(&self) -> bool {
+        self.waiting.is_none() && !self.steps.is_empty() && unicast(self.nwk)
+    }
+
     /// A lock is listed and never touched.
     fn lock(&self) -> bool {
-        self.endpoints.iter().any(|(_, c)| c.contains(&zcl::DOOR_LOCK))
+        self.has(zcl::DOOR_LOCK)
+    }
+
+    fn has(&self, cluster: u16) -> bool {
+        self.endpoints.iter().any(|(_, c)| c.contains(&cluster))
+    }
+
+    /// Worth writing down: interviewed, or it has told something.
+    fn kept(&self) -> bool {
+        self.done || !self.points.is_empty()
+    }
+
+    /// When to see whether it is still there; None when there is nothing to wait for.
+    fn check(&self) -> Option<Instant> {
+        let heard = self.heard.filter(|_| self.done)?;
+        if self.mains { unicast(self.nwk).then(|| self.ping.unwrap_or(heard + QUIET_MAINS)) } else { (!self.offline).then(|| heard + QUIET_BATTERY) }
+    }
+
+    /// When to ask an unfinished interview again.
+    fn retry(&self, now: Instant) -> Option<Instant> {
+        (self.mains && !self.done && self.steps.is_empty() && unicast(self.nwk)).then(|| self.asked.map_or(now, |t| t + RETRY))
     }
 }
 
 struct Order {
     n: u64,
     ieee: u64,
+    point: String,
     endpoint: u8,
     cluster: u16,
     attribute: u16,
     want: f64,
     sequence: u8,
+    tag: u8,
     until: Instant,
     again: Option<Instant>, // ask once more how it is
+    reads: u8,
 }
 
 #[derive(Default)]
@@ -86,9 +130,11 @@ pub struct Hub {
     /// Removed without their word: told to leave when they turn up.
     forgotten: VecDeque<u64>,
     orders: Vec<Order>,
-    leaving: Vec<(u64, u64, u8, bool, Instant)>, // order, device, sequence, forced
+    leaving: Vec<(u64, u64, u8, Instant)>, // order, device, sequence
     strangers: VecDeque<(u16, Instant)>,
     sequence: u8,
+    tag: u8,
+    full: bool, // said that no more devices fit
     pub lines: Vec<Json>,
     pub changed: bool,
 }
@@ -107,7 +153,15 @@ fn settable(measures: &str) -> bool {
 
 fn frame(nwk: u16, profile: u16, cluster: u16, endpoint: u8, data: Vec<u8>) -> Message {
     let source = u8::from(profile != 0);
-    Message { nwk, profile, cluster, source, destination: endpoint, data }
+    Message { nwk, profile, cluster, source, destination: endpoint, data, broadcast: false }
+}
+
+/// Seconds since 2000, UTC, and what local time adds to it.
+fn clock() -> (u32, i32) {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs()) as libc::time_t;
+    let mut local: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::localtime_r(&now, &mut local) };
+    ((now as u64).saturating_sub(946_684_800) as u32, local.tm_gmtoff as i32)
 }
 
 /// A command that all clusters share, or with `own` one of the cluster's.
@@ -118,9 +172,16 @@ fn zcl_frame(own: bool, sequence: u8, command: u8, rest: &[u8]) -> Vec<u8> {
 }
 
 impl Hub {
+    /// For ZCL and ZDO: the upper half of the numbers belongs to the stick's own requests.
     fn next(&mut self) -> u8 {
-        self.sequence = self.sequence.wrapping_add(1);
+        self.sequence = self.sequence % 127 + 1;
         self.sequence
+    }
+
+    /// Orders have numbers of their own, so that "it arrived" is never taken for something else's.
+    fn next_tag(&mut self) -> u8 {
+        self.tag = 128 + (self.tag + 1) % 128;
+        self.tag
     }
 
     fn say(&mut self, line: Json) {
@@ -138,7 +199,7 @@ impl Hub {
             let unit = zcl::measure(p.measures).map_or("", |m| m.1);
             json!({"id": p.id, "measures": p.measures, "unit": unit, "switch": p.measures == "onOff" && !lock, "set": settable(p.measures) && !lock, "value": p.value})
         }).collect();
-        let line = json!({"e": "device", "id": id(ieee), "model": d.model, "maker": d.maker, "mains": d.mains, "lock": lock, "interviewed": d.done, "points": points});
+        let line = json!({"e": "device", "id": id(ieee), "model": d.model, "maker": d.maker, "mains": d.mains, "lock": lock, "interviewed": d.done, "online": !d.offline, "points": points});
         self.say(line);
     }
 
@@ -149,26 +210,42 @@ impl Hub {
     }
 
     fn by_nwk(&self, nwk: u16) -> Option<u64> {
-        self.devices.iter().find(|(_, d)| d.nwk == nwk).map(|(&ieee, _)| ieee)
+        self.devices.iter().find(|(_, d)| unicast(nwk) && d.nwk == nwk).map(|(&ieee, _)| ieee)
     }
 
     /// A device under its address; None when there are too many.
     fn known(&mut self, ieee: u64, nwk: u16) -> Option<&mut Device> {
-        if !self.devices.contains_key(&ieee) && (self.devices.len() >= MAX_DEVICES || ieee == 0 || ieee == u64::MAX || ieee == self.ieee) {
-            return None;
+        if !self.devices.contains_key(&ieee) {
+            if ieee == 0 || ieee == u64::MAX || ieee == self.ieee {
+                return None;
+            }
+            if self.devices.len() >= MAX_DEVICES {
+                // one that never said anything makes room
+                let idle = self.devices.iter().find(|(_, d)| !d.kept()).map(|(&i, _)| i);
+                let Some(idle) = idle else {
+                    if !std::mem::replace(&mut self.full, true) {
+                        self.say(json!({"e": "full", "devices": MAX_DEVICES}));
+                    }
+                    return None;
+                };
+                self.devices.remove(&idle);
+            }
         }
         // an address belongs to one device; who had it is found again by its next message
         for (_, other) in self.devices.iter_mut().filter(|(i, d)| **i != ieee && d.nwk == nwk) {
-            other.nwk = 0xFFFE;
+            other.nwk = NOWHERE;
         }
         let d = self.devices.entry(ieee).or_default();
-        self.changed |= d.nwk != nwk;
+        self.changed |= d.nwk != nwk && d.kept();
         d.nwk = nwk;
         Some(d)
     }
 
     fn interview(&mut self, radio: &mut dyn Radio, ieee: u64) -> Result<(), Fail> {
         let Some(d) = self.devices.get_mut(&ieee) else { return Ok(()) };
+        if !unicast(d.nwk) {
+            return Ok(());
+        }
         d.done = false;
         d.asked = Some(Instant::now());
         d.waiting = None;
@@ -226,12 +303,13 @@ impl Hub {
     /// Sends the next question of a device's interview, when none is under way.
     fn advance(&mut self, radio: &mut dyn Radio, ieee: u64) -> Result<(), Fail> {
         loop {
-            let sequence = self.next();
             let Some(d) = self.devices.get(&ieee) else { return Ok(()) };
             let Some(&step) = d.steps.front() else { return Ok(()) };
-            if d.waiting.is_some() {
+            if d.waiting.is_some() || !unicast(d.nwk) {
                 return Ok(());
             }
+            let sequence = self.next();
+            let Some(d) = self.devices.get(&ieee) else { return Ok(()) };
             let (message, answered) = self.request(ieee, d, step, sequence);
             radio.send(&message, sequence)?;
             let Some(d) = self.devices.get_mut(&ieee) else { return Ok(()) };
@@ -250,10 +328,35 @@ impl Hub {
         if d.steps.is_empty() && !d.done {
             d.done = true;
             d.bound = self.ieee;
+            d.heard = Some(Instant::now());
             self.changed = true;
             self.say(json!({"e": "join", "id": id(ieee), "state": "interviewed"}));
             self.describe(ieee);
+            self.replay(ieee);
         }
+    }
+
+    /// What was said before we knew what it means.
+    fn replay(&mut self, ieee: u64) {
+        let Some(d) = self.devices.get_mut(&ieee) else { return };
+        for (endpoint, cluster, value) in std::mem::take(&mut d.held) {
+            if cluster == zcl::IAS_ZONE {
+                self.alarm(ieee, endpoint, value);
+            } else {
+                self.attributes(ieee, endpoint, cluster, vec![(0, Value::Number(value.into()))]);
+            }
+        }
+    }
+
+    fn hold(d: &mut Device, endpoint: u8, cluster: u16, value: u16) {
+        d.held.retain(|h| (h.0, h.1) != (endpoint, cluster));
+        if d.held.len() < 8 {
+            d.held.push((endpoint, cluster, value));
+        }
+    }
+
+    fn problem(&mut self, ieee: u64, what: &str, cluster: u16) {
+        self.say(json!({"e": "problem", "id": id(ieee), "what": what, "cluster": cluster}));
     }
 
     /// What follows from a simple descriptor.
@@ -316,6 +419,28 @@ impl Hub {
                 d.endpoints.retain(|e| e.0 != ep);
                 d.endpoints.push((ep, clusters.clone()));
                 Self::plan(d, ep, &clusters);
+                // a siren says nothing by itself: its switch is there from the start
+                if clusters.contains(&zcl::IAS_WD) && !d.lock() {
+                    self.tell(ieee, format!("{ep}/alarm"), "onOff", 0.0);
+                }
+                let Some(d) = self.devices.get_mut(&ieee) else { return true };
+                if d.steps.front() != Some(&step) {
+                    return true;
+                }
+            }
+            // status after the sequence
+            Step::Bind(_, cluster) => {
+                if r.u8() != Some(0) {
+                    self.problem(ieee, "binding", cluster);
+                }
+            }
+            Step::Report(_, cluster) => {
+                // one status for all, or a record of status, direction and attribute for each that failed
+                let records = if body.len() >= 4 { body.len() / 4 } else { usize::from(body.first() != Some(&0)) * zcl::reporting(cluster).len() };
+                let refused = zcl::header(&m.data).is_some_and(|(h, _)| h.command == zcl::DEFAULT_ANSWER) && body.get(1) != Some(&0);
+                if refused || records >= zcl::reporting(cluster).len() {
+                    self.problem(ieee, "reporting", cluster);
+                }
             }
             _ => {}
         }
@@ -342,15 +467,28 @@ impl Hub {
         let at = d.points.iter().position(|p| p.id == point);
         let new = at.is_none();
         match at {
-            Some(i) => (d.points[i].measures, d.points[i].value) = (measures, Some(value)),
+            Some(i) => {
+                self.changed |= d.points[i].measures != measures;
+                (d.points[i].measures, d.points[i].value) = (measures, Some(value));
+            }
             None if d.points.len() < MAX_POINTS => d.points.push(Point { id: point.clone(), measures, value: Some(value) }),
             None => return,
+        }
+        if measures == "occupancy" && d.model.starts_with("lumi.") {
+            d.ends.retain(|e| e.0 != point);
+            if value != 0.0 {
+                d.ends.push((point.clone(), Instant::now() + OCCUPIED));
+            }
         }
         if new {
             self.changed = true;
             self.describe(ieee);
         }
         self.say(json!({"e": "value", "id": id(ieee), "point": point, "value": value}));
+        let fits = |o: &Order| o.ieee == ieee && o.point == point && (o.want - value).abs() <= 1.0 && (measures != "onOff" || o.want == value);
+        for o in self.orders.extract_if(.., |o| fits(o)).collect::<Vec<_>>() {
+            self.done(o.n, true, "state");
+        }
     }
 
     fn attributes(&mut self, ieee: u64, endpoint: u8, cluster: u16, list: Vec<(u16, Value)>) {
@@ -362,7 +500,7 @@ impl Hub {
                     let field = if attribute == 4 { &mut d.maker } else { &mut d.model };
                     if *field != name {
                         *field = name;
-                        self.changed = true;
+                        self.changed |= d.kept();
                         self.describe(ieee);
                     }
                 }
@@ -372,49 +510,140 @@ impl Hub {
                     }
                 }
                 Value::Number(v) if cluster == zcl::IAS_ZONE && attribute == 1 => {
-                    d.zone = v as u16;
-                    self.changed = true;
+                    self.zone_is(ieee, v as u16);
                 }
                 Value::Number(v) if cluster == zcl::IAS_ZONE && attribute == 2 => self.alarm(ieee, endpoint, v as u16),
-                Value::Number(v) if zcl::is_scale(cluster, attribute) => {
-                    d.scales.retain(|s| (s.0, s.1) != (cluster, attribute));
-                    d.scales.push((cluster, attribute, v));
-                    self.changed = true;
-                }
+                Value::Number(v) if zcl::is_scale(cluster, attribute) => self.scale(ieee, cluster, attribute, v),
+                // it has no such scale: its numbers are as they are
+                Value::Nothing if zcl::is_scale(cluster, attribute) => self.scale(ieee, cluster, attribute, 1.0),
                 Value::Number(v) => {
-                    let scale = |a| d.scales.iter().find(|s| (s.0, s.1) == (cluster, a)).map_or(1.0, |s| s.2).max(1.0);
+                    // whether this is a switch or a magnet is not known before the model is
+                    if cluster == zcl::ON_OFF && attribute == 0 && !d.done && d.model.is_empty() && !d.mains {
+                        Self::hold(d, endpoint, cluster, v as u16);
+                        continue;
+                    }
+                    let scale = |a| {
+                        let told = || d.scales.iter().find(|s| (s.0, s.1) == (cluster, a)).map(|s| s.2);
+                        zcl::fixed_scale(&d.model, &d.maker, cluster, a).or_else(told)
+                    };
                     let Some((mut measures, v)) = zcl::meaning(cluster, attribute, v, scale) else { continue };
                     // a plug that measures power twice says it through one of them
-                    if cluster == zcl::METERING && measures == "power" && d.endpoints.iter().any(|e| e.1.contains(&zcl::ELECTRICAL)) {
+                    if cluster == zcl::METERING && measures == "power" && d.has(zcl::ELECTRICAL) {
                         continue;
+                    }
+                    // the voltage says it only for those that have no percentage
+                    if cluster == zcl::POWER {
+                        if attribute == 0x21 {
+                            d.percent = true;
+                        } else if d.percent || d.mains {
+                            continue;
+                        }
                     }
                     if measures == "onOff" && d.model.starts_with("lumi.sensor_magnet") {
                         measures = "contact";
                     }
                     self.tell(ieee, format!("{endpoint}/{measures}"), measures, v);
-                    self.confirm(ieee, endpoint, cluster, attribute, v);
                 }
                 Value::Nothing => {}
             }
         }
     }
 
+    fn scale(&mut self, ieee: u64, cluster: u16, attribute: u16, v: f64) {
+        let Some(d) = self.devices.get_mut(&ieee) else { return };
+        let found = d.scales.iter().find(|s| (s.0, s.1) == (cluster, attribute));
+        if found.is_none_or(|s| s.2 != v) {
+            d.scales.retain(|s| (s.0, s.1) != (cluster, attribute));
+            d.scales.push((cluster, attribute, v));
+            self.changed |= d.kept();
+        }
+    }
+
+    fn zone_is(&mut self, ieee: u64, kind: u16) {
+        let Some(d) = self.devices.get_mut(&ieee) else { return };
+        if d.zone != kind {
+            d.zone = kind;
+            self.changed |= d.kept();
+        }
+        if zcl::zone(kind).is_some() {
+            let held: Vec<_> = d.held.extract_if(.., |h| h.1 == zcl::IAS_ZONE).collect();
+            for (endpoint, _, status) in held {
+                self.alarm(ieee, endpoint, status);
+            }
+        }
+    }
+
     fn alarm(&mut self, ieee: u64, endpoint: u8, status: u16) {
-        let Some(d) = self.devices.get(&ieee) else { return };
+        let Some(d) = self.devices.get_mut(&ieee) else { return };
         let guess = match d.model.as_str() {
             m if m.starts_with("lumi.sensor_wleak") => Some("leak"),
             _ => zcl::zone(d.zone),
         };
-        if let Some(measures) = guess {
-            self.tell(ieee, format!("{endpoint}/{measures}"), measures, f64::from(status & 3 != 0));
+        let Some(measures) = guess else {
+            // kept until the sensor has said what it is about
+            Self::hold(d, endpoint, zcl::IAS_ZONE, status);
+            if d.done && d.steps.is_empty() {
+                d.steps.push_back(Step::Zone(endpoint));
+            }
+            return;
+        };
+        self.tell(ieee, format!("{endpoint}/{measures}"), measures, f64::from(status & 3 != 0));
+    }
+
+    /// Anything from a device says that it is there.
+    fn heard(&mut self, ieee: u64) {
+        let Some(d) = self.devices.get_mut(&ieee) else { return };
+        (d.heard, d.pings, d.ping) = (Some(Instant::now()), 0, None);
+        if std::mem::take(&mut d.offline) {
+            self.say(json!({"e": "online", "id": id(ieee), "online": true}));
         }
     }
 
-    fn confirm(&mut self, ieee: u64, endpoint: u8, cluster: u16, attribute: u16, value: f64) {
-        let fits = |o: &Order| (o.ieee, o.endpoint, o.cluster, o.attribute) == (ieee, endpoint, cluster, attribute) && (o.want - value).abs() <= 1.0 && (cluster != zcl::ON_OFF || o.want == value);
-        for o in self.orders.extract_if(.., |o| fits(o)).collect::<Vec<_>>() {
-            self.done(o.n, true, "state");
+    fn gone_quiet(&mut self, ieee: u64) {
+        let Some(d) = self.devices.get_mut(&ieee) else { return };
+        if !std::mem::replace(&mut d.offline, true) {
+            self.say(json!({"e": "online", "id": id(ieee), "online": false}));
         }
+    }
+
+    /// The questions devices have for their coordinator: the time, and whether there is new firmware.
+    fn serve(&mut self, radio: &mut dyn Radio, m: &Message, h: &zcl::Header, body: &[u8]) -> Result<bool, Fail> {
+        let answer = match (h.own, m.cluster, h.command) {
+            (false, zcl::TIME, zcl::READ) => {
+                let (utc, offset) = clock();
+                let mut data = vec![0x18, h.sequence, zcl::READ_ANSWER];
+                for attribute in body.chunks_exact(2).take(8).map(|a| u16::from_le_bytes([a[0], a[1]])) {
+                    data.extend(attribute.to_le_bytes());
+                    let (kind, value) = match attribute {
+                        0x0000 => (0xE2, utc.to_le_bytes()),
+                        0x0001 => (0x18, [3, 0, 0, 0]), // master clock, synchronised
+                        0x0002 => (0x2B, offset.to_le_bytes()),
+                        0x0007 => (0x23, utc.wrapping_add_signed(offset).to_le_bytes()),
+                        _ => {
+                            data.push(0x86);
+                            continue;
+                        }
+                    };
+                    data.extend([0, kind]);
+                    data.extend_from_slice(&value[..if kind == 0x18 { 1 } else { 4 }]);
+                }
+                data
+            }
+            // Tuya's own way to ask: UTC and local time, both since 1970 and big-endian
+            (true, zcl::TUYA, 0x24) => {
+                let (utc, offset) = clock();
+                let unix = utc.wrapping_add(946_684_800);
+                let mut data = vec![0x11, h.sequence, 0x24, 8, 0];
+                data.extend(unix.to_be_bytes());
+                data.extend(unix.wrapping_add_signed(offset).to_be_bytes());
+                data
+            }
+            // "no new image"
+            (true, zcl::OTA, 0x01) => vec![0x19, h.sequence, 0x02, 0x98],
+            _ => return Ok(false),
+        };
+        radio.send(&frame(m.nwk, PROFILE, m.cluster, m.source, answer), h.sequence & 0x7F)?;
+        Ok(true)
     }
 
     fn message(&mut self, radio: &mut dyn Radio, m: Message) -> Result<(), Fail> {
@@ -422,7 +651,11 @@ impl Hub {
             return self.device_object(radio, m);
         }
         let Some(ieee) = self.by_nwk(m.nwk) else { return self.stranger(radio, m.nwk) };
+        self.heard(ieee);
         let Some((h, body)) = zcl::header(&m.data) else { return Ok(()) };
+        if self.serve(radio, &m, &h, body)? {
+            return self.advance(radio, ieee);
+        }
         match (h.own, h.command) {
             (false, zcl::REPORT | zcl::READ_ANSWER) => self.attributes(ieee, m.source, m.cluster, zcl::attributes(body, h.command == zcl::READ_ANSWER)),
             (false, zcl::DEFAULT_ANSWER) if body.get(1).is_some_and(|&s| s != 0) => {
@@ -431,8 +664,19 @@ impl Hub {
                 }
             }
             (false, zcl::DEFAULT_ANSWER) => {
-                for o in self.orders.extract_if(.., |o| o.ieee == ieee && o.sequence == h.sequence && o.cluster == zcl::COVER).collect::<Vec<_>>() {
-                    self.done(o.n, true, "accepted"); // it moves for a while; its position follows
+                // a cover moves for a while and its position follows; a siren has nothing to read back
+                let taken = |o: &Order| o.ieee == ieee && o.sequence == h.sequence && matches!(o.cluster, zcl::COVER | zcl::IAS_WD);
+                for o in self.orders.extract_if(.., |o| taken(o)).collect::<Vec<_>>() {
+                    if o.cluster == zcl::IAS_WD {
+                        self.tell(ieee, o.point.clone(), "onOff", o.want);
+                        if let Some(d) = self.devices.get_mut(&ieee) {
+                            d.ends.retain(|e| e.0 != o.point);
+                            if o.want != 0.0 {
+                                d.ends.push((o.point, Instant::now() + SIREN));
+                            }
+                        }
+                    }
+                    self.done(o.n, true, "accepted");
                 }
             }
             (true, 0x00) if m.cluster == zcl::IAS_ZONE => {
@@ -442,17 +686,18 @@ impl Hub {
             }
             (true, 0x01) if m.cluster == zcl::IAS_ZONE => {
                 if let Some(kind) = Reader(body).u16() {
-                    if let Some(d) = self.devices.get_mut(&ieee) {
-                        d.zone = kind;
-                    }
-                    let sequence = h.sequence;
-                    radio.send(&frame(m.nwk, PROFILE, zcl::IAS_ZONE, m.source, zcl_frame(true, sequence, 0x00, &[0, 1])), sequence)?;
+                    self.zone_is(ieee, kind);
+                    let sequence = h.sequence & 0x7F;
+                    radio.send(&frame(m.nwk, PROFILE, zcl::IAS_ZONE, m.source, zcl_frame(true, h.sequence, 0x00, &[0, 1])), sequence)?;
                 }
             }
             (true, 0x01 | 0x02 | 0x06) if m.cluster == zcl::TUYA => {
                 let maker = self.devices.get(&ieee).map_or_else(String::new, |d| d.maker.clone());
                 for (measures, v) in zcl::tuya(&maker, body) {
                     self.tell(ieee, format!("tuya/{measures}"), measures, v);
+                }
+                for (point, measures, v) in zcl::tuya_controls(&maker, body) {
+                    self.tell(ieee, format!("tuya{point}/{measures}"), measures, v);
                 }
             }
             _ => {}
@@ -462,7 +707,8 @@ impl Hub {
         // some devices repeat themselves until they are told that they were heard
         if !h.quiet && !answer && (h.own || h.command == zcl::REPORT) {
             let data = vec![0x10, h.sequence, zcl::DEFAULT_ANSWER, h.command, 0];
-            radio.send(&frame(m.nwk, PROFILE, m.cluster, m.source, data), self.next())?;
+            let sequence = self.next();
+            radio.send(&frame(m.nwk, PROFILE, m.cluster, m.source, data), sequence)?;
         }
         // awake now: the chance to finish an interview that did not
         let due = self.devices.get(&ieee).is_some_and(|d| !d.done && d.steps.is_empty() && d.asked.is_none_or(|t| t.elapsed() > Duration::from_secs(30)));
@@ -471,7 +717,7 @@ impl Hub {
 
     /// Someone who has our key but that we don't know, such as after a move from other software.
     fn stranger(&mut self, radio: &mut dyn Radio, nwk: u16) -> Result<(), Fail> {
-        if nwk == 0 || nwk >= 0xFFF8 || self.strangers.iter().any(|s| s.0 == nwk && s.1.elapsed() < Duration::from_secs(10)) {
+        if !unicast(nwk) || self.strangers.iter().any(|s| s.0 == nwk && s.1.elapsed() < Duration::from_secs(10)) {
             return Ok(());
         }
         self.strangers.retain(|s| s.0 != nwk);
@@ -514,6 +760,7 @@ impl Hub {
             _ => {}
         }
         let Some(ieee) = self.by_nwk(m.nwk) else { return Ok(()) };
+        self.heard(ieee);
         if m.cluster == 0x8002 && self.devices.get(&ieee).is_some_and(|d| d.waiting.as_ref().is_some_and(|w| w.sequence == sequence)) {
             // node descriptor: bit 2 of the MAC flags says mains
             let (status, capability) = (m.data.get(1), m.data.get(6));
@@ -528,6 +775,10 @@ impl Hub {
     }
 
     fn arrived(&mut self, radio: &mut dyn Radio, ieee: u64, nwk: u16, mains: Option<bool>, joined: bool) -> Result<(), Fail> {
+        // no device has such an address: believing it would turn an order into one for everybody
+        if !unicast(nwk) {
+            return Ok(());
+        }
         if self.forgotten.contains(&ieee) {
             if !joined {
                 return self.send_leave(radio, ieee, nwk).map(drop);
@@ -543,6 +794,7 @@ impl Hub {
         if new || joined {
             self.say(json!({"e": "join", "id": id(ieee), "state": "joined"}));
         }
+        self.heard(ieee);
         // once more after a fresh join, after a change of coordinator, or when it never finished
         if joined || moved || !done && !busy {
             self.interview(radio, ieee)
@@ -566,63 +818,111 @@ impl Hub {
                 }
             }
             Event::Sent { tag, ok } => {
-                let Some(i) = self.orders.iter().position(|o| o.sequence == tag) else { return Ok(()) };
+                let Some(i) = self.orders.iter().position(|o| o.tag == tag) else { return Ok(()) };
                 if !ok {
                     let o = self.orders.remove(i);
                     self.done(o.n, false, "it did not reach the device");
-                } else if self.orders[i].cluster != zcl::COVER {
+                } else if !matches!(self.orders[i].cluster, zcl::COVER | zcl::TUYA | zcl::IAS_WD) {
                     self.ask_back(radio, i)?;
                 }
             }
             Event::Down => return Err(Fail::Restarted),
+            Event::Changed => {}
         }
         Ok(())
     }
 
     fn ask_back(&mut self, radio: &mut dyn Radio, i: usize) -> Result<(), Fail> {
-        let sequence = self.next();
         let o = &mut self.orders[i];
-        o.again = Some(Instant::now() + Duration::from_millis(700));
-        let Some(d) = self.devices.get(&o.ieee) else { return Ok(()) };
-        let data = zcl_frame(false, sequence, zcl::READ, &o.attribute.to_le_bytes());
-        radio.send(&frame(d.nwk, PROFILE, o.cluster, o.endpoint, data), sequence)?;
+        o.again = None;
+        if o.reads >= 2 {
+            return Ok(());
+        }
+        o.reads += 1;
+        if o.reads < 2 {
+            o.again = Some(Instant::now() + Duration::from_millis(700));
+        }
+        let (ieee, cluster, attribute, endpoint) = (o.ieee, o.cluster, o.attribute, o.endpoint);
+        let Some(nwk) = self.devices.get(&ieee).map(|d| d.nwk).filter(|&n| unicast(n)) else { return Ok(()) };
+        let sequence = self.next();
+        let data = zcl_frame(false, sequence, zcl::READ, &attribute.to_le_bytes());
+        radio.send(&frame(nwk, PROFILE, cluster, endpoint, data), sequence)?;
         Ok(())
     }
 
     /// One order to switch or set something; "done" tells later how it went.
     pub fn set(&mut self, radio: &mut dyn Radio, n: u64, ieee: u64, point: &str, value: f64) -> Result<(), Fail> {
-        let sequence = self.next();
         let found = self.devices.get(&ieee).and_then(|d| {
             let p = d.points.iter().find(|p| p.id == point)?;
-            let endpoint: u8 = p.id.split_once('/')?.0.parse().ok()?;
-            (!d.lock() && settable(p.measures)).then_some((d.nwk, endpoint, p.measures))
+            let (name, what) = p.id.split_once('/')?;
+            let (endpoint, tuya) = match name.strip_prefix("tuya") {
+                Some(dp) => (d.endpoints.iter().find(|e| e.1.contains(&zcl::TUYA))?.0, Some(dp.parse::<u8>().ok()?)),
+                None => (name.parse().ok()?, None),
+            };
+            (!d.lock() && settable(p.measures)).then_some((d.nwk, endpoint, p.measures, what == "alarm", tuya))
         });
-        let Some((nwk, endpoint, measures)) = found else {
+        let Some((nwk, endpoint, measures, siren, tuya)) = found else {
             self.done(n, false, "there is nothing to set there");
             return Ok(());
         };
+        if !unicast(nwk) {
+            self.done(n, false, "its address is not known");
+            return Ok(());
+        }
         if !value.is_finite() || self.orders.len() >= MAX_ORDERS {
             self.done(n, false, "not now");
             return Ok(());
         }
         let percent = value.clamp(0.0, 100.0);
         let mireds = value.clamp(100.0, 1000.0) as u16;
-        let (cluster, attribute, command, rest, want) = match measures {
-            "onOff" => (zcl::ON_OFF, 0, u8::from(value != 0.0), vec![], f64::from(value != 0.0)),
-            "level" => (zcl::LEVEL, 0, 0x04, vec![(percent * 2.54).round() as u8, 3, 0], percent.round()),
-            "colorTemp" => (zcl::COLOR, 7, 0x0A, [mireds.to_le_bytes(), [3, 0]].concat(), f64::from(mireds)),
-            _ => (zcl::COVER, 8, 0x05, vec![100 - percent.round() as u8], percent.round()),
+        let want = match measures {
+            "onOff" => f64::from(value != 0.0),
+            "colorTemp" => f64::from(mireds),
+            _ => percent.round(),
         };
         // a newer order for the same thing replaces the older one
-        for o in self.orders.extract_if(.., |o| (o.ieee, o.endpoint, o.cluster) == (ieee, endpoint, cluster)).collect::<Vec<_>>() {
+        for o in self.orders.extract_if(.., |o| o.ieee == ieee && o.point == point).collect::<Vec<_>>() {
             self.done(o.n, false, "another order came after it");
         }
-        self.orders.push(Order { n, ieee, endpoint, cluster, attribute, want, sequence, until: Instant::now() + PATIENCE + Duration::from_secs(2), again: None });
-        if !radio.send(&frame(nwk, PROFILE, cluster, endpoint, zcl_frame(true, sequence, command, &rest)), sequence)? {
+        let (sequence, tag) = (self.next(), self.next_tag());
+        let (cluster, attribute, data) = if let Some(dp) = tuya {
+            let mut data = vec![0x11, sequence, 0x00];
+            data.extend(zcl::tuya_order(sequence, dp, measures, want));
+            (zcl::TUYA, 0, data)
+        } else {
+            let (cluster, attribute, command, rest) = match measures {
+                // burglar tone and light, for as long as it may ring; or quiet
+                _ if siren => {
+                    let [low, high] = (SIREN.as_secs() as u16).to_le_bytes();
+                    (zcl::IAS_WD, 0, 0x00, if want != 0.0 { vec![0x16, low, high, 50, 1] } else { vec![0; 5] })
+                }
+                "onOff" => (zcl::ON_OFF, 0, u8::from(value != 0.0), vec![]),
+                "level" => (zcl::LEVEL, 0, 0x04, vec![(percent * 2.54).round() as u8, 3, 0]),
+                "colorTemp" => (zcl::COLOR, 7, 0x0A, [mireds.to_le_bytes(), [3, 0]].concat()),
+                _ => (zcl::COVER, 8, 0x05, vec![100 - percent.round() as u8]),
+            };
+            (cluster, attribute, zcl_frame(true, sequence, command, &rest))
+        };
+        let until = Instant::now() + PATIENCE + Duration::from_secs(2);
+        self.orders.push(Order { n, ieee, point: point.to_string(), endpoint, cluster, attribute, want, sequence, tag, until, again: None, reads: 0 });
+        if !radio.send(&frame(nwk, PROFILE, cluster, endpoint, data), tag)? {
             self.orders.pop();
             self.done(n, false, "the stick is too busy");
         }
         Ok(())
+    }
+
+    /// Asks a device everything once more.
+    pub fn again(&mut self, radio: &mut dyn Radio, n: u64, ieee: u64) -> Result<(), Fail> {
+        if !self.devices.get(&ieee).is_some_and(|d| unicast(d.nwk)) {
+            self.done(n, false, "no such device, or its address is not known");
+            return Ok(());
+        }
+        self.done(n, true, "asking");
+        if let Some(d) = self.devices.get_mut(&ieee) {
+            (d.model, d.maker) = Default::default();
+        }
+        self.interview(radio, ieee)
     }
 
     fn send_leave(&mut self, radio: &mut dyn Radio, ieee: u64, nwk: u16) -> Result<u8, Fail> {
@@ -639,6 +939,15 @@ impl Hub {
             self.done(n, false, "no such device");
             return Ok(());
         };
+        if !unicast(nwk) {
+            if force {
+                self.forget(ieee);
+                self.done(n, true, "forgotten without its word");
+            } else {
+                self.done(n, false, "its address is not known");
+            }
+            return Ok(());
+        }
         let sent = self.send_leave(radio, ieee, nwk);
         if sent.is_err() {
             self.done(n, false, "the stick failed, not confirmed");
@@ -648,7 +957,7 @@ impl Hub {
             self.forget(ieee);
             self.done(n, true, "forgotten without its word");
         } else if self.leaving.len() < MAX_ORDERS {
-            self.leaving.push((n, ieee, sequence, force, Instant::now() + PATIENCE));
+            self.leaving.push((n, ieee, sequence, Instant::now() + PATIENCE));
         } else {
             self.done(n, false, "not now");
         }
@@ -657,6 +966,7 @@ impl Hub {
 
     fn forget(&mut self, ieee: u64) {
         self.devices.remove(&ieee);
+        self.full = false;
         self.forgotten.retain(|&i| i != ieee);
         if self.forgotten.len() >= 64 {
             self.forgotten.pop_front();
@@ -666,12 +976,12 @@ impl Hub {
         self.say(json!({"e": "left", "id": id(ieee)}));
     }
 
-    /// Time passes: questions are repeated or dropped.
+    /// Time passes: questions are repeated or dropped, silences noticed.
     pub fn tick(&mut self, radio: &mut dyn Radio, now: Instant) -> Result<(), Fail> {
         for o in self.orders.extract_if(.., |o| now >= o.until).collect::<Vec<_>>() {
             self.done(o.n, false, "the device did not confirm it");
         }
-        for l in self.leaving.extract_if(.., |l| now >= l.4).collect::<Vec<_>>() {
+        for l in self.leaving.extract_if(.., |l| now >= l.3).collect::<Vec<_>>() {
             self.done(l.0, false, "the device does not answer");
         }
         for i in 0..self.orders.len() {
@@ -681,11 +991,12 @@ impl Hub {
         }
         let late: Vec<u64> = self.devices.iter().filter(|(_, d)| d.waiting.as_ref().is_some_and(|w| now >= w.until)).map(|(&i, _)| i).collect();
         for ieee in late {
-            let sequence = self.next();
             let Some(d) = self.devices.get(&ieee) else { continue };
             let (Some(w), Some(&step)) = (&d.waiting, d.steps.front()) else { continue };
             let tries = w.tries;
-            if tries < TRIES {
+            if tries < TRIES && unicast(d.nwk) {
+                let sequence = self.next();
+                let Some(d) = self.devices.get(&ieee) else { continue };
                 let (message, _) = self.request(ieee, d, step, sequence);
                 radio.send(&message, sequence)?;
                 if let Some(d) = self.devices.get_mut(&ieee) {
@@ -694,13 +1005,65 @@ impl Hub {
             } else if matches!(step, Step::Node | Step::Endpoints | Step::Simple(_)) {
                 self.gave_up(ieee);
             } else {
+                match step {
+                    Step::Bind(_, cluster) => self.problem(ieee, "binding", cluster),
+                    Step::Report(_, cluster) => self.problem(ieee, "reporting", cluster),
+                    _ => {}
+                }
                 self.step_done(ieee);
                 self.advance(radio, ieee)?;
             }
         }
+        // what goes back by itself
+        let mut over = Vec::new();
+        for (&ieee, d) in &mut self.devices {
+            over.extend(d.ends.extract_if(.., |e| now >= e.1).map(|e| (ieee, e.0)));
+        }
+        for (ieee, point) in over {
+            let Some(measures) = self.devices.get(&ieee).and_then(|d| d.points.iter().find(|p| p.id == point)).map(|p| p.measures) else { continue };
+            self.tell(ieee, point, measures, 0.0);
+        }
+        // who has been silent too long
+        let due: Vec<u64> = self.devices.iter().filter(|(_, d)| d.check().is_some_and(|t| now >= t)).map(|(&i, _)| i).collect();
+        for ieee in due {
+            let sequence = self.next();
+            let Some(d) = self.devices.get_mut(&ieee) else { continue };
+            if !d.mains {
+                self.gone_quiet(ieee);
+                continue;
+            }
+            let Some(endpoint) = d.endpoints.first().map(|e| e.0) else {
+                d.heard = Some(now);
+                continue;
+            };
+            let gone = d.offline || d.pings >= 3;
+            d.ping = Some(now + if gone { QUIET_MAINS } else { PATIENCE });
+            d.pings = d.pings.saturating_add(1);
+            let nwk = d.nwk;
+            if gone {
+                self.gone_quiet(ieee);
+            }
+            let data = zcl_frame(false, sequence, zcl::READ, &[0, 0]);
+            radio.send(&frame(nwk, PROFILE, zcl::BASIC, endpoint, data), sequence)?;
+        }
+        let unfinished: Vec<u64> = self.devices.iter().filter(|(_, d)| d.retry(now).is_some_and(|t| now >= t)).map(|(&i, _)| i).take(1).collect();
+        for ieee in unfinished {
+            self.interview(radio, ieee)?;
+        }
         // one device that has questions left and none under way, per tick
-        let idle = self.devices.iter().find(|(_, d)| d.waiting.is_none() && !d.steps.is_empty()).map(|(&i, _)| i);
+        let idle = self.devices.iter().find(|(_, d)| d.idle()).map(|(&i, _)| i);
         idle.map_or(Ok(()), |ieee| self.advance(radio, ieee))
+    }
+
+    /// When tick() next has something to do.
+    pub fn due(&self, now: Instant) -> Option<Instant> {
+        let orders = self.orders.iter().flat_map(|o| [Some(o.until), o.again]).flatten();
+        let devices = self.devices.values().flat_map(|d| {
+            let waiting = d.waiting.as_ref().map(|w| w.until);
+            let ends = d.ends.iter().map(|e| e.1).min();
+            [waiting, d.idle().then_some(now), ends, d.check(), d.retry(now)].into_iter().flatten()
+        });
+        orders.chain(self.leaving.iter().map(|l| l.3)).chain(devices).min()
     }
 
     /// After a start: orders from before are never sent again; mains devices are asked how they are.
@@ -714,6 +1077,7 @@ impl Hub {
         for d in self.devices.values_mut() {
             d.waiting = None;
             d.steps.clear();
+            (d.asked, d.pings, d.ping) = (None, 0, None); // an unfinished interview starts over now
             if d.done && d.mains {
                 for (ep, clusters) in &d.endpoints {
                     let reads = clusters.iter().filter(|c| !zcl::reporting(**c).is_empty());
@@ -724,10 +1088,10 @@ impl Hub {
     }
 
     pub fn save(&self) -> Json {
-        let devices: Map<String, Json> = self.devices.iter().map(|(&ieee, d)| {
+        let devices: Map<String, Json> = self.devices.iter().filter(|(_, d)| d.kept()).map(|(&ieee, d)| {
             let points: Vec<Json> = d.points.iter().map(|p| json!([p.id, p.measures])).collect();
             (id(ieee), json!({"nwk": d.nwk, "model": d.model, "maker": d.maker, "mains": d.mains, "done": d.done, "zone": d.zone,
-                "bound": id(d.bound), "endpoints": d.endpoints, "scales": d.scales, "points": points}))
+                "percent": d.percent, "bound": id(d.bound), "endpoints": d.endpoints, "scales": d.scales, "points": points}))
         }).collect();
         json!({"devices": devices, "forgotten": self.forgotten.iter().map(|&i| id(i)).collect::<Vec<_>>()})
     }
@@ -739,11 +1103,13 @@ impl Hub {
         for (key, v) in saved["devices"].as_object().into_iter().flatten().take(MAX_DEVICES) {
             let Some(ieee) = parse_id(key) else { continue };
             let d = Device {
-                nwk: number(&v["nwk"]) as u16,
+                nwk: u16::try_from(number(&v["nwk"])).ok().filter(|&n| unicast(n)).unwrap_or(NOWHERE),
                 model: text(&v["model"]),
                 maker: text(&v["maker"]),
                 mains: v["mains"] == true,
                 done: v["done"] == true,
+                percent: v["percent"] == true,
+                heard: Some(Instant::now()),
                 zone: number(&v["zone"]) as u16,
                 bound: v["bound"].as_str().and_then(parse_id).unwrap_or(0),
                 endpoints: list(&v["endpoints"]).iter().take(8).map(|e| (number(&e[0]) as u8, list(&e[1]).iter().take(32).map(|c| number(c) as u16).collect())).collect(),
@@ -754,11 +1120,6 @@ impl Hub {
             self.devices.insert(ieee, d);
         }
         self.forgotten = list(&saved["forgotten"]).iter().filter_map(|v| v.as_str().and_then(parse_id)).take(64).collect();
-    }
-
-    /// Address and number of each device, for the backup.
-    pub fn members(&self) -> Vec<(u64, u16)> {
-        self.devices.iter().map(|(&ieee, d)| (ieee, d.nwk)).collect()
     }
 }
 
