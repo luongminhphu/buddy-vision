@@ -6,7 +6,7 @@
 //! means that this is done again, and nothing that holds data is ever formatted.
 use crate::{grave, say, sys};
 use std::fs::{self, File};
-use std::io::{Error, Result};
+use std::io::{BufRead, BufReader, Error, Result};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::FileExt;
 use std::process::{Command, Stdio};
@@ -100,7 +100,7 @@ fn mount(disk: &Disk, to: &str) -> Result<()> {
         resize(&file, 4, first, last)?;
         say!("the first start: making room for the data, {} MB", (last - first + 1) * SECTOR >> 20);
         // Whole groups of the file system are laid out when they are needed, so this takes a moment on any size.
-        run("mke2fs", &["-q", "-F", "-t", "ext4", "-L", "buddy", "-m", "1", "-b", "4096", "-E", "lazy_itable_init=1,lazy_journal_init=0", part], &[0])?;
+        run("mke2fs", &["-q", "-F", "-t", "ext4", "-L", "buddy", "-m", "1", "-b", "4096", "-E", "lazy_itable_init=1,lazy_journal_init=0", part], &[0], None)?;
         File::open(part)?.sync_all()?;
         table.rename(3, DATA);
         table.write(&file, size)?;
@@ -115,7 +115,7 @@ fn mount(disk: &Disk, to: &str) -> Result<()> {
 /// Puts right what a power cut or a worn disk has done, as far as that loses nothing. 1 means repaired.
 fn check(part: &str) -> Result<()> {
     mend(&File::options().read(true).write(true).open(part)?)?;
-    run("e2fsck", &["-p", part], &[0, 1])
+    run("e2fsck", &["-p", part], &[0, 1], None)
 }
 
 /// The head of an ext4 has two sectors, the sum of both is in the second, and at each start it is written over without a
@@ -134,20 +134,43 @@ fn mend(part: &impl FileExt) -> Result<()> {
 }
 
 /// Repairs at any price. What cannot be read or understood is lost, so this only runs when somebody has said so.
-pub fn repair(disk: &Disk) -> Result<()> {
+/// `at` hears how far it is, in percent.
+pub fn repair(disk: &Disk, at: &dyn Fn(u64)) -> Result<()> {
     let _held = TOOLS.lock();
     if crate::ENDING.load(std::sync::atomic::Ordering::Relaxed) {
         return Err(Error::other("the data can be read again"));
     }
-    run("e2fsck", &["-y", "-f", &disk.parts[3]], &[0, 1])
+    run("e2fsck", &["-y", "-f", "-C", "1", &disk.parts[3]], &[0, 1], Some(at))
+}
+
+/// A line that e2fsck -C writes: "<pass> <done> <of> <disk>". Each of its five passes has the share that e2fsck itself
+/// gives it on a screen.
+fn percent(line: &str) -> Option<u64> {
+    const TILL: [u64; 6] = [0, 70, 90, 92, 95, 100];
+    let mut words = line.split(' ').map(str::parse::<u64>);
+    let (pass, done, of) = (words.next()?.ok()?, words.next()?.ok()?, words.next()?.ok()?);
+    let (from, to) = (*TILL.get(usize::try_from(pass.checked_sub(1)?).ok()?)?, *TILL.get(pass as usize)?);
+    Some(from + done.min(of).saturating_mul(to - from) / of.max(1))
 }
 
 /// Runs one of the tools for file systems. A large disk may keep it busy for minutes, so the watchdog is fed meanwhile, but
 /// not for ever.
-fn run(program: &str, words: &[&str], good: &[i32]) -> Result<()> {
+fn run(program: &str, words: &[&str], good: &[i32], at: Option<&dyn Fn(u64)>) -> Result<()> {
     let _held = sys::patience(12 * 3600);
     let said = File::create("/run/said")?;
-    let mut child = Command::new(format!("/bin/{program}")).args(words).stdin(Stdio::null()).stdout(said.try_clone()?).stderr(said).spawn()?;
+    let out = if at.is_some() { Stdio::piped() } else { said.try_clone()?.into() };
+    let mut child = Command::new(format!("/bin/{program}")).args(words).stdin(Stdio::null()).stdout(out).stderr(said).spawn()?;
+    // How far it is comes between its other words, and is read while it works.
+    if let (Some(at), Some(out)) = (at, child.stdout.take()) {
+        for line in BufReader::new(out).split(b'\n') {
+            let line = line?;
+            let line = String::from_utf8_lossy(&line);
+            match percent(&line) {
+                Some(done) => at(done),
+                None => sys::log(false, program, &line),
+            }
+        }
+    }
     let how = loop {
         if let Some(how) = child.try_wait()? {
             break how;
@@ -264,6 +287,17 @@ fn crc(b: &[u8]) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn how_far_a_repair_is() {
+        assert_eq!(percent("1 0 80 /dev/sda4"), Some(0));
+        assert_eq!(percent("1 40 80 /dev/sda4"), Some(35));
+        assert_eq!(percent("2 80 80 /dev/sda4"), Some(90));
+        assert_eq!(percent("5 3 3 /dev/sda4"), Some(100));
+        for no in ["", "0 1 2 x", "6 1 2 x", "Pass 1: Checking inodes, blocks, and sizes", "/dev/sda4: 11/128000 files", "1 2", "1 9 0 x"] {
+            assert!(percent(no).is_none_or(|p| p <= 70), "{no}");
+        }
+    }
 
     /// Tables made by another tool are read, and ours are good in its eyes.
     #[test]

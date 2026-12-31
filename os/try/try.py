@@ -276,9 +276,48 @@ def no_data(m):
     m.cut()
     hurt(m, (FIRST, 1 << 20), (COPY, 1 << 20))
     m.on().ready(wait=60 + 30 * SLOW)
-    is_(m.ask("init repair", 100), "ok")  # and how the tool ended was not taken away by who waits for the programs
+    repaired(m)  # and how the tool ended was not taken away by who waits for the programs
     m.restart()
     m.until("env", lambda s: "HOME" in s and "BUDDY_DATA_LOST" not in s, 60 * SLOW)
+
+
+def repaired(m):
+    is_(m.ask("init repair"), "ok")
+    return m.until("init state", lambda s: s.endswith("repair=done"), 100)
+
+
+def long_repair(m):
+    """While the data is repaired, on a slow disk, the door says how far it is and opens for nothing else. A power cut in the
+    middle of it does no more harm, and one that cannot be done says why."""
+    m.on().ready()
+    is_(m.ask("write 1"), "ok")
+    m.cut()
+    hurt(m, (FIRST, 1 << 20), (COPY, 1 << 20))
+    m.on().ready(wait=60 + 30 * SLOW)
+    m.disk.slow = 0.1
+    is_(m.ask("init repair"), "ok")
+    seen = set()
+    end = time.monotonic() + 60
+    while len(seen) < 2 and time.monotonic() < end:
+        state = m.ask("init state")
+        seen.add(re.search(r"repair=(\d+)$", state)[1])
+        for no in "repair", "restart", "keep", "install /data/spoke/new.tar", "again buddy-spoke", "stick":
+            is_(m.ask("init " + no), "error the data is being repaired")
+    assert len(seen) >= 2, f"it says nothing of how far it is: {seen}"
+    m.cut()  # in the middle of it
+    said = m.on().ready(wait=60 + 30 * SLOW)
+    assert "repair=" not in said
+    if "BUDDY_DATA_LOST" in m.ask("env"):
+        repaired(m)
+        m.restart()
+    m.until("env", lambda s: "HOME" in s and "BUDDY_DATA_LOST" not in s, 60 * SLOW)
+    m.cut()
+    hurt(m, (FIRST, 1 << 20), (COPY, 1 << 20))
+    m.on().ready(wait=60 + 30 * SLOW)
+    m.disk.ill = {(FIRST + (64 << 20)) // 512 + n for n in range(0, 1 << 16, 8)} | {DATA // 512 + 2}
+    is_(m.ask("init repair"), "ok")
+    state = m.until("init state", lambda s: "repair=failed why=e2fsck" in s, 120 + 60 * SLOW)
+    print(f"   {state.split('why=')[1]}")
 
 
 def two_dogs(m):
@@ -629,10 +668,10 @@ def cable(m):
     m.until("alone", lambda s: s == "1", 40)
 
 
-TRIALS = [first_start, falls, stands, greed, two_dogs, no_data, ill_disk, other_disk, fallback, power, cuts_at_first, update, forged, years_off, new_keys, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
+TRIALS = [first_start, falls, stands, greed, two_dogs, no_data, long_repair, ill_disk, other_disk, fallback, power, cuts_at_first, update, forged, years_off, new_keys, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
 # These count on what the disk has said to be written. They have it on USB, because the emulator's NVMe takes "write this through"
 # (FUA) and does not do it, up to QEMU 11.2 at the least.
-CUTS = {no_data, other_disk, fallback, power, cuts_at_first, update, years_off, new_keys, cut_on_trial, cuts_in_update}
+CUTS = {no_data, long_repair, other_disk, fallback, power, cuts_at_first, update, years_off, new_keys, cut_on_trial, cuts_in_update}
 NAMES = {next(k for k, v in list(globals().items()) if v is t): t for t in TRIALS}
 
 

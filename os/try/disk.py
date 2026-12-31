@@ -16,6 +16,7 @@ class Disk:
         self.due = threading.Event()
         self.cut_at = lambda at: False  # told of each write; True: the power fails there, and nothing more gets through
         self.ill = set()  # pieces that can no longer be read, which the disk says only after a while
+        self.slow = 0  # seconds that each request takes
         self.server = socket.socket(socket.AF_UNIX)
         self.server.bind(where)
         self.server.listen()
@@ -99,6 +100,7 @@ class Disk:
                 _, flag, what, handle, at, size = struct.unpack(">IHHQQI", take(28))
                 data = take(size) if what == 1 else b""
                 back = b""
+                time.sleep(self.slow)
                 if what == 0 and any(at <= n * PIECE < at + size for n in self.ill):
                     time.sleep(3)
                     c.sendall(struct.pack(">IIQ", 0x67446698, 5, handle))

@@ -23,7 +23,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
@@ -116,6 +116,19 @@ fn main() {
 }
 
 static BOOT: OnceLock<Boot> = OnceLock::new();
+/// How a repair of the data stands. While one runs, the door opens for the question how far it is, and for nothing else.
+#[derive(PartialEq)]
+enum Repair {
+    Not,
+    At(u64), // percent
+    Done,
+    Failed(String),
+}
+static REPAIR: Mutex<Repair> = Mutex::new(Repair::Not);
+
+fn repair_now() -> MutexGuard<'static, Repair> {
+    REPAIR.lock().unwrap_or_else(PoisonError::into_inner)
+}
 /// The machine is about to start again, so nothing new is begun.
 static ENDING: AtomicBool = AtomicBool::new(false);
 
@@ -226,7 +239,7 @@ fn start() -> Result<()> {
     fs::set_permissions(ASK, fs::Permissions::from_mode(0o660))?;
     let t = tell.clone();
     let on: &'static disk::Disk = Box::leak(Box::new(on));
-    let broken = lost.as_ref().map(|_| on);
+    let broken: Option<&'static disk::Disk> = lost.as_ref().map(|_| on);
     if let Some(disk) = broken {
         let t = tell.clone();
         thread::Builder::new().name("again".into()).spawn(move || until_there(disk, &t))?;
@@ -535,8 +548,8 @@ fn remember_clock() {
 }
 
 /// Programs of the app ask here, one line each: "state", "keep", "install <file>", "again <program>", "restart" or "repair". The answer is one line too:
-/// "ok" or "error", and more words.
-fn answer(door: UnixListener, boot: &Boot, broken: Option<&disk::Disk>, tell: &Sender<Event>) {
+/// "ok" or "error", and more words. "state" ends with "repair=<percent|done|failed why=...>" once one was asked for.
+fn answer(door: UnixListener, boot: &Boot, broken: Option<&'static disk::Disk>, tell: &Sender<Event>) {
     for who in door.incoming().flatten() {
         let _ = who.set_read_timeout(Some(Duration::from_secs(5)));
         let _ = who.set_write_timeout(Some(Duration::from_secs(5)));
@@ -550,7 +563,7 @@ fn answer(door: UnixListener, boot: &Boot, broken: Option<&disk::Disk>, tell: &S
     }
 }
 
-fn hear(who: &UnixStream, boot: &Boot, broken: Option<&disk::Disk>, tell: &Sender<Event>) -> Result<String> {
+fn hear(who: &UnixStream, boot: &Boot, broken: Option<&'static disk::Disk>, tell: &Sender<Event>) -> Result<String> {
     // All of it at once, or not at all: nobody keeps the others waiting with one letter after the other.
     let mut line = [0; 4096];
     let size = (&*who).read(&mut line)?;
@@ -559,8 +572,17 @@ fn hear(who: &UnixStream, boot: &Boot, broken: Option<&disk::Disk>, tell: &Sende
     if ENDING.load(Relaxed) {
         return Err(Error::other("the machine is about to start again"));
     }
+    if what != "state" && matches!(*repair_now(), Repair::At(_)) {
+        return Err(Error::other("the data is being repaired"));
+    }
     match what {
-        "state" => boot.state(),
+        "state" => Ok(boot.state()?
+            + &match &*repair_now() {
+                Repair::Not => String::new(),
+                Repair::At(percent) => format!(" repair={percent}"),
+                Repair::Done => " repair=done".into(),
+                Repair::Failed(why) => format!(" repair=failed why={why}"),
+            }),
         "keep" => boot.keep().map(|()| String::new()),
         "install" => {
             // Only a file that the app itself could read. We may read everything.
@@ -571,10 +593,17 @@ fn hear(who: &UnixStream, boot: &Boot, broken: Option<&disk::Disk>, tell: &Sende
             }
             boot.install(file)
         }
-        "repair" => match broken {
-            Some(disk) => disk::repair(disk).map(|()| String::new()),
-            None => Err(Error::other("the data is not broken")),
-        },
+        // It may take hours, so the answer is at once, and "state" tells the rest.
+        "repair" => {
+            let disk = broken.ok_or_else(|| Error::other("the data is not broken"))?;
+            *repair_now() = Repair::At(0);
+            let work = move || {
+                let end = disk::repair(disk, &|percent| *repair_now() = Repair::At(percent));
+                *repair_now() = end.map_or_else(|e| Repair::Failed(e.to_string().replace('\n', " ")), |()| Repair::Done);
+            };
+            thread::Builder::new().name("repair".into()).spawn(work).inspect_err(|e| *repair_now() = Repair::Failed(e.to_string()))?;
+            Ok(String::new())
+        }
         // A second hub takes the copy of the leader's database when its own starts.
         "again" => {
             let p = PROGRAMS.iter().find(|p| p.name == more).ok_or_else(|| Error::other("what?"))?;

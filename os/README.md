@@ -42,7 +42,9 @@ At the socket `/run/buddy/init`, one line each time, answered with `ok ...` or `
 - `restart`: also what starts the new one
 - `keep`: this system works
 - `again <program>`: that one ends as it should and is started again. A second hub needs it: its database takes the leader's copy when it starts
-- `repair`: puts the data right at any price. What cannot be read is lost by that, so a person has to have said yes
+- `repair`: puts the data right at any price. What cannot be read is lost by that, so a person has to have said yes. It
+  answers at once. `state` then ends with `repair=<percent>`, `repair=done` or `repair=failed why=<text to the end of the line>`,
+  and until it is over every other line is refused
 
 A program finds `BUDDY_DATA_LOST` in its environment when the data cannot be read: it runs with an empty `/data` in memory, so that it
 can say so, and ask before it calls `repair`. It must not take the machine for a new one then, or whoever comes first owns it. Init
@@ -174,7 +176,8 @@ and programs that only count stand for the busy database and API.
 ## Before the first real machine
 
 - **The real signing keys** and the job that publishes, see *Signatures*.
-- **`repair` keeps the door shut** until it is done, which on a large disk may be hours. The app needs to hear how far it is.
+- **No page for lost data yet.** init tells how far a repair is, but the server does not run without its data, so nothing
+  asks or shows it.
 - **Limits.** Disks with sectors of 512 bytes only. Secure Boot has to be off, and a mini computer has to be told in its firmware to
   start when the power comes back: once, by hand. A PC whose new kernel hangs in its first second, before the watchdog's driver, stays
   so until the plug is pulled; then the old system starts. A Raspberry Pi has no such gap.
