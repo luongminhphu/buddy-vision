@@ -51,6 +51,9 @@ cp -r "$work/tz-$tz" "$work/zic"
 echo 2026f > "$work/zic/version" # or make asks git for it
 make -s -C "$work/zic" zic >&2
 (cd "$work/zic" && ./zic -d "$out/usr/share/zoneinfo" africa antarctica asia australasia europe northamerica southamerica etcetera backward)
+mkdir -p "$out/usr/share/licenses/certifi" "$out/usr/share/licenses/tz"
+cp "$work/certifi-$certifi/LICENSE" "$out/usr/share/licenses/certifi/"
+cp "$work/tz-$tz/LICENSE" "$out/usr/share/licenses/tz/"
 mkdir -p "$out/etc/ssl/certs"
 cp "$work/certifi-$certifi/certifi/cacert.pem" "$out/etc/ssl/certs/ca-certificates.crt"
 # Where the server looks, and what can be written there. See ../init/src/main.rs.

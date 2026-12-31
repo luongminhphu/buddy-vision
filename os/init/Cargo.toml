@@ -19,3 +19,7 @@ lto = true
 codegen-units = 1
 strip = true
 overflow-checks = true
+
+# A whole system is hashed twice at each update: half as much time again for a few KB.
+[profile.release.package.sha2]
+opt-level = 3

@@ -4,6 +4,9 @@
 //! hang or a power cut, the next start is the old one again. A Raspberry Pi's own firmware does the same ("tryboot_a_b"),
 //! and needs no loader.
 //!
+//! When the usual one cannot be started, the other one is, but only with its label: the last sector of its place, which init
+//! writes once all of a new system is there and found signed.
+//!
 //! shortcut: Secure Boot is not used; sign this file and the kernels when a machine needs it.
 #![no_std]
 #![no_main]
@@ -22,6 +25,9 @@ const SECTOR: usize = 512;
 struct Guid(u32, u16, u16, [u8; 8]);
 const LOADED: Guid = Guid(0x5b1b31a1, 0x9562, 0x11d2, [0x8e, 0x3f, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b]);
 const VOLUME: Guid = Guid(0x964e5b22, 0x6459, 0x11d2, [0x8e, 0x39, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b]);
+const BLOCKS: Guid = Guid(0x964e5b21, 0x6459, 0x11d2, [0x8e, 0x39, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b]);
+/// How a label of a system for this chip begins, see ../../init/src/boot.rs.
+const LABEL: &[u8] = if cfg!(target_arch = "aarch64") { b"buddy-system aarch64 s" } else { b"buddy-system x86_64 s" };
 const PATH: Guid = Guid(0x09576e91, 0x6d3f, 0x11d2, [0x8e, 0x39, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b]);
 
 /// The tables of UEFI 2.10, with a number for what is not used here: so many pointers.
@@ -88,6 +94,23 @@ struct Loaded {
 struct Volume {
     revision: u64,
     open: unsafe extern "efiapi" fn(*mut Volume, *mut *mut File) -> Status,
+}
+
+#[repr(C)]
+struct Blocks {
+    revision: u64,
+    media: *const Media,
+    reset: usize,
+    read: unsafe extern "efiapi" fn(*mut Blocks, u32, u64, usize, *mut u8) -> Status,
+}
+
+#[repr(C)]
+struct Media {
+    id: u32,
+    flags: [u8; 5], // removable, present, a partition, read only, write caching
+    block: u32,
+    align: u32,
+    last: u64,
 }
 
 #[repr(C)]
@@ -233,9 +256,25 @@ impl Loader {
         all.iter().find(|h| self.protocol(**h, &PATH).is_some_and(|p| same(p.cast()))).map(|h| (*h, way))
     }
 
+    /// Has init finished laying a system down there?
+    fn labelled(&self, device: Handle) -> bool {
+        #[repr(align(4096))]
+        struct Aligned([u8; 4096]);
+        let mut raw = Aligned([0; 4096]);
+        let Some(of) = self.protocol(device, &BLOCKS).map(|b| b.cast::<Blocks>()) else { return false };
+        let media = unsafe { &*(*of).media };
+        let size = media.block as usize;
+        (SECTOR..=raw.0.len()).contains(&size)
+            && unsafe { ((*of).read)(of, media.id, media.last, size, raw.0.as_mut_ptr()) } == 0
+            && raw.0[size - SECTOR..].starts_with(LABEL)
+    }
+
     /// Comes back only when the system did not start.
     fn start(&self, place: u8, last: &[u8]) {
         let Some((device, way)) = self.find(place) else { return self.say(b"a place for a system is missing") };
+        if !last.is_empty() && !self.labelled(device) {
+            return self.say(b"the other place holds no whole system");
+        }
         // The firmware may have looked only at the partition that it started from.
         unsafe { (self.boot.connect)(device, null_mut(), null_mut(), true) };
         let mut root = null_mut();

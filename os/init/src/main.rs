@@ -162,6 +162,9 @@ fn start() -> Result<()> {
         ours: place,
         pi,
         keys: verify::KEYS,
+        number: word("number=").and_then(|n| n.parse().ok()).unwrap_or(0),
+        end: (on.whole().into(), end_of(&on.parts[place - 1])?),
+        scratch: "/data".into(),
         seen: boot::Seen::default(),
     };
     sys::unmount("/boot")?; // from now on only those sectors are read and written, on the disk itself
@@ -230,6 +233,8 @@ fn start() -> Result<()> {
     }
     let (tell, hear) = channel();
     fs::create_dir(ALIVE)?;
+    // Of its own, so that a program that fills its file takes nothing from the rest of /run.
+    sys::mount("alive", ALIVE, "tmpfs", NOSUID | NODEV | NOEXEC, "mode=755,size=64k")?;
     if fs::exists("/bin/buddy-db")? {
         thread::Builder::new().name("database".into()).spawn(|| hear_database("/run/db/.s.PGSQL.5432".as_ref(), &format!("{ALIVE}/buddy-db")))?;
     }
@@ -249,7 +254,9 @@ fn start() -> Result<()> {
         thread::Builder::new().name("look".into()).spawn(move || {
             thread::sleep(LOOK); // the programs start first
             // A damaged one on trial goes back, and the usual one leaves once.
-            if !boot::whole(&mut system, &sum) {
+            if boot::whole(&mut system, &sum) {
+                boot.mend();
+            } else {
                 let _ = t.send(Event::Damaged);
             }
         })?;
@@ -260,6 +267,15 @@ fn start() -> Result<()> {
     thread::Builder::new().name("door".into()).spawn(move || answer(door, boot, broken, &t))?;
     children(tell)?;
     keep(boot, trial.map(|t| t + sys::up()), &hear, lost.as_deref())
+}
+
+/// Where the last sector of a partition is, in bytes from the start of its disk.
+fn end_of(part: &str) -> Result<u64> {
+    let number = |what: &str| {
+        let said = fs::read_to_string(format!("/sys/class/block/{}/{what}", part.trim_start_matches("/dev/")))?;
+        said.trim().parse::<u64>().map_err(Error::other)
+    };
+    Ok((number("start")? + number("size")? - 1) * 512)
 }
 
 /// What a Raspberry Pi's firmware says about how it started: numbers, the largest byte first.

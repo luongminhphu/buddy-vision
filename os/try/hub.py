@@ -160,6 +160,35 @@ def stands(m):
     assert "buddy-vision stands still" in m.words
 
 
+def loaded(m):
+    """While eight videos of 1080p are decoded, the database falls twice and recovers from its log: for longer than a program
+    may be silent, none is taken for one that stands still."""
+    m.on().well()
+    wide, high = 1920, 1080
+    size = 54 + wide * high * 3
+    m.hand(b"BM" + struct.pack("<IIIIiiHHIIiiII", size, 0, 54, 40, wide, high, 1, 24, 0, 0, 0, 0, 0, 0) + bytes(range(240)) * (wide * high * 3 // 240))
+    is_(m.ask("run ffmpeg -v error -y -loop 1 -i new.tar -frames:v 50 -c:v libx264 -pix_fmt yuv420p -f mpegts v.ts", 600), "exit status: 0")
+    decodes = [threading.Thread(target=base.quiet, args=(m.ask, f"run ffmpeg -v error -threads 1 -stream_loop -1 -i v.ts -c:v mjpeg -f mjpeg -y /dev/null", 3600), daemon=True) for _ in range(8)]
+    [t.start() for t in decodes]
+    began = time.monotonic()
+    is_(m.ask("sql create table trial (n int, more text)", 60), "ok")
+    for turn in range(2):
+        base.quiet(m.ask, "sql insert into trial select n, repeat('x', 500) from generate_series(1, 100000) n", 120)
+        before = m.ask("sql select pg_postmaster_start_time()", 60)
+        # It looks at this file once a minute, and gives up at once, without a word to the disk, when it is not its own.
+        m.ask("sql copy (select 1) to '/data/db/db/postmaster.pid'", 60)
+        fell = time.monotonic()
+        m.until("sql select pg_postmaster_start_time()", lambda s: not s.startswith("error") and s != before, 300)
+        print(f"   the database is back {time.monotonic() - fell:.0f} s after it was told to fall")
+    time.sleep(max(0, 420 - (time.monotonic() - began)))
+    assert all(t.is_alive() for t in decodes), "the load ended"
+    print(f"   load {m.ask('read /proc/loadavg', 60)}")
+    for name in "buddy-vision", "buddy-db":
+        was = m.ask(f"mtime /run/alive/{name}", 60)
+        m.until(f"mtime /run/alive/{name}", lambda s: s != was, 120)
+    assert "stands still" not in m.words, "taken for one that stands still"
+
+
 def shared(m):
     """The address that two hubs share comes here when the server says so, is let go again, and is not taken from another one."""
     at = "10.9.0.77"
@@ -668,7 +697,7 @@ def live(m):
     camera.shutdown()
 
 
-TRIALS = {t.__name__: t for t in [first_start, power, falls, stands, shared, video, live, update, bad_update, zigbee]}
+TRIALS = {t.__name__: t for t in [first_start, power, falls, stands, loaded, shared, video, live, update, bad_update, zigbee]}
 if sys.argv[3:] != ["all"]:
     TRIALS["second"] = second
 

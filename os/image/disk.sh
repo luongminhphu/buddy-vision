@@ -23,7 +23,7 @@ printf '\377\377\377\377' | dd of="$file" bs=1 seek=458 conv=notrunc status=none
 # Which place starts. These files always have one sector; see ../init/src/boot.rs.
 sector() { { cat; yes ''; } | head -c 512 > "$work/$1"; mcopy -i "$work/fat" "$work/$1" "::/$2$1"; }
 truncate -s "${first}M" "$work/fat"
-mkfs.fat -F 32 -n BUDDYBOOT -i 42554458 "$work/fat" > /dev/null
+mkfs.fat --invariant -F 32 -n BUDDYBOOT -i 42554458 "$work/fat" > /dev/null
 export MTOOLS_SKIP_CHECK=1
 mmd -i "$work/fat" ::/EFI ::/EFI/BOOT ::/buddy
 mcopy -i "$work/fat" "$here/../loader/target/$chip-unknown-uefi/release/loader.efi" ::/EFI/BOOT/$name.EFI

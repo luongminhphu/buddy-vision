@@ -17,6 +17,7 @@ class Disk:
         self.cut_at = lambda at: False  # told of each write; True: the power fails there, and nothing more gets through
         self.ill = set()  # pieces that can no longer be read, which the disk says only after a while
         self.slow = 0  # seconds that each request takes
+        self.rot = set()  # places, in bytes, where the next write is not kept as it was written, and says nothing of it
         self.server = socket.socket(socket.AF_UNIX)
         self.server.bind(where)
         self.server.listen()
@@ -111,6 +112,10 @@ class Disk:
                     if what == 0:
                         back = self.read(at, size)
                     elif what in (1, 6):
+                        for bad in [bad for bad in self.rot if at <= bad < at + size]:
+                            self.rot.remove(bad)
+                            data = bytearray(data or bytes(size))
+                            data[bad - at] ^= 1
                         self.write(at, data or bytes(size))
                         self.writes += 1
                         if self.cut_at(at):

@@ -209,7 +209,7 @@ def stands(m):
     m.restart()
     m.ready("s220")
     is_(m.ask("init keep"), "ok")
-    app, db = m.ask("pid"), m.ask("read /run/db/pid")
+    app, db = m.ask("pid"), m.until("read /run/db/pid", str.isdigit, 30)
     time.sleep(230)  # the app has said nothing yet, as during a long recovery
     is_(m.ask("pid"), app)
     is_(m.ask("read /run/db/pid"), db)
@@ -221,7 +221,7 @@ def stands(m):
     quiet(m.ask, "freeze", 3)
     m.until("pid", lambda s: s != app, 260)
     print(f"   the app is there again {time.monotonic() - began:.0f} s after it stood still")
-    m.until("read /run/db/pid", lambda s: s != db, 60)
+    m.until("read /run/db/pid", lambda s: s.isdigit() and s != db, 60)
     print(f"   and the database after {time.monotonic() - began:.0f} s")
     assert "buddy-spoke stands still" in m.words and "buddy-db stands still" in m.words
     assert m.words.count("BdsDxe: starting") == 2, "only the programs started again"
@@ -599,6 +599,57 @@ def fallback(m):
     m.on().ready("s200")
 
 
+def labels(m):
+    """The loader falls back only to a place with its label. A label that the disk has lost is written again for the running
+    system, which meanwhile still knows its own number."""
+    label = lambda place: (PLACES + (place - 1) * PLACE - 512, 512)  # where on the disk that of partition 2 or 3 is
+    m.on().ready("s100")
+    is_(m.install("s200"), "ok s200")
+    m.restart()
+    m.ready("s200")
+    is_(m.ask("init keep"), "ok")
+    m.cut()
+    hurt(m, label(3))  # the usual one has lost its label
+    m.on().ready("s200")
+    assert "not newer than s200" in m.install("s100")
+    time.sleep(70 + 30 * SLOW)  # the whole system is looked at a minute after the start
+    m.cut()
+    with open(m.image, "rb") as f:
+        f.seek(label(3)[0])
+        assert f.read(64).split(b"\n")[0].endswith(b" s200 1 0"), "it was not written again"
+    subprocess.run(["mcopy", "-n", "-o", "-i", f"{m.image}@@{PLACES + PLACE}", "::/kernel", f"{m.home}/part"], check=True)
+    with open(f"{m.home}/part", "rb") as part, open(m.image, "rb") as whole:
+        whole.seek(PLACES + PLACE)
+        kernel = PLACES + PLACE + whole.read(PLACE).index(part.read()[1 << 20:][:4096])
+    hurt(m, (kernel, 4096))  # the usual one cannot be started
+    was = hurt(m, label(2))  # and the other has no label, as one that was never laid down whole
+    m.on()
+    end = time.monotonic() + 30 * SLOW
+    while "nothing here can be started" not in m.words:
+        assert time.monotonic() < end, "it was started, or nothing was said"
+        time.sleep(0.2)
+    assert "holds no whole system" in m.words
+    m.cut()
+    with open(m.image, "r+b") as f:
+        os.pwrite(f.fileno(), was[0][1], was[0][0])
+    m.on().ready("s100")  # with its label it is
+
+
+def lying_disk(m):
+    """A disk that does not keep what was written: nothing is laid down, and what was written is wiped."""
+    m.on().ready("s100")
+    m.disk.rot = {PLACES + PLACE + (3 << 20)}
+    said = m.install("s200")
+    assert "did not keep" in said, said
+    is_(m.ask("init state"), "ok running=s100 trial=false waiting= failed=")
+    m.cut()
+    with open(m.image, "rb") as f:
+        f.seek(PLACES + PLACE)
+        assert not f.read(os.path.getsize(f"{MADE}/s200") - 512).strip(b"\0"), "something of it stayed"
+    m.on().ready("s100")
+    is_(m.install("s200"), "ok s200")
+
+
 def ill_disk(m):
     """The disk cannot read some places any more, and takes long to say so: what says which system starts, and the head of the data."""
     m.on().ready()
@@ -668,10 +719,10 @@ def cable(m):
     m.until("alone", lambda s: s == "1", 40)
 
 
-TRIALS = [first_start, falls, stands, greed, two_dogs, no_data, long_repair, ill_disk, other_disk, fallback, power, cuts_at_first, update, forged, years_off, new_keys, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
+TRIALS = [first_start, falls, stands, greed, two_dogs, no_data, long_repair, labels, lying_disk, ill_disk, other_disk, fallback, power, cuts_at_first, update, forged, years_off, new_keys, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
 # These count on what the disk has said to be written. They have it on USB, because the emulator's NVMe takes "write this through"
 # (FUA) and does not do it, up to QEMU 11.2 at the least.
-CUTS = {no_data, long_repair, other_disk, fallback, power, cuts_at_first, update, years_off, new_keys, cut_on_trial, cuts_in_update}
+CUTS = {no_data, long_repair, labels, lying_disk, other_disk, fallback, power, cuts_at_first, update, years_off, new_keys, cut_on_trial, cuts_in_update}
 NAMES = {next(k for k, v in list(globals().items()) if v is t): t for t in TRIALS}
 
 

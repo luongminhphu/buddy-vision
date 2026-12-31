@@ -25,8 +25,8 @@ to install Buddy Vision.
 | Partition 4, all the rest | the data, ext4. The first start makes it as large as the disk |
 
 A new system goes to the place that is not in use, and only when it is signed with one of the keys that init was built with
-([`verify.rs`](init/src/verify.rs)). It is checked before anything is touched, and again as it is read back from the disk, before
-anything says that it is there. It is started once, on
+([`verify.rs`](init/src/verify.rs)). init works from a copy of its own, which the app cannot change, checks that before anything
+is touched, and reads it back from the disk before anything says that it is there. What the disk did not keep is wiped. It is started once, on
 trial, and becomes the usual one only when the app says `keep`. After a crash, a hang, a power cut, or ten minutes without that word
 the old one starts again. What decides is always one sector, written over in one go; no file there is ever made, moved or grown. When
 the usual system is damaged, the other one starts: the loader looks at the kernel and init, and init, a minute after the start, at the
@@ -105,7 +105,9 @@ The app faces the internet and may be taken over, so init checks itself who made
 (`verify_strict`) is a text of five lines: `buddy-system-signature v1`, the chip, the system's number, its length and the SHA-256
 of all that is in it, which is the whole file system with init, kernel and the rest. The signature is the second line of the
 file's first sector ([`sign.sh`](image/sign.sh)). No clock is read and nothing expires: a machine that was off for years takes the
-update. Only newer numbers are taken. A start of what is installed, and the loader, check damage as before and no signature:
+update. Only newer numbers are taken: the running system's own number is on its label and in the kernel's line. A label that
+the disk loses is written again from that line, once the whole system has been found good. Our loader falls back to the other
+place only when that has its label. A start of what is installed, and the loader, check damage as before and no signature:
 only init writes the places.
 
 Two public keys are built into init, and either is enough. New ones come with a newer init, in a system signed with an old one,
@@ -182,6 +184,9 @@ and programs that only count stand for the busy database and API.
 - **Limits.** Disks with sectors of 512 bytes only. Secure Boot has to be off, and a mini computer has to be told in its firmware to
   start when the power comes back: once, by hand. A PC whose new kernel hangs in its first second, before the watchdog's driver, stays
   so until the plug is pulled; then the old system starts. A Raspberry Pi has no such gap.
+- **A Raspberry Pi 4 with an old boot loader in its EEPROM**, older than `tryboot_a_b`, does not try a new system: the update
+  is reported as failed and the old one stays. Its loader is brought up to date once with Raspberry Pi Imager. From which date
+  on it knows that has not been tried here.
 - **Never tried on a real board.** The emulator has a Raspberry Pi 4 with its card, watchdog and network, and ours starts there. It has
   no Raspberry Pi 5, and in neither case the maker's firmware, which has to choose between the two places.
 

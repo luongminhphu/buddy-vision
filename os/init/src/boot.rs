@@ -34,6 +34,9 @@ pub struct Boot {
     pub ours: usize, // 2 or 3
     pub pi: bool,
     pub keys: verify::Keys, // whose new systems are taken
+    pub number: u64,        // the running system's, as it was built into the kernel's line
+    pub end: (PathBuf, u64), // the last sector of our place, on the whole disk: the place itself is shut while it is mounted
+    pub scratch: PathBuf,   // a folder on the data, for a file that only we can reach
     pub seen: Seen,
 }
 
@@ -46,7 +49,6 @@ fn bad<T>(what: impl Into<String>) -> Result<T> {
 struct Label {
     id: u64,
     size: u64,
-    crc: u32,
 }
 
 impl Label {
@@ -54,7 +56,8 @@ impl Label {
         let line = std::str::from_utf8(raw).ok()?.split_once('\n')?.0;
         let mut words = line.split(' ');
         let good = words.next()? == "buddy-system" && words.next()? == std::env::consts::ARCH;
-        let label = Label { id: words.next()?.strip_prefix('s')?.parse().ok()?, size: words.next()?.parse().ok()?, crc: words.next()?.parse().ok()? };
+        let label = Label { id: words.next()?.strip_prefix('s')?.parse().ok()?, size: words.next()?.parse().ok()? };
+        words.next()?.parse::<u32>().ok()?; // a CRC32 of it all, which the signature has made needless
         (good && words.next().is_none() && label.id > 0 && label.size > 0).then_some(label)
     }
 }
@@ -83,8 +86,13 @@ impl Boot {
         self.seen.lock().unwrap_or_else(PoisonError::into_inner).retain(|(path, _), _| path != of);
     }
 
+    /// The number of the system in a place. The running one knows its own without the label too.
+    fn id(&self, place: usize) -> Option<u64> {
+        self.label(place).map(|l| l.id).or((place == self.ours && self.number > 0).then_some(self.number))
+    }
+
     fn name(&self, place: usize) -> String {
-        self.label(place).map(|l| format!("s{}", l.id)).unwrap_or_default()
+        self.id(place).map(|id| format!("s{id}")).unwrap_or_default()
     }
 
     fn other(&self) -> usize {
@@ -128,8 +136,8 @@ impl Boot {
 
     /// A newer one that is here and has been started, although we are what usually starts: it has not worked.
     pub fn failed(&self) -> Option<String> {
-        let (ours, other) = (self.label(self.ours)?, self.label(self.other())?);
-        (other.id > ours.id && !self.waiting() && !self.on_trial()).then(|| self.name(self.other()))
+        let (ours, other) = (self.id(self.ours)?, self.id(self.other())?);
+        (other > ours && !self.waiting() && !self.on_trial()).then(|| self.name(self.other()))
     }
 
     /// For the app: which system runs, whether it is on trial, which one waits for a restart, and which one has not worked.
@@ -144,16 +152,34 @@ impl Boot {
 
     /// Writes over the one sector that such a file has, and nothing beside it.
     fn say(&self, at: u64, what: &str) -> Result<()> {
+        self.lay_sector(&self.first, at, what)
+    }
+
+    fn lay_sector(&self, of: &Path, at: u64, what: &str) -> Result<()> {
         #[repr(align(4096))]
         struct Aligned([u8; SECTOR as usize]);
         let mut raw = Aligned([b'\n'; SECTOR as usize]);
         raw.0[..what.len()].copy_from_slice(what.as_bytes());
         let past_memory = if cfg!(test) { 0 } else { libc::O_DIRECT };
-        let f = File::options().write(true).custom_flags(past_memory).open(&self.first)?;
-        self.forget(&self.first);
+        let f = File::options().write(true).custom_flags(past_memory).open(of)?;
+        self.forget(of);
         let done = f.write_all_at(&raw.0, at).and_then(|()| f.sync_all());
-        self.forget(&self.first); // the other thread may have looked meanwhile
+        self.forget(of); // the other thread may have looked meanwhile
         done
+    }
+
+    /// Our own label, written anew where the disk has lost it: our loader goes back to no place without one. Only for a
+    /// system that has been found whole.
+    pub fn mend(&self) {
+        if self.label(self.ours).is_some() || self.number == 0 {
+            return;
+        }
+        let label = format!("buddy-system {} s{} 1 0\n", std::env::consts::ARCH, self.number);
+        match self.lay_sector(&self.end.0, self.end.1, &label) {
+            Ok(()) => say!("the label of s{} was gone, and is written again", self.number),
+            Err(e) => grave!("the label of s{} is gone, and cannot be written: {e}", self.number),
+        }
+        self.forget(&self.places[self.ours - 2]);
     }
 
     /// We are the usual one and cannot go on. If there is a whole system in the other place, it gets one start.
@@ -183,7 +209,8 @@ impl Boot {
         let mut raw = [0; SECTOR as usize];
         from.read_exact(&mut raw).map_err(|_| Error::other("this is no system"))?;
         let Some(new) = Label::parse(&raw) else { return bad("this is no system for this machine") };
-        let ours = self.label(self.ours).map_or(0, |l| l.id);
+        // Without its label, the number that the running system was built with still says what is newer.
+        let Some(ours) = self.id(self.ours) else { return Err(Error::other("the number of the running system is not known, so nothing can be called newer")) };
         if new.id <= ours {
             return bad(format!("s{} is not newer than s{ours}", new.id));
         }
@@ -195,18 +222,17 @@ impl Boot {
         if new.size > last {
             return Err(Error::other("no room for the new system"));
         }
+        // The app owns its file and may change it at any moment, also through memory that it has mapped, after closing it
+        // (so a lease would not hold it either). What is checked and laid down is a copy that nobody else can reach.
+        let mut own = File::options().read(true).write(true).mode(0o600).custom_flags(libc::O_TMPFILE).open(&self.scratch)?;
+        let mut sum = Sha256::new();
+        copy(&mut from, Some(&mut own), new.size, &mut |piece| sum.update(piece))?;
+        let sum = sum.finalize();
         // Before anything is touched: a forged one must not cost us the system that we could go back to.
-        let fits = |f: &mut File| -> Result<(u32, bool)> {
-            let mut sum = Sha256::new();
-            let crc = copy(f, None, new.size, Some(&mut sum))?;
-            Ok((crc, verify::signed(&self.keys, &raw, &verify::said(new.id, new.size, &sum.finalize()))))
-        };
-        match fits(&mut from)? {
-            (crc, _) if crc != new.crc => return bad("the new system is damaged"),
-            (_, false) => return bad("the new system is not signed by Buddy Vision"),
-            _ => {}
+        if !verify::signed(&self.keys, &raw, &verify::said(new.id, new.size, &sum)) {
+            return bad("the new system is damaged, or not signed by Buddy Vision");
         }
-        from.seek(SeekFrom::Start(SECTOR))?;
+        own.rewind()?;
         // From here on there is none in that place, until all of the new one is.
         if self.waiting() {
             self.say(self.next, "0\n")?;
@@ -215,11 +241,22 @@ impl Boot {
         to.sync_all()?;
         self.forget(&self.places[self.other() - 2]);
         to.seek(SeekFrom::Start(0))?;
-        copy(&mut from, Some(&mut to), new.size, None)?;
-        to.seek(SeekFrom::Start(0))?;
-        // What is on the disk now is what starts, so that is what must be signed: the app's file may have changed meanwhile.
-        if fits(&mut to)? != (new.crc, true) {
-            return Err(Error::other("the disk did not keep the new system"));
+        let laid = copy(&mut own, Some(&mut to), new.size, &mut |_| {}).and_then(|()| {
+            to.rewind()?;
+            let mut back = Sha256::new();
+            copy(&mut to, None, new.size, &mut |piece| back.update(piece))?;
+            if back.finalize() != sum {
+                return Err(Error::other("the disk did not keep the new system"));
+            }
+            Ok(())
+        });
+        if let Err(e) = laid {
+            // Nothing of it stays for whoever looks for a kernel there without asking for the label.
+            let wiped = to.rewind().and_then(|()| std::io::copy(&mut std::io::repeat(0).take(new.size), &mut to)).and_then(|_| to.sync_all());
+            if let Err(e) = wiped {
+                grave!("what was laid down could not be wiped: {e}");
+            }
+            return Err(e);
         }
         to.seek(SeekFrom::Start(last))?;
         to.write_all(&raw)?;
@@ -243,22 +280,22 @@ impl Boot {
 /// Is a file still what was packed? `sum` is "<crc>:<size>".
 pub fn whole(file: &mut File, sum: &str) -> bool {
     let Some((crc, size)) = sum.split_once(':').and_then(|(c, s)| Some((c.parse::<u32>().ok()?, s.parse::<u64>().ok()?))) else { return false };
-    let good = |file: &mut File| file.rewind().and_then(|()| copy(file, None, size, None)).is_ok_and(|c| c == crc);
+    let good = |file: &mut File| {
+        let mut is = !0;
+        file.rewind().and_then(|()| copy(file, None, size, &mut |piece| is = sys::crc(is, piece))).is_ok() && !is == crc
+    };
     // Once more from the disk itself: it may have been a passing fault.
     good(file) || (sys::settle(file).is_ok() && good(file))
 }
 
-/// Reads so much, writes it down for good if it has to go somewhere, and tells its CRC32. The memory stays small.
-fn copy(from: &mut File, mut to: Option<&mut File>, size: u64, mut also: Option<&mut Sha256>) -> Result<u32> {
+/// Reads so much, writes it down for good if it has to go somewhere, and shows each piece. The memory stays small.
+fn copy(from: &mut File, mut to: Option<&mut File>, size: u64, see: &mut dyn FnMut(&[u8])) -> Result<()> {
     let mut piece = vec![0; PIECE];
-    let (mut crc, mut left) = (!0, size);
+    let mut left = size;
     while left > 0 {
         let now = left.min(PIECE as u64) as usize;
         from.read_exact(&mut piece[..now])?;
-        crc = sys::crc(crc, &piece[..now]);
-        if let Some(sum) = &mut also {
-            sum.update(&piece[..now]);
-        }
+        see(&piece[..now]);
         if to.is_none() {
             sys::let_go(from, size - left, now as u64); // the whole system would stay held, for one look
         }
@@ -270,7 +307,7 @@ fn copy(from: &mut File, mut to: Option<&mut File>, size: u64, mut also: Option<
             }
         }
     }
-    Ok(!crc)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -313,7 +350,7 @@ mod tests {
         a[ROOM - 512..].copy_from_slice(&pack(5, b"old")[..512]);
         fs::write(p.join("a"), a).unwrap();
         fs::write(p.join("b"), vec![0; ROOM]).unwrap();
-        Boot { places: [p.join("a"), p.join("b")], first: p.join("first"), usual: 512, next: 1024, ours: 2, pi, keys: [Some(key(1).verifying_key().to_bytes()), Some(key(2).verifying_key().to_bytes())], seen: Seen::default() }
+        Boot { places: [p.join("a"), p.join("b")], first: p.join("first"), usual: 512, next: 1024, ours: 2, pi, keys: [Some(key(1).verifying_key().to_bytes()), Some(key(2).verifying_key().to_bytes())], seen: Seen::default(), number: 5, end: (p.join("a"), (ROOM - 512) as u64), scratch: p }
     }
 
     fn file(b: &Boot, raw: &[u8]) -> File {
@@ -407,6 +444,78 @@ mod tests {
         assert_eq!(b.install(file(&b, &sign(&key(2), 10, 10, &body))).unwrap(), "s10", "the spare key is as good");
         let without = Boot { keys: [None, None], ..b.clone() };
         assert!(without.install(file(&without, &pack(11, &body))).is_err(), "a build without keys takes nothing");
+        fs::remove_dir_all(b.first.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_lost_label_is_written_again() {
+        let b = machine("mend", false);
+        let mut a = fs::read(&b.places[0]).unwrap();
+        a[ROOM - 512..].fill(0);
+        fs::write(&b.places[0], a).unwrap();
+        assert_eq!(b.state().unwrap(), "running=s5 trial=false waiting= failed=", "it knows its number without it");
+        b.mend();
+        assert_eq!(b.state().unwrap(), "running=s5 trial=false waiting= failed=");
+        let unknown = Boot { number: 0, ..b.clone() };
+        fs::write(&unknown.places[0], vec![0; ROOM]).unwrap();
+        unknown.forget(&unknown.places[0]);
+        unknown.mend();
+        assert!(unknown.install(file(&unknown, &pack(9, b"new"))).is_err(), "nothing is newer than the unknown");
+        fs::remove_dir_all(b.first.parent().unwrap()).unwrap();
+    }
+
+    /// The app owns the file that it hands over, and may change it at any moment: after init has checked it, while init
+    /// copies it. Whatever it does then, the place holds the system that waited or all of the signed one, never anything else.
+    #[test]
+    fn a_file_that_changes_under_the_copy_gets_nothing_in() {
+        use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+        const BIG: usize = 96 << 20;
+        let b = machine("race", false);
+        for (place, label) in [(0, Some(pack(5, b"old"))), (1, None)] {
+            let mut all = vec![0; BIG];
+            if let Some(l) = label {
+                all[BIG - 512..].copy_from_slice(&l[..512]);
+            }
+            fs::write(&b.places[place], all).unwrap();
+        }
+        assert_eq!(b.install(file(&b, &pack(9, &[7; 5000]))).unwrap(), "s9");
+        // A real, signed, newer system, as anybody can fetch it once it is published. Its second half becomes the app's own.
+        let real = pack(10, &vec![3; BIG - (8 << 20)]);
+        let new = b.first.with_file_name("new");
+        fs::write(&new, &real).unwrap();
+        static OVER: AtomicBool = AtomicBool::new(false);
+        let (place, path, half) = (b.places[1].clone(), new.clone(), real.len() / 2);
+        let app = std::thread::spawn(move || {
+            // The app cannot see the place; it has other signs (which pages of its file are in memory). This one is the trial's.
+            let mut label = [1; 512];
+            while label != [0; 512] && !OVER.load(Relaxed) {
+                File::open(&place).unwrap().read_exact_at(&mut label, (BIG - 512) as u64).unwrap();
+            }
+            File::options().write(true).open(&path).unwrap().write_all_at(&vec![0xEE; half], half as u64).unwrap();
+        });
+        let said = b.install(File::open(&new).unwrap());
+        OVER.store(true, Relaxed);
+        app.join().unwrap();
+        let there = fs::read(&b.places[1]).unwrap();
+        let forged = there[..real.len() - 512].iter().filter(|b| **b == 0xEE).count();
+        assert_eq!(forged, 0, "{forged} bytes that nobody signed are in the place, after {said:?}");
+        match said {
+            Ok(_) => assert_eq!(b.state().unwrap(), "running=s5 trial=false waiting=s10 failed="),
+            Err(_) => assert_eq!(b.state().unwrap(), "running=s5 trial=false waiting=s9 failed=", "a bad one does not cost the one that waits"),
+        }
+        fs::remove_dir_all(b.first.parent().unwrap()).unwrap();
+    }
+
+    /// The label of the running system cannot be read (a worn disk): then nothing is known to be newer.
+    #[test]
+    fn without_its_own_number_nothing_older_gets_in() {
+        let b = machine("nolabel", false);
+        let mut a = fs::read(&b.places[0]).unwrap();
+        let end = a.len() - 512;
+        a[end..].fill(0); // as `sector` gives it when the disk cannot read it
+        fs::write(&b.places[0], a).unwrap();
+        let said = b.install(file(&b, &pack(1, b"the oldest there ever was")));
+        assert!(said.is_err(), "s1 was taken: {said:?}");
         fs::remove_dir_all(b.first.parent().unwrap()).unwrap();
     }
 }

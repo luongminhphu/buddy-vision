@@ -14,6 +14,12 @@ mkdir "$new"
 
 # What starts from memory: only our init, and the names that it mounts things at.
 if [ -z "${INIT:-}" ]; then
+	[ -n "${BUDDY_KEYS:-}${BUDDY_TRIAL_KEY:-}" ] || cat >&2 <<-LOUD
+		##########################################################################################
+		# WARNING: BUDDY_KEYS is empty. This system will take NO new system, ever: only writing  #
+		# the disk anew helps a machine that has it. Do not give it to anybody.                  #
+		##########################################################################################
+	LOUD
 	# The public keys for new systems come with BUDDY_KEYS, see ../README.md. Trials name their own, which only a trial init takes.
 	(cd "$here/../init" && cargo build -q --release --locked --target $chip-unknown-linux-musl ${BUDDY_TRIAL_KEY:+--features trial})
 	INIT=$here/../init/target/$chip-unknown-linux-musl/release/init
@@ -30,6 +36,13 @@ root=$work/root
 mkdir -p "$root/bin" "$root/etc" "$root/usr/share"
 cp -a "$more/." "$root/"
 for d in proc sys dev run tmp data; do mkdir "$root/$d"; done
+# The licences of what is built into init go where the system goes.
+(cd "$here/../init" && cargo tree -q --locked --target $chip-unknown-linux-musl -e normal,no-proc-macro --prefix none --format '{p}') | sort -u |
+	while read -r name version _; do
+		[ "$name" != init ] || continue
+		mkdir -p "$root/usr/share/licenses/$name"
+		cp "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/"$name-${version#v}"/LICEN[CS]E* "$root/usr/share/licenses/$name/"
+	done
 cp "$tools/mke2fs" "$tools/e2fsck" "$root/bin/"
 chmod 755 "$root"/bin/*
 echo "root:x:0:0::/:
@@ -49,7 +62,7 @@ cp "$kernel/kernel" "$new/kernel"
 # gzip ends with the CRC32 of what went in and its size. Our loader starts nothing that differs.
 seal() { gzip -1c "$1" | tail -c 8 | od -An -tu4 | awk '{print $1 ":" $2}'; }
 # The rest is looked at by init, once it runs.
-words="quiet system=$(seal "$new/system") ${WORDS:-}"
+words="quiet system=$(seal "$new/system") number=$2 ${WORDS:-}"
 seal=sealed=$(seal "${SEALED:-$new/kernel}"):$(seal "$new/init")
 case $arch in
 arm64)
@@ -98,7 +111,7 @@ size=$(du -sm --apparent-size "$new" | cut -f1)
 size=$((size + size / 50 + 4))
 [ "$size" -ge 40 ] || size=40
 truncate -s "${size}M" "$work/fat"
-mkfs.fat -F 32 -n BUDDY -i 42554459 "$work/fat" > /dev/null
+mkfs.fat --invariant -F 32 -n BUDDY -i 42554459 "$work/fat" > /dev/null
 export MTOOLS_SKIP_CHECK=1 SOURCE_DATE_EPOCH=0
 find "$new" -exec touch -d @315532800 {} +
 mcopy -m -i "$work/fat" "$new"/* ::/
