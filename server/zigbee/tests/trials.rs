@@ -267,6 +267,16 @@ fn a_stick_with_a_network_and_no_file_is_taken_up() {
 }
 
 #[test]
+fn the_driver_locks_itself_in() {
+    let stick = Stick::new(13);
+    let mut bv = Bv::start(&stick.path, &folder("locked").join("zigbee.json"));
+    bv.event("ready");
+    let status = std::fs::read_to_string(format!("/proc/{}/status", bv.id())).unwrap();
+    assert!(status.contains("NoNewPrivs:\t1") && status.contains("Seccomp:\t2"), "{status}");
+    bv.end();
+}
+
+#[test]
 fn a_damaged_state_file_is_never_formed_over() {
     let dir = folder("damaged");
     let file = dir.join("zigbee.json");

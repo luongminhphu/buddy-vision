@@ -850,6 +850,10 @@ impl Bv {
         Some(got)
     }
 
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
     pub fn until(&mut self, what: &str, fits: impl Fn(&Json) -> bool) -> Json {
         let end = Instant::now() + Duration::from_secs(40);
         while let Some((line, _)) = self.next(end.saturating_duration_since(Instant::now())) {

@@ -11,6 +11,7 @@
 mod ash;
 mod ember;
 mod hub;
+mod lock;
 mod radio;
 mod serial;
 mod state;
@@ -293,6 +294,8 @@ fn main() -> ExitCode {
         Ok(port) => port,
         Err(e) => return fatal(3, &format!("the stick can't be opened: {e}")),
     };
+    // the port and the folder are all it needs from here on, and the port is open already
+    lock::lock(path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")));
     let radio = Box::new(ember::Ember::new(port));
     let mut run = Run { radio, hub, path, doc, network, version: 0, permit_until: None, restarts: Vec::new(), saved: Instant::now(), damaged };
     let end = run.run();

@@ -55,7 +55,7 @@ looks for the data again each minute, and starts the machine again once it is th
 | `buddy-vision`, `bv-camera`, `bv-face` | the app, as on Docker. Here it also speaks HTTPS itself (`server/https.go`), so there is no Caddy, and fetches new systems itself (`server/buddyos.go`), so there is no updater |
 | `postgres` | PostgreSQL 19 without what only one of many users needs. Of ICU's rules for sorting only the Vietnamese are there. The data and the replication are those of the image that Docker homes use, so either can be the second hub of the other |
 | `buddy-db` ([`hub/db`](hub/db/src/main.rs)) | lays down the empty database or takes the copy, and becomes `postgres` |
-| `bv-zigbee` | the driver of a Zigbee USB stick with a Silicon Labs chip ([`server/zigbee`](../server/zigbee)), in the place of Zigbee2MQTT. The app starts it when an admin takes a stick into use, and asks init for that one port. Tried only with the stand-in stick of [`try/stick`](try/stick) |
+| `bv-zigbee` | the driver of a Zigbee USB stick with a Silicon Labs chip ([`server/zigbee`](../server/zigbee)), in the place of Zigbee2MQTT. The app starts it when an admin takes a stick into use, and asks init for that one port. Once the port is open it can reach only the folder of its state file, and no socket or other program (landlock, seccomp). Tried only with the stand-in stick of [`try/stick`](try/stick) |
 | `ffmpeg`, `ffprobe` | only the kinds of video and sound that the server asks for |
 
 Init starts the app and the database together, and stops the app first. Each has its own user, its own part of the memory, and sees
