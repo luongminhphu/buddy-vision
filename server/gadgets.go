@@ -38,6 +38,7 @@ type gadget struct {
 	Level *float64 `json:"level"` // brightness of a light or how far a curtain is open, as the device says
 	Dims  bool     `json:"dims"`  // a light that can be set to a brightness
 	Stops bool     `json:"stops"` // a curtain that can be stopped on its way
+	Sure  bool     `json:"sure"`  // the admin said that it is a curtain, where the device doesn't
 
 	set  *float64 // the level that the next order carries
 	stop bool     // the next order stops a curtain
@@ -56,7 +57,7 @@ const (
 	gadgetsEvery = 5 * time.Second
 )
 
-const gadgetColumns = `SELECT g.id, g.name, g.kind, COALESCE(g.camera_id, ''), COALESCE(g.spoke_id, c.spoke_id, 0), g.device, g.option_id, g.on_value, g.off_value, g.is_on, g.off_at, g.switched_at, g.problem
+const gadgetColumns = `SELECT g.id, g.name, g.kind, COALESCE(g.camera_id, ''), COALESCE(g.spoke_id, c.spoke_id, 0), g.device, g.option_id, g.on_value, g.off_value, g.is_on, g.off_at, g.switched_at, g.problem, g.sure
 	FROM gadgets g LEFT JOIN cameras c ON c.id = g.camera_id`
 
 func (s *store) gadgets() ([]gadget, error) {
@@ -77,7 +78,7 @@ func (s *store) gadgets() ([]gadget, error) {
 }
 
 func scanGadget(row interface{ Scan(...any) error }) (g gadget, err error) {
-	err = row.Scan(&g.ID, &g.Name, &g.Kind, &g.CameraID, &g.Node, &g.Device, &g.Option, &g.On, &g.Off, &g.IsOn, &g.OffAt, &g.SwitchedAt, &g.Problem)
+	err = row.Scan(&g.ID, &g.Name, &g.Kind, &g.CameraID, &g.Node, &g.Device, &g.Option, &g.On, &g.Off, &g.IsOn, &g.OffAt, &g.SwitchedAt, &g.Problem, &g.Sure)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
@@ -95,7 +96,7 @@ func (s scope) seesGadget(g gadget) bool { return s.all || g.CameraID != "" && s
 // wait for the picture settings.
 func (a *app) send(ctx context.Context, g gadget, value string) error {
 	if g.Device != "" {
-		o := spoke.Order{Thing: g.Device, Point: g.Option, On: value == g.On, Stop: g.stop}
+		o := spoke.Order{Thing: g.Device, Point: g.Option, On: value == g.On, Stop: g.stop, Sure: g.Sure}
 		if o.On {
 			o.Value = g.set
 		}
@@ -127,7 +128,11 @@ func (a *app) send(ctx context.Context, g gadget, value string) error {
 
 // turn switches a gadget. The time to switch it off is saved first, so that a restart in between leaves no siren on.
 func (a *app) turn(ctx context.Context, g gadget, on bool, seconds int64, now time.Time) error {
-	defer a.tellHome(g.Node) // it switches off what is still on when the connection breaks
+	defer a.tellHome(g.Node)        // it switches off what is still on when the connection breaks
+	if g.Kind == "curtain" && !on { // nothing to switch off: a curtain only goes where somebody sends it
+		_, err := a.store.db.Exec(`UPDATE gadgets SET is_on = FALSE, off_at = 0 WHERE id = $1`, g.ID)
+		return err
+	}
 	// A curtain moves, and a light that is on only gets brighter or darker: a failure must not end in a switch-off.
 	if g.Kind == "curtain" || on && g.set != nil && g.IsOn && seconds == 0 {
 		return a.adjust(ctx, g, now)

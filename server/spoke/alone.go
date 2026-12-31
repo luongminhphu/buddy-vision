@@ -70,6 +70,7 @@ type Gadget struct {
 	At     int64  `json:"at"`    // when the hub switched it
 	// A curtain is moved, never switched off after a while.
 	Curtain bool `json:"curtain,omitempty"`
+	Sure    bool `json:"sure,omitempty"` // see Order
 }
 
 // Run is a flow that the spoke ran alone.
@@ -465,7 +466,10 @@ func (s *Station) switchOn(ctx context.Context, x Switch) (offAt int64, err erro
 		value = &v
 	}
 	if g.Curtain {
-		return 0, s.command(ctx, c, g, value == nil || *value > 0, value)
+		if value == nil { // never open because nothing was said
+			return 0, errors.New("how far the curtain shall open was not said")
+		}
+		return 0, s.command(ctx, c, g, true, value)
 	}
 	if g.IsOn && g.OffAt == 0 && l.At <= g.At { // somebody wants it on for longer
 		if value != nil { // only as bright as asked
@@ -735,7 +739,7 @@ func (s *Station) picture(ctx context.Context, c Camera) ([]byte, error) {
 
 func (s *Station) command(ctx context.Context, c Camera, g Gadget, on bool, level *float64) error {
 	if g.Device != "" {
-		return s.Order(ctx, Order{Thing: g.Device, Point: g.Option, On: on, Value: level})
+		return s.Order(ctx, Order{Thing: g.Device, Point: g.Option, On: on, Value: level, Sure: g.Sure})
 	}
 	value := g.Off
 	if on {

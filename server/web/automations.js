@@ -268,19 +268,20 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
         notify: () => [message(x, tr('Có người ở {camera} lúc {giờ}'))],
         screen: () => [message(x, tr('{tên}: {ghi chú}')), field(tr('Giữ trên màn hình'), pick(x, 'minutes', [2, 5, 10, 30, 60], v => length(v * 60)))],
         switch: () => {
-          const usable = state.gadgets.filter(g => g.kind !== 'lock'), g = usable.find(y => y.id === x.gadget) ?? usable[0];
+          const usable = state.gadgets.filter(g => ['light', 'siren', 'curtain'].includes(g.kind)), g = usable.find(y => y.id === x.gadget) ?? usable[0];
           if (!g) return [h('p', { className: 'info' }, tr('Chưa có đèn, còi hay rèm nào nối với app.'), ' ', h('a', { href: '#/settings/gadgets' }, tr('Tìm thiết bị')))];
           x.gadget = g.id;
-          const device = field(tr('Thiết bị', 1), select(usable.map(y => [String(y.id), y.name]), String(g.id), v => { x.gadget = +v; delete x.level; x.seconds ||= 300; changed(); draw(); }));
+          const device = field(tr('Thiết bị', 1), select(usable.map(y => [String(y.id), y.name]), String(g.id), v => { x.gadget = +v; x.level = null; x.seconds ||= 300; changed(); draw(); }));
           if (g.kind === 'curtain') {
             x.level ??= 100;
             return [h('div', { className: 'pair' }, device, field(tr('Làm gì'), pick(x, 'level', [100, 75, 50, 25, 0], v => (v === 100 ? tr('Mở hết') : v === 0 ? tr('Đóng') : tr`Mở ${v}%`))))];
           }
           x.seconds ||= 300;
+          x.level ??= null; // sent as null: left out, the server keeps the level the action had
           if (g.kind === 'siren' && x.seconds > 300) x.seconds = 60;
           const levels = [...new Set([25, 50, 75, 100, x.level].filter(Boolean))].sort((a, b) => a - b);
           return [h('div', { className: 'pair' }, device, field(tr('Rồi tắt sau'), pick(x, 'seconds', [30, 60, 300, 900, 3600].filter(s => g.kind !== 'siren' || s <= 300), length))),
-            g.kind === 'light' && (g.dims || x.level) && field(tr('Độ sáng'), select([['', tr('Như lần trước')], ...levels.map(v => [String(v), `${v}%`])], String(x.level ?? ''), v => { if (v) x.level = +v; else delete x.level; changed(); }))].filter(Boolean);
+            g.kind === 'light' && (g.dims || x.level) && field(tr('Độ sáng'), select([['', tr('Như lần trước')], ...levels.map(v => [String(v), `${v}%`])], String(x.level ?? ''), v => { if (v) x.level = +v; else x.level = null; changed(); }))].filter(Boolean);
         },
         webhook: () => { const url = h('input', { type: 'url', value: x.url ?? '', required: !x.host, maxLength: 500, autocomplete: 'off', spellcheck: false, placeholder: x.host ? tr`Đang dùng ${x.host}. Dán vào đây để đổi` : 'https://', oninput: () => { x.url = url.value; changed(); } }); return [field(tr('Địa chỉ webhook'), url, tr('Dán địa chỉ https của phần mềm nhận, như máy bán hàng, Zapier hay Make. Địa chỉ được mã hoá và không hiện lại.'))]; },
       })[x.kind](),

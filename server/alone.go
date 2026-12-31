@@ -138,7 +138,7 @@ func (a *app) addAlone(id int64, setup *spoke.Setup) error {
 	}
 	for _, g := range h.gadgets {
 		if g.aloneIn(id, ids) {
-			setup.Gadgets = append(setup.Gadgets, spoke.Gadget{ID: g.ID, Camera: g.CameraID, Device: g.Device, Option: g.Option, On: g.On, Off: g.Off, IsOn: g.IsOn, OffAt: g.OffAt, At: g.SwitchedAt, Curtain: g.Kind == "curtain"})
+			setup.Gadgets = append(setup.Gadgets, spoke.Gadget{ID: g.ID, Camera: g.CameraID, Device: g.Device, Option: g.Option, On: g.On, Off: g.Off, IsOn: g.IsOn, OffAt: g.OffAt, At: g.SwitchedAt, Curtain: g.Kind == "curtain", Sure: g.Sure})
 		}
 	}
 	return nil

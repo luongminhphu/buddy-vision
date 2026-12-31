@@ -4,6 +4,10 @@ import { icon } from './icons.js';
 import { tr } from './i18n.js';
 
 const GADGETS = { light: [tr('Đèn'), 'lightbulb'], siren: [tr('Còi'), 'siren'], lock: [tr('Khoá cửa'), 'lock'], curtain: [tr('Rèm'), 'blinds'] };
+// A later version's kind is shown by its name, with nothing to press.
+const kindOf = g => GADGETS[g.kind] ?? [tr('Thiết bị'), 'plug'];
+// The slider order that still waits, by gadget: whatever is pressed next replaces it.
+const waiting = new Map();
 const KINDS = { person: tr('Người'), vehicle: tr('Xe'), pet: tr('Vật nuôi'), motion: tr('Chuyển động') };
 
 export default function homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone, keepFocus }) {
@@ -63,7 +67,7 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
   const beside = g => (g.cameraId ? cameraName(g.cameraId) : far() ? homeName(g.node) : tr('Cổng thiết bị'));
 
   const gadgetState = g => g.problem || (g.isOn ? g.offAt ? tr`Đang bật, tự tắt lúc ${clock(g.offAt)}` : tr('Đang bật') : g.switchedAt ? g.kind === 'lock' ? tr`Mở gần nhất ${when(g.switchedAt)}` : tr`Đã tắt ${when(g.switchedAt)}` : tr('Chưa bấm lần nào'));
-  const curtainState = g => g.problem || (g.level === null ? tr('Chưa rõ đang mở bao nhiêu') : g.level <= 0 ? tr('Đã đóng') : g.level >= 100 ? tr('Đã mở hết') : tr`Đang mở ${Math.round(g.level)}%`);
+  const curtainState = g => g.problem || (g.level === null ? tr('Chưa rõ đang mở bao nhiêu') : g.level <= 0 ? tr('Đã đóng') : g.level >= 100 ? tr('Đã mở hết') : tr`Đang để mở ${Math.round(g.level)}%`);
 
   function gadgetRow(g, reload) {
     const curtain = g.kind === 'curtain', state_ = h('small', { className: g.problem ? 'failed' : '', role: 'status' }, curtain ? curtainState(g) : gadgetState(g));
@@ -77,22 +81,23 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
     const press = (body, done, ask) => async e => {
       const b = e.currentTarget;
       if (ask && !await confirm(ask, tr('Bật'))) return;
+      clearTimeout(waiting.get(g.id));
       await send(b, body, done);
     };
     // The order goes when the slider is let go; the arrow keys tell each step, so it waits for the last one.
     const slide = (name, help, min, body) => {
       const at = g.level === null ? null : Math.max(min, Math.round(g.level)), out = h('output', {}, at === null ? '' : `${at}%`);
-      let wait;
       const input = h('input', { type: 'range', min, max: 100, step: 1, 'aria-label': `${name} ${g.name}`, oninput: () => { out.textContent = `${input.value}%`; },
-        onchange: () => { clearTimeout(wait); wait = setTimeout(() => send(input, body(+input.value), tr`Đã chỉnh ${g.name}`), 600); } });
+        onchange: () => { clearTimeout(waiting.get(g.id)); waiting.set(g.id, setTimeout(() => send(input, body(+input.value), curtain ? tr`${g.name} đang chạy` : tr`Đã chỉnh ${g.name}`), 600)); } });
       input.value = at ?? min;
       return h('div', { className: 'range' }, h('span', {}, name, helpLink(help)), out, input); // a label would pass a tap on its words to the "?"
     };
     const may = can(g.kind === 'lock' ? 'admin' : 'operator');
     const act = (text, body, done, ask) => button('', text, press(body, done, ask), { 'aria-label': `${text} ${g.name}` });
-    return h('li', { className: 'switching' }, icon(GADGETS[g.kind][1]), h('div', {}, h('strong', {}, g.name), state_),
+    if (!GADGETS[g.kind]) return h('li', {}, icon(kindOf(g)[1]), h('div', {}, h('strong', {}, g.name)));
+    return h('li', { className: 'switching' }, icon(kindOf(g)[1]), h('div', {}, h('strong', {}, g.name), state_),
       may && (g.kind === 'lock' ? act(tr('Mở'), { on: true }, tr`Đã bật ${g.name}`, tr`Mở ${g.name}? Khoá tự đóng lại sau 10 giây.`)
-        : curtain ? [h('span', { className: 'acts' }, act(tr('Mở'), { on: true }, tr`Đã mở ${g.name}`), g.stops && act(tr('Dừng'), { stop: true }, tr`Đã dừng ${g.name}`), act(tr('Đóng'), { on: false }, tr`Đã đóng ${g.name}`)),
+        : curtain ? [h('span', { className: 'acts' }, act(tr('Mở'), { on: true }, tr`Đang mở ${g.name}`), g.stops && act(tr('Dừng'), { stop: true }, tr`Đã dừng ${g.name}`), act(tr('Đóng'), { on: false }, tr`Đang đóng ${g.name}`)),
           slide(tr('Độ mở'), 'curtain', 0, level => ({ level }))]
         : [!g.isOn && act(tr('Bật'), { on: true }, tr`Đã bật ${g.name}`, g.kind === 'siren' && tr`Bật ${g.name}? Còi tự tắt sau 1 phút.`), (g.isOn || g.problem) && act(tr('Tắt'), { on: false }, tr`Đã tắt ${g.name}`),
           g.dims && slide(tr('Độ sáng'), 'dim', 1, level => ({ on: true, level }))]));
@@ -119,14 +124,14 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
         : h('p', { className: 'info' }, tr('Không camera nào có thêm ngõ ra hoặc lệnh bật tắt.')), silent.length > 0 && h('p', { className: 'told failed' }, icon('triangle-alert'), h('span', {}, tr`Chưa hỏi được: ${silent.map(cameraName).join(', ')}`))].filter(Boolean));
     }));
     box.replaceChildren(...[h('h2', {}, icon('lightbulb'), tr('Thiết bị thông minh'), helpLink('gadgets')), h('p', { className: 'muted' }, tr('Đèn, còi, khoá, rèm nối vào camera hoặc cổng thiết bị bên dưới. Lời nhắc và Tự động hoá bật được đèn và còi, kể cả khi camera thấy người ở nhà khác.')),
-      h('ul', { className: 'people' }, list.map(g => h('li', {}, icon(GADGETS[g.kind][1]), h('div', {}, h('strong', {}, g.name), h('small', {}, `${GADGETS[g.kind][0]}, ${beside(g)}`)), iconButton('pencil', tr`Sửa ${g.name}`, () => editGadget(g, reload)),
+      h('ul', { className: 'people' }, list.map(g => h('li', {}, icon(kindOf(g)[1]), h('div', {}, h('strong', {}, g.name), h('small', {}, `${kindOf(g)[0]}, ${beside(g)}`)), GADGETS[g.kind] && iconButton('pencil', tr`Sửa ${g.name}`, () => editGadget(g, reload)),
         iconButton('trash-2', tr`Gỡ ${g.name}`, async e => { const c = e.currentTarget; if (await confirm(tr`Gỡ ${g.name}? Lời nhắc sẽ không bật thiết bị này nữa.`, tr('Gỡ'))) { await run(c, () => api('DELETE', `/api/gadgets/${g.id}`), tr('Đã gỡ thiết bị')); reload(); } })))),
       !list.length && h('p', {}, tr('Chưa có thiết bị nào.')), h('div', { className: 'row end' }, find), offer].filter(Boolean));
   });
 
   /** In a reminder: what it switches on besides telling the family. */
   function switching(watch) {
-    const usable = state.gadgets.filter(g => g.kind !== 'lock' && g.kind !== 'curtain');
+    const usable = state.gadgets.filter(g => g.kind === 'light' || g.kind === 'siren');
     if (!usable.length) return undefined;
     watch.switches ??= [];
     const box = h('div', { className: 'pair' }), draw = () => {

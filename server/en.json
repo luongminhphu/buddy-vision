@@ -1013,6 +1013,8 @@
   "Lần bấm gần nhất không tới được thiết bị.": "The last press didn't reach the device.",
   "Khoá cửa qua cổng thiết bị chưa dùng được. Hãy chọn đèn hoặc còi.": "Door locks can't be used through the device gateway yet. Choose light or siren.",
   "Rèm mở được từ 0 đến 100 phần trăm.": "A curtain opens from 0 to 100 percent.",
+  "Chưa chọn rèm mở bao nhiêu. Bấm Sửa, chọn phần trăm rồi lưu lại. Nếu đang dùng ứng dụng iPhone bản cũ thì sửa trên web.": "How far the curtain should open isn't chosen. Tap Edit, pick a percentage and save. With an older iPhone app, edit it on the web.",
+  "Hãy xác nhận đây là rèm, không phải cửa hay cổng.": "Confirm that this is a curtain, not a door or a gate.",
   "Chỉ đèn ở cổng thiết bị chỉnh được độ sáng, từ 1 đến 100 phần trăm.": "Only a light at the device gateway can be dimmed, from 1 to 100 percent.",
   "Rèm không bật theo giờ được. Hãy dùng Tự động hoá.": "A reminder can't move a curtain. Use Automations.",
   "Rèm chỉ là rèm. Muốn đổi loại thì gỡ rồi thêm lại.": "A curtain stays a curtain. To change the kind, remove it and add it again.",

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -267,10 +268,10 @@ func TestGatewayFromEndToEnd(t *testing.T) {
 	press(light, map[string]any{"on": false, "level": 20}, 400)
 	press(light, map[string]any{"on": true, "stop": true}, 400)
 	press(light, map[string]any{"on": true, "seconds": 600, "level": 40}, 204)
-	said(`{"brightness":40}`)
+	said(`{"brightness":40,"state":"ON"}`)
 	before, _ := a.store.gadget(light.ID)
 	press(light, map[string]any{"on": true, "level": 60}, 204)
-	said(`{"brightness":60}`)
+	said(`{"brightness":60,"state":"ON"}`)
 	if g, _ := a.store.gadget(light.ID); !g.IsOn || g.OffAt == 0 || g.OffAt != before.OffAt {
 		t.Error("dimming changed the time limit", before.OffAt, g.OffAt)
 	}
@@ -299,7 +300,7 @@ func TestGatewayFromEndToEnd(t *testing.T) {
 		return sensors[0].State == "ok"
 	})
 	d.say("zigbee2mqtt/Cửa chính", `{"contact":false}`)
-	for seen := map[string]bool{}; !seen[`{"brightness":25}`] || !seen[`{"position":25}`]; {
+	for seen := map[string]bool{}; !seen[`{"brightness":25,"state":"ON"}`] || !seen[`{"position":25}`]; {
 		select {
 		case got := <-orders:
 			seen[got] = true
@@ -313,6 +314,56 @@ func TestGatewayFromEndToEnd(t *testing.T) {
 	s, err := a.setupFor(home.ID, true)
 	if raw := jsonOf(s); err != nil || !strings.Contains(raw, `"curtain":true`) || !strings.Contains(raw, `"level":25`) {
 		t.Error(jsonOf(s), err)
+	}
+
+	// A program that knows no level saves what it read.
+	flows, err := a.store.automations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(flows, func(x automation) bool { return x.Name == "Tối" })
+	id := "/api/automations/" + jsonOf(flows[i].ID)
+	old := func(enabled bool, thens ...map[string]any) map[string]any {
+		return map[string]any{"name": "Tối", "enabled": enabled, "when": flow.When, "ifs": []any{}, "thens": thens}
+	}
+	lightOnly := map[string]any{"kind": "switch", "gadget": light.ID, "seconds": 60}
+	shut := map[string]any{"kind": "switch", "gadget": curtain.ID, "seconds": 0}
+	stored := func() []action {
+		x, err := a.store.automation(flows[i].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x.Thens
+	}
+	call("PUT", id, old(true, lightOnly, shut), 400, nil)  // it would now open the curtain all the way
+	call("PUT", id, old(false, lightOnly, shut), 200, nil) // switching it off changes nothing
+	if x := stored(); len(x) != 2 || x[0].Level == nil || *x[0].Level != 25 || x[1].Level == nil || *x[1].Level != 25 {
+		t.Error("the levels were lost", jsonOf(x))
+	}
+	call("PUT", id, old(true, lightOnly), 200, nil)
+	if x := stored(); x[0].Level == nil || *x[0].Level != 25 {
+		t.Error("the light lost its level", jsonOf(x))
+	}
+	call("PUT", id, old(true, map[string]any{"kind": "switch", "gadget": light.ID, "seconds": 60, "level": nil}), 200, nil)
+	if x := stored(); x[0].Level != nil {
+		t.Error("a level asked to go stayed", jsonOf(x))
+	}
+
+	// A spoke that could not move a curtain says it switched it on: nothing may close it later.
+	for len(orders) > 0 {
+		<-orders
+	}
+	if _, err := a.store.db.Exec(`UPDATE gadgets SET is_on = TRUE, off_at = 1 WHERE id = $1`, curtain.ID); err != nil {
+		t.Fatal(err)
+	}
+	a.switchOffDue(t.Context(), time.Now())
+	if g, _ := a.store.gadget(curtain.ID); g.IsOn || g.OffAt != 0 {
+		t.Errorf("%+v", g)
+	}
+	select {
+	case got := <-orders:
+		t.Error("a curtain was told", got)
+	case <-time.After(500 * time.Millisecond):
 	}
 
 	call("PUT", gateway, map[string]bool{"on": false}, 200, nil)

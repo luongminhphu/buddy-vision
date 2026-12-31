@@ -20,6 +20,7 @@ import (
 
 	mqtt "github.com/mochi-mqtt/server/v2"
 	"github.com/mochi-mqtt/server/v2/packets"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/luongminhphu/buddy-vision/server/spoke/matter"
 )
@@ -37,9 +38,12 @@ type Point struct {
 	Switch   bool     `json:"switch"`
 	// A level or a position that can be set, 0 to 100. Only a curtain's position: not that of a gate, a window or a door.
 	Set  bool   `json:"set,omitempty"`
+	Ask  bool   `json:"ask,omitempty"`  // of a position: a curtain only if whoever adds it says so
 	Of   string `json:"of,omitempty"`   // of a level: the switch of the same light
 	Stop bool   `json:"stop,omitempty"` // of a position: it can be stopped on the way
 
+	stopKey string          // the property that Zigbee2MQTT takes a stop in
+	told    int             // how often it told its value
 	max     float64         // of a level as the device counts it, 0 for percent
 	moving  bool            // it says that it is on its way
 	on, off json.RawMessage // how the device says and wants them, where it chooses its own words
@@ -78,8 +82,9 @@ var (
 // Order is what a device is asked to do.
 type Order struct {
 	Thing string `json:"thing"`
-	Point string `json:"point"` // a switch, or the position of a curtain
-	On    bool   `json:"on"`
+	Point string `json:"point"`          // a switch, or the position of a curtain
+	On    bool   `json:"on"`             // of a switch
+	Sure  bool   `json:"sure,omitempty"` // somebody said that it is a curtain, see Point.Ask
 	// 0 to 100: how bright the light of that switch shall be, or how far that curtain open.
 	Value *float64 `json:"value,omitempty"`
 	Stop  bool     `json:"stop,omitempty"` // of a curtain that moves
@@ -93,15 +98,63 @@ func (t *Thing) Dimmer(point string) *Point {
 	return nil
 }
 
-var (
-	curtains    = regexp.MustCompile(`(?i)curtain|blind|shade|drape|rèm|mành`)
-	notCurtains = regexp.MustCompile(`(?i)garage|gate|opener|pusher|skylight|gara|cổng|cửa cuốn`)
+// Whether a covering is a curtain.
+const (
+	coverShown = iota // a garage, a gate, a door, a window, an awning: never moved from here
+	coverAsk          // it doesn't say: whoever adds it has to
+	coverSure
 )
 
-// curtainByName says whether something names itself a curtain, where its make has no kind for that. When in doubt it is
-// none: a garage door must never pass for one.
-func curtainByName(text string) bool {
-	return curtains.MatchString(text) && !notCurtains.MatchString(text)
+var (
+	neverCurtains  = regexp.MustCompile(`gara|(^|[^a-z])gates?([^a-z]|$)|cổng|cửa cuốn|awning|mái che|mái hiên|opener|pusher|skylight`)
+	curtainPhrases = regexp.MustCompile(`(rèm|mành)( che)? cửa( sổ)?|window[ _-]?(covering|curtain|blind|shade)s?`)
+	openings       = regexp.MustCompile(`(^|[^a-z])(front|back|side)?(door|window)|cửa`)
+	curtains       = regexp.MustCompile(`curtain|blind|shade|rèm|mành`)
+)
+
+// saidOfIt reads a name or a description. never: it names something that no type and nobody's word makes a curtain.
+func saidOfIt(text string) (verdict int, never bool) {
+	text = strings.ToLower(norm.NFC.String(text)) // accents may come as characters of their own
+	if neverCurtains.MatchString(text) {
+		return coverShown, true
+	}
+	text = curtainPhrases.ReplaceAllString(text, " curtain ")
+	switch {
+	case openings.MatchString(text):
+		return coverShown, false
+	case curtains.MatchString(text):
+		return coverSure, false
+	}
+	return coverAsk, false
+}
+
+// covering judges by the Matter or Zigbee type (-1: none), by what the make says of the device and by the name that
+// people gave it. When in doubt it is no curtain: a garage door must never pass for one.
+func covering(kind int, about, name string) int {
+	its, never := saidOfIt(about)
+	theirs, neverToo := saidOfIt(name)
+	switch kind {
+	case 0, 1, 2, 3, 4, 8: // roller shade, drapery, lifting blind
+		its = coverSure
+	case -1, 255:
+	default: // awnings, shutters, screens
+		its = coverShown
+	}
+	switch {
+	case never || neverToo || its == coverShown:
+		return coverShown
+	case its == coverSure && theirs == coverShown: // a blind may well be named after its window
+		return coverAsk
+	case its == coverSure:
+		return coverSure
+	}
+	return theirs
+}
+
+// judge sets what may be done with a position that can be set.
+func (p *Point) judge(verdict int, canStop bool) {
+	p.Set, p.Ask = verdict == coverSure, verdict == coverAsk
+	p.Stop = canStop && verdict != coverShown
 }
 
 // YesNo says whether something is measured that is either so or not.
@@ -361,6 +414,7 @@ func (g *gateway) value(thing, point string, now time.Time) (value *float64, the
 func (g *gateway) order(ctx context.Context, o Order) error {
 	want := number01(o.On)
 	topic, payload, raw, measures, switched := "", "", "", "", ""
+	before := 0
 	var node uint64
 	var start *float64
 	g.mu.Lock()
@@ -369,20 +423,20 @@ func (g *gateway) order(ctx context.Context, o Order) error {
 		p := t.point(o.Point)
 		switch {
 		case p == nil:
-		case p.Switch && o.On && o.Value != nil:
-			switched, want = p.ID, min(max(*o.Value, 1), 100)
-			p = t.Dimmer(p.ID)
-		case p.Switch:
-		case p.Measures == Position && p.Set && (!o.Stop || p.Stop):
-			want = 100 * want
-			if o.Value != nil {
+		case p.Measures == Position && (p.Set || p.Ask && o.Sure) && (o.Stop && p.Stop || !o.Stop && o.Value != nil):
+			if !o.Stop {
 				want = min(max(*o.Value, 0), 100)
 			}
-		default:
+		case o.Stop || !p.Switch: // only a curtain stops
 			p = nil
+		case o.On && o.Value != nil:
+			// a light without a dimmer is simply switched on
+			if d := t.Dimmer(p.ID); d != nil {
+				switched, want, p = p.ID, min(max(*o.Value, 1), 100), d
+			}
 		}
 		if p != nil {
-			node, measures, start = t.node, p.Measures, p.Value
+			node, measures, start, before = t.node, p.Measures, p.Value, p.told
 			if t.own {
 				raw = p.raw
 			}
@@ -427,8 +481,9 @@ func (g *gateway) order(ctx context.Context, o Order) error {
 		}
 		g.mu.Unlock()
 	}
-	for end := time.Now().Add(orderWait); time.Now().Before(end); {
-		if g.did(o.Thing, point, switched, want, start) {
+	sent := time.Now()
+	for end := sent.Add(orderWait); time.Now().Before(end); {
+		if g.did(o.Thing, point, switched, want, start, before, sent) {
 			return nil
 		}
 		select {
@@ -441,7 +496,7 @@ func (g *gateway) order(ctx context.Context, o Order) error {
 }
 
 // did says whether the device has told what was asked of it. switched is the switch of a light that was dimmed.
-func (g *gateway) did(thing, point, switched string, want float64, start *float64) bool {
+func (g *gateway) did(thing, point, switched string, want float64, start *float64, before int, sent time.Time) bool {
 	v, there, _ := g.value(thing, point, time.Now())
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -451,8 +506,13 @@ func (g *gateway) did(thing, point, switched string, want float64, start *float6
 	}
 	switch p := t.point(point); p.Measures {
 	case Level: // devices count it in other steps, so it need not come back to the percent
+		if v == nil {
+			return false
+		}
 		on := t.point(switched)
-		return there && v != nil && math.Abs(*v-want) <= 2 && (on == nil || on.Value == nil || *on.Value == 1)
+		// a lamp may stop short of what was asked: once it has had its time, what it says then is where it stands
+		settled := math.Abs(*v-want) <= 2 || p.told > before && time.Since(sent) > time.Second
+		return there && settled && (on == nil || on.Value == nil || *on.Value == 1)
 	case Position: // a curtain takes its time: that it is on its way is enough
 		return p.moving || there && v != nil && (math.Abs(*v-want) <= 2 || start != nil && (want-*start)*(*v-*start) > 0)
 	default:
@@ -505,7 +565,7 @@ func cut(text string) string { return string([]rune(text)[:min(len([]rune(text))
 // has notes that the device can do that, and keeps the value it had.
 func (t *Thing) has(p Point) *Point {
 	if old := t.point(p.ID); old != nil {
-		p.Value = old.Value
+		p.Value, p.told = old.Value, old.told
 		*old = p
 		return old
 	}
@@ -521,6 +581,7 @@ func (b *book) tell(t *Thing, p *Point, value float64) {
 		return
 	}
 	p.Value = &value
+	p.told++
 	b.changed = append(b.changed, t.ID)
 }
 

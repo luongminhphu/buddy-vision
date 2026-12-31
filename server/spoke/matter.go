@@ -126,10 +126,6 @@ var matterKinds = map[uint32]matterWord{
 	0x43: {0x45, 0, Leak, "", is(positive)},
 }
 
-// What a cover says it is (WindowCovering, Type): roller shade, drapery and lifting blind are curtains. Awnings,
-// shutters, screens and whatever does not say are only shown.
-var matterCurtains = []uint32{0, 1, 2, 3, 4, 8}
-
 const (
 	levelControl, windowCovering = 0x08, 0x102
 	descriptor, bridged          = 0x1d, 0x39
@@ -232,8 +228,11 @@ func (n *matterNode) Plan(parts map[matter.Attribute]any) (watch []matter.Attrib
 				}
 			case Position:
 				kind, ok := matter.Number(get(e, windowCovering, 0))
-				p.Set = ok && slices.Contains(matterCurtains, uint32(kind))
-				p.Stop = p.Set
+				said := -1
+				if ok {
+					said = int(kind) // WindowCovering, Type
+				}
+				p.judge(covering(said, t.Model, t.Name), true)
 				moves := matter.Attribute{Endpoint: e, Cluster: windowCovering, ID: 0x0a}
 				n.spots[moves] = append(n.spots[moves], spot{id, p.ID, nil, true})
 				watch = append(watch, moves)
@@ -436,6 +435,8 @@ func (h *matterHome) order(ctx context.Context, node uint64, point, measures str
 	switch {
 	case measures == Level: // to that level and on with it: level, transition time, two options
 		cluster, command, arguments = levelControl, 4, []uint64{uint64(max(1, math.Round(value*254/100))), 0, 0, 0}
+	case stop && measures != Position:
+		return errors.New("only a curtain can be stopped")
 	case stop:
 		cluster, command = windowCovering, 2
 	case measures == Position:

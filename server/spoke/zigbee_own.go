@@ -98,6 +98,7 @@ type driverLine struct {
 		Set      bool     `json:"set"`
 		Stop     bool     `json:"stop"`
 		Value    *float64 `json:"value"`
+		Covering *int     `json:"covering"` // the type a covering names, if it does
 	} `json:"points"`
 }
 
@@ -516,13 +517,24 @@ func (s *Station) zigbeeSays(l *driverLine) {
 			if !slices.Contains(Measures, measures) || l.Lock && measures == OnOff {
 				continue
 			}
-			// the driver says set of a cover only where it is a curtain
 			settable := p.Set && !l.Lock && (measures == Level || measures == Position)
 			of := ""
 			if measures == Level {
 				of = switchOf(l, names, p.ID)
 			}
-			point := t.has(Point{ID: names[p.ID], Measures: measures, Unit: p.Unit, Switch: p.Switch && !l.Lock, raw: p.ID, Set: settable, Of: of, Stop: settable && p.Stop})
+			next := Point{ID: names[p.ID], Measures: measures, Unit: p.Unit, Switch: p.Switch && !l.Lock, raw: p.ID, Set: settable, Of: of}
+			if settable && measures == Position {
+				kind := -1
+				if p.Covering != nil {
+					kind = *p.Covering
+				}
+				curtain := covering(kind, l.Maker+" "+l.Model, t.Name)
+				if strings.HasPrefix(p.ID, "tuya") { // Tuya's motors of this kind also move gates
+					curtain = min(curtain, coverAsk)
+				}
+				next.judge(curtain, p.Stop)
+			}
+			point := t.has(next)
 			if point == nil {
 				continue
 			}

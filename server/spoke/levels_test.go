@@ -28,11 +28,25 @@ func (h *heard) all() []string {
 	return slices.Clone(h.list)
 }
 
-func TestCurtainByName(t *testing.T) {
-	for name, want := range map[string]bool{"Curtain motor": true, "Rèm phòng khách": true, "Roller blind": true,
-		"Garage door opener": false, "Cổng rèm": false, "Skylight blind opener": false, "Cửa cuốn": false, "Motor": false, "": false} {
-		if curtainByName(name) != want {
-			t.Errorf("%q", name)
+// What may be done with a covering, by its type (-1: it names none), what its make says and what people call it.
+func TestCovering(t *testing.T) {
+	combined := "Re\u0300m pho\u0300ng kha\u0301ch" // accents as characters of their own
+	for _, c := range []struct {
+		kind        int
+		about, name string
+		want        int
+	}{
+		{-1, "Curtain motor", "", coverSure}, {-1, "", "Rèm phòng khách", coverSure}, {-1, "", combined, coverSure}, {-1, "", "Roller blind", coverSure},
+		{-1, "", "Rèm cửa sổ", coverSure}, {-1, "", "Mành che cửa", coverSure}, {-1, "Window covering controller", "", coverSure},
+		{-1, "", "Motor", coverAsk}, {-1, "", "", coverAsk}, {-1, "Shutter switch", "Outdoor", coverAsk},
+		{-1, "Garage door opener", "", coverShown}, {-1, "", "Cổng rèm", coverShown}, {-1, "", "Co\u0302\u0309ng", coverShown}, {-1, "", "front_gate", coverShown},
+		{-1, "", "Cửa cuốn", coverShown}, {-1, "", "Cửa sổ", coverShown}, {-1, "", "Back door", coverShown}, {-1, "", "Window", coverShown}, {-1, "", "Awning", coverShown},
+		{-1, "Skylight blind opener", "", coverShown}, {-1, "Curtain motor", "Garage", coverShown},
+		{0, "", "", coverSure}, {4, "", "Phòng ngủ", coverSure}, {8, "", "", coverSure}, {0, "", "Cửa sổ phòng ngủ", coverAsk}, {0, "", "Cổng", coverShown},
+		{5, "", "Rèm", coverShown}, {6, "", "", coverShown}, {7, "", "Curtain", coverShown}, {9, "", "Blind", coverShown}, {255, "", "", coverAsk},
+	} {
+		if got := covering(c.kind, c.about, c.name); got != c.want {
+			t.Errorf("%d %q %q: %d, not %d", c.kind, c.about, c.name, got, c.want)
 		}
 	}
 }
@@ -87,7 +101,7 @@ func TestZigbeeLevels(t *testing.T) {
 		t.Error("a garage door was opened")
 	}
 	until(t, "three orders", func() bool { return len(said.all()) == 3 })
-	if got, want := strings.Join(said.all(), " "), `{"brightness":127} {"position":30} {"state":"STOP"}`; got != want {
+	if got, want := strings.Join(said.all(), " "), `{"brightness":127,"state":"ON"} {"position":30} {"state":"STOP"}`; got != want {
 		t.Error(got)
 	}
 }
@@ -208,7 +222,45 @@ func TestLevelsAlone(t *testing.T) {
 		t.Error("a curtain got a time limit", offAt, err)
 	}
 	until(t, "two orders", func() bool { return len(said.all()) == 2 })
-	if got := strings.Join(said.all(), " "); got != `{"brightness":30} {"position":30}` {
+	if got := strings.Join(said.all(), " "); got != `{"brightness":30,"state":"ON"} {"position":30}` {
+		t.Error(got)
+	}
+}
+
+// What the review of the first version found: a light that can't be dimmed, one that stops at its own lowest, a stop
+// sent to a plain switch, and a name typed with accents of their own.
+func TestLevelsTheAwkwardOnes(t *testing.T) {
+	s := gatewayStation(t, Setup{Gateway: "p"})
+	d, _ := connect(t, "p", "zigbee2mqtt/+/set", "")
+	sw := `{"type":"binary","name":"state","property":"state","access":7,"value_on":"ON","value_off":"OFF"}`
+	d.say("zigbee2mqtt/bridge/devices", `[{"ieee_address":"0x1","friendly_name":"plain","definition":{"model":"m","vendor":"v","exposes":[`+sw+`]}},
+		{"ieee_address":"0x2","friendly_name":"floor","definition":{"model":"m","vendor":"v","exposes":[{"type":"light","features":[`+sw+`,{"type":"numeric","name":"brightness","property":"brightness","access":7,"value_max":100}]}]}}]`)
+	until(t, "two", func() bool { return len(s.Gateway().Things) == 2 })
+	var said heard
+	d.when(func(topic, payload string) {
+		said.add(payload)
+		name := strings.TrimSuffix(topic, "/set")
+		if strings.Contains(payload, "brightness") {
+			d.say(name, `{"state":"ON","brightness":30}`) // it goes no lower
+		} else {
+			d.say(name, payload)
+		}
+	})
+	plain, floor := thingNamed(s, "plain"), thingNamed(s, "floor")
+	if err := order(t, s, plain.ID, "state", 40); err != nil {
+		t.Error("a light without a dimmer:", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	one := 1.0
+	if err := s.Order(ctx, Order{Thing: floor.ID, Point: "state", On: true, Value: &one}); err != nil {
+		t.Error("a lamp that ends at another level:", err)
+	}
+	n := len(said.all())
+	if s.Order(ctx, Order{Thing: plain.ID, Point: "state", Stop: true}) == nil {
+		t.Error("a stop was sent to a plug")
+	}
+	if got := said.all(); len(got) != n || got[0] != `{"state":"ON"}` || got[1] != `{"brightness":1,"state":"ON"}` {
 		t.Error(got)
 	}
 }

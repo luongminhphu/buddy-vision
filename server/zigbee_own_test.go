@@ -193,6 +193,57 @@ func TestOwnZigbee(t *testing.T) {
 	stick.next("order")
 	eventually(t, "switched off", has(socket, "state", 0))
 
+	// a dimmer and a curtain: the level and the stop reach the devices through the driver
+	const lamp, shade = "zigbee/0x0017880100000001", "zigbee/0x0017880100000009"
+	for _, name := range []string{"lamp", "shade"} {
+		if ok, _ := stick.do("join " + name); !ok {
+			t.Fatal(name + " was not let in")
+		}
+	}
+	point := func(id, measures string) (found string) {
+		eventually(t, measures, func() bool {
+			if x := thing(id); x != nil {
+				for _, p := range x.Points {
+					if p.Measures == measures && p.Value != nil {
+						found = p.ID
+					}
+				}
+			}
+			return found != ""
+		})
+		return found
+	}
+	press := func(device, option, kind, name string, body map[string]any) {
+		t.Helper()
+		call("POST", "/api/gadgets", map[string]any{"node": 0, "device": device, "option": option, "kind": kind, "name": name}, 204)
+		var id int64
+		if err := a.store.db.QueryRow(`SELECT id FROM gadgets WHERE name = $1`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		call("POST", fmt.Sprintf("/api/gadgets/%d/switch", id), body, 204)
+	}
+	// a ZCL order: frame control, sequence, command, then what it carries
+	ordered := func(command, carries string) {
+		t.Helper()
+		if l := stick.next("order"); len(l[2]) < 6 || l[2][4:6] != command || !strings.HasPrefix(l[2][6:], carries) {
+			t.Errorf("ordered %v, not command %s %s", l, command, carries)
+		}
+	}
+	on := point(lamp, spoke.OnOff)
+	point(lamp, spoke.Level)
+	press(lamp, on, "light", "Đèn mờ", map[string]any{"on": true, "level": 40})
+	ordered("04", "66") // move to level 102 of 254, and on with it
+	cover := point(shade, spoke.Position)
+	press(shade, cover, "curtain", "Rèm", map[string]any{"level": 30})
+	ordered("05", "46") // 70 % lifted
+	var curtain int64
+	a.store.db.QueryRow(`SELECT id FROM gadgets WHERE name = 'Rèm'`).Scan(&curtain)
+	call("POST", fmt.Sprintf("/api/gadgets/%d/switch", curtain), map[string]any{"stop": true}, 204)
+	ordered("02", "")
+	if _, err := a.store.db.Exec(`DELETE FROM gadgets WHERE name <> 'Đèn'`); err != nil {
+		t.Fatal(err)
+	}
+
 	// from the stick's frame to the flow's order leaving
 	var took []time.Duration
 	judged := func(state string) func() bool {

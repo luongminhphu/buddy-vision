@@ -278,7 +278,7 @@ func TestOwnLevels(t *testing.T) {
 	s := &Station{gateway: g}
 	var l driverLine
 	json.Unmarshal([]byte(`{"e":"device","id":"0x2","model":"m","online":true,"points":[{"id":"1/onOff","measures":"onOff","switch":true,"set":true},
-		{"id":"1/level","measures":"level","set":true,"value":40},{"id":"2/cover","measures":"cover","set":true,"stop":true,"value":10}]}`), &l)
+		{"id":"1/level","measures":"level","set":true,"value":40},{"id":"2/cover","measures":"cover","set":true,"stop":true,"covering":0,"value":10}]}`), &l)
 	s.zigbeeSays(&l)
 	x := g.things["zigbee/0x2"]
 	if x == nil || len(x.Points) != 3 {

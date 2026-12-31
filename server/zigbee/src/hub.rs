@@ -98,11 +98,6 @@ impl Device {
         self.has(zcl::DOOR_LOCK)
     }
 
-    /// Only a curtain is moved. Tuya's are known by their maker to be curtain motors.
-    fn curtain(&self, point: &str) -> bool {
-        point.starts_with("tuya") || self.covering.is_some_and(zcl::curtain)
-    }
-
     fn has(&self, cluster: u16) -> bool {
         self.endpoints.iter().any(|(_, c)| c.contains(&cluster))
     }
@@ -149,6 +144,7 @@ struct Order {
     until: Instant,
     again: Option<Instant>, // ask once more how it is
     reads: u8,
+    reported: bool, // a Tuya dimmer told its level since the order
 }
 
 #[derive(Default)]
@@ -238,9 +234,9 @@ impl Hub {
         let lock = d.lock();
         let points: Vec<Json> = d.points.iter().map(|p| {
             let unit = zcl::measure(p.measures).map_or("", |m| m.1);
-            let moved = p.measures == "cover" && d.curtain(&p.id);
-            let set = settable(p.measures) && !lock && (p.measures != "cover" || moved);
-            json!({"id": p.id, "measures": p.measures, "unit": unit, "switch": p.measures == "onOff" && !lock, "set": set, "stop": moved, "value": p.value})
+            // whether a covering is a curtain is the app's to decide, from the type it names
+            let cover = p.measures == "cover";
+            json!({"id": p.id, "measures": p.measures, "unit": unit, "switch": p.measures == "onOff" && !lock, "set": settable(p.measures) && !lock, "stop": cover, "covering": d.covering.filter(|_| cover), "value": p.value})
         }).collect();
         let line = json!({"e": "device", "id": id(ieee), "model": d.model, "maker": d.maker, "mains": d.mains, "lock": lock, "interviewed": d.done, "online": !d.offline, "points": points});
         self.say(line);
@@ -537,7 +533,22 @@ impl Hub {
             self.describe(ieee);
         }
         self.say(json!({"e": "value", "id": id(ieee), "point": point, "value": value}));
-        let fits = |o: &Order| o.ieee == ieee && o.point == point && (o.want - value).abs() <= 1.0 && (measures != "onOff" || o.want == value);
+        for o in self.orders.iter_mut().filter(|o| o.ieee == ieee && o.point == point) {
+            o.reported = true;
+        }
+        let lit = self.devices.get(&ieee).is_some_and(|d| d.points.iter().any(|p| p.id == "tuya1/onOff" && p.value == Some(1.0)));
+        // A lamp may stop short of the level asked for: what it says once asked again is where it stands. A Tuya dimmer
+        // has done it when it has told a level and that it is on, whichever comes last.
+        let fits = |o: &Order| {
+            if o.ieee != ieee {
+                false
+            } else if o.cluster == zcl::TUYA && o.point.ends_with("/level") {
+                o.reported && lit
+            } else {
+                let close = (o.want - value).abs() <= 1.0 && (measures != "onOff" || o.want == value);
+                o.point == point && (close || o.cluster == zcl::LEVEL && o.reads >= 2)
+            }
+        };
         for o in self.orders.extract_if(.., |o| fits(o)).collect::<Vec<_>>() {
             self.done(o.n, true, "state");
         }
@@ -940,8 +951,7 @@ impl Hub {
                 Some(dp) => (d.endpoints.iter().find(|e| e.1.contains(&zcl::TUYA))?.0, Some(dp.parse::<u8>().ok()?)),
                 None => (name.parse().ok()?, None),
             };
-            let allowed = settable(p.measures) && (p.measures != "cover" || d.curtain(&p.id));
-            (!d.lock() && allowed).then_some((d.nwk, endpoint, p.measures, what == "alarm", tuya))
+            (!d.lock() && settable(p.measures)).then_some((d.nwk, endpoint, p.measures, what == "alarm", tuya))
         });
         let Some((nwk, endpoint, measures, siren, tuya)) = found else {
             self.done(n, false, "there is nothing to set there");
@@ -968,6 +978,16 @@ impl Hub {
         for o in self.orders.extract_if(.., |o| o.ieee == ieee && o.point == point).collect::<Vec<_>>() {
             self.done(o.n, false, "another order came after it");
         }
+        // a Tuya dimmer keeps its light off when only the level is set
+        if tuya.is_some() && measures == "level" {
+            let (sequence, tag) = (self.next(), self.next_tag());
+            let mut data = vec![0x11, sequence, 0x00];
+            data.extend(zcl::tuya_order(sequence, 1, "onOff", 1.0));
+            if !radio.send(&frame(nwk, PROFILE, zcl::TUYA, endpoint, data), tag)? {
+                self.done(n, false, "the stick is too busy");
+                return Ok(());
+            }
+        }
         let (sequence, tag) = (self.next(), self.next_tag());
         let (cluster, attribute, data) = if let Some(dp) = tuya {
             let mut data = vec![0x11, sequence, 0x00];
@@ -993,7 +1013,7 @@ impl Hub {
             (cluster, attribute, zcl_frame(true, sequence, command, &rest))
         };
         let until = Instant::now() + PATIENCE + Duration::from_secs(2);
-        self.orders.push(Order { n, ieee, point: point.to_string(), endpoint, cluster, attribute, want, sequence, tag, until, again: None, reads: 0 });
+        self.orders.push(Order { n, ieee, point: point.to_string(), endpoint, cluster, attribute, want, sequence, tag, until, again: None, reads: 0, reported: false });
         if !radio.send(&frame(nwk, PROFILE, cluster, endpoint, data), tag)? {
             self.orders.pop();
             self.done(n, false, "the stick is too busy");
