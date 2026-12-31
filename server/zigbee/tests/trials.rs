@@ -369,7 +369,7 @@ fn a_port_in_use_or_silent_is_told() {
     let mut second = Bv::start(&stick.path, &folder("twice2").join("zigbee.json"));
     assert!(second.event("fatal")["why"].as_str().unwrap().contains("can't be opened"));
     assert_eq!(second.exit(), 3);
-    bv.end();
+    bv.kill(); // a killed one leaves nothing behind that keeps the next one out
     stick.lock().faults.lose = 1000;
     let mut bv = Bv::start(&stick.path, &folder("silent").join("zigbee.json"));
     assert_eq!(bv.event("fatal")["why"], "the stick does not answer");

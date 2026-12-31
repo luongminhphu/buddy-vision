@@ -1,6 +1,6 @@
 {
   "version": "1.44.0",
-  "date": "2026-12-31T15:29:00+07:00",
+  "date": "2026-12-31T16:47:00+07:00",
   "title": {"vi": "Zigbee ngay trên Buddy OS", "en": "Zigbee built into Buddy OS"},
   "new": [
     {"vi": "Buddy OS nhận USB Zigbee chip Silicon Labs và ghép thiết bị ngay trong app, không cần Zigbee2MQTT. Mới chỉ thử với thiết bị giả lập, chưa thử với USB và thiết bị thật.", "en": "Buddy OS takes a Silicon Labs Zigbee stick and pairs devices right in the app, without Zigbee2MQTT. It has only been tried with imitation devices, not yet with a real stick or devices."},
