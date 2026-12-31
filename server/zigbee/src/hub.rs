@@ -422,7 +422,6 @@ impl Hub {
             return self.device_object(radio, m);
         }
         let Some(ieee) = self.by_nwk(m.nwk) else { return self.stranger(radio, m.nwk) };
-        let answer = self.answered(ieee, &m);
         let Some((h, body)) = zcl::header(&m.data) else { return Ok(()) };
         match (h.own, h.command) {
             (false, zcl::REPORT | zcl::READ_ANSWER) => self.attributes(ieee, m.source, m.cluster, zcl::attributes(body, h.command == zcl::READ_ANSWER)),
@@ -458,6 +457,8 @@ impl Hub {
             }
             _ => {}
         }
+        // after what it says is noted: the interview may be complete with this
+        let answer = self.answered(ieee, &m);
         // some devices repeat themselves until they are told that they were heard
         if !h.quiet && !answer && (h.own || h.command == zcl::REPORT) {
             let data = vec![0x10, h.sequence, zcl::DEFAULT_ANSWER, h.command, 0];
@@ -682,7 +683,7 @@ impl Hub {
                 if let Some(d) = self.devices.get_mut(&ieee) {
                     d.waiting = Some(Waiting { sequence, zdo: message.profile == 0, until: now + PATIENCE, tries: tries + 1 });
                 }
-            } else if matches!(step, Step::Endpoints | Step::Simple(_)) {
+            } else if matches!(step, Step::Node | Step::Endpoints | Step::Simple(_)) {
                 self.gave_up(ieee);
             } else {
                 self.step_done(ieee);
