@@ -346,6 +346,9 @@ func (a *app) serveNow(w http.ResponseWriter, r *http.Request, t *ticket, s *str
 				return
 			}
 			a.live.used(t)
+			if !t.once {
+				forLiveVideo(r.Context()) // one answer that never ends: the line may turn bad on the way
+			}
 			if v.sound {
 				s.heard.Store(time.Now().Unix())
 			}
