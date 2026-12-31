@@ -404,7 +404,7 @@ func (a *app) automate(o occurrence) {
 	}
 	var wg spoke.Group
 	for _, x := range list {
-		if x.fits(o, areas) {
+		if x.fits(o, areas) && !a.went(x.ID, o) {
 			wg.Go(func() { a.start(x, o) })
 		}
 	}
@@ -415,11 +415,14 @@ func (a *app) automate(o occurrence) {
 func (a *app) start(x automation, o occurrence) {
 	defer spoke.Caught()
 	camera := a.cameraName(o.cameraID)
-	if rests, err := a.store.rests(x, o); err != nil || rests {
-		if err != nil {
-			slog.Error("automation", "id", x.ID, "err", err)
+	// claimRun looks too. Before it, only where asking the AI costs something, or where claimRun lets a flow by the clock pass.
+	if _, asks := x.condition("ask"); asks || x.When.Kind == "time" {
+		if rests, err := a.store.rests(x, o); err != nil || rests {
+			if err != nil {
+				slog.Error("automation", "id", x.ID, "err", err)
+			}
+			return
 		}
-		return
 	}
 	if c, ok := x.condition("who"); ok {
 		if yes, err := a.whoHolds(c, o.at, o.cameraID); err != nil || !yes {
@@ -502,6 +505,8 @@ func (a *app) askFor(x automation, c condition, o occurrence) bool {
 	return err == nil && got.State == "yes"
 }
 
+const switchFailed = "Không bật được thiết bị. Hãy kiểm tra nó, hoặc camera nối với nó, còn kết nối không."
+
 type outcome struct {
 	Kind   string `json:"kind"`
 	Failed string `json:"failed"`
@@ -543,7 +548,7 @@ func (a *app) perform(x automation, o occurrence, camera string, test bool) []ou
 				done[i].Failed = known.message
 			} else if err != nil {
 				slog.Warn("automation failed", "id", x.ID, "do", t.Kind, "err", err)
-				done[i].Failed = map[string]string{"switch": "Không bật được thiết bị. Hãy kiểm tra nó, hoặc camera nối với nó, còn kết nối không."}[t.Kind]
+				done[i].Failed = map[string]string{"switch": switchFailed}[t.Kind]
 				if done[i].Failed == "" {
 					done[i].Failed = "Máy chủ gặp lỗi. Hãy thử lại sau."
 				}

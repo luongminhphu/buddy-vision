@@ -13,5 +13,5 @@ changed=$(git diff --name-only --no-renames origin/main...HEAD -- server deploy 
 has() { grep -qE "$1" <<< "$changed" && echo true || echo false; }
 # Whatever is not named here counts as part of the image, so a new folder that the Dockerfile lacks is found on the branch.
 rest=$(grep -vE '^server/([^/]+\.(go|test\.mjs)|en\.json|makers\.txt|web/.*|releases/.*)$|_test\.go$|\.md$' <<< "$changed" || true)
-printf '%s\n' "chips=$one" "rust=$(has '^server/(camera|face)/|^\.github/')" "package=$([ -n "$rest" ] && echo true || echo false)"
+printf '%s\n' "chips=$one" "rust=$(has '^server/(camera|face|zigbee)/|^\.github/')" "package=$([ -n "$rest" ] && echo true || echo false)"
 echo "::notice::Changed in the image: $(paste -sd" " - <<< "${rest:-nothing}" | cut -c1-300)" >&2

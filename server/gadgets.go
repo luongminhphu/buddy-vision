@@ -128,6 +128,11 @@ func (a *app) turn(ctx context.Context, g gadget, on bool, seconds int64, now ti
 		}
 	}
 	err := a.send(ctx, g, value)
+	return errors.Join(err, a.switched(g, on, err, now))
+}
+
+// switched keeps what came of a command that was sent: err is what sending it said.
+func (a *app) switched(g gadget, on bool, err error, now time.Time) error {
 	problem := ""
 	if err != nil {
 		slog.Warn("gadget not switched", "gadget", g.ID, "camera", g.CameraID, "err", err)
@@ -150,7 +155,7 @@ func (a *app) turn(ctx context.Context, g gadget, on bool, seconds int64, now ti
 		}
 		_, saved = a.store.db.Exec(`UPDATE gadgets SET off_at = $1, problem = $2 WHERE id = $3`, now.Add(wait).Unix(), problem, g.ID)
 	}
-	return errors.Join(err, saved)
+	return saved
 }
 
 // tellHome gives another home what changed there.

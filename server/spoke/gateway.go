@@ -36,6 +36,7 @@ type Point struct {
 	Switch   bool     `json:"switch"`
 
 	on, off json.RawMessage // how the device says and wants them, where it chooses its own words
+	raw     string          // its name at our own Zigbee driver
 }
 
 // What a point can measure. The first ones are a yes or no, see YesNo.
@@ -56,11 +57,16 @@ const (
 	Power       = "power"
 	Energy      = "energy"
 	Battery     = "battery"
+	// told, not yet set by any screen
+	Level    = "level"    // of a dimmer, in %
+	Position = "position" // of a cover: how far it is open, in %
+	Voltage  = "voltage"
+	Current  = "current"
 )
 
 var (
 	yesNo    = []string{OnOff, Contact, Occupancy, Leak, Smoke, Gas, Vibration}
-	Measures = append(slices.Clone(yesNo), Temperature, Humidity, Pressure, Illuminance, CO2, PM25, Power, Energy, Battery)
+	Measures = append(slices.Clone(yesNo), Temperature, Humidity, Pressure, Illuminance, CO2, PM25, Power, Energy, Battery, Level, Position, Voltage, Current)
 )
 
 // YesNo says whether something is measured that is either so or not.
@@ -77,6 +83,7 @@ type Thing struct {
 	Paired bool    `json:"paired"` // here, over Matter or with the Zigbee stick of this machine, so it can be removed here too
 
 	address string // where the dialect sends orders
+	own     bool   // of our own Zigbee driver, which needs no broker
 	node    uint64 // of Matter, which needs no broker; 0 for all others
 }
 
@@ -124,6 +131,7 @@ type gateway struct {
 	dialects []dialect
 	zigbee   zigbeeHelper
 	matter   *matterHome
+	own      *OwnZigbee // nil where Zigbee2MQTT serves the stick
 }
 
 // openGateway starts one, once the one before has let go of the port, and tries again until it can listen.
@@ -310,7 +318,8 @@ func (g *gateway) value(thing, point string, now time.Time) (value *float64, the
 		return nil, false, now.Sub(g.since) > wait
 	}
 	v := *t.point(point).Value
-	return &v, (g.broker != nil || t.node != 0) && t.Online && now.Unix()-t.Heard < int64(quietFor/time.Second), true
+	// our own driver knows by itself who is still there
+	return &v, (g.broker != nil || t.node != 0 || t.own) && t.Online && (t.own || now.Unix()-t.Heard < int64(quietFor/time.Second)), true
 }
 
 // order switches something and waits until the device says that it did.
@@ -321,12 +330,19 @@ func (g *gateway) order(ctx context.Context, thing, point string, on bool) error
 	}
 	topic, payload := "", ""
 	var node uint64
+	raw := "" // at our own driver
 	g.mu.Lock()
-	home := g.matter
+	home, own := g.matter, g.own
 	if t := g.things[thing]; t != nil && t.Online {
 		if p := t.point(point); p != nil && p.Switch {
 			node = t.node
+			if t.own {
+				raw = p.raw
+			}
 			for _, d := range g.dialects {
+				if t.own {
+					break
+				}
 				if topic, payload = d.order(t, p, on); topic != "" {
 					break
 				}
@@ -335,6 +351,9 @@ func (g *gateway) order(ctx context.Context, thing, point string, on bool) error
 	}
 	g.mu.Unlock()
 	switch {
+	case raw != "" && own != nil:
+		// it says "done" only once the device itself has confirmed
+		return own.ask(ctx, map[string]any{"do": "set", "id": strings.TrimPrefix(thing, "zigbee/"), "point": raw, "value": want})
 	case node != 0 && home != nil:
 		if err := home.order(ctx, node, point, on); err != nil {
 			return err
@@ -365,11 +384,23 @@ type book struct {
 	things  map[string]*Thing
 	changed []string
 	answers [][2]string // topic and payload
+	own     bool        // written by our own driver
 }
 
-// thing returns the device with that id, a new one if need be. nil: there are too many.
+// get is the device with that id, or nil. Those of our own driver are only its to write.
+func (b *book) get(id string) *Thing {
+	if t := b.things[id]; t != nil && (b.own || !t.own) {
+		return t
+	}
+	return nil
+}
+
+// thing returns the device with that id, a new one if need be. nil: there are too many, or it is not ours to write.
 func (b *book) thing(id, name, model, address string) *Thing {
 	t := b.things[id]
+	if t != nil && t.own && !b.own {
+		return nil
+	}
 	if t == nil {
 		if len(b.things) >= maxThings || len(id) > 200 {
 			return nil
@@ -436,6 +467,9 @@ func (s *Station) door(password string, fabric *matter.Fabric) {
 		s.gateway = nil
 	}
 	if s.gateway != nil {
+		s.gateway.mu.Lock()
+		s.gateway.own = s.Own
+		s.gateway.mu.Unlock()
 		s.gateway.know(fabric)
 	}
 }
@@ -444,6 +478,18 @@ func (s *Station) entrance() *gateway {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.gateway
+}
+
+// OwnThing says whether our own driver has that device.
+func (s *Station) OwnThing(id string) bool {
+	g := s.entrance()
+	if g == nil {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	t := g.things[id]
+	return t != nil && t.own
 }
 
 // Gateway tells what is connected.

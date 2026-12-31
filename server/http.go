@@ -29,6 +29,7 @@ type app struct {
 	pair        *pair // the other hub, if there is one
 	auth        *auth
 	live        *liveManager
+	atOnce      atOnce // the flows that switch before the database is asked, see atonce.go
 	providersMu sync.Mutex
 	providers   []*provider            // set up with Google and Microsoft
 	asker       atomic.Pointer[asker]  // nil when no AI is set up; an admin can change it while others use it
@@ -88,6 +89,15 @@ type request struct {
 }
 
 type handler func(http.ResponseWriter, *request) error
+
+// learns is for what changes a flow, a gadget or a sensor. The memory has it before the answer goes out, which stays in
+// the server's buffer until the handler returns.
+func (a *app) learns(change handler) handler {
+	return func(w http.ResponseWriter, r *request) error {
+		defer a.relearn()
+		return change(w, r)
+	}
+}
 
 func (a *app) routes() http.Handler {
 	mux := http.NewServeMux()
@@ -227,9 +237,9 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/homes/{id}/rules", admin, a.putRules},
 		{"DELETE /api/homes/{id}/rules", admin, a.removeRules},
 		{"GET /api/gadgets/found", admin, a.findGadgets},
-		{"POST /api/gadgets", admin, a.saveGadget},
-		{"PUT /api/gadgets/{id}", admin, a.saveGadget},
-		{"DELETE /api/gadgets/{id}", admin, a.removeGadget},
+		{"POST /api/gadgets", admin, a.learns(a.saveGadget)},
+		{"PUT /api/gadgets/{id}", admin, a.learns(a.saveGadget)},
+		{"DELETE /api/gadgets/{id}", admin, a.learns(a.removeGadget)},
 		{"POST /api/places", admin, a.savePlace},
 		{"PUT /api/places/{id}", admin, a.savePlace},
 		{"DELETE /api/places/{id}", admin, a.removePlace},
@@ -253,9 +263,9 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/zigbee", admin, a.putZigbee},
 		{"PUT /api/zigbee/pairing", admin, a.pairZigbee},
 		{"POST /api/zigbee/remove", admin, a.removeZigbee},
-		{"POST /api/sensors", admin, a.saveSensor},
-		{"PUT /api/sensors/{id}", admin, a.saveSensor},
-		{"DELETE /api/sensors/{id}", admin, a.removeSensor},
+		{"POST /api/sensors", admin, a.learns(a.saveSensor)},
+		{"PUT /api/sensors/{id}", admin, a.learns(a.saveSensor)},
+		{"DELETE /api/sensors/{id}", admin, a.learns(a.removeSensor)},
 		{"GET /api/second", admin, a.getSecond},
 		{"POST /api/second", admin, a.addSecond},
 		{"DELETE /api/second", admin, a.removeSecond},
@@ -326,10 +336,10 @@ func (a *app) routes() http.Handler {
 		{"DELETE /api/questions/{id}", admin, a.removeQuestion},
 		{"GET /api/automations", admin, a.listAutomations},
 		{"GET /api/menu", viewer, a.listMenu},
-		{"POST /api/automations", admin, a.saveAutomation},
-		{"PUT /api/automations/{id}", admin, a.saveAutomation},
-		{"DELETE /api/automations/{id}", admin, a.removeAutomation},
-		{"PUT /api/automations/{id}/skips", operator, a.skipAutomation},
+		{"POST /api/automations", admin, a.learns(a.saveAutomation)},
+		{"PUT /api/automations/{id}", admin, a.learns(a.saveAutomation)},
+		{"DELETE /api/automations/{id}", admin, a.learns(a.removeAutomation)},
+		{"PUT /api/automations/{id}/skips", operator, a.learns(a.skipAutomation)},
 		{"POST /api/automations/try", admin, a.tryAutomation},
 		{"POST /api/automations/draft", admin, a.draftAutomation},
 		{"POST /api/automations/{id}/run", admin, a.testAutomation},

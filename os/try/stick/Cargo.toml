@@ -1,0 +1,13 @@
+[package]
+name = "stick"
+version = "0.1.0"
+edition = "2024"
+
+# The stand-in Zigbee stick of server/zigbee's trials as a program of its own, for the trials of the app.
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+strip = true

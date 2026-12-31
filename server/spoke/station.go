@@ -95,6 +95,9 @@ type Station struct {
 	SetClock func(now time.Time) error // nil where the machine has a clock of its own
 	Hub      bool                      // this is the hub itself, which is never cut off from itself
 	Helper   func() string             // the password of Zigbee2MQTT on this machine; nil where there is none
+	Own      *OwnZigbee                // runs the Zigbee stick of this machine in the place of Zigbee2MQTT; nil where it can not
+	// Instant hears at once of a sensor that got into a state that may start a flow. It is called with mu held.
+	Instant func(sensor int64, state string, value *float64, at int64)
 
 	mu    sync.Mutex
 	list  []*watched
@@ -125,7 +128,8 @@ type watched struct {
 	state   string
 	poked   bool
 	misses  int
-	beyond  int // how often in a row it was in another state than told
+	beyond  int  // how often in a row it was in another state than told
+	seen    bool // it has said something since this program started
 	told    time.Time
 	last    int64 // the time of the last reading
 	silence int   // so many misses make it silent
@@ -370,6 +374,9 @@ func (s *Station) note(ctx context.Context, w *watched, value *float64, there bo
 		return false
 	}
 	cut := s.cut(now)
+	// The first after a start may be what the database holds already: only the ordinary way can tell, so not Instant.
+	first := was == "" || there && !w.seen
+	w.seen = w.seen || there
 	r := Reading{w.ID, max(now.Unix(), w.last+1), value, w.state, cut} // two in one second are two all the same
 	if r.At > now.Unix()+5 {                                           // the clock was set back
 		r.At = now.Unix()
@@ -380,8 +387,12 @@ func (s *Station) note(ctx context.Context, w *watched, value *float64, there bo
 		if !s.alone.linked {
 			s.write(now)
 		}
-		if cut && w.Starts(was, w.state) {
-			s.sensed(ctx, w.ID, w.state, now)
+		if w.Starts(was, w.state) {
+			if cut {
+				s.sensed(ctx, w.ID, w.state, now)
+			} else if s.Instant != nil && !first {
+				s.Instant(w.ID, w.state, value, r.At)
+			}
 		}
 	}
 	return true

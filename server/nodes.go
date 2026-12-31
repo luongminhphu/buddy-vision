@@ -83,6 +83,8 @@ func (a *app) watchNodes(ctx context.Context) {
 	a.nodes.started = time.Now()
 	a.nodes.mu.Unlock()
 	a.nodes.station.Hub, a.nodes.station.Helper = true, func() string { return fact(zigbeeSettings(), "key") }
+	a.relearn()
+	a.nodes.station.Instant = a.atOnceFor
 	a.giveSetupHere()
 	go spoke.Steady(ctx, a.nodes.station.Run)
 	go spoke.Steady(ctx, func(ctx context.Context) {
@@ -92,7 +94,11 @@ func (a *app) watchNodes(ctx context.Context) {
 	})
 	var sampled time.Time
 	for {
+		a.relearn() // for what changes without an admin, such as a restored backup
 		followStick()
+		if m, ok := a.zigbeeElsewhere(); ok {
+			a.tellAdmins(m)
+		}
 		a.measureHub()
 		hub.each(func(l *spokeLink) {
 			a.measureSpoke(ctx, l)

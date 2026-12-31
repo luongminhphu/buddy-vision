@@ -10,6 +10,7 @@ mod disk;
 mod net;
 mod settings;
 mod shared;
+mod stick;
 mod sys;
 mod time;
 
@@ -518,6 +519,8 @@ fn hear(who: &UnixStream, boot: &Boot, broken: Option<&disk::Disk>, tell: &Sende
             let p = PROGRAMS.iter().find(|p| p.name == more).ok_or_else(|| Error::other("what?"))?;
             tell.send(Event::Again(p.name)).map(|()| String::new()).map_err(Error::other)
         }
+        // the Zigbee stick that the app was told to use; "stick" alone takes it back
+        "stick" => stick::hand(more, "/sys/class/tty".as_ref(), "/dev".as_ref(), APP).map(|()| String::new()),
         "restart" => {
             ENDING.store(true, Relaxed);
             tell.send(Event::Restart).map(|()| String::new()).map_err(Error::other)

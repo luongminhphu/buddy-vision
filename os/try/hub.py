@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tries the hub on an emulated machine: unshare -rn python3 hub.py <arch> <folder that prepare-hub.sh made> <trial>...
 Here the app itself runs, with its database. Without the name of a trial it lists them."""
-import asyncio, base64, hashlib, http.client, http.server, importlib, json, os, re, shutil, socket, ssl, struct, subprocess, sys, tempfile, threading, time
+import asyncio, base64, hashlib, http.client, http.server, importlib, json, os, queue, re, shutil, socket, ssl, struct, subprocess, sys, tempfile, threading, time
 
 import house
 
@@ -402,6 +402,144 @@ def second(m):
         subprocess.run(["rm", "-rf", "--one-file-system", lead.home])  # should one of the two still be there
 
 
+class Stick:
+    """The stand-in Zigbee stick of stick/: a program on this machine that the emulator offers as a USB serial port."""
+
+    def __init__(self):
+        path = os.environ.get("STICK", f"{base.__file__.rsplit('/', 1)[0]}/stick/target/release/stick")
+        self.program = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.lines = queue.Queue()
+        threading.Thread(target=lambda: [self.lines.put(line.split()) for line in self.program.stdout], daemon=True).start()
+        self.port = self.next("port")[1]
+
+    def next(self, word, wait=60 * base.SLOW):
+        end = time.monotonic() + wait
+        while True:
+            line = self.lines.get(timeout=max(0.1, end - time.monotonic()))
+            if line[0] == word:
+                return line
+
+    def do(self, words):
+        self.program.stdin.write(words + "\n")
+        self.program.stdin.flush()
+        return self.next("done")[1] == "true"
+
+
+def zigbee(m):
+    """A Zigbee stick is taken into use, devices pair, and a flow switches one. After a power cut all of it goes on without pairing again, as after the stick was pulled out."""
+    stick = Stick()
+    plug = {"driver": "usb-serial", "chardev": "z", "id": "u", "serial": "Zigbee-trial"}
+    m.more = ["-chardev", f"serial,id=z,path={stick.port}", "-device", ",".join([plug["driver"], *(f"{k}={v}" for k, v in plug.items() if k != "driver")]),
+              # another serial port of the same chip, which does not call itself a Zigbee one, such as a UPS
+              "-chardev", "null,id=n", "-device", "usb-serial,chardev=n,id=other,serial=UPS"]
+    token, door, socket_ = "a-session-of-this-trial-only", "zigbee/0x00124b0000000003", "zigbee/0x0017880100000002"
+
+    def api(method, path, body=None, want=(200, 204)):
+        c = http.client.HTTPSConnection(house.THERE, timeout=30 * base.SLOW, context=ANY)
+        try:
+            c.request(method, path, None if body is None else json.dumps(body), {"Authorization": f"Bearer {token}"})
+            r = c.getresponse()
+            said = r.read()
+            assert r.status in want, f"{method} {path}: {r.status} {said}"
+            return json.loads(said) if said else None
+        finally:
+            c.close()
+
+    def until(what, good, wait=60 * base.SLOW):
+        end, said = time.monotonic() + wait, None
+        while time.monotonic() < end:
+            try:
+                said = api("GET", "/api/gateways")[0]
+                if good(said):
+                    return said
+            except (OSError, http.client.HTTPException) as e:
+                said = e
+            time.sleep(0.5)
+        raise AssertionError(f"never {what}: {said}")
+
+    def phase(want):
+        return until(want, lambda g: (g.get("zigbee") or {}).get("phase") == want)
+
+    def things(g):
+        return {t["id"]: t for t in g["things"] if t["online"]}
+
+    def owners(port, mine):
+        """The port in use is the app's, and every other serial port stays root's."""
+        for name in m.ask("list /sys/class/tty").split():
+            if name.startswith("ttyUSB"):
+                want = "10001" if mine and port == f"/dev/{name}" else "0"
+                m.until(f"owner /dev/{name}", lambda uid: uid == want, 30 * base.SLOW)
+
+    def locked_in():
+        """The driver can't gain rights, and the kernel filters what it may ask."""
+        for pid in m.ask("list /proc").split():
+            status = m.ask(f"read /proc/{pid}/status") if pid.isdigit() else ""
+            facts = dict(line.split(":", 1) for line in status.split("|") if ":" in line)
+            if facts.get("Name", "").strip() == "bv-zigbee":
+                is_((facts["NoNewPrivs"].strip(), facts["Seccomp"].strip()), ("1", "2"))
+                return
+        raise AssertionError("the driver does not run")
+
+    def flow(what):
+        """The door opens, and the flow's order reaches the stick."""
+        m.until("sql select state from sensors", lambda s: s == "ok", 60 * base.SLOW)
+        time.sleep(1.1)  # one reading of a sensor a second
+        began = time.monotonic()
+        stick.do("alarm door 1")
+        stick.next("order")
+        print(f"   {what}: {(time.monotonic() - began) * 1000:.0f} ms from the door to the order, in an emulator")
+        time.sleep(1.1)
+        stick.do("alarm door 0")
+
+    m.on().well()
+    m.ask("sql with u as (insert into users (provider, principal, role, name) values ('google', 'someone@house.test', 'admin', 'Someone') on conflict (provider, principal) do update set role = 'admin' returning id) "
+          f"insert into sessions select '{hashlib.sha256(token.encode()).hexdigest()}', id, extract(epoch from now())::bigint, extract(epoch from now())::bigint from u")
+    g = until("a stick found", lambda g: (g.get("zigbee") or {}).get("sticks"))
+    assert g["zigbee"]["own"], g
+    api("PUT", "/api/nodes/0/gateway", {"on": True})
+    assert len(g["zigbee"]["sticks"]) == 1, g
+    api("PUT", "/api/zigbee", {"on": True, "port": g["zigbee"]["sticks"][0]["port"], "adapter": "ember"})
+    g = phase("running")
+    owners(g["zigbee"]["port"], True)
+    locked_in()
+    api("PUT", "/api/zigbee/pairing", {"on": True})
+    for name in "door", "plug":
+        assert stick.do(f"join {name}"), name
+    until("both paired", lambda g: {door, socket_} <= things(g).keys() and any(p["id"] == "state" and p["value"] == 1 for p in things(g)[socket_]["points"]))
+    api("POST", "/api/sensors", {"node": 0, "kind": "device", "address": door, "field": "contact", "measures": "contact", "name": "Door", "unit": "", "low": None, "high": None})
+    api("POST", "/api/gadgets", {"node": 0, "device": socket_, "option": "state", "kind": "light", "name": "Light"})
+    sensor, gadget = (int(m.ask(f"sql select id from {t}")) for t in ("sensors", "gadgets"))
+    api("POST", "/api/automations", {"name": "Door lights", "enabled": True, "when": {"kind": "sensor", "sensors": [sensor], "becomes": "high"}, "ifs": [], "thens": [{"kind": "switch", "gadget": gadget, "seconds": 3600}]})
+    api("POST", f"/api/gadgets/{gadget}/switch", {"on": False})
+    stick.next("order")
+    stick.do("alarm door 0")
+    flow("first")
+    m.until("sql select count(*) from gateways where zigbee_enc is not null", lambda s: s == "1", 30)
+
+    time.sleep(6)  # the driver writes what it knows of the devices at most every 5 s
+    m.cut()
+    m.on().well()
+    phase("running")
+    until("both there again", lambda g: {door, socket_} <= things(g).keys())
+    stick.do("alarm door 0")
+    flow("after a power cut, nothing paired again")
+
+    m.monitor("device_del", id="u")
+    phase("gone")
+    assert m.get("/healthz")[0] == 200
+    # the emulator does not let go of the first line to the stick's port, so it goes in again on a second one
+    m.monitor("chardev-add", id="z2", backend={"type": "serial", "data": {"device": stick.port}})
+    m.monitor("device_add", **plug | {"chardev": "z2"})
+    phase("running")
+    stick.do("alarm door 0")
+    flow("after it was put in again")
+    port = phase("running")["zigbee"]["port"]
+    owners(port, True)
+    api("PUT", "/api/zigbee", {"on": False})
+    owners(port, False)
+    stick.program.kill()
+
+
 def onvif():
     """As much of an ONVIF camera as the app asks before it shows one. Its video does not come."""
     said = {
@@ -509,7 +647,7 @@ def live(m):
     camera.shutdown()
 
 
-TRIALS = {t.__name__: t for t in [first_start, power, falls, shared, video, live, update, bad_update]}
+TRIALS = {t.__name__: t for t in [first_start, power, falls, shared, video, live, update, bad_update, zigbee]}
 if sys.argv[3:] != ["all"]:
     TRIALS["second"] = second
 

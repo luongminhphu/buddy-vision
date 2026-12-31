@@ -45,8 +45,8 @@ func onBuddyOS() bool {
 
 // prepareBuddyOS gives the app the folder that the updater makes elsewhere.
 func prepareBuddyOS() error {
-	updateDir, socketDir = filepath.Join(os.Getenv("HOME"), "update"), "/run/db"
-	return errors.Join(os.MkdirAll(filepath.Join(updateDir, "ask"), 0o700), os.MkdirAll(filepath.Join(updateDir, "state"), 0o700))
+	updateDir, socketDir, zigbeeDir = filepath.Join(os.Getenv("HOME"), "update"), "/run/db", filepath.Join(os.Getenv("HOME"), "zigbee")
+	return errors.Join(os.MkdirAll(zigbeeDir, 0o700), os.MkdirAll(filepath.Join(updateDir, "ask"), 0o700), os.MkdirAll(filepath.Join(updateDir, "state"), 0o700))
 }
 
 // notDone is init's own word why not.

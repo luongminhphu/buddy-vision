@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// A Zigbee stick in this machine is served by a Zigbee2MQTT of our own: the service "zigbee" in deploy/docker/compose.yaml. It
+// A Zigbee stick in this machine is served by our own driver (zigbee_own.go), or else by a Zigbee2MQTT of our own: the service "zigbee" in deploy/docker/compose.yaml. It
 // connects to the gateway like any other, and is asked here to let new devices in and to forget old ones.
 
 const (
@@ -32,6 +32,13 @@ type ZigbeeState struct {
 	Until   int64 `json:"until"`   // in seconds; 0 when nobody may join
 	Meeting bool  `json:"meeting"` // a new device is telling what it can do
 	Failed  bool  `json:"failed"`  // the last one could not
+
+	// only of our own driver, see zigbee_own.go
+	Trouble   Trouble `json:"-"`
+	Full      bool    `json:"full"`    // no more devices fit
+	Counter   bool    `json:"counter"` // the stick did not take over the frame counter
+	Unwilling int     `json:"-"`       // devices that would not be set up to report
+	Zone      bool    `json:"-"`       // a sensor warns of something that the app does not know
 }
 
 // hear is called with the gateway's lock, and what stands after "bridge/" in the topic.
@@ -75,6 +82,9 @@ func (z *zigbeeHelper) hear(about string, payload []byte) {
 
 // Zigbee tells how the stick of this machine is doing.
 func (s *Station) Zigbee() ZigbeeState {
+	if s.Own != nil {
+		return s.Own.state()
+	}
 	g := s.entrance()
 	if g == nil {
 		return ZigbeeState{}
@@ -116,6 +126,9 @@ func (s *Station) askZigbee(ctx context.Context, topic string, question any, don
 
 // Pair lets new Zigbee devices in for some minutes, or no longer.
 func (s *Station) Pair(ctx context.Context, on bool) error {
+	if s.Own != nil {
+		return s.Own.pair(ctx, on)
+	}
 	seconds := 0
 	if on {
 		seconds = int(pairFor / time.Second)
@@ -125,6 +138,9 @@ func (s *Station) Pair(ctx context.Context, on bool) error {
 
 // Unpair forgets a device. One that sleeps or is broken doesn't answer, and is then taken off the list without its word.
 func (s *Station) Unpair(ctx context.Context, thing string) error {
+	if s.Own != nil {
+		return s.Own.unpair(ctx, thing)
+	}
 	address, ok := strings.CutPrefix(thing, "zigbee/")
 	there := func() bool {
 		return slices.ContainsFunc(s.Gateway().Things, func(t Thing) bool { return t.ID == thing && t.Paired })

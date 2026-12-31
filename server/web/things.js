@@ -13,7 +13,7 @@ const YES_NO = {
   vibration: [tr('Rung'), 'activity', tr('Đang rung'), tr('Đứng yên'), tr('bị rung'), tr('hết rung')],
   onOff: [tr('Bật tắt'), 'plug', tr('Đang bật'), tr('Đang tắt'), tr('được bật'), tr('được tắt')],
 };
-const NUMBERS = { temperature: [tr('Nhiệt độ'), 'thermometer'], humidity: [tr('Độ ẩm'), 'cloud-rain'], pressure: [tr('Áp suất'), 'gauge'], illuminance: [tr('Ánh sáng'), 'sun'], co2: ['CO₂', 'gauge'], pm25: [tr('Bụi mịn'), 'gauge'], power: [tr('Công suất'), 'activity'], energy: [tr('Điện đã dùng'), 'activity'], battery: [tr('Pin'), 'activity'] };
+const NUMBERS = { temperature: [tr('Nhiệt độ'), 'thermometer'], humidity: [tr('Độ ẩm'), 'cloud-rain'], pressure: [tr('Áp suất'), 'gauge'], illuminance: [tr('Ánh sáng'), 'sun'], co2: ['CO₂', 'gauge'], pm25: [tr('Bụi mịn'), 'gauge'], power: [tr('Công suất'), 'activity'], energy: [tr('Điện đã dùng'), 'activity'], battery: [tr('Pin'), 'activity'], level: [tr('Độ sáng'), 'sun'], position: [tr('Độ mở'), 'gauge'], voltage: [tr('Điện áp'), 'activity'], current: [tr('Dòng điện'), 'activity'] };
 const DANGER = ['leak', 'smoke', 'gas'];
 
 export const yesNo = x => x.kind === 'device' && x.measures in YES_NO;
@@ -28,6 +28,13 @@ export const alarming = x => x.state === 'silent' || (['low', 'high'].includes(x
 export const offered = (sensors, mine, chosen) => sensors.filter(s => sort(s) === mine || chosen.includes(s.id));
 /** What a flow can wait for, as [state, words]. Sensors of several sorts share plainer words. */
 export const turns = (x, ...more) => (more.some(s => sort(s) !== sort(x)) ? [['high', tr('báo có')], ['low', tr('xuống dưới mức thấp')], ['ok', tr('hết báo')]] : yesNo(x) ? [['high', YES_NO[x.measures][4]], ['ok', YES_NO[x.measures][5]]] : x.kind === 'online' ? [['ok', tr('hoạt động lại')]] : [['high', tr('vượt mức cao')], ['low', tr('xuống dưới mức thấp')], ['ok', tr('về mức bình thường')]]).concat([['silent', tr('không trả lời')]]);
+
+// What can be done with a stick in use. A warning adds "try again" and takes nothing away.
+export function stickActions(z, until) {
+  // Trying again frees no room. The counter's warning goes before that one, see zigbee.go.
+  const retry = z.phase === 'failed' || Boolean(z.warning) && !(z.full && !z.counter);
+  return [retry && 'retry', z.phase === 'running' && !until && 'pair'].filter(Boolean);
+}
 
 export default function gatewayOf({ h, button, iconButton, field, select, api, run, toast, section, confirm, dialog, state, helpLink, copyButton, figure, keepFocus }) {
   const placeName = id => (id === 0 ? tr('Nhà có máy chủ') : state.homes.homes.find(x => x.id === id)?.name ?? tr('Nhà khác'));
@@ -59,7 +66,7 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
         el.close();
       }, tr`Đã thêm ${name.value}`);
     } }, field(tr('Tên gọi'), name), h('fieldset', { className: 'choose' }, h('legend', {}, tr('Dùng những gì')), h('div', { className: 'checks' }, left.map(p => h('label', {}, h('input', { type: 'checkbox', checked: chosen.has(p), onchange: e => { chosen[e.target.checked ? 'add' : 'delete'](p); check(); } }), icon((YES_NO[p.measures] ?? NUMBERS[p.measures])[1]), h('span', {}, label(p)), h('small', {}, now(p)))))),
-    left.filter(p => p.switch).map(p => field(many(p) ? tr`${label(p)} là` : tr('Đây là'), select([['light', tr('Đèn hoặc ổ cắm')], ['siren', tr('Còi, tự tắt sau nhiều nhất 5 phút')]], 'light', v => kinds.set(p, v)))),
+    left.filter(p => p.switch).map(p => field(many(p) ? tr`${label(p)} là` : tr('Đây là'), select([['light', tr('Đèn hoặc ổ cắm')], ['siren', tr('Còi, tự tắt sau nhiều nhất 5 phút')]], p.id.startsWith('alarm') ? (kinds.set(p, 'siren'), 'siren') : 'light', v => kinds.set(p, v)))),
     h('div', { className: 'row end' }, save)), undefined, { guarded: true });
     name.focus();
   }
@@ -115,11 +122,13 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
   const newcomers = g => (g.zigbee?.until > Date.now() / 1000 ? g.zigbee.until : 0);
   const changing = g => newcomers(g) > 0 || g.zigbee?.meeting || ['asked', 'fetching', 'starting'].includes(g.zigbee?.phase);
 
+  const untried = () => h('p', { className: 'muted' }, tr('Zigbee trên Buddy OS mới chỉ thử với thiết bị giả lập, chưa thử với USB và thiết bị thật.'));
+
   /** The Zigbee stick in the server itself: use it, let devices in, stop using it. */
   function stick(g, turnOn, reload) {
     const z = g.zigbee;
     const put = body => api('PUT', '/api/zigbee', body).finally(reload);
-    const row = (name, said, stop, action) => [h('ul', { className: 'people' }, h('li', {}, icon('usb'), h('div', {}, h('strong', {}, name), said), helpLink('zigbee'), stop)), action && h('div', { className: 'row end' }, action)];
+    const row = (name, said, stop, action) => [h('ul', { className: 'people' }, h('li', {}, icon('usb'), h('div', {}, h('strong', {}, name), said), helpLink('zigbee'), stop)), action?.length !== 0 && action && h('div', { className: 'row end' }, action)];
     if (!z.on) {
       const use = (s, b, adapter) => run(b, async () => { if (!g.on) await turnOn(); await put({ on: true, port: s.port, adapter }); return true; }, tr('Đã nhận. App đang chuẩn bị Zigbee.'));
       const ask = s => {
@@ -128,9 +137,12 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
           field(tr('Chip'), select([['ember', 'Silicon Labs (EFR32, MG21, MG24)'], ['zstack', 'Texas Instruments (CC2652, CC1352)']], chip, v => { chip = v; })),
           h('div', { className: 'row end' }, button('check', tr('Dùng'), async e => { if (await use(s, e.currentTarget, chip)) el.close(); }, { className: 'primary' }))));
       };
-      return z.sticks.map(s => row(s.name, h('small', {}, !z.ready ? tr('Cần bộ cập nhật để tải phần mềm Zigbee.') : s.adapter ? tr('USB Zigbee, đang cắm vào máy chủ') : tr('Có thể là USB Zigbee, đang cắm vào máy chủ')), null,
-        !z.ready ? h('a', { className: 'button', href: '#/settings/update' }, tr('Mở Cập nhật'))
-          : button('', g.on ? tr('Dùng') : tr('Bật và dùng'), e => (s.adapter ? use(s, e.currentTarget) : ask(s)), { 'aria-label': `${g.on ? tr('Dùng') : tr('Bật và dùng')} ${s.name}` })));
+      // our own driver (Buddy OS) speaks with one kind of chip, so there is nothing to choose
+      const other = s => z.own && s.adapter && s.adapter !== 'ember';
+      const found = z.sticks.map(s => row(s.name, h('small', {}, !z.ready ? tr('Cần bộ cập nhật để tải phần mềm Zigbee.') : other(s) ? tr('Chưa dùng được loại USB này. Chỉ dùng được chip Silicon Labs.') : s.adapter ? tr('USB Zigbee, đang cắm vào máy chủ') : z.own ? tr('Có thể là USB Zigbee. Chỉ dùng được chip Silicon Labs.') : tr('Có thể là USB Zigbee, đang cắm vào máy chủ')), null,
+        other(s) ? null : !z.ready ? h('a', { className: 'button', href: '#/settings/update' }, tr('Mở Cập nhật'))
+          : button('', g.on ? tr('Dùng') : tr('Bật và dùng'), e => (s.adapter ? use(s, e.currentTarget) : z.own ? use(s, e.currentTarget, 'ember') : ask(s)), { 'aria-label': `${g.on ? tr('Dùng') : tr('Bật và dùng')} ${s.name}` })));
+      return [...found, z.own && z.sticks.length > 0 && untried()];
     }
     if (!g.on) return null;
     const mine = z.sticks.find(s => s.port === z.port), until = newcomers(g), live = z.phase === 'running';
@@ -143,7 +155,10 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
     const left = h('strong', {}), tick = () => { const s = Math.max(0, Math.round(until - Date.now() / 1000)); left.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
     if (until) { tick(); const timer = setInterval(() => (left.isConnected ? tick() : clearInterval(timer)), 1000); }
     return [row(mine?.name ?? tr('USB Zigbee'), h('small', { className: ['gone', 'failed'].includes(z.phase) ? 'failed' : '' }, live ? tr('Zigbee đang chạy') : z.problem || PHASES[z.phase]), stop,
-      z.phase === 'failed' ? button('refresh-cw', tr('Thử lại'), e => run(e.currentTarget, () => put({ on: true, port: z.port, adapter: z.adapter }))) : live && !until && button('plus', tr('Ghép thiết bị'), pair(true))),
+      stickActions(z, until).map((what, i, all) => (what === 'retry' ? button('refresh-cw', tr('Thử lại'), e => run(e.currentTarget, () => put({ on: true, port: z.port, adapter: z.adapter })))
+        : button('plus', tr('Ghép thiết bị'), pair(true), all.length > 1 ? { className: 'primary' } : undefined)))),
+    z.warning && h('p', { className: 'failed' }, z.warning),
+    z.own && untried(),
     live && until > 0 && h('div', { className: 'info stack' }, h('p', {}, z.meeting ? tr('Đã thấy một thiết bị mới, đang hỏi thông tin. Để thiết bị gần máy chủ thêm một lát.') : tr('Giữ nút ghép trên thiết bị khoảng 5 giây, tới khi đèn nháy. Thiết bị mới tự hiện trong danh sách bên dưới.')),
       h('div', { className: 'row between' }, h('span', {}, tr('Còn nhận thiết bị mới'), ' ', left), button('', tr('Xong'), pair(false)))),
     live && z.failed && h('p', { className: 'failed' }, tr('Thiết bị vừa rồi chưa ghép xong. Đưa lại gần máy chủ, giữ nút ghép rồi thử lại.'))];
