@@ -100,7 +100,8 @@ func TestWebFiles(t *testing.T) {
 	if resp.StatusCode != 200 || !strings.Contains(body, "Buddy Vision") || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 		t.Errorf("%d %v", resp.StatusCode, resp.Header)
 	}
-	if version := strings.Trim(resp.Header.Get("ETag"), `W/"`); !strings.Contains(body, `content="`+version+`"`) || !strings.Contains(body, "app.js?"+version) {
+	// not Trim: a version may itself begin or end with a W
+	if version := strings.TrimSuffix(strings.TrimPrefix(resp.Header.Get("ETag"), `W/"`), `"`); !strings.Contains(body, `content="`+version+`"`) || !strings.Contains(body, "app.js?"+version) {
 		t.Errorf("the page doesn't know its version %s: %s", version, body)
 	}
 	req.Header.Set("If-None-Match", resp.Header.Get("ETag"))
