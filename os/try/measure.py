@@ -3,7 +3,7 @@
 Each folder is one that tune.sh made. In every round each is measured once, one after the other, so that what else the machine
 does falls on all alike. Only with KVM do the times mean anything. Set by the environment: ROUNDS, SECONDS, OUT (a JSON line per
 measuring), WHAT (of "boot mem idle api commit video face net"); net needs a real root and tc."""
-import http.client, json, os, re, statistics, struct, subprocess, sys, tempfile, threading, time
+import http.client, json, os, re, socket, statistics, struct, subprocess, sys, tempfile, threading, time
 
 import house
 import hub
@@ -13,7 +13,7 @@ ROUNDS = int(os.environ.get("ROUNDS", 5))
 SECONDS = int(os.environ.get("SECONDS", 20))
 WHAT = os.environ.get("WHAT", "boot mem idle api commit video face net").split()
 QUICK = not base.KVM  # where each instruction is played, only little of each, to see that it works
-CAMERAS, COMMITS, PICTURES = (2, 100, 1) if QUICK else (8, 5000, 10)
+CAMERAS, COMMITS, PICTURES = (2, 100, 0) if QUICK else (8, 5000, 10)
 MORE_IS_BETTER = ("commits/s", "Mbit/s")
 
 
@@ -27,7 +27,8 @@ class Measured(hub.Hub):
         """A plain disk: the one that forgets is a program of its own, and would be what is measured."""
         return f"driver=raw,node-name=d,file.driver=file,file.filename={self.image}"
 
-    def off(self):
+    def cut(self):
+        """The power goes. Also what on() does when the firmware stands still."""
         self.emulator.kill()
         self.emulator.wait()
 
@@ -56,24 +57,24 @@ def asked(seconds, during=None):
     """Eight phones, each asking 50 times a second. The answer times in ms. With during, only while that runs, again and again."""
     times, failed, end = [], [], threading.Event()
 
-    def phone(path):
+    def phone(path, due):
         c = http.client.HTTPSConnection(house.THERE, timeout=30, context=hub.ANY)
-        due = time.monotonic()
         while not end.is_set():
-            began = time.monotonic()
+            time.sleep(max(0, due - time.monotonic()))
             try:
                 c.request("GET", path)
                 r = c.getresponse()
                 r.read()
                 assert r.status == 200, r.status
-                times.append((time.monotonic() - began) * 1000)
+                # From when it was due: a machine that stands still also holds back the asks that would have come meanwhile.
+                times.append((time.monotonic() - due) * 1000)
             except (OSError, http.client.HTTPException, AssertionError) as e:
                 failed.append(e)
                 c.close()
-            due = max(due + 0.02, time.monotonic())
-            time.sleep(max(0, due - time.monotonic()))
+            due += 0.02
 
-    all = [threading.Thread(target=phone, args=(["/healthz", "/api/info"][i % 2],)) for i in range(8)]
+    now = time.monotonic()
+    all = [threading.Thread(target=phone, args=(["/healthz", "/api/info"][i % 2], now + i * 0.0025)) for i in range(8)]
     [t.start() for t in all]
     try:
         if during:
@@ -108,14 +109,32 @@ def decodes(m):
 
 
 def faces(m, jpeg):
-    """Seconds that bv-face takes for one picture, without the time it takes to read its models."""
+    """Seconds that bv-face takes for one picture, without the time it takes to read its models. Where instructions are played
+    it only reads them: a picture takes ten minutes there."""
     def took(n):
         m.hand((b"\0" + struct.pack(">I", len(jpeg)) + jpeg) * n)
         began = time.monotonic()
         m.run("feed new.tar bv-face /usr/local/share/buddy-face people")
         return time.monotonic() - began
 
+    if QUICK:
+        took(0)
+        return None
+    took(1)  # not counted: the first one also reads the models from the disk
     return (took(1 + PICTURES) - took(1)) / PICTURES
+
+
+def memory(m):
+    """MB in use, the kernel's included, and MB of files held in memory."""
+    said = m.ask("read /proc/meminfo")
+    kb = lambda name: int(re.search(rf"\b{name}: +(\d+)", said)[1])
+    return int(m.memory) - kb("MemAvailable") // 1024, kb("Cached") // 1024
+
+
+def resent(m):
+    """TCP segments that the hub has sent once more."""
+    names, values = [l.split()[1:] for l in m.ask("read /proc/net/snmp").split("|") if l.startswith("Tcp:")]
+    return int(values[names.index("RetransSegs")])
 
 
 def commits(m):
@@ -129,7 +148,6 @@ def commits(m):
 
 def sent(total, piece, ms):
     """The hub sends over TCP, with its kernel's way of going easy on a full line. When each piece arrived, from the first byte."""
-    import socket
     with socket.create_connection((house.THERE, 7000), timeout=120) as s:
         s.sendall(f"send {total} {piece} {ms}\n".encode())
         got, began, arrived = 0, None, []
@@ -142,21 +160,28 @@ def sent(total, piece, ms):
     return arrived
 
 
-def weak_line(on):
-    """20 ms each way, 20 Mbit/s and 1 % lost on the way from the hub, as to a phone far away."""
-    def tc(*words):
-        subprocess.run(["tc", *words], check=on)
+# What the way to a phone far away may be like: per cent lost, and packets that wait at most where it is narrow.
+LINES = {"0.1% lost": ("0.1", 1000), "1% lost": ("1", 1000), "short queue": ("0", 20)}
 
-    if not on:
-        for words in (["qdisc", "del", "dev", "house", "root"], ["qdisc", "del", "dev", "house", "ingress"], ["qdisc", "del", "dev", "ifb0", "root"]):
-            tc(*words)
+
+def weak_line(how):
+    """20 ms each way, and 20 Mbit/s from the hub with the loss and queue of "how". None takes it away again."""
+    def tc(words, check=True):
+        subprocess.run(["tc", *words.split()], check=check)
+
+    for words in "qdisc del dev house root", "qdisc del dev house ingress", "qdisc del dev ifb0 root":
+        subprocess.run(["tc", *words.split()], capture_output=True)
+    if not how:
         return
+    loss, queue = LINES[how]
     subprocess.run(["ip", "link", "add", "ifb0", "type", "ifb"], capture_output=True)  # there already is fine
     subprocess.run(["ip", "link", "set", "ifb0", "up"], check=True)
-    tc("qdisc", "add", "dev", "house", "root", "netem", "delay", "20ms")
-    tc("qdisc", "add", "dev", "house", "handle", "ffff:", "ingress")
-    tc("filter", "add", "dev", "house", "parent", "ffff:", "matchall", "action", "mirred", "egress", "redirect", "dev", "ifb0")
-    tc("qdisc", "add", "dev", "ifb0", "root", "netem", "delay", "20ms", "loss", "1%", "rate", "20mbit")
+    tc("qdisc add dev house root netem delay 40ms limit 10000")  # both ways' time on the way back, so it is not in the queue
+    tc("qdisc add dev house handle ffff: ingress")
+    tc("filter add dev house parent ffff: matchall action mirred egress redirect dev ifb0")
+    tc("qdisc add dev ifb0 root handle 1: htb default 1")
+    tc("class add dev ifb0 parent 1: classid 1:1 htb rate 20mbit quantum 1514")
+    tc(f"qdisc add dev ifb0 parent 1:1 netem loss {loss}% limit {queue}")
 
 
 def measure(folder, files):
@@ -168,14 +193,25 @@ def measure(folder, files):
         m.on().well(120 * base.SLOW)  # the first start lays the database down
         m.ask("sql checkpoint")
         time.sleep(3)
-        m.off()
-        m.on().well(120 * base.SLOW)
+        m.cut()
+        said = len(m.words)
+        m.on()
+        while "BdsDxe: starting" not in m.words[said:]:
+            assert time.monotonic() < m.began + 60 * base.SLOW, "the firmware never started ours"
+            time.sleep(0.01)
+        started = time.monotonic()
+        m.well(120 * base.SLOW)
         if "boot" in WHAT:
             out["boot s"] = time.monotonic() - m.began
+            out["from loader s"] = time.monotonic() - started  # without the firmware's own time
+            out["uptime s"] = float(m.ask("read /proc/uptime").split()[0])
+        if "mem" in WHAT:
+            began = time.monotonic()
+            m.run("run ffmpeg -version")  # nothing has asked for it since the start
+            out["ffmpeg first run s"] = time.monotonic() - began
         time.sleep(10)
         if "mem" in WHAT:
-            free = int(re.search(r"MemAvailable: +(\d+)", m.ask("read /proc/meminfo"))[1])
-            out["memory MB"] = int(m.memory) - free // 1024
+            out["memory MB"], out["cached MB"] = memory(m)
         if "idle" in WHAT:
             used = cpu(m.emulator.pid)
             time.sleep(SECONDS)
@@ -193,23 +229,30 @@ def measure(folder, files):
                 t = asked(SECONDS, during=lambda: decodes(m))
                 out["busy api p50 ms"], out["busy api p99 ms"] = pct(t, 0.5), pct(t, 0.99)
         if "face" in WHAT:
-            out["picture s"] = faces(m, files["jpeg"])
+            took = faces(m, files["jpeg"])
+            if took is not None:
+                out["picture s"] = took
+        if "mem" in WHAT and ("video" in WHAT or "face" in WHAT):
+            out["loaded memory MB"], out["loaded cached MB"] = memory(m)
         if "net" in WHAT:
-            weak_line(True)
             try:
-                size = 1 if QUICK else 20
-                out["bulk Mbit/s"] = 8 * size / sent(size << 20, 1 << 16, 0)[-1]
-                # 4 Mbit/s: a piece of 16 KB each 32 ms. How late a piece is, against when it was sent.
-                late = [(at - i * 0.032) * 1000 for i, at in enumerate(sent((2 if QUICK else SECONDS) * 31 << 14, 1 << 14, 32))]
-                out["video late p99 ms"] = pct(late, 0.99)
+                for how in LINES:
+                    weak_line(how)
+                    before = resent(m)
+                    size = 1 if QUICK else 10
+                    out[f"{how}: bulk Mbit/s"] = 8 * size / sent(size << 20, 1 << 16, 0)[-1]
+                    # 4 Mbit/s: a piece of 16 KB each 32 ms. How late a piece is, against when it was sent.
+                    late = [(at - i * 0.032) * 1000 for i, at in enumerate(sent((2 if QUICK else SECONDS) * 31 << 14, 1 << 14, 32))]
+                    out[f"{how}: video late p99 ms"] = pct(late, 0.99)
+                    out[f"{how}: resent"] = resent(m) - before
             finally:
-                weak_line(False)
+                weak_line(None)
     except BaseException:
         print(f"--- {folder}, the machine said:\n{m.words[-4000:]}", file=sys.stderr)
         raise
     finally:
         if m.emulator:
-            m.off()
+            m.cut()
         subprocess.run(["rm", "-rf", m.home])
     return out
 
@@ -221,7 +264,7 @@ def table(all):
         print(f"\n## {name}" + ("" if name == today else f" against {today}"))
         for key in rounds[0]:
             new, old = [r[key] for r in rounds], [r[key] for r in all[today]]
-            line = f"{key:20} {statistics.median(new):10.2f} [{min(new):.2f} .. {max(new):.2f}]"
+            line = f"{key:30} {statistics.median(new):10.2f} [{min(new):.2f} .. {max(new):.2f}]"
             if name != today:
                 mine, his = statistics.median(new), statistics.median(old)
                 line += f"  today {his:.2f} [{min(old):.2f} .. {max(old):.2f}]"

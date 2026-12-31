@@ -123,6 +123,7 @@ fn run(line: &str, input: Stdio) -> Result<String> {
 /// "<bytes> <piece> <ms>": sends that much, one piece each so many ms as video does, or all at once with 0.
 fn send(mut to: &TcpStream, how: &str) -> Result<()> {
     let n: Vec<u64> = how.split(' ').map(|n| n.parse().unwrap()).collect();
+    to.set_nodelay(true)?; // a piece of video is not held back until the one before it is answered
     let piece = vec![0; n[1] as usize];
     let began = Instant::now();
     for i in 0..n[0] / n[1] {

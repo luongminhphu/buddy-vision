@@ -27,7 +27,8 @@ jobs:
           rustup target add x86_64-unknown-linux-musl
       - id: made
         run: |
-          echo "of=$(git rev-parse HEAD:os/kernel/source HEAD:os/kernel/build.sh HEAD:os/kernel/common.config HEAD:os/kernel/x86_64.config HEAD:os/kernel/patches HEAD:os/image/tools.sh | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          # The compilers are part of what the kernel and the tools are made of.
+          echo "of=$( (git rev-parse HEAD:os/kernel/source HEAD:os/kernel/build.sh HEAD:os/kernel/common.config HEAD:os/kernel/x86_64.config HEAD:os/kernel/patches HEAD:os/image/tools.sh; clang --version; ld.lld --version; gcc --version) | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
           echo "hub=$(git rev-parse HEAD:os/hub/postgres.sh HEAD:os/hub/ffmpeg.sh HEAD:server/Dockerfile | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
@@ -55,7 +56,7 @@ jobs:
       fail-fast: false
       matrix:
         # "tune.sh list x86_64" without "base"
-        variant: [lto, size, preempt, hz1000, cluster, thp, lrugen, pcpu, pack16k, pack128k, bbr, lz4]
+        variant: [lto, size, preempt, hz1000, cluster, thp, lrugen, pack16k, pack128k, bbr, lz4, directio, zstd]
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
@@ -67,12 +68,12 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends $APT ffmpeg
           sudo apt-get install -qy "linux-modules-extra-$(uname -r)" || true
-          sudo modprobe -a ifb sch_netem sch_ingress cls_matchall act_mirred || true
+          sudo modprobe -a ifb sch_netem sch_htb sch_ingress cls_matchall act_mirred || true
           rustup target add x86_64-unknown-linux-musl x86_64-unknown-uefi
           sudo chmod 666 /dev/kvm
       - run: |
           mkdir -p tried/base && cp -r made/kernel tried/base/
-          case ${{ matrix.variant }} in pack*) mkdir -p tried/${{ matrix.variant }} && cp -r made/kernel tried/${{ matrix.variant }}/ ;; esac
+          case ${{ matrix.variant }} in pack* | directio) mkdir -p tried/${{ matrix.variant }} && cp -r made/kernel tried/${{ matrix.variant }}/ ;; esac
           for one in base ${{ matrix.variant }}; do
             sudo --preserve-env=PATH,HOME sh os/try/tune.sh x86_64 $one made tried/$one
           done

@@ -144,7 +144,7 @@ fn start() -> Result<()> {
     let mut system = File::open("/ours/system")?;
     let sum = word("system=").map(String::from);
     // The file itself is mounted, without a second disk or a copy in memory in between.
-    sys::mount("/ours/system", "/system", "erofs", NOSUID | NODEV | libc::MS_RDONLY, "")?;
+    sys::mount("/ours/system", "/system", "erofs", NOSUID | NODEV | libc::MS_RDONLY, option_env!("EROFS_WORDS").unwrap_or(""))?; // for a trial, see ../../try/tune.sh
     for (from, to) in [("/proc", "/system/proc"), ("/sys", "/system/sys"), ("/dev", "/system/dev")] {
         sys::mount(from, to, "", libc::MS_MOVE, "")?;
     }
