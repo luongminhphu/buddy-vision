@@ -47,7 +47,7 @@ const (
 
 // Tests replace these.
 var (
-	lookTake    = 5 * time.Second // for one picture: others wait for their turn meanwhile
+	lookTake    = 10 * time.Second // for one picture, others wait meanwhile; old cameras with rare key frames need this long
 	lookGap     = 1500 * time.Millisecond
 	lookTimeout = time.Minute
 	lookIdle    = 2 * time.Minute // the helper ends when nothing moved for so long
@@ -82,6 +82,8 @@ type finder struct {
 	again     bool // the hub spoke: try at once, whatever failed before
 	busy      bool // getting or trying it
 	why, err  string
+	live      *os.Process     // the helper last started, so that StopFinder needn't wait for a look to end
+	ending    bool            // this program is on its way out: nothing is started any more
 	searching map[string]bool // by camera
 
 	run      sync.Mutex // one picture at a time; guards the helper
@@ -170,6 +172,9 @@ func (s *Station) SetFinder(call Call, fetch Fetch) error {
 	if !canLook {
 		return errors.New("not possible on this machine")
 	}
+	if s.haveFinder(call, fetch) {
+		return nil
+	}
 	var built int64
 	if official != "" || call.Release != nil {
 		r, err := call.Release.Read()
@@ -196,11 +201,37 @@ func (s *Station) SetFinder(call Call, fetch Fetch) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.finder.want = wanted{call.Sum, call.Ticket, built, fetch}
+	s.tryFinder()
+	return nil
+}
+
+// haveFinder: the hub names the very helper that is here and whole, as with each connection. Nothing new is taken, so no
+// release needs checking. When that one failed, it is tried again.
+func (s *Station) haveFinder(call Call, fetch Fetch) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	k := &s.finder
-	if k.ready && k.noted.Sum == call.Sum && k.why == "" && !k.busy {
-		return nil // said again with each connection
+	if !k.ready || k.noted.Sum != call.Sum {
+		return false
 	}
-	k.want = wanted{call.Sum, call.Ticket, built, fetch}
+	if k.want.sum != call.Sum && k.stop != nil { // a try for another one is still on: it is not wanted any more
+		k.stop()
+		k.stop, k.busy, k.again = nil, false, false
+	}
+	k.want = wanted{call.Sum, call.Ticket, k.noted.Built, fetch}
+	if k.why == "fetch" || k.why == "refused" { // said of another one
+		k.why, k.err = "", ""
+	}
+	if k.why != "" { // this one doesn't work: once more
+		s.tryFinder()
+	}
+	return true
+}
+
+// tryFinder sets getFinder to work on what is wanted. The caller holds mu.
+func (s *Station) tryFinder() {
+	k := &s.finder
 	k.busy, k.again, k.why, k.err = true, true, "", ""
 	if k.stop == nil {
 		ctx, stop := context.WithCancel(context.Background())
@@ -211,7 +242,6 @@ func (s *Station) SetFinder(call Call, fetch Fetch) error {
 	case k.poke <- struct{}{}:
 	default:
 	}
-	return nil
 }
 
 // getFinder gets the helper that is wanted and tries it, again and again with growing waits until that works.
@@ -372,7 +402,7 @@ func (s *Station) look(take func() []byte) (people int, took time.Duration, err 
 	}
 	fresh := k.proc == nil
 	if fresh {
-		if k.proc, err = startHelper(s.finderPath()); err != nil {
+		if k.proc, err = s.startFinder(); err != nil {
 			return 0, 0, err
 		}
 	} else {
@@ -411,6 +441,20 @@ func (s *Station) look(take func() []byte) (people int, took time.Duration, err 
 		took = time.Since(started)
 	}
 	return len(got.People), took, nil
+}
+
+// startFinder starts bv-look, unless the program is ending. Under mu, so that StopFinder can't miss it.
+func (s *Station) startFinder() (*helper, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.finder.ending {
+		return nil, errors.New("the program is ending")
+	}
+	h, err := startHelper(s.finderPath())
+	if err == nil {
+		s.finder.live = h.cmd.Process
+	}
+	return h, err
 }
 
 func startHelper(path string) (*helper, error) {
@@ -452,18 +496,21 @@ func (s *Station) stopHelper() {
 	s.endHelper()
 }
 
-// StopFinder is for the end of this program: what it leaves running across an exec would never be collected.
+// StopFinder is for the end of this program: what it leaves running across an exec would never be collected. It doesn't
+// wait for a look that runs, which may take a minute, but ends the helper under it.
 func (s *Station) StopFinder() {
 	s.mu.Lock()
-	if s.finder.stop != nil {
-		s.finder.stop()
-		s.finder.stop = nil
+	defer s.mu.Unlock()
+	k := &s.finder
+	k.ending = true
+	if k.stop != nil {
+		k.stop()
+		k.stop = nil
 	}
-	s.mu.Unlock()
-	s.finder.run.Lock()
-	defer s.finder.run.Unlock()
-	s.endHelper()
-	s.finder.after = time.Now().Add(time.Hour)
+	if k.live != nil { // both do nothing when it has ended already
+		k.live.Kill()
+		k.live.Wait()
+	}
 }
 
 /* ---------- looking ---------- */

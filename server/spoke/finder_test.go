@@ -719,3 +719,98 @@ func TestHelperEnds(t *testing.T) {
 		t.Error("a removed spoke kept it", s.Finding())
 	}
 }
+
+// A hub that went back to an older release names the helper that is here: it stays as it is.
+func TestSameHelperFromOlderHub(t *testing.T) {
+	s, _, _ := watching(t)
+	sum := noted(t, s).Sum
+	s.mu.Lock()
+	s.finder.noted.Built = 500
+	s.mu.Unlock()
+	built = "1000"
+	defer func() { built = "" }()
+	var times atomic.Int32
+	err := s.SetFinder(Call{Sum: sum, Release: releaseOf(1, 1, sum)}, gets(nil, &times))
+	if f := s.Finding(); err != nil || f.State != "ready" || times.Load() != 0 {
+		t.Error(err, f)
+	}
+}
+
+func TestBackToWhatIsThere(t *testing.T) {
+	old := lookAgain
+	lookAgain = 20 * time.Millisecond
+	defer func() { lookAgain = old }()
+	s, c, e := watching(t)
+	sum := noted(t, s).Sum
+	var tries atomic.Int32
+	broken := func(context.Context, string, string, string, string) error {
+		tries.Add(1)
+		return errors.New("the line broke")
+	}
+	if err := s.SetFinder(Call{Sum: "another"}, broken); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "a failure", func() bool { return state(s) == "failed" })
+	s.rules.Kinds = []string{"motion"}
+	e.show("a tree")
+	s.noticed(t.Context(), c, "motion", nil) // a look with the old one clears what was said
+	waitFor(t, "the look", func() bool { return e.count() > 0 })
+	if err := s.SetFinder(Call{Sum: sum}, broken); err != nil {
+		t.Fatal(err)
+	}
+	n := tries.Load()
+	time.Sleep(2 * time.Second)                    // the waits double: two or more would fall in here
+	if tries.Load() > n+1 || state(s) != "ready" { // one that was on its way may still end
+		t.Error("went on for the one that isn't wanted", tries.Load()-n, s.Finding())
+	}
+
+	// nor may one that is half way here when the hub goes back take its place
+	started, gone := make(chan struct{}), make(chan struct{})
+	slow := func(ctx context.Context, _, _, _, _ string) error {
+		close(started)
+		<-ctx.Done()
+		close(gone)
+		return ctx.Err()
+	}
+	if err := s.SetFinder(Call{Sum: "a third"}, slow); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	if err := s.SetFinder(Call{Sum: sum}, broken); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-gone:
+	case <-time.After(2 * time.Second):
+		t.Error("still fetching the one that isn't wanted")
+	}
+	if f := s.Finding(); f.State != "ready" {
+		t.Error(f)
+	}
+}
+
+func TestStopDoesNotWait(t *testing.T) {
+	s, _, _ := watching(t)
+	s.stopHelper()
+	held, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		s.look(func() []byte { close(held); return []byte("hang") })
+	}()
+	<-held
+	time.Sleep(200 * time.Millisecond) // it is started, and reads
+	start := time.Now()
+	s.StopFinder()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Error("the helper was not ended")
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Error("waited", d)
+	}
+	s.finder.after = time.Time{}
+	if _, _, err := s.look(func() []byte { return []byte("a tree") }); err == nil || running(s) {
+		t.Error("another one was started")
+	}
+}
