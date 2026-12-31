@@ -1,4 +1,7 @@
 {
+  "Thử lại nhận ra người trên Spoke": "Tried finding people again on a Spoke",
+  "Spoke tự làm việc đang tắt ở nơi này.": "The Spoke working by itself is off at this place.",
+  "Spoke chưa thử lại được. Hãy cập nhật nó rồi bấm lại.": "The Spoke couldn't try again. Update it, then press once more.",
   "Quét tem camera": "Scanned a camera's label",
   "Mã này không phải mã trên tem của Imou, Ezviz, Dahua hay Hikvision. Tem Tapo không có mật khẩu camera, hãy xem Hướng dẫn theo hãng.": "This isn't the code on an Imou, Ezviz, Dahua or Hikvision label. A Tapo label has no camera password, see Guide by brand.",
   "Camera này đã có trong Buddy Vision.": "This camera is already in Buddy Vision.",

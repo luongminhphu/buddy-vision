@@ -3,6 +3,19 @@ name = "bv-face"
 version = "0.1.0"
 edition = "2024"
 
+# Only a spoke's helper, which has the model inside: BV_YOLOX=/path/yolox.onnx cargo build --release --features look
+[features]
+look = []
+
+[[bin]]
+name = "bv-face"
+path = "src/main.rs"
+
+[[bin]]
+name = "bv-look"
+path = "src/look.rs"
+required-features = ["look"]
+
 [dependencies]
 hailo = { path = "hailo" }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }

@@ -29,6 +29,7 @@ type Camera struct {
 	MAC      string `json:"mac"` // finds it again at a new address; may be empty
 	Username string `json:"username"`
 	Password string `json:"password"`
+	People   bool   `json:"people"` // the household has the app find people there, see finder.go
 }
 
 // Flow is one of Tự động hoá, or a reminder that switches something on, as far as it is about this home.
@@ -322,8 +323,9 @@ func (f Flow) fits(at time.Time, unsure bool) bool {
 		!slices.ContainsFunc(f.Skips, func(x Span) bool { return x.From <= at.Unix() && at.Unix() < x.Until })
 }
 
-// noticed is told of everything that a camera detects while the hub is away.
-func (s *Station) noticed(ctx context.Context, c Camera, kind string) {
+// noticed is told of everything that a camera detects while the hub is away. shot is the picture in which this spoke saw
+// it itself, see finder.go; nil when the camera told.
+func (s *Station) noticed(ctx context.Context, c Camera, kind string, shot []byte) {
 	defer Caught()
 	now := time.Now()
 	s.mu.Lock()
@@ -341,16 +343,22 @@ func (s *Station) noticed(ctx context.Context, c Camera, kind string) {
 			s.begin(ctx, f, c.ID, now)
 		}
 	}
+	if kind != "person" && kind != "face" {
+		s.wantLook(ctx, c, now)
+	}
 	keep := slices.Contains(s.rules.Kinds, kind)
 	s.mu.Unlock()
 	if !keep {
 		return
 	}
 	// Written down at once: the power may go while the camera makes its picture.
-	box, e := s.box(), Event{Camera: c.ID, Kind: kind, At: now.Unix()}
+	box, e := s.box(), Event{Camera: c.ID, Kind: kind, At: now.Unix(), Picture: shot}
 	var err error
 	if e.Key, err = box.Put(e); err != nil {
 		slog.Error("event not kept", "err", err)
+		return
+	}
+	if shot != nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
@@ -621,7 +629,7 @@ func (s *Station) listen(ctx context.Context, c Camera) {
 			}
 			return nil
 		}
-		return client.Pull(ctx, at.events, func() { slog.Info("listening to a camera alone", "camera", c.ID) }, same, func(kind string) { go s.noticed(ctx, c, kind) })
+		return client.Pull(ctx, at.events, func() { slog.Info("listening to a camera alone", "camera", c.ID) }, same, func(kind string) { go s.noticed(ctx, c, kind, nil) })
 	})
 }
 
@@ -643,7 +651,7 @@ func (s *Station) listenMaker(ctx context.Context, c Camera) {
 		if path == "" || err != nil {
 			return onvif.ErrUnsupported
 		}
-		return client.Listen(ctx, base.Scheme+"://"+base.Host+path, read, func(kind string) { go s.noticed(ctx, c, kind) })
+		return client.Listen(ctx, base.Scheme+"://"+base.Host+path, read, func(kind string) { go s.noticed(ctx, c, kind, nil) })
 	})
 }
 
@@ -697,6 +705,15 @@ func profile(ctx context.Context, client *onvif.Client, media string, moves bool
 }
 
 func (s *Station) picture(ctx context.Context, c Camera) ([]byte, error) {
+	take, err := s.snapshots(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	return take(ctx)
+}
+
+// snapshots asks once where the pictures of a camera are, so that several cost one request each.
+func (s *Station) snapshots(ctx context.Context, c Camera) (func(context.Context) ([]byte, error), error) {
 	client, at, err := s.open(ctx, c)
 	if err != nil {
 		return nil, err
@@ -709,14 +726,17 @@ func (s *Station) picture(ctx context.Context, c Camera) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, _, err := client.Picture(ctx, client.SameHost(r.Text("MediaUri", "Uri")))
-	if err == nil && len(data) > MaxPicture {
-		err = errors.New("the picture is too large")
-	}
-	if err != nil {
-		return nil, err
-	}
-	return data, nil
+	uri := client.SameHost(r.Text("MediaUri", "Uri"))
+	return func(ctx context.Context) ([]byte, error) {
+		data, _, err := client.Picture(ctx, uri)
+		if err == nil && len(data) > MaxPicture {
+			err = errors.New("the picture is too large")
+		}
+		if err != nil {
+			return nil, err
+		}
+		return data, nil
+	}, nil
 }
 
 func (s *Station) command(ctx context.Context, c Camera, g Gadget, on bool) error {

@@ -13,15 +13,16 @@
 
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::Arc;
 
 use image::{RgbImage, imageops};
 use tract_onnx::prelude::*;
 
 mod chip;
+#[cfg(test)]
+mod frame; // of bv-look (look.rs), tested here so that the tests need no model
 mod people;
 
-type Model = Arc<TypedRunnableModel<TypedModel>>;
+use people::{Model, decode, load, overlap, unit};
 
 const SIDE: usize = 640; // what YuNet looks at
 const HEAD: usize = 320; // of that for the upper part of one person, so that it sees four at once
@@ -110,18 +111,6 @@ fn numbers_of(reader: &Model, picture: &RgbImage, mut faces: Vec<Face>) -> Tract
     Ok(line.join(","))
 }
 
-fn decode(jpeg: Vec<u8>) -> image::ImageResult<RgbImage> {
-    let mut reader = image::ImageReader::with_format(std::io::Cursor::new(jpeg), image::ImageFormat::Jpeg);
-    let mut limits = image::Limits::default();
-    (limits.max_image_width, limits.max_image_height) = (Some(8192), Some(8192)); // a small file can claim to be huge
-    reader.limits(limits);
-    Ok(reader.decode()?.into_rgb8())
-}
-
-fn load(path: &Path, width: usize, height: usize) -> TractResult<Model> {
-    tract_onnx::onnx().model_for_path(path)?.with_input_fact(0, f32::fact([1, 3, height, width]).into())?.into_optimized()?.into_runnable().map(Arc::new)
-}
-
 /// The faces in some parts of a picture. The model sees each part as large as side, next to each other.
 fn find(model: &Model, side: usize, picture: &RgbImage, parts: &[[f32; 4]]) -> TractResult<Vec<Face>> {
     let across = SIDE / side;
@@ -177,12 +166,6 @@ fn tile(picture: &RgbImage, [x, y, w, h]: [f32; 4], side: usize) -> (RgbImage, f
     (imageops::thumbnail(&*imageops::crop_imm(picture, left, top, w, h), small(w), small(h)), left as f32, top as f32, scale)
 }
 
-fn overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
-    let along = |i: usize| ((a[i] + a[i + 2]).min(b[i] + b[i + 2]) - a[i].max(b[i])).max(0.0);
-    let both = along(0) * along(1);
-    both / (a[2] * a[3] + b[2] * b[3] - both)
-}
-
 /// How far a face is turned to the side: 0 looks straight, 1 has the nose above an eye.
 fn turned(m: &[[f32; 2]; 5]) -> f32 {
     let (half, middle) = ((m[1][0] - m[0][0]).abs() / 2.0, (m[0][0] + m[1][0]) / 2.0);
@@ -223,11 +206,6 @@ fn read(model: &Model, picture: &RgbImage, face: &Face) -> TractResult<Vec<f32>>
     }
     let out = model.run(tvec!(Tensor::from(blob).into()))?;
     Ok(unit(out[0].as_slice::<f32>()?))
-}
-
-fn unit(numbers: &[f32]) -> Vec<f32> {
-    let length = numbers.iter().map(|n| n * n).sum::<f32>().sqrt().max(1e-6);
-    numbers.iter().map(|n| n / length).collect()
 }
 
 /// The colour between four pixels; black outside.

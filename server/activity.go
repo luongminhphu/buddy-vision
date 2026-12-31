@@ -68,6 +68,7 @@ var deeds = map[string]string{
 	"POST /api/nodes/{id}/update":              "Cập nhật Spoke",
 	"POST /api/nodes/{id}/system":              "Cập nhật hệ điều hành của Spoke",
 	"POST /api/nodes/{id}/setup":               "Đẩy dữ liệu tới Spoke",
+	"POST /api/nodes/{id}/finder":              "Thử lại nhận ra người trên Spoke",
 	"PUT /api/nodes/{id}/gateway":              "Đổi cổng thiết bị",
 	"POST /api/nodes/{id}/gateway/join":        "Nối thiết bị vào cổng",
 	"POST /api/nodes/{id}/matter":              "Thêm thiết bị Matter",

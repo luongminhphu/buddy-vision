@@ -1,12 +1,17 @@
 //! Finds the people in a picture, and turns the look of each, mostly clothes and build, into numbers that are alike for
 //! the same person on the same day.
 //!
+//! bv-face and bv-look (look.rs) are both made from this.
+//!
 //! The models are YOLOX-Tiny (Apache 2.0) from Megvii and the ReID baseline of Tencent Youtu (Apache 2.0) in OpenCV Zoo.
+
+use std::path::Path;
+use std::sync::Arc;
 
 use image::{RgbImage, imageops};
 use tract_onnx::prelude::*;
 
-use crate::{Model, overlap};
+pub type Model = Arc<TypedRunnableModel<TypedModel>>;
 
 pub const SIDE: usize = 416; // what YOLOX looks at
 pub const LOOK: (usize, usize) = (128, 256); // what the ReID model looks at
@@ -101,7 +106,35 @@ pub fn look(model: &Model, picture: &RgbImage, [x, y, w, h]: [f32; 4]) -> TractR
         (small.get_pixel(x as u32, y as u32)[c] as f32 / 255.0 - [0.485, 0.456, 0.406][c]) / [0.229, 0.224, 0.225][c]
     });
     let out = model.run(tvec!(Tensor::from(blob).into()))?;
-    Ok(crate::unit(out[0].as_slice::<f32>()?))
+    Ok(unit(out[0].as_slice::<f32>()?))
+}
+
+pub fn load(path: &Path, width: usize, height: usize) -> TractResult<Model> {
+    ready(tract_onnx::onnx().model_for_path(path)?, width, height)
+}
+
+/// A model made ready for pictures of one size.
+pub fn ready(model: InferenceModel, width: usize, height: usize) -> TractResult<Model> {
+    model.with_input_fact(0, f32::fact([1, 3, height, width]).into())?.into_optimized()?.into_runnable().map(Arc::new)
+}
+
+pub fn decode(jpeg: Vec<u8>) -> image::ImageResult<RgbImage> {
+    let mut reader = image::ImageReader::with_format(std::io::Cursor::new(jpeg), image::ImageFormat::Jpeg);
+    let mut limits = image::Limits::default();
+    (limits.max_image_width, limits.max_image_height) = (Some(8192), Some(8192)); // a small file can claim to be huge
+    reader.limits(limits);
+    Ok(reader.decode()?.into_rgb8())
+}
+
+pub fn overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
+    let along = |i: usize| ((a[i] + a[i + 2]).min(b[i] + b[i + 2]) - a[i].max(b[i])).max(0.0);
+    let both = along(0) * along(1);
+    both / (a[2] * a[3] + b[2] * b[3] - both)
+}
+
+pub fn unit(numbers: &[f32]) -> Vec<f32> {
+    let length = numbers.iter().map(|n| n * n).sum::<f32>().sqrt().max(1e-6);
+    numbers.iter().map(|n| n / length).collect()
 }
 
 #[cfg(test)]

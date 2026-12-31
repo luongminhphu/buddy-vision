@@ -10573,12 +10573,12 @@
     }
    }
   },
-  "Khoảng nửa phút đầu sau khi mất mạng có thể bị bỏ sót. Spoke không gửi thông báo khi chưa có mạng. Luồng cần AI, khuôn mặt, tên người hoặc An toàn cho bé phải chờ có mạng, camera chỉ có RTSP hoặc qua đám mây cũng vậy.": {
+  "Khoảng nửa phút đầu sau khi mất mạng có thể bị bỏ sót. Spoke không gửi thông báo khi chưa có mạng. Luồng cần AI, khuôn mặt, tên người hoặc An toàn cho bé phải chờ có mạng, camera chỉ có RTSP hoặc qua đám mây cũng vậy. Spoke tự nhận ra người chỉ biết có người hay không, không nhận mặt hay tên, và có thể nhầm. Spoke chạy Windows hoặc máy 32-bit chưa làm được. Phần này chưa được thử trên Raspberry Pi thật.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The first half minute after the connection breaks may be missed. The Spoke sends no notifications while it is offline. Automations that need AI, faces, names or Child safety wait for the connection, and so do cameras with only RTSP or through a cloud."
+      "value": "The first half minute after the connection breaks may be missed. The Spoke sends no notifications while it is offline. Automations that need AI, faces, names or Child safety wait for the connection, and so do cameras with only RTSP or through a cloud. The Spoke finding people by itself only knows whether somebody is there, no faces or names, and it can be wrong. A Spoke on Windows or on a 32-bit machine can't do it. This hasn't been tried on a real Raspberry Pi."
      }
     }
    }
@@ -21237,6 +21237,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Go to Settings, Automations, the Family group, then press Use this one. You can change the hours and minutes."
+     }
+    }
+   }
+  },
+  "Camera chỉ báo chuyển động thì Spoke tự xem ảnh. Thấy người là làm như camera báo người.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When a camera only reports movement, the Spoke looks at the picture itself. If it sees somebody, it acts as if the camera had reported a person."
      }
     }
    }

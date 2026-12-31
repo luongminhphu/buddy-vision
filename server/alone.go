@@ -112,7 +112,12 @@ func (a *app) addAlone(id int64, setup *spoke.Setup) error {
 	var ids []string
 	_, setup.Zone = time.Now().Zone()
 	setup.Cameras, ids = h.aloneCameras(id)
+	people, err := a.store.peopleSetup()
+	if err != nil {
+		return err
+	}
 	for i := range setup.Cameras {
+		setup.Cameras[i].People = people.On && !slices.Contains(people.Off, setup.Cameras[i].ID)
 		c, err := a.store.camera(setup.Cameras[i].ID)
 		if err != nil {
 			return err

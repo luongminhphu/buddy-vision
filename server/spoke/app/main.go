@@ -97,6 +97,7 @@ func run(ctx context.Context) error {
 			os.Unsetenv(oldClock)                                     // a new version may take over from here, when the time is right
 			spoke.Policy = func(json.RawMessage) error { return nil } // it comes with the setup too, and is followed from there
 			spoke.Keep, spoke.Connected, spoke.Things = station.Set, station.Serve, station.Devices
+			spoke.Finder, spoke.HowFinding = station.SetFinder, station.Finding
 			go spoke.Steady(ctx, station.Run)
 			go spoke.Steady(ctx, station.Alone)
 		}

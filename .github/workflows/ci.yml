@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    paths: ["server/**", "deploy/**", ".github/workflows/ci.yml", ".github/ci-parts.sh", ".github/card-starts.sh", "!**/*.md"] # what the image is made of; a tag always runs
+    paths: ["server/**", "deploy/**", ".github/workflows/ci.yml", ".github/ci-parts.sh", ".github/card-starts.sh", ".github/look.sh", "!**/*.md"] # what the image is made of; a tag always runs
 permissions:
   contents: read
 concurrency:
@@ -94,7 +94,7 @@ jobs:
     needs: choose
     if: needs.choose.outputs.package == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40 # bv-look is Rust, twice
     permissions:
       contents: read
       id-token: write # for the certificate that names this workflow
@@ -105,19 +105,27 @@ jobs:
         run: |
           made() { git log -1 --format=%ct -- "$@"; } # a release that changes nothing here is not a new version
           built=$(made server/spoke server/onvif server/go.mod server/go.sum ':!server/spoke/pi') system=$(made server/spoke/pi)
+          look=$(made server/face ':!server/face/hailo') # bv-look has an age of its own
           docker buildx create --use
           docker buildx build --target apart --output out --build-arg OFFICIAL=${{ github.ref == 'refs/heads/main' && '1' || '' }} \
             --build-arg BUILT="$built" --build-arg SYSTEM="$system" server
           sudo chown -R "$USER" out
+          sums() { jq -Rn '[inputs | split("  ") | {key: (.[1] | ltrimstr("look-")), value: .[0]}] | from_entries'; }
           jq -n --argjson built "$built" --argjson system "$system" --arg sum "$(sha256sum out/card/raspberry-pi.system | cut -d' ' -f1)" \
-            --argjson programs "$(cd out/spokes && sha256sum * | jq -Rn '[inputs | split("  ") | {key: .[1], value: .[0]}] | from_entries')" \
-            '{built: $built, programs: $programs, system: {built: $system, sum: $sum}}' > release.json
+            --argjson programs "$(cd out/spokes && sha256sum $(ls | grep -v '^look-') | sums)" \
+            --argjson look "$look" --argjson looks "$(cd out/spokes && sha256sum look-* | sums)" \
+            '{built: $built, programs: $programs, system: {built: $system, sum: $sum}, look: {built: $look, programs: $looks}}' > release.json
           cat release.json
       # A system that doesn't even start must never be signed.
       - name: Start the card as a Raspberry Pi does
         run: |
           sudo apt-get update && sudo apt-get install -y qemu-system-arm mtools
           sh .github/card-starts.sh out/card
+      # Nor one that can't even look at a picture.
+      - name: Start bv-look for both kinds of chip
+        run: |
+          sudo apt-get install -y --no-install-recommends qemu-user ffmpeg
+          sh .github/look.sh starts out/spokes
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: github.ref == 'refs/heads/main'
       - name: Sign
@@ -153,6 +161,10 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with: {name: spokes, path: out}
+      - name: Time how a Spoke finds people on this chip
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends ffmpeg time
+          sh .github/look.sh times out/spokes/look-linux-${{ matrix.arch }}
       - name: Sign in to the registry
         env: {TOKEN: "${{ github.token }}"}
         run: echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin

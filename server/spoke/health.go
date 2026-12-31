@@ -17,6 +17,8 @@ type Health struct {
 	Temperature *float64 `json:"temperature"` // °C of the processor
 	Uptime      int64    `json:"uptime"`      // seconds since the machine started, 0 while unknown
 	At          int64    `json:"at"`          // by its own clock
+
+	Finder *Finding `json:"finder,omitempty"` // of a spoke: how it does at finding people by itself
 }
 
 var cpu struct {

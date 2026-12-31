@@ -13,6 +13,9 @@ func ARP() map[string]string {
 	return parseARP(string(raw))
 }
 
+// lower puts another program behind everything else.
+func lower(pid int) { syscall.Setpriority(syscall.PRIO_PROCESS, pid, 19) }
+
 // Restart runs the program at that place instead of this one.
 func Restart(program string) error {
 	return syscall.Exec(program, []string{program, "run"}, os.Environ())

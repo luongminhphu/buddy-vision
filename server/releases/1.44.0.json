@@ -1,0 +1,10 @@
+{
+  "version": "1.44.0",
+  "date": "2026-12-31T16:04:36+07:00",
+  "title": {"vi": "Spoke tự nhận ra người khi mất mạng", "en": "A Spoke finds people while offline"},
+  "new": [
+    {"vi": "Nhà bật Spoke tự làm việc: khi mất mạng mà camera chỉ báo chuyển động, Spoke tự xem ảnh, thấy người thì chạy Tự động hoá và giữ sự kiện kèm ảnh. Không nhận mặt hay tên.", "en": "Where the Spoke works by itself: offline, when a camera only reports movement, the Spoke looks at the picture itself, and if somebody is there it runs your automations and keeps the event with that picture. No faces or names."},
+    {"vi": "Quản trị cho biết Spoke ở mỗi nhà đã sẵn sàng chưa, mất bao lâu một ảnh, và có nút Thử lại khi lỗi.", "en": "Management shows whether each home's Spoke is ready, how long a picture takes, and offers Try again when it failed."},
+    {"vi": "Phần này chưa được thử trên Raspberry Pi thật. Spoke chạy Windows hoặc máy 32-bit chưa làm được.", "en": "This hasn't been tried on a real Raspberry Pi yet. A Spoke on Windows or on a 32-bit machine can't do it."}
+  ]
+}

@@ -11,7 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"errors"
 	"github.com/luongminhphu/buddy-vision/server/spoke"
+	"runtime"
+	"sync"
+	"sync/atomic"
 )
 
 // A home that is cut off and then loses its power goes on: the siren rings, it stops by itself, and the server gets all of it.
@@ -64,7 +68,7 @@ func TestHomeWorksAlone(t *testing.T) {
 		t.Fatal(s, err)
 	}
 	setup, err := a.setupFor(home.ID, true)
-	if err != nil || len(setup.Cameras) != 1 || setup.Cameras[0].Password != "s3cret&" || strings.Contains(setup.Cameras[0].URL, "spoke") || len(setup.Gadgets) != 1 || len(setup.Flows) != 2 {
+	if err != nil || len(setup.Cameras) != 1 || !setup.Cameras[0].People || setup.Cameras[0].Password != "s3cret&" || strings.Contains(setup.Cameras[0].URL, "spoke") || len(setup.Gadgets) != 1 || len(setup.Flows) != 2 {
 		t.Fatalf("%+v %v", setup, err)
 	}
 	if status, body := p.api("GET", "/api/automations", token, nil); status != 200 || strings.Count(body, `"alone":true`) != 2 {
@@ -133,5 +137,106 @@ func TestHomeWorksAlone(t *testing.T) {
 	}
 	if again, _ := a.store.gadget(siren); again != g {
 		t.Errorf("%+v", again)
+	}
+}
+
+// Only a home that works alone is told which bv-look to fetch, and it can, with its ticket.
+func TestWhoGetsTheFinder(t *testing.T) {
+	var mu sync.Mutex
+	var calls []spoke.Call
+	var fetched []error
+	var old atomic.Bool
+	got := filepath.Join(t.TempDir(), "bv-look")
+	finder, how := spoke.Finder, spoke.HowFinding
+	t.Cleanup(func() { spoke.Finder, spoke.HowFinding = finder, how })
+	spoke.Finder = func(call spoke.Call, fetch spoke.Fetch) error {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, call)
+		if old.Load() {
+			return errors.New("unknown call")
+		}
+		if call.Sum != "" {
+			fetched = append(fetched, fetch(context.Background(), "look-linux-"+runtime.GOARCH, got, call.Sum, call.Ticket))
+		}
+		return nil
+	}
+	spoke.HowFinding = func() *spoke.Finding { return &spoke.Finding{State: "ready", Seconds: 0.9} }
+	setPolicy(t, func(json.RawMessage) error { return nil })
+	program := filepath.Join(spokeDir, "look-"+runtime.GOOS+"-"+runtime.GOARCH)
+	os.WriteFile(program, []byte("bv-look"), 0o600)
+	t.Cleanup(func() { os.Remove(program); spokeSums.Clear() })
+	a, p, token, home, _ := otherHome(t)
+	l := hub.get(home.ID)
+	a.giveRules(t.Context(), l)
+	told := func() (n int, last spoke.Call) {
+		mu.Lock()
+		defer mu.Unlock()
+		if n = len(calls); n > 0 {
+			last = calls[n-1]
+		}
+		return n, last
+	}
+	give := func() {
+		t.Helper()
+		if err := a.giveFinder(t.Context(), l, false); err != nil && !old.Load() {
+			t.Fatal(err)
+		}
+	}
+	finding := func() *spoke.Finding {
+		t.Helper()
+		a.measureSpoke(t.Context(), l)
+		var page struct{ Nodes []nodeView }
+		status, body := p.api("GET", "/api/nodes", token, nil)
+		if status != 200 || json.Unmarshal([]byte(body), &page) != nil || len(page.Nodes) != 2 {
+			t.Fatal(status, body)
+		}
+		return page.Nodes[1].Finder
+	}
+	retry := "/api/nodes/" + jsonOf(home.ID) + "/finder"
+
+	give()
+	give()
+	if _, last := told(); last.Sum != "" {
+		t.Error("told to fetch while working alone is off", last)
+	}
+	if status, _ := p.api("POST", retry, token, nil); status != 400 || finding() != nil {
+		t.Error("tried or shown while off", status)
+	}
+	before, _ := told()
+
+	rules := homeRules{TellLost: true, LostMinutes: 5, Keep: true, Kinds: []string{"person"}, Days: 7}
+	if err := a.store.saveRules(0, rules); err != nil {
+		t.Fatal(err)
+	}
+	give()
+	give() // once is enough
+	n, last := told()
+	sum, _ := spoke.Sum(program)
+	if raw, _ := os.ReadFile(got); n != before+1 || last.Sum != sum || last.Ticket != l.ticket || len(fetched) != 1 || fetched[0] != nil || string(raw) != "bv-look" {
+		t.Error(n, last, fetched)
+	}
+	if f := finding(); f == nil || f.State != "ready" || f.Seconds != 0.9 {
+		t.Error(f)
+	}
+	if status, body := p.api("POST", retry, token, nil); status != 202 {
+		t.Error(status, body)
+	}
+	a.store.putUser("google", "helper@gmail.com", operator)
+	u, _ := a.store.signIn("google", "helper@gmail.com", "o", "Helper")
+	other, _ := a.store.createSession(u.ID)
+	if status, _ := p.api("POST", retry, other, nil); status != 403 {
+		t.Error("not only admins", status)
+	}
+
+	// A program from before doesn't know the call: asked once.
+	old.Store(true)
+	rules.Keep = false
+	a.store.saveRules(0, rules)
+	n, _ = told()
+	give()
+	give()
+	if m, last := told(); m != n+1 || last.Sum != "" {
+		t.Error("asked again and again", m-n, last)
 	}
 }

@@ -26,3 +26,5 @@ func Restart(program string) error {
 }
 
 func diskUsed(string) *float64 { return nil }
+
+func lower(int) {} // bv-look is not built for Windows
