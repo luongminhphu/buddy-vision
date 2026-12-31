@@ -235,15 +235,14 @@ func TestZigbeeFromTheApp(t *testing.T) {
 	call("POST", "/api/zigbee/remove", map[string]string{"device": "zigbee/0x1"}, 502)
 
 	// Where the database can't be told, the stick stays chosen: else it would be taken up again by itself.
-	if _, err := a.store.db.Exec(`CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE ''no''; END';
-		CREATE TRIGGER no BEFORE UPDATE ON gateways FOR EACH ROW EXECUTE FUNCTION no()`); err != nil {
+	if _, err := a.store.db.Exec(`ALTER TABLE gateways ADD CONSTRAINT no CHECK (zigbee_used) NOT VALID`); err != nil {
 		t.Fatal(err)
 	}
 	call("PUT", "/api/zigbee", map[string]bool{"on": false}, 500)
 	if len(zigbeeSettings()) == 0 {
 		t.Error("off on this machine only")
 	}
-	if _, err := a.store.db.Exec(`DROP TRIGGER no ON gateways`); err != nil {
+	if _, err := a.store.db.Exec(`ALTER TABLE gateways DROP CONSTRAINT no`); err != nil {
 		t.Fatal(err)
 	}
 	call("PUT", "/api/zigbee", map[string]bool{"on": false}, 204)
