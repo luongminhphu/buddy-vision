@@ -114,6 +114,7 @@ type Station struct {
 	gadgets []Gadget
 	gateway *gateway // nil while it is off
 	alone   alone
+	finder  finder
 }
 
 // Files beside the setup.
@@ -165,6 +166,7 @@ func (s *Station) Load(unsure bool) {
 		}
 	}
 	s.mu.Unlock()
+	s.loadFinder()
 	raw, err := os.ReadFile(s.Path)
 	if err == nil {
 		if raw, err = s.unseal(raw); err == nil {
@@ -193,6 +195,7 @@ func (s *Station) Forget() {
 	if err := s.Set(json.RawMessage("{}")); err != nil {
 		slog.Error("setup not forgotten", "err", err)
 	}
+	s.SetFinder(Call{}, nil)
 }
 
 const sealed = "BV1\n"

@@ -9,7 +9,7 @@ if [[ $GITHUB_REF != refs/heads/* || $GITHUB_REF == refs/heads/main ]]; then
   printf '%s\n' "chips=$all" rust=true package=true
   exit
 fi
-changed=$(git diff --name-only --no-renames origin/main...HEAD -- server deploy .github/workflows/ci.yml .github/ci-parts.sh .github/card-starts.sh)
+changed=$(git diff --name-only --no-renames origin/main...HEAD -- server deploy .github/workflows/ci.yml .github/ci-parts.sh .github/card-starts.sh .github/look.sh)
 has() { grep -qE "$1" <<< "$changed" && echo true || echo false; }
 # Whatever is not named here counts as part of the image, so a new folder that the Dockerfile lacks is found on the branch.
 rest=$(grep -vE '^server/([^/]+\.(go|test\.mjs)|en\.json|makers\.txt|web/.*|releases/.*)$|_test\.go$|\.md$' <<< "$changed" || true)

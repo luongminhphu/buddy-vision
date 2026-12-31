@@ -11,7 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"errors"
 	"github.com/luongminhphu/buddy-vision/server/spoke"
+	"runtime"
+	"sync"
+	"sync/atomic"
 )
 
 // A home that is cut off and then loses its power goes on: the siren rings, it stops by itself, and the server gets all of it.
@@ -64,8 +68,20 @@ func TestHomeWorksAlone(t *testing.T) {
 		t.Fatal(s, err)
 	}
 	setup, err := a.setupFor(home.ID, true)
-	if err != nil || len(setup.Cameras) != 1 || setup.Cameras[0].Password != "s3cret&" || strings.Contains(setup.Cameras[0].URL, "spoke") || len(setup.Gadgets) != 1 || len(setup.Flows) != 2 {
+	if err != nil || len(setup.Cameras) != 1 || !setup.Cameras[0].People || setup.Cameras[0].Password != "s3cret&" || strings.Contains(setup.Cameras[0].URL, "spoke") || len(setup.Gadgets) != 1 || len(setup.Flows) != 2 {
 		t.Fatalf("%+v %v", setup, err)
+	}
+	// Cameras for which the household switched finding people off are not looked at there either.
+	for what, x := range map[string]peopleSetup{"this camera": {On: true, Off: []string{setup.Cameras[0].ID}}, "all of them": {}} {
+		if err := a.store.putPeopleSetup(x); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := a.setupFor(home.ID, true); err != nil || len(s.Cameras) != 1 || s.Cameras[0].People {
+			t.Error(what, s.Cameras, err)
+		}
+	}
+	if err := a.store.putPeopleSetup(peopleSetup{On: true}); err != nil {
+		t.Fatal(err)
 	}
 	if status, body := p.api("GET", "/api/automations", token, nil); status != 200 || strings.Count(body, `"alone":true`) != 2 {
 		t.Error(status, strings.Count(body, `"alone":true`))
@@ -133,5 +149,166 @@ func TestHomeWorksAlone(t *testing.T) {
 	}
 	if again, _ := a.store.gadget(siren); again != g {
 		t.Errorf("%+v", again)
+	}
+}
+
+// Only a home that works alone is told which bv-look to fetch, and it can, with its ticket.
+func TestWhoGetsTheFinder(t *testing.T) {
+	var mu sync.Mutex
+	var calls []spoke.Call
+	var fetched []error
+	var old, deaf atomic.Bool
+	var seconds atomic.Int64
+	seconds.Store(9)
+	got := filepath.Join(t.TempDir(), "bv-look")
+	finder, how := spoke.Finder, spoke.HowFinding
+	t.Cleanup(func() { spoke.Finder, spoke.HowFinding = finder, how })
+	spoke.Finder = func(call spoke.Call, fetch spoke.Fetch) error {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, call)
+		if deaf.Load() {
+			return errors.New("the disk is read-only")
+		}
+		if old.Load() {
+			return errors.New("unknown call")
+		}
+		if call.Sum != "" {
+			fetched = append(fetched, fetch(context.Background(), "look-linux-"+runtime.GOARCH, got, call.Sum, call.Ticket))
+		}
+		return nil
+	}
+	spoke.HowFinding = func() *spoke.Finding {
+		return &spoke.Finding{State: "ready", Seconds: float64(seconds.Load()) / 10}
+	}
+	setPolicy(t, func(json.RawMessage) error { return nil })
+	program := filepath.Join(spokeDir, "look-"+runtime.GOOS+"-"+runtime.GOARCH)
+	os.WriteFile(program, []byte("bv-look"), 0o600)
+	t.Cleanup(func() { os.Remove(program); spokeSums.Clear() })
+	a, p, token, home, _ := otherHome(t)
+	l := hub.get(home.ID)
+	a.giveRules(t.Context(), l)
+	told := func() (n int, last spoke.Call) {
+		mu.Lock()
+		defer mu.Unlock()
+		if n = len(calls); n > 0 {
+			last = calls[n-1]
+		}
+		return n, last
+	}
+	give := func() {
+		t.Helper()
+		if err := a.giveFinder(t.Context(), l, false); err != nil && !old.Load() {
+			t.Fatal(err)
+		}
+	}
+	finding := func() *spoke.Finding {
+		t.Helper()
+		a.measureSpoke(t.Context(), l)
+		var page struct{ Nodes []nodeView }
+		status, body := p.api("GET", "/api/nodes", token, nil)
+		if status != 200 || json.Unmarshal([]byte(body), &page) != nil || len(page.Nodes) != 2 {
+			t.Fatal(status, body)
+		}
+		return page.Nodes[1].Finder
+	}
+	retry := "/api/nodes/" + jsonOf(home.ID) + "/finder"
+
+	give()
+	give()
+	if _, last := told(); last.Sum != "" {
+		t.Error("told to fetch while working alone is off", last)
+	}
+	if status, _ := p.api("POST", retry, token, nil); status != 400 || finding() != nil {
+		t.Error("tried or shown while off", status)
+	}
+	before, _ := told()
+
+	// Turned on in the app: the spoke hears of it at once, and again when it calls anew.
+	rules := homeRules{TellLost: true, LostMinutes: 5, Keep: true, Kinds: []string{"person"}, Days: 7}
+	heard := func(what string, past int) {
+		t.Helper()
+		for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+			if n, last := told(); n > past && last.Sum != "" {
+				return
+			}
+			if time.Since(start) > 10*time.Second {
+				t.Fatal("not told", what)
+			}
+		}
+	}
+	if status, body := p.api("PUT", "/api/homes/rules", token, rules); status/100 != 2 {
+		t.Fatal(status, body)
+	}
+	heard("when the rules changed", before)
+	past, _ := told()
+	was := l
+	hub.drop(home.ID)
+	heard("when it connected", past)
+	for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+		if l = hub.get(home.ID); l != nil && l != was {
+			hub.mu.Lock()
+			done := l.finder != nil
+			hub.mu.Unlock()
+			if done {
+				break
+			}
+		}
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("not connected again")
+		}
+	}
+	mu.Lock()
+	calls, fetched, before = calls[:0], fetched[:0], 0
+	mu.Unlock()
+	hub.mu.Lock()
+	l.finder = nil
+	hub.mu.Unlock()
+	os.Remove(got)
+	give()
+	give() // once is enough
+	n, last := told()
+	sum, _ := spoke.Sum(program)
+	if raw, _ := os.ReadFile(got); n != before+1 || last.Sum != sum || last.Ticket != l.ticket || len(fetched) != 1 || fetched[0] != nil || string(raw) != "bv-look" {
+		t.Error(n, last, fetched)
+	}
+	if f := finding(); f == nil || f.State != "ready" || f.Seconds != 0.9 {
+		t.Error(f)
+	}
+	seconds.Store(4)
+	if status, body := p.api("POST", retry, token, nil); status != 202 {
+		t.Error(status, body)
+	}
+	var page struct{ Nodes []nodeView } // measured before the answer, so the page shows it at once
+	if _, body := p.api("GET", "/api/nodes", token, nil); json.Unmarshal([]byte(body), &page) != nil || page.Nodes[1].Finder == nil || page.Nodes[1].Finder.Seconds != 0.4 {
+		t.Error("the old state is shown", page.Nodes)
+	}
+	// Only a spoke that doesn't know the call is told to be updated.
+	old.Store(true)
+	if status, body := p.api("POST", retry, token, nil); status != 502 || !strings.Contains(body, "cập nhật") {
+		t.Error(status, body)
+	}
+	old.Store(false)
+	deaf.Store(true)
+	if status, body := p.api("POST", retry, token, nil); status != 202 {
+		t.Error("a refusal that shows with the state", status, body)
+	}
+	deaf.Store(false)
+	a.store.putUser("google", "helper@gmail.com", operator)
+	u, _ := a.store.signIn("google", "helper@gmail.com", "o", "Helper")
+	other, _ := a.store.createSession(u.ID)
+	if status, _ := p.api("POST", retry, other, nil); status != 403 {
+		t.Error("not only admins", status)
+	}
+
+	// A program from before doesn't know the call: asked once.
+	old.Store(true)
+	rules.Keep = false
+	a.store.saveRules(0, rules)
+	n, _ = told()
+	give()
+	give()
+	if m, last := told(); m != n+1 || last.Sum != "" {
+		t.Error("asked again and again", m-n, last)
 	}
 }

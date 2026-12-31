@@ -103,6 +103,7 @@ func (a *app) watchNodes(ctx context.Context) {
 		hub.each(func(l *spokeLink) {
 			a.measureSpoke(ctx, l)
 			a.giveSetup(ctx, l, false) // a camera, a flow, a light or a rule may have changed
+			a.giveFinder(ctx, l, false)
 		})
 		now := time.Now()
 		if now.Sub(sampled) >= nodeSampleEvery {
@@ -657,6 +658,73 @@ func (a *app) pushSetup(w http.ResponseWriter, r *request) error {
 	return nil
 }
 
+// giveFinder tells a home's spoke which bv-look finds people while it is alone, or that it needs none. Only a home where
+// working alone is on gets one. A spoke hears each answer once per connection, unless again: an old one doesn't know the call.
+func (a *app) giveFinder(ctx context.Context, l *spokeLink, again bool) error {
+	defer spoke.Caught()
+	l.giving.Lock()
+	defer l.giving.Unlock()
+	hub.mu.Lock()
+	follows, told := l.follows, l.finder
+	hub.mu.Unlock()
+	rules, err := a.store.policyFor(l.id)
+	if err != nil || !follows {
+		return err
+	}
+	call := spoke.Call{Do: "finder"}
+	if rules.Keep {
+		if call.Sum = spokeProgram("look-" + l.hello.OS + "-" + l.hello.Arch); call.Sum == "" {
+			return nil // there is none for that machine
+		}
+		call.Ticket = l.ticket
+		call.Release, _ = spokeRelease()
+	}
+	if !again && told != nil && *told == call.Sum {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	_, err = l.ask(ctx, call)
+	var refused spokeRefusal
+	if err != nil && !errors.As(err, &refused) {
+		return err // no answer: the next round asks again
+	}
+	hub.mu.Lock()
+	l.finder = &call.Sum
+	hub.mu.Unlock()
+	if err != nil && call.Sum != "" {
+		slog.Info("the spoke does not look for people", "spoke", l.id, "err", err)
+	}
+	return err
+}
+
+// retryFinder is an admin's "Thử lại".
+func (a *app) retryFinder(w http.ResponseWriter, r *request) error {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	l := hub.get(id)
+	if l == nil {
+		return errSpokeAway
+	}
+	rules, err := a.store.policyFor(id)
+	if err != nil {
+		return err
+	}
+	if !rules.Keep {
+		return badRequest("Spoke tự làm việc đang tắt ở nơi này.")
+	}
+	err = a.giveFinder(r.Context(), l, true)
+	var refused spokeRefusal
+	switch {
+	case errors.As(err, &refused) && string(refused) == "unknown call":
+		return apiError{http.StatusBadGateway, "finder", "Spoke chưa thử lại được. Hãy cập nhật nó rồi bấm lại."}
+	case err != nil && !errors.As(err, &refused): // any other refusal shows with the state
+		return apiError{http.StatusBadGateway, "finder", "Chưa hỏi được Spoke lúc này. Bấm lại sau ít phút."}
+	}
+	a.measureSpoke(r.Context(), l) // so that the page shows how it is now
+	w.WriteHeader(http.StatusAccepted)
+	return nil
+}
+
 /* ---------- what they watch ---------- */
 
 type sensor struct {
@@ -1030,19 +1098,20 @@ func modbusRefusal(err error) string {
 /* ---------- the page ---------- */
 
 type nodeView struct {
-	spokeInfo               // ID 0 is this server
-	State     string        `json:"state"` // good, trouble, lost, locked, waiting, or unknown before the first measurement
-	Reasons   []string      `json:"reasons"`
-	Health    *spoke.Health `json:"health"`
-	Delay     *float64      `json:"delay"`
-	Traffic   *float64      `json:"traffic"`
-	Checked   int64         `json:"checked"`
-	Version   string        `json:"version"` // "" unknown | current | waiting | updating | failed
-	Failure   string        `json:"failure"` // of the last update, in the program's own words
-	System    *nodeSystem   `json:"system"`  // nil when it is not ours: a computer, or this server
-	Setup     string        `json:"setup"`   // given | waiting | failed
-	SetupAt   int64         `json:"setupAt"`
-	Alone     *aloneState   `json:"alone"` // nil when that is not known now
+	spokeInfo                // ID 0 is this server
+	State     string         `json:"state"` // good, trouble, lost, locked, waiting, or unknown before the first measurement
+	Reasons   []string       `json:"reasons"`
+	Health    *spoke.Health  `json:"health"`
+	Delay     *float64       `json:"delay"`
+	Traffic   *float64       `json:"traffic"`
+	Checked   int64          `json:"checked"`
+	Version   string         `json:"version"` // "" unknown | current | waiting | updating | failed
+	Failure   string         `json:"failure"` // of the last update, in the program's own words
+	System    *nodeSystem    `json:"system"`  // nil when it is not ours: a computer, or this server
+	Setup     string         `json:"setup"`   // given | waiting | failed
+	SetupAt   int64          `json:"setupAt"`
+	Alone     *aloneState    `json:"alone"`  // nil when that is not known now
+	Finder    *spoke.Finding `json:"finder"` // finding people while alone; nil unless that is on and the spoke told
 }
 
 type nodeSystem struct {
@@ -1117,6 +1186,9 @@ func (a *app) listNodes(w http.ResponseWriter, r *request) error {
 				n.Setup, n.Alone = "given", &alone
 			}
 			hub.mu.Unlock()
+		}
+		if rules, err := a.store.policyFor(s.ID); err == nil && rules.Keep && v.health != nil {
+			n.Finder = v.health.Finder
 		}
 		if n.Setup == "waiting" {
 			n.SetupAt = 0

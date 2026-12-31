@@ -250,6 +250,7 @@ func (a *app) routes() http.Handler {
 		{"PUT /api/nodes/updates", admin, a.putUpdates},
 		{"POST /api/nodes/{id}/update", admin, a.updateSpoke},
 		{"POST /api/nodes/{id}/system", admin, a.updateSpoke},
+		{"POST /api/nodes/{id}/finder", admin, a.retryFinder},
 		{"POST /api/nodes/{id}/setup", admin, a.pushSetup},
 		{"GET /api/nodes/{id}/devices", admin, a.nodeDevices},
 		{"POST /api/nodes/{id}/numbers", admin, a.nodeNumbers},

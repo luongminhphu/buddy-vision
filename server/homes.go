@@ -405,5 +405,6 @@ func (a *app) giveRulesAgain() {
 	go hub.each(func(l *spokeLink) {
 		a.giveRules(context.Background(), l)
 		a.giveSetup(context.Background(), l, false)
+		a.giveFinder(context.Background(), l, false)
 	})
 }

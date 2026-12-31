@@ -83,6 +83,7 @@ type spokeLink struct {
 	vitals   nodeVitals    // see nodes.go
 	setup    setupState
 	giving   sync.Mutex
+	finder   *string // the sum of bv-look that it was last told of, "" for none; nil while not told
 }
 
 var hub = &spokeLinks{links: map[int64]*spokeLink{}, fresh: map[int64]bool{}}
@@ -821,6 +822,7 @@ func (a *app) keepSpoke(id int64, hello spoke.Hello, session *yamux.Session, byt
 		hub.lookAt(ctx, l, false)
 		a.giveRules(ctx, l)
 		a.giveSetup(ctx, l, true)
+		a.giveFinder(ctx, l, false)
 		a.measureSpoke(ctx, l)
 		if fresh {
 			a.welcome(ctx, l)
@@ -905,7 +907,7 @@ func (a *app) welcome(ctx context.Context, l *spokeLink) {
 // The programs come with the server, so a spoke always fits it.
 var spokeDir = firstNonEmpty(os.Getenv("BV_SPOKE_DIR"), "/usr/local/share/buddy-spoke")
 
-var spokeTarget = regexp.MustCompile(`^(?:linux-(?:amd64|arm64|arm)|windows-amd64|raspberry-pi\.system)$`)
+var spokeTarget = regexp.MustCompile(`^(?:(?:look-)?linux-(?:amd64|arm64)|linux-arm|windows-amd64|raspberry-pi\.system)$`)
 
 var spokeSums sync.Map // the programs never change while the server runs
 

@@ -35,6 +35,14 @@ type Release struct {
 	Built    int64             `json:"built"`
 	Programs map[string]string `json:"programs"` // the checksum for each kind of machine
 	System   System            `json:"system"`
+	Look     Look              `json:"look"`
+}
+
+// Look is bv-look, which finds people for a spoke that is cut off, see finder.go. It has an age of its own, so a change of
+// it is no new version of the program.
+type Look struct {
+	Built    int64             `json:"built"`
+	Programs map[string]string `json:"programs"`
 }
 
 // System is what a Raspberry Pi runs under the program.

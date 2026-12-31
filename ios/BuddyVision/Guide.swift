@@ -329,9 +329,10 @@ enum Guide {
                 "Mở tên một nhà để đặt riêng cho nhà đó.",
                 "Cả nhà mất kết nối thì gia đình nhận một thông báo, không phải mỗi camera một cái.",
             ]),
-            Topic(id: "alone", name: "Khi mất mạng", question: "Nhà tự chạy khi mất mạng", tip: "Spoke ở đó tự nghe camera, giữ sự kiện và bật đèn, còi. Có mạng lại thì gửi bù về đây.", note: "Khoảng nửa phút đầu sau khi mất mạng có thể bị bỏ sót. Spoke không gửi thông báo khi chưa có mạng. Luồng cần AI, khuôn mặt, tên người hoặc An toàn cho bé phải chờ có mạng, camera chỉ có RTSP hoặc qua đám mây cũng vậy.", also: "offline mat ket noi mat dien tu chay spoke hub cup dien rut mang", page: .rules, shots: [
+            Topic(id: "alone", name: "Khi mất mạng", question: "Nhà tự chạy khi mất mạng", tip: "Spoke ở đó tự nghe camera, giữ sự kiện và bật đèn, còi. Có mạng lại thì gửi bù về đây.", note: "Khoảng nửa phút đầu sau khi mất mạng có thể bị bỏ sót. Spoke không gửi thông báo khi chưa có mạng. Luồng cần AI, khuôn mặt, tên người hoặc An toàn cho bé phải chờ có mạng, camera chỉ có RTSP hoặc qua đám mây cũng vậy. Spoke tự nhận ra người chỉ biết có người hay không, không nhận mặt hay tên, và có thể nhầm. Spoke chạy Windows hoặc máy 32-bit chưa làm được. Phần này chưa được thử trên Raspberry Pi thật.", also: "offline mat ket noi mat dien tu chay spoke hub cup dien rut mang nhan ra nguoi chuyen dong motion", page: .rules, shots: [
                 "Vào Quy tắc, bật Spoke tự làm việc rồi lưu.",
                 "Mạng về Hub bị đứt: camera thấy người, Spoke vẫn bật đèn và còi ở đó.",
+                "Camera chỉ báo chuyển động thì Spoke tự xem ảnh. Thấy người là làm như camera báo người.",
                 "Mất điện giữa chừng cũng không mất sự kiện đã ghi. Có điện lại, Spoke tắt còi đúng hẹn và làm tiếp.",
                 "Có mạng lại, sự kiện và ảnh hiện về đúng giờ của chúng, kèm chữ Gửi bù.",
                 "Luồng nào chạy được lúc đó thì ghi rõ dưới tên.",

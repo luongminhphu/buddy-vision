@@ -32,7 +32,7 @@ import (
 // Call is what the hub asks, one on each stream, as one line of JSON. After the answer to "dial" the stream belongs to
 // the connection.
 type Call struct {
-	Do       string          `json:"do"` // dial, ask, open, look, update, system, policy, health, setup, numbers, things, joinable, join, switch, pair or unpair
+	Do       string          `json:"do"` // dial, ask, open, look, update, system, policy, health, setup, finder, numbers, things, joinable, join, switch, pair or unpair
 	Address  string          `json:"address,omitempty"`
 	Path     string          `json:"path,omitempty"` // of numbers; of join: the gateway, when it isn't this machine's own address; of pair: the code
 	Question *Question       `json:"question,omitempty"`
@@ -62,6 +62,10 @@ var (
 	Policy = func(json.RawMessage) error { return errors.New("not supported by this spoke") }
 	// Keep gets the Setup of this place, in the same way.
 	Keep = func(json.RawMessage) error { return errors.New("not supported by this spoke") }
+	// Finder gets or drops the helper that finds people, see Station.SetFinder.
+	Finder = func(Call, Fetch) error { return errors.New("unknown call") }
+	// Finding tells how that goes, for the health answer.
+	HowFinding = func() *Finding { return nil }
 	// Things answers the calls about the device gateway, see Station.Devices.
 	Things = func(context.Context, Call) (any, error) { return nil, errors.New("unknown call") }
 	// Connected runs while there is a connection. With tell it sends something to the hub and gets its answer.
@@ -421,7 +425,13 @@ func (l *link) serve(ctx context.Context, stream net.Conn, session *yamux.Sessio
 			reply.Error = err.Error()
 		}
 	case "health":
-		reply.Data, _ = json.Marshal(HealthOf(filepath.Dir(ConfigPath())))
+		h := HealthOf(filepath.Dir(ConfigPath()))
+		h.Finder = HowFinding()
+		reply.Data, _ = json.Marshal(h)
+	case "finder":
+		if err := Finder(call, l.fetch); err != nil {
+			reply.Error = err.Error()
+		}
 	case "numbers":
 		found, err := Numbers(ctx, call.Address, call.Path)
 		if err != nil {

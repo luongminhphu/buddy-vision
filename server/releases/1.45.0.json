@@ -1,12 +1,10 @@
 {
   "version": "1.45.0",
-  "date": "2026-12-31T17:04:00+07:00",
-  "title": {"vi": "Chỉnh đèn sáng mờ, mở đóng rèm", "en": "Dim lights, move curtains"},
+  "date": "2026-12-31T17:16:20+07:00",
+  "title": {"vi": "Spoke tự nhận ra người khi mất mạng", "en": "A Spoke finds people while offline"},
   "new": [
-    {"vi": "Đèn chỉnh được độ sáng ở cổng thiết bị có thanh trượt ngay dưới công tắc.", "en": "A light at the device gateway that can be dimmed has a slider under its switch."},
-    {"vi": "Rèm có nút Mở, Đóng, Dừng và thanh Độ mở. Cửa gara, cổng, cửa ra vào, cửa sổ và mái che thì app chỉ cho xem. Thiết bị không nói rõ là rèm thì app hỏi bạn xác nhận khi thêm.", "en": "Curtains have Open, Close and Stop buttons and an Opening slider. Garage doors, gates, doors, windows and awnings are only shown. Where a device doesn't say that it is a curtain, the app asks you to confirm when you add it."},
-    {"vi": "Tự động hoá bật đèn ở độ sáng bạn chọn, và mở, đóng rèm hoặc mở một phần.", "en": "Automations switch a light on at the brightness you choose, and open, close or partly open a curtain."},
-    {"vi": "Dùng được với Matter, Zigbee, Zigbee2MQTT, Tasmota và Shelly. Mới thử với thiết bị giả lập, chưa thử với đèn và rèm thật.", "en": "Works with Matter, Zigbee, Zigbee2MQTT, Tasmota and Shelly. It has only been tried with imitation devices, not yet with real lights and curtains."},
-    {"vi": "Nếu quay về bản 1.44 khi đã thêm rèm thì danh sách thiết bị ở bản cũ bị lỗi. Hãy gỡ rèm trước khi quay về.", "en": "If you go back to 1.44 after adding a curtain, the device lists there stop working. Remove the curtain before going back."}
+    {"vi": "Nhà bật Spoke tự làm việc: khi mất mạng mà camera chỉ báo chuyển động, Spoke tự xem ảnh, thấy người thì chạy Tự động hoá và giữ sự kiện kèm ảnh. Không nhận mặt hay tên.", "en": "Where the Spoke works by itself: offline, when a camera only reports movement, the Spoke looks at the picture itself, and if somebody is there it runs your automations and keeps the event with that picture. No faces or names."},
+    {"vi": "Quản trị cho biết Spoke ở mỗi nhà đã sẵn sàng chưa, mất bao lâu một ảnh, và có nút Thử lại khi lỗi.", "en": "Management shows whether each home's Spoke is ready, how long a picture takes, and offers Try again when it failed."},
+    {"vi": "Phần này chưa được thử trên Raspberry Pi thật. Spoke chạy Windows hoặc máy 32-bit chưa làm được.", "en": "This hasn't been tried on a real Raspberry Pi yet. A Spoke on Windows or on a 32-bit machine can't do it."}
   ]
 }
