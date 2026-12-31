@@ -430,32 +430,84 @@ def onvif():
     return server
 
 
+class Phone:
+    """One connection that speaks HTTP/2, as browsers do: as much of it as asking and reading to the end takes."""
+
+    def __init__(self, cookie):
+        tls = ssl.create_default_context()
+        tls.check_hostname, tls.verify_mode = False, ssl.CERT_NONE
+        tls.set_alpn_protocols(["h2"])
+        self.s = tls.wrap_socket(socket.create_connection((house.THERE, 443), timeout=120 * base.SLOW))
+        is_(self.s.selected_alpn_protocol(), "h2")
+        self.f, self.cookie, self.stream = self.s.makefile("rb"), cookie, 1
+        # Room for all that will ever come, so that none has to be asked for again.
+        self.s.sendall(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+        self.frame(4, 0, 0, struct.pack(">HI", 4, 2**31 - 1))
+        self.frame(8, 0, 0, struct.pack(">I", 2**31 - 65536))
+
+    def frame(self, kind, flags, stream, body):
+        self.s.sendall(struct.pack(">I", len(body))[1:] + struct.pack(">BBI", kind, flags, stream) + body)
+
+    def get(self, path):
+        """How many bytes came."""
+        heads = [(":method", "GET"), (":scheme", "https"), (":authority", house.THERE), (":path", path), ("cookie", self.cookie)]
+        text = lambda t: bytes([len(t)]) + t.encode()  # each shorter than 127
+        self.frame(1, 5, self.stream, b"".join(b"\0" + text(k) + text(v) for k, v in heads))
+        got = 0
+        while True:
+            head = self.f.read(9)
+            size, kind, flags, stream = int.from_bytes(head[:3], "big"), head[3], head[4], int.from_bytes(head[5:], "big")
+            body = self.f.read(size)
+            assert kind not in (3, 7), (kind, body)  # the other side gave up
+            if kind in (4, 6) and not flags & 1:
+                self.frame(kind, 1, 0, body if kind == 6 else b"")
+            if stream == self.stream:
+                got += size if kind == 0 else 0
+                if flags & 1:
+                    self.stream += 2
+                    return got
+
+
 def live(m):
-    """The connection that live video is asked on gets BBR, and one that only asks the API keeps cubic."""
+    """The connection with live video gets BBR once it shows loss, with the API that shares it, and not on a good line."""
+    m.tap += ",vnet_hdr=off"  # or the line would lose 64 KB at a time
     m.on().well()
     camera = onvif()
     token, now = "trial" * 8, int(time.time())
     signed_in = hashlib.sha256(token.encode()).hexdigest()  # the admin of the settings is there from the start
     is_(m.ask("sql insert into sessions (token_hash, user_id, created_at, last_seen) "
               f"select '{signed_in}', id, {now}, {now} from users where principal = 'someone@house.test'"), "ok")
-    phone, other = [http.client.HTTPSConnection(house.THERE, timeout=60 * base.SLOW, context=ANY) for _ in range(2)]
+    other = http.client.HTTPSConnection(house.THERE, timeout=60 * base.SLOW, context=ANY)
 
-    def ask(c, method, path, body=None):
-        c.request(method, path, None if body is None else json.dumps(body), {"Cookie": f"__Host-bv_session={token}", "Content-Type": "application/json"})
-        r = c.getresponse()
+    def ask(method, path, body=None):
+        other.request(method, path, None if body is None else json.dumps(body), {"Cookie": f"__Host-bv_session={token}", "Content-Type": "application/json"})
+        r = other.getresponse()
         return r.status, r.read()
 
-    status, body = ask(other, "POST", "/api/cameras", {"name": "a", "url": f"http://{house.HERE}:8899/onvif/device_service"})
+    status, body = ask("POST", "/api/cameras", {"name": "a", "url": f"http://{house.HERE}:8899/onvif/device_service"})
     assert status == 201, (status, body)
-    status, body = ask(other, "POST", f"/api/cameras/{json.loads(body)['id']}/live", {})
+    status, body = ask("POST", f"/api/cameras/{json.loads(body)['id']}/live", {})
     assert status == 201, (status, body)
-    path = json.loads(body)["path"]
-    port = other.sock.getsockname()[1]
-    is_(m.ask(f"congestion {port}", 60), "cubic")
-    status, body = ask(phone, "GET", path)
-    assert status in (502, 504), (status, body)  # there is no video, but it was asked for
-    is_(m.ask(f"congestion {phone.sock.getsockname()[1]}", 60), "bbr")
-    is_(m.ask(f"congestion {port}", 60), "cubic")
+    path = json.loads(body)["path"]  # there is no video behind it, but each ask for it is one for live video
+
+    def watched():
+        """A phone downloads some megabytes over one connection, asking for video in between. Which way it has then."""
+        phone = Phone(f"__Host-bv_session={token}")
+        for _ in range(4):
+            assert sum(phone.get("/app.js") for _ in range(12)) > 3 << 20
+            phone.get(path)
+        return m.ask(f"congestion {phone.s.getsockname()[1]}", 60)
+
+    is_(watched(), "cubic")
+    lose = "INPUT -i house -p tcp -m statistic --mode random --probability 0.01 -j DROP".split()  # 1 % of what the hub sends
+    if subprocess.run(["iptables", "-A", *lose]).returncode:
+        print("   NOT TRIED with loss: iptables can't drop packets here")
+    else:
+        try:
+            is_(watched(), "bbr")
+        finally:
+            subprocess.run(["iptables", "-D", *lose], check=True)
+    is_(m.ask(f"congestion {other.sock.getsockname()[1]}", 60), "cubic")
     camera.shutdown()
 
 

@@ -137,6 +137,19 @@ def resent(m):
     return int(values[names.index("RetransSegs")])
 
 
+def looked(m):
+    """Waits until init has read the whole system, which it does a minute after start: that would be measured with the rest.
+    Nothing says when it is done, so: well past that minute, and the disk has been left alone for a while."""
+    before, quiet = None, 0
+    end = time.monotonic() + 600 * base.SLOW
+    while quiet < 5:
+        assert time.monotonic() < end, "the disk is never left alone"
+        time.sleep(1)
+        read = sum(int(l.split()[5]) for l in m.ask("read /proc/diskstats").split("|") if l.split()[2] == "nvme0n1")
+        quiet = quiet + 1 if read == before and float(m.ask("read /proc/uptime").split()[0]) > 70 else 0
+        before = read
+
+
 def commits(m):
     """Small durable commits, one after the other on one connection, as fast as the disk allows. Each row says when it was made."""
     one = "begin; insert into tune (t, more) values (clock_timestamp(), repeat('x', 200)); commit; "
@@ -209,6 +222,7 @@ def measure(folder, files):
             began = time.monotonic()
             m.run("run ffmpeg -version")  # nothing has asked for it since the start
             out["ffmpeg first run s"] = time.monotonic() - began
+        looked(m)
         time.sleep(10)
         if "mem" in WHAT:
             out["memory MB"], out["cached MB"] = memory(m)

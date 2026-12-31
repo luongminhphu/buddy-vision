@@ -15,6 +15,8 @@ jobs:
   made:
     runs-on: ubuntu-26.04
     timeout-minutes: 90
+    outputs:
+      variants: ${{ steps.made.outputs.variants }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
@@ -28,6 +30,7 @@ jobs:
           # The compilers are part of what the kernel and the tools are made of.
           echo "of=$( (git rev-parse HEAD:os/kernel/source HEAD:os/kernel/build.sh HEAD:os/kernel/common.config HEAD:os/kernel/x86_64.config HEAD:os/kernel/patches HEAD:os/image/tools.sh; clang --version; ld.lld --version; gcc --version) | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
           echo "hub=$(git rev-parse HEAD:os/hub/postgres.sh HEAD:os/hub/ffmpeg.sh HEAD:server/Dockerfile | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "variants=$(sh os/try/tune.sh list x86_64 | tr ' ' '\n' | grep -vx base | jq -Rcs 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: |
@@ -41,7 +44,8 @@ jobs:
             work/models
           key: hub-x86_64-${{ steps.made.outputs.hub }}
       - run: |
-          [ -f made/kernel/kernel ] || sh os/kernel/build.sh x86_64 made/kernel
+          # Beside the kernel lies what built it: each variant is built on another runner, and must be built by the same.
+          [ -f made/kernel/compiler ] || { sh os/kernel/build.sh x86_64 made/kernel && { clang --version; ld.lld --version; } > made/kernel/compiler; }
           [ -f made/tools/mke2fs ] || sh os/image/tools.sh x86_64 made/tools
           WORK=$PWD/work sh os/hub/build.sh x86_64 made/hub
           tar cf made.tar made
@@ -53,8 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # "tune.sh list x86_64" without "base"
-        variant: [lto, size, preempt, hz1000, cluster, thp, lrugen, pack16k, pack128k, bbr, lz4, directio, zstd]
+        variant: ${{ fromJSON(needs.made.outputs.variants) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
@@ -69,6 +72,7 @@ jobs:
           sudo modprobe -a ifb sch_netem sch_htb sch_ingress cls_matchall act_mirred || true
           rustup target add x86_64-unknown-linux-musl x86_64-unknown-uefi
           sudo chmod 666 /dev/kvm
+          { clang --version; ld.lld --version; } | diff made/kernel/compiler - # or the compiler would be measured, not the option
       - run: |
           mkdir -p tried/base && cp -r made/kernel tried/base/
           case ${{ matrix.variant }} in pack* | directio) mkdir -p tried/${{ matrix.variant }} && cp -r made/kernel tried/${{ matrix.variant }}/ ;; esac
