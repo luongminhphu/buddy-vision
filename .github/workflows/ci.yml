@@ -61,6 +61,11 @@ jobs:
       - name: Matter devices to try with
         working-directory: server/spoke/matter/trydevices
         run: npm ci --ignore-scripts
+      - name: Zigbee driver and the stand-in stick that the server tests try it with
+        run: |
+          cargo build --release --locked --manifest-path server/zigbee/Cargo.toml
+          cargo build --release --locked --manifest-path os/try/stick/Cargo.toml
+          printf 'BV_TEST_ZIGBEE=%s\nBV_TEST_STICK=%s\n' "$PWD/server/zigbee/target/release/bv-zigbee" "$PWD/os/try/stick/target/release/stick" >> "$GITHUB_ENV"
       - name: Server tests
         working-directory: server
         run: |
@@ -83,6 +88,8 @@ jobs:
       - working-directory: server/camera
         run: cargo test --locked
       - working-directory: server/face
+        run: cargo test --locked
+      - working-directory: server/zigbee # the driver of a Zigbee stick, against a stand-in for the stick
         run: cargo test --locked
       - working-directory: server/face/hailo # the driver of an AI chip, against a stand-in for the chip
         run: cargo test --locked --release

@@ -55,6 +55,7 @@ looks for the data again each minute, and starts the machine again once it is th
 | `buddy-vision`, `bv-camera`, `bv-face` | the app, as on Docker. Here it also speaks HTTPS itself (`server/https.go`), so there is no Caddy, and fetches new systems itself (`server/buddyos.go`), so there is no updater |
 | `postgres` | PostgreSQL 19 without what only one of many users needs. Of ICU's rules for sorting only the Vietnamese are there. The data and the replication are those of the image that Docker homes use, so either can be the second hub of the other |
 | `buddy-db` ([`hub/db`](hub/db/src/main.rs)) | lays down the empty database or takes the copy, and becomes `postgres` |
+| `bv-zigbee` | the driver of a Zigbee USB stick with a Silicon Labs chip ([`server/zigbee`](../server/zigbee)), in the place of Zigbee2MQTT. The app starts it when an admin takes a stick into use, and asks init for that one port. Tried only with the stand-in stick of [`try/stick`](try/stick) |
 | `ffmpeg`, `ffprobe` | only the kinds of video and sound that the server asks for |
 
 Init starts the app and the database together, and stops the app first. Each has its own user, its own part of the memory, and sees
@@ -71,7 +72,7 @@ it on the card of the one whose app says that it leads ([`init/src/shared.rs`](i
 
 Not there yet, and what then does not work:
 
-- **Zigbee**: its bridge is a program for Node.js.
+- **Zigbee sticks with other chips** than Silicon Labs, such as Texas Instruments. Zigbee has not been tried with a real stick or device.
 - **Xiaomi cameras**: their bridge, go2rtc, is not in.
 - **The Hailo chip**: its kernel driver is not in. Faces and people are found by the processor.
 - **A hub that is new and stands alone** has to get its settings with the image; there are no pages for a first start. The first one is
