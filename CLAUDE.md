@@ -77,16 +77,20 @@ Những thứ còn mượn và vì sao:
 | Mã hoá, TLS | Tự viết dễ có lỗ hổng không ai thấy | Chỉ chọn phần cần và bật lệnh mã hoá của chip, không sửa thuật toán | Không thay |
 | ffmpeg | Quá nhiều định dạng video của các hãng | Chỉ dựng các định dạng camera thật sự dùng, ảnh đi thẳng vào vùng nhớ mà phần nhận diện đọc | Thay từng phần khi có bộ giải mã riêng cho phần cứng |
 
-## Buddy OS: một bên viết, một bên phản biện
+## Opus điều phối, Sonnet viết code, Fable phản biện
 
-Áp dụng cho mọi việc trong `os/`: cấu hình nhân, khởi động, cập nhật, driver riêng và phần xử lý chuyên biệt cho app.
+Người dùng yêu cầu ngày 31/12/2026, áp dụng cho mọi việc viết code trong dự án: `server/`, `server/web/`, `ios/`, `os/`, `deploy/`. Dùng bản mới nhất có sẵn của mỗi model.
 
-1. **Opus 5.6 viết** bằng Rust, chạy thử và đo.
-2. **Fable phản biện và tối ưu**, là một agent riêng chỉ nhận mã nguồn và yêu cầu, không nhận kết luận của bên viết. Fable tìm lỗi thật kèm cách tái hiện (mất dữ liệu, máy không khởi động lại được, an toàn bộ nhớ, khác biệt giữa máy ảo và máy thật, bị tấn công), rồi đề xuất tối ưu sát với việc app làm, kèm số đo trước và sau.
-3. **Opus 5.6 kiểm lại từng ý**: ý đúng thì sửa và thêm phép thử để lỗi không quay lại, ý không nhận thì ghi lý do.
-4. Mỗi cột mốc, và mỗi thay đổi ở phần khởi động, cập nhật, ổ đĩa, cấu hình nhân hoặc driver, phải qua bước 2 và 3 trước khi vào `main`. Sửa lời, tài liệu và phép thử thì không cần.
+1. **Opus điều phối**: hiểu yêu cầu, chọn cách làm, chia việc và giao cho agent, mỗi việc kèm mục tiêu, file liên quan, quy tắc phải theo và cách kiểm tra. Opus không tự viết code.
+2. **Sonnet viết code**: agent `model: "sonnet"`, viết cả phép thử, chạy thử, và đo khi việc cần số đo.
+3. **Fable phản biện và tối ưu**: agent riêng `model: "fable"`, chỉ nhận mã nguồn và yêu cầu, không nhận kết luận của bên viết. Fable tìm lỗi thật kèm cách tái hiện, rồi đề xuất tối ưu sát với việc app làm.
+4. **Opus kiểm lại từng ý**: ý đúng thì giao Sonnet sửa và thêm phép thử để lỗi không quay lại, ý không nhận thì ghi lý do. Sau đó Opus tự kiểm tra kết quả rồi mới đưa vào `main`.
 
-Thiếu một trong hai model thì báo cho người dùng, không lặng lẽ thay bằng model khác.
+Mọi thay đổi code phải qua bước 3 và 4 trước khi vào `main`. Chỉ sửa lời, tài liệu hoặc phép thử thì Opus tự làm được và không cần phản biện.
+
+Thiếu một trong ba model thì báo cho người dùng, không lặng lẽ thay bằng model khác.
+
+**Riêng `os/`** (cấu hình nhân, khởi động, cập nhật, ổ đĩa, driver và phần xử lý chuyên biệt cho app): Sonnet viết bằng Rust. Fable tìm thêm các lỗi mất dữ liệu, máy không khởi động lại được, an toàn bộ nhớ, khác biệt giữa máy ảo và máy thật, bị tấn công, và đề xuất tối ưu kèm số đo trước và sau. Mỗi cột mốc cũng phải qua bước 3 và 4.
 
 ## Thiết kế theo Apple Human Interface Guidelines
 
