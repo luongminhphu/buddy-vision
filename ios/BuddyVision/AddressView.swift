@@ -8,6 +8,8 @@ nonisolated struct PublicAddress: Decodable {
     var checkedAt, changedAt: Int // 0 for never
     var token: String? // "app": entered here, "server": in the server's configuration, "": none
     var spare: Bool? // the server's configuration has one too
+    nonisolated struct Certificate: Decodable { var until: Int; var error: String } // until: 0 for none
+    var https: Certificate? // nil where the server gets none
 }
 
 struct AddressView: View {
@@ -16,6 +18,7 @@ struct AddressView: View {
     @State private var token = ""
     @State private var removing = false
     @State private var busy = false
+    @State private var retried = false
     @State private var error: Error?
 
     var body: some View {
@@ -31,6 +34,14 @@ struct AddressView: View {
                         if !address.error.isEmpty { Label(address.error, systemImage: "exclamationmark.triangle") }
                     }
                 } }
+                if let https = address.https { Section {
+                    LabeledContent("Chứng chỉ HTTPS", value: https.until == 0 ? tr("Chưa có") : tr("Dùng tới \(Date(timeIntervalSince1970: TimeInterval(https.until)).formatted(date: .abbreviated, time: .omitted)), tự gia hạn"))
+                    if !https.error.isEmpty {
+                        Label(https.error, systemImage: "exclamationmark.triangle")
+                        Button("Thử lấy lại chứng chỉ") { run { try await api.perform("POST", "/api/address/https"); retried = true } }.disabled(busy)
+                        if retried { Text("Đang thử lại. Mở lại mục này sau một phút để xem kết quả.").foregroundStyle(Color.muted) }
+                    }
+                } }
                 Section {
                     if address.possible { DisclosureGroup("Đổi token Cloudflare") { VStack(alignment: .leading, spacing: 14) { form } } } else { form }
                     if address.token == "app" { Button("Gỡ token đã lưu", role: .destructive) { removing = true }.disabled(busy).removes() }
@@ -38,6 +49,7 @@ struct AddressView: View {
             }
         }
         .navigationTitle("Tên miền").navigationBarTitleDisplayMode(.inline).tip("domain")
+        .task { await load() } // opening it again shows how a retry went
         .refreshable { await load() }
         .confirmationDialog(Text(address?.spare == true ? "Gỡ token đã lưu ở đây?" : "Gỡ token?"), isPresented: $removing, titleVisibility: .visible) {
             Button("Gỡ token đã lưu", role: .destructive) { run { try await api.perform("DELETE", "/api/address") } }

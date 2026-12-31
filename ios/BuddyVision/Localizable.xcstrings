@@ -1631,12 +1631,12 @@
     }
    }
   },
-  "App nhận ra USB. Bấm Bật và dùng, chờ vài phút cho lần tải đầu tiên.": {
+  "App nhận ra USB. Bấm Bật và dùng, rồi chờ app chuẩn bị.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The app finds the stick. Press Turn on and use, and allow a few minutes for the first download."
+      "value": "The app finds the stick. Press Turn on and use, then wait while the app gets it ready."
      }
     }
    }
@@ -5031,6 +5031,16 @@
     }
    }
   },
+  "Chưa dùng được loại USB này. Chỉ dùng được chip Silicon Labs.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This kind of stick can't be used yet. Only Silicon Labs chips work."
+     }
+    }
+   }
+  },
   "Chưa gán vào sự kiện nào": {
    "localizations": {
     "en": {
@@ -5941,12 +5951,12 @@
     }
    }
   },
-  "Chỉ dùng được USB cắm vào máy chủ, chưa dùng được ở nhà có Spoke. Danh sách ghép nằm trong máy chủ này, không nằm trong bản sao lưu. Đổi máy chủ hoặc đổi USB thì phải ghép lại. Khoá cửa Zigbee chưa điều khiển được.": {
+  "Chỉ dùng được USB cắm vào máy chủ, chưa dùng được ở nhà có Spoke. Khoá cửa Zigbee chưa điều khiển được. Trên Buddy OS chỉ dùng được USB chip Silicon Labs, mới chỉ thử với thiết bị giả lập, và danh sách ghép nằm trong bản sao lưu. Trên Docker danh sách ghép không nằm trong bản sao lưu, đổi máy chủ hoặc đổi USB thì phải ghép lại. Nếu Hub chính và Hub phụ mất liên lạc mà mỗi máy đều có USB Zigbee thì cả hai có thể cùng chạy mạng Zigbee, cho tới khi Hub chính cũ thấy lại mạng nhà, tự thành Hub phụ và tắt Zigbee của nó.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Only a stick in the server works, not yet one in a home with a Spoke. Pairings are kept in this server, not in the backup. After changing the server or the stick, pair again. Zigbee door locks can't be controlled yet."
+      "value": "Only a stick plugged into the server works, not yet at a home with a Spoke. Zigbee door locks can't be operated yet. On Buddy OS only sticks with a Silicon Labs chip work, this has only been tried with imitation devices, and the list of paired devices is in the backup. On Docker the list is not in the backup: with another server or stick you pair again. If the main Hub and the second Hub lose each other and each has a Zigbee stick, both may run the Zigbee network at once, until the old main Hub sees the home network again, becomes the second Hub and stops its Zigbee."
      }
     }
    }
@@ -6581,6 +6591,16 @@
     }
    }
   },
+  "Chứng chỉ HTTPS": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "HTTPS certificate"
+     }
+    }
+   }
+  },
   "Claude Code trên máy tính của bạn đọc số liệu của app đang chạy để tìm lỗi và chỗ chậm, rồi giúp bạn sửa code. Claude chỉ đọc, không đổi được gì.": {
    "localizations": {
     "en": {
@@ -6867,6 +6887,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Siren"
+     }
+    }
+   }
+  },
+  "Còi báo động": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Alarm siren"
      }
     }
    }
@@ -7241,6 +7271,16 @@
     }
    }
   },
+  "Có thiết bị chưa chịu gửi số liệu. Hãy đánh thức thiết bị rồi bấm Thử lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A device has not agreed to send its readings. Wake the device, then press Try again."
+     }
+    }
+   }
+  },
   "Có thêm: %@": {
    "localizations": {
     "en": {
@@ -7277,6 +7317,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Possibly a Zigbee USB stick, plugged into the server"
+     }
+    }
+   }
+  },
+  "Có thể là USB Zigbee. Chỉ dùng được chip Silicon Labs.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Possibly a Zigbee stick. Only Silicon Labs chips work."
      }
     }
    }
@@ -8349,6 +8399,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Uses the camera's own person detection. No pictures are sent anywhere."
+     }
+    }
+   }
+  },
+  "Dùng tới %@, tự gia hạn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Good until %@, renews by itself"
      }
     }
    }
@@ -9429,6 +9489,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Often wears a shirt"
+     }
+    }
+   }
+  },
+  "Hiện chỉ dùng được USB Zigbee chip Silicon Labs.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "For now only Zigbee sticks with a Silicon Labs chip work."
      }
     }
    }
@@ -19181,6 +19251,16 @@
     }
    }
   },
+  "Thử lấy lại chứng chỉ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Get the certificate again"
+     }
+    }
+   }
+  },
   "Thử mọi tính năng với dữ liệu mẫu, không cần máy chủ.": {
    "localizations": {
     "en": {
@@ -22361,6 +22441,16 @@
     }
    }
   },
+  "Zigbee trên Buddy OS mới chỉ thử với thiết bị giả lập, chưa thử với USB và thiết bị thật.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Zigbee on Buddy OS has only been tried with imitation devices, never with a real stick or device."
+     }
+    }
+   }
+  },
   "Zigbee đang chạy": {
    "localizations": {
     "en": {
@@ -23907,6 +23997,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Trying the new version on the second Hub. The cameras still run."
+     }
+    }
+   }
+  },
+  "Đang thử lại. Mở lại mục này sau một phút để xem kết quả.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Trying again. Open this part again in a minute to see the result."
      }
     }
    }
@@ -26089,6 +26189,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Floor height"
+     }
+    }
+   }
+  },
+  "Độ mở": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Opening"
      }
     }
    }

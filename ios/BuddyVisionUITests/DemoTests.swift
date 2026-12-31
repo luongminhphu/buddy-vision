@@ -1255,6 +1255,54 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(use.appears(within: 5))
     }
 
+    /// The app's own Zigbee driver: one kind of chip, a warning with "try again", and an alarm added as a siren.
+    @MainActor
+    func testZigbeeOwn() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launchEnvironment["OWN"] = "1"
+        app.launch()
+        app.tabBars.buttons["Cài đặt"].tap()
+        setting("Thiết bị thông minh", app)
+        let use = app.buttons["Dùng USB Serial"]
+        XCTAssertTrue(use.appears(within: 5))
+        let untried = said("mới chỉ thử với thiết bị giả lập", app)
+        dig(untried, app)
+        XCTAssertTrue(untried.exists)
+        XCTAssertTrue(said("Chưa dùng được loại USB này", app).exists)
+        XCTAssertFalse(app.buttons["Dùng TI CC2652 USB"].exists)
+        shot("213-zigbee-own-found")
+        use.tap()
+        XCTAssertFalse(app.buttons["Texas Instruments (CC2652, CC1352)"].appears(within: 2))
+        let again = app.buttons["Thử lại"], pair = app.buttons["Ghép thiết bị"]
+        let warning = said("chưa chịu gửi số liệu", app)
+        dig(warning, app)
+        XCTAssertTrue(warning.exists)
+        XCTAssertTrue(again.exists && pair.exists)
+        shot("214-zigbee-own-warning")
+        again.tap()
+        XCTAssertTrue(again.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(warning.exists)
+        dig(pair, app)
+        pair.tap()
+        let holding = said("Giữ nút ghép", app), done = app.buttons["Xong"].firstMatch
+        dig(holding, app)
+        XCTAssertTrue(holding.appears(within: 5))
+        dig(done, app)
+        done.tap()
+        let add = app.buttons["Thêm Còi báo động"]
+        dig(add, app)
+        add.tap()
+        XCTAssertTrue(said("Còi, tự tắt", app).appears(within: 5))
+        shot("215-zigbee-own-alarm")
+        let save = app.buttons["Thêm"] // exactly: the rows behind the sheet are "Thêm <name>"
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        let siren = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Còi, ")).firstMatch // the gadget's row
+        for _ in 0 ..< 6 where !siren.isHittable { app.swipeDown() }
+        XCTAssertTrue(siren.exists)
+    }
+
     @MainActor
     func testHomes() {
         let app = launch("-demo")

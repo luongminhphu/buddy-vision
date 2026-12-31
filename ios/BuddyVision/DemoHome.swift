@@ -103,11 +103,13 @@ final class DemoHome {
     private var sensors = [Nodes.Sensor(id: 1, node: 2, name: tr("Kho lạnh"), kind: "number", address: "192.168.8.40", path: "/rpc/Shelly.GetStatus", field: "temperature:0.tC", unit: "°C", low: 1, high: 8, state: "high", value: 9.2, at: DemoHome.ago(0)),
                            Nodes.Sensor(id: 2, node: 0, name: tr("Máy in"), address: "192.168.1.60", state: "ok", at: DemoHome.ago(0)),
                            Nodes.Sensor(id: 3, node: 0, name: tr("Cửa chính"), kind: "device", address: "z1", field: "contact", measures: "contact", high: 0.5, state: "high", value: 1, at: DemoHome.ago(0))]
+    private static let own = ProcessInfo.processInfo.environment["OWN"] != nil // Zigbee by the app's own driver, for the tests
+    private static let sticks: [Gateway.Zigbee.Stick] = own ? [.init(port: "usb-1", name: "USB Serial", adapter: ""), .init(port: "usb-2", name: "TI CC2652 USB", adapter: "zstack")] : [.init(port: "usb-1", name: "Sonoff Zigbee 3.0 USB Dongle Plus", adapter: "ember")]
     private var gates = [Gateway(node: 0, on: true, online: true, user: "buddy", port: 1883, problem: "", listening: true, busy: false, address: "192.168.1.10", things: [
         .init(id: "z1", name: tr("Cửa chính"), model: "Aqara MCCGQ11LM", online: true, points: [.init(id: "contact", measures: "contact", unit: "", value: 1, switch: false)]),
         .init(id: "z2", name: tr("Phòng ngủ"), model: "Sonoff SNZB-02D", online: true, points: [.init(id: "battery", measures: "battery", unit: "%", value: 86, switch: false), .init(id: "temperature", measures: "temperature", unit: "°C", value: 27.4, switch: false), .init(id: "humidity", measures: "humidity", unit: "%", value: 61, switch: false)]),
         .init(id: "s1", name: tr("Ổ cắm quạt"), model: "Shelly Plug S", online: true, points: [.init(id: "switch:0", measures: "onOff", unit: "", value: 0, switch: true), .init(id: "power", measures: "power", unit: "W", value: 0, switch: false)]),
-    ], zigbee: .init(sticks: [.init(port: "usb-1", name: "Sonoff Zigbee 3.0 USB Dongle Plus", adapter: "ember")], ready: true, on: false, port: "", adapter: "", phase: "", problem: "", until: 0, meeting: false, failed: false)), Gateway(node: 1, on: false, online: false, user: "buddy", port: 1883, problem: "", listening: false, busy: false, address: "", things: []), Gateway(node: 2, on: false, online: true, user: "buddy", port: 1883, problem: "", listening: false, busy: false, address: "192.168.8.2", things: [])]
+    ], zigbee: .init(sticks: DemoHome.sticks, ready: true, on: false, port: "", adapter: "", phase: "", problem: "", until: 0, meeting: false, failed: false, own: DemoHome.own)), Gateway(node: 1, on: false, online: false, user: "buddy", port: 1883, problem: "", listening: false, busy: false, address: "", things: []), Gateway(node: 2, on: false, online: true, user: "buddy", port: 1883, problem: "", listening: false, busy: false, address: "192.168.8.2", things: [])]
     private var byItself = true
     private var second = SecondHub.News(possible: true, state: "ready", machine: "192.168.1.10", at: "192.168.1.11", host: "buddy-2", percent: 100, seen: DemoHome.ago(0))
     private var behind: Set = [2] // homes whose spoke has an older version
@@ -412,12 +414,20 @@ final class DemoHome {
             gates[i].things += [.init(id: "matter/a1", name: "Hue Bridge", model: "Philips Hue Bridge", online: true, points: [], paired: true),
                                 .init(id: "matter/a1/3", name: tr("Đèn hành lang"), model: "Hue White", online: true, points: [.init(id: "3/onOff", measures: "onOff", unit: "", value: 1, switch: true)])]
         case ("PUT", "zigbee", _):
-            struct Wish: Decodable { var on: Bool }
-            guard let on = body.flatMap({ try? JSONDecoder().decode(Wish.self, from: $0).on }) else { break }
+            struct Wish: Decodable { var on: Bool; var adapter: String? }
+            guard let wish = body.flatMap({ try? JSONDecoder().decode(Wish.self, from: $0) }) else { break }
+            let on = wish.on
             if id == "pairing" {
                 gates[0].zigbee?.until = on ? Date.now.timeIntervalSince1970 + 254 : 0
                 if on { gates[0].things.append(.init(id: "z3", name: tr("Cảm biến cửa"), model: "Ikea E2013", online: true, points: [.init(id: "contact", measures: "contact", unit: "", value: 0, switch: false)], paired: true)) }
             } else {
+                if Self.own { // a device that doesn't report until "Thử lại", which is a second "on"
+                    if on, wish.adapter != "ember" { throw APIError(code: "zigbee", message: tr("Hiện chỉ dùng được USB Zigbee chip Silicon Labs.")) }
+                    if on { gates[0].zigbee?.adapter = "ember" }
+                    let again = gates[0].zigbee?.on == true
+                    gates[0].zigbee?.warning = on && !again ? tr("Có thiết bị chưa chịu gửi số liệu. Hãy đánh thức thiết bị rồi bấm Thử lại.") : nil
+                    if on && !again { gates[0].things.append(.init(id: "z4", name: tr("Còi báo động"), model: "Heiman HS2WD", online: true, points: [.init(id: "alarm", measures: "onOff", unit: "", value: 0, switch: true), .init(id: "level", measures: "level", unit: "%", value: 50, switch: false)], paired: true)) }
+                }
                 gates[0].zigbee?.on = on
                 gates[0].zigbee?.port = "usb-1"
                 gates[0].zigbee?.phase = on ? "running" : ""
