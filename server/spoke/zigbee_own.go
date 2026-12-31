@@ -61,7 +61,8 @@ const (
 	ZigbeeSilent   Trouble = "silent"  // the stick does not answer
 	ZigbeeOldStick Trouble = "old"     // its firmware is too old
 	ZigbeeOldApp   Trouble = "new"     // its firmware is newer than the app knows
-	ZigbeeNoState  Trouble = "state"   // the network's data can't be read and the stick has none
+	ZigbeeNoState  Trouble = "state"   // the network's data can't be read, and neither the database nor the stick has it
+	ZigbeeLater    Trouble = "later"   // its data could not be read or written just now
 	ZigbeeBroken   Trouble = "broken"  // the driver ended without saying why
 	ZigbeeCounter  Trouble = "counter" // the stick does not take over the frame counter
 	ZigbeeNoPort   Trouble = "port"    // the port could not be had
@@ -150,7 +151,7 @@ func sleepOr(ctx context.Context, d time.Duration) {
 func (z *OwnZigbee) once(ctx context.Context, s *Station, stick ZigbeeStick) Trouble {
 	if err := z.restore(); err != nil {
 		slog.Error("the Zigbee network could not be written for the driver", "err", err)
-		return ZigbeeNoState
+		return ZigbeeLater
 	}
 	if z.Open != nil {
 		if err := z.Open(stick.Port); err != nil {
@@ -243,8 +244,10 @@ func (z *OwnZigbee) once(ctx context.Context, s *Station, stick ZigbeeStick) Tro
 		return ZigbeeOldApp
 	case code == 4:
 		return ZigbeeOldStick
-	case code == 5:
+	case code == 5 && strings.Contains(why, "can't be taken from the stick"): // the database's copy was put back before the start
 		return ZigbeeNoState
+	case code == 5:
+		return ZigbeeLater
 	}
 	return ZigbeeBroken
 }

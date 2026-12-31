@@ -246,6 +246,7 @@ var zigbeeTroubles = map[spoke.Trouble]string{
 	spoke.ZigbeeNoState:  "Dữ liệu mạng Zigbee bị hỏng. Hãy khôi phục một bản sao lưu rồi thử lại.",
 	spoke.ZigbeeBroken:   "Phần Zigbee dừng đột ngột. App tự thử lại.",
 	spoke.ZigbeeCounter:  "USB này không nhận số đếm của mạng Zigbee nên app không dùng được. Hãy nâng firmware cho USB hoặc dùng USB khác.",
+	spoke.ZigbeeLater:    "App chưa đọc hay ghi được dữ liệu mạng Zigbee. App tự thử lại.",
 	spoke.ZigbeeNoPort:   "App không mở được USB này. Hãy rút ra, cắm lại rồi thử lại.",
 }
 
