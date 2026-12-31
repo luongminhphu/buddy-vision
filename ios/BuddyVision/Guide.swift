@@ -316,9 +316,9 @@ enum Guide {
                 "Ghép một cầu nối, như Hue hay Aqara, thì mọi cảm biến và đèn phía sau cùng hiện ra.",
                 "Thiết bị vẫn dùng được trong app cũ. Gỡ ở đây không ảnh hưởng tới các app khác.",
             ]),
-            Topic(id: "zigbee", name: "Zigbee", question: "Ghép cảm biến Zigbee", tip: "Cắm một USB Zigbee vào máy chủ, app tự nhận ra. Cảm biến cửa, rò nước, ổ cắm của nhiều hãng ghép được ngay trong app.", note: "Chỉ dùng được USB cắm vào máy chủ, chưa dùng được ở nhà có Spoke. Danh sách ghép nằm trong máy chủ này, không nằm trong bản sao lưu. Đổi máy chủ hoặc đổi USB thì phải ghép lại. Khoá cửa Zigbee chưa điều khiển được.", also: "usb zigbee dongle sonoff aqara ikea tuya smlight conbee zigbee2mqtt cap doi pairing", page: .gadgets, shots: [
+            Topic(id: "zigbee", name: "Zigbee", question: "Ghép cảm biến Zigbee", tip: "Cắm một USB Zigbee vào máy chủ, app tự nhận ra. Cảm biến cửa, rò nước, ổ cắm của nhiều hãng ghép được ngay trong app.", note: "Chỉ dùng được USB cắm vào máy chủ, chưa dùng được ở nhà có Spoke. Khoá cửa Zigbee chưa điều khiển được. Trên Buddy OS chỉ dùng được USB chip Silicon Labs, mới chỉ thử với thiết bị giả lập, và danh sách ghép nằm trong bản sao lưu. Trên Docker danh sách ghép không nằm trong bản sao lưu, đổi máy chủ hoặc đổi USB thì phải ghép lại. Nếu Hub chính và Hub phụ mất liên lạc mà mỗi máy đều có USB Zigbee thì cả hai có thể cùng chạy mạng Zigbee, cho tới khi Hub chính cũ thấy lại mạng nhà, tự thành Hub phụ và tắt Zigbee của nó.", also: "usb zigbee dongle sonoff aqara ikea tuya smlight conbee zigbee2mqtt cap doi pairing", page: .gadgets, shots: [
                 "Cắm USB Zigbee vào máy chủ. Dùng dây nối dài thì sóng tốt hơn.",
-                "App nhận ra USB. Bấm Bật và dùng, chờ vài phút cho lần tải đầu tiên.",
+                "App nhận ra USB. Bấm Bật và dùng, rồi chờ app chuẩn bị.",
                 "Bấm Ghép thiết bị, rồi giữ nút ghép trên cảm biến tới khi đèn nháy.",
                 "Thiết bị mới hiện ra. Bấm Thêm và đặt tên để dùng trong Tự động hoá.",
                 "Thiết bị xa quá thì đặt một ổ cắm Zigbee ở giữa để chuyển tiếp sóng.",
