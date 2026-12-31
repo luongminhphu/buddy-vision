@@ -429,7 +429,9 @@ def zigbee(m):
     """A Zigbee stick is taken into use, devices pair, and a flow switches one. After a power cut all of it goes on without pairing again, as after the stick was pulled out."""
     stick = Stick()
     plug = {"driver": "usb-serial", "chardev": "z", "id": "u", "serial": "Zigbee-trial"}
-    m.more = ["-chardev", f"serial,id=z,path={stick.port}", "-device", ",".join([plug["driver"], *(f"{k}={v}" for k, v in plug.items() if k != "driver")])]
+    m.more = ["-chardev", f"serial,id=z,path={stick.port}", "-device", ",".join([plug["driver"], *(f"{k}={v}" for k, v in plug.items() if k != "driver")]),
+              # another serial port of the same chip, which does not call itself a Zigbee one, such as a UPS
+              "-chardev", "null,id=n", "-device", "usb-serial,chardev=n,id=other,serial=UPS"]
     token, door, socket_ = "a-session-of-this-trial-only", "zigbee/0x00124b0000000003", "zigbee/0x0017880100000002"
 
     def api(method, path, body=None, want=(200, 204)):
@@ -461,6 +463,13 @@ def zigbee(m):
     def things(g):
         return {t["id"]: t for t in g["things"] if t["online"]}
 
+    def owners(port, mine):
+        """The port in use is the app's, and every other serial port stays root's."""
+        for name in m.ask("list /sys/class/tty").split():
+            if name.startswith("ttyUSB"):
+                want = "10001" if mine and port == f"/dev/{name}" else "0"
+                m.until(f"owner /dev/{name}", lambda uid: uid == want, 30 * base.SLOW)
+
     def flow(what):
         """The door opens, and the flow's order reaches the stick."""
         m.until("sql select state from sensors", lambda s: s == "ok", 60 * base.SLOW)
@@ -478,8 +487,10 @@ def zigbee(m):
     g = until("a stick found", lambda g: (g.get("zigbee") or {}).get("sticks"))
     assert g["zigbee"]["own"], g
     api("PUT", "/api/nodes/0/gateway", {"on": True})
+    assert len(g["zigbee"]["sticks"]) == 1, g
     api("PUT", "/api/zigbee", {"on": True, "port": g["zigbee"]["sticks"][0]["port"], "adapter": "ember"})
-    phase("running")
+    g = phase("running")
+    owners(g["zigbee"]["port"], True)
     api("PUT", "/api/zigbee/pairing", {"on": True})
     for name in "door", "plug":
         assert stick.do(f"join {name}"), name
@@ -511,6 +522,10 @@ def zigbee(m):
     phase("running")
     stick.do("alarm door 0")
     flow("after it was put in again")
+    port = phase("running")["zigbee"]["port"]
+    owners(port, True)
+    api("PUT", "/api/zigbee", {"on": False})
+    owners(port, False)
     stick.program.kill()
 
 

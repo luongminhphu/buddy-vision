@@ -73,6 +73,7 @@ fn act(line: &str) -> Result<String> {
             "ok".into()
         }
         "read" => fs::read_to_string(more)?,
+        "owner" => std::os::unix::fs::MetadataExt::uid(&fs::metadata(more)?).to_string(),
         "list" => fs::read_dir(more)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned() + " ").collect(),
         "put" => more.split_once(' ').map(|(to, text)| fs::write(to, text)).unwrap().map(|()| "ok".into())?,
         "touch" => File::create(more).map(|_| "ok".into())?,
