@@ -20,10 +20,11 @@ fi
 obj=$work/$arch
 mkdir -p "$obj"
 make="make -C $src O=$obj ARCH=$arch LLVM=1 -j$(nproc)"
-# The same source gives the same file, wherever and whenever it is built.
-export KBUILD_BUILD_TIMESTAMP=@0 KBUILD_BUILD_USER=buddy KBUILD_BUILD_HOST=buddy
+# The same source gives the same file, wherever and whenever it is built. Without a number here, each new link counts one up.
+export KBUILD_BUILD_TIMESTAMP=@0 KBUILD_BUILD_USER=buddy KBUILD_BUILD_HOST=buddy KBUILD_BUILD_VERSION=1
 # The last line about an option counts, so that a trial's EXTRA can turn around what is written here.
-cat "$here/common.config" "$here/$arch.config" ${EXTRA:+"$EXTRA"} | grep -E '^(CONFIG_|# CONFIG_.* is not set)' |
+cat "$here/common.config" "$here/$arch.config" ${EXTRA:-} > "$obj/all" # alone, so that a file that can't be read ends it
+grep -E '^(CONFIG_|# CONFIG_.* is not set)' "$obj/all" |
 	tac | awk '{k = $0; sub(/^# /, "", k); sub(/[= ].*/, "", k)} !seen[k]++' | tac > "$obj/mine"
 mine=$obj/mine
 # Starting from nothing would also leave out what works around faults and leaks of the processors, which Linux has on by
@@ -37,8 +38,11 @@ $make O="$obj/default" KCONFIG_ALLCONFIG="$obj/default/wanted" alldefconfig > "$
 		grep -vE '^CONFIG_(AMPERE|CAVIUM|FSL|FUJITSU|HISILICON|NVIDIA|QCOM|RENESAS|SOCIONEXT)_'
 } > "$obj/wanted"
 $make KCONFIG_ALLCONFIG="$obj/wanted" allnoconfig > "$obj/config.log" 2>&1 || { tail -20 "$obj/config.log" >&2; exit 1; }
-# Linux leaves out, without a word, what lacks something else. That must not stay unseen.
-missing=$(grep -vxFf "$obj/.config" "$mine" || true)
+# Linux leaves out, without a word, what lacks something else. That must not stay unseen, of the workarounds neither. Those for
+# the counters (AMU) and the matrix unit (SME) have nothing to work around, as we build neither; DISABLE_CNP is asked for only by
+# chips of makers that we left out, and CNP is not built.
+missing=$(grep -vxFf "$obj/.config" "$obj/wanted" |
+	grep -vxE 'CONFIG_ARM64_(WORKAROUND_(BROKEN_AMU_(CONSTCNT|CORECNT)|DISABLE_CNP)|ERRATUM_(2457168|2738461|3821522|4193714))=y' || true)
 if [ -n "$missing" ]; then
 	echo "asked for, but not in the kernel:" >&2
 	echo "$missing" >&2
