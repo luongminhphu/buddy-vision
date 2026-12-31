@@ -384,11 +384,23 @@ type book struct {
 	things  map[string]*Thing
 	changed []string
 	answers [][2]string // topic and payload
+	own     bool        // written by our own driver
 }
 
-// thing returns the device with that id, a new one if need be. nil: there are too many.
+// get is the device with that id, or nil. Those of our own driver are only its to write.
+func (b *book) get(id string) *Thing {
+	if t := b.things[id]; t != nil && (b.own || !t.own) {
+		return t
+	}
+	return nil
+}
+
+// thing returns the device with that id, a new one if need be. nil: there are too many, or it is not ours to write.
 func (b *book) thing(id, name, model, address string) *Thing {
 	t := b.things[id]
+	if t != nil && t.own && !b.own {
+		return nil
+	}
 	if t == nil {
 		if len(b.things) >= maxThings || len(id) > 200 {
 			return nil

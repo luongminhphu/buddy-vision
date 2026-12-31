@@ -403,7 +403,7 @@ func (s *Station) zigbeeSays(l *driverLine) {
 	}
 	id := "zigbee/" + l.ID
 	g.mu.Lock()
-	b := &book{things: g.things}
+	b := &book{things: g.things, own: true}
 	switch l.E {
 	case "left":
 		delete(g.things, id)

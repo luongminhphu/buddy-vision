@@ -106,7 +106,9 @@ func (z *zigbee) hear(b *book, topic string, payload []byte) bool {
 		}
 		for _, id := range z.bases[base] { // one that was removed there
 			if !slices.Contains(slices.Collect(maps.Values(names)), id) {
-				delete(b.things, id)
+				if b.get(id) != nil {
+					delete(b.things, id)
+				}
 			}
 		}
 		z.bases[base] = names
@@ -119,7 +121,7 @@ func (z *zigbee) hear(b *book, topic string, payload []byte) bool {
 		}
 		if rest == "bridge/state" {
 			for _, id := range names {
-				if t := b.things[id]; t != nil {
+				if t := b.get(id); t != nil {
 					if t.Online = !offline(payload); t.Online { // all of them, also those with a battery: nobody hears them now
 						b.heard(t)
 					}
@@ -128,11 +130,11 @@ func (z *zigbee) hear(b *book, topic string, payload []byte) bool {
 			return true
 		}
 		name, about := strings.CutSuffix(rest, "/availability")
-		if t := b.things[names[name]]; about && t != nil {
+		if t := b.get(names[name]); about && t != nil {
 			t.Online = !offline(payload) // it knows about batteries
 			return true
 		}
-		t := b.things[names[rest]]
+		t := b.get(names[rest])
 		var said map[string]json.RawMessage
 		if t == nil || json.Unmarshal(payload, &said) != nil {
 			return true
@@ -210,7 +212,7 @@ func (x *tasmota) hear(b *book, topic string, payload []byte) bool {
 			var said struct {
 				SN json.RawMessage `json:"sn"`
 			}
-			if t := b.things[id]; t != nil && json.Unmarshal(payload, &said) == nil {
+			if t := b.get(id); t != nil && json.Unmarshal(payload, &said) == nil {
 				x.sensors(b, t, said.SN)
 			}
 			return true
@@ -254,7 +256,7 @@ func (x *tasmota) hear(b *book, topic string, payload []byte) bool {
 	if d == nil {
 		return false
 	}
-	t := b.things[d.id]
+	t := b.get(d.id)
 	if t == nil {
 		return true
 	}
@@ -340,7 +342,7 @@ func (shelly) hear(b *book, topic string, payload []byte) bool {
 	find := func(prefix string) *Thing { return b.thing("shelly/"+prefix, "", "", prefix) }
 	if prefix, ok := strings.CutSuffix(topic, "/online"); ok && (string(payload) == "true" || string(payload) == "false") {
 		yes := string(payload) == "true"
-		t := b.things["shelly/"+prefix]
+		t := b.get("shelly/" + prefix)
 		if t == nil && yes {
 			t = find(prefix)
 			if t != nil {
@@ -358,7 +360,7 @@ func (shelly) hear(b *book, topic string, payload []byte) bool {
 	}
 	for _, end := range []string{"/announce", "/status", "/events/rpc"} {
 		prefix, ok := strings.CutSuffix(topic, end)
-		t := b.things["shelly/"+prefix]
+		t := b.get("shelly/" + prefix)
 		if !ok || t == nil {
 			continue
 		}
@@ -389,7 +391,7 @@ func (shelly) hear(b *book, topic string, payload []byte) bool {
 		return true
 	}
 	if prefix, part, ok := strings.Cut(topic, "/status/"); ok { // when somebody turned that on
-		if t := b.things["shelly/"+prefix]; t != nil {
+		if t := b.get("shelly/" + prefix); t != nil {
 			b.online(t, true)
 			raw, _ := json.Marshal(map[string]json.RawMessage{part: payload})
 			shellyStatus(b, t, raw)

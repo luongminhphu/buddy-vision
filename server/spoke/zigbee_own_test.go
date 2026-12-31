@@ -3,6 +3,7 @@ package spoke
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -112,5 +113,36 @@ func TestKeptNetwork(t *testing.T) {
 	restore("a broken file", 20, 20)
 	if bad, _ := os.ReadFile(path + ".bad"); string(bad) != "{half" {
 		t.Errorf("the broken file is not set aside: %q", bad)
+	}
+}
+
+// A message on the gateway can't write over a device of our own driver.
+func TestMQTTLeavesOwnDevices(t *testing.T) {
+	g := &gateway{things: map[string]*Thing{}, news: func(string) {}}
+	g.dialects = allDialects(&g.zigbee)
+	list := func(devices string) { g.hear("zigbee2mqtt/bridge/devices", []byte(devices)) }
+	named := `[{"ieee_address":"0x1","friendly_name":"mine","type":"EndDevice","definition":{"model":"m","vendor":"v","exposes":[{"type":"binary","name":"contact","property":"contact","access":1}]}}]`
+	// Zigbee2MQTT knew it before we took it over.
+	list(named)
+	s := &Station{gateway: g}
+	var l driverLine
+	json.Unmarshal([]byte(`{"e":"device","id":"0x1","maker":"our","model":"plug","online":true,"points":[{"id":"1/onoff","measures":"state","switch":true,"value":1}]}`), &l)
+	s.zigbeeSays(&l)
+	before, _ := json.Marshal(g.things["zigbee/0x1"])
+	for topic, said := range map[string]string{
+		"zigbee2mqtt/bridge/devices":    named,
+		"zigbee2mqtt/bridge/state":      "offline",
+		"zigbee2mqtt/mine/availability": "offline",
+		"zigbee2mqtt/mine":              `{"contact":false,"state":"OFF"}`,
+	} {
+		g.hear(topic, []byte(said))
+		if after, _ := json.Marshal(g.things["zigbee/0x1"]); string(after) != string(before) {
+			t.Fatalf("%s wrote over it:\n%s\n%s", topic, before, after)
+		}
+	}
+	list(named)
+	list(`[]`) // gone from Zigbee2MQTT, not from our network
+	if after, _ := json.Marshal(g.things["zigbee/0x1"]); string(after) != string(before) {
+		t.Fatalf("the list wrote over it: %s", after)
 	}
 }
