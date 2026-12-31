@@ -348,8 +348,33 @@ fn a_stick_that_ignores_the_counter_is_not_formed_again_and_again() {
         assert_eq!(bv.exit(), 4);
     }
     let w = stick.lock();
-    assert_eq!((w.forms, w.leaves), (2, 1), "the home's first, and one try with what was kept");
+    assert_eq!((w.forms, w.leaves), (2, 2), "the home's first, one try with what was kept, and off the network after it");
     assert_eq!(saved(&dir)["network_key"]["frame_counter"], 500_000);
+}
+
+#[test]
+fn a_stick_that_ignores_the_counter_never_runs_the_network() {
+    let (old, mut bv, dir) = home("counter_low", 13);
+    bv.end();
+    let path = dir.join("zigbee.json");
+    let mut doc = saved(&dir);
+    doc["network_key"]["frame_counter"] = 30_000.into(); // less than one jump ahead of a counter of nothing
+    std::fs::write(&path, doc.to_string()).unwrap();
+    let new = Stick::new(13);
+    new.lock().quirks.ignores_the_counter = true;
+    let fails = |stick: &Stick, start: u32| {
+        let mut bv = Bv::start(&stick.path, &path);
+        let line = bv.until("an end", |l| l["e"] == "ready" || l["e"] == "fatal");
+        assert!(line["why"].as_str().is_some_and(|w| w.contains("counter")), "start {start}: {line}");
+        assert_eq!(bv.exit(), 4);
+    };
+    for start in 0..3 {
+        fails(&new, start);
+    }
+    assert_eq!((new.lock().forms, new.lock().leaves), (1, 1), "one try, and off the network after it");
+    // one that already holds the network, and was found out before
+    fails(&old, 3);
+    assert_eq!((old.lock().forms, old.lock().leaves), (1, 1), "it leaves and is not formed again");
 }
 
 #[test]

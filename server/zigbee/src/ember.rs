@@ -438,11 +438,12 @@ impl Radio for Ember {
                 (None, _) if may_form => self.leave()?,
                 // another network, or a counter from before another stick led it: take up what we kept. The PAN id
                 // and channel are the network's to change, so they don't count.
-                (Some(now), Some(w)) if (w.extended_pan, w.key) != (now.extended_pan, now.key) || now.counter.saturating_add(COUNTER_JUMP / 2) < w.counter => {
+                // A stick that was found not to take a counter over is off as soon as it is behind at all.
+                (Some(now), Some(w)) if (w.extended_pan, w.key) != (now.extended_pan, now.key) || now.counter.saturating_add(COUNTER_JUMP / 2) < w.counter || known && now.counter < w.counter => {
+                    self.leave()?;
                     if known {
                         return Err(Fail::Counter(mark));
                     }
-                    self.leave()?
                 }
                 (now, _) => have = now,
             }
@@ -477,6 +478,7 @@ impl Radio for Ember {
         let mut network = have.ok_or_else(short)?;
         // formed with what we kept and still counting from long before it: going on would lose every device's trust
         if formed && want.is_some_and(|w| network.counter < w.counter.saturating_add(COUNTER_JUMP / 2)) {
+            self.leave()?; // or it takes the network up on the next start, with its counter far behind
             return Err(Fail::Counter(mark));
         }
         let behind = network.counter < least;
