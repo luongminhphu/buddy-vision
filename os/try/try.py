@@ -29,11 +29,17 @@ class Machine:
         self.emulator = None
         self.more = []  # words for the emulator
         self.memory = "1024"
+        self.tap = "tap,id=n,ifname=house,script=no,downscript=no"
+
+    def drive(self, at):
+        """The disk as the emulator sees it: one that forgets what was not flushed."""
+        self.disk = Disk(self.image, f"{at}.disk")
+        return f"driver=nbd,node-name=d,server.type=unix,server.path={at}.disk,cache.direct=on"
 
     def on(self):
         at = f"{self.home}/{self.starts}"
         self.starts += 1
-        self.disk = Disk(self.image, f"{at}.disk")
+        blockdev = self.drive(at)
         kvm = ["-accel", "kvm", "-cpu", "host"] if KVM else []
         machine = {
             "x86_64": ["qemu-system-x86_64", "-machine", "q35", "-cpu", "max", "-device", "e1000e,netdev=n,id=card,mac=52:54:00:00:00:01,romfile=",
@@ -45,8 +51,8 @@ class Machine:
         self.emulator = subprocess.Popen(machine + kvm + [
             "-smp", "4", "-m", self.memory, "-display", "none", "-serial", "stdio", "-qmp", f"unix:{at}.qmp,server,nowait",
             "-drive", f"if=pflash,format=raw,readonly=on,file={MADE}/code", "-drive", f"if=pflash,format=raw,file={self.home}/vars",
-            "-blockdev", f"driver=nbd,node-name=d,server.type=unix,server.path={at}.disk,cache.direct=on",
-            "-netdev", "tap,id=n,ifname=house,script=no,downscript=no",
+            "-blockdev", blockdev,
+            "-netdev", self.tap,
         ] + drive + self.more, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.at = at
         self.began = time.monotonic()

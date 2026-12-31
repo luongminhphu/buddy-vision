@@ -4,8 +4,8 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Result, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::net::UnixStream;
-use std::process::Command;
-use std::time::Duration;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 fn main() {
     if std::process::id() == 1 {
@@ -28,6 +28,10 @@ fn main() {
             let mut said = BufReader::new(who.try_clone().unwrap());
             let mut line = String::new();
             while said.read_line(&mut line).is_ok_and(|n| n > 0) {
+                if let Some(more) = line.trim().strip_prefix("send ") {
+                    let _ = send(&who, more); // the other side counts what arrives
+                    break;
+                }
                 let answer = act(line.trim()).unwrap_or_else(|e| format!("error {e}"));
                 if (&who).write_all(format!("{}\n", answer.trim_end().replace('\n', "|")).as_bytes()).is_err() {
                     break;
@@ -95,10 +99,11 @@ fn act(line: &str) -> Result<String> {
             }
             "ok".into()
         }
-        "run" => {
-            let mut words = more.split(' ');
-            let said = Command::new(format!("/bin/{}", words.next().unwrap())).args(words).output()?;
-            format!("{} {}{}", said.status, String::from_utf8_lossy(&said.stdout), String::from_utf8_lossy(&said.stderr))
+        "run" => run(more, Stdio::null())?,
+        // The same, with a file as what it reads.
+        "feed" => {
+            let (from, more) = more.split_once(' ').unwrap();
+            run(more, File::open(from)?.into())?
         }
         "crash" => std::process::abort(),
         "clock" => std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string(),
@@ -107,6 +112,24 @@ fn act(line: &str) -> Result<String> {
         "env" => format!("{:?}", std::env::vars().collect::<Vec<_>>()),
         _ => "what?".into(),
     })
+}
+
+fn run(line: &str, input: Stdio) -> Result<String> {
+    let mut words = line.split(' ');
+    let said = Command::new(format!("/bin/{}", words.next().unwrap())).args(words).stdin(input).output()?;
+    Ok(format!("{} {}{}", said.status, String::from_utf8_lossy(&said.stdout), String::from_utf8_lossy(&said.stderr)))
+}
+
+/// "<bytes> <piece> <ms>": sends that much, one piece each so many ms as video does, or all at once with 0.
+fn send(mut to: &TcpStream, how: &str) -> Result<()> {
+    let n: Vec<u64> = how.split(' ').map(|n| n.parse().unwrap()).collect();
+    let piece = vec![0; n[1] as usize];
+    let began = Instant::now();
+    for i in 0..n[0] / n[1] {
+        std::thread::sleep((began + Duration::from_millis(i * n[2])).saturating_duration_since(Instant::now()));
+        to.write_all(&piece)?;
+    }
+    Ok(())
 }
 
 /// The little of PostgreSQL's protocol that a trial needs: one question, and the first column of the answers.
