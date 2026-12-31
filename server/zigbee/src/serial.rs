@@ -28,10 +28,10 @@ impl Port {
         let file = OpenOptions::new().read(true).write(true).custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK).open(path)?;
         let fd = file.as_raw_fd();
         unsafe {
+            // the lock goes with the process, however it ends; TIOCEXCL can stay on and keep the next one out unless it is root
             if libc::flock(fd, libc::LOCK_EX | libc::LOCK_NB) != 0 {
                 return Err(io::Error::other("another program is using the stick"));
             }
-            check(libc::ioctl(fd, libc::TIOCEXCL as _))?;
             let mut t: libc::termios = std::mem::zeroed();
             check(libc::tcgetattr(fd, &mut t))?;
             libc::cfmakeraw(&mut t);
