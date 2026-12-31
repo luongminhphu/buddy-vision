@@ -2,15 +2,20 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,12 +24,15 @@ import (
 
 // A USB stick in this server speaks with Zigbee devices, through the service "zigbee" in deploy/docker/compose.yaml. The server
 // sees in /sys which stick there is, but can't open it. It writes what it wants to a folder that both share, and reads there
-// how it goes. That is kept outside the database on purpose: the stick is in this machine, not in the one a backup goes to.
+// how it goes. Where bv-zigbee is in the system, as on Buddy OS, the server runs that one instead (spoke/zigbee_own.go).
+// The choice of the stick is kept outside the database on purpose: the stick is in this machine, not in the one a backup goes to.
 
 // Tests replace them.
 var (
 	zigbeeDir = "/zigbee"
 	ttyDir    = "/sys/class/tty"
+	devDir    = "/dev"
+	zigbeeBin = "bv-zigbee"
 )
 
 type stick struct {
@@ -60,6 +68,7 @@ var zigbeeSticks = []struct {
 	{"2fe3:0100", "zephyr", "zboss", 0, false},
 	{"067b:2303|10c4:ea60|0403:6015", "zigate", "zigate", 0, false},
 	{"10c4:ea60|1a86:(55d4|7523)", "", "", 0, false}, // the plain serial chips that sticks are made with, and other things too
+	{"0403:6001", "zigbee", "", 0, false},            // the plain FTDI chip, only where the stick names itself
 }
 
 var notInName = regexp.MustCompile(`[^A-Za-z0-9.+_-]+`)
@@ -96,7 +105,7 @@ func findSticks() []stick {
 			if !strings.Contains(strings.ToLower(product), strings.ToLower(maker)) {
 				name = maker + " " + product
 			}
-			list = append(list, stick{Port: "/dev/" + p.Name(), Name: cmp.Or(strings.TrimSpace(name), "USB "+usb), Adapter: known.adapter, id: usb + ":" + called, baud: cmp.Or(known.baud, 115200), flow: known.flow})
+			list = append(list, stick{Port: filepath.Join(devDir, p.Name()), Name: cmp.Or(strings.TrimSpace(name), "USB "+usb), Adapter: known.adapter, id: usb + ":" + called, baud: cmp.Or(known.baud, 115200), flow: known.flow})
 			break
 		}
 	}
@@ -137,6 +146,121 @@ func followStick() {
 	}
 }
 
+/* ---------- our own driver ---------- */
+
+// startZigbee gives the station our own driver where it is in the system. The channel closes once the driver has ended,
+// which the server waits for before another hub may take over: two must never run one network.
+func (a *app) startZigbee(ctx context.Context) <-chan struct{} {
+	stopped := make(chan struct{})
+	program, err := exec.LookPath(zigbeeBin)
+	if info, gone := os.Stat(zigbeeDir); err != nil || gone != nil || !info.IsDir() {
+		close(stopped)
+		return stopped
+	}
+	own := &spoke.OwnZigbee{Program: program, Dir: zigbeeDir, Stick: chosenStick, Load: a.store.zigbeeNetwork, Store: a.store.keepZigbeeNetwork}
+	if onBuddyOS() {
+		own.Open = func(port string) error {
+			_, err := askInit("stick " + filepath.Base(port)) // init hands us this port, and only it
+			return err
+		}
+	}
+	a.nodes.station.Own = own
+	go func() {
+		defer close(stopped)
+		spoke.Steady(ctx, func(ctx context.Context) { own.Run(ctx, &a.nodes.station) })
+	}()
+	return stopped
+}
+
+// chosenStick is the one an admin chose, wherever it is plugged in now.
+func chosenStick() (spoke.ZigbeeStick, bool) {
+	set := zigbeeSettings()
+	if fact(set, "adapter") != "ember" {
+		return spoke.ZigbeeStick{}, false
+	}
+	for _, s := range findSticks() {
+		if s.id == fact(set, "stick") {
+			asked, _ := strconv.ParseInt(fact(set, "asked"), 10, 64)
+			return spoke.ZigbeeStick{Port: s.Port, Baud: s.baud, Flow: s.flow, Asked: asked}, true
+		}
+	}
+	return spoke.ZigbeeStick{}, false
+}
+
+func (s *store) zigbeeNetwork() ([]byte, error) {
+	var sealed []byte
+	err := s.db.QueryRow(`SELECT zigbee_enc FROM gateways WHERE spoke_id IS NULL`).Scan(&sealed)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && sealed == nil {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.open(sealed)
+}
+
+// keepZigbeeNetwork writes only over what the driver has seen: not over a backup restored while it ran.
+func (s *store) keepZigbeeNetwork(was [32]byte, state []byte) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var sealed, now []byte
+	if err := tx.QueryRow(`SELECT zigbee_enc FROM gateways WHERE spoke_id IS NULL FOR UPDATE`).Scan(&sealed); err != nil {
+		return err
+	}
+	if sealed != nil {
+		if now, err = s.open(sealed); err != nil {
+			return err
+		}
+	}
+	if sha256.Sum256(now) != was {
+		return errors.New("the database has another network than the driver knows")
+	}
+	if _, err := tx.Exec(`UPDATE gateways SET zigbee_enc = $1 WHERE spoke_id IS NULL`, s.seal(state)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+var zigbeeTroubles = map[spoke.Trouble]string{
+	spoke.ZigbeeSilent:   "USB Zigbee không trả lời. Hãy rút ra, cắm lại rồi thử lại.",
+	spoke.ZigbeeOldStick: "Phần mềm trong USB này quá cũ. Hãy nâng firmware cho USB rồi thử lại.",
+	spoke.ZigbeeOldApp:   "Phần mềm trong USB này mới hơn app biết. Hãy cập nhật app rồi thử lại.",
+	spoke.ZigbeeNoState:  "Dữ liệu mạng Zigbee bị hỏng. Hãy khôi phục một bản sao lưu rồi thử lại.",
+	spoke.ZigbeeBroken:   "Phần Zigbee dừng đột ngột. App tự thử lại.",
+	spoke.ZigbeeNoPort:   "App không mở được USB này. Hãy rút ra, cắm lại rồi thử lại.",
+}
+
+func (a *app) ownZigbeeNow(w http.ResponseWriter, v *zigbeeView) {
+	v.ZigbeeState = a.nodes.station.Zigbee()
+	if !slices.ContainsFunc(v.Sticks, func(s stick) bool { return s.Port == v.Port }) {
+		now, ok := chosenStick()
+		if !ok {
+			v.Phase = "gone"
+			return
+		}
+		v.Port = now.Port // put into another socket
+	}
+	switch {
+	case v.Online:
+		v.Phase = "running"
+	case v.Trouble != "":
+		v.Phase, v.Problem = "failed", said(w, zigbeeTroubles[v.Trouble])
+	default:
+		v.Phase = "starting"
+	}
+	switch {
+	case v.Counter:
+		v.Warning = said(w, "USB chưa nhận lại số đếm của mạng nên thiết bị cũ có thể không trả lời. Hãy rút USB, cắm lại rồi thử lại.")
+	case v.Full:
+		v.Warning = said(w, "Đã đủ 250 thiết bị, không thêm được nữa.")
+	case v.Unwilling > 0:
+		v.Warning = said(w, "Có thiết bị chưa chịu gửi số liệu. Hãy đánh thức thiết bị rồi bấm Thử lại.")
+	}
+}
+
 /* ---------- how it goes ---------- */
 
 type zigbeeView struct {
@@ -148,6 +272,8 @@ type zigbeeView struct {
 	Phase   string  `json:"phase"`   // "" | asked | fetching | starting | gone | failed | running
 	Problem string  `json:"problem"` // why it failed, in words
 	spoke.ZigbeeState
+	Own     bool   `json:"own"`     // our own driver: Silicon Labs sticks only
+	Warning string `json:"warning"` // something to know while it runs, in words
 }
 
 var zigbeeFailures = []struct{ sign, words string }{
@@ -158,12 +284,17 @@ var zigbeeFailures = []struct{ sign, words string }{
 
 func (a *app) zigbeeNow(w http.ResponseWriter, now time.Time) *zigbeeView {
 	update := readUpdate(now)
-	if _, err := os.Stat(zigbeeDir); err != nil || !update.Possible {
+	own := a.nodes.station.Own != nil
+	if _, err := os.Stat(zigbeeDir); err != nil || !update.Possible && !own {
 		return nil
 	}
 	set := zigbeeSettings()
-	v := &zigbeeView{Sticks: findSticks(), Ready: update.Installed, On: len(set) > 0, Port: fact(set, "port"), Adapter: fact(set, "adapter")}
+	v := &zigbeeView{Sticks: findSticks(), Ready: update.Installed || own, On: len(set) > 0, Port: fact(set, "port"), Adapter: fact(set, "adapter"), Own: own}
 	if !v.On {
+		return v
+	}
+	if own {
+		a.ownZigbeeNow(w, v)
 		return v
 	}
 	v.ZigbeeState = a.nodes.station.Zigbee()
@@ -228,7 +359,8 @@ func (a *app) putZigbee(w http.ResponseWriter, r *request) error {
 	} else if password == "" {
 		return zigbeeRefusal("Hãy bật cổng thiết bị trước.")
 	}
-	if !readUpdate(time.Now()).Installed {
+	own := a.nodes.station.Own != nil
+	if !own && !readUpdate(time.Now()).Installed {
 		return zigbeeRefusal("Máy chủ chưa có bộ cập nhật, nên chưa tải được phần Zigbee. Hãy cài bộ cập nhật một lần trong Cài đặt, Cập nhật.")
 	}
 	sticks := findSticks()
@@ -242,8 +374,15 @@ func (a *app) putZigbee(w http.ResponseWriter, r *request) error {
 			return badRequest("Hãy chọn loại chip của USB này.")
 		}
 	}
+	if own && s.Adapter != "ember" {
+		return zigbeeRefusal("Hiện chỉ dùng được USB Zigbee chip Silicon Labs.")
+	}
 	if err := writeZigbee(s, cmp.Or(fact(zigbeeSettings(), "key"), rand.Text())); err != nil {
 		return err
+	}
+	if own {
+		w.WriteHeader(http.StatusNoContent)
+		return nil
 	}
 	return askHelper(w, "zigbee")
 }

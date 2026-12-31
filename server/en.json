@@ -1071,5 +1071,14 @@
 "Chưa kết nối được tới Let's Encrypt. Máy chủ sẽ tự thử lại.": "Let's Encrypt can't be reached yet. The server tries again by itself.",
 "Chứng chỉ HTTPS cần một tên miền. Địa chỉ hiện tại của máy chủ là số IP hoặc tên trong mạng nhà.": "An HTTPS certificate needs a domain name. The server's address is an IP address or a name on the home network.",
 "Hub phụ chưa có chứng chỉ HTTPS để chạy thay. Hãy nhập token Cloudflare ở đây.": "The second hub has no HTTPS certificate yet to take over with. Enter a Cloudflare token here.",
-"Chưa lấy được chứng chỉ HTTPS. Máy chủ sẽ tự thử lại.": "There is no HTTPS certificate yet. The server tries again by itself."
+"Chưa lấy được chứng chỉ HTTPS. Máy chủ sẽ tự thử lại.": "There is no HTTPS certificate yet. The server tries again by itself.",
+"Phần mềm trong USB này quá cũ. Hãy nâng firmware cho USB rồi thử lại.": "The stick's firmware is too old. Update the stick's firmware, then try again.",
+"Phần mềm trong USB này mới hơn app biết. Hãy cập nhật app rồi thử lại.": "The stick's firmware is newer than the app knows. Update the app, then try again.",
+"Dữ liệu mạng Zigbee bị hỏng. Hãy khôi phục một bản sao lưu rồi thử lại.": "The Zigbee network data is damaged. Restore a backup, then try again.",
+"Phần Zigbee dừng đột ngột. App tự thử lại.": "The Zigbee part stopped unexpectedly. The app is trying again.",
+"App không mở được USB này. Hãy rút ra, cắm lại rồi thử lại.": "The app can't open this stick. Unplug it, plug it in again, then try again.",
+"USB chưa nhận lại số đếm của mạng nên thiết bị cũ có thể không trả lời. Hãy rút USB, cắm lại rồi thử lại.": "The stick did not take back the network's counter, so paired devices may not answer. Unplug the stick, plug it in again, then try again.",
+"Đã đủ 250 thiết bị, không thêm được nữa.": "There are 250 devices already. No more fit.",
+"Có thiết bị chưa chịu gửi số liệu. Hãy đánh thức thiết bị rồi bấm Thử lại.": "A device has not agreed to send its readings. Wake the device, then press Try again.",
+"Hiện chỉ dùng được USB Zigbee chip Silicon Labs.": "For now only Zigbee sticks with a Silicon Labs chip work."
 }

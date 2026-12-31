@@ -95,6 +95,7 @@ type Station struct {
 	SetClock func(now time.Time) error // nil where the machine has a clock of its own
 	Hub      bool                      // this is the hub itself, which is never cut off from itself
 	Helper   func() string             // the password of Zigbee2MQTT on this machine; nil where there is none
+	Own      *OwnZigbee                // runs the Zigbee stick of this machine in the place of Zigbee2MQTT; nil where it can not
 
 	mu    sync.Mutex
 	list  []*watched

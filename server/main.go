@@ -151,6 +151,7 @@ func start() (err error) {
 	go spoke.Steady(ctx, a.watchAutomations)
 	go spoke.Steady(ctx, a.watchHealth)
 	go spoke.Steady(ctx, a.watchHomes)
+	zigbeeStopped := a.startZigbee(ctx)
 	go spoke.Steady(ctx, a.watchNodes)
 	go spoke.Steady(ctx, a.watchGadgets)
 	go spoke.Steady(ctx, a.watchRouter)
@@ -177,6 +178,10 @@ func start() (err error) {
 	err = srv.Shutdown(shutdown)
 	select {
 	case <-flowsKept: // the last reports from the router are written
+	case <-shutdown.Done():
+	}
+	select {
+	case <-zigbeeStopped: // before another hub may run the same network
 	case <-shutdown.Done():
 	}
 	if rest := a.pair.after.Load(); rest != nil {

@@ -378,6 +378,7 @@ CREATE TABLE IF NOT EXISTS gateways ( -- where the smart devices of a place conn
 );
 CREATE UNIQUE INDEX IF NOT EXISTS gateways_here ON gateways((TRUE)) WHERE spoke_id IS NULL;
 ALTER TABLE gateways ADD COLUMN IF NOT EXISTS matter_enc BYTEA; -- the keys and devices of its Matter fabric; NULL until it is first used
+ALTER TABLE gateways ADD COLUMN IF NOT EXISTS zigbee_enc BYTEA; -- the Zigbee network of our own driver: key, counter, devices
 CREATE TABLE IF NOT EXISTS sensors ( -- what the hub or a spoke watches at its place
   id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   spoke_id BIGINT REFERENCES spokes(id) ON DELETE CASCADE, -- NULL: this server
