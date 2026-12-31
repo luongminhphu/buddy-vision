@@ -115,8 +115,8 @@ Seconds that eight decodes take beside four programs that never stop, as a busy 
 `SCHED_IDLE`, **20** at nice 19; in another run 1.9 as it is, 3.1 with weight 1024, **13** with weight 128. Without them all take
 1.5 to 1.7.
 
-**Where the wait is:** for a processor. With the videos, each time it wakes the app waits 0.4 to 0.5 ms on average and the driver
-0.07 ms (without them 0.008 and 0.02); at `SCHED_FIFO` both wait under 0.04 ms. The app wakes most on this way and waits most.
+**Where the wait is:** for a processor. With the videos, each time it wakes the app waits 0.2 to 0.5 ms on average and the driver
+0.07 ms (without them 0.008 and 0.02); at `SCHED_FIFO` both wait under 0.04 ms. The app waits longest.
 
 **What does not do:**
 - `SCHED_IDLE` or a high nice for the videos: they nearly stop when the database or the API is busy.
