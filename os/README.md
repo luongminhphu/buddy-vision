@@ -85,6 +85,53 @@ Not there yet, and what then does not work:
 - **Lost data** (`BUDDY_DATA_LOST`): the hub then starts nothing and is not to be reached, until the disk can be read again.
 - **New systems are not published anywhere.** The app looks at the address in `osImages`, where there is nothing yet.
 
+## A sensor's way while video is decoded
+
+The owner's aim: our own part under 1 ms, median and p99, also while the machine works on video. It is not met under video, and
+**nothing is changed**, as no way that was tried keeps to the rules: no new rights for the app, nothing starves when the database
+or the API is busy, and a program that hangs does not take the machine.
+
+Measured by [`try/latency.py`](try/latency.py), from a frame at the stick's port to a flow's order there, 500 rounds a run, five
+runs of each in turns, beside eight 1080p decodes. p99 in ms, median of the runs and their range. The median is 0.5 to 0.9 ms
+in all but `slice`. Only numbers within one series compare:
+
+| Series | Way | p99 |
+|---|---|---|
+| A | as it is, no video | 1.09 (0.94 to 2.56) |
+| A | as it is | 7.95 (4.58 to 16.17) |
+| A | videos `SCHED_IDLE` | 4.76 (4.12 to 6.51) |
+| A | videos at nice 19 | 6.03 (5.07 to 6.95) |
+| A | videos `SCHED_IDLE`, app and driver with a slice of 0.1 ms | 4.12 (2.58 to 5.11) |
+| A | app and driver `SCHED_FIFO` | **1.49** (1.23 to 2.17) |
+| B | as it is | 5.31 (3.80 to 10.24) |
+| B | videos in a cgroup of their own, weight 1024 against 1024 for all else | 3.17 (2.50 to 3.89) |
+| B | the same with weight 128 | **1.99** (1.40 to 2.71) |
+
+A third series ran the stand-in stick itself at real priority, which made the app wait more (p99 11.6 as it is), so it only says
+this much: `SCHED_BATCH` (9.5) and the driver alone at `SCHED_FIFO` (9.1) gave nothing, nice 10 for the videos 4.7, the driver at
+`SCHED_FIFO` with the app at nice -10 3.8, a short slice alone 6.1. The first line of series A is from it.
+
+Seconds that eight decodes take beside four programs that never stop, as a busy database or API: 2.0 as it is, **81** with
+`SCHED_IDLE`, **20** at nice 19; in another run 1.9 as it is, 3.1 with weight 1024, **13** with weight 128. Without them all take
+1.5 to 1.7.
+
+**Where the wait is:** for a processor. With the videos, each time it wakes the app waits 0.2 to 0.5 ms on average and the driver
+0.07 ms (without them 0.008 and 0.02); at `SCHED_FIFO` both wait under 0.04 ms. The app waits longest.
+
+**What does not do:**
+- `SCHED_IDLE` or a high nice for the videos: they nearly stop when the database or the API is busy.
+- `SCHED_FIFO` for the app: what faces the internet would get priority over the database and everything else, a flood of requests
+  included, and its new threads and programs would have to be kept from inheriting it.
+
+**Left for the first real machine:** a cgroup for the video programs with about the weight of all else. It takes about a third
+off the p99 and leaves it at 2 to 3 ms. It needs `CGROUP_SCHED` in the kernel, a second group that the app may put its own programs
+into, and on Docker a writable cgroup, which a container does not have by itself. To come under 1 ms, the order would have to leave
+without waiting for the app: flows judged in a small program of their own, which alone gets real priority. Neither was built.
+
+Measured on a virtual machine with 4 processors, Linux 6.18 (`PREEMPT_DYNAMIC`, grouping by session on, cgroup v1), not on
+Buddy OS's kernel (7.3, `PREEMPT_LAZY`, no processor groups) and not on a Pi. Recording and recognition were not part of the load,
+and programs that only count stand for the busy database and API.
+
 ## Before the first real machine
 
 - **Signatures.** For now `install` believes the app, which has checked who made the system. The app faces the internet, so init has to
