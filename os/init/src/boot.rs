@@ -244,6 +244,9 @@ fn copy(from: &mut File, mut to: Option<&mut File>, size: u64) -> Result<u32> {
         let now = left.min(PIECE as u64) as usize;
         from.read_exact(&mut piece[..now])?;
         crc = sys::crc(crc, &piece[..now]);
+        if to.is_none() {
+            sys::let_go(from, size - left, now as u64); // the whole system would stay held, for one look
+        }
         left -= now as u64;
         if let Some(to) = &mut to {
             to.write_all(&piece[..now])?;

@@ -62,6 +62,8 @@ func (a *app) serve(srv *http.Server) error {
 	}
 	srv.Addr = at
 	srv.TLSConfig = &tls.Config{GetCertificate: a.certificate, NextProtos: []string{"h2", "http/1.1", acme.ALPNProto}}
+	// So that live video can ask for more of its connection.
+	srv.ConnContext = keepConn
 	go func() { // who types the address without https lands here
 		plain := &http.Server{Addr: ":80", ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Connection", "close")

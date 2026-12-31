@@ -3,6 +3,7 @@
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Result, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -100,6 +101,8 @@ fn act(line: &str) -> Result<String> {
             }
             "ok".into()
         }
+        // Which way of TCP the app uses for the connection from this port of the other side.
+        "congestion" => congestion(more.parse().unwrap())?,
         "run" => run(more, Stdio::null())?,
         // The same, with a file as what it reads.
         "feed" => {
@@ -115,6 +118,37 @@ fn act(line: &str) -> Result<String> {
     })
 }
 
+/// Borrows the app's sockets, which one program of a user may of another's, and asks the right one.
+fn congestion(port: u16) -> Result<String> {
+    unsafe extern "C" {
+        fn syscall(number: i64, ...) -> i64;
+        fn getsockopt(socket: i32, level: i32, what: i32, value: *mut u8, length: *mut u32) -> i32;
+    }
+    const PIDFD_OPEN: i64 = 434; // the same on both kinds of chip
+    const PIDFD_GETFD: i64 = 438;
+    let own = |fd: i64| if fd < 0 { Err(std::io::Error::last_os_error()) } else { Ok(unsafe { OwnedFd::from_raw_fd(fd as i32) }) };
+    for p in fs::read_dir("/proc")?.flatten() {
+        if fs::read_to_string(p.path().join("comm")).is_ok_and(|name| name.trim() == "buddy-vision") {
+            let app = own(unsafe { syscall(PIDFD_OPEN, p.file_name().to_string_lossy().parse::<i32>().unwrap(), 0) })?;
+            for fd in fs::read_dir(p.path().join("fd"))?.flatten() {
+                if !fs::read_link(fd.path()).is_ok_and(|to| to.to_string_lossy().starts_with("socket:")) {
+                    continue;
+                }
+                let theirs: i32 = fd.file_name().to_string_lossy().parse().unwrap();
+                let socket = TcpStream::from(own(unsafe { syscall(PIDFD_GETFD, app.as_raw_fd(), theirs, 0) })?);
+                if socket.peer_addr().is_ok_and(|from| from.port() == port) {
+                    let (mut name, mut length) = ([0u8; 16], 16u32);
+                    if unsafe { getsockopt(socket.as_raw_fd(), 6, 13, name.as_mut_ptr(), &mut length) } != 0 {
+                        Err(std::io::Error::last_os_error())?;
+                    }
+                    return Ok(String::from_utf8_lossy(&name).trim_end_matches('\0').into());
+                }
+            }
+        }
+    }
+    Ok("no such connection".into())
+}
+
 fn run(line: &str, input: Stdio) -> Result<String> {
     let mut words = line.split(' ');
     let said = Command::new(format!("/bin/{}", words.next().unwrap())).args(words).stdin(input).output()?;
@@ -124,6 +158,7 @@ fn run(line: &str, input: Stdio) -> Result<String> {
 /// "<bytes> <piece> <ms>": sends that much, one piece each so many ms as video does, or all at once with 0.
 fn send(mut to: &TcpStream, how: &str) -> Result<()> {
     let n: Vec<u64> = how.split(' ').map(|n| n.parse().unwrap()).collect();
+    to.set_nodelay(true)?; // a piece of video is not held back until the one before it is answered
     let piece = vec![0; n[1] as usize];
     let began = Instant::now();
     for i in 0..n[0] / n[1] {

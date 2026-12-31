@@ -726,6 +726,9 @@ func (a *app) serveLive(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if !t.once {
+		forLiveVideo(r.Context())
+	}
 	s := m.touch(t)
 	if t.once && closed(s.ready) && closed(s.done) {
 		http.Error(w, "end of the recording", http.StatusGone)
