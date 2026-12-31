@@ -29,6 +29,12 @@ export const offered = (sensors, mine, chosen) => sensors.filter(s => sort(s) ==
 /** What a flow can wait for, as [state, words]. Sensors of several sorts share plainer words. */
 export const turns = (x, ...more) => (more.some(s => sort(s) !== sort(x)) ? [['high', tr('báo có')], ['low', tr('xuống dưới mức thấp')], ['ok', tr('hết báo')]] : yesNo(x) ? [['high', YES_NO[x.measures][4]], ['ok', YES_NO[x.measures][5]]] : x.kind === 'online' ? [['ok', tr('hoạt động lại')]] : [['high', tr('vượt mức cao')], ['low', tr('xuống dưới mức thấp')], ['ok', tr('về mức bình thường')]]).concat([['silent', tr('không trả lời')]]);
 
+// What can be done with a stick in use. A warning adds "try again" and takes nothing away.
+export function stickActions(z, until) {
+  const retry = z.phase === 'failed' || Boolean(z.warning);
+  return [retry && 'retry', z.phase === 'running' && !until && 'pair'].filter(Boolean);
+}
+
 export default function gatewayOf({ h, button, iconButton, field, select, api, run, toast, section, confirm, dialog, state, helpLink, copyButton, figure, keepFocus }) {
   const placeName = id => (id === 0 ? tr('Nhà có máy chủ') : state.homes.homes.find(x => x.id === id)?.name ?? tr('Nhà khác'));
   const now = p => (p.value === null ? '' : p.measures in YES_NO ? YES_NO[p.measures][p.value ? 2 : 3] : [figure(p.value, 1), p.unit].join(p.unit === '%' ? '' : ' ').trim());
@@ -121,7 +127,7 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
   function stick(g, turnOn, reload) {
     const z = g.zigbee;
     const put = body => api('PUT', '/api/zigbee', body).finally(reload);
-    const row = (name, said, stop, action) => [h('ul', { className: 'people' }, h('li', {}, icon('usb'), h('div', {}, h('strong', {}, name), said), helpLink('zigbee'), stop)), action && h('div', { className: 'row end' }, action)];
+    const row = (name, said, stop, action) => [h('ul', { className: 'people' }, h('li', {}, icon('usb'), h('div', {}, h('strong', {}, name), said), helpLink('zigbee'), stop)), action?.length !== 0 && action && h('div', { className: 'row end' }, action)];
     if (!z.on) {
       const use = (s, b, adapter) => run(b, async () => { if (!g.on) await turnOn(); await put({ on: true, port: s.port, adapter }); return true; }, tr('Đã nhận. App đang chuẩn bị Zigbee.'));
       const ask = s => {
@@ -148,7 +154,8 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
     const left = h('strong', {}), tick = () => { const s = Math.max(0, Math.round(until - Date.now() / 1000)); left.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
     if (until) { tick(); const timer = setInterval(() => (left.isConnected ? tick() : clearInterval(timer)), 1000); }
     return [row(mine?.name ?? tr('USB Zigbee'), h('small', { className: ['gone', 'failed'].includes(z.phase) ? 'failed' : '' }, live ? tr('Zigbee đang chạy') : z.problem || PHASES[z.phase]), stop,
-      z.phase === 'failed' || z.warning ? button('refresh-cw', tr('Thử lại'), e => run(e.currentTarget, () => put({ on: true, port: z.port, adapter: z.adapter }))) : live && !until && button('plus', tr('Ghép thiết bị'), pair(true))),
+      stickActions(z, until).map((what, i, all) => (what === 'retry' ? button('refresh-cw', tr('Thử lại'), e => run(e.currentTarget, () => put({ on: true, port: z.port, adapter: z.adapter })))
+        : button('plus', tr('Ghép thiết bị'), pair(true), all.length > 1 ? { className: 'primary' } : undefined)))),
     z.warning && h('p', { className: 'failed' }, z.warning),
     z.own && untried(),
     live && until > 0 && h('div', { className: 'info stack' }, h('p', {}, z.meeting ? tr('Đã thấy một thiết bị mới, đang hỏi thông tin. Để thiết bị gần máy chủ thêm một lát.') : tr('Giữ nút ghép trên thiết bị khoảng 5 giây, tới khi đèn nháy. Thiết bị mới tự hiện trong danh sách bên dưới.')),
