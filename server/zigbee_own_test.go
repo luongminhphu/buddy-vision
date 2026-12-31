@@ -203,24 +203,35 @@ func TestOwnZigbee(t *testing.T) {
 		}
 	}
 	eventually(t, "the sensor at work", judged("ok"))
-	rounds := 100
+	// BV_ROUNDS and BV_PACE measure longer and faster: the order goes before anything is written, see atonce.go.
+	rounds, pace := 100, 150*time.Millisecond
 	if testing.Short() {
 		rounds = 3
 	}
+	if n, err := strconv.Atoi(os.Getenv("BV_ROUNDS")); err == nil {
+		rounds = n
+	}
+	if d, err := time.ParseDuration(os.Getenv("BV_PACE")); err == nil {
+		pace = d
+	}
 	for range rounds {
-		// the app keeps one reading of a sensor for each second, so the door is not opened faster than that
-		time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(1100 * time.Millisecond)))
-		_, sent := stick.do("alarm door 1")
+		time.Sleep(pace)
+		_, wrote := stick.do("alarm door 1")
 		l := stick.next("order")
 		at, _ := strconv.ParseInt(l[len(l)-1], 10, 64)
-		took = append(took, time.UnixMicro(at).Sub(sent))
-		eventually(t, "open", judged("high"))
-		time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(1100 * time.Millisecond)))
+		took = append(took, time.UnixMicro(at).Sub(wrote))
+		time.Sleep(pace)
 		stick.do("alarm door 0")
-		eventually(t, "closed", judged("ok"))
 	}
 	slices.Sort(took)
-	t.Logf("stick frame to flow's order, %d rounds: median %v, p99 %v, most %v", rounds, took[rounds/2], took[rounds*99/100-1], took[rounds-1])
+	t.Logf("frame at the port to the flow's order at the port, %d rounds: median %v, p99 %v, most %v", rounds, took[rounds/2], took[rounds*99/100-1], took[rounds-1])
+	// readings quicker than one a second run ahead of the clock by up to 5 s, and are then not kept
+	time.Sleep(6 * time.Second)
+	stick.do("alarm door 1")
+	eventually(t, "open", judged("high"))
+	time.Sleep(1100 * time.Millisecond)
+	stick.do("alarm door 0")
+	eventually(t, "closed", judged("ok"))
 
 	// the network is in the database, sealed
 	state := filepath.Join(zigbeeDir, "zigbee.json")

@@ -153,6 +153,8 @@ pub struct Sent {
     pub cluster: u16,
     pub tag: u8,
     pub data: Vec<u8>,
+    /// When it reached the port.
+    pub at: std::time::SystemTime,
 }
 
 /// Ways in which a stick can be awkward.
@@ -220,6 +222,8 @@ pub struct World {
     unacked: Option<(u8, Vec<u8>, Instant)>,
     raw: VecDeque<Vec<u8>>,
     pub last_written: Instant,
+    /// The same by the clock, for timing from outside.
+    pub wrote: std::time::SystemTime,
     restart_now: bool,
     pub gone: bool,
 }
@@ -463,7 +467,7 @@ impl World {
                     self.quirks.restart_on_switching = false;
                     return self.restart();
                 }
-                self.sent.push(Sent { to: nwk, broadcast: id == 0x0036, profile, cluster, tag, data: data.clone() });
+                self.sent.push(Sent { to: nwk, broadcast: id == 0x0036, profile, cluster, tag, data: data.clone(), at: std::time::SystemTime::now() });
                 if id == 0x0036 && (self.quirks.refuses_broadcasts || version14 && p[0..2] != [0xFF, 0xFF]) {
                     self.bad_alias += u32::from(!self.quirks.refuses_broadcasts);
                     let refused = [self.status(2), vec![0]].concat();
@@ -717,7 +721,7 @@ impl Stick {
         let world = Arc::new(Mutex::new(World {
             version, ieee: STICK, stored: None, up: false, security: None, pending_counter: 0, devices: vec![], joining: 0, policy: 0, transient: vec![],
             faults: Faults::default(), quirks: Quirks::default(), sent: vec![], tc_well_known: 0xFF, bad_alias: 0, forms: 0, leaves: 0, resets: 0, noise: VecDeque::new(), seed: 0x9E37_79B9_7F4A_7C15, expect: 0, send: 0,
-            waiting: VecDeque::new(), unacked: None, raw: VecDeque::new(), last_written: Instant::now(), restart_now: false, gone: false,
+            waiting: VecDeque::new(), unacked: None, raw: VecDeque::new(), last_written: Instant::now(), wrote: std::time::SystemTime::now(), restart_now: false, gone: false,
         }));
         let shared = world.clone();
         std::thread::spawn(move || run(master, shared));
@@ -801,7 +805,7 @@ fn run(mut master: File, world: Arc<Mutex<World>>) {
             out.extend(noise);
         }
         if !out.is_empty() {
-            w.last_written = Instant::now();
+            (w.last_written, w.wrote) = (Instant::now(), std::time::SystemTime::now()); // before the write: what is read may answer at once
             let n = master.write(out.make_contiguous()).unwrap_or(0);
             out.drain(..n);
         }

@@ -57,6 +57,8 @@ type Reading struct {
 	Value  *float64 `json:"value"`
 	State  string   `json:"state"`          // ok | low | high | silent
 	Late   bool     `json:"late,omitempty"` // the spoke was alone, and did what could be done
+	// The first since this program started that says something: news, but no start of a flow.
+	First bool `json:"first,omitempty"`
 }
 
 // Setup is all that the hub wants this place to have. It is kept on the disk, so a restart without internet loses nothing.
@@ -96,6 +98,8 @@ type Station struct {
 	Hub      bool                      // this is the hub itself, which is never cut off from itself
 	Helper   func() string             // the password of Zigbee2MQTT on this machine; nil where there is none
 	Own      *OwnZigbee                // runs the Zigbee stick of this machine in the place of Zigbee2MQTT; nil where it can not
+	// Instant hears at once of a sensor that got into a state that may start a flow. It is called with mu held.
+	Instant func(sensor int64, state string, at int64)
 
 	mu    sync.Mutex
 	list  []*watched
@@ -125,7 +129,8 @@ type watched struct {
 	state   string
 	poked   bool
 	misses  int
-	beyond  int // how often in a row it was in another state than told
+	beyond  int  // how often in a row it was in another state than told
+	seen    bool // it has said something since this program started
 	told    time.Time
 	last    int64 // the time of the last reading
 	silence int   // so many misses make it silent
@@ -368,8 +373,10 @@ func (s *Station) note(ctx context.Context, w *watched, value *float64, there bo
 		return false
 	}
 	cut := s.cut(now)
-	r := Reading{w.ID, max(now.Unix(), w.last+1), value, w.state, cut} // two in one second are two all the same
-	if r.At > now.Unix()+5 {                                           // the clock was set back
+	first := was == "" || there && !w.seen
+	w.seen = w.seen || there
+	r := Reading{w.ID, max(now.Unix(), w.last+1), value, w.state, cut, first} // two in one second are two all the same
+	if r.At > now.Unix()+5 {                                                  // the clock was set back
 		r.At = now.Unix()
 	}
 	w.last = r.At
@@ -378,8 +385,12 @@ func (s *Station) note(ctx context.Context, w *watched, value *float64, there bo
 		if !s.alone.linked {
 			s.write(now)
 		}
-		if cut && w.Starts(was, w.state) {
-			s.sensed(ctx, w.ID, w.state, now)
+		if !first && w.Starts(was, w.state) {
+			if cut {
+				s.sensed(ctx, w.ID, w.state, now)
+			} else if s.Instant != nil {
+				s.Instant(w.ID, w.state, r.At)
+			}
 		}
 	}
 	return true

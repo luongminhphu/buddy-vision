@@ -2449,7 +2449,7 @@
 "Người chưa quen": "Someone new",
 "Không thấy ai ở nhà": "Nobody home seen",
 "Quản trị viên bấm Thêm bé, tả bé vài chữ. Phần này không so khuôn mặt.": "An admin presses Add child and describes them in a few words. This part doesn't compare faces.",
-"Luồng không bao giờ mở khoá cửa, và chỉ nhận khuôn mặt của người đã đồng ý. Camera có thể nhầm, nên đừng để luồng thay người trông trẻ hay chuông báo cháy.": "A flow never opens a door lock, and recognises only the faces of people who agreed. Cameras can be wrong, so don't let a flow replace somebody watching a child or a fire alarm.",
+"Luồng không bao giờ mở khoá cửa, và chỉ nhận khuôn mặt của người đã đồng ý. Camera có thể nhầm, nên đừng để luồng thay người trông trẻ hay chuông báo cháy. Sau khi máy chủ khởi động lại, lần đầu một cảm biến báo thì luồng chưa chạy, nhưng thông báo rò nước và khói vẫn đến.": "A flow never opens a door lock, and recognises only the faces of people who agreed. Cameras can be wrong, so don't let a flow replace somebody watching a child or a fire alarm. After the server starts again, the first thing a sensor says does not start a flow yet, though leak and smoke notices still arrive.",
 "Tuổi, chiều cao, tóc. An toàn cho bé không so khuôn mặt.": "Age, height, hair. Child safety doesn't compare faces.",
 "Thấy người chưa quen": "Someone new is seen",
 "Ai vừa được thấy": "Who was seen lately",
