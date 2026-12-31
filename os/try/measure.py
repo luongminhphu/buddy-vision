@@ -13,7 +13,7 @@ ROUNDS = int(os.environ.get("ROUNDS", 5))
 SECONDS = int(os.environ.get("SECONDS", 20))
 WHAT = os.environ.get("WHAT", "boot mem idle api commit video face net").split()
 QUICK = not base.KVM  # where each instruction is played, only little of each, to see that it works
-CAMERAS, COMMITS, PICTURES = (2, 100, 1) if QUICK else (8, 2000, 10)
+CAMERAS, COMMITS, PICTURES = (2, 100, 1) if QUICK else (8, 5000, 10)
 MORE_IS_BETTER = ("commits/s", "Mbit/s")
 
 
