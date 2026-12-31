@@ -112,6 +112,8 @@ sudo unshare -nmp --fork --mount-proc python3 os/try/hub.py x86_64 /tmp/hub seco
 sudo sh os/try/copy.sh <the files of postgres:19-alpine> /tmp/hub/hub   # a copy from a hub on Docker
 ```
 
+What each option of the kernel costs and gains, and how that is measured: [`kernel/TUNING.md`](kernel/TUNING.md).
+
 The same with `arm64`. It needs clang, lld, llvm, flex, bison, bc, zstd, cpio, erofs-utils, fdisk, dosfstools, mtools, QEMU and its
 UEFI firmware, for ARM also device-tree-compiler, a C compiler for the chip, and (for the hub also for C++, and Go, Python, Perl and localedef), Rust with the targets `<chip>-unknown-linux-musl` and `<chip>-unknown-uefi`.
 
