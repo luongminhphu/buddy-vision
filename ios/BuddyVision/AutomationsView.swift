@@ -58,9 +58,24 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         var url = "" // only on the way in
         var host = "" // what may be shown of it
         var keep = 0 // which saved address to keep, counted from 1
+        var level: Int? // brightness of a light, or how far a curtain opens
         var id = UUID() // only here: the same kind can be there twice
 
-        enum CodingKeys: CodingKey { case kind, text, minutes, gadget, seconds, url, host, keep }
+        enum CodingKeys: CodingKey { case kind, text, minutes, gadget, seconds, url, host, keep, level }
+
+        // By hand for `level`: the server keeps the old one when it is left out, and drops it when it is null.
+        func encode(to encoder: Encoder) throws {
+            var all = encoder.container(keyedBy: CodingKeys.self)
+            try all.encode(kind, forKey: .kind)
+            try all.encode(text, forKey: .text)
+            try all.encode(minutes, forKey: .minutes)
+            try all.encode(gadget, forKey: .gadget)
+            try all.encode(seconds, forKey: .seconds)
+            try all.encode(url, forKey: .url)
+            try all.encode(host, forKey: .host)
+            try all.encode(keep, forKey: .keep)
+            try all.encode(level, forKey: .level)
+        }
     }
     var id = 0
     var name = ""
@@ -178,7 +193,7 @@ nonisolated struct Flow: Codable, Identifiable, Equatable {
         case "ask": tr("AI nhìn và trả lời có")
         case "notify": tr("Gửi cảnh báo")
         case "screen": tr("Hiện lên màn hình quầy")
-        case "switch": tr("Bật đèn hoặc còi")
+        case "switch": tr("Điều khiển thiết bị")
         default: tr("Gửi sang phần mềm khác")
         }
     }
@@ -267,6 +282,16 @@ struct Household {
         }
     }
 
+    private func switching(_ one: Flow.Action) -> String {
+        let gadget = gadgets.first { $0.id == one.gadget }, name = gadget?.name ?? "..."
+        if gadget?.kind == "curtain" {
+            let level = one.level ?? 100
+            return level == 0 ? tr("đóng \(name)") : level == 100 ? tr("mở \(name)") : tr("mở \(name) \("\(level)%")")
+        }
+        if let level = one.level, level > 0 { return tr("bật \(name), độ sáng \("\(level)%")") }
+        return tr("bật \(name)")
+    }
+
     func sentence(_ flow: Flow) -> String {
         let ifs = flow.ifs.map { one in
             one.kind == "hours" ? tr("từ \(one.from) đến \(one.to)\(Flow.on(one.days))") : one.kind == "gap" ? tr("cách nhau ít nhất \(length(one.minutes * 60))") : one.kind == "who" ? who(one) : tr("AI thấy đúng: \(one.text)")
@@ -275,7 +300,7 @@ struct Household {
             switch one.kind {
             case "notify": tr("gửi cảnh báo")
             case "screen": tr("hiện lên màn hình quầy")
-            case "switch": tr("bật \(gadgets.first { $0.id == one.gadget }?.name ?? "...")")
+            case "switch": switching(one)
             default: tr("gửi tới \(one.host.isEmpty ? tr("phần mềm khác") : one.host)")
             }
         }
@@ -843,7 +868,11 @@ private struct FlowForm: View {
         }
         .onAppear {
             guard original == nil else { return }
-            for i in flow.thens.indices { flow.thens[i].keep = flow.id == 0 ? 0 : i + 1 } // which saved address belongs to it, also after another was taken away
+            for i in flow.thens.indices {
+                flow.thens[i].keep = flow.id == 0 ? 0 : i + 1 // which saved address belongs to it, also after another was taken away
+                // What is shown is what is saved, also where the device is gone and the first one stands in.
+                if flow.thens[i].kind == "switch", let gadget = usable.first(where: { $0.id == flow.thens[i].gadget }) ?? usable.first { fit(&flow.thens[i], to: gadget) }
+            }
             original = flow
         }
     }
@@ -881,15 +910,28 @@ private struct FlowForm: View {
         kind == "hours" ? .init(kind: kind, from: "22:00", to: "06:00") : kind == "gap" ? .init(kind: kind, minutes: 10) : kind == "who" ? .init(kind: kind, minutes: 30, subjects: [], not: false, here: false) : .init(kind: kind, cameraId: home.cameras.first?.id ?? "")
     }
 
-    private var usable: [Gadget] { home.gadgets.filter { $0.kind != "lock" } } // no flow ever opens a lock
+    private var usable: [Gadget] { home.gadgets.filter { ["light", "siren", "curtain"].contains($0.kind) } } // no flow ever opens a lock
+
+    /// What goes with the device of an action: a level only for a light or a curtain, and a length it can take.
+    private func fit(_ one: inout Flow.Action, to gadget: Gadget) {
+        if gadget.id != one.gadget { (one.gadget, one.level) = (gadget.id, nil) }
+        if gadget.kind == "curtain" { one.level = one.level ?? 100; return }
+        if gadget.kind != "light" { one.level = nil }
+        if one.seconds == 0 || gadget.kind == "siren" && one.seconds > 300 { one.seconds = gadget.kind == "siren" ? 60 : 300 }
+    }
 
     private func action(for kind: String) -> Flow.Action {
         switch kind {
         case "notify": .init(kind: kind, text: arrival ? "{note}" : "")
         case "screen": .init(kind: kind, minutes: 10)
-        case "switch": .init(kind: kind, gadget: usable.first?.id ?? 0, seconds: usable.first?.kind == "siren" ? 60 : 300)
+        case "switch": switchAction()
         default: .init(kind: kind)
         }
+    }
+
+    private func switchAction() -> Flow.Action {
+        let first = usable.first { $0.kind == "light" } ?? usable.first
+        return .init(kind: "switch", gadget: first?.id ?? 0, seconds: first?.kind == "siren" ? 60 : 300, level: first?.kind == "curtain" ? 100 : nil)
     }
 
     @ViewBuilder
@@ -936,12 +978,11 @@ private struct FlowForm: View {
         case "switch":
             if let gadget = usable.first(where: { $0.id == one.wrappedValue.gadget }) ?? usable.first {
                 Picker("Thiết bị", selection: Binding(get: { gadget.id }, set: { id in
-                    one.wrappedValue.gadget = id
-                    if usable.first(where: { $0.id == id })?.kind == "siren", one.wrappedValue.seconds > 300 { one.wrappedValue.seconds = 60 }
+                    if let gadget = usable.first(where: { $0.id == id }) { fit(&one.wrappedValue, to: gadget) }
                 })) { ForEach(usable) { Text($0.name).tag($0.id) } }
-                Lengths(title: "Rồi tắt sau", value: one.seconds, choices: [30, 60, 300] + (gadget.kind == "siren" ? [] : [900, 3600]), unit: 1)
+                if gadget.kind == "curtain" { opening(one) } else { lasting(one, gadget) }
             } else {
-                Text("Chưa có đèn hoặc còi nào nối với app.")
+                Text("Chưa có đèn, còi hay rèm nào nối với app.")
                 NavigationLink("Tìm thiết bị") { SettingsPage(api: api, now: .gadgets) }
             }
         default:
@@ -950,6 +991,27 @@ private struct FlowForm: View {
                 TextField(one.wrappedValue.host.isEmpty ? "https://" : tr("Đang dùng \(one.wrappedValue.host). Dán vào đây để đổi"), text: one.url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             }
             Text("Dán địa chỉ https của phần mềm nhận, như máy bán hàng, Zapier hay Make. Địa chỉ được mã hoá và không hiện lại.").font(.subheadline).foregroundStyle(Color.muted)
+        }
+    }
+
+    private func opening(_ one: Binding<Flow.Action>) -> some View {
+        let now = one.wrappedValue.level ?? 100
+        return Picker("Làm gì", selection: Binding(get: { now }, set: { one.wrappedValue.level = $0 })) {
+            ForEach(Set([100, 75, 50, 25, 0, now]).sorted(by: >), id: \.self) { level in
+                Text(level == 100 ? tr("Mở hết") : level == 0 ? tr("Đóng") : tr("Mở \("\(level)%")")).tag(level)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func lasting(_ one: Binding<Flow.Action>, _ gadget: Gadget) -> some View {
+        Lengths(title: "Rồi tắt sau", value: one.seconds, choices: [30, 60, 300] + (gadget.kind == "siren" ? [] : [900, 3600]), unit: 1)
+        if gadget.kind == "light", gadget.dims == true || one.wrappedValue.level != nil {
+            let levels = Set([25, 50, 75, 100] + [one.wrappedValue.level].compactMap { $0 }).sorted()
+            Picker("Độ sáng", selection: one.level) {
+                Text("Như lần trước").tag(Int?.none)
+                ForEach(levels, id: \.self) { Text(verbatim: "\($0)%").tag(Int?.some($0)) }
+            }
         }
     }
 

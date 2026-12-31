@@ -23,7 +23,7 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, known, notifications, ai, aiChip, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, manage, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, weather, counter, imou
+        case firmware, known, notifications, ai, aiChip, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, manage, rhythm, homes, gadgets, rules, look, domain, diagnosis, child, children, automations, weather, counter, imou
 
         var name: LocalizedStringResource {
             switch self {
@@ -47,6 +47,7 @@ enum Guide {
             case .manage: "Quản trị"
             case .rhythm: "Hoạt động thường nhật"
             case .gadgets: "Thiết bị thông minh"
+            case .homes: .sites
             case .rules: "Quy tắc"
             case .look: "Giao diện"
             case .domain: "Tên miền"
@@ -58,7 +59,7 @@ enum Guide {
             }
         }
 
-        func opens(for role: Role) -> Bool { role == .admin || [.known, .notifications, .reminders, .account, .order, .rhythm, .look, .child, .weather].contains(self) || role == .operate && [.automations, .counter].contains(self) }
+        func opens(for role: Role) -> Bool { role == .admin || [.known, .notifications, .reminders, .account, .order, .rhythm, .look, .child, .weather].contains(self) || role == .operate && [.homes, .automations, .counter].contains(self) }
     }
 
     static func topic(_ id: String) -> Topic? { chapters.lazy.flatMap(\.topics).first { $0.id == id } }
@@ -300,6 +301,17 @@ enum Guide {
                 "Bấm Tìm trên camera, rồi chọn đây là đèn, còi hay khoá.",
                 "Mở một lời nhắc, chọn thiết bị ở ô Bật thêm.",
                 "Camera thấy người, đèn bật rồi tự tắt.",
+            ]),
+            Topic(id: "dim", name: "Độ sáng", question: "Chỉnh đèn sáng hay mờ", tip: "Đèn chỉnh được độ sáng thì có thanh trượt ngay dưới công tắc. Thả tay thì app gửi lệnh.", note: "Chỉ đèn ở cổng thiết bị chỉnh được, đèn nối vào camera thì không. Lời nhắc bật đèn ở mức của lần trước. Số phần trăm là số đèn báo về, có thể chậm vài giây. Mới thử với thiết bị giả lập, chưa thử với đèn thật.", also: "den mo dimmer dim brightness", page: .homes, shots: [
+                "Ở Địa điểm, kéo thanh Độ sáng rồi thả tay. Đèn đang tắt thì bật luôn.",
+                "Trong Tự động hoá, chọn Điều khiển thiết bị, rồi chọn đèn và Độ sáng.",
+                "Ví dụ cửa mở ban đêm: đèn chỉ sáng mờ rồi tự tắt.",
+            ]),
+            Topic(id: "curtain", name: "Rèm", question: "Mở, đóng rèm", tip: "Bấm Mở, Dừng, Đóng, hoặc kéo thanh Độ mở. Cửa gara, cổng, cửa ra vào, cửa sổ và mái che thì app chỉ cho xem.", note: "Thiết bị tự nhận là rèm thì thêm được ngay. Thiết bị không nói rõ, như một số động cơ Tuya hoặc Shelly, Tasmota tên không có chữ rèm hay mành, chỉ thêm được sau khi bạn xác nhận. Bộ điều khiển cửa cuốn cũng có thể tự nhận là rèm, nên hãy xem đúng thiết bị trước khi thêm. Nút Dừng chỉ có khi thiết bị hỗ trợ. Lời nhắc không mở đóng rèm. Ứng dụng iPhone bản cũ chỉ mở được rèm. Mới thử với thiết bị giả lập, chưa thử với rèm thật.", also: "rem man curtain blind shade cuon", page: .homes, shots: [
+                "Ở Cổng thiết bị, bấm Thêm bên cạnh rèm.",
+                "Thiết bị không nói rõ nó là gì thì đánh dấu đây là rèm, rồi bấm Thêm.",
+                "Ở Địa điểm, bấm Mở, Dừng hoặc Đóng, hoặc kéo thanh Độ mở.",
+                "Trong Tự động hoá, chọn rèm, rồi chọn mở hết, đóng hay mở một phần.",
             ]),
             Topic(id: "gateway", name: "Cổng thiết bị", question: "Nối cảm biến cửa, rò nước, khói", tip: "Thiết bị của nhiều hãng nối vào một chỗ, ngay trong mạng nhà, rồi dùng chung trong Tự động hoá.", note: "Thiết bị Zigbee cần thêm một USB Zigbee, xem chủ đề Zigbee. Thiết bị Matter ghép bằng mã, xem chủ đề Matter. Đồng hồ điện và máy móc nói Modbus thì thêm ở Quản trị. Shelly đời đầu và khoá cửa thì chưa nối được. Đừng dùng cảm biến khói qua app để thay chuông báo cháy.", also: "gateway mqtt zigbee zigbee2mqtt shelly tasmota sonoff aqara cam bien cua ro nuoc khoi nhiet do o cam thong minh nha thong minh", cover: 1, page: .gadgets, shots: [
                 "Vào Thiết bị thông minh, gạt bật Cổng thiết bị cho nhà cần dùng.",

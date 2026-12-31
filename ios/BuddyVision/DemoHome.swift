@@ -182,6 +182,11 @@ final class DemoHome {
         }
         if clip != nil { map = HouseMap() } // the same test sees a home without a map
         for camera in cameras { options[camera.id] = Self.options(for: camera.id) }
+        if ProcessInfo.processInfo.environment["DIM"] != nil { // a lamp that dims, a curtain, and a motor still to add, for the tests
+            gadgets += [Gadget(id: 2, name: tr("Đèn phòng khách"), kind: "light", cameraId: "", option: "l1", on: "on", off: "off", isOn: false, offAt: 0, switchedAt: 0, problem: "", node: 0, device: "d1", level: 60, dims: true),
+                        Gadget(id: 3, name: tr("Rèm khách"), kind: "curtain", cameraId: "", option: "position", on: "on", off: "off", isOn: false, offAt: 0, switchedAt: 0, problem: "", node: 0, device: "c1", level: 40, stops: true)]
+            gates[0].things.append(.init(id: "m1", name: tr("Rèm phòng ngủ"), model: "Tuya TS130F", online: true, points: [.init(id: "position", measures: "position", unit: "%", value: 100, switch: false, ask: true)]))
+        }
     }
 
     private static func box(_ kind: String, _ width: Float, _ height: Float, _ depth: Float, x: Float, z: Float, y: Float? = nil, turned: Bool = false) -> HouseMap.Surface {
@@ -193,9 +198,9 @@ final class DemoHome {
 
     private struct Fields: Decodable {
         var did, clientId, tenant, id, value, text, cameraId, name, url, username, provider, principal, model, target, server, user, from, what: String?
-        var on: Bool?
+        var on, stop: Bool?
         var role: Role?
-        var everyMinutes, placeId, subjectId: Int?
+        var everyMinutes, placeId, subjectId, level: Int?
         var password: String?
         var new: Bool?
     }
@@ -270,10 +275,19 @@ final class DemoHome {
         case ("GET", "gadgets", _): return try json(gadgets)
         case ("POST", "gadgets", "switch"):
             guard let i = gadgets.firstIndex(where: { String($0.id) == id }) else { break }
-            (gadgets[i].isOn, gadgets[i].switchedAt) = (fields?.on == true, Self.ago(0))
+            var one = gadgets[i]
+            if one.kind == "curtain" {
+                one.level = fields?.stop == true ? 50 : Double(fields?.level ?? (fields?.on == true ? 100 : 0)) // stopped half way
+            } else {
+                one.isOn = fields?.on == true
+                if let level = fields?.level { one.level = Double(level) }
+            }
+            one.switchedAt = Self.ago(0)
+            gadgets[i] = one
         case ("DELETE", "gadgets", _): gadgets.removeAll { String($0.id) == id }
         case (_, "gadgets", _):
             guard let body, var gadget = try? JSONDecoder().decode(Gadget.self, from: body) else { break }
+            if gadget.id == 0, gadget.kind == "curtain", gadget.sure != true { throw APIError(code: "invalid", message: tr("Hãy xác nhận đây là rèm, không phải cửa hay cổng.")) } // the motor doesn't say what it moves
             if let i = gadgets.firstIndex(where: { $0.id == gadget.id }) { gadgets[i] = gadget } else {
                 gadget.id = (gadgets.map(\.id).max() ?? 0) + 1
                 gadgets.append(gadget)
