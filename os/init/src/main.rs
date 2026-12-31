@@ -144,7 +144,7 @@ fn start() -> Result<()> {
     let mut system = File::open("/ours/system")?;
     let sum = word("system=").map(String::from);
     // The file itself is mounted, without a second disk or a copy in memory in between.
-    sys::mount("/ours/system", "/system", "erofs", NOSUID | NODEV | libc::MS_RDONLY, option_env!("EROFS_WORDS").unwrap_or(""))?; // for a trial, see ../../try/tune.sh
+    sys::mount("/ours/system", "/system", "erofs", NOSUID | NODEV | libc::MS_RDONLY, "")?;
     for (from, to) in [("/proc", "/system/proc"), ("/sys", "/system/sys"), ("/dev", "/system/dev")] {
         sys::mount(from, to, "", libc::MS_MOVE, "")?;
     }
@@ -159,6 +159,8 @@ fn start() -> Result<()> {
     fs::write("/proc/sys/kernel/printk_devkmsg", "on\n")?;
     fs::write("/proc/sys/kernel/hostname", "buddy\n")?;
     fs::write("/proc/sys/net/ipv4/ip_unprivileged_port_start", "80\n")?; // the app speaks HTTPS itself, without any rights
+    // The app asks for BBR on live video, without any rights. A kernel without it refuses the line, and starts all the same.
+    let _ = fs::write("/proc/sys/net/ipv4/tcp_allowed_congestion_control", "reno cubic bbr\n");
     let seconds = word("trial=").and_then(|s| s.parse().ok()).unwrap_or(TRIAL);
     // The loader could not start the usual one, now at least. Then nothing leads back, until the app says that this one stays.
     let last = word("last=").is_some();

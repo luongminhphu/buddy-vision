@@ -14,7 +14,7 @@ os=$(cd "$(dirname "$0")/.." && pwd)
 case $arch in arm64) chip=aarch64 ;; x86_64) chip=x86_64 ;; esac
 yes() { for o; do echo "CONFIG_$o=y"; done; }
 no() { for o; do echo "# CONFIG_$o is not set"; done; }
-erofs= words=
+erofs= init=
 case $variant in
 base | pack16k | pack128k | directio) : ;;
 zstd) yes EROFS_FS_ZIP_ZSTD ;;
@@ -28,7 +28,7 @@ thp)
 	[ "$arch" != arm64 ] || yes ARM64_CONTPTE # on by Linux's default, but not where one starts from nothing
 	;;
 lrugen) yes LRU_GEN LRU_GEN_ENABLED ;;
-bbr) yes TCP_CONG_ADVANCED TCP_CONG_CUBIC TCP_CONG_BBR DEFAULT_BBR ;;
+bbr) yes DEFAULT_BBR && no DEFAULT_CUBIC ;; # for every connection, not only those that ask
 lz4) yes KERNEL_LZ4 && no KERNEL_ZSTD ;;
 *) echo "no such variant: $variant" >&2 && exit 1 ;;
 esac > "$out/extra.config"
@@ -36,7 +36,13 @@ case $variant in
 pack16k) erofs="-zlz4hc,12 -C16384" ;;
 pack128k) erofs="-zlz4hc,12 -C131072" ;;
 zstd) erofs="-zzstd,19 -C65536" ;;
-directio) words=directio ;; # the packed file is then not held in memory beside what was unpacked from it
+directio) # the packed file is then not held in memory beside what was unpacked from it; an init of its own mounts it so
+	rm -rf "$out/init" && cp -r "$os/init" "$out/init"
+	sed -i '/"erofs"/s/""/"directio"/' "$out/init/src/main.rs"
+	grep -q '"erofs".*"directio"' "$out/init/src/main.rs"
+	(cd "$out/init" && CARGO_TARGET_DIR="$os/init/target/directio" cargo build -q --release --locked --target $chip-unknown-linux-musl)
+	init=$os/init/target/directio/$chip-unknown-linux-musl/release/init
+	;;
 esac
 # A kernel that is there is used again, unless the variant asks for another one by now. Beside it lies what it was asked for.
 if [ -n "${ONLY_CONFIG:-}" ] || [ ! -f "$out/kernel/kernel" ] || ! { cat "$out/kernel/extra.config" 2> /dev/null || :; } | cmp -s - "$out/extra.config"; then
@@ -51,7 +57,7 @@ work=$(mktemp -d "$out/work.XXXX")
 trap 'rm -rf "$work"' EXIT
 cp -a "$made/hub/." "$work/"
 cp "$os/try/program/target/$chip-unknown-linux-musl/release/program" "$work/bin/buddy-spoke"
-EROFS=$erofs EROFS_WORDS=$words sh "$os/image/system.sh" "$arch" 100 "$out/kernel" "$made/tools" "$work" "$out"
+EROFS=$erofs INIT=$init sh "$os/image/system.sh" "$arch" 100 "$out/kernel" "$made/tools" "$work" "$out"
 PLACE=400 sh "$os/image/disk.sh" "$arch" "$out/s100" "$out/disk.img"
 case $arch in
 arm64) cp /usr/share/AAVMF/AAVMF_CODE.no-secboot.fd "$out/code" && cp /usr/share/AAVMF/AAVMF_VARS.fd "$out/vars" ;;

@@ -1,9 +1,7 @@
 # Measures each kernel option of os/kernel/TUNING.md against today's kernel, both on the same runner and in turns, as runners differ.
 name: Buddy OS tuning
 on:
-  push:
-    branches: [claude/project-thread-qd4mxv]
-    paths: [.github/workflows/tuning.yml] # an hour on 13 machines: only when asked for, by a change here
+  workflow_dispatch: # an hour on 13 machines: only started by hand
 permissions:
   contents: read
 concurrency:
