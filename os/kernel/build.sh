@@ -22,20 +22,23 @@ mkdir -p "$obj"
 make="make -C $src O=$obj ARCH=$arch LLVM=1 -j$(nproc)"
 # The same source gives the same file, wherever and whenever it is built.
 export KBUILD_BUILD_TIMESTAMP=@0 KBUILD_BUILD_USER=buddy KBUILD_BUILD_HOST=buddy
-mine="$here/common.config $here/$arch.config ${EXTRA:-}"
+# The last line about an option counts, so that a trial's EXTRA can turn around what is written here.
+cat "$here/common.config" "$here/$arch.config" ${EXTRA:+"$EXTRA"} | grep -E '^(CONFIG_|# CONFIG_.* is not set)' |
+	tac | awk '{k = $0; sub(/^# /, "", k); sub(/[= ].*/, "", k)} !seen[k]++' | tac > "$obj/mine"
+mine=$obj/mine
 # Starting from nothing would also leave out what works around faults and leaks of the processors, which Linux has on by
 # default. All of that is taken, but for chips of makers whose machines we don't run on.
 mkdir -p "$obj/default"
-cat $mine > "$obj/default/wanted"
+cp "$mine" "$obj/default/wanted"
 $make O="$obj/default" KCONFIG_ALLCONFIG="$obj/default/wanted" alldefconfig > "$obj/config.log" 2>&1 || { tail -20 "$obj/config.log" >&2; exit 1; }
 {
-	cat $mine
+	cat "$mine"
 	grep -E '^CONFIG_(CPU_MITIGATIONS|[A-Z0-9_]*(ERRATUM|WORKAROUND|MITIGAT)[A-Z0-9_]*)=y' "$obj/default/.config" |
 		grep -vE '^CONFIG_(AMPERE|CAVIUM|FSL|FUJITSU|HISILICON|NVIDIA|QCOM|RENESAS|SOCIONEXT)_'
 } > "$obj/wanted"
 $make KCONFIG_ALLCONFIG="$obj/wanted" allnoconfig > "$obj/config.log" 2>&1 || { tail -20 "$obj/config.log" >&2; exit 1; }
 # Linux leaves out, without a word, what lacks something else. That must not stay unseen.
-missing=$(grep -hE '^(CONFIG_|# CONFIG_.* is not set)' $mine | grep -vxFf "$obj/.config" || true)
+missing=$(grep -vxFf "$obj/.config" "$mine" || true)
 if [ -n "$missing" ]; then
 	echo "asked for, but not in the kernel:" >&2
 	echo "$missing" >&2
