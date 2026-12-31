@@ -1,5 +1,6 @@
 //! Stands in for a program of the app while Buddy OS is tried: it does what the trial asks at port 7000, one line each time.
-//! Called "init" it stands in for that one too, as one that hangs.
+//! Called "init" it stands in for that one too, as one that hangs, and called "buddy-db" for as much of the database as init
+//! asks it.
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Result, Write};
 use std::net::{TcpListener, TcpStream};
@@ -14,14 +15,17 @@ fn main() {
         println!("hanging");
         std::thread::sleep(Duration::from_secs(9999));
     }
+    if std::env::args().next().is_some_and(|name| name.ends_with("buddy-db")) {
+        database();
+    }
     if std::env::args().nth(1).as_deref() == Some("stay") {
         std::thread::sleep(Duration::from_secs(9999));
     }
-    if let (Some("kill"), Some(pid)) = (std::env::args().nth(1).as_deref(), std::env::args().nth(2)) {
+    if let (Some(how @ ("kill" | "stop")), Some(pid)) = (std::env::args().nth(1).as_deref(), std::env::args().nth(2)) {
         unsafe extern "C" {
             fn kill(pid: i32, signal: i32) -> i32;
         }
-        std::process::exit(unsafe { kill(pid.parse().unwrap(), 9) });
+        std::process::exit(unsafe { kill(pid.parse().unwrap(), if how == "kill" { 9 } else { 19 }) });
     }
     println!("the stand-in is here, with {:?}", std::env::args().collect::<Vec<_>>());
     for who in TcpListener::bind("0.0.0.0:7000").unwrap().incoming().flatten() {
@@ -93,10 +97,10 @@ fn act(line: &str) -> Result<String> {
         // One question to the hub's database, as one of its own programs. "ok" means that it has promised to keep it.
         "sql" => sql(more)?,
         // All of a name that may be seen, which are those of the same user.
-        "kill" => {
+        "kill" | "stop" => {
             for e in fs::read_dir("/proc")?.flatten() {
                 if fs::read_to_string(e.path().join("comm")).is_ok_and(|name| name.trim() == more) {
-                    Command::new(std::env::current_exe()?).arg("kill").arg(e.file_name()).status()?;
+                    Command::new(std::env::current_exe()?).arg(what).arg(e.file_name()).status()?;
                 }
             }
             "ok".into()
@@ -109,6 +113,24 @@ fn act(line: &str) -> Result<String> {
             let (from, more) = more.split_once(' ').unwrap();
             run(more, File::open(from)?.into())?
         }
+        // As the real app does while it answers, and then not a single step more.
+        "beat" => {
+            let file = std::env::var("BUDDY_ALIVE").unwrap();
+            std::thread::spawn(move || loop {
+                let _ = fs::write(&file, "1");
+                std::thread::sleep(Duration::from_secs(1));
+            });
+            "ok".into()
+        }
+        "freeze" => {
+            unsafe extern "C" {
+                fn raise(signal: i32) -> i32;
+            }
+            unsafe { raise(19) }; // SIGSTOP: all of it stands still
+            "ok".into()
+        }
+        "pid" => std::process::id().to_string(),
+        "mtime" => format!("{:?}", fs::metadata(more)?.modified()?),
         "crash" => std::process::abort(),
         "clock" => std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis().to_string(),
         "name" => format!("{:?}", std::net::ToSocketAddrs::to_socket_addrs(&(more, 80))?.collect::<Vec<_>>()),
@@ -116,6 +138,22 @@ fn act(line: &str) -> Result<String> {
         "env" => format!("{:?}", std::env::vars().collect::<Vec<_>>()),
         _ => "what?".into(),
     })
+}
+
+/// Answers as PostgreSQL does to the question for TLS, until there is a file that says to stand still.
+fn database() -> ! {
+    fs::write("/run/db/pid", std::process::id().to_string()).unwrap();
+    let _ = fs::remove_file("/run/db/.s.PGSQL.5432");
+    let door = std::os::unix::net::UnixListener::bind("/run/db/.s.PGSQL.5432").unwrap();
+    let mut left = vec![];
+    for mut who in door.incoming().flatten() {
+        if fs::exists("/tmp/stall").unwrap_or(false) {
+            left.push(who);
+        } else if who.read_exact(&mut [0; 8]).is_ok() {
+            let _ = who.write_all(b"N");
+        }
+    }
+    std::process::exit(1)
 }
 
 /// Borrows the app's sockets, which one program of a user may of another's, and asks the right one.

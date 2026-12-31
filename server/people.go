@@ -142,9 +142,7 @@ func (p *peopleWatch) see(jpeg []byte, want byte) (sceneSeen, error) {
 		}
 	}
 	started := time.Now()
-	stuck := time.AfterFunc(time.Minute, p.stop) // ends the read below
 	got, err := p.look(jpeg, want)
-	stuck.Stop()
 	if len(jpeg) > 0 || err != nil { // else it was only asked how the chip does
 		p.note(time.Since(started), err)
 	}

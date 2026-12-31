@@ -202,6 +202,31 @@ def falls(m):
         print(f"   there again after {time.monotonic() - began:.2f} s")
 
 
+def stands(m):
+    """A program that stands still is noticed and started again. One that never said it is alive may take as long as it likes."""
+    m.on().ready("s100")
+    is_(m.install("s220"), "ok s220")
+    m.restart()
+    m.ready("s220")
+    is_(m.ask("init keep"), "ok")
+    app, db = m.ask("pid"), m.ask("read /run/db/pid")
+    time.sleep(230)  # the app has said nothing yet, as during a long recovery
+    is_(m.ask("pid"), app)
+    is_(m.ask("read /run/db/pid"), db)
+    is_(m.ask("beat"), "ok")
+    time.sleep(30)
+    is_(m.ask("pid"), app)
+    began = time.monotonic()
+    is_(m.ask("put /tmp/stall x"), "ok")
+    quiet(m.ask, "freeze", 3)
+    m.until("pid", lambda s: s != app, 260)
+    print(f"   the app is there again {time.monotonic() - began:.0f} s after it stood still")
+    m.until("read /run/db/pid", lambda s: s != db, 60)
+    print(f"   and the database after {time.monotonic() - began:.0f} s")
+    assert "buddy-spoke stands still" in m.words and "buddy-db stands still" in m.words
+    assert m.words.count("BdsDxe: starting") == 2, "only the programs started again"
+
+
 def greed(m):
     """A program that eats all memory is ended alone, and one that wants threads without end gets no more."""
     m.on().ready()
@@ -604,7 +629,7 @@ def cable(m):
     m.until("alone", lambda s: s == "1", 40)
 
 
-TRIALS = [first_start, falls, greed, two_dogs, no_data, ill_disk, other_disk, fallback, power, cuts_at_first, update, forged, years_off, new_keys, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
+TRIALS = [first_start, falls, stands, greed, two_dogs, no_data, ill_disk, other_disk, fallback, power, cuts_at_first, update, forged, years_off, new_keys, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
 # These count on what the disk has said to be written. They have it on USB, because the emulator's NVMe takes "write this through"
 # (FUA) and does not do it, up to QEMU 11.2 at the least.
 CUTS = {no_data, other_disk, fallback, power, cuts_at_first, update, years_off, new_keys, cut_on_trial, cuts_in_update}

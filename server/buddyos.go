@@ -36,6 +36,7 @@ var (
 	osSelf   = wellHere
 	osProof  = 2 * time.Minute // for so long without a break before a new system stays
 	osRest   = 3 * time.Second // so that open pages hear of the restart before the server is gone
+	osBeat   = 10 * time.Second
 )
 
 func onBuddyOS() bool {
@@ -257,20 +258,40 @@ func updateSystem(ctx context.Context) {
 	}
 }
 
-// answersItself says whether this server is well: a page of its own asks it, through the same door as everybody.
-func answersItself(ctx context.Context, address string) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+// tellAlive shows init, by writing to the file that it named, that this server still answers. One that has done so and then
+// stops for some minutes is started again (os/init). Whatever it answers counts, so that a database that is away does not.
+func tellAlive(ctx context.Context, address, file string) {
+	for ; ctx.Err() == nil; sleep(ctx, osBeat) {
+		if _, err := askItself(ctx, address, 30*time.Second); err == nil {
+			if err := os.WriteFile(file, []byte("1"), 0o600); err != nil {
+				slog.Warn("init not told that the server is alive", "err", err)
+			}
+		}
+	}
+}
+
+// askItself asks a page of this server's own, through the same door as everybody.
+func askItself(ctx context.Context, address string, wait time.Duration) (*http.Response, error) {
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", address, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// The certificate is for the domain, and it is us at this address.
 	res, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}).Do(req)
+	if err == nil {
+		res.Body.Close()
+	}
+	return res, err
+}
+
+// answersItself says whether this server is well.
+func answersItself(ctx context.Context, address string) error {
+	res, err := askItself(ctx, address, 5*time.Second)
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		return errors.New(res.Status)
 	}

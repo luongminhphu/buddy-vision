@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -143,5 +144,62 @@ func TestBuddyOSUpdatesItself(t *testing.T) {
 	settleSystem(t.Context()) // and an ordinary start says nothing new
 	if s := readUpdate(time.Now()); s.Reason != updateFailures["back"] {
 		t.Errorf("%+v", s)
+	}
+}
+
+// What init goes by: any answer says that the server is there, and none for long says that it stands still.
+func TestAliveOnlyWhileItAnswers(t *testing.T) {
+	hang := make(chan struct{})
+	var stands atomic.Bool
+	web := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if stands.Load() {
+			<-hang
+		}
+		w.WriteHeader(http.StatusServiceUnavailable) // as when the database is away
+	}))
+	defer web.Close()
+	defer close(hang)
+	old := osBeat
+	defer func() { osBeat = old }()
+	osBeat = 10 * time.Millisecond
+	file := filepath.Join(t.TempDir(), "alive")
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { tellAlive(ctx, web.URL, file); close(done) }()
+	defer func() { cancel(); <-done }()
+	wrote := func() time.Time {
+		info, err := os.Stat(file)
+		if err != nil {
+			return time.Time{}
+		}
+		return info.ModTime()
+	}
+	for end := time.Now().Add(5 * time.Second); wrote().IsZero(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("it never said that it is alive")
+		}
+	}
+	stands.Store(true)
+	time.Sleep(200 * time.Millisecond)
+	last := wrote()
+	time.Sleep(200 * time.Millisecond)
+	if !wrote().Equal(last) {
+		t.Fatal("it says that it is alive while nothing answers")
+	}
+}
+
+func TestReaderThatStandsStillIsEnded(t *testing.T) {
+	old := readerStuck
+	defer func() { readerStuck = old }()
+	readerStuck = 100 * time.Millisecond
+	send, stop, err := startReader(t.Context(), "sleep", "60")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	began := time.Now()
+	var into any
+	if err := send(nil, []byte("a picture"), &into); err == nil || time.Since(began) > 5*time.Second {
+		t.Fatal("not ended:", err, time.Since(began))
 	}
 }

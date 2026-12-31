@@ -43,6 +43,9 @@ func start() (err error) {
 		if err := prepareBuddyOS(); err != nil {
 			return err
 		}
+		if file := os.Getenv("BUDDY_ALIVE"); file != "" {
+			go tellAlive(context.Background(), "https://127.0.0.1"+httpsAddress()+"/alive", file)
+		}
 	}
 	pair, err := openPair()
 	if err != nil {

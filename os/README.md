@@ -48,6 +48,14 @@ A program finds `BUDDY_DATA_LOST` in its environment when the data cannot be rea
 can say so, and ask before it calls `repair`. It must not take the machine for a new one then, or whoever comes first owns it. Init
 looks for the data again each minute, and starts the machine again once it is there. `BUDDY_OLD_CLOCK` says that nobody has told the time yet.
 
+## A program that stands still
+
+One that ends is started again. One that hangs is ended after three minutes of silence, and so started again. The app shows
+that it is there by writing to the file in `BUDDY_ALIVE` each time a page of its own answers it, whatever the answer. init
+asks PostgreSQL's socket the question for TLS, which is answered during a recovery too. A program counts only once it has
+shown that it is alive, so a long recovery or a copy of a database is left alone; one that hangs before that is not noticed
+(a new system is then not kept, and the old one comes back). The app ends `bv-face` itself when it is a minute over one picture.
+
 ## The hub
 
 [`hub/build.sh`](hub/build.sh) puts together what a hub has beside the kernel and init, all from source at fixed versions:
@@ -166,7 +174,6 @@ and programs that only count stand for the busy database and API.
 ## Before the first real machine
 
 - **The real signing keys** and the job that publishes, see *Signatures*.
-- **A program that stands still.** One that ends is started again; one that hangs is not noticed yet.
 - **`repair` keeps the door shut** until it is done, which on a large disk may be hours. The app needs to hear how far it is.
 - **Limits.** Disks with sectors of 512 bytes only. Secure Boot has to be off, and a mini computer has to be told in its firmware to
   start when the power comes back: once, by hand. A PC whose new kernel hangs in its first second, before the watchdog's driver, stays

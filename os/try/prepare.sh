@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds all that try.py needs: prepare.sh <arch> <folder>. In it are a disk with a good system, s100, and new ones: s200 is good
-# too, s210 brings new keys, s201 has a damaged kernel, s202 an init that ends at once, s203 one that hangs, and s204 never shows that it works.
+# too, s210 brings new keys, s220 has a stand-in for the database too, s201 has a damaged kernel, s202 an init that ends at once, s203 one that hangs, and s204 never shows that it works.
 set -eu
 arch=$1 out=$(mkdir -p "$2" && cd "$2" && pwd)
 os=$(cd "$(dirname "$0")/.." && pwd)
@@ -10,6 +10,7 @@ case $arch in arm64) chip=aarch64 ;; x86_64) chip=x86_64 ;; esac
 [ -f "$out/tools/mke2fs" ] || sh "$os/image/tools.sh" "$arch" "$out/tools"
 (cd "$os/try/program" && cargo build -q --release --locked --target $chip-unknown-linux-musl)
 stand_in=$os/try/program/target/$chip-unknown-linux-musl/release/program
+rm -rf "$out/programs-db"
 mkdir -p "$out/programs/bin"
 cp "$stand_in" "$out/programs/bin/buddy-spoke"
 # Real machines have a clock in the processor that Linux trusts. It does not trust the emulator's, compares it all the time, and in
@@ -27,6 +28,10 @@ INIT=/bin/true one 202 2> /dev/null
 INIT=$stand_in one 203 2> /dev/null
 WORDS="trial=20 ${WORDS:-}" one 204 2> /dev/null
 # For the trial of new keys: built with the next key alone, and signed with the spare.
+# For the trial of programs that stand still: with a stand-in for the database too.
+cp -a "$out/programs/." "$out/programs-db"
+cp "$stand_in" "$out/programs-db/bin/buddy-db"
+sh "$os/image/system.sh" "$arch" 220 "$out/kernel" "$out/tools" "$out/programs-db" "$out" 2> /dev/null
 (export BUDDY_TRIAL_KEY="$(public next)" SIGN="$out/spare.pem" && one 210 2> /dev/null)
 PLACE=${PLACE:-48} sh "$os/image/disk.sh" "$arch" "$out/s100" "$out/disk.img"
 case $arch in

@@ -139,6 +139,27 @@ def falls(m):
     m.well()
 
 
+def stands(m):
+    """The app stands still: it is ended and started again, and the database beside it goes on."""
+    m.on().well()
+    for name in "buddy-vision", "buddy-db":
+        was = m.ask(f"mtime /run/alive/{name}")
+        m.until(f"mtime /run/alive/{name}", lambda s: s != was, 40 * base.SLOW)
+    before = m.ask("sql select pg_postmaster_start_time()")
+    is_(m.ask("stop buddy-vision"), "ok")
+    began = time.monotonic()
+    time.sleep(1)
+    try:
+        status = m.get("/healthz", wait=5)[0]
+        raise AssertionError(f"it still answers: {status}")
+    except OSError:
+        pass
+    m.well(300 + 60 * base.SLOW)
+    print(f"   the app answers again after {time.monotonic() - began:.0f} s")
+    is_(m.ask("sql select pg_postmaster_start_time()"), before)
+    assert "buddy-vision stands still" in m.words
+
+
 def shared(m):
     """The address that two hubs share comes here when the server says so, is let go again, and is not taken from another one."""
     at = "10.9.0.77"
@@ -647,7 +668,7 @@ def live(m):
     camera.shutdown()
 
 
-TRIALS = {t.__name__: t for t in [first_start, power, falls, shared, video, live, update, bad_update, zigbee]}
+TRIALS = {t.__name__: t for t in [first_start, power, falls, stands, shared, video, live, update, bad_update, zigbee]}
 if sys.argv[3:] != ["all"]:
     TRIALS["second"] = second
 

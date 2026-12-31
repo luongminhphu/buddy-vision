@@ -1,7 +1,7 @@
 //! Process 1 of a Buddy OS machine. It starts from memory, finds the disk that the system came from, mounts the system and
 //! the data, keeps the network and the programs of the app going, and lets a new system in, on trial.
 //!
-//! Three things catch what goes wrong here. A program that ends is started again. When this one ends or stands still, the
+//! Three things catch what goes wrong here. A program that ends, or stands still, is started again. When this one ends or stands still, the
 //! kernel or the watchdog of the machine starts everything again. And a new system that does not show within ten minutes
 //! that it works leads back to the old one.
 mod boot;
@@ -21,12 +21,13 @@ use std::io::{BufRead, BufReader, Error, Read, Result, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, chown};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// The programs of the app never run as root. This is the number that the app has on Docker too, and the only one that may
 /// ask for something at our door.
@@ -34,6 +35,12 @@ const APP: u32 = 10001;
 const ASK: &str = "/run/buddy/init";
 const TRIAL: u64 = 10 * 60; // seconds from when the programs start
 const LOOK: Duration = Duration::from_secs(60);
+/// Where each program shows that it is alive, by writing to the file of its name (BUDDY_ALIVE). Once it has, it may not be
+/// silent for longer than this, which no busy machine takes. Before that it may take for ever: a long recovery, or a
+/// database that is still being copied.
+const ALIVE: &str = "/run/alive";
+const SILENT: Duration = Duration::from_secs(3 * 60);
+const GRACE: Duration = Duration::from_secs(20); // to end when asked, before it is made to
 const CLOCK: &str = "/data/clock";
 const NO_MORE_FD: u64 = 1 << 16;
 const NO_MORE_THREADS: u32 = 4096;
@@ -89,6 +96,9 @@ struct Running {
     since: Duration,
     falls: u32, // in a row
     next: Duration,
+    wrote: Option<SystemTime>, // to its file in ALIVE, last
+    heard: Option<Duration>,   // when that changed, once it has
+    asked: bool,               // to end, for its silence
 }
 
 fn main() {
@@ -206,6 +216,10 @@ fn start() -> Result<()> {
         grave!("what came with the image: {e}");
     }
     let (tell, hear) = channel();
+    fs::create_dir(ALIVE)?;
+    if fs::exists("/bin/buddy-db")? {
+        thread::Builder::new().name("database".into()).spawn(|| hear_database("/run/db/.s.PGSQL.5432".as_ref(), &format!("{ALIVE}/buddy-db")))?;
+    }
     fs::create_dir("/run/buddy")?;
     let door = UnixListener::bind(ASK)?;
     chown(ASK, Some(0), Some(APP))?;
@@ -262,13 +276,13 @@ fn children(tell: Sender<Event>) -> Result<()> {
 
 fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: Option<&str>) -> Result<()> {
     let mut all: Vec<Running> = PROGRAMS.iter().filter(|p| lost.is_none() || p.alone).filter(|p| fs::exists(format!("/bin/{}", p.name)).unwrap_or(false))
-        .map(|program| Running { program, pid: 0, since: Duration::ZERO, falls: 0, next: Duration::ZERO }).collect();
+        .map(|program| Running { program, pid: 0, since: Duration::ZERO, falls: 0, next: Duration::ZERO, wrote: None, heard: None, asked: false }).collect();
     let mut clock_saved = sys::up();
     loop {
         let now = sys::up();
         for r in all.iter_mut().filter(|r| r.pid == 0 && r.next <= now) {
             match run(r.program, lost) {
-                Ok(pid) => (r.pid, r.since) = (pid, now),
+                Ok(pid) => (r.pid, r.since, r.wrote, r.heard, r.asked) = (pid, now, alive(r.program), None, false),
                 Err(e) => {
                     grave!("{} cannot start: {e}", r.program.name);
                     fell(r, now);
@@ -276,6 +290,7 @@ fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: 
             }
         }
         sys::feed_dog();
+        all.iter_mut().filter(|r| r.pid != 0).for_each(|r| listen(r, now));
         if trial.is_some_and(|t| now > t) && trial.take().is_some() && boot.on_trial() {
             grave!("this system has not shown that it works. Back to the old one");
             stop(&mut all);
@@ -317,6 +332,46 @@ fn keep(boot: &Boot, mut trial: Option<Duration>, hear: &Receiver<Event>, lost: 
             Err(RecvTimeoutError::Disconnected) => return Err(Error::other("nobody tells what happens")),
         }
     }
+}
+
+fn alive(p: &Program) -> Option<SystemTime> {
+    fs::metadata(format!("{ALIVE}/{}", p.name)).and_then(|m| m.modified()).ok()
+}
+
+/// Ends one that stands still; that it ended starts it again, as any other. Only whether the time of its file changed
+/// counts, not what it says, so a clock that jumps does no harm.
+fn listen(r: &mut Running, now: Duration) {
+    let wrote = alive(r.program);
+    if wrote != r.wrote {
+        (r.wrote, r.heard) = (wrote, Some(now));
+    }
+    match r.heard.map(|heard| now - heard) {
+        Some(silent) if silent > SILENT + GRACE => kill_rest(r.program),
+        Some(silent) if silent > SILENT && !r.asked => {
+            grave!("{} stands still", r.program.name);
+            r.asked = true;
+            unsafe { libc::kill(r.pid, r.program.end) };
+        }
+        _ => {}
+    }
+}
+
+/// PostgreSQL does not tell of itself, so it is asked, as a client would that wants to know about TLS: one letter comes back
+/// while it recovers too. Nothing is logged for that, and nobody signs in.
+fn hear_database(socket: &Path, file: &str) {
+    loop {
+        thread::sleep(Duration::from_secs(10));
+        if answers(socket).is_ok() {
+            let _ = fs::write(file, "1");
+        }
+    }
+}
+
+fn answers(socket: &Path) -> Result<()> {
+    let mut door = UnixStream::connect(socket)?;
+    door.set_read_timeout(Some(Duration::from_secs(30)))?;
+    door.write_all(&[0, 0, 0, 8, 4, 210, 22, 47])?; // SSLRequest
+    door.read_exact(&mut [0])
 }
 
 /// Again at once the first time, and then after 1, 2, 4 seconds, up to 30.
@@ -371,10 +426,14 @@ fn run(p: &'static Program, lost: Option<&str>) -> Result<i32> {
         chown(folder, Some(p.user), Some(*group))?;
         fs::set_permissions(folder, fs::Permissions::from_mode(*mode))?;
     }
+    let beat = format!("{ALIVE}/{}", p.name);
+    File::create(&beat)?;
+    chown(&beat, Some(p.user), Some(p.user))?;
+    fs::set_permissions(&beat, fs::Permissions::from_mode(0o600))?;
     let members = File::options().write(true).open(group(p) + "/cgroup.procs")?;
     let (said, says) = std::io::pipe()?;
     let mut c = Command::new(format!("/bin/{}", p.name));
-    c.args(p.words).env_clear().env("HOME", p.home).env("PATH", "/bin").envs(p.given.iter().copied()).current_dir(p.home);
+    c.args(p.words).env_clear().env("HOME", p.home).env("PATH", "/bin").env("BUDDY_ALIVE", &beat).envs(p.given.iter().copied()).current_dir(p.home);
     if p.name == "buddy-vision" {
         c.envs(settings::all()?);
     }

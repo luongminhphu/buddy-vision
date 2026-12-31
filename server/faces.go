@@ -44,6 +44,7 @@ const (
 )
 
 var faceRuns = make(chan struct{}, 2) // each takes a processor and some 200 MB
+var readerStuck = time.Minute         // longer over one picture than any machine takes
 
 type face struct {
 	X, Y, Width, Height, Turned float64
@@ -77,6 +78,9 @@ func startReader(ctx context.Context, args ...string) (send func(head, jpeg []by
 	}
 	lines := bufio.NewReader(out)
 	return func(head, jpeg []byte, into any) error {
+			// One that stands still is ended, which ends the write or the read. The next picture starts another.
+			stuck := time.AfterFunc(readerStuck, cancel)
+			defer stuck.Stop()
 			if _, err := in.Write(append(binary.BigEndian.AppendUint32(slices.Clone(head), uint32(len(jpeg))), jpeg...)); err != nil {
 				return err
 			}
