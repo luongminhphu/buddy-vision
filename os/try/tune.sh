@@ -36,7 +36,7 @@ case $variant in
 pack16k) erofs="-zlz4hc,12 -C16384" ;;
 pack128k) erofs="-zlz4hc,12 -C131072" ;;
 esac
-EXTRA=$out/extra.config sh "$os/kernel/build.sh" "$arch" "$out/kernel"
+[ -f "$out/kernel/kernel" ] && [ -z "${ONLY_CONFIG:-}" ] || EXTRA=$out/extra.config sh "$os/kernel/build.sh" "$arch" "$out/kernel"
 [ -z "${ONLY_CONFIG:-}" ] || exit 0
 [ "$arch" != x86_64 ] || export WORDS="tsc=reliable ${WORDS:-}" # see prepare.sh
 (cd "$os/try/program" && cargo build -q --release --locked --target $chip-unknown-linux-musl)

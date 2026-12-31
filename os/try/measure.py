@@ -13,7 +13,7 @@ ROUNDS = int(os.environ.get("ROUNDS", 5))
 SECONDS = int(os.environ.get("SECONDS", 20))
 WHAT = os.environ.get("WHAT", "boot mem idle api commit video face net").split()
 QUICK = not base.KVM  # where each instruction is played, only little of each, to see that it works
-CAMERAS, COMMITS, PICTURES = (2, 100, 2) if QUICK else (8, 2000, 10)
+CAMERAS, COMMITS, PICTURES = (2, 100, 1) if QUICK else (8, 2000, 10)
 MORE_IS_BETTER = ("commits/s", "Mbit/s")
 
 
@@ -32,7 +32,7 @@ class Measured(hub.Hub):
         self.emulator.wait()
 
     def run(self, line):
-        said = self.ask(line, 120 * base.SLOW)
+        said = self.ask(line, 600 * base.SLOW)  # bv-face takes long where each instruction is played
         assert said.startswith("exit status: 0"), (line, said[:500])
         return said
 
@@ -71,7 +71,7 @@ def asked(seconds, during=None):
                 failed.append(e)
                 c.close()
             due = max(due + 0.02, time.monotonic())
-            time.sleep(due - time.monotonic())
+            time.sleep(max(0, due - time.monotonic()))
 
     all = [threading.Thread(target=phone, args=(["/healthz", "/api/info"][i % 2],)) for i in range(8)]
     [t.start() for t in all]
@@ -118,11 +118,13 @@ def faces(m, jpeg):
     return (took(1 + PICTURES) - took(1)) / PICTURES
 
 
-COMMIT = """create table if not exists tune (n int, more text); create table if not exists tune_said (rate float8, p99 float8);
-truncate tune, tune_said; do $$ declare t timestamptz; d float8[] := '{}'; began timestamptz := clock_timestamp(); begin
-for i in 1..%d loop t := clock_timestamp(); insert into tune values (i, repeat('x', 200)); commit;
-d := d || (1000 * extract(epoch from clock_timestamp() - t))::float8; end loop;
-insert into tune_said select %d / extract(epoch from clock_timestamp() - began), percentile_cont(0.99) within group (order by x) from unnest(d) x; end $$""".replace("\n", " ")
+def commits(m):
+    """Small durable commits, one after the other on one connection, as fast as the disk allows. Each row says when it was made."""
+    one = "begin; insert into tune (t, more) values (clock_timestamp(), repeat('x', 200)); commit; "
+    base.is_(m.ask("sql create table if not exists tune (i serial, t timestamptz, more text); truncate tune; " + one * COMMITS, 120 * base.SLOW), "ok")
+    rate = m.ask("sql select (count(*) - 1) / extract(epoch from max(t) - min(t)) from tune")
+    p99 = m.ask("sql select percentile_cont(0.99) within group (order by ms) from (select 1000 * extract(epoch from t - lag(t) over (order by i)) ms from tune) x")
+    return float(rate), float(p99)
 
 
 def sent(total, piece, ms):
@@ -182,10 +184,7 @@ def measure(folder, files):
             t = asked(SECONDS)
             out["api p50 ms"], out["api p99 ms"] = pct(t, 0.5), pct(t, 0.99)
         if "commit" in WHAT:
-            is_ = base.is_
-            is_(m.ask("sql " + COMMIT % (COMMITS, COMMITS), 120 * base.SLOW), "ok")
-            out["commits/s"] = float(m.ask("sql select rate from tune_said"))
-            out["commit p99 ms"] = float(m.ask("sql select p99 from tune_said"))
+            out["commits/s"], out["commit p99 ms"] = commits(m)
         if "video" in WHAT:
             m.hand(files["cam"])
             m.run("run ffmpeg -v error -y -i new.tar -c copy -f mpegts cam.ts")
