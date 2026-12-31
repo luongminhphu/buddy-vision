@@ -371,10 +371,14 @@ fn a_stick_that_ignores_the_counter_never_runs_the_network() {
     for start in 0..3 {
         fails(&new, start);
     }
-    assert_eq!((new.lock().forms, new.lock().leaves), (1, 1), "one try, and off the network after it");
+    let count = |stick: &Stick| {
+        let w = stick.lock();
+        (w.forms, w.leaves)
+    };
+    assert_eq!(count(&new), (1, 1), "one try, and off the network after it");
     // one that already holds the network, and was found out before
     fails(&old, 3);
-    assert_eq!((old.lock().forms, old.lock().leaves), (1, 1), "it leaves and is not formed again");
+    assert_eq!(count(&old), (1, 1), "it leaves and is not formed again");
 }
 
 #[test]
