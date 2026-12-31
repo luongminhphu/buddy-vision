@@ -138,6 +138,26 @@ fn a_lamp_that_goes_no_lower_has_done_what_it_can() {
 }
 
 #[test]
+fn a_lamp_has_taken_a_level_only_when_it_is_on() {
+    let order = |bv: &mut Bv, value: u32| bv.order(json!({"do": "set", "id": id(lamp().ieee), "point": "1/level", "value": value}));
+    // one that stays off, though its level already is the one asked for
+    let (stick, mut bv) = home("stayoff");
+    let mut d = lamp();
+    d.stubborn = true;
+    bv.joined(&stick, d);
+    assert_eq!(order(&mut bv, 100)["ok"], false);
+    // one that comes on and says no new level: fine from off, not from on
+    let (stick, mut bv) = home("onlyon");
+    let mut d = lamp();
+    d.floor = 254;
+    bv.joined(&stick, d);
+    let done = order(&mut bv, 1);
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!(bv.last(lamp().ieee, "1/onOff"), Some(1.0));
+    assert_eq!(order(&mut bv, 1)["ok"], false);
+}
+
+#[test]
 fn a_tuya_dimmer_is_switched_on_and_set() {
     let (stick, mut bv) = home("tuyadim");
     let (ieee, nwk) = (0xA4C1380000000014_u64, 0x1014);

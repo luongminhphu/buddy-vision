@@ -488,7 +488,7 @@ func (s *Station) switchOn(ctx context.Context, x Switch) (offAt int64, err erro
 	now := time.Now().Unix()
 	offAt = now + x.Seconds
 	s.leave(g.ID, left{now, offAt, true})
-	if err = s.command(ctx, c, g, true, value); err != nil { // the command may have arrived and only the answer been lost
+	if err = s.command(ctx, c, g, true, value); err != nil && !errors.Is(err, ErrNoLevel) { // the command may have arrived and only the answer been lost
 		slog.Warn("gadget not switched on", "gadget", g.ID, "err", err)
 		offAt = now + 10
 		s.leave(g.ID, left{now, offAt, true})

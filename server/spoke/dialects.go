@@ -138,8 +138,9 @@ func (z *zigbee) hear(b *book, topic string, payload []byte) bool {
 				t.Name = cut(model)
 			}
 			curtain := covering(-1, d.Definition.About, d.Name)
-			if strings.HasPrefix(d.Definition.Model, "TS0601_cover") { // Tuya's motors of this kind also move gates
-				curtain = min(curtain, coverAsk)
+			// Tuya's motors of this kind also move gates, and their description lists all they might be: the name alone counts
+			if strings.HasPrefix(d.Definition.Model, "TS0601_cover") {
+				curtain = min(covering(-1, "", d.Name), coverAsk)
 			}
 			ids := z.points(t, d.Definition.Exposes, curtain)
 			t.Points = slices.DeleteFunc(t.Points, func(p Point) bool { return !slices.Contains(ids, p.ID) })

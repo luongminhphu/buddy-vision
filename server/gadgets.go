@@ -92,6 +92,12 @@ func (s *store) gadget(id int64) (gadget, error) {
 // seesGadget: a camera's gadget goes with the camera. One at a gateway is in no area, so it is for those who see everything.
 func (s scope) seesGadget(g gadget) bool { return s.all || g.CameraID != "" && s.sees(g.CameraID) }
 
+// What a gateway refuses, in words for the person. A spoke says it as text.
+var (
+	errNoLevel    = apiError{http.StatusBadRequest, "no_level", "Đèn đang bật nhưng không trả lời lệnh chỉnh độ sáng."}
+	errNotCurtain = apiError{http.StatusBadRequest, "not_curtain", "Cổng thiết bị không còn coi thiết bị này là rèm nên app không mở đóng nó. Gỡ rèm này rồi thêm lại. Nếu tên thiết bị có chữ cửa hay cổng thì đổi tên trước."}
+)
+
 // send gives the camera or the gateway one command. Only the part of its options that holds the command is asked for: a siren should not
 // wait for the picture settings.
 func (a *app) send(ctx context.Context, g gadget, value string) error {
@@ -101,7 +107,15 @@ func (a *app) send(ctx context.Context, g gadget, value string) error {
 			o.Value = g.set
 		}
 		order, _ := json.Marshal(o)
-		return a.askGateway(ctx, g.Node, spoke.Call{Do: "switch", Data: order}, nil)
+		err := a.askGateway(ctx, g.Node, spoke.Call{Do: "switch", Data: order}, nil)
+		switch {
+		case err == nil:
+		case err.Error() == spoke.ErrNoLevel.Error():
+			return errNoLevel
+		case err.Error() == spoke.ErrNotCurtain.Error():
+			return errNotCurtain
+		}
+		return err
 	}
 	conn, err := a.conn(ctx, g.CameraID)
 	if err != nil {
@@ -158,6 +172,9 @@ func (a *app) adjust(ctx context.Context, g gadget, now time.Time) error {
 	if err != nil {
 		slog.Warn("gadget not set", "gadget", g.ID, "err", err)
 		problem = "Lần bấm gần nhất không tới được thiết bị."
+		if known := (apiError{}); errors.As(err, &known) && (known == errNoLevel || known == errNotCurtain) {
+			problem = known.message
+		}
 	}
 	_, saved := a.store.db.Exec(`UPDATE gadgets SET switched_at = $1, problem = $2 WHERE id = $3`, now.Unix(), problem, g.ID)
 	return errors.Join(err, saved)
@@ -178,6 +195,8 @@ func (a *app) switched(g gadget, on bool, err error, now time.Time) error {
 		_, saved = a.store.db.Exec(`UPDATE gadgets SET problem = '' WHERE id = $1`, g.ID)
 	case err == nil:
 		_, saved = a.store.db.Exec(`UPDATE gadgets SET is_on = FALSE, off_at = 0, switched_at = $1, problem = '' WHERE id = $2`, now.Unix(), g.ID)
+	case on && errors.Is(err, errNoLevel): // the lamp was on by itself: no reason to switch it off
+		_, saved = a.store.db.Exec(`UPDATE gadgets SET problem = $1 WHERE id = $2`, errNoLevel.message, g.ID)
 	case on: // the command may have arrived and only the answer been lost, so it is switched off soon in any case
 		_, saved = a.store.db.Exec(`UPDATE gadgets SET off_at = $1, problem = $2 WHERE id = $3`, now.Add(10*time.Second).Unix(), problem, g.ID)
 	default: // tried again until it is off, slowly when a wrong password could lock the account
@@ -303,6 +322,9 @@ func (a *app) readLevels(ctx context.Context, list []gadget) {
 				for _, p := range t.Points {
 					if g.Kind == "curtain" && p.ID == g.Option && p.Measures == spoke.Position {
 						g.Level, g.Stops = p.Value, p.Stop
+						if !p.Set && !(p.Ask && g.Sure) {
+							g.Stops, g.Problem = false, errNotCurtain.message
+						}
 					}
 				}
 			}

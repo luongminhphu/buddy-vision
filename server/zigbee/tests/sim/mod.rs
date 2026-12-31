@@ -605,7 +605,13 @@ impl World {
             if !d.stubborn {
                 match (cluster, command) {
                     (6, 0 | 1) => d.set(6, 0, 0x10, &[command]),
-                    (8, 4) => d.set(8, 0, 0x20, &[rest[0].max(d.floor)]),
+                    // "with on/off": it comes on too
+                    (8, 4) => {
+                        d.set(8, 0, 0x20, &[rest[0].max(d.floor)]);
+                        if d.attributes.contains_key(&(6, 0)) {
+                            d.set(6, 0, 0x10, &[1]);
+                        }
+                    }
                     (0x300, 0x0A) => d.set(0x300, 7, 0x21, &rest[..2]),
                     (0x102, 5) => d.set(0x102, 8, 0x20, &[rest[0]]),
                     _ => {}

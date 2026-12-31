@@ -1019,6 +1019,8 @@
   "Rèm mở được từ 0 đến 100 phần trăm.": "A curtain opens from 0 to 100 percent.",
   "Chưa chọn rèm mở bao nhiêu. Bấm Sửa, chọn phần trăm rồi lưu lại. Nếu đang dùng ứng dụng iPhone bản cũ thì sửa trên web.": "How far the curtain should open isn't chosen. Tap Edit, pick a percentage and save. With an older iPhone app, edit it on the web.",
   "Hãy xác nhận đây là rèm, không phải cửa hay cổng.": "Confirm that this is a curtain, not a door or a gate.",
+  "Đèn đang bật nhưng không trả lời lệnh chỉnh độ sáng.": "The light is on but didn't answer the brightness order.",
+  "Cổng thiết bị không còn coi thiết bị này là rèm nên app không mở đóng nó. Gỡ rèm này rồi thêm lại. Nếu tên thiết bị có chữ cửa hay cổng thì đổi tên trước.": "The device gateway no longer takes this device for a curtain, so the app doesn't move it. Remove this curtain, then add it again. If the device's name has a word for a door or a gate, rename it first.",
   "Chỉ đèn ở cổng thiết bị chỉnh được độ sáng, từ 1 đến 100 phần trăm.": "Only a light at the device gateway can be dimmed, from 1 to 100 percent.",
   "Rèm không bật theo giờ được. Hãy dùng Tự động hoá.": "A reminder can't move a curtain. Use Automations.",
   "Rèm chỉ là rèm. Muốn đổi loại thì gỡ rồi thêm lại.": "A curtain stays a curtain. To change the kind, remove it and add it again.",

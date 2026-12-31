@@ -145,6 +145,9 @@ struct Order {
     again: Option<Instant>, // ask once more how it is
     reads: u8,
     reported: bool, // a Tuya dimmer told its level since the order
+    // of a level: what it was, and whether the light was off then
+    before: Option<f64>,
+    dark: bool,
 }
 
 #[derive(Default)]
@@ -537,16 +540,24 @@ impl Hub {
             o.reported = true;
         }
         let lit = self.devices.get(&ieee).is_some_and(|d| d.points.iter().any(|p| p.id == "tuya1/onOff" && p.value == Some(1.0)));
-        // A lamp may stop short of the level asked for: what it says once asked again is where it stands. A Tuya dimmer
-        // has done it when it has told a level and that it is on, whichever comes last.
+        // A lamp may stop short of the level asked for: what it says once asked again is where it stands, if it was off
+        // or has moved. It has to be on. A Tuya dimmer has done it when it has told a level and that it is on, whichever
+        // comes last.
+        let d = self.devices.get(&ieee);
+        let read = |p: &str| d.and_then(|d| d.points.iter().find(|x| x.id == p)).and_then(|p| p.value);
         let fits = |o: &Order| {
             if o.ieee != ieee {
                 false
             } else if o.cluster == zcl::TUYA && o.point.ends_with("/level") {
                 o.reported && lit
+            } else if o.cluster == zcl::LEVEL {
+                let switch = format!("{}/onOff", o.endpoint);
+                let level = read(&o.point);
+                (point == o.point || point == switch)
+                    && read(&switch) != Some(0.0)
+                    && (level.is_some_and(|v| (o.want - v).abs() <= 1.0) || o.reads >= 2 && (o.dark || level != o.before))
             } else {
-                let close = (o.want - value).abs() <= 1.0 && (measures != "onOff" || o.want == value);
-                o.point == point && (close || o.cluster == zcl::LEVEL && o.reads >= 2)
+                o.point == point && (o.want - value).abs() <= 1.0 && (measures != "onOff" || o.want == value)
             }
         };
         for o in self.orders.extract_if(.., |o| fits(o)).collect::<Vec<_>>() {
@@ -939,6 +950,11 @@ impl Hub {
         let sequence = self.next();
         let data = zcl_frame(false, sequence, zcl::READ, &attribute.to_le_bytes());
         radio.send(&frame(nwk, PROFILE, cluster, endpoint, data), sequence)?;
+        if cluster == zcl::LEVEL && self.devices[&ieee].endpoints.iter().any(|e| e.0 == endpoint && e.1.contains(&zcl::ON_OFF)) {
+            let sequence = self.next();
+            let data = zcl_frame(false, sequence, zcl::READ, &[0, 0]);
+            radio.send(&frame(nwk, PROFILE, zcl::ON_OFF, endpoint, data), sequence)?;
+        }
         Ok(())
     }
 
@@ -988,6 +1004,9 @@ impl Hub {
                 return Ok(());
             }
         }
+        let points = self.devices.get(&ieee).map_or(&[][..], |d| &d.points[..]);
+        let before = points.iter().find(|p| p.id == point).and_then(|p| p.value);
+        let dark = !points.iter().any(|p| p.id == format!("{endpoint}/onOff") && p.value == Some(1.0));
         let (sequence, tag) = (self.next(), self.next_tag());
         let (cluster, attribute, data) = if let Some(dp) = tuya {
             let mut data = vec![0x11, sequence, 0x00];
@@ -1013,7 +1032,7 @@ impl Hub {
             (cluster, attribute, zcl_frame(true, sequence, command, &rest))
         };
         let until = Instant::now() + PATIENCE + Duration::from_secs(2);
-        self.orders.push(Order { n, ieee, point: point.to_string(), endpoint, cluster, attribute, want, sequence, tag, until, again: None, reads: 0, reported: false });
+        self.orders.push(Order { n, ieee, point: point.to_string(), endpoint, cluster, attribute, want, sequence, tag, until, again: None, reads: 0, reported: false, before, dark });
         if !radio.send(&frame(nwk, PROFILE, cluster, endpoint, data), tag)? {
             self.orders.pop();
             self.done(n, false, "the stick is too busy");

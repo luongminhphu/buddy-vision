@@ -216,6 +216,9 @@ func TestGatewayFromEndToEnd(t *testing.T) {
 		for x := range d.heard {
 			topic := strings.TrimSuffix(x[0], "/set")
 			orders <- x[1]
+			if strings.HasSuffix(topic, "/stiff") { // it takes what it is told, and says nothing
+				continue
+			}
 			if strings.Contains(x[1], "brightness") {
 				d.say(topic, `{"state":"ON",`+x[1][1:])
 			} else {
@@ -363,6 +366,71 @@ func TestGatewayFromEndToEnd(t *testing.T) {
 	select {
 	case got := <-orders:
 		t.Error("a curtain was told", got)
+	case <-time.After(500 * time.Millisecond):
+	}
+
+	// What may be a gate is a curtain only on the admin's word, which counts no further than that device as it says it is.
+	devices := func(motor, shade string) {
+		cover := func(address, name, model, about string) string {
+			return `,{"ieee_address":"` + address + `","friendly_name":"` + name + `","definition":{"model":"` + model + `","vendor":"v","description":"` + about + `","exposes":[{"type":"cover","features":[{"type":"numeric","name":"position","property":"position","access":7}]}]}}`
+		}
+		d.say("zigbee2mqtt/bridge/devices", strings.TrimSuffix(strings.TrimSpace(string(list)), "]")+extra[:len(extra)-1]+
+			cover("0x3", motor, "TS0601_cover_1", "Curtain motor")+cover("0x4", "gara", "g", "Garage door opener")+cover("0x5", "s5", "s", shade)+
+			`,{"ieee_address":"0x6","friendly_name":"stiff","definition":{"model":"m","vendor":"v","exposes":[{"type":"light","features":[{"type":"binary","name":"state","property":"state","access":7,"value_on":"ON","value_off":"OFF"},{"type":"numeric","name":"brightness","property":"brightness","access":7,"value_max":100}]}]}}]`)
+	}
+	devices("motor", "Roller blind")
+	wait("the new ones", func() bool {
+		call("GET", "/api/gateways", nil, 200, &gateways)
+		return len(gateways[1].Things) >= 8
+	})
+	addAs := func(device, name string, sure bool, want int) {
+		t.Helper()
+		option, kind := "position", "curtain"
+		if device == "zigbee/0x6" {
+			option, kind = "state", "light"
+		}
+		call("POST", "/api/gadgets", map[string]any{"node": home.ID, "device": device, "option": option, "kind": kind, "name": name, "sure": sure}, want, nil)
+	}
+	addAs("zigbee/0x3", "motor", false, 400)
+	addAs("zigbee/0x4", "gara", true, 400)
+	addAs("zigbee/0x3", "motor", true, 204)
+	addAs("zigbee/0x5", "shade", false, 204)
+	addAs("zigbee/0x6", "stiff", false, 204)
+	call("PUT", "/api/gadgets/"+jsonOf(byName()["shade"].ID), map[string]any{"name": "shade", "kind": "curtain", "sure": true}, 204, nil)
+	if byName()["shade"].Sure || !byName()["motor"].Sure {
+		t.Error("an edit set the word, or it was not kept")
+	}
+	if s, err = a.setupFor(home.ID, true); err != nil || !slices.ContainsFunc(s.Gadgets, func(g spoke.Gadget) bool { return g.Device == "zigbee/0x3" && g.Sure }) {
+		t.Error("the spoke is not told", jsonOf(s), err)
+	}
+	for len(orders) > 0 {
+		<-orders
+	}
+	press(byName()["motor"], map[string]any{"level": 40}, 204)
+	said(`{"position":40}`)
+
+	// A lamp that was on by its own switch and says nothing of a brightness stays on.
+	d.say("zigbee2mqtt/stiff", `{"state":"ON","brightness":80}`)
+	wait("the lamp on", func() bool { l := byName()["stiff"]; return l.Level != nil && *l.Level == 80 })
+	press(byName()["stiff"], map[string]any{"on": true, "level": 20}, 400)
+	said(`{"brightness":20,"state":"ON"}`)
+	if g := byName()["stiff"]; g.OffAt != 0 || g.Problem == "" {
+		t.Errorf("to be switched off for its brightness: %+v", g)
+	}
+
+	// A confirmed one that is renamed, and a certain one that stops saying so, are refused and say why.
+	devices("Garage", "Shutter or whatever")
+	wait("the new names", func() bool { return byName()["motor"].Problem != "" && byName()["shade"].Problem != "" })
+	for _, name := range []string{"motor", "shade"} {
+		var refused struct{ Code string }
+		call("POST", "/api/gadgets/"+jsonOf(byName()[name].ID)+"/switch", map[string]any{"level": 10}, 400, &refused)
+		if refused.Code != "not_curtain" {
+			t.Error(name, refused.Code)
+		}
+	}
+	select {
+	case got := <-orders:
+		t.Error("a refused one was told", got)
 	case <-time.After(500 * time.Millisecond):
 	}
 

@@ -3,6 +3,7 @@ package spoke
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -43,6 +44,7 @@ func TestCovering(t *testing.T) {
 		{-1, "", "Cửa cuốn", coverShown}, {-1, "", "Cửa sổ", coverShown}, {-1, "", "Back door", coverShown}, {-1, "", "Window", coverShown}, {-1, "", "Awning", coverShown},
 		{-1, "Skylight blind opener", "", coverShown}, {-1, "Curtain motor", "Garage", coverShown},
 		{0, "", "", coverSure}, {4, "", "Phòng ngủ", coverSure}, {8, "", "", coverSure}, {0, "", "Cửa sổ phòng ngủ", coverAsk}, {0, "", "Cổng", coverShown},
+		{-1, "Roller shutter", "Rèm", coverAsk}, {-1, "Tubular motor", "Curtain", coverAsk}, {0, "Roller shutter", "", coverAsk}, {-1, "Roller shutter", "Cổng", coverShown}, {5, "Tubular motor", "", coverShown},
 		{5, "", "Rèm", coverShown}, {6, "", "", coverShown}, {7, "", "Curtain", coverShown}, {9, "", "Blind", coverShown}, {255, "", "", coverAsk},
 	} {
 		if got := covering(c.kind, c.about, c.name); got != c.want {
@@ -200,14 +202,20 @@ func TestShellyLevels(t *testing.T) {
 
 // A spoke that is alone dims a light and moves a curtain as the flow says, and never "switches off" a curtain.
 func TestLevelsAlone(t *testing.T) {
-	s := gatewayStation(t, Setup{Gateway: "p", Gadgets: []Gadget{{ID: 1, Device: "zigbee/0x1", Option: "state"}, {ID: 2, Device: "zigbee/0x2", Option: "position", Curtain: true}}})
+	s := gatewayStation(t, Setup{Gateway: "p", Gadgets: []Gadget{{ID: 1, Device: "zigbee/0x1", Option: "state"}, {ID: 2, Device: "zigbee/0x2", Option: "position", Curtain: true}, {ID: 3, Device: "zigbee/0x3", Option: "state"}}})
 	d, _ := connect(t, "p", "zigbee2mqtt/+/set", "")
 	d.say("zigbee2mqtt/bridge/devices", `[{"ieee_address":"0x1","friendly_name":"a","definition":{"model":"m","vendor":"v","exposes":[{"type":"light","features":[{"type":"binary","name":"state","property":"state","access":7,"value_on":"ON","value_off":"OFF"},{"type":"numeric","name":"brightness","property":"brightness","access":7,"value_max":100}]}]}},
-		{"ieee_address":"0x2","friendly_name":"b","definition":{"model":"m","vendor":"v","description":"Curtain","exposes":[{"type":"cover","features":[{"type":"numeric","name":"position","property":"position","access":7}]}]}}]`)
-	until(t, "two", func() bool { return len(s.Gateway().Things) == 2 })
+		{"ieee_address":"0x2","friendly_name":"b","definition":{"model":"m","vendor":"v","description":"Curtain","exposes":[{"type":"cover","features":[{"type":"numeric","name":"position","property":"position","access":7}]}]}},
+		{"ieee_address":"0x3","friendly_name":"c","definition":{"model":"m","vendor":"v","exposes":[{"type":"light","features":[{"type":"binary","name":"state","property":"state","access":7,"value_on":"ON","value_off":"OFF"},{"type":"numeric","name":"brightness","property":"brightness","access":7,"value_max":100}]}]}}]`)
+	until(t, "three", func() bool { return len(s.Gateway().Things) == 3 })
+	d.say("zigbee2mqtt/c", `{"state":"ON","brightness":80}`)
+	until(t, "on", func() bool { return valueOf(thingNamed(s, "c"), "brightness") == 80 })
 	var said heard
 	d.when(func(topic, payload string) {
 		said.add(payload)
+		if topic == "zigbee2mqtt/c/set" {
+			return
+		}
 		if strings.Contains(payload, "brightness") {
 			d.say("zigbee2mqtt/a", `{"state":"ON",`+payload[1:])
 		} else {
@@ -222,8 +230,52 @@ func TestLevelsAlone(t *testing.T) {
 		t.Error("a curtain got a time limit", offAt, err)
 	}
 	until(t, "two orders", func() bool { return len(said.all()) == 2 })
+	defer func() {
+		offAt, err := s.switchOn(t.Context(), Switch{Gadget: 3, Seconds: 600, Level: &level})
+		if !errors.Is(err, ErrNoLevel) || offAt < time.Now().Unix()+500 {
+			t.Error("a lamp that was on is switched off for its brightness", offAt-time.Now().Unix(), err)
+		}
+	}()
 	if got := strings.Join(said.all(), " "); got != `{"brightness":30,"state":"ON"} {"position":30}` {
 		t.Error(got)
+	}
+}
+
+// A lamp that was off and says only that it is on has done it; one that was on has to say something of its brightness.
+func TestLevelsAnsweredBy(t *testing.T) {
+	s := gatewayStation(t, Setup{Gateway: "p"})
+	d, _ := connect(t, "p", "zigbee2mqtt/+/set", "")
+	lamp := func(address, name string) string {
+		return `{"ieee_address":"` + address + `","friendly_name":"` + name + `","definition":{"model":"m","vendor":"v","exposes":[{"type":"light","features":[{"type":"binary","name":"state","property":"state","access":7,"value_on":"ON","value_off":"OFF"},{"type":"numeric","name":"brightness","property":"brightness","access":7,"value_max":100}]}]}}`
+	}
+	cover := func(address, name, model, about string) string {
+		return `{"ieee_address":"` + address + `","friendly_name":"` + name + `","definition":{"model":"` + model + `","vendor":"v","description":"` + about + `","exposes":[{"type":"cover","features":[{"type":"numeric","name":"position","property":"position","access":7}]}]}}`
+	}
+	d.say("zigbee2mqtt/bridge/devices", "["+lamp("0x1", "dark")+","+lamp("0x2", "mute")+","+
+		cover("0x3", "Rèm khách", "TS0601_cover_1", "Curtain/blind switch, window pusher")+","+cover("0x4", "Rèm bếp", "m", "Tubular motor")+"]")
+	until(t, "four", func() bool { return len(s.Gateway().Things) == 4 })
+	for _, name := range []string{"Rèm khách", "Rèm bếp"} {
+		x := thingNamed(s, name)
+		if p := x.point("position"); p == nil || p.Set || !p.Ask {
+			t.Errorf("%s: %+v", name, p)
+		}
+	}
+	d.say("zigbee2mqtt/dark", `{"state":"OFF","brightness":30}`)
+	d.say("zigbee2mqtt/mute", `{"state":"ON","brightness":30}`)
+	d.when(func(topic, _ string) {
+		if topic == "zigbee2mqtt/dark/set" {
+			d.say("zigbee2mqtt/dark", `{"state":"ON"}`)
+		} else {
+			d.say("zigbee2mqtt/mute", `{"state":"ON","brightness":30}`)
+		}
+	})
+	until(t, "read", func() bool { return valueOf(thingNamed(s, "mute"), "brightness") == 30 })
+	one := 1.0
+	if err := s.Order(t.Context(), Order{Thing: thingNamed(s, "dark").ID, Point: "state", On: true, Value: &one}); err != nil {
+		t.Error("a lamp that only says it is on:", err)
+	}
+	if err := s.Order(t.Context(), Order{Thing: thingNamed(s, "mute").ID, Point: "state", On: true, Value: &one}); !errors.Is(err, ErrNoLevel) {
+		t.Error("a lamp that was on and did not change:", err)
 	}
 }
 
