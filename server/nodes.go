@@ -93,6 +93,9 @@ func (a *app) watchNodes(ctx context.Context) {
 	var sampled time.Time
 	for {
 		followStick()
+		if m, ok := a.zigbeeElsewhere(); ok {
+			a.tellAdmins(m)
+		}
 		a.measureHub()
 		hub.each(func(l *spokeLink) {
 			a.measureSpoke(ctx, l)

@@ -196,6 +196,12 @@ func chosenStick() (spoke.ZigbeeStick, bool) {
 	return spoke.ZigbeeStick{Port: s.Port, Baud: s.baud, Flow: s.flow, Asked: asked}, true
 }
 
+// keepZigbeeUsed remembers with the network that it is in use, for the machine that gets the database next.
+func (s *store) keepZigbeeUsed(used bool) error {
+	_, err := s.db.Exec(`UPDATE gateways SET zigbee_used = $1 WHERE spoke_id IS NULL`, used)
+	return err
+}
+
 func (s *store) zigbeeNetwork() ([]byte, error) {
 	var sealed []byte
 	err := s.db.QueryRow(`SELECT zigbee_enc FROM gateways WHERE spoke_id IS NULL`).Scan(&sealed)
@@ -274,6 +280,40 @@ func (a *app) ownZigbeeNow(w http.ResponseWriter, v *zigbeeView) {
 	case v.Unwilling > 0:
 		v.Warning = said(w, "Có thiết bị chưa chịu gửi số liệu. Hãy đánh thức thiết bị rồi bấm Thử lại.")
 	}
+}
+
+// zigbeeElsewhere is for a machine that has the network but no stick chosen: the second hub after it took over, or a new
+// machine with a restored backup. The one stick that names itself as a Zigbee one is taken; the admin is told either way.
+func (a *app) zigbeeElsewhere() (message, bool) {
+	told := filepath.Join(zigbeeDir, "told")
+	if a.nodes.station.Own == nil || len(zigbeeSettings()) > 0 {
+		os.Remove(told)
+		return message{}, false
+	}
+	var used bool
+	err := a.store.db.QueryRow(`SELECT zigbee_used AND is_on AND zigbee_enc IS NOT NULL FROM gateways WHERE spoke_id IS NULL`).Scan(&used)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		slog.Error("zigbee", "err", err)
+	}
+	if !used {
+		return message{}, false
+	}
+	const link = "/#/settings/gadgets"
+	sure := slices.DeleteFunc(findSticks(), func(s stick) bool { return s.Adapter != "ember" }) // a plain serial chip has none
+	if len(sure) == 1 {
+		if err := writeZigbee(sure[0], rand.Text()); err != nil {
+			slog.Error("zigbee", "err", err)
+			return message{}, false
+		}
+		return message{title: "Zigbee đã chuyển sang máy này", body: "Máy này có đúng một USB Zigbee nên app dùng nó cho mạng Zigbee của bạn. Hãy mở Thiết bị thông minh để kiểm tra.", link: link}, true
+	}
+	if _, err := os.Stat(told); err == nil {
+		return message{}, false
+	}
+	if err := os.WriteFile(told, nil, 0o600); err != nil {
+		slog.Error("zigbee", "err", err)
+	}
+	return message{title: "Zigbee chưa chạy trên máy này", body: "App chưa biết dùng USB Zigbee nào trên máy đang chạy. Hãy cắm USB Zigbee vào máy này rồi chọn nó trong Thiết bị thông minh.", link: link}, true
 }
 
 /* ---------- how it goes ---------- */
@@ -370,6 +410,9 @@ func (a *app) putZigbee(w http.ResponseWriter, r *request) error {
 		if err := os.Remove(filepath.Join(zigbeeDir, "settings")); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
+		if err := a.store.keepZigbeeUsed(false); err != nil {
+			return err
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
@@ -400,6 +443,9 @@ func (a *app) putZigbee(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	if own {
+		if err := a.store.keepZigbeeUsed(true); err != nil {
+			return err
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}

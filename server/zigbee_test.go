@@ -263,3 +263,61 @@ func TestUpdaterStartsZigbee(t *testing.T) {
 		}
 	}
 }
+
+// After the second hub took over, or a backup came to a new machine, the network is here and no stick is chosen.
+func TestZigbeeOnAnotherMachine(t *testing.T) {
+	zigbeeHome(t)
+	a, p, token, _, _ := otherHome(t)
+	a.nodes.station.Own = &spoke.OwnZigbee{}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := a.store.db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO gateways (spoke_id, is_on, password_enc, zigbee_enc) VALUES (NULL, true, $1, $2)`, a.store.seal([]byte("pw")), a.store.seal([]byte("a network")))
+	out := func(port string) { os.RemoveAll(filepath.Join(ttyDir, port)) }
+	quiet := func(why string) {
+		t.Helper()
+		if m, ok := a.zigbeeElsewhere(); ok {
+			t.Error(why, m.title)
+		}
+	}
+	plugIn(t, "ttyUSB0", "10c4", "ea60", "Nabu Casa", "SkyConnect", "1")
+	quiet("never used")
+
+	// The admin takes the stick into use, and it is remembered with the network; "stop using" is remembered too.
+	used := func(want bool) {
+		t.Helper()
+		var got bool
+		if err := a.store.db.QueryRow(`SELECT zigbee_used FROM gateways WHERE spoke_id IS NULL`).Scan(&got); err != nil || got != want {
+			t.Fatal("used", got, err)
+		}
+	}
+	for _, on := range []bool{true, false, true} {
+		if status, body := p.api("PUT", "/api/zigbee", token, map[string]any{"on": on, "port": "/dev/ttyUSB0"}); status != 204 {
+			t.Fatal(status, body)
+		}
+		used(on)
+	}
+	quiet("chosen here already")
+
+	// Another machine: the database, no choice.
+	os.Remove(filepath.Join(zigbeeDir, "settings"))
+	out("ttyUSB0")
+	plugIn(t, "ttyUSB0", "10c4", "ea60", "Silicon Labs", "CP2102", "0001") // could be anything
+	m, ok := a.zigbeeElsewhere()
+	if !ok || m.link != "/#/settings/gadgets" || len(zigbeeSettings()) != 0 {
+		t.Fatal("a plain cable is taken, or nothing is said:", ok, m, zigbeeSettings())
+	}
+	quiet("said once")
+	plugIn(t, "ttyUSB1", "10c4", "ea60", "Nabu Casa", "SkyConnect", "1")
+	plugIn(t, "ttyUSB2", "10c4", "ea60", "Nabu Casa", "SkyConnect", "2")
+	quiet("two to choose from, and it was said")
+	out("ttyUSB2")
+	m, ok = a.zigbeeElsewhere()
+	if now, chosen := chosenStick(); !ok || !chosen || now.Port != "/dev/ttyUSB1" || m.link != "/#/settings/gadgets" {
+		t.Fatal(ok, m, chosen, now)
+	}
+	quiet("done")
+}
