@@ -73,6 +73,7 @@ it on the card of the one whose app says that it leads ([`init/src/shared.rs`](i
 Not there yet, and what then does not work:
 
 - **Zigbee sticks with other chips** than Silicon Labs, such as Texas Instruments. Zigbee has not been tried with a real stick or device.
+- **One Zigbee coordinator between two hubs**: if the hubs lose each other and each has a stick, both may run the network until the old leader sees the home network again, becomes the second and stops its Zigbee.
 - **Xiaomi cameras**: their bridge, go2rtc, is not in.
 - **The Hailo chip**: its kernel driver is not in. Faces and people are found by the processor.
 - **A hub that is new and stands alone** has to get its settings with the image; there are no pages for a first start. The first one is
