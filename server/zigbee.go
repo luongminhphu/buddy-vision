@@ -117,12 +117,8 @@ func findSticks() []stick {
 func zigbeeSettings() map[string][]string { return factsIn(filepath.Join(zigbeeDir, "settings")) }
 
 func writeZigbee(s stick, key string) error {
-	next := filepath.Join(zigbeeDir, ".settings")
 	text := fmt.Sprintf("stick=%s\nport=%s\nadapter=%s\nbaud=%d\nflow=%t\nkey=%s\nasked=%d\n", s.id, s.Port, s.Adapter, s.baud, s.flow, key, time.Now().UnixNano()) // asked: once more is a new try
-	if err := os.WriteFile(next, []byte(text), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(next, filepath.Join(zigbeeDir, "settings"))
+	return writeSafely(filepath.Join(zigbeeDir, "settings"), []byte(text), 0o600)                                                                                   // or a power cut forgets the stick
 }
 
 // followStick tells the service when the same stick is found at another port, such as after it was put into another socket.

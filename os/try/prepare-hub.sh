@@ -11,6 +11,7 @@ case $arch in arm64) chip=aarch64 ;; x86_64) chip=x86_64 ;; esac
 [ -d "$out/hub/bin" ] || sh "$os/hub/build.sh" "$arch" "$out/hub"
 [ "$arch" != x86_64 ] || export WORDS="tsc=reliable ${WORDS:-}" # see prepare.sh
 (cd "$os/try/program" && cargo build -q --release --locked --target $chip-unknown-linux-musl)
+(cd "$os/try/stick" && cargo build -q --release --locked) # for the trial "zigbee": it runs here, not there
 work=$(mktemp -d "$out/work.XXXX")
 trap 'rm -rf "$work"' EXIT
 cp -a "$out/hub/." "$work/hub"
