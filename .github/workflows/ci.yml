@@ -104,18 +104,26 @@ jobs:
     timeout-minutes: 40 # bv-look is Rust, twice
     permissions:
       contents: read
+      packages: write # for what is kept of the build; only main writes it
       id-token: write # for the certificate that names this workflow
+    env:
+      IMAGE: ghcr.io/luongminhphu/buddy-vision
     steps:
       - uses: actions/checkout@v6
         with: {fetch-depth: 0}
+      - name: Sign in to the registry
+        env: {TOKEN: "${{ github.token }}"}
+        run: echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Build
+        env: # the parts in Rust that did not change come from the last build of main
+          KEEP: ${{ github.ref == 'refs/heads/main' && '--cache-to type=registry,ref=ghcr.io/luongminhphu/buddy-vision:cache-spokes,mode=max,ignore-error=true' || '' }}
         run: |
           made() { git log -1 --format=%ct -- "$@"; } # a release that changes nothing here is not a new version
           built=$(made server/spoke server/onvif server/go.mod server/go.sum ':!server/spoke/pi') system=$(made server/spoke/pi)
           look=$(made server/face ':!server/face/hailo') # bv-look has an age of its own
           docker buildx create --use
           docker buildx build --target apart --output out --build-arg OFFICIAL=${{ github.ref == 'refs/heads/main' && '1' || '' }} \
-            --build-arg BUILT="$built" --build-arg SYSTEM="$system" server
+            --build-arg BUILT="$built" --build-arg SYSTEM="$system" --cache-from "type=registry,ref=$IMAGE:cache-spokes" $KEEP server
           sudo chown -R "$USER" out
           sums() { jq -Rn '[inputs | split("  ") | {key: (.[1] | ltrimstr("look-")), value: .[0]}] | from_entries'; }
           jq -n --argjson built "$built" --argjson system "$system" --arg sum "$(sha256sum out/card/raspberry-pi.system | cut -d' ' -f1)" \

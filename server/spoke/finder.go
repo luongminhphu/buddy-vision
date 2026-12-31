@@ -3,8 +3,8 @@ package spoke
 import (
 	"bufio"
 	"bytes"
-	"cmp"
 	"context"
+	"crypto/rand"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -28,7 +28,7 @@ import (
 
 // Finding is how a spoke does at that.
 type Finding struct {
-	State   string  `json:"state"`             // ready | fetching | unsupported | failed
+	State   string  `json:"state"`             // ready | fetching (getting or trying it) | unsupported | failed
 	Seconds float64 `json:"seconds,omitempty"` // for one picture, lately
 	Why     string  `json:"why,omitempty"`     // of failed: refused | fetch | run | slow
 	Error   string  `json:"error,omitempty"`   // in the program's own words
@@ -47,6 +47,7 @@ const (
 
 // Tests replace these.
 var (
+	lookTake    = 5 * time.Second // for one picture: others wait for their turn meanwhile
 	lookGap     = 1500 * time.Millisecond
 	lookTimeout = time.Minute
 	lookIdle    = 2 * time.Minute // the helper ends when nothing moved for so long
@@ -54,7 +55,10 @@ var (
 	canLook     = runtime.GOOS == "linux" && (runtime.GOARCH == "arm64" || runtime.GOARCH == "amd64")
 )
 
-var errSlow = errors.New("no answer in time")
+var (
+	errSlow    = errors.New("no answer in time")
+	errResting = errors.New("it failed a moment ago") // never told: the failure itself says more
+)
 
 type finderNoted struct {
 	Sum     string  `json:"sum"`
@@ -75,7 +79,8 @@ type finder struct {
 	want      wanted
 	stop      context.CancelFunc // of the work of getting it; nil while there is none
 	poke      chan struct{}
-	fetching  bool
+	again     bool // the hub spoke: try at once, whatever failed before
+	busy      bool // getting or trying it
 	why, err  string
 	searching map[string]bool // by camera
 
@@ -102,7 +107,7 @@ func (s *Station) Finding() *Finding {
 	switch {
 	case !canLook:
 		return &Finding{State: "unsupported"}
-	case k.fetching:
+	case k.busy:
 		return &Finding{State: "fetching"}
 	case k.why != "":
 		return &Finding{State: "failed", Why: k.why, Error: k.err}
@@ -112,8 +117,17 @@ func (s *Station) Finding() *Finding {
 	return nil
 }
 
+// dropDownloads removes what tries that were cut off left behind.
+func (s *Station) dropDownloads() {
+	left, _ := filepath.Glob(s.finderPath() + ".new*")
+	for _, path := range left {
+		os.Remove(path)
+	}
+}
+
 // loadFinder takes up the helper that was kept. A power cut may have damaged it: then it is fetched again.
 func (s *Station) loadFinder() {
+	s.dropDownloads()
 	var n finderNoted
 	raw, err := os.ReadFile(filepath.Join(filepath.Dir(s.Path), finderNote))
 	if err != nil || json.Unmarshal(raw, &n) != nil {
@@ -132,7 +146,7 @@ func (s *Station) loadFinder() {
 }
 
 // keepNoted writes down what is there. The caller holds mu.
-func (s *Station) keepNoted() {
+func (s *Station) keepNoted() error {
 	raw, err := json.Marshal(s.finder.noted)
 	if err == nil {
 		err = replaceFile(filepath.Join(filepath.Dir(s.Path), finderNote), raw)
@@ -140,6 +154,7 @@ func (s *Station) keepNoted() {
 	if err != nil {
 		slog.Error("not remembered", "err", err)
 	}
+	return err
 }
 
 // SetFinder is the hub's word on the helper: get the one with this sum and try it, or, without a sum, have none. It answers
@@ -160,6 +175,8 @@ func (s *Station) SetFinder(call Call, fetch Fetch) error {
 		r, err := call.Release.Read()
 		switch {
 		case err != nil:
+		case r.Built < Built(): // as for the program itself
+			err = errors.New("this version is older than the program here")
 		case r.Look.Programs[runtime.GOOS+"-"+runtime.GOARCH] != call.Sum:
 			err = errors.New("this program is not part of its release")
 		default:
@@ -177,13 +194,14 @@ func (s *Station) SetFinder(call Call, fetch Fetch) error {
 			return err
 		}
 	}
-	s.finder.run.Lock()
-	s.finder.failures, s.finder.after = 0, time.Time{} // somebody asks for another try
-	s.finder.run.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	k := &s.finder
+	if k.ready && k.noted.Sum == call.Sum && k.why == "" && !k.busy {
+		return nil // said again with each connection
+	}
 	k.want = wanted{call.Sum, call.Ticket, built, fetch}
+	k.busy, k.again, k.why, k.err = true, true, "", ""
 	if k.stop == nil {
 		ctx, stop := context.WithCancel(context.Background())
 		k.stop, k.poke = stop, make(chan struct{}, 1)
@@ -206,33 +224,52 @@ func (s *Station) getFinder(ctx context.Context, poke chan struct{}) {
 		case <-ctx.Done():
 			return
 		case <-poke:
-			wait = lookAgain
 		case <-again:
 			wait = min(wait*2, time.Hour)
 		}
 		again = nil
-		if why, err := s.installFinder(ctx); err != nil && ctx.Err() == nil {
-			slog.Warn("cannot look for people", "err", err)
-			s.mu.Lock()
-			s.finder.why, s.finder.err = why, err.Error()
+		s.mu.Lock()
+		if ctx.Err() != nil { // taken away; the flags now belong to whoever came after
 			s.mu.Unlock()
-			again = time.After(wait)
+			return
 		}
+		asked := s.finder.again
+		s.finder.again, s.finder.busy = false, true
+		s.mu.Unlock()
+		if asked {
+			wait = lookAgain
+		}
+		// The waits here set the pace of these tries, not the one that holds searches back.
+		s.finder.run.Lock()
+		s.finder.after = time.Time{}
+		if asked {
+			s.finder.failures = 0
+		}
+		s.finder.run.Unlock()
+		why, err := s.installFinder(ctx)
+		s.mu.Lock()
+		if ctx.Err() == nil { // else it was taken away, and what there is now is a later word
+			s.finder.busy = s.finder.again
+			if err == nil {
+				s.finder.why, s.finder.err = "", ""
+			} else {
+				slog.Warn("cannot look for people", "err", err)
+				if !errors.Is(err, errResting) {
+					s.finder.why, s.finder.err = why, err.Error()
+				}
+				again = time.After(wait)
+			}
+		}
+		s.mu.Unlock()
 	}
 }
 
 func (s *Station) installFinder(ctx context.Context) (why string, err error) {
 	s.mu.Lock()
 	want, have := s.finder.want, s.finder.ready && s.finder.noted.Sum == s.finder.want.sum
-	s.finder.fetching = !have
 	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		s.finder.fetching = false
-		s.mu.Unlock()
-	}()
 	if !have {
-		next := s.finderPath() + ".new"
+		next := s.finderPath() + ".new-" + rand.Text() // its own, so that an older try can't remove it
 		defer os.Remove(next)
 		fetching, cancel := context.WithTimeout(ctx, fetchTakes)
 		defer cancel()
@@ -247,15 +284,20 @@ func (s *Station) installFinder(ctx context.Context) (why string, err error) {
 			return "fetch", err
 		}
 		s.mu.Lock()
-		if ctx.Err() == nil { // else it was taken away meanwhile
+		if err = ctx.Err(); err == nil { // else it was taken away meanwhile
 			if err = os.Rename(next, s.finderPath()); err == nil {
-				s.finder.noted, s.finder.ready = finderNoted{Sum: want.sum, Built: want.built}, true
-				s.keepNoted()
+				was := s.finder.noted
+				s.finder.noted = finderNoted{Sum: want.sum, Built: want.built}
+				err = s.keepNoted()
+				if s.finder.ready = err == nil; err != nil { // after a restart nothing would say what it is, nor how old
+					s.finder.noted = finderNoted{Built: was.Built}
+					os.Remove(s.finderPath())
+				}
 			}
 		}
 		s.mu.Unlock()
-		if err != nil || ctx.Err() != nil {
-			return "fetch", cmp.Or(err, ctx.Err())
+		if err != nil {
+			return "fetch", err
 		}
 		s.stopHelper() // the next picture goes to the new one
 	}
@@ -266,14 +308,16 @@ func (s *Station) installFinder(ctx context.Context) (why string, err error) {
 	}
 	var took time.Duration
 	for range 2 {
-		if _, took, err = s.look(picture.Bytes()); err != nil {
+		if _, took, err = s.look(picture.Bytes); err != nil {
 			return whyNot(err), err
 		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.finder.noted.Seconds, s.finder.why, s.finder.err = took.Seconds(), "", ""
-	s.keepNoted()
+	if ctx.Err() == nil && took > 0 {
+		s.finder.noted.Seconds = took.Seconds()
+		s.keepNoted()
+	}
 	return "", nil
 }
 
@@ -293,8 +337,9 @@ func (s *Station) dropFinder() {
 		k.stop = nil
 	}
 	had := k.noted.Sum != ""
-	k.ready, k.noted.Sum, k.noted.Seconds, k.why, k.err = false, "", 0, "", ""
+	k.ready, k.noted.Sum, k.noted.Seconds, k.why, k.err, k.busy, k.again = false, "", 0, "", "", false, false
 	os.Remove(s.finderPath())
+	s.dropDownloads()
 	if had {
 		s.keepNoted()
 	}
@@ -304,15 +349,16 @@ func (s *Station) dropFinder() {
 
 /* ---------- the helper ---------- */
 
-// look gives one picture to bv-look, which it starts when needed and leaves running for the next.
-func (s *Station) look(picture []byte) (people int, took time.Duration, err error) {
+// look waits for its turn, asks for a picture only then, so that it is a fresh one, and gives it to bv-look, which it
+// starts when needed and leaves running for the next. No picture, nothing to do. took is 0 when bv-look had to start: that
+// says nothing about how long a picture takes.
+func (s *Station) look(take func() []byte) (people int, took time.Duration, err error) {
 	k := &s.finder
 	k.run.Lock()
 	defer k.run.Unlock()
 	if time.Now().Before(k.after) {
-		return 0, 0, errors.New("it failed a moment ago")
+		return 0, 0, errResting
 	}
-	started := time.Now()
 	defer func() {
 		if err != nil {
 			s.endHelper()
@@ -320,14 +366,19 @@ func (s *Station) look(picture []byte) (people int, took time.Duration, err erro
 			k.failures++
 		}
 	}()
-	if k.proc == nil {
+	picture := take()
+	if picture == nil {
+		return 0, 0, nil
+	}
+	fresh := k.proc == nil
+	if fresh {
 		if k.proc, err = startHelper(s.finderPath()); err != nil {
 			return 0, 0, err
 		}
 	} else {
 		k.proc.idle.Stop()
 	}
-	p := k.proc
+	p, started := k.proc, time.Now()
 	stuck := time.AfterFunc(lookTimeout, func() { p.cmd.Process.Kill() }) // ends the read below
 	var got struct {
 		People []json.RawMessage `json:"people"`
@@ -356,7 +407,10 @@ func (s *Station) look(picture []byte) (people int, took time.Duration, err erro
 		}
 	})
 	p.idle = idle
-	return len(got.People), time.Since(started), nil
+	if !fresh {
+		took = time.Since(started)
+	}
+	return len(got.People), took, nil
 }
 
 func startHelper(path string) (*helper, error) {
@@ -396,6 +450,20 @@ func (s *Station) stopHelper() {
 	s.finder.run.Lock()
 	defer s.finder.run.Unlock()
 	s.endHelper()
+}
+
+// StopFinder is for the end of this program: what it leaves running across an exec would never be collected.
+func (s *Station) StopFinder() {
+	s.mu.Lock()
+	if s.finder.stop != nil {
+		s.finder.stop()
+		s.finder.stop = nil
+	}
+	s.mu.Unlock()
+	s.finder.run.Lock()
+	defer s.finder.run.Unlock()
+	s.endHelper()
+	s.finder.after = time.Now().Add(time.Hour)
 }
 
 /* ---------- looking ---------- */
@@ -452,23 +520,31 @@ func (s *Station) search(ctx context.Context, c Camera) {
 		if !s.stillLooking(ctx, c) {
 			return
 		}
-		next = time.After(lookGap)
-		taking, cancel := context.WithTimeout(ctx, 20*time.Second)
 		var picture []byte
-		picture, err = take(taking)
-		cancel()
-		if err != nil {
+		people, took, lookErr := s.look(func() []byte {
+			if !s.stillLooking(ctx, c) { // the wait for the turn may have been long
+				return nil
+			}
+			next = time.After(lookGap)
+			taking, cancel := context.WithTimeout(ctx, lookTake)
+			defer cancel()
+			picture, err = take(taking)
+			return picture
+		})
+		if err != nil || picture == nil && lookErr == nil {
 			break
 		}
-		people, took, lookErr := s.look(picture)
 		s.mu.Lock()
 		k := &s.finder
-		if !k.ready { // taken away meanwhile
-		} else if lookErr != nil {
+		switch {
+		case !k.ready || errors.Is(lookErr, errResting): // taken away meanwhile, or nothing new to tell
+		case lookErr != nil:
 			k.why, k.err = whyNot(lookErr), lookErr.Error()
-		} else {
+		default:
 			k.why, k.err = "", ""
-			k.noted.Seconds += (took.Seconds() - k.noted.Seconds) / 8
+			if took > 0 {
+				k.noted.Seconds += (took.Seconds() - k.noted.Seconds) / 8
+			}
 		}
 		s.mu.Unlock()
 		if err = lookErr; err == nil && people > 0 {

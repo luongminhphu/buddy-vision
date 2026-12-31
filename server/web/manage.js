@@ -354,16 +354,14 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
   /* ---------- one node ---------- */
 
   /* Whether the spoke there finds people by itself while it is cut off, see spoke/finder.go. */
-  const WHY = { refused: tr('Bản tải về không đúng chữ ký hoặc cũ hơn bản đã có.'), fetch: tr('Chưa tải được từ Hub.'), run: tr('Phần nhận ra người không chạy được trên máy này.'), slow: tr('Máy này quá chậm, không trả lời trong một phút.') };
-  const finding = (n, f, changed) => h('div', {}, ...f.state === 'ready' ? [f.seconds ? tr`Tự nhận ra người, ${figure(f.seconds, 1)} giây mỗi ảnh` : tr('Tự nhận ra người')]
-    : f.state === 'fetching' ? [tr('Đang tải phần nhận ra người')] : f.state === 'unsupported' ? [tr('Máy này không tự nhận ra người được')]
-    : [h('p', { className: 'failed', title: f.error }, icon('triangle-alert'), h('span', {}, tr('Chưa tự nhận ra người được.'), ' ', WHY[f.why])), button('refresh-cw', tr('Thử lại'), async e => { await run(e.currentTarget, () => api('POST', `/api/nodes/${n.id}/finder`), tr('Đang thử lại')); changed(); })], ' ', helpLink('alone'));
+  const WHY = { refused: tr('Bản nhận ra người tải về không đúng chữ ký hoặc cũ hơn bản đã có.'), fetch: tr('Chưa tải được phần nhận ra người từ Hub.'), run: tr('Phần nhận ra người không chạy được trên máy này.'), slow: tr('Máy này quá chậm để nhận ra người: không trả lời trong một phút.') };
+  const finds = f => (f.state === 'ready' ? (f.seconds ? tr`${figure(f.seconds, 1)} giây mỗi ảnh` : tr('Sẵn sàng')) : f.state === 'fetching' ? tr('Đang chuẩn bị') : f.state === 'unsupported' ? tr('Máy này không làm được') : tr('Chưa được'));
 
   function details(n, past, changed, pair) {
     const x = n.health, [text, sign] = LOOKS[n.state], given = { given: n.id ? n.setupAt && tr`Đã nhận ${when(n.setupAt)}` : tr('Nằm ở đây'), waiting: tr('Nhận khi nối lại'), failed: tr('Chưa nhận') }[n.setup];
     const rows = [...(n.online ? [n.id > 0 && [tr('Trả lời'), delay(n.delay)], [tr('Bộ xử lý'), percent(x?.cpu)], [tr('Bộ nhớ'), percent(x?.memory)], [tr('Ổ đĩa'), percent(x?.disk)], [tr('Nhiệt độ'), degrees(x?.temperature)]] : []),
       x?.uptime > 0 && [tr('Máy bật được'), long(x.uptime)], n.id > 0 && n.online && [tr('Gửi về Hub'), speed(n.traffic)], [tr('Camera'), String(n.cameras)], n.host && [tr('Máy'), n.host], n.networks.length > 0 && [tr('Mạng ở đó'), n.networks.join(', ')],
-      n.id > 0 && [tr('Phiên bản'), VERSIONS[n.version]], n.system && [tr('Hệ điều hành'), `${VERSIONS[n.system.version]}, ${new Date(n.system.built * 1000).toLocaleDateString(locale)}`], n.id > 0 && n.alone && [tr('Khi mất mạng'), [n.alone.cameras ? tr`Tự nghe ${n.alone.cameras} camera, chạy ${n.alone.flows} luồng` : h('a', { href: '#/settings/rules' }, tr('Chưa tự làm gì')), n.finder && finding(n, n.finder, changed)].filter(Boolean)], [tr('Dữ liệu từ Hub'), given]].filter(Boolean);
+      n.id > 0 && [tr('Phiên bản'), VERSIONS[n.version]], n.system && [tr('Hệ điều hành'), `${VERSIONS[n.system.version]}, ${new Date(n.system.built * 1000).toLocaleDateString(locale)}`], n.id > 0 && n.alone && [tr('Khi mất mạng'), n.alone.cameras ? tr`Tự nghe ${n.alone.cameras} camera, chạy ${n.alone.flows} luồng` : h('a', { href: '#/settings/rules' }, tr('Chưa tự làm gì'))], n.id > 0 && n.finder && [tr('Tự nhận ra người'), finds(n.finder)], [tr('Dữ liệu từ Hub'), given]].filter(Boolean);
     const list = sensorsOf(n), some = key => past?.points.some(p => p[key] !== null), chart = (title, points, series, unit) => h('section', {}, h('h3', {}, title), lines(points, past.from, past.until, series, unit), axis(past.from, past.until));
     const charts = past ? [
       (some('cpu') || some('memory')) && chart(tr('Bộ xử lý và bộ nhớ'), past.points, [{ key: 'cpu', name: 'one', text: tr('Bộ xử lý') }, { key: 'memory', name: 'two', text: tr('Bộ nhớ') }], percent),
@@ -378,7 +376,8 @@ export default function manageOf({ copyButton, toast, h, button, iconButton, fie
       n.online && !x && n.checked > 0 && h('p', { className: 'muted' }, tr('Spoke ở đây chạy bản cũ nên chưa báo sức khoẻ. Nó báo được sau khi cập nhật.')),
       n.version === 'failed' && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, whyNot(n))),
       n.system?.version === 'failed' && h('p', { className: 'failed' }, icon('triangle-alert'), h('span', {}, whyNoSystem(n))),
-      n.id > 0 ? h('div', { className: 'row wrap end' }, links.actions(n, changed, () => { location.hash = '#/manage'; }), n.setup === 'failed' && button('refresh-cw', tr('Gửi lại'), async e => { await run(e.currentTarget, () => api('POST', `/api/nodes/${n.id}/setup`), tr('Spoke đã nhận dữ liệu')); changed(); }), updateButton(n, changed), systemButton(n, changed), links.main(n, changed))
+      n.finder?.state === 'failed' && h('p', { className: 'failed', title: n.finder.error }, icon('triangle-alert'), h('span', {}, WHY[n.finder.why])),
+      n.id > 0 ? h('div', { className: 'row wrap end' }, links.actions(n, changed, () => { location.hash = '#/manage'; }), n.setup === 'failed' && button('refresh-cw', tr('Gửi lại'), async e => { await run(e.currentTarget, () => api('POST', `/api/nodes/${n.id}/setup`), tr('Spoke đã nhận dữ liệu')); changed(); }), n.finder?.state === 'failed' && button('refresh-cw', tr('Thử lại'), async e => { await run(e.currentTarget, () => api('POST', `/api/nodes/${n.id}/finder`), tr('Đang thử lại')); changed(); }), updateButton(n, changed), systemButton(n, changed), links.main(n, changed))
         : h('div', { className: 'row end' }, h('a', { className: 'button', href: '#/settings/update' }, tr('Cập nhật máy chủ')))),
     !n.id && pair.el, n.state !== 'waiting' && sensorCard(list, n.id, changed), charts.length > 0 && h('section', { className: 'card' }, h('h2', {}, icon('history'), tr('Theo thời gian')), h('div', { className: 'charts' }, charts))].filter(Boolean);
   }

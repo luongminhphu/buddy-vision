@@ -17,7 +17,8 @@ RUN set -e; for wait in 5 15 45 90 0; do wget -q -O /yolox.onnx https://github.c
 
 # bv-look finds people for a spoke that is cut off, see spoke/finder.go. A static program with the model inside, for both
 # kinds of chip, built on whatever builds: clang assembles tract's routines for the other one.
-FROM --platform=$BUILDPLATFORM rust:1-alpine AS look
+# A full version, so that the same source gives the same program and homes don't fetch it anew for nothing.
+FROM --platform=$BUILDPLATFORM rust:1.100.1-alpine3.23 AS look
 WORKDIR /src
 RUN apk add --no-cache clang llvm && rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
 ENV BV_YOLOX=/yolox.onnx AR_x86_64_unknown_linux_musl=llvm-ar AR_aarch64_unknown_linux_musl=llvm-ar \

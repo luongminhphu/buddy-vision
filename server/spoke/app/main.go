@@ -107,6 +107,7 @@ func run(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
+			station.StopFinder()
 			return spoke.Restart(strings.TrimSuffix(path, ".old")) // Linux says where this program is now
 		}
 		if !errors.Is(err, spoke.ErrRemoved) {

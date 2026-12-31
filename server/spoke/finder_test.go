@@ -36,6 +36,9 @@ func TestFakeLook(t *testing.T) {
 		switch {
 		case bytes.Contains(picture, []byte("crash")):
 			os.Exit(2)
+		case bytes.Contains(picture, []byte("slow")):
+			time.Sleep(300 * time.Millisecond)
+			fmt.Println(`{"people":[{"score":0.9}]}`)
 		case bytes.Contains(picture, []byte("hang")):
 			time.Sleep(time.Hour)
 		case bytes.Contains(picture, []byte("person")):
@@ -299,7 +302,7 @@ func TestHelperThatFails(t *testing.T) {
 			t.Error("still running")
 		}
 		// Not again at once.
-		if _, _, err := s.look([]byte("a person")); err == nil {
+		if _, _, err := s.look(func() []byte { return []byte("a person") }); err == nil {
 			t.Error("started again without a pause")
 		}
 	}
@@ -398,5 +401,321 @@ func TestHelperMustBeSignedAndNewer(t *testing.T) {
 	var old struct{ Programs map[string]string }
 	if json.Unmarshal([]byte(`{"built":1,"programs":{"a":"b"},"look":{"built":2,"programs":{}}}`), &old) != nil || !slices.Equal([]string{old.Programs["a"]}, []string{"b"}) {
 		t.Error(old)
+	}
+}
+
+// releaseOf is a release as the hub of a program built at home passes it on; only the ages and the sum count there.
+func releaseOf(program, look int64, sum string) *Signed {
+	return &Signed{Release: fmt.Appendf(nil, `{"built":%d,"look":{"built":%d,"programs":{%q:%q}}}`, program, look, runtime.GOOS+"-"+runtime.GOARCH, sum)}
+}
+
+func noted(t *testing.T, s *Station) (n finderNoted) {
+	raw, _ := os.ReadFile(filepath.Join(filepath.Dir(s.Path), finderNote))
+	if err := json.Unmarshal(raw, &n); err != nil {
+		t.Error(err)
+	}
+	return n
+}
+
+func running(s *Station) bool {
+	s.finder.run.Lock()
+	defer s.finder.run.Unlock()
+	return s.finder.proc != nil
+}
+
+func idle(s *Station) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.finder.searching) == 0 && !s.finder.busy
+}
+
+func bare(t *testing.T) *Station {
+	s := &Station{Path: filepath.Join(t.TempDir(), "setup.json")}
+	t.Cleanup(func() { s.dropFinder(); s.stopHelper() })
+	return s
+}
+
+func TestHelperAge(t *testing.T) {
+	quickly(t)
+	program := fakeProgram(t)
+	sum := sumOf(t, program)
+	var times atomic.Int32
+	s := bare(t)
+	// From a release older than this program: not even the first one.
+	built = "1000"
+	defer func() { built = "" }()
+	if err := s.SetFinder(Call{Sum: sum, Release: releaseOf(999, 2000, sum)}, gets(program, &times)); err == nil || s.Finding().Why != "refused" || times.Load() != 0 {
+		t.Error("took a helper of an old release", err)
+	}
+	if err := s.SetFinder(Call{Sum: sum, Release: releaseOf(1000, 500, sum)}, gets(program, &times)); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the helper", func() bool { return state(s) == "ready" })
+	if n := noted(t, s); n.Built != 500 || n.Sum != sum {
+		t.Error("the age was not written at install", n)
+	}
+	s.SetFinder(Call{}, nil)
+	again := &Station{Path: s.Path}
+	again.Load(false)
+	if n := noted(t, s); n.Built != 500 || again.SetFinder(Call{Sum: sum, Release: releaseOf(1000, 499, sum)}, gets(program, &times)) == nil {
+		t.Error("an older one came back after it was off", n)
+	}
+}
+
+func TestHelperNotNoted(t *testing.T) {
+	quickly(t)
+	lookAgain = 20 * time.Millisecond
+	defer func() { lookAgain = time.Minute }()
+	program := fakeProgram(t)
+	s := bare(t)
+	note := filepath.Join(filepath.Dir(s.Path), finderNote)
+	os.Mkdir(note, 0o700) // a rename onto it fails, as a write on a full disk does
+	var times atomic.Int32
+	if err := s.SetFinder(Call{Sum: sumOf(t, program)}, gets(program, &times)); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "another try", func() bool { return times.Load() > 1 })
+	waitFor(t, "the failure", func() bool { f := s.Finding(); return f != nil && f.Why == "fetch" })
+	s.mu.Lock()
+	ready := s.finder.ready
+	s.mu.Unlock()
+	if ready {
+		t.Error("ready although nothing says what it is")
+	}
+	os.Remove(note)
+	waitFor(t, "it to work", func() bool { return state(s) == "ready" })
+}
+
+func TestWordFromTheHub(t *testing.T) {
+	s, _, _ := watching(t)
+	lookTimeout = 3 * time.Second
+	sum := noted(t, s).Sum
+	program := fakeProgram(t)
+	var times atomic.Int32
+	again := func() {
+		if err := s.SetFinder(Call{Sum: sum}, gets(program, &times)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The same again, as with each connection: no try, no writing.
+	s.stopHelper()
+	before, _ := os.Stat(filepath.Join(filepath.Dir(s.Path), finderNote))
+	again()
+	time.Sleep(200 * time.Millisecond)
+	after, _ := os.Stat(filepath.Join(filepath.Dir(s.Path), finderNote))
+	if !idle(s) || running(s) || !os.SameFile(before, after) {
+		t.Error("worked again for the same word")
+	}
+
+	// A failure stays as it was told while searches are held back.
+	if _, _, err := s.look(func() []byte { return []byte("crash") }); err == nil {
+		t.Fatal("no failure")
+	}
+	s.mu.Lock()
+	s.finder.why, s.finder.err = "run", "the real one"
+	s.mu.Unlock()
+	took := false
+	if _, _, err := s.look(func() []byte { took = true; return []byte("a person") }); !errors.Is(err, errResting) || took {
+		t.Error("asked for a picture while resting", err)
+	}
+	s.mu.Lock()
+	s.wantLook(t.Context(), s.cameras[0], time.Now())
+	s.mu.Unlock()
+	waitFor(t, "the search", func() bool { return idle(s) })
+	if f := s.Finding(); f.Why != "run" || f.Error != "the real one" {
+		t.Error(f)
+	}
+
+	// Asked again: it shows that something is being done, and answers at once although a look hangs.
+	s.stopHelper()
+	s.finder.after = time.Time{}
+	held := make(chan struct{})
+	go s.look(func() []byte { close(held); return []byte("hang") })
+	<-held
+	start := time.Now()
+	again()
+	if d := time.Since(start); d > time.Second {
+		t.Error("waited for the look", d)
+	}
+	if f := s.Finding(); f.State != "fetching" || f.Why != "" {
+		t.Error(f)
+	}
+	waitFor(t, "the try", func() bool { return state(s) == "ready" })
+}
+
+func TestStartIsNotTimed(t *testing.T) {
+	s, _, _ := watching(t)
+	s.stopHelper()
+	picture := func() []byte { return []byte("slow person") }
+	if _, took, err := s.look(picture); err != nil || took != 0 {
+		t.Error("timed with the start", took, err)
+	}
+	if _, took, err := s.look(picture); err != nil || took < 300*time.Millisecond {
+		t.Error("not timed", took, err)
+	}
+}
+
+func TestPicturesAreFresh(t *testing.T) {
+	s, c, e := watching(t)
+	s.rules.Kinds, s.flows = []string{"person"}, nil
+	var cameras []Camera
+	for i := range maxSearches + 2 {
+		x := c
+		x.ID = fmt.Sprint("c", i)
+		cameras = append(cameras, x)
+	}
+	s.cameras = cameras
+	e.show("slow person")
+	var mu sync.Mutex
+	var taken []time.Time
+	e.on = func(int) {
+		mu.Lock()
+		defer mu.Unlock()
+		taken = append(taken, time.Now())
+	}
+	for _, x := range cameras {
+		s.noticed(t.Context(), x, "motion", nil)
+	}
+	s.mu.Lock()
+	n := len(s.finder.searching)
+	s.mu.Unlock()
+	if n != maxSearches {
+		t.Error("searches at once:", n)
+	}
+	waitFor(t, "all", func() bool { return idle(s) })
+	waitFor(t, "their events", func() bool { return len(events(s)["person"]) == maxSearches })
+	if len(taken) != maxSearches {
+		t.Fatal(len(taken))
+	}
+	for i := 1; i < len(taken); i++ {
+		if d := taken[i].Sub(taken[i-1]); d < 250*time.Millisecond {
+			t.Error("taken before its turn", d)
+		}
+	}
+}
+
+func TestSlowCameraGivesUpTheTurn(t *testing.T) {
+	old := lookTake
+	lookTake = 100 * time.Millisecond
+	defer func() { lookTake = old }()
+	s, c, e := watching(t)
+	s.rules.Kinds = []string{"person"}
+	e.show("a person")
+	e.on = func(int) { time.Sleep(time.Second) }
+	start := time.Now()
+	moves(t, s, c)
+	if d := time.Since(start); d > 700*time.Millisecond || len(events(s)["person"]) != 0 {
+		t.Error("held the turn", d)
+	}
+}
+
+// What changes while the picture with a person is being looked at.
+func TestChangedMeanwhile(t *testing.T) {
+	s, c, e := watching(t)
+	s.rules.Kinds = []string{"person"}
+	for what, change := range map[string]func(){
+		"the hub came back": func() { s.link(true) },
+		"the camera is gone": func() {
+			s.mu.Lock()
+			s.cameras = nil
+			s.mu.Unlock()
+		},
+	} {
+		s.alone.linked, s.cameras = false, []Camera{c}
+		e.show("slow person")
+		e.on = func(int) { time.AfterFunc(100*time.Millisecond, change) }
+		moves(t, s, c)
+		time.Sleep(50 * time.Millisecond)
+		if ran(s) || len(events(s)["person"]) != 0 || e.count() != 1 {
+			t.Error(what, ran(s), e.count())
+		}
+	}
+}
+
+func TestKindsLookedAfter(t *testing.T) {
+	s, c, e := watching(t)
+	s.rules.Kinds = []string{"person"}
+	for kind, want := range map[string]bool{"motion": true, "intrusion": true, "line": true, "vehicle": false, "animal": false, "face": false} {
+		e.show("a tree")
+		s.mu.Lock()
+		clear(s.alone.seen)
+		s.mu.Unlock()
+		s.noticed(t.Context(), c, kind, []byte("x"))
+		waitFor(t, "the search", func() bool { return idle(s) })
+		if (e.count() > 0) != want {
+			t.Error(kind, e.count())
+		}
+	}
+}
+
+func TestLeftovers(t *testing.T) {
+	quickly(t)
+	program := fakeProgram(t)
+	sum := sumOf(t, program)
+	s := bare(t)
+	left := []string{s.finderPath() + ".new", s.finderPath() + ".new-ABC"}
+	gone := func(when string) {
+		t.Helper()
+		for _, path := range left {
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Error("left", when, path)
+			}
+			os.WriteFile(path, program, 0o755)
+		}
+	}
+	for _, path := range left {
+		os.WriteFile(path, program, 0o755)
+	}
+	s.Load(false)
+	gone("after a start")
+	s.SetFinder(Call{}, nil)
+	gone("when it is off")
+
+	// Off and on within moments: the old try ends while the new one has its download.
+	first, second, ended := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	s.SetFinder(Call{Sum: sum}, func(_ context.Context, _, to, _, _ string) error {
+		os.WriteFile(to, program, 0o755)
+		close(first)
+		<-second
+		defer close(ended)
+		return errors.New("cancelled")
+	})
+	<-first
+	s.SetFinder(Call{}, nil)
+	if err := s.SetFinder(Call{Sum: sum}, func(_ context.Context, _, to, _, _ string) error {
+		err := os.WriteFile(to, program, 0o755)
+		close(second)
+		<-ended
+		time.Sleep(100 * time.Millisecond) // the old one cleans up
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the new try", func() bool { return state(s) != "fetching" })
+	if state(s) != "ready" {
+		t.Error(s.Finding())
+	}
+}
+
+func TestHelperEnds(t *testing.T) {
+	old := lookIdle
+	lookIdle = 100 * time.Millisecond
+	defer func() { lookIdle = old }()
+	s, _, _ := watching(t)
+	waitFor(t, "the idle end", func() bool { return !running(s) })
+
+	lookIdle = time.Minute
+	if _, _, err := s.look(func() []byte { return []byte("a tree") }); err != nil || !running(s) {
+		t.Fatal(err)
+	}
+	s.StopFinder() // before the program replaces itself
+	if _, _, err := s.look(func() []byte { return []byte("a tree") }); err == nil || running(s) {
+		t.Error("started again")
+	}
+
+	s.finder.after = time.Time{}
+	s.Forget()
+	if _, err := os.Stat(s.finderPath()); !os.IsNotExist(err) || state(s) != "" {
+		t.Error("a removed spoke kept it", s.Finding())
 	}
 }

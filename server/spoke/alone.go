@@ -343,7 +343,7 @@ func (s *Station) noticed(ctx context.Context, c Camera, kind string, shot []byt
 			s.begin(ctx, f, c.ID, now)
 		}
 	}
-	if kind != "person" && kind != "face" {
+	if kind == "motion" || kind == "intrusion" || kind == "line" { // the hub looks after these, see events.go
 		s.wantLook(ctx, c, now)
 	}
 	keep := slices.Contains(s.rules.Kinds, kind)

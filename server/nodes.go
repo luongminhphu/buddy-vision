@@ -712,9 +712,15 @@ func (a *app) retryFinder(w http.ResponseWriter, r *request) error {
 	if !rules.Keep {
 		return badRequest("Spoke tự làm việc đang tắt ở nơi này.")
 	}
-	if err := a.giveFinder(r.Context(), l, true); err != nil {
+	err = a.giveFinder(r.Context(), l, true)
+	var refused spokeRefusal
+	switch {
+	case errors.As(err, &refused) && string(refused) == "unknown call":
 		return apiError{http.StatusBadGateway, "finder", "Spoke chưa thử lại được. Hãy cập nhật nó rồi bấm lại."}
+	case err != nil && !errors.As(err, &refused): // any other refusal shows with the state
+		return apiError{http.StatusBadGateway, "finder", "Chưa hỏi được Spoke lúc này. Bấm lại sau ít phút."}
 	}
+	a.measureSpoke(r.Context(), l) // so that the page shows how it is now
 	w.WriteHeader(http.StatusAccepted)
 	return nil
 }
