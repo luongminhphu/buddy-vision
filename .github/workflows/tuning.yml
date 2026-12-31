@@ -2,8 +2,8 @@
 name: Buddy OS tuning
 on:
   push:
-    branches: [claude/kernel-tuning-qd4mxv]
-    paths: ["os/**", ".github/workflows/tuning.yml", "!**/*.md"]
+    branches: [claude/project-thread-qd4mxv]
+    paths: [.github/workflows/tuning.yml] # an hour on 13 machines: only when asked for, by a change here
 permissions:
   contents: read
 concurrency:
