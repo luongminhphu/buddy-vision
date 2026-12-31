@@ -1,9 +1,9 @@
 //! Process 1 of a Buddy OS machine. It starts from memory, finds the disk that the system came from, mounts the system and
 //! the data, keeps the network and the programs of the app going, and lets a new system in, on trial.
 //!
-//! Three things catch what goes wrong here. A program that ends, or stands still, is started again. When this one ends or stands still, the
-//! kernel or the watchdog of the machine starts everything again. And a new system that does not show within ten minutes
-//! that it works leads back to the old one.
+//! Three things catch what goes wrong here. A program that ends, or stands still, is started again. When this one ends or
+//! stands still, the kernel or the watchdog of the machine starts everything again. And a new system that does not show
+//! within ten minutes that it works leads back to the old one.
 mod boot;
 mod dhcp;
 mod disk;
