@@ -123,7 +123,7 @@ Seconds that eight decodes take beside four programs that never stop, as a busy 
 - `SCHED_FIFO` for the app: what faces the internet would get priority over the database and everything else, a flood of requests
   included, and its new threads and programs would have to be kept from inheriting it.
 
-**Still open, for the owner to decide:** a cgroup for the video programs with about the weight of all else. It takes about a third
+**Left for the first real machine:** a cgroup for the video programs with about the weight of all else. It takes about a third
 off the p99 and leaves it at 2 to 3 ms. It needs `CGROUP_SCHED` in the kernel, a second group that the app may put its own programs
 into, and on Docker a writable cgroup, which a container does not have by itself. To come under 1 ms, the order would have to leave
 without waiting for the app: flows judged in a small program of their own, which alone gets real priority. Neither was built.
