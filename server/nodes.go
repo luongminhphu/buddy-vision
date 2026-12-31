@@ -732,7 +732,7 @@ func (a *app) saveReadings(spokeID int64, list []spoke.Reading, now time.Time) e
 			continue
 		}
 		if x.State != r.State {
-			if x.Starts(x.State, r.State) && !r.Late && !r.First && now.Unix()-r.At < int64(turnFresh/time.Second) {
+			if x.Starts(x.State, r.State) && !r.Late && now.Unix()-r.At < int64(turnFresh/time.Second) {
 				turns = append(turns, x.turned(r.State, r.Value, time.Unix(r.At, 0)))
 			}
 			x.State, x.Since = r.State, r.At

@@ -18,5 +18,7 @@ test('a warning about the Zigbee stick keeps the way to pair', () => {
   assert.deepEqual(stickActions({ phase: 'running', warning: 'x' }, 0), ['retry', 'pair']);
   assert.deepEqual(stickActions({ phase: 'running', warning: 'x' }, 9), ['retry']); // already pairing
   assert.deepEqual(stickActions({ phase: 'failed' }, 0), ['retry']);
+  assert.deepEqual(stickActions({ phase: 'running', warning: 'x', full: true }, 0), ['pair']); // trying again frees no room
+  assert.deepEqual(stickActions({ phase: 'running', warning: 'x', full: true, counter: true }, 0), ['retry', 'pair']);
   assert.deepEqual(stickActions({ phase: 'gone' }, 0), []);
 });

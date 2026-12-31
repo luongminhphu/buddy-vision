@@ -144,15 +144,27 @@ func TestFlowAtOnce(t *testing.T) {
 	eventually(t, "its run", func() bool { return runs() == 3 })
 	call("PUT", "/api/gadgets/"+jsonOf(gadgetID), map[string]any{"id": gadgetID, "name": "Đèn", "kind": "light"}, nil)
 
-	// After a start, what a sensor says first switches nothing, though the database had it otherwise.
+	// After a start, what a sensor says first is a turn when the database holds something else, such as a door opened
+	// while the server was away, or one whose order was not written down before the power went.
+	restart := func() {
+		a.nodes.station.Forget()
+		a.giveSetupHere()
+		d = newMQTTDevice(t, got.Password, "zigbee2mqtt/+/set")
+		d.say("zigbee2mqtt/bridge/devices", string(list))
+		d.say(door, `{"contact":false}`)
+	}
 	shut()
-	a.nodes.station.Forget()
-	a.giveSetupHere()
-	d = newMQTTDevice(t, got.Password, "zigbee2mqtt/+/set")
-	d.say("zigbee2mqtt/bridge/devices", string(list))
-	d.say(door, `{"contact":false}`)
-	eventually(t, "heard", func() bool { s, _ := a.store.sensors(); return s[0].State == "high" })
-	if ordered(2*time.Second) || runs() != 3 {
-		t.Fatal("switched by a first reading")
+	if _, err := a.store.db.Exec(`UPDATE gadgets SET is_on = FALSE, off_at = 0`); err != nil {
+		t.Fatal(err)
+	}
+	restart()
+	if !ordered(10 * time.Second) {
+		t.Fatal("an opening told first after a start is lost")
+	}
+	eventually(t, "its run and time limit", func() bool { g, _ := a.store.gadget(gadgetID); return runs() == 4 && g.OffAt > time.Now().Unix() })
+	time.Sleep(1100 * time.Millisecond)
+	restart()
+	if ordered(2*time.Second) || runs() != 4 {
+		t.Fatal("switched by what the database held already")
 	}
 }

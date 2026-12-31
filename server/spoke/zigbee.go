@@ -35,10 +35,10 @@ type ZigbeeState struct {
 
 	// only of our own driver, see zigbee_own.go
 	Trouble   Trouble `json:"-"`
-	Full      bool    `json:"-"` // no more devices fit
-	Counter   bool    `json:"-"` // the stick did not take over the frame counter
-	Unwilling int     `json:"-"` // devices that would not be set up to report
-	Zone      bool    `json:"-"` // a sensor warns of something that the app does not know
+	Full      bool    `json:"full"`    // no more devices fit
+	Counter   bool    `json:"counter"` // the stick did not take over the frame counter
+	Unwilling int     `json:"-"`       // devices that would not be set up to report
+	Zone      bool    `json:"-"`       // a sensor warns of something that the app does not know
 }
 
 // hear is called with the gateway's lock, and what stands after "bridge/" in the topic.

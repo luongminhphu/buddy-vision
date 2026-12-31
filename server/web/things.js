@@ -31,7 +31,8 @@ export const turns = (x, ...more) => (more.some(s => sort(s) !== sort(x)) ? [['h
 
 // What can be done with a stick in use. A warning adds "try again" and takes nothing away.
 export function stickActions(z, until) {
-  const retry = z.phase === 'failed' || Boolean(z.warning);
+  // Trying again frees no room. The counter's warning goes before that one, see zigbee.go.
+  const retry = z.phase === 'failed' || Boolean(z.warning) && !(z.full && !z.counter);
   return [retry && 'retry', z.phase === 'running' && !until && 'pair'].filter(Boolean);
 }
 

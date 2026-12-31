@@ -57,8 +57,6 @@ type Reading struct {
 	Value  *float64 `json:"value"`
 	State  string   `json:"state"`          // ok | low | high | silent
 	Late   bool     `json:"late,omitempty"` // the spoke was alone, and did what could be done
-	// The first since this program started that says something: news, but no start of a flow.
-	First bool `json:"first,omitempty"`
 }
 
 // Setup is all that the hub wants this place to have. It is kept on the disk, so a restart without internet loses nothing.
@@ -373,10 +371,11 @@ func (s *Station) note(ctx context.Context, w *watched, value *float64, there bo
 		return false
 	}
 	cut := s.cut(now)
+	// The first after a start may be what the database holds already: only the ordinary way can tell, so not Instant.
 	first := was == "" || there && !w.seen
 	w.seen = w.seen || there
-	r := Reading{w.ID, max(now.Unix(), w.last+1), value, w.state, cut, first} // two in one second are two all the same
-	if r.At > now.Unix()+5 {                                                  // the clock was set back
+	r := Reading{w.ID, max(now.Unix(), w.last+1), value, w.state, cut} // two in one second are two all the same
+	if r.At > now.Unix()+5 {                                           // the clock was set back
 		r.At = now.Unix()
 	}
 	w.last = r.At
@@ -385,10 +384,10 @@ func (s *Station) note(ctx context.Context, w *watched, value *float64, there bo
 		if !s.alone.linked {
 			s.write(now)
 		}
-		if !first && w.Starts(was, w.state) {
+		if w.Starts(was, w.state) {
 			if cut {
 				s.sensed(ctx, w.ID, w.state, now)
-			} else if s.Instant != nil {
+			} else if s.Instant != nil && !first {
 				s.Instant(w.ID, w.state, r.At)
 			}
 		}

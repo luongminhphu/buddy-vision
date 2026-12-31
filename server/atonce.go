@@ -162,7 +162,9 @@ func (a *app) switchAtOnce(x automation, o occurrence, targets []gadget) {
 }
 
 // stored writes, and tries again for two minutes where that fails.
-// shortcut: a server that stops in between leaves a light on without its off_at, until somebody switches it off.
+// A power cut between an order and its commit: the database holds the old state, so the same report is a turn again after
+// the start and "on" is said once more, which is the same as once. Only then does the light get its off_at back.
+// shortcut: until that report comes again it stays on with no time limit; write off_at first if that matters more than speed.
 func stored(write func() error) {
 	var err error
 	for _, wait := range []time.Duration{0, time.Second, 5 * time.Second, 30 * time.Second, 90 * time.Second} {
