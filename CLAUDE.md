@@ -57,6 +57,22 @@ Người dùng chọn ngày 30/12/2026: Buddy OS chạy trên nhân Linux 7.3 r�
 - **Người dùng đánh giá bằng kết quả trên máy thật**, không cần đọc code: app chạy liên tục 30 ngày, rút điện 20 lần không mất dữ liệu đã báo là lưu xong, bản cập nhật lỗi thì tự quay về bản cũ. Chưa đạt cả ba thì chưa thay Docker, và phải nói rõ điều nào mới thử trên máy ảo.
 - **Không viết lại thứ của app đang chạy tốt** chỉ vì nó không phải của mình.
 
+### Định hướng: Smart IoT
+
+Người dùng chọn ngày 31/12/2026: phát triển Buddy OS thành hệ điều hành hỗ trợ tốt nhất và tối ưu nhất cho Smart IoT. Camera là một loại thiết bị trong số đó, cùng với cảm biến, đèn, ổ cắm, rèm, khoá, công tơ và thiết bị của các nhà khác.
+
+Buddy OS vẫn chỉ chạy Buddy Vision, không phải hệ điều hành chung để cài chương trình khác. "App không cần thì bỏ" vẫn đứng đầu: thêm một chuẩn kết nối khi app có tính năng dùng tới nó, trong cùng lần làm.
+
+- **Nói thẳng với thiết bị**: phần của mình nói trực tiếp với cổng USB, cổng nối tiếp, Bluetooth và mạng. Không thêm dịch vụ, Node.js, Python hay container đứng giữa. Thay một cầu nối có sẵn như Zigbee2MQTT chỉ khi bản của mình qua được cùng bộ thử và nhận được các thiết bị người dùng đang có.
+- **Một mô hình thiết bị**: mọi chuẩn đều cho ra cùng một kiểu thiết bị, số đo và lệnh, theo cách `server/spoke/gateway.go` đang làm. *Tự động hoá*, *Thông báo* và trang *Thiết bị* không cần biết thiết bị nói chuẩn nào.
+- **Thứ tự**: các chuẩn app đã có, gồm MQTT, Matter qua mạng nhà và Modbus TCP, rồi Zigbee qua USB, Bluetooth năng lượng thấp để thêm thiết bị Matter, Thread, sau cùng là Z-Wave và chuẩn khác khi có nhu cầu thật.
+- **Chạy tại nhà, không cần Internet**: nhận tin, tự động hoá và ra lệnh vẫn chạy khi mất mạng ngoài. Mất Hub thì Spoke tự lo phần của nhà đó.
+- **Phản ứng nhanh và đều**: đo từ lúc cảm biến báo tới lúc lệnh rời máy, trung vị và p99, cả khi máy đang xử lý video. Phần xử lý của mình dưới 1 ms. Thời gian của sóng vô tuyến và thiết bị ghi riêng. Việc của thiết bị được ưu tiên hơn việc nhận diện và nén video.
+- **Không mất và không làm hai lần**: lệnh và sự kiện quan trọng được lưu trước khi báo xong. Khởi động lại thì đọc trạng thái thật của thiết bị, không phát lại lệnh cũ. Danh sách thiết bị và khoá ghép nối nằm trong bản sao lưu và đi theo sang Hub phụ.
+- **An toàn**: thiết bị IoT được coi là không đáng tin. Mỗi thiết bị một khoá khi chuẩn cho phép, chỉ được nói phần của nó, và không tới được cơ sở dữ liệu hay Internet qua Buddy OS. Khoá cửa không tự mở bằng tự động hoá. IPv6 nếu cần cho Matter hoặc Thread thì chỉ mở trong nhà, không nghe từ Internet.
+- **Cắm vào là nhận**: cắm USB thu phát hoặc thiết bị mới thì app tự nhận ra và hỏi một câu để thêm. Rút ra thì phần còn lại vẫn chạy và app báo rõ.
+- **Chứng minh bằng thiết bị**: mỗi chuẩn có bộ thiết bị giả lập chạy trong phép thử tự động, gồm mất sóng, gói hỏng và mất điện. Chưa thử với thiết bị thật thì ghi rõ trong app và trong ghi chú phát hành.
+
 ### Cầu nối phần cứng
 
 Người dùng yêu cầu ngày 30/12/2026: phần Rust tương tác sâu và trực tiếp với phần cứng, là cầu nối trong suốt, bỏ các bước trung gian và chuyển đổi.
