@@ -1080,5 +1080,7 @@
 "USB chưa nhận lại số đếm của mạng nên thiết bị cũ có thể không trả lời. Hãy rút USB, cắm lại rồi thử lại.": "The stick did not take back the network's counter, so paired devices may not answer. Unplug the stick, plug it in again, then try again.",
 "Đã đủ 250 thiết bị, không thêm được nữa.": "There are 250 devices already. No more fit.",
 "Có thiết bị chưa chịu gửi số liệu. Hãy đánh thức thiết bị rồi bấm Thử lại.": "A device has not agreed to send its readings. Wake the device, then press Try again.",
-"Hiện chỉ dùng được USB Zigbee chip Silicon Labs.": "For now only Zigbee sticks with a Silicon Labs chip work."
+"Hiện chỉ dùng được USB Zigbee chip Silicon Labs.": "For now only Zigbee sticks with a Silicon Labs chip work.",
+"USB này không nhận số đếm của mạng Zigbee nên app không dùng được. Hãy nâng firmware cho USB hoặc dùng USB khác.": "This stick does not take back the Zigbee network's counter, so the app can't use it. Update the stick's firmware or use another stick.",
+"Có cảm biến báo động một loại app chưa hiểu nên app không báo được.": "A sensor warns of a kind the app does not know yet, so the app can't pass it on."
 }

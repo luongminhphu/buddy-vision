@@ -58,12 +58,13 @@ type OwnZigbee struct {
 type Trouble string
 
 const (
-	ZigbeeSilent   Trouble = "silent" // the stick does not answer
-	ZigbeeOldStick Trouble = "old"    // its firmware is too old
-	ZigbeeOldApp   Trouble = "new"    // its firmware is newer than the app knows
-	ZigbeeNoState  Trouble = "state"  // the network's data can't be read and the stick has none
-	ZigbeeBroken   Trouble = "broken" // the driver ended without saying why
-	ZigbeeNoPort   Trouble = "port"   // the port could not be had
+	ZigbeeSilent   Trouble = "silent"  // the stick does not answer
+	ZigbeeOldStick Trouble = "old"     // its firmware is too old
+	ZigbeeOldApp   Trouble = "new"     // its firmware is newer than the app knows
+	ZigbeeNoState  Trouble = "state"   // the network's data can't be read and the stick has none
+	ZigbeeBroken   Trouble = "broken"  // the driver ended without saying why
+	ZigbeeCounter  Trouble = "counter" // the stick does not take over the frame counter
+	ZigbeeNoPort   Trouble = "port"    // the port could not be had
 )
 
 type orderDone struct {
@@ -234,6 +235,8 @@ func (z *OwnZigbee) once(ctx context.Context, s *Station, stick ZigbeeStick) Tro
 		slog.Warn("Zigbee", "why", why, "exit", code)
 	}
 	switch {
+	case code == 4 && strings.Contains(why, "frame counter"):
+		return ZigbeeCounter
 	case code == 3:
 		return ZigbeeSilent
 	case code == 4 && strings.Contains(why, "update the app"):
@@ -335,8 +338,8 @@ func (z *OwnZigbee) hear(s *Station, l *driverLine) {
 			}
 		}
 	case "problem":
-		if l.What == "counter" {
-			z.warnings["counter"] = true
+		if l.What == "counter" || l.What == "zone" {
+			z.warnings[l.What] = true
 		} else if len(z.problems) < 250 {
 			if z.problems == nil {
 				z.problems = map[string]bool{}
@@ -622,7 +625,7 @@ func (z *OwnZigbee) state() ZigbeeState {
 	z.mu.Lock()
 	defer z.mu.Unlock()
 	state := ZigbeeState{Online: z.ready, Until: z.until, Meeting: z.meeting != "", Failed: z.failed, Trouble: z.trouble,
-		Full: z.warnings["full"], Counter: z.warnings["counter"], Unwilling: len(z.problems)}
+		Full: z.warnings["full"], Counter: z.warnings["counter"], Unwilling: len(z.problems), Zone: z.warnings["zone"]}
 	if state.Until < time.Now().Unix() {
 		state.Until = 0
 	}

@@ -230,6 +230,7 @@ var zigbeeTroubles = map[spoke.Trouble]string{
 	spoke.ZigbeeOldApp:   "Phần mềm trong USB này mới hơn app biết. Hãy cập nhật app rồi thử lại.",
 	spoke.ZigbeeNoState:  "Dữ liệu mạng Zigbee bị hỏng. Hãy khôi phục một bản sao lưu rồi thử lại.",
 	spoke.ZigbeeBroken:   "Phần Zigbee dừng đột ngột. App tự thử lại.",
+	spoke.ZigbeeCounter:  "USB này không nhận số đếm của mạng Zigbee nên app không dùng được. Hãy nâng firmware cho USB hoặc dùng USB khác.",
 	spoke.ZigbeeNoPort:   "App không mở được USB này. Hãy rút ra, cắm lại rồi thử lại.",
 }
 
@@ -256,6 +257,8 @@ func (a *app) ownZigbeeNow(w http.ResponseWriter, v *zigbeeView) {
 		v.Warning = said(w, "USB chưa nhận lại số đếm của mạng nên thiết bị cũ có thể không trả lời. Hãy rút USB, cắm lại rồi thử lại.")
 	case v.Full:
 		v.Warning = said(w, "Đã đủ 250 thiết bị, không thêm được nữa.")
+	case v.Zone:
+		v.Warning = said(w, "Có cảm biến báo động một loại app chưa hiểu nên app không báo được.")
 	case v.Unwilling > 0:
 		v.Warning = said(w, "Có thiết bị chưa chịu gửi số liệu. Hãy đánh thức thiết bị rồi bấm Thử lại.")
 	}

@@ -282,5 +282,8 @@ func TestOwnZigbee(t *testing.T) {
 
 	// and one that is pulled out while the port stays is told as not answering
 	stick.do("pull")
-	eventually(t, "silent", func() bool { z := here().Zigbee; return z.Phase == "failed" && strings.Contains(z.Problem, "không trả lời") })
+	eventually(t, "silent", func() bool {
+		z := here().Zigbee
+		return z.Phase == "failed" && strings.Contains(z.Problem, "không trả lời")
+	})
 }
