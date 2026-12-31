@@ -157,7 +157,12 @@ struct OpensWanted: ViewModifier {
                 guard let wanted = session.wanted else { return }
                 if let link = wanted.link {
                     if link == "/#/manage" || link == "/#/settings/gadgets" { // the admin's pages: a notification can outlive the role
-                        if session.user == nil { await session.refresh() } // just started: nobody is known yet
+                        await session.refresh() // the role may have changed while the app was away
+                        while session.user == nil { // a cold start without network: until the server answers
+                            guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+                            await session.refresh()
+                        }
+                        if Task.isCancelled { return } // a newer tap took its place
                         if session.role == .admin {
                             await Session.closeEverything()
                             if link == "/#/manage" { managing = true } else { devices = true }

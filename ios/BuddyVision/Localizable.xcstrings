@@ -101,6 +101,16 @@
     }
    }
   },
+  "%@ giây mỗi ảnh": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ s a picture"
+     }
+    }
+   }
+  },
   "%@ giờ": {
    "localizations": {
     "en": {
@@ -2481,6 +2491,16 @@
     }
    }
   },
+  "Bản nhận ra người tải về không đúng chữ ký hoặc cũ hơn bản đã có.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The download for finding people isn't properly signed, or is older than the one it had."
+     }
+    }
+   }
+  },
   "Bản này chỉ thay đổi bên trong, cách dùng không đổi.": {
    "localizations": {
     "en": {
@@ -3617,6 +3637,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The camera sent no picture for this event."
+     }
+    }
+   }
+  },
+  "Camera chỉ báo chuyển động thì Spoke tự xem ảnh. Thấy người là làm như camera báo người.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When a camera only reports movement, the Spoke looks at the picture itself. If it sees somebody, it acts as if the camera had reported a person."
      }
     }
    }
@@ -5531,6 +5561,16 @@
     }
    }
   },
+  "Chưa tải được phần nhận ra người từ Hub.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The part that finds people couldn't be downloaded from the Hub."
+     }
+    }
+   }
+  },
   "Chưa tải được sự kiện": {
    "localizations": {
     "en": {
@@ -5637,6 +5677,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "No face registered yet."
+     }
+    }
+   }
+  },
+  "Chưa được": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not working yet"
      }
     }
    }
@@ -13163,6 +13213,26 @@
     }
    }
   },
+  "Máy này không làm được": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This machine can't do it"
+     }
+    }
+   }
+  },
+  "Máy này quá chậm để nhận ra người: không trả lời trong một phút.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This machine is too slow to find people: no answer within a minute."
+     }
+    }
+   }
+  },
   "Máy phải nằm trong mạng của Hub hoặc Spoke. Thiết bị chỉ có dây RS485 cần một bộ chuyển sang Modbus TCP. Modbus không có mật khẩu, nên để máy trong mạng riêng. Hub và Spoke hỏi mỗi 30 giây, đừng dùng thay thiết bị an toàn của máy.": {
    "localizations": {
     "en": {
@@ -16445,6 +16515,16 @@
     }
    }
   },
+  "Phần nhận ra người không chạy được trên máy này.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The part that finds people doesn't run on this machine."
+     }
+    }
+   }
+  },
   "Phần này chưa được thử trên chip thật. Mới dùng được Hailo-8. Trên Linux, app chỉ dùng được chip khi hệ điều hành giao chip cho app. Khuôn mặt vẫn do bộ xử lý nhận ra. Tệp của Hailo do máy chủ tải thẳng từ hãng, theo giấy phép của hãng.": {
    "localizations": {
     "en": {
@@ -17391,6 +17471,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Layout"
+     }
+    }
+   }
+  },
+  "Sẵn sàng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Ready"
      }
     }
    }
@@ -21031,6 +21121,16 @@
     }
    }
   },
+  "Tự nhận ra người": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Finds people by itself"
+     }
+    }
+   }
+  },
   "Tự nhận ra người đang tắt.": {
    "localizations": {
     "en": {
@@ -21317,16 +21417,6 @@
      "stringUnit": {
       "state": "translated",
       "value": "Go to Settings, Automations, the Family group, then press Use this one. You can change the hours and minutes."
-     }
-    }
-   }
-  },
-  "Camera chỉ báo chuyển động thì Spoke tự xem ảnh. Thấy người là làm như camera báo người.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "When a camera only reports movement, the Spoke looks at the picture itself. If it sees somebody, it acts as if the camera had reported a person."
      }
     }
    }
@@ -23387,6 +23477,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Switching. This page reconnects by itself."
+     }
+    }
+   }
+  },
+  "Đang chuẩn bị": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Getting ready"
      }
     }
    }

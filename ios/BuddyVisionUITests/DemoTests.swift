@@ -1347,6 +1347,13 @@ final class DemoTests: XCTestCase {
         agree.tap()
         XCTAssertTrue(system.waitForNonExistence(timeout: 5))
         XCTAssertTrue(said("Chưa tự làm gì", app).exists)
+        let again = app.buttons["Thử lại"]
+        dig(again, app)
+        XCTAssertTrue(said("Máy này quá chậm", app).exists)
+        again.tap()
+        XCTAssertTrue(said("0,9 giây mỗi ảnh", app).appears(within: 5))
+        XCTAssertTrue(again.waitForNonExistence(timeout: 5))
+        shot("216-finder")
         for _ in 0 ..< 6 where !app.staticTexts["Thời gian trả lời"].exists { app.swipeUp() }
         shot("171-node-charts")
         for _ in 0 ..< 6 { app.swipeUp() }

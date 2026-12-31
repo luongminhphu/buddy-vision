@@ -114,6 +114,7 @@ final class DemoHome {
     private var second = SecondHub.News(possible: true, state: "ready", machine: "192.168.1.10", at: "192.168.1.11", host: "buddy-2", percent: 100, seen: DemoHome.ago(0))
     private var behind: Set = [2] // homes whose spoke has an older version
     private var oldSystem: Set = [2]
+    private var slowFinder: Set = [2] // homes whose spoke failed to find people, until "Thử lại"
     private var outside = Channels(channels: [.init(kind: "email", on: true, target: "nha@example.com", sentAt: DemoHome.ago(95), error: ""), .init(kind: "teams", on: false, target: "", sentAt: 0, error: ""),
                                               .init(kind: "discord", on: false, target: "", sentAt: 0, error: "")],
                                    mail: .init(source: "app", server: "smtp.example.com:587", user: "nha@example.com", from: "nha@example.com"))
@@ -399,6 +400,7 @@ final class DemoHome {
             return try json([Nodes.Number(path: "/rpc/Shelly.GetStatus", field: "wifi.rssi", value: -58), .init(path: "/rpc/Shelly.GetStatus", field: "temperature:0.tC", value: 4.2)])
         case ("POST", "nodes", "system"): oldSystem.remove(Int(id) ?? 0)
         case ("POST", "nodes", "update"): behind.remove(Int(id) ?? 0)
+        case ("POST", "nodes", "finder"): slowFinder.remove(Int(id) ?? 0)
         case ("GET", "gateways", _): return try json(gates)
         case ("GET", "nodes", "gateway"): return try json([Gateway.Joinable(address: "192.168.1.71", name: "Shelly Plug", make: "Shelly", state: "free", server: ""), .init(address: "192.168.1.72", name: "Tasmota", make: "Tasmota", state: "elsewhere", server: "192.168.1.5")])
         case ("PUT", "nodes", "gateway"):
@@ -439,9 +441,10 @@ final class DemoHome {
         case ("GET", "nodes", _):
             func node(_ s: Spoke) -> Nodes.Node {
                 let state = s.joinedAt == 0 ? "waiting" : s.locked ? "locked" : s.online ? "good" : "lost"
+                let finder: Nodes.Finder? = s.id == 0 || !s.online ? nil : slowFinder.contains(s.id) ? .init(state: "failed", why: "slow") : .init(state: "ready", seconds: 0.9)
                 return .init(id: s.id, name: s.name, online: s.online, host: s.host, networks: s.networks, cameras: s.cameras, joinedAt: s.joinedAt, lastSeen: s.lastSeen, card: s.card, state: state, reasons: [],
                       health: s.online ? .init(cpu: 14, memory: 38, disk: 27, temperature: 51, uptime: 19 * 86400) : nil, delay: s.online && s.id > 0 ? 38 : nil, traffic: s.online && s.id > 0 ? 2.4e6 : nil, checked: Self.ago(0),
-                      version: s.joinedAt == 0 ? "" : behind.contains(s.id) ? "waiting" : "current", failure: "", system: s.id == 0 ? nil : .init(built: Self.ago(60 * 24 * 40), version: oldSystem.contains(s.id) ? "waiting" : "current", failure: ""), alone: s.id == 0 || !s.online ? nil : rules.keep ? .init(cameras: 2, flows: 1) : .init(cameras: 0, flows: 0), setup: s.online ? "given" : "waiting", setupAt: s.online ? Self.ago(130) : 0, lockedAt: s.lockedAt)
+                      version: s.joinedAt == 0 ? "" : behind.contains(s.id) ? "waiting" : "current", failure: "", system: s.id == 0 ? nil : .init(built: Self.ago(60 * 24 * 40), version: oldSystem.contains(s.id) ? "waiting" : "current", failure: ""), alone: s.id == 0 || !s.online ? nil : rules.keep ? .init(cameras: 2, flows: 1) : .init(cameras: 0, flows: 0), finder: finder, setup: s.online ? "given" : "waiting", setupAt: s.online ? Self.ago(130) : 0, lockedAt: s.lockedAt)
             }
             return try json(Nodes(nodes: [node(Spoke(id: 0, name: "", online: true, host: "buddy", networks: ["192.168.1.0/24"], cameras: cameras.count, joinedAt: 1, lastSeen: Self.ago(0), link: "", card: true))] + spokes.map(node), sensors: sensors, byItself: byItself))
         case (_, "nodes", _): byItself = (body.flatMap { try? JSONDecoder().decode([String: Bool].self, from: $0) })?["byItself"] ?? byItself

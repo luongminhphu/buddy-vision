@@ -10,6 +10,30 @@ nonisolated struct Nodes: Codable {
     nonisolated struct System: Codable { var built: Int; var version, failure: String }
     /// What it does while the hub can't be reached.
     nonisolated struct Alone: Codable { var cameras, flows: Int }
+    /// Whether it finds people by itself while cut off.
+    nonisolated struct Finder: Codable {
+        var state: String // ready, fetching, unsupported or failed
+        var seconds: Double? // for one picture, lately
+        var why, error: String? // of failed: refused, fetch, run or slow; and the program's own words
+
+        var words: String {
+            switch state {
+            case "ready": if let took = seconds, took > 0 { tr("\(took.formatted(.number.precision(.fractionLength(0 ... 1)))) giây mỗi ảnh") } else { tr("Sẵn sàng") }
+            case "fetching": tr("Đang chuẩn bị")
+            case "unsupported": tr("Máy này không làm được")
+            default: tr("Chưa được")
+            }
+        }
+        var reason: String? {
+            switch why ?? "" {
+            case "refused": tr("Bản nhận ra người tải về không đúng chữ ký hoặc cũ hơn bản đã có.")
+            case "fetch": tr("Chưa tải được phần nhận ra người từ Hub.")
+            case "run": tr("Phần nhận ra người không chạy được trên máy này.")
+            case "slow": tr("Máy này quá chậm để nhận ra người: không trả lời trong một phút.")
+            default: nil
+            }
+        }
+    }
     /// An update that waits for a yes.
     struct Update { var node: Node; var system = false }
 
@@ -31,6 +55,7 @@ nonisolated struct Nodes: Codable {
         var failure: String // of the last update, in the program's own words
         var system: System?
         var alone: Alone? // nil while unknown
+        var finder: Finder? // nil unless working alone is on and the spoke told; an older server says nothing
         var setup: String // given, waiting or failed
         var setupAt: Int
         var lockedAt: Int? // 0 unless an admin shut its machine out; an older server says nothing
@@ -455,6 +480,7 @@ private struct NodeView: View {
                     if alone.cameras > 0 { LabeledContent("Khi mất mạng", value: tr("Tự nghe \(String(alone.cameras)) camera, chạy \(String(alone.flows)) luồng")) }
                     else { NavigationLink { HomeRulesView(api: api) } label: { LabeledContent("Khi mất mạng", value: tr("Chưa tự làm gì")) } }
                 }
+                if id > 0, let finder = node.finder { LabeledContent("Tự nhận ra người", value: finder.words) }
                 DisclosureGroup("Số liệu chi tiết") {
                     VStack(spacing: 12) {
                         if let x, x.uptime > 0 { LabeledContent("Máy bật được", value: Nodes.long(x.uptime)) }
@@ -466,6 +492,10 @@ private struct NodeView: View {
                         if let system = node.system { LabeledContent("Hệ điều hành", value: "\(Nodes.Node.words(system.version)), \(Date(timeIntervalSince1970: TimeInterval(system.built)).formatted(date: .numeric, time: .omitted))") }
                         LabeledContent("Dữ liệu từ Hub", value: node.setupWords)
                     }
+                }
+                if id > 0, let finder = node.finder, finder.state == "failed" {
+                    if let why = finder.reason { failure(why) }
+                    Button("Thử lại") { run { try await api.perform("POST", "/api/nodes/\(id)/finder") } }.disabled(busy)
                 }
                 if node.setup == "failed" { Button("Gửi lại dữ liệu từ Hub") { run { try await api.perform("POST", "/api/nodes/\(id)/setup") } }.disabled(busy) }
                 if node.mayUpdate { Button(node.version == "failed" ? "Thử cập nhật lại" : "Cập nhật ngay") { updating = .init(node: node) } }
