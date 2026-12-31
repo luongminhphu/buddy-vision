@@ -77,6 +77,48 @@ Những thứ còn mượn và vì sao:
 | Mã hoá, TLS | Tự viết dễ có lỗ hổng không ai thấy | Chỉ chọn phần cần và bật lệnh mã hoá của chip, không sửa thuật toán | Không thay |
 | ffmpeg | Quá nhiều định dạng video của các hãng | Chỉ dựng các định dạng camera thật sự dùng, ảnh đi thẳng vào vùng nhớ mà phần nhận diện đọc | Thay từng phần khi có bộ giải mã riêng cho phần cứng |
 
+### Prompt dựng nhân Linux 7.3 cho Buddy OS
+
+Người dùng yêu cầu ngày 31/12/2026. Mỗi lần dựng, chỉnh hoặc nâng nhân thì giao nguyên phần này cho agent viết và agent phản biện, kèm máy đích và việc cụ thể của lần đó.
+
+> **Mục tiêu.** Dựng nhân Linux 7.3 nhỏ nhất, khởi động nhanh nhất và phục vụ Buddy Vision hiệu quả nhất, để các chương trình Rust phía trên nói thẳng với phần cứng. Không viết lại nhân bằng Rust.
+>
+> **Đọc trước.** `os/README.md`, `os/kernel/build.sh`, `common.config`, `arm64.config`, `x86_64.config`, `os/kernel/patches/`, và phần *Buddy OS* cùng *Cầu nối phần cứng* của file này.
+>
+> **Ranh giới giữa nhân và Rust**
+>
+> 1. Nhân giữ: khởi động chip, bộ nhớ, lịch chạy, ngắt, mạng, ổ đĩa, USB, lớp chắn bộ nhớ, driver camera, giải mã và chip AI.
+> 2. Rust giữ: `loader`, `init`, cập nhật, sức khoẻ máy, và phần trên của driver, mở thẳng `/dev/accel`, `/dev/video*`, `/dev/dri`, `/dev/dma_heap`. Việc nào làm được ở phía Rust với cửa sẵn có của nhân thì không thêm vào nhân.
+> 3. Linux chưa có driver thì viết module bằng Rust ngay trong cây nhân, và chỉ khi đó mới bật `CONFIG_RUST`. Không viết driver mới bằng C. Bản vá C chỉ để sửa lỗi nhỏ của mã có sẵn.
+> 4. Không có module nạp lúc chạy. Mọi thứ nằm sẵn trong nhân.
+>
+> **Cách làm**
+>
+> 1. **Nguồn**: cây `rpi-7.3.y` ở đúng commit và tổng kiểm tra trong `os/kernel/source`, một mã nguồn cho mọi máy. Có bản 7.3.x mới thì lên bản đó trước, chạy lại phép thử, rồi mới chỉnh.
+> 2. **Cấu hình**: bắt đầu từ `allnoconfig`. Mỗi nhóm tuỳ chọn có một dòng nói phần nào của app cần nó. Thứ chung nằm ở `common.config`, thứ của chip nằm ở file của chip. Tuỳ chọn xin mà nhân bỏ đi thì bản dựng phải dừng lại.
+> 3. **Đo mốc trước**: cỡ nhân, bộ nhớ nhân dùng, thời gian từ lúc có điện tới câu trả lời đầu tiên, rồi các việc thật của app: API p50 và p99, ghi PostgreSQL, chuyển video 8 camera, nhận diện, và phần trăm CPU khi rảnh.
+> 4. **Thử từng tuỳ chọn một**, theo bảng dưới. Mỗi lần ít nhất 5 lượt, xen kẽ bản cũ và bản mới, ghi trung vị và độ dao động. Chỉ giữ khi lợi ích lớn hơn dao động và không số nào khác xấu đi đáng kể.
+> 5. **Thử lại đủ bộ** `os/try/try.py` và `os/try/hub.py` trên cả hai loại chip với bản cuối, gồm mất điện, nhân hỏng, treo máy và bản cập nhật lỗi.
+> 6. **Ghi lại** ở `os/kernel/TUNING.md`: tuỳ chọn, số trước, số sau, giữ hay bỏ, lý do, đo trên máy nào.
+>
+> **Các tuỳ chọn cần thử**
+>
+> | Việc của app | Thử |
+> |---|---|
+> | Mọi việc | Tối ưu cả khối khi nối (`LTO_CLANG_THIN`), tối ưu theo cỡ hay theo tốc độ. Bỏ mã không ai gọi (`LD_DEAD_CODE_DATA_ELIMINATION`) chưa có cho hai loại chip này ở 7.3 |
+> | API trả lời nhanh khi đang xử lý video | `PREEMPT_LAZY` so với `PREEMPT`, `HZ` 250 so với 1000, `SCHED_CLUSTER` |
+> | PostgreSQL và mô hình AI đọc nhiều bộ nhớ | Trang nhớ lớn chỉ cho chương trình xin (`TRANSPARENT_HUGEPAGE_MADVISE`), trang 64 KB gộp trên ARM (`ARM64_CONTPTE`), chọn trang bỏ đi khi đầy (`LRU_GEN`) |
+> | Đọc hệ thống nén lúc khởi động | Kiểu nén nhân, cỡ khối erofs, giải nén theo từng nhân chip (`EROFS_FS_PCPU_KTHREAD`) |
+> | Video tới điện thoại qua mạng yếu | `TCP_CONG_BBR` so với cubic, đo trên đường truyền có mất gói |
+> | Video và chip AI không chép dữ liệu | `DMABUF_HEAPS`, bộ giải mã của Pi 5, `DRM_ACCEL` cùng driver của Intel, AMD, RK3588. Chỉ bật khi phần Rust dùng tới đã có trong cùng lần làm |
+> | Máy đích cụ thể | Lệnh riêng của chip, và tối ưu theo số đo chạy thật (`AUTOFDO_CLANG`), sau khi có máy thật |
+>
+> **Không đánh đổi.** Không tắt bản vá lỗi chip, `KASLR`, chống ghi đè bộ nhớ, `seccomp`, `landlock`, watchdog hay ghi chắc xuống đĩa để lấy tốc độ. Không vá thứ Linux sẽ tự sửa. Bản vá riêng giữ ít nhất, mỗi bản nói rõ vì sao và khi nào bỏ được.
+>
+> **Số đo nào tin được.** Máy ảo chạy từng lệnh chỉ dùng để so cỡ, bộ nhớ và đúng sai. Tốc độ đo trên máy ảo có tăng tốc phần cứng, cùng loại chip. Con số cho Pi 5 và chip AI chỉ được chốt trên máy thật. Trước đó ghi "chưa đo trên máy thật" và để giá trị mặc định của Linux.
+>
+> **Coi là xong khi** nhân dựng lại hai lần ra cùng một file, mọi phép thử đạt trên hai loại chip, không số nào kém mốc mà không có lý do, `TUNING.md` đầy đủ, và Fable đã phản biện theo quy trình bên dưới.
+
 ## Opus điều phối, Sonnet viết code, Fable phản biện
 
 Người dùng yêu cầu ngày 31/12/2026, áp dụng cho mọi việc viết code trong dự án: `server/`, `server/web/`, `ios/`, `os/`, `deploy/`. Dùng bản mới nhất có sẵn của mỗi model.
