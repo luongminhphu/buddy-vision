@@ -236,18 +236,18 @@ pub fn zone(kind: u16) -> Option<&'static str> {
 /// Numbers from Tuya's serial protocol and zigbee-herdsman-converters (MIT), src/devices/tuya.ts and lib/legacy.ts.
 fn tuya_points(data: &[u8]) -> impl Iterator<Item = (u8, f64)> + '_ {
     let mut r = Reader(data);
-    let mut some = r.u16().is_some();
+    if r.u16().is_none() {
+        r = Reader(&[]);
+    }
     std::iter::from_fn(move || {
-        while some {
-            let (Some(point), Some(kind), Some(n)) = (r.u8(), r.u8(), r.array().map(u16::from_be_bytes)) else { break };
-            let Some(bytes) = r.bytes(n.into()) else { break };
+        while let (Some(point), Some(kind), Some(n)) = (r.u8(), r.u8(), r.array().map(u16::from_be_bytes)) {
+            let bytes = r.bytes(n.into())?;
             if !(1..=5).contains(&kind) || bytes.is_empty() || bytes.len() > 4 {
                 continue;
             }
             let v = bytes.iter().fold(0u32, |v, &b| v << 8 | u32::from(b));
             return Some((point, if kind == 2 { f64::from(v as i32) } else { f64::from(v) }));
         }
-        some = false;
         None
     })
 }

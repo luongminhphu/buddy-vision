@@ -13,6 +13,8 @@ const VERSIONS: std::ops::RangeInclusive<u8> = 13..=19; // 19 changes none of th
 const ANSWER: Duration = Duration::from_secs(8);
 /// The answer to a command, or why the stick would not have it.
 type Answer = Result<Vec<u8>, u8>;
+/// Extended PAN id, PAN id, channel, update id.
+type Parameters = ([u8; 8], u16, u8, u8);
 /// Frames that the stick may have used since the counter was last written down.
 pub const COUNTER_JUMP: u32 = 100_000;
 /// The key every Zigbee device knows, "ZigBeeAlliance09": used only while joining is open.
@@ -242,7 +244,7 @@ impl Ember {
     }
 
     /// The network the stick leads, without its keys; None when it is somebody else's.
-    fn parameters(&mut self) -> Result<Option<([u8; 8], u16, u8, u8)>, Fail> {
+    fn parameters(&mut self) -> Result<Option<Parameters>, Fail> {
         let answer = self.command(GET_NETWORK_PARAMETERS, &[])?;
         let mut r = Reader(&answer);
         let status = self.status(&mut r)?;

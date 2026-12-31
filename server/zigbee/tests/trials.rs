@@ -390,7 +390,9 @@ fn hostile_input() {
     let mut bv = Bv::start(&stick.path, &dir.join("zigbee.json"));
     bv.event("ready");
     bv.open();
-    for device in [lamp(), plug(), door()] {
+    let switch = Device::new(0xA4C138000000000E, 0x100E, true, "_TZE204_atpwqgml", "TS0601", &[0, 0xEF00]);
+    let siren = Device::new(0x00124B000000000F, 0x100F, true, "Buddy", "siren", &[0, 0x502]);
+    for device in [lamp(), plug(), door(), switch, siren] {
         bv.joined(&stick, device);
     }
     let before = bv.memory();
@@ -403,13 +405,13 @@ fn hostile_input() {
             for _ in 0..50 {
                 let n = w.random(90) as usize;
                 let mut data: Vec<u8> = (0..n).map(|_| w.random(256) as u8).collect();
-                let nwk = [lamp().nwk, plug().nwk, door().nwk, w.random(65536) as u16][w.random(4) as usize];
-                let cluster = [0, 1, 6, 8, 0x13, 0x300, 0x402, 0x500, 0x702, 0x0B04, 0xEF00, 0xFCC0, 0x8001, 0x8004, 0x8005][w.random(15) as usize];
+                let nwk = [lamp().nwk, plug().nwk, door().nwk, 0x100E, 0x100F, w.random(65536) as u16][w.random(6) as usize];
+                let cluster = [0, 1, 6, 8, 0x0A, 0x13, 0x19, 0x300, 0x402, 0x403, 0x42A, 0x500, 0x502, 0x702, 0x0B04, 0xEF00, 0xFCC0, 0x8001, 0x8004, 0x8005, 0x8021][w.random(21) as usize];
                 let profile = if w.random(3) == 0 { 0 } else { 0x0104 };
                 // half of them start as something real would
                 if n > 3 && w.random(2) == 0 {
                     data[0] = [0x18, 0x08, 0x19, 0x1C][w.random(4) as usize];
-                    data[2] = [0x0A, 0x01, 0x00, 0x02, 0x0B][w.random(5) as usize];
+                    data[2] = [0x0A, 0x01, 0x00, 0x02, 0x07, 0x0B, 0x24][w.random(7) as usize];
                 }
                 match w.random(10) {
                     0 => {

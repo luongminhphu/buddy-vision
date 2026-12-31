@@ -361,7 +361,7 @@ impl Hub {
 
     /// What follows from a simple descriptor.
     fn plan(d: &mut Device, endpoint: u8, clusters: &[u16]) {
-        if clusters.contains(&zcl::BASIC) && !d.steps.iter().any(|s| matches!(s, Step::Basic(_))) && d.model.is_empty() {
+        if clusters.contains(&zcl::BASIC) && !d.steps.iter().any(|s| matches!(s, Step::Basic(_))) {
             d.steps.push_back(Step::Basic(endpoint));
         }
         if clusters.contains(&zcl::IAS_ZONE) {
@@ -423,10 +423,7 @@ impl Hub {
                 if clusters.contains(&zcl::IAS_WD) && !d.lock() {
                     self.tell(ieee, format!("{ep}/alarm"), "onOff", 0.0);
                 }
-                let Some(d) = self.devices.get_mut(&ieee) else { return true };
-                if d.steps.front() != Some(&step) {
-                    return true;
-                }
+
             }
             // status after the sequence
             Step::Bind(_, cluster) => {
@@ -612,7 +609,7 @@ impl Hub {
             (false, zcl::TIME, zcl::READ) => {
                 let (utc, offset) = clock();
                 let mut data = vec![0x18, h.sequence, zcl::READ_ANSWER];
-                for attribute in body.chunks_exact(2).take(8).map(|a| u16::from_le_bytes([a[0], a[1]])) {
+                for attribute in body.as_chunks::<2>().0.iter().take(8).map(|&a| u16::from_le_bytes(a)) {
                     data.extend(attribute.to_le_bytes());
                     let (kind, value) = match attribute {
                         0x0000 => (0xE2, utc.to_le_bytes()),
@@ -919,9 +916,6 @@ impl Hub {
             return Ok(());
         }
         self.done(n, true, "asking");
-        if let Some(d) = self.devices.get_mut(&ieee) {
-            (d.model, d.maker) = Default::default();
-        }
         self.interview(radio, ieee)
     }
 
@@ -1125,4 +1119,139 @@ impl Hub {
 
 fn id_bytes(ieee: u64) -> Vec<u8> {
     ieee.to_le_bytes().to_vec()
+}
+
+/// What takes minutes or hours, with a radio that only notes what is sent and a clock that is moved.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::radio::{Network, Started};
+
+    #[derive(Default)]
+    struct Air(Vec<Message>);
+
+    impl Radio for Air {
+        fn fd(&self) -> std::os::fd::RawFd {
+            -1
+        }
+        fn start(&mut self, _: Option<&Network>, _: bool) -> Result<Started, Fail> {
+            Err(Fail::Restarted)
+        }
+        fn permit(&mut self, _: u8, _: Option<(u64, [u8; 16])>) -> Result<(), Fail> {
+            Ok(())
+        }
+        fn send(&mut self, m: &Message, _: u8) -> Result<bool, Fail> {
+            self.0.push(frame(m.nwk, m.profile, m.cluster, m.destination, m.data.clone()));
+            Ok(true)
+        }
+        fn poll(&mut self) -> Result<Vec<Event>, Fail> {
+            Ok(Vec::new())
+        }
+        fn waiting(&self) -> bool {
+            false
+        }
+        fn look(&mut self) -> Result<(u16, u8, u8, u32), Fail> {
+            Err(Fail::Restarted)
+        }
+        fn version(&self) -> u8 {
+            0
+        }
+    }
+
+    fn with(mains: bool, model: &str) -> Hub {
+        let mut hub = Hub { ieee: 1, ..Hub::default() };
+        hub.load(&json!({"devices": {id(2): {"nwk": 2, "mains": mains, "done": true, "model": model, "endpoints": [[1, [0, 0x406]]], "points": [["1/occupancy", "occupancy"]]}}}));
+        hub
+    }
+
+    fn said(hub: &mut Hub, fits: impl Fn(&Json) -> bool) -> bool {
+        hub.lines.drain(..).filter(|l| fits(l)).count() > 0
+    }
+
+    fn report(hub: &mut Hub, air: &mut Air) {
+        let m = frame(2, PROFILE, zcl::OCCUPANCY, 1, vec![0x18, 1, zcl::REPORT, 0, 0, 0x18, 1]);
+        hub.event(air, Event::Message(m)).unwrap();
+    }
+
+    #[test]
+    fn occupancy_that_only_says_yes_ends() {
+        let (mut hub, mut air) = (with(false, "lumi.sensor_motion.aq2"), Air::default());
+        report(&mut hub, &mut air);
+        let off = |l: &Json| l["e"] == "value" && l["value"] == 0.0;
+        let start = Instant::now();
+        hub.tick(&mut air, start + Duration::from_secs(89)).unwrap();
+        assert!(!said(&mut hub, off));
+        assert!(hub.due(start).is_some_and(|t| t <= start + OCCUPIED));
+        hub.tick(&mut air, start + Duration::from_secs(91)).unwrap();
+        assert!(said(&mut hub, off));
+        // others say "no" themselves
+        let mut hub = with(false, "other");
+        report(&mut hub, &mut air);
+        hub.lines.clear();
+        hub.tick(&mut air, start + Duration::from_secs(600)).unwrap();
+        assert!(!said(&mut hub, off));
+    }
+
+    #[test]
+    fn a_silent_mains_device_is_asked_and_then_told_gone() {
+        let (mut hub, mut air) = (with(true, "plug"), Air::default());
+        let start = Instant::now();
+        let online = |want: bool| move |l: &Json| l["e"] == "online" && l["online"] == want;
+        hub.tick(&mut air, start + Duration::from_secs(590)).unwrap();
+        assert!(air.0.is_empty());
+        for seconds in [601, 610, 619] {
+            hub.tick(&mut air, start + Duration::from_secs(seconds)).unwrap();
+        }
+        assert_eq!(air.0.len(), 3);
+        assert!(!said(&mut hub, online(false)));
+        hub.tick(&mut air, start + Duration::from_secs(628)).unwrap();
+        assert!(said(&mut hub, online(false)));
+        report(&mut hub, &mut air);
+        assert!(said(&mut hub, online(true)));
+    }
+
+    #[test]
+    fn a_battery_device_is_gone_after_a_day_of_silence() {
+        let (mut hub, mut air) = (with(false, "door"), Air::default());
+        let start = Instant::now();
+        let gone = |l: &Json| l["e"] == "online" && l["online"] == false;
+        hub.tick(&mut air, start + Duration::from_secs(24 * 3600)).unwrap();
+        assert!(!said(&mut hub, gone));
+        hub.tick(&mut air, start + Duration::from_secs(25 * 3600 + 1)).unwrap();
+        assert!(said(&mut hub, gone));
+        assert!(air.0.is_empty());
+        assert_eq!(hub.due(start), None, "nothing left to wake for");
+    }
+
+    #[test]
+    fn an_interview_that_stopped_is_tried_again_after_a_while() {
+        let (mut hub, mut air) = (Hub { ieee: 1, ..Hub::default() }, Air::default());
+        hub.event(&mut air, Event::Joined { nwk: 2, ieee: 2, new: true }).unwrap();
+        hub.devices.get_mut(&2).unwrap().mains = true;
+        hub.gave_up(2);
+        air.0.clear();
+        let start = Instant::now();
+        hub.tick(&mut air, start + Duration::from_secs(200)).unwrap();
+        assert!(air.0.is_empty());
+        hub.tick(&mut air, start + RETRY + Duration::from_secs(1)).unwrap();
+        assert_eq!(air.0.first().map(|m| m.cluster), Some(0x0002));
+    }
+
+    #[test]
+    fn a_full_table_drops_the_unfinished_first_and_says_when_it_is_full() {
+        let (mut hub, mut air) = (Hub { ieee: 1, ..Hub::default() }, Air::default());
+        for n in 0..MAX_DEVICES as u16 + 5 {
+            hub.event(&mut air, Event::Joined { nwk: n + 2, ieee: u64::from(n) + 2, new: true }).unwrap();
+        }
+        assert_eq!(hub.devices.len(), MAX_DEVICES);
+        assert!(!said(&mut hub, |l| l["e"] == "full"));
+        for d in hub.devices.values_mut() {
+            d.done = true;
+        }
+        for n in 0..3 {
+            hub.event(&mut air, Event::Joined { nwk: 1000 + n, ieee: 1000 + u64::from(n), new: true }).unwrap();
+        }
+        assert_eq!(hub.lines.iter().filter(|l| l["e"] == "full").count(), 1);
+        assert_eq!(hub.devices.len(), MAX_DEVICES);
+    }
 }

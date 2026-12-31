@@ -1,10 +1,10 @@
 //! bv-zigbee <port> <baud> <flow 0|1> <state file>: the coordinator of a Zigbee network, on a USB stick.
 //! flow 1 is RTS/CTS, 0 is XON/XOFF. The server starts it and speaks to it in lines of JSON.
 //!
-//! Out: {"e":"ready"}, "device", "value", "join", "left", "permit", "done" (the answer to order n), "restarting",
-//! "fatal". In: {"n":1,"do":"permit","seconds":254,"install":{"id":"0x..","code":".."}},
+//! Out: {"e":"ready"}, "device", "value", "join", "left", "online", "permit", "done" (the answer to order n),
+//! "problem" (binding, reporting, counter), "full", "restarting", "fatal". In: {"n":1,"do":"permit","seconds":254,"install":{"id":"0x..","code":".."}},
 //! {"n":2,"do":"set","id":"0x..","point":"1/onOff","value":1}, {"n":3,"do":"remove","id":"0x..","force":false},
-//! {"do":"list"}. It ends when stdin does. Exit: 2 usage, 3 the stick is gone, 4 the stick is not supported,
+//! {"n":4,"do":"again","id":"0x.."}, {"do":"list"}. It ends when stdin does. Exit: 2 usage, 3 the stick is gone, 4 the stick is not supported,
 //! 5 the state file.
 
 mod ash;

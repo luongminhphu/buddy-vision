@@ -71,6 +71,8 @@ pub struct Device {
     pub bound: Vec<u16>,
     /// Takes commands and does not carry them out.
     pub stubborn: bool,
+    /// Refuses to be bound and to report.
+    pub refuses: bool,
     pub commands: Vec<(u16, u8)>,
 }
 
@@ -78,7 +80,7 @@ impl Device {
     pub fn new(ieee: u64, nwk: u16, mains: bool, maker: &str, model: &str, clusters: &[u16]) -> Device {
         let mut d = Device {
             ieee, nwk, mains, awake: true, joined: false, endpoints: vec![(1, clusters.to_vec())], attributes: BTreeMap::new(),
-            install_key: None, told_home: None, enrolled: false, bound: vec![], stubborn: false, commands: vec![],
+            install_key: None, told_home: None, enrolled: false, bound: vec![], stubborn: false, refuses: false, commands: vec![],
         };
         d.set(0, 4, 0x42, &[&[maker.len() as u8], maker.as_bytes()].concat());
         d.set(0, 5, 0x42, &[&[model.len() as u8], model.as_bytes()].concat());
@@ -568,7 +570,10 @@ impl World {
                     out.extend(e.1.iter().flat_map(|c| c.to_le_bytes()));
                     out.push(0);
                 }
-                0x0021 => d.bound.push(u16::from_le_bytes([data[10], data[11]])),
+                0x0021 => {
+                    d.bound.push(u16::from_le_bytes([data[10], data[11]]));
+                    out[1] = if d.refuses { 0x8C } else { 0 };
+                }
                 0x0034 => {
                     d.joined = false;
                     // the stick tells that it left, before the device's own answer
@@ -624,6 +629,7 @@ impl World {
                     }
                     out.extend([0x04, 0]);
                 }
+                0x06 if d.refuses => out.extend([0x0B, 0x06, 0x81]),
                 0x06 => out.extend([0x07, 0]),
                 _ => return,
             }
@@ -822,7 +828,9 @@ pub fn folder(name: &str) -> std::path::PathBuf {
 
 impl Bv {
     pub fn start(port: &str, state: &std::path::Path) -> Bv {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_bv-zigbee")).args([port, "115200", "0"]).arg(state).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().unwrap();
+        // another build can be measured by naming it
+        let program = std::env::var("BV_BIN").unwrap_or_else(|_| env!("CARGO_BIN_EXE_bv-zigbee").into());
+        let mut child = Command::new(program).args([port, "115200", "0"]).arg(state).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().unwrap();
         let out = child.stdout.take().unwrap();
         let (tx, lines) = channel();
         std::thread::spawn(move || {
@@ -911,6 +919,16 @@ impl Bv {
     pub fn kill(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+
+    /// CPU time in ticks of 10 ms, and how often it woke.
+    pub fn used(&self) -> (u64, u64) {
+        let dir = format!("/proc/{}", self.child.id());
+        let stat = std::fs::read_to_string(format!("{dir}/stat")).unwrap_or_default();
+        let ticks = stat.rsplit(')').next().unwrap_or_default().split_whitespace().skip(11).take(2).filter_map(|v| v.parse::<u64>().ok()).sum();
+        let status = std::fs::read_to_string(format!("{dir}/status")).unwrap_or_default();
+        let woke = status.lines().find_map(|l| l.strip_prefix("voluntary_ctxt_switches:")?.trim().parse().ok()).unwrap_or(0);
+        (ticks, woke)
     }
 
     /// Resident memory in kB.
