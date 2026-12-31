@@ -1,6 +1,6 @@
 {
   "version": "1.46.0",
-  "date": "2026-12-31T18:33:00+07:00",
+  "date": "2026-12-31T19:33:00+07:00",
   "title": {"vi": "Chỉnh đèn sáng mờ, mở đóng rèm", "en": "Dim lights, move curtains"},
   "new": [
     {"vi": "Đèn chỉnh được độ sáng ở cổng thiết bị có thanh trượt ngay dưới công tắc.", "en": "A light at the device gateway that can be dimmed has a slider under its switch."},
