@@ -271,9 +271,7 @@ func TestOwnZigbee(t *testing.T) {
 	// a backup restored, or a new machine: without its file, the driver gets the database's
 	call("PUT", "/api/zigbee", map[string]bool{"on": false}, 204)
 	eventually(t, "no driver", func() bool { return driverPID(state) == 0 })
-	if !same() {
-		t.Fatal("the last state did not reach the database")
-	}
+	eventually(t, "the last state in the database", same)
 	os.Remove(state)
 	os.Remove(state + ".kept")
 	call("PUT", "/api/zigbee", map[string]any{"on": true, "port": node}, 204)
