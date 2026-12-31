@@ -205,16 +205,17 @@ impl World {
     }
 
     fn ezsp(&mut self, data: Vec<u8>) {
-        if self.waiting.len() < 200 {
-            self.waiting.push_back(data);
-        }
+        self.waiting.push_back(data);
     }
 
     pub fn callback(&mut self, id: u16, params: &[u8]) {
         let mut f = vec![0, 0x90, 0x01];
         f.extend(id.to_le_bytes());
         f.extend_from_slice(params);
-        self.ezsp(f);
+        // a stick that is flooded drops what devices say, never an answer
+        if self.waiting.len() < 200 {
+            self.ezsp(f);
+        }
     }
 
     fn status(&self, code: u32) -> Vec<u8> {
@@ -334,7 +335,7 @@ impl World {
                     assert!(!self.up, "the frame counter is set while the network is up");
                     self.pending_counter = u32::from_le_bytes(p[2..6].try_into().unwrap());
                 }
-                vec![0]
+                ok
             }
             0x0017 => {
                 if self.stored.is_some() {
@@ -512,7 +513,14 @@ impl World {
                     out.push(0);
                 }
                 0x0021 => d.bound.push(u16::from_le_bytes([data[10], data[11]])),
-                0x0034 => d.joined = false,
+                0x0034 => {
+                    d.joined = false;
+                    // the stick tells that it left, before the device's own answer
+                    let mut p = nwk.to_le_bytes().to_vec();
+                    p.extend(ieee.to_le_bytes());
+                    p.extend([2, 3, 0, 0]);
+                    self.callback(0x0024, &p);
+                }
                 _ => return,
             }
             return self.incoming(nwk, 0, cluster | 0x8000, 0, &out);
@@ -669,6 +677,8 @@ fn spoil(w: &mut World, mut bytes: Vec<u8>) -> Vec<Vec<u8>> {
 fn run(mut master: File, world: Arc<Mutex<World>>) {
     let mut inbox: Vec<u8> = vec![];
     let mut escaped = false;
+    let mut out: VecDeque<u8> = VecDeque::new();
+    unsafe { libc::fcntl(master.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) };
     loop {
         let mut p = libc::pollfd { fd: master.as_raw_fd(), events: libc::POLLIN, revents: 0 };
         unsafe { libc::poll(&mut p, 1, 2) };
@@ -708,12 +718,16 @@ fn run(mut master: File, world: Arc<Mutex<World>>) {
                 std::thread::sleep(Duration::from_millis(ms));
             }
             for bytes in spoil(&mut w, bytes) {
-                w.last_written = Instant::now();
-                let _ = master.write_all(&bytes);
+                out.extend(bytes);
             }
         }
         if let Some(noise) = w.noise.pop_front() {
-            let _ = master.write_all(&noise);
+            out.extend(noise);
+        }
+        if !out.is_empty() {
+            w.last_written = Instant::now();
+            let n = master.write(out.make_contiguous()).unwrap_or(0);
+            out.drain(..n);
         }
     }
 }

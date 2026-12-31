@@ -176,10 +176,11 @@ impl Ember {
         Err(Fail::Refused(if up { "the network did not come up" } else { "the stick did not leave its network" }.into()))
     }
 
-    fn set_value(&mut self, id: u8, value: &[u8]) -> Result<u8, Fail> {
+    fn set_value(&mut self, id: u8, value: &[u8]) -> Result<u32, Fail> {
         let mut p = vec![id, value.len() as u8];
         p.extend_from_slice(value);
-        self.command(SET_VALUE, &p)?.first().copied().ok_or_else(short)
+        let answer = self.command(SET_VALUE, &p)?;
+        self.status(&mut Reader(&answer))
     }
 
     fn policy(&mut self, id: u8, decision: u8) -> Result<(), Fail> {

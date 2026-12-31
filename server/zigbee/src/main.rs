@@ -128,7 +128,10 @@ impl Run {
                 match self.permit(seconds, only) {
                     Ok(()) => say(&json!({"e": "done", "n": n, "ok": true, "why": ""})),
                     Err(Fail::Refused(why)) => no(&why),
-                    Err(fail) => return Err(fail.into()),
+                    Err(fail) => {
+                        no("the stick failed, not confirmed");
+                        return Err(fail.into());
+                    }
                 }
             }
             Some("set") => self.hub.set(&mut *self.radio, n, ieee, order["point"].as_str().unwrap_or_default(), order["value"].as_f64().unwrap_or(f64::NAN))?,
@@ -197,6 +200,9 @@ impl Run {
                 Err(End::Radio(Fail::Restarted)) => self.restart()?,
                 Err(End::State(why)) if why.is_empty() => {
                     self.flush();
+                    if let (Ok(counter), Some(n)) = (self.radio.counter(), &mut self.network) {
+                        n.counter = counter.max(n.counter);
+                    }
                     return self.save();
                 }
                 Err(end) => return Err(end),

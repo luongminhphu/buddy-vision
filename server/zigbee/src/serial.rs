@@ -76,6 +76,12 @@ impl Port {
                 Ok(n) => data = &data[n..],
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock && patience > 0 => {
                     patience -= 1;
+                    // an XOFF made up by noise, with no XON to follow, would hold our output for ever
+                    if patience % 10 == 0 {
+                        // Linux resumes only what was stopped by TCOOFF, so stop first
+                        unsafe { libc::tcflow(self.fd(), libc::TCOOFF) };
+                        unsafe { libc::tcflow(self.fd(), libc::TCOON) };
+                    }
                     let mut p = libc::pollfd { fd: self.fd(), events: libc::POLLOUT, revents: 0 };
                     unsafe { libc::poll(&mut p, 1, 50) };
                 }

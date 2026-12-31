@@ -341,6 +341,8 @@ fn a_bad_line_loses_nothing() {
     bv.event("ready");
     bv.open();
     bv.joined(&stick, lamp());
+    // a stray XOFF with no XON after it, as noise on the line makes one
+    stick.lock().noise.push_back(vec![0x13]);
     stick.lock().faults = Faults { lose: 60, damage: 60, repeat: 60, delay_ms: 3 };
     for turn in 0..40 {
         let on = f64::from(turn % 2 == 0);

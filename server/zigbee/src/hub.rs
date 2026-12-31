@@ -556,6 +556,10 @@ impl Hub {
             Event::Message(m) => self.message(radio, m)?,
             Event::Joined { nwk, ieee, new } => self.arrived(radio, ieee, nwk, None, new)?,
             Event::Left { ieee } => {
+                // the stick may say this before the device's own answer to our order
+                for l in self.leaving.extract_if(.., |l| l.1 == ieee).collect::<Vec<_>>() {
+                    self.done(l.0, true, "left");
+                }
                 if self.devices.contains_key(&ieee) {
                     self.forget(ieee);
                     self.forgotten.retain(|&i| i != ieee);
@@ -635,7 +639,11 @@ impl Hub {
             self.done(n, false, "no such device");
             return Ok(());
         };
-        let sequence = self.send_leave(radio, ieee, nwk)?;
+        let sent = self.send_leave(radio, ieee, nwk);
+        if sent.is_err() {
+            self.done(n, false, "the stick failed, not confirmed");
+        }
+        let sequence = sent?;
         if force {
             self.forget(ieee);
             self.done(n, true, "forgotten without its word");
