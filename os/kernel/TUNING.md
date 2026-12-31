@@ -164,7 +164,7 @@ connection loses some while it looks for how fast the line is. Then it stays. Re
   with 0.1 % lost (0.11 %), 21 behind the short queue (0.15 %) and 141 with 1 % lost (0.99 %). 0.5 % lies between.
 - **The stretch.** With chance alone, a line that loses 0.1 % would pass 0.5 % in 1,000 segments often enough to change about one in
   ten views of ten minutes; in 2,000, about one in a thousand. A line that loses 1 % passes it in 99 of 100 stretches.
-- **The price.** A lossy line changes after 4,000 segments at the soonest, about 12 s of 4 Mbit/s video, and the backlog that has
+- **The price.** A lossy line changes after 4,000 segments at the soonest, 15 to 20 s of 4 Mbit/s video with cubic's speed there, and the backlog that has
   grown by then has to drain first.
 - The decision is tested with these numbers in Go. That the three lines behave so with the app's own video is not measured: the
   run above knows totals, not when in a round the loss came.

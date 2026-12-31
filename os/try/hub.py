@@ -500,13 +500,11 @@ def live(m):
 
     is_(watched(), "cubic")
     lose = "INPUT -i house -p tcp -m statistic --mode random --probability 0.01 -j DROP".split()  # 1 % of what the hub sends
-    if subprocess.run(["iptables", "-A", *lose]).returncode:
-        print("   NOT TRIED with loss: iptables can't drop packets here")
-    else:
-        try:
-            is_(watched(), "bbr")
-        finally:
-            subprocess.run(["iptables", "-D", *lose], check=True)
+    subprocess.run(["iptables", "-A", *lose], check=True)
+    try:
+        is_(watched(), "bbr")
+    finally:
+        subprocess.run(["iptables", "-D", *lose], check=True)
     is_(m.ask(f"congestion {other.sock.getsockname()[1]}", 60), "cubic")
     camera.shutdown()
 
