@@ -41,7 +41,7 @@ type stick struct {
 	Adapter string `json:"adapter"` // what Zigbee2MQTT calls its chip; "" when the stick doesn't tell
 	id      string // what it calls itself; finds it again under another port
 	socket  string // the USB socket it is in
-	plain   bool   // a plain serial chip that says nothing of its own: others may call themselves just the same
+	plain   bool   // a plain serial chip taken whatever it calls itself, such as a cable: others may be just the same
 	baud    int
 	flow    bool
 }
@@ -114,7 +114,7 @@ func findSticks() []stick {
 			if !strings.Contains(strings.ToLower(product), strings.ToLower(maker)) {
 				name = maker + " " + product
 			}
-			list = append(list, stick{Port: filepath.Join(devDir, p.Name()), Name: cmp.Or(strings.TrimSpace(name), "USB "+usb), Adapter: known.adapter, id: usb + ":" + called, socket: dir, plain: known.adapter == "", baud: cmp.Or(known.baud, 115200), flow: known.flow})
+			list = append(list, stick{Port: filepath.Join(devDir, p.Name()), Name: cmp.Or(strings.TrimSpace(name), "USB "+usb), Adapter: known.adapter, id: usb + ":" + called, socket: dir, plain: known.name.String() == "(?i)", baud: cmp.Or(known.baud, 115200), flow: known.flow})
 			break
 		}
 	}

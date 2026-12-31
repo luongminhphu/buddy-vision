@@ -118,6 +118,14 @@ func TestCablesAlike(t *testing.T) {
 	want("") // two of that name, neither where it was
 	out("ttyUSB2")
 	want("ttyUSB3") // one with that name: moved
+
+	out("ttyUSB3") // a plain FTDI chip that names itself a Zigbee one is followed too
+	mine := func(port string) { plugIn(t, port, "0403", "6001", "Maker", "Zigbee stick", "A1") }
+	mine("ttyUSB1")
+	choose("ttyUSB1")
+	out("ttyUSB1")
+	mine("ttyUSB4")
+	want("ttyUSB4")
 }
 
 func TestZigbeeFromTheApp(t *testing.T) {
