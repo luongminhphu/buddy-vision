@@ -22,8 +22,8 @@ fn a_home(version: u8) {
     let file = dir.join("zigbee.json");
     let stick = Stick::new(version);
     let mut bv = Bv::start(&stick.path, &file);
-    let ready = bv.event("ready");
-    assert_eq!((ready["formed"].as_bool(), ready["channel"].as_u64()), (Some(true), Some(20)), "the quietest channel");
+    bv.event("ready");
+    assert_eq!(stick.lock().stored.as_ref().map(|n| n.channel), Some(20), "the quietest channel");
     assert_eq!(stick.lock().policy, 0x02, "no joiner gets in; who has a key of its own may come back");
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
@@ -116,8 +116,8 @@ fn a_home(version: u8) {
     let commands = stick.lock().get(lamp().ieee).commands.len();
     stick.lock().restart();
     bv.event("restarting");
-    let ready = bv.event("ready");
-    assert_eq!(ready["formed"], false);
+    bv.event("ready");
+    assert_eq!(stick.lock().forms, 1);
     bv.value(lamp().ieee, "1/onOff", 1.0); // asked, not remembered
     assert_eq!(stick.lock().get(lamp().ieee).commands.len(), commands);
     assert_eq!(bv.end(), 0);
@@ -125,7 +125,8 @@ fn a_home(version: u8) {
 
     // the program starts again with the state file
     let mut bv = Bv::start(&stick.path, &file);
-    assert_eq!(bv.event("ready")["formed"], false);
+    bv.event("ready");
+    assert_eq!(stick.lock().forms, 1);
     let line = bv.until("plug", |l| l["e"] == "device" && l["id"] == id(plug().ieee));
     assert!(points(&line).contains(&"1/power".to_string()));
     bv.value(plug().ieee, "1/power", 42.5);
@@ -176,24 +177,6 @@ fn an_unsupported_stick_is_refused_clearly() {
 }
 
 #[test]
-fn an_install_code_lets_in_only_its_device() {
-    let stick = Stick::new(14);
-    let mut bv = Bv::start(&stick.path, &folder("code").join("zigbee.json"));
-    bv.event("ready");
-    let mut special = lamp();
-    special.install_key = Some([0x66, 0xB6, 0x90, 0x09, 0x81, 0xE1, 0xEE, 0x3C, 0xA4, 0x20, 0x6B, 0x6B, 0x86, 0x1C, 0x02, 0xBB]);
-    let order = json!({"do": "permit", "seconds": 60, "install": {"id": id(special.ieee), "code": "83FED3407A939723A5C639B26916D505C3B5"}});
-    assert_eq!(bv.order(order)["ok"], true);
-    assert!(!stick.lock().join(plug()), "another device gets in with the well known key");
-    bv.joined(&stick, special);
-    let wrong = json!({"do": "permit", "seconds": 60, "install": {"id": id(plug().ieee), "code": "00"}});
-    assert_eq!(bv.order(wrong)["ok"], false);
-    assert_eq!(bv.order(json!({"do": "permit", "seconds": 0}))["ok"], true);
-    let w = stick.lock();
-    assert_eq!((w.joining, w.transient.len()), (0, 0));
-}
-
-#[test]
 fn a_sleeping_device_finishes_its_interview_when_it_wakes() {
     let stick = Stick::new(13);
     let mut bv = Bv::start(&stick.path, &folder("sleep").join("zigbee.json"));
@@ -226,7 +209,8 @@ fn another_stick_takes_over_from_the_state_file() {
     second.lock().ieee = 0x00124B00BBBB0002;
     second.lock().devices = first.lock().devices.clone();
     let mut bv = Bv::start(&second.path, &file);
-    assert_eq!(bv.event("ready")["formed"], true);
+    bv.event("ready");
+    assert_eq!(second.lock().forms, 1);
     let new = second.lock().stored.clone().unwrap();
     assert_eq!((new.key, new.pan, new.extended_pan, new.channel, new.link_key), (old.key, old.pan, old.extended_pan, old.channel, old.link_key));
     assert!(new.counter >= counter + 100_000, "{} after {counter}", new.counter);
@@ -239,7 +223,8 @@ fn another_stick_takes_over_from_the_state_file() {
 
     // back to the first stick: its counter is behind, so it starts over from the file
     let mut bv = Bv::start(&first.path, &file);
-    assert_eq!(bv.event("ready")["formed"], true);
+    bv.event("ready");
+    assert_eq!(first.lock().forms, 2);
     assert_eq!(first.lock().leaves, 1);
     assert!(first.lock().stored.as_ref().unwrap().counter > new.counter);
     bv.end();
@@ -258,8 +243,8 @@ fn a_backup_of_zigbee2mqtt_moves_the_home_here() {
     known.joined = true;
     stick.lock().devices.push(known);
     let mut bv = Bv::start(&stick.path, &file);
-    let ready = bv.event("ready");
-    assert_eq!((ready["pan"].as_u64(), ready["channel"].as_u64()), (Some(0x1a62), Some(11)));
+    bv.event("ready");
+    assert_eq!(stick.lock().stored.as_ref().map(|n| (n.pan, n.channel)), Some((0x1a62, 11)));
     assert_eq!(stick.lock().stored.as_ref().unwrap().counter, 104_321);
     // the plug only reports: who it is gets asked, and it is interviewed
     stick.lock().report(plug().ieee, 6, 0);
@@ -275,7 +260,7 @@ fn a_stick_with_a_network_and_no_file_is_taken_up() {
     bv.end();
     std::fs::remove_file(dir.join("zigbee.json")).unwrap();
     let mut bv = Bv::start(&stick.path, &dir.join("zigbee.json"));
-    assert_eq!(bv.event("ready")["formed"], false);
+    bv.event("ready");
     bv.end();
     let w = stick.lock();
     assert_eq!((w.forms, w.leaves), (1, 0));
@@ -304,7 +289,7 @@ fn a_damaged_state_file_is_never_formed_over() {
     std::fs::write(dir.join("zigbee.new"), &whole[..100]).unwrap();
     stick.lock().stored = Some(kept);
     let mut bv = Bv::start(&stick.path, &file);
-    assert_eq!(bv.event("ready")["formed"], false);
+    bv.event("ready");
     bv.end();
     assert_eq!(stick.lock().forms, 1);
 }

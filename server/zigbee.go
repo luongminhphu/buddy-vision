@@ -47,30 +47,37 @@ type stick struct {
 }
 
 // zigbeeSticks come from zigbee-herdsman 11 (MIT), src/adapter/adapterDiscovery.ts. The first that fits counts.
-var zigbeeSticks = []struct {
-	usb, name, adapter string
-	baud               int
-	flow               bool
-}{
-	{"1cf1:0030", "conbee", "deconz", 0, false},
-	{"0403:6015", "conbee", "deconz", 0, false},
-	{"10c4:ea60", "nabu.casa", "ember", 0, true},
-	{"303a:(4001|831a)", "nabu.casa.*zbt-2", "ember", 460800, true},
-	{"10c4:ea60", "slzb-06m", "ember", 0, false},
-	{"10c4:ea60", "slzb-07(_|$|mg24)", "ember", 0, true},
-	{"303a:4001", "sonoff.*cc2674p10", "zstack", 0, false},
-	{"10c4:ea60", "sonoff.*cc2674p10", "zstack", 0, false},
-	{"1a86:55d4", "sonoff.*plus", "ember", 0, false},
-	{"10c4:ea60", "sonoff.*(plus_v2|max|plus.*mg24|lite.*mg21)", "ember", 0, false},
-	{"10c4:ea60", "sonoff.*plus", "zstack", 0, false},
-	{"0403:6015", "electrolama", "zstack", 0, false},
-	{"10c4:ea60", "cc2652rb|slzb-0(7p7|6p7|6p10)|tubeszb", "zstack", 0, false},
-	{"0451:(16c8|16a8|bef3)", "", "zstack", 0, false},
-	{"1a86:7523", "tubeszb|zigstar", "zstack", 0, false},
-	{"2fe3:0100", "zephyr", "zboss", 0, false},
-	{"067b:2303|10c4:ea60|0403:6015", "zigate", "zigate", 0, false},
-	{"10c4:ea60|1a86:(55d4|7523)", "", "", 0, false}, // the plain serial chips that sticks are made with, and other things too
-	{"0403:6001", "zigbee", "", 0, false},            // the plain FTDI chip, only where the stick names itself
+var zigbeeSticks = []stickRule{
+	rule("1cf1:0030", "conbee", "deconz", 0, false),
+	rule("0403:6015", "conbee", "deconz", 0, false),
+	rule("10c4:ea60", "nabu.casa", "ember", 0, true),
+	rule("303a:(4001|831a)", "nabu.casa.*zbt-2", "ember", 460800, true),
+	rule("10c4:ea60", "slzb-06m", "ember", 0, false),
+	rule("10c4:ea60", "slzb-07(_|$|mg24)", "ember", 0, true),
+	rule("303a:4001", "sonoff.*cc2674p10", "zstack", 0, false),
+	rule("10c4:ea60", "sonoff.*cc2674p10", "zstack", 0, false),
+	rule("1a86:55d4", "sonoff.*plus", "ember", 0, false),
+	rule("10c4:ea60", "sonoff.*(plus_v2|max|plus.*mg24|lite.*mg21)", "ember", 0, false),
+	rule("10c4:ea60", "sonoff.*plus", "zstack", 0, false),
+	rule("0403:6015", "electrolama", "zstack", 0, false),
+	rule("10c4:ea60", "cc2652rb|slzb-0(7p7|6p7|6p10)|tubeszb", "zstack", 0, false),
+	rule("0451:(16c8|16a8|bef3)", "", "zstack", 0, false),
+	rule("1a86:7523", "tubeszb|zigstar", "zstack", 0, false),
+	rule("2fe3:0100", "zephyr", "zboss", 0, false),
+	rule("067b:2303|10c4:ea60|0403:6015", "zigate", "zigate", 0, false),
+	rule("10c4:ea60|1a86:(55d4|7523)", "", "", 0, false), // the plain serial chips that sticks are made with, and other things too
+	rule("0403:6001", "zigbee", "", 0, false),            // the plain FTDI chip, only where the stick names itself
+}
+
+type stickRule struct {
+	usb, name *regexp.Regexp
+	adapter   string
+	baud      int
+	flow      bool
+}
+
+func rule(usb, name, adapter string, baud int, flow bool) stickRule {
+	return stickRule{regexp.MustCompile("^(" + usb + ")$"), regexp.MustCompile("(?i)" + name), adapter, baud, flow}
 }
 
 var notInName = regexp.MustCompile(`[^A-Za-z0-9.+_-]+`)
@@ -100,7 +107,7 @@ func findSticks() []stick {
 		usb, maker, product := read("idVendor")+":"+read("idProduct"), read("manufacturer"), read("product")
 		called := notInName.ReplaceAllString(maker+"_"+product+"_"+read("serial"), "_")
 		for _, known := range zigbeeSticks {
-			if !regexp.MustCompile("^("+known.usb+")$").MatchString(usb) || !regexp.MustCompile("(?i)"+known.name).MatchString(called) {
+			if !known.usb.MatchString(usb) || !known.name.MatchString(called) {
 				continue
 			}
 			name := product

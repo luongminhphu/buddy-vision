@@ -489,18 +489,16 @@ impl Radio for Ember {
         }
         // a many-to-one route so that devices find their way back to us
         self.command(SET_CONCENTRATOR, &[1, 0xF9, 0xFF, 5, 0, 60, 0, 3, 1, 0])?;
-        Ok(Started { network, ieee, formed, behind })
+        Ok(Started { network, ieee, behind })
     }
 
-    fn permit(&mut self, seconds: u8, only: Option<(u64, [u8; 16])>) -> Result<(), Fail> {
-        // closing, and one device's own code, both end what was let in before
-        if seconds == 0 || only.is_some() {
+    fn permit(&mut self, seconds: u8) -> Result<(), Fail> {
+        // closing ends what was let in
+        if seconds == 0 {
             self.command(CLEAR_TRANSIENT_KEYS, &[])?;
-        }
-        if seconds > 0 {
-            let (device, key) = only.unwrap_or((u64::MAX, WELL_KNOWN));
-            let mut p = device.to_le_bytes().to_vec();
-            p.extend_from_slice(&key);
+        } else {
+            let mut p = u64::MAX.to_le_bytes().to_vec(); // any device
+            p.extend_from_slice(&WELL_KNOWN);
             if self.version < 14 {
                 p.push(0);
             }

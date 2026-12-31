@@ -402,7 +402,7 @@ func (z *OwnZigbee) hear(s *Station, l *driverLine) {
 /* ---------- into the one model of the gateway ---------- */
 
 // zigbeeNames are those of Zigbee2MQTT where ours differ, so that flows and sensors would survive a move.
-var zigbeeNames = map[string]string{OnOff: "state", Leak: "water_leak", Level: "brightness", Position: "position"}
+var zigbeeNames = map[string]string{OnOff: "state", Leak: "water_leak", Level: "brightness"}
 
 // pointNames gives each of the driver's points the name that Zigbee2MQTT would: "state", or "state_l2" where a device has
 // more than one of a kind.

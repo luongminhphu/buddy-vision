@@ -2,7 +2,7 @@
 //! flow 1 is RTS/CTS, 0 is XON/XOFF. The server starts it and speaks to it in lines of JSON.
 //!
 //! Out: {"e":"ready"}, "device", "value", "join", "left", "online", "permit", "done" (the answer to order n),
-//! "problem" (binding, reporting, counter, zone), "full", "restarting", "fatal". In: {"n":1,"do":"permit","seconds":254,"install":{"id":"0x..","code":".."}},
+//! "problem" (binding, reporting, counter, zone), "full", "restarting", "fatal". In: {"n":1,"do":"permit","seconds":254},
 //! {"n":2,"do":"set","id":"0x..","point":"1/onOff","value":1}, {"n":3,"do":"remove","id":"0x..","force":false},
 //! {"n":4,"do":"again","id":"0x.."}, {"do":"list"}, {"do":"ping"} (answered "pong"). An order with "by" (Unix time in ms) is
 //! refused after it. It ends when stdin does. Exit: 2 usage, 3 the stick is gone, 4 the stick is not supported,
@@ -86,8 +86,6 @@ impl Run {
         };
         self.version = self.radio.version();
         self.hub.ieee = started.ieee;
-        let n = &started.network;
-        let ready = json!({"e": "ready", "ieee": hub::id(started.ieee), "pan": n.pan, "channel": n.channel, "formed": started.formed});
         self.network = Some(started.network);
         if self.damaged.take().is_some() {
             // the bad file is kept for whoever wants to look
@@ -98,7 +96,7 @@ impl Run {
         if started.behind {
             say(&json!({"e": "problem", "what": "counter"}));
         }
-        say(&ready);
+        say(&json!({"e": "ready"}));
         self.hub.restarted();
         self.hub.list();
         self.permit_until = None;
@@ -123,15 +121,15 @@ impl Run {
     }
 
     /// Opens or closes the network, here and on all the routers in it.
-    fn permit(&mut self, seconds: u8, only: Option<(u64, [u8; 16])>) -> Result<(), Fail> {
+    fn permit(&mut self, seconds: u8) -> Result<(), Fail> {
         self.permit_until = None;
-        self.radio.permit(seconds, only)?;
+        self.radio.permit(seconds)?;
         // to all routers; sequence 0 is nobody else's
         let routers = Message { nwk: 0xFFFC, profile: 0, cluster: 0x0036, source: 0, destination: 0, data: vec![0, seconds, 1], broadcast: true };
         if !self.radio.send(&routers, 0)? {
             // open here though said not to be: closed before the answer, or else the stick starts anew
             if seconds > 0 {
-                self.radio.permit(0, None).map_err(|_| Fail::Gone("the network could not be closed again".into()))?;
+                self.radio.permit(0).map_err(|_| Fail::Gone("the network could not be closed again".into()))?;
             }
             return Err(Fail::Refused("the routers were not told".into()));
         }
@@ -155,16 +153,7 @@ impl Run {
             Some("ping") => say(&json!({"e": "pong"})),
             Some("permit") => {
                 let seconds = order["seconds"].as_u64().unwrap_or(0).min(254) as u8;
-                let install = &order["install"];
-                let only = match (install["id"].as_str().and_then(hub::parse_id), install["code"].as_str().and_then(state::install_key)) {
-                    _ if install.is_null() => None,
-                    (Some(device), Some(key)) => Some((device, key)),
-                    _ => {
-                        no("the install code is not right");
-                        return Ok(());
-                    }
-                };
-                match self.permit(seconds, only) {
+                match self.permit(seconds) {
                     Ok(()) => say(&json!({"e": "done", "n": n, "ok": true, "why": ""})),
                     Err(Fail::Refused(why)) => {
                         say(&json!({"e": "permit", "until": 0})); // it is closed, whatever was asked
@@ -252,7 +241,7 @@ impl Run {
                 let now = Instant::now();
                 self.hub.tick(&mut *self.radio, now)?;
                 if self.permit_until.is_some_and(|t| now >= t) {
-                    match self.permit(0, None) {
+                    match self.permit(0) {
                         // it closes by itself when its seconds are over
                         Ok(()) | Err(Fail::Refused(_)) => {}
                         Err(fail) => return Err(fail.into()),

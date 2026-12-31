@@ -34,7 +34,6 @@ pub struct Network {
 pub struct Started {
     pub network: Network,
     pub ieee: u64,
-    pub formed: bool,
     /// The stick did not take over the frame counter it was given.
     pub behind: bool,
 }
@@ -73,8 +72,8 @@ pub trait Radio {
     /// Takes up `want`, or the network the stick has when there is none wanted, or, if it may, forms one.
     /// `ignored` names the stick and firmware that once did not take the counter: not formed with again.
     fn start(&mut self, want: Option<&Network>, may_form: bool, ignored: Option<&str>) -> Result<Started, Fail>;
-    /// Lets new devices in for some seconds; 0 closes. With a device and its own key only that one gets in.
-    fn permit(&mut self, seconds: u8, only: Option<(u64, [u8; 16])>) -> Result<(), Fail>;
+    /// Lets new devices in for some seconds; 0 closes.
+    fn permit(&mut self, seconds: u8) -> Result<(), Fail>;
     /// false: the radio would not take it.
     fn send(&mut self, message: &Message, tag: u8) -> Result<bool, Fail>;
     fn poll(&mut self) -> Result<Vec<Event>, Fail>;

@@ -60,8 +60,8 @@ fn a_pan_id_changed_by_the_stack_is_kept() {
     // while not running
     stick.lock().stored.as_mut().unwrap().pan = 0x1717;
     let mut bv = Bv::start(&stick.path, &dir.join("zigbee.json"));
-    let ready = bv.event("ready");
-    assert_eq!((ready["formed"].as_bool(), ready["pan"].as_u64()), (Some(false), Some(0x1717)));
+    bv.event("ready");
+    assert_eq!(saved(&dir)["pan_id"], "1717");
     let w = stick.lock();
     assert_eq!((w.leaves, w.forms), (0, 1));
 }
@@ -181,15 +181,6 @@ fn a_mains_device_is_asked_again_after_a_restart() {
 }
 
 #[test]
-fn an_install_code_shuts_out_the_key_that_everyone_knows() {
-    let (stick, mut bv, _) = home("codeafter", 13);
-    bv.open();
-    let order = json!({"do": "permit", "seconds": 60, "install": {"id": id(lamp().ieee), "code": "83FED3407A939723A5C639B26916D505C3B5"}});
-    assert_eq!(bv.order(order)["ok"], true);
-    assert!(!stick.lock().join(plug()));
-}
-
-#[test]
 fn an_invalid_command_is_judged_by_its_reason() {
     for (reasons, outcome) in [(vec![0x35, 0x41], None), (vec![0x31], Some(4)), (vec![0x36], Some(3))] {
         let stick = Stick::new(13);
@@ -277,8 +268,9 @@ fn a_stick_that_is_somebody_elses_router_leaves() {
     stick.lock().quirks.router = true;
     let mut bv = Bv::start(&stick.path, &folder("router").join("zigbee.json"));
     let line = bv.until("an end", |l| l["e"] == "ready" || l["e"] == "fatal");
-    assert_eq!((line["e"].as_str(), line["formed"].as_bool()), (Some("ready"), Some(true)), "{line}");
-    assert_eq!(stick.lock().leaves, 1);
+    assert_eq!(line["e"], "ready", "{line}");
+    let w = stick.lock();
+    assert_eq!((w.leaves, w.forms), (1, 1));
 }
 
 #[test]

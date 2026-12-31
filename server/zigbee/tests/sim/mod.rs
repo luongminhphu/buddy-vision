@@ -65,7 +65,6 @@ pub struct Device {
     pub endpoints: Vec<(u8, Vec<u16>)>,
     /// (cluster, attribute) to type and bytes.
     pub attributes: BTreeMap<(u16, u16), (u8, Vec<u8>)>,
-    pub install_key: Option<[u8; 16]>,
     pub told_home: Option<u64>,
     pub enrolled: bool,
     pub bound: Vec<u16>,
@@ -80,7 +79,7 @@ impl Device {
     pub fn new(ieee: u64, nwk: u16, mains: bool, maker: &str, model: &str, clusters: &[u16]) -> Device {
         let mut d = Device {
             ieee, nwk, mains, awake: true, joined: false, endpoints: vec![(1, clusters.to_vec())], attributes: BTreeMap::new(),
-            install_key: None, told_home: None, enrolled: false, bound: vec![], stubborn: false, refuses: false, commands: vec![],
+            told_home: None, enrolled: false, bound: vec![], stubborn: false, refuses: false, commands: vec![],
         };
         d.set(0, 4, 0x42, &[&[maker.len() as u8], maker.as_bytes()].concat());
         d.set(0, 5, 0x42, &[&[model.len() as u8], model.as_bytes()].concat());
@@ -640,9 +639,8 @@ impl World {
 
     /// A device tries to join: it gets in when the trust center holds its key and lets joiners in.
     pub fn join(&mut self, device: Device) -> bool {
-        let key = device.install_key.unwrap_or(*WELL_KNOWN);
         let open = self.joining > 0 && self.policy & 1 != 0;
-        let held = self.transient.iter().any(|(who, k)| *k == key && (*who == u64::MAX || *who == device.ieee));
+        let held = self.transient.iter().any(|(who, k)| k == WELL_KNOWN && (*who == u64::MAX || *who == device.ieee));
         let (nwk, ieee, mains) = (device.nwk, device.ieee, device.mains);
         let let_in = open && held;
         let mut p = nwk.to_le_bytes().to_vec();

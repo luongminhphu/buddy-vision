@@ -1238,7 +1238,7 @@ mod tests {
         fn start(&mut self, _: Option<&Network>, _: bool, _: Option<&str>) -> Result<Started, Fail> {
             Err(Fail::Restarted)
         }
-        fn permit(&mut self, _: u8, _: Option<(u64, [u8; 16])>) -> Result<(), Fail> {
+        fn permit(&mut self, _: u8) -> Result<(), Fail> {
             Ok(())
         }
         fn send(&mut self, m: &Message, _: u8) -> Result<bool, Fail> {

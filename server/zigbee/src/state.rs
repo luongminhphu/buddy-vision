@@ -8,8 +8,6 @@ use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-use aes::Aes128;
-use aes::cipher::{BlockCipherEncrypt, KeyInit};
 use serde_json::{Value as Json, json};
 
 use crate::radio::{Network, random};
@@ -109,48 +107,9 @@ pub fn save(path: &Path, doc: &Json) -> io::Result<()> {
     File::open(folder)?.sync_all()
 }
 
-/// The key that a device's install code stands for: its CRC checked, then the Matyas-Meyer-Oseas hash with AES-128
-/// (Zigbee Base Device Behavior specification, 10.1).
-pub fn install_key(code: &str) -> Option<[u8; 16]> {
-    let code = unhex(&code.chars().filter(|c| !matches!(c, ' ' | ':' | '-' | '|')).collect::<String>())?;
-    if ![8, 10, 14, 18].contains(&code.len()) {
-        return None;
-    }
-    let (body, check) = code.split_at(code.len() - 2);
-    // CRC-16/X-25
-    let crc = !body.iter().fold(0xFFFFu16, |c, &b| (0..8).fold(c ^ u16::from(b), |c, _| if c & 1 != 0 { (c >> 1) ^ 0x8408 } else { c >> 1 }));
-    if crc.to_le_bytes() != check {
-        return None;
-    }
-    // padded: a one bit, zeros, and the length in bits in the last two bytes
-    let mut data = code.clone();
-    data.push(0x80);
-    while data.len() % 16 != 14 {
-        data.push(0);
-    }
-    data.extend_from_slice(&(code.len() as u16 * 8).to_be_bytes());
-    let mut hash = [0u8; 16];
-    for block in data.chunks(16) {
-        let cipher = Aes128::new(&hash.into());
-        let mut out: [u8; 16] = block.try_into().ok()?;
-        cipher.encrypt_block((&mut out).into());
-        for (h, (o, b)) in hash.iter_mut().zip(out.iter().zip(block)) {
-            *h = o ^ b;
-        }
-    }
-    Some(hash)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The example of the Base Device Behavior specification.
-    #[test]
-    fn install_code() {
-        assert_eq!(install_key("83FE D340 7A93 9723 A5C6 39B2 6916 D505 C3B5").map(|k| hex(&k)).as_deref(), Some("66b6900981e1ee3ca4206b6b861c02bb"));
-        assert_eq!(install_key("83FED3407A939723A5C639B26916D505C3B6"), None);
-    }
 
     /// A backup in the words of Zigbee2MQTT, and what we make of it.
     #[test]
