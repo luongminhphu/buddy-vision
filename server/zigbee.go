@@ -39,7 +39,9 @@ type stick struct {
 	Port    string `json:"port"`
 	Name    string `json:"name"`
 	Adapter string `json:"adapter"` // what Zigbee2MQTT calls its chip; "" when the stick doesn't tell
-	id      string // finds it again under another port
+	id      string // what it calls itself; finds it again under another port
+	socket  string // the USB socket it is in
+	plain   bool   // a plain serial chip that says nothing of its own: others may call themselves just the same
 	baud    int
 	flow    bool
 }
@@ -105,7 +107,7 @@ func findSticks() []stick {
 			if !strings.Contains(strings.ToLower(product), strings.ToLower(maker)) {
 				name = maker + " " + product
 			}
-			list = append(list, stick{Port: filepath.Join(devDir, p.Name()), Name: cmp.Or(strings.TrimSpace(name), "USB "+usb), Adapter: known.adapter, id: usb + ":" + called, baud: cmp.Or(known.baud, 115200), flow: known.flow})
+			list = append(list, stick{Port: filepath.Join(devDir, p.Name()), Name: cmp.Or(strings.TrimSpace(name), "USB "+usb), Adapter: known.adapter, id: usb + ":" + called, socket: dir, plain: known.adapter == "", baud: cmp.Or(known.baud, 115200), flow: known.flow})
 			break
 		}
 	}
@@ -117,8 +119,27 @@ func findSticks() []stick {
 func zigbeeSettings() map[string][]string { return factsIn(filepath.Join(zigbeeDir, "settings")) }
 
 func writeZigbee(s stick, key string) error {
-	text := fmt.Sprintf("stick=%s\nport=%s\nadapter=%s\nbaud=%d\nflow=%t\nkey=%s\nasked=%d\n", s.id, s.Port, s.Adapter, s.baud, s.flow, key, time.Now().UnixNano()) // asked: once more is a new try
-	return writeSafely(filepath.Join(zigbeeDir, "settings"), []byte(text), 0o600)                                                                                   // or a power cut forgets the stick
+	text := fmt.Sprintf("stick=%s\nat=%s\nport=%s\nadapter=%s\nbaud=%d\nflow=%t\nkey=%s\nasked=%d\n", s.id, s.socket, s.Port, s.Adapter, s.baud, s.flow, key, time.Now().UnixNano()) // asked: once more is a new try
+	return writeSafely(filepath.Join(zigbeeDir, "settings"), []byte(text), 0o600)                                                                                                    // or a power cut forgets the stick
+}
+
+// theStick is the one of the settings, and never one that may be another: a plain serial chip is known by its socket, any
+// other by its name, at the stored port first. alike: something calls itself that, but it can't be told that it is the one.
+func theStick(set map[string][]string, sticks []stick) (found stick, ok, alike bool) {
+	var like []stick
+	for _, s := range sticks {
+		if s.id != fact(set, "stick") {
+			continue
+		}
+		if s.plain && s.socket == fact(set, "at") || !s.plain && s.Port == fact(set, "port") {
+			return s, true, false
+		}
+		like = append(like, s)
+	}
+	if len(like) == 1 && !like[0].plain {
+		return like[0], true, false
+	}
+	return stick{}, false, len(like) > 0
 }
 
 // followStick tells the service when the same stick is found at another port, such as after it was put into another socket.
@@ -127,17 +148,10 @@ func followStick() {
 	if len(now) == 0 {
 		return
 	}
-	sticks := findSticks()
-	if slices.ContainsFunc(sticks, func(s stick) bool { return s.id == fact(now, "stick") && s.Port == fact(now, "port") }) {
-		return
-	}
-	for _, s := range sticks {
-		if s.id == fact(now, "stick") {
-			s.Adapter = fact(now, "adapter") // an admin may have said it
-			if err := writeZigbee(s, fact(now, "key")); err != nil {
-				slog.Error("the Zigbee stick moved", "err", err)
-			}
-			return
+	if s, ok, _ := theStick(now, findSticks()); ok && s.Port != fact(now, "port") {
+		s.Adapter = fact(now, "adapter") // an admin may have said it
+		if err := writeZigbee(s, fact(now, "key")); err != nil {
+			slog.Error("the Zigbee stick moved", "err", err)
 		}
 	}
 }
@@ -174,13 +188,12 @@ func chosenStick() (spoke.ZigbeeStick, bool) {
 	if fact(set, "adapter") != "ember" {
 		return spoke.ZigbeeStick{}, false
 	}
-	for _, s := range findSticks() {
-		if s.id == fact(set, "stick") {
-			asked, _ := strconv.ParseInt(fact(set, "asked"), 10, 64)
-			return spoke.ZigbeeStick{Port: s.Port, Baud: s.baud, Flow: s.flow, Asked: asked}, true
-		}
+	s, ok, _ := theStick(set, findSticks())
+	if !ok {
+		return spoke.ZigbeeStick{}, false
 	}
-	return spoke.ZigbeeStick{}, false
+	asked, _ := strconv.ParseInt(fact(set, "asked"), 10, 64)
+	return spoke.ZigbeeStick{Port: s.Port, Baud: s.baud, Flow: s.flow, Asked: asked}, true
 }
 
 func (s *store) zigbeeNetwork() ([]byte, error) {
@@ -230,16 +243,19 @@ var zigbeeTroubles = map[spoke.Trouble]string{
 	spoke.ZigbeeNoPort:   "App không mở được USB này. Hãy rút ra, cắm lại rồi thử lại.",
 }
 
+const zigbeeAlike = "App không chắc USB Zigbee nào là của bạn: nó đã đổi chỗ cắm, hoặc có USB khác giống hệt. Hãy cắm lại đúng chỗ cũ, hoặc ngừng dùng rồi chọn lại."
+
 func (a *app) ownZigbeeNow(w http.ResponseWriter, v *zigbeeView) {
 	v.ZigbeeState = a.nodes.station.Zigbee()
-	if !slices.ContainsFunc(v.Sticks, func(s stick) bool { return s.Port == v.Port }) {
-		now, ok := chosenStick()
-		if !ok {
-			v.Phase = "gone"
-			return
+	s, ok, alike := theStick(zigbeeSettings(), v.Sticks)
+	if !ok {
+		v.Phase, v.Port = "gone", ""
+		if alike {
+			v.Problem = said(w, zigbeeAlike)
 		}
-		v.Port = now.Port // put into another socket
+		return
 	}
+	v.Port = s.Port // it may be in another socket
 	switch {
 	case v.Online:
 		v.Phase = "running"
@@ -297,6 +313,7 @@ func (a *app) zigbeeNow(w http.ResponseWriter, now time.Time) *zigbeeView {
 		return v
 	}
 	v.ZigbeeState = a.nodes.station.Zigbee()
+	_, there, alike := theStick(set, v.Sticks)
 	asked := now
 	if info, err := os.Stat(filepath.Join(zigbeeDir, "settings")); err == nil {
 		asked = info.ModTime()
@@ -308,8 +325,11 @@ func (a *app) zigbeeNow(w http.ResponseWriter, now time.Time) *zigbeeView {
 	switch {
 	case v.Online:
 		v.Phase = "running"
-	case !slices.ContainsFunc(v.Sticks, func(s stick) bool { return s.Port == v.Port }):
-		v.Phase = "gone"
+	case !there:
+		v.Phase, v.Port = "gone", ""
+		if alike {
+			v.Problem = said(w, zigbeeAlike)
+		}
 	case waiting && now.Sub(asked) < updateSilence:
 		v.Phase = "asked"
 	case waiting:

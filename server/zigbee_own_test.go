@@ -116,7 +116,7 @@ func TestOwnZigbee(t *testing.T) {
 	node := filepath.Join(devDir, "ttyUSB0")
 	plug := func() {
 		os.Symlink(stick.path, node)
-		plugIn(t, "ttyUSB0", "10c4", "ea60", "Nabu Casa", "SkyConnect")
+		plugIn(t, "ttyUSB0", "10c4", "ea60", "Nabu Casa", "SkyConnect", "5e1f")
 	}
 	call := func(method, path string, in any, want int) string {
 		t.Helper()

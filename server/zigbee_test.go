@@ -15,7 +15,7 @@ import (
 )
 
 // plugIn makes a USB serial port as Linux shows one in /sys.
-func plugIn(t *testing.T, port, vendor, product, maker, name string) {
+func plugIn(t *testing.T, port, vendor, product, maker, name, serial string) {
 	t.Helper()
 	usb := filepath.Join(filepath.Dir(ttyDir), "usb", port)
 	inside := filepath.Join(usb, "1-1:1.0", port)
@@ -26,7 +26,7 @@ func plugIn(t *testing.T, port, vendor, product, maker, name string) {
 			t.Fatal(err)
 		}
 	}
-	for file, text := range map[string]string{"idVendor": vendor, "idProduct": product, "manufacturer": maker, "product": name, "serial": "a1\nb2"} {
+	for file, text := range map[string]string{"idVendor": vendor, "idProduct": product, "manufacturer": maker, "product": name, "serial": serial} {
 		os.WriteFile(filepath.Join(usb, file), []byte(text+"\n"), 0o644)
 	}
 	if err := os.Symlink(inside, filepath.Join(tty, "device")); err != nil {
@@ -60,12 +60,64 @@ func TestFindSticks(t *testing.T) {
 		{"1a86", "7523", "", "USB Serial", "", true}, // may be one, the admin has to say
 		{"046d", "c52b", "Logitech", "USB Receiver", "", false},
 	} {
-		plugIn(t, "ttyUSB0", c.vendor, c.product, c.maker, c.name)
+		plugIn(t, "ttyUSB0", c.vendor, c.product, c.maker, c.name, "a1\nb2")
 		got := findSticks()
 		if (len(got) == 1) != c.found || c.found && (got[0].Adapter != c.adapter || got[0].Port != "/dev/ttyUSB0" || !strings.Contains(got[0].Name, c.name) || strings.ContainsAny(got[0].id, "\n=")) {
 			t.Errorf("%s: %+v", c.name, got)
 		}
 	}
+}
+
+// Plain serial cables all call themselves the same. A port that was not chosen is never opened.
+func TestCablesAlike(t *testing.T) {
+	zigbeeHome(t)
+	cable := func(port string) { plugIn(t, port, "10c4", "ea60", "Silicon Labs", "CP2102", "0001") }
+	named := func(port string) { plugIn(t, port, "10c4", "ea60", "Nabu Casa", "SkyConnect", "0001") }
+	out := func(port string) { os.RemoveAll(filepath.Join(ttyDir, port)) }
+	choose := func(port string) {
+		t.Helper()
+		for _, s := range findSticks() {
+			if filepath.Base(s.Port) == port {
+				s.Adapter = "ember"
+				if err := writeZigbee(s, "k"); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+		}
+		t.Fatal("not found", port)
+	}
+	want := func(port string) {
+		t.Helper()
+		followStick()
+		now, ok := chosenStick()
+		if ok != (port != "") || ok && filepath.Base(now.Port) != port {
+			t.Errorf("want %q, got %v %+v", port, ok, now)
+		}
+		if port == "" && !strings.HasSuffix(fact(zigbeeSettings(), "port"), "USB1") {
+			t.Error("the choice was moved:", zigbeeSettings())
+		}
+	}
+	cable("ttyUSB0")
+	cable("ttyUSB1")
+	choose("ttyUSB1")
+	want("ttyUSB1") // not the first of that name
+	out("ttyUSB1")
+	want("") // the other cable is not it, though it is the only one left
+	cable("ttyUSB1")
+	want("ttyUSB1")
+
+	out("ttyUSB0")
+	out("ttyUSB1")
+	named("ttyUSB1")
+	named("ttyUSB2")
+	choose("ttyUSB1")
+	want("ttyUSB1")
+	out("ttyUSB1")
+	named("ttyUSB3")
+	want("") // two of that name, neither where it was
+	out("ttyUSB2")
+	want("ttyUSB3") // one with that name: moved
 }
 
 func TestZigbeeFromTheApp(t *testing.T) {
@@ -109,7 +161,7 @@ func TestZigbeeFromTheApp(t *testing.T) {
 	helper, heard := filepath.Join(updateDir, "state", "zigbee"), filepath.Join(zigbeeDir, "said")
 	on := map[string]any{"on": true, "port": "/dev/ttyUSB0"}
 
-	plugIn(t, "ttyUSB0", "10c4", "ea60", "Silicon Labs", "CP2102")
+	plugIn(t, "ttyUSB0", "10c4", "ea60", "Silicon Labs", "CP2102", "0001")
 	if z := phase(""); z.Ready || z.On || len(z.Sticks) != 1 {
 		t.Errorf("%+v", z)
 	}
@@ -160,18 +212,6 @@ func TestZigbeeFromTheApp(t *testing.T) {
 	}()
 	call("PUT", "/api/zigbee/pairing", map[string]bool{"on": true}, 204)
 	call("POST", "/api/zigbee/remove", map[string]string{"device": "zigbee/0x1"}, 502)
-
-	// Put into another socket it gets another name, and is still the same.
-	os.RemoveAll(filepath.Join(ttyDir, "ttyUSB0"))
-	followStick()
-	if fact(zigbeeSettings(), "port") != "/dev/ttyUSB0" {
-		t.Error("it follows a stick that isn't there")
-	}
-	plugIn(t, "ttyUSB1", "10c4", "ea60", "Silicon Labs", "CP2102")
-	followStick()
-	if set := zigbeeSettings(); fact(set, "port") != "/dev/ttyUSB1" || fact(set, "adapter") != "zstack" || fact(set, "key") != key {
-		t.Error(set)
-	}
 
 	call("PUT", "/api/zigbee", map[string]bool{"on": false}, 204)
 	call("PUT", "/api/zigbee", map[string]bool{"on": false}, 204)
