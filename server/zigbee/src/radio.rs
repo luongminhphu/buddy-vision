@@ -11,6 +11,8 @@ pub enum Fail {
     Restarted,
     /// It speaks something we don't.
     Unsupported(String),
+    /// The stick does not take over a frame counter; it carries what is to be remembered of it.
+    Counter(String),
     /// The radio refused something we need.
     Refused(String),
 }
@@ -69,7 +71,8 @@ pub enum Event {
 pub trait Radio {
     fn fd(&self) -> RawFd;
     /// Takes up `want`, or the network the stick has when there is none wanted, or, if it may, forms one.
-    fn start(&mut self, want: Option<&Network>, may_form: bool) -> Result<Started, Fail>;
+    /// `ignored` names the stick and firmware that once did not take the counter: not formed with again.
+    fn start(&mut self, want: Option<&Network>, may_form: bool, ignored: Option<&str>) -> Result<Started, Fail>;
     /// Lets new devices in for some seconds; 0 closes. With a device and its own key only that one gets in.
     fn permit(&mut self, seconds: u8, only: Option<(u64, [u8; 16])>) -> Result<(), Fail>;
     /// false: the radio would not take it.

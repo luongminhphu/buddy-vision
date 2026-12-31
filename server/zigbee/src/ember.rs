@@ -127,7 +127,7 @@ impl Ember {
                 // no version agreed, or a command it does not have: only these say that the stick is the wrong one
                 Err(0x30 | 0x31) => return Err(Fail::Unsupported(format!("the stick does not know command {id:#06x}"))),
                 // no room to send, out of memory, queue full
-                Err(reason @ (0x25 | 0x35 | 0x41)) => shortage = reason,
+                Err(reason @ (0x35 | 0x41)) => shortage = reason,
                 Err(reason) => return Err(Fail::Refused(format!("the stick would not take command {id:#06x} (reason {reason:#04x})"))),
             }
             std::thread::sleep(Duration::from_millis(100 * attempt));
@@ -414,7 +414,7 @@ impl Radio for Ember {
         self.port.fd()
     }
 
-    fn start(&mut self, want: Option<&Network>, may_form: bool) -> Result<Started, Fail> {
+    fn start(&mut self, want: Option<&Network>, may_form: bool, ignored: Option<&str>) -> Result<Started, Fail> {
         self.ash = Ash::new(Instant::now());
         (self.version, self.sequence) = (0, 0);
         self.callbacks.clear();
@@ -422,6 +422,9 @@ impl Radio for Ember {
             self.pump(50)?;
         }
         self.configure()?;
+        let ieee = Reader(&self.command(GET_EUI64, &[])?).u64().ok_or_else(short)?;
+        let mark = format!("{ieee:016x}/{}", self.version);
+        let known = want.is_some() && ignored == Some(mark.as_str());
 
         // parent information in tokens, rejoin as before
         let answer = self.command(NETWORK_INIT, &[0x03, 0x00])?;
@@ -435,7 +438,12 @@ impl Radio for Ember {
                 (None, _) if may_form => self.leave()?,
                 // another network, or a counter from before another stick led it: take up what we kept. The PAN id
                 // and channel are the network's to change, so they don't count.
-                (Some(now), Some(w)) if (w.extended_pan, w.key) != (now.extended_pan, now.key) || now.counter.saturating_add(COUNTER_JUMP / 2) < w.counter => self.leave()?,
+                (Some(now), Some(w)) if (w.extended_pan, w.key) != (now.extended_pan, now.key) || now.counter.saturating_add(COUNTER_JUMP / 2) < w.counter => {
+                    if known {
+                        return Err(Fail::Counter(mark));
+                    }
+                    self.leave()?
+                }
                 (now, _) => have = now,
             }
         } else if status != not_joined {
@@ -446,6 +454,9 @@ impl Radio for Ember {
         if formed {
             if !may_form {
                 return Err(Fail::Refused("the stick holds no network of its own".into()));
+            }
+            if known {
+                return Err(Fail::Counter(mark));
             }
             match want {
                 Some(w) => {
@@ -464,6 +475,10 @@ impl Radio for Ember {
             have = self.current()?;
         }
         let mut network = have.ok_or_else(short)?;
+        // formed with what we kept and still counting from long before it: going on would lose every device's trust
+        if formed && want.is_some_and(|w| network.counter < w.counter.saturating_add(COUNTER_JUMP / 2)) {
+            return Err(Fail::Counter(mark));
+        }
         let behind = network.counter < least;
         network.counter = network.counter.max(least);
         if let Some(w) = want {
@@ -472,7 +487,6 @@ impl Radio for Ember {
         }
         // a many-to-one route so that devices find their way back to us
         self.command(SET_CONCENTRATOR, &[1, 0xF9, 0xFF, 5, 0, 60, 0, 3, 1, 0])?;
-        let ieee = Reader(&self.command(GET_EUI64, &[])?).u64().ok_or_else(short)?;
         Ok(Started { network, ieee, formed, behind })
     }
 

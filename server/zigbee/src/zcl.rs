@@ -183,7 +183,10 @@ pub fn fixed_scale(model: &str, maker: &str, cluster: u16, attribute: u16) -> Op
     if !matches!(model, "TS011F" | "TS0121") || !["_TZ3000_", "_TZ3008_", "_TZ3210_"].iter().any(|p| maker.starts_with(p)) {
         return None;
     }
+    // these tell their own for energy and current
+    let tells = ["_TZ3008_tary5dvv", "_TZ3210_iooniers", "_TZ3008_iooniers", "_TZ3008_xvfd3nkp", "_TZ3008_qziabvzj"].contains(&maker);
     match (cluster, attribute) {
+        (METERING, 0x0301 | 0x0302) | (ELECTRICAL, 0x0602 | 0x0603) if tells => None,
         (ELECTRICAL, 0x0603) if maker == "_TZ3000_typdpbpg" => Some(2000.0),
         (ELECTRICAL, 0x0603) => Some(1000.0),
         (ELECTRICAL, 0x0600..=0x0605) | (METERING, 0x0301) => Some(1.0),
@@ -292,12 +295,16 @@ enum Control {
     Cover,
 }
 
+/// Switches and how many gangs each has.
+const SWITCHES: [(&str, u8); 10] = [("7deq70b8", 4), ("ptaqh9tk", 4), ("oisqyl4o", 4), ("kyfqmmyl", 3), ("2hf7x9n3", 3), ("bynnczcb", 3), ("atpwqgml", 3), ("nh9m9emk", 2), ("ojtqawav", 1), ("gbagoilo", 1)];
+
 /// The switches, dimmers and curtain motors of the commonest makers.
 fn tuya_control(maker: &str) -> Option<Control> {
-    Some(match tuya_maker(maker) {
-        "7deq70b8" | "ptaqh9tk" | "oisqyl4o" => Control::Switches(4),
-        "nh9m9emk" | "kyfqmmyl" | "2hf7x9n3" | "bynnczcb" | "atpwqgml" => Control::Switches(3),
-        "ojtqawav" | "gbagoilo" => Control::Switches(1),
+    let maker = tuya_maker(maker);
+    if let Some(&(_, gangs)) = SWITCHES.iter().find(|s| s.0 == maker) {
+        return Some(Control::Switches(gangs));
+    }
+    Some(match maker {
         "3p5ydos3" | "swaamsoy" | "dfxkcots" | "9cxuhakf" | "a0syesf5" | "ojzhk75b" | "w4cryh2i" | "9i9dt8is" | "ctq0k47x" | "ebwgzdqq" | "68utemio" => Control::Dimmer,
         "rsj5pu8y" | "yrugsphv" | "nladmfvf" | "2odrmqwq" | "lh3arisb" | "7shyddj3" | "a2jcoyuk" | "ic7jtutb" | "odlldrxx" | "wzre8hu2" | "m6lwazh9" | "zuq5xxib" | "swlgvdlh" | "2jwrgrro" | "cowvfni3" => Control::Cover,
         _ => return None,
@@ -375,6 +382,19 @@ mod tests {
         assert_eq!(tuya(maker, &point(1, 0xFFFF_FFF6)), [("temperature", -1.0)]);
         assert_eq!(tuya("_TZE204_yvx5lh6k", &point(19, 455)), [("humidity", 45.5)]);
         assert_eq!(tuya("_TZE284_bjawzodf", &point(1, 215)), [("temperature", 21.5)]);
+    }
+
+    #[test]
+    fn switches_and_scales_as_their_makers_have_them() {
+        let second = [0, 1, 2, 1, 0, 1, 1];
+        assert_eq!(tuya_controls("_TZE200_nh9m9emk", &second), [(2, "onOff", 1.0)]);
+        assert_eq!(tuya_controls("_TZE200_nh9m9emk", &[0, 1, 3, 1, 0, 1, 1]), [], "it has two");
+        for maker in ["_TZ3008_tary5dvv", "_TZ3210_iooniers", "_TZ3008_iooniers", "_TZ3008_xvfd3nkp", "_TZ3008_qziabvzj"] {
+            for (cluster, attribute) in [(METERING, 0x0301), (METERING, 0x0302), (ELECTRICAL, 0x0602), (ELECTRICAL, 0x0603)] {
+                assert_eq!(fixed_scale("TS011F", maker, cluster, attribute), None, "{maker}");
+            }
+            assert_eq!(fixed_scale("TS011F", maker, ELECTRICAL, 0x0605), Some(1.0));
+        }
     }
 
     #[test]

@@ -303,10 +303,9 @@ fn a_counter_is_never_written_lower_than_it_was() {
     let other = Stick::new(13);
     other.lock().quirks.ignores_the_counter = true;
     let mut bv = Bv::start(&other.path, &dir.join("zigbee.json"));
-    bv.event("ready");
-    bv.end();
-    let after = saved(&dir)["network_key"]["frame_counter"].as_u64().unwrap();
-    assert!(after >= before + 100_000, "{after} after {before}");
+    bv.event("fatal");
+    bv.exit();
+    assert_eq!(saved(&dir)["network_key"]["frame_counter"].as_u64(), Some(before));
 }
 
 #[test]
@@ -331,4 +330,33 @@ fn energy_is_told_only_with_its_scale() {
     drain(&mut bv, 500);
     let told: Vec<f64> = bv.seen.iter().filter(|l| l["e"] == "value" && l["point"] == "1/energy").filter_map(|l| l["value"].as_f64()).collect();
     assert!(!told.is_empty() && told.iter().all(|&v| v == 1.234), "{told:?}");
+}
+
+#[test]
+fn a_stick_that_ignores_the_counter_is_not_formed_again_and_again() {
+    let (stick, mut bv, dir) = home("counter", 13);
+    bv.end();
+    let path = dir.join("zigbee.json");
+    let mut doc = saved(&dir);
+    doc["network_key"]["frame_counter"] = 500_000.into();
+    std::fs::write(&path, doc.to_string()).unwrap();
+    stick.lock().quirks.ignores_the_counter = true;
+    for start in 0..4 {
+        let mut bv = Bv::start(&stick.path, &path);
+        let fatal = bv.event("fatal");
+        assert!(fatal["why"].as_str().unwrap().contains("counter"), "{start}: {fatal}");
+        assert_eq!(bv.exit(), 4);
+    }
+    let w = stick.lock();
+    assert_eq!((w.forms, w.leaves), (2, 1), "the home's first, and one try with what was kept");
+    assert_eq!(saved(&dir)["network_key"]["frame_counter"], 500_000);
+}
+
+#[test]
+fn a_network_that_was_said_not_to_open_is_closed() {
+    let (stick, mut bv, _) = home("halfopen", 13);
+    stick.lock().quirks.refuses_broadcasts = true;
+    let done = bv.order(json!({"do": "permit", "seconds": 254}));
+    assert_eq!(done["ok"], false, "{done}");
+    assert!(!stick.lock().join(lamp()), "a device got in after ok: false");
 }

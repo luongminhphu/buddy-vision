@@ -22,6 +22,12 @@ const QUIET_MAINS: Duration = Duration::from_secs(600);
 const QUIET_BATTERY: Duration = Duration::from_secs(25 * 3600);
 /// Motion sensors that only ever say yes: what Aqara names for theirs.
 const OCCUPIED: Duration = Duration::from_secs(90);
+/// Questions nobody is waiting for go out one by one, this far apart: a whole home at once drowns the air.
+const SPACING: Duration = Duration::from_millis(200);
+/// As Zigbee2MQTT polls the plugs that never report their power.
+const POLL: Duration = Duration::from_secs(60);
+/// 2026-01-01: a clock before it was never set, such as that of a Pi without a battery.
+const BUILT: u64 = 1_767_225_600;
 const SIREN: Duration = Duration::from_secs(300);
 /// The address of a device that we don't know where to find.
 const NOWHERE: u16 = 0xFFFE;
@@ -60,6 +66,10 @@ struct Device {
     maker: String,
     mains: bool,
     done: bool,
+    asking: bool, // an interview is under way, and its end is to be told
+    version: u8,  // of its application
+    polled: Option<Instant>,
+    told_zone: bool,
     endpoints: Vec<(u8, Vec<u16>)>, // with their server clusters
     zone: u16,
     scales: Vec<(u16, u16, f64)>,
@@ -89,6 +99,18 @@ impl Device {
 
     fn has(&self, cluster: u16) -> bool {
         self.endpoints.iter().any(|(_, c)| c.contains(&cluster))
+    }
+
+    /// TS011F plugs that only say their power when asked: zigbee-herdsman-converters (MIT), TS011F_plug_3.
+    fn polls(&self) -> bool {
+        let known = matches!(self.version, 64 | 65 | 68 | 69 | 100 | 160) || (self.version == 67 && self.maker == "_TZ3000_9ni6xxld") || (self.version == 192 && self.maker == "_TZ3000_2uollq9d");
+        let reports = ["_TZ3008_tary5dvv", "_TZ3210_iooniers", "_TZ3008_iooniers", "_TZ3008_xvfd3nkp", "_TZ3008_qziabvzj"].contains(&self.maker.as_str());
+        known && !reports && self.model == "TS011F" && self.has(zcl::ELECTRICAL)
+    }
+
+    fn poll_at(&self) -> Option<Instant> {
+        let heard = self.heard.filter(|_| self.done && !self.offline && unicast(self.nwk) && self.polls())?;
+        Some(self.polled.unwrap_or(heard) + POLL)
     }
 
     /// Worth writing down: interviewed, or it has told something.
@@ -134,6 +156,7 @@ pub struct Hub {
     strangers: VecDeque<(u16, Instant)>,
     sequence: u8,
     tag: u8,
+    paced: Option<Instant>, // no unasked question before this
     full: bool, // said that no more devices fit
     pub lines: Vec<Json>,
     pub changed: bool,
@@ -156,12 +179,19 @@ fn frame(nwk: u16, profile: u16, cluster: u16, endpoint: u8, data: Vec<u8>) -> M
     Message { nwk, profile, cluster, source, destination: endpoint, data, broadcast: false }
 }
 
-/// Seconds since 2000, UTC, and what local time adds to it.
-fn clock() -> (u32, i32) {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs()) as libc::time_t;
+fn unix() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs())
+}
+
+/// Seconds since 2000, UTC, and what local time adds to it; None while the clock was never set.
+fn clock(unix: u64) -> Option<(u32, i32)> {
+    if unix < BUILT {
+        return None;
+    }
+    let now = unix as libc::time_t;
     let mut local: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&now, &mut local) };
-    ((now as u64).saturating_sub(946_684_800) as u32, local.tm_gmtoff as i32)
+    Some(((unix - 946_684_800) as u32, local.tm_gmtoff as i32))
 }
 
 /// A command that all clusters share, or with `own` one of the cluster's.
@@ -180,7 +210,7 @@ impl Hub {
 
     /// Orders have numbers of their own, so that "it arrived" is never taken for something else's.
     fn next_tag(&mut self) -> u8 {
-        self.tag = 128 + (self.tag + 1) % 128;
+        self.tag = 128 + self.tag.wrapping_add(1) % 128;
         self.tag
     }
 
@@ -241,12 +271,14 @@ impl Hub {
         Some(d)
     }
 
-    fn interview(&mut self, radio: &mut dyn Radio, ieee: u64) -> Result<(), Fail> {
+    /// `fresh`: it joined anew or has another coordinator, so what it was told before is gone.
+    fn interview(&mut self, radio: &mut dyn Radio, ieee: u64, fresh: bool) -> Result<(), Fail> {
         let Some(d) = self.devices.get_mut(&ieee) else { return Ok(()) };
         if !unicast(d.nwk) {
             return Ok(());
         }
-        d.done = false;
+        d.done &= !fresh;
+        d.asking = true;
         d.asked = Some(Instant::now());
         d.waiting = None;
         d.steps = [Step::Node, Step::Endpoints].into();
@@ -311,7 +343,10 @@ impl Hub {
             let sequence = self.next();
             let Some(d) = self.devices.get(&ieee) else { return Ok(()) };
             let (message, answered) = self.request(ieee, d, step, sequence);
-            radio.send(&message, sequence)?;
+            // not sent is not asked: tick() comes back to it
+            if !radio.send(&message, sequence)? {
+                return Ok(());
+            }
             let Some(d) = self.devices.get_mut(&ieee) else { return Ok(()) };
             if answered {
                 d.waiting = Some(Waiting { sequence, zdo: message.profile == 0, until: Instant::now() + PATIENCE, tries: 1 });
@@ -325,8 +360,8 @@ impl Hub {
         let Some(d) = self.devices.get_mut(&ieee) else { return };
         d.waiting = None;
         d.steps.pop_front();
-        if d.steps.is_empty() && !d.done {
-            d.done = true;
+        if d.steps.is_empty() && (!d.done || d.asking) {
+            (d.done, d.asking) = (true, false);
             d.bound = self.ieee;
             d.heard = Some(Instant::now());
             self.changed = true;
@@ -433,9 +468,15 @@ impl Hub {
             }
             Step::Report(_, cluster) => {
                 // one status for all, or a record of status, direction and attribute for each that failed
-                let records = if body.len() >= 4 { body.len() / 4 } else { usize::from(body.first() != Some(&0)) * zcl::reporting(cluster).len() };
-                let refused = zcl::header(&m.data).is_some_and(|(h, _)| h.command == zcl::DEFAULT_ANSWER) && body.get(1) != Some(&0);
-                if refused || records >= zcl::reporting(cluster).len() {
+                let failed = if zcl::header(&m.data).is_some_and(|(h, _)| h.command == zcl::DEFAULT_ANSWER) {
+                    body.get(1) != Some(&0)
+                } else if body.len() < 4 {
+                    body.first() != Some(&0)
+                } else {
+                    // one of two refused is the usual: a battery told as a percentage or as a voltage
+                    body.chunks(4).filter(|r| r[0] != 0).count() >= zcl::reporting(cluster).len()
+                };
+                if failed {
                     self.problem(ieee, "reporting", cluster);
                 }
             }
@@ -450,6 +491,7 @@ impl Hub {
         if let Some(d) = self.devices.get_mut(&ieee) {
             d.steps.clear();
             d.waiting = None;
+            d.asking = false;
             self.say(json!({"e": "join", "id": id(ieee), "state": "failed"}));
             self.describe(ieee);
         }
@@ -512,7 +554,16 @@ impl Hub {
                 Value::Number(v) if cluster == zcl::IAS_ZONE && attribute == 2 => self.alarm(ieee, endpoint, v as u16),
                 Value::Number(v) if zcl::is_scale(cluster, attribute) => self.scale(ieee, cluster, attribute, v),
                 // it has no such scale: its numbers are as they are
-                Value::Nothing if zcl::is_scale(cluster, attribute) => self.scale(ieee, cluster, attribute, 1.0),
+                Value::Nothing if zcl::is_scale(cluster, attribute) => {
+                    if zcl::fixed_scale(&d.model, &d.maker, cluster, attribute).is_none() {
+                        self.scale(ieee, cluster, attribute, 1.0);
+                    }
+                }
+                Value::Number(v) if cluster == zcl::BASIC && attribute == 1 => {
+                    let version = v as u8;
+                    self.changed |= d.version != version && d.kept();
+                    d.version = version;
+                }
                 Value::Number(v) => {
                     // whether this is a switch or a magnet is not known before the model is
                     if cluster == zcl::ON_OFF && attribute == 0 && !d.done && d.model.is_empty() && !d.mains {
@@ -521,7 +572,7 @@ impl Hub {
                     }
                     let scale = |a| {
                         let told = || d.scales.iter().find(|s| (s.0, s.1) == (cluster, a)).map(|s| s.2);
-                        zcl::fixed_scale(&d.model, &d.maker, cluster, a).or_else(told)
+                        told().or_else(|| zcl::fixed_scale(&d.model, &d.maker, cluster, a))
                     };
                     let Some((mut measures, v)) = zcl::meaning(cluster, attribute, v, scale) else { continue };
                     // a plug that measures power twice says it through one of them
@@ -577,6 +628,13 @@ impl Hub {
             _ => zcl::zone(d.zone),
         };
         let Some(measures) = guess else {
+            if d.zone != 0 && d.zone != 0xFFFF {
+                // it has said what it is about, and that is nothing we know
+                if !std::mem::replace(&mut d.told_zone, true) {
+                    self.problem(ieee, "zone", zcl::IAS_ZONE);
+                }
+                return;
+            }
             // kept until the sensor has said what it is about
             Self::hold(d, endpoint, zcl::IAS_ZONE, status);
             if d.done && d.steps.is_empty() {
@@ -607,7 +665,7 @@ impl Hub {
     fn serve(&mut self, radio: &mut dyn Radio, m: &Message, h: &zcl::Header, body: &[u8]) -> Result<bool, Fail> {
         let answer = match (h.own, m.cluster, h.command) {
             (false, zcl::TIME, zcl::READ) => {
-                let (utc, offset) = clock();
+                let Some((utc, offset)) = clock(unix()) else { return Ok(true) };
                 let mut data = vec![0x18, h.sequence, zcl::READ_ANSWER];
                 for attribute in body.as_chunks::<2>().0.iter().take(8).map(|&a| u16::from_le_bytes(a)) {
                     data.extend(attribute.to_le_bytes());
@@ -628,13 +686,15 @@ impl Hub {
             }
             // Tuya's own way to ask: UTC and local time, both since 1970 and big-endian
             (true, zcl::TUYA, 0x24) => {
-                let (utc, offset) = clock();
+                let Some((utc, offset)) = clock(unix()) else { return Ok(true) };
                 let unix = utc.wrapping_add(946_684_800);
                 let mut data = vec![0x11, h.sequence, 0x24, 8, 0];
                 data.extend(unix.to_be_bytes());
                 data.extend(unix.wrapping_add_signed(offset).to_be_bytes());
                 data
             }
+            // whether there is a way to the internet; the request's own number goes back, or it asks on and on
+            (true, zcl::TUYA, 0x25) if body.len() >= 2 => vec![0x11, h.sequence, 0x25, body[0], body[1], 1],
             // "no new image"
             (true, zcl::OTA, 0x01) => vec![0x19, h.sequence, 0x02, 0x98],
             _ => return Ok(false),
@@ -709,7 +769,7 @@ impl Hub {
         }
         // awake now: the chance to finish an interview that did not
         let due = self.devices.get(&ieee).is_some_and(|d| !d.done && d.steps.is_empty() && d.asked.is_none_or(|t| t.elapsed() > Duration::from_secs(30)));
-        if due { self.interview(radio, ieee) } else { self.advance(radio, ieee) }
+        if due { self.interview(radio, ieee, false) } else { self.advance(radio, ieee) }
     }
 
     /// Someone who has our key but that we don't know, such as after a move from other software.
@@ -794,7 +854,7 @@ impl Hub {
         self.heard(ieee);
         // once more after a fresh join, after a change of coordinator, or when it never finished
         if joined || moved || !done && !busy {
-            self.interview(radio, ieee)
+            self.interview(radio, ieee, joined || moved)
         } else {
             self.advance(radio, ieee)
         }
@@ -916,7 +976,7 @@ impl Hub {
             return Ok(());
         }
         self.done(n, true, "asking");
-        self.interview(radio, ieee)
+        self.interview(radio, ieee, false)
     }
 
     fn send_leave(&mut self, radio: &mut dyn Radio, ieee: u64, nwk: u16) -> Result<u8, Fail> {
@@ -992,9 +1052,13 @@ impl Hub {
                 let sequence = self.next();
                 let Some(d) = self.devices.get(&ieee) else { continue };
                 let (message, _) = self.request(ieee, d, step, sequence);
-                radio.send(&message, sequence)?;
-                if let Some(d) = self.devices.get_mut(&ieee) {
-                    d.waiting = Some(Waiting { sequence, zdo: message.profile == 0, until: now + PATIENCE, tries: tries + 1 });
+                let sent = radio.send(&message, sequence)?;
+                if let Some(w) = self.devices.get_mut(&ieee).and_then(|d| d.waiting.as_mut()) {
+                    if sent {
+                        *w = Waiting { sequence, zdo: message.profile == 0, until: now + PATIENCE, tries: tries + 1 };
+                    } else {
+                        w.until = now + PATIENCE;
+                    }
                 }
             } else if matches!(step, Step::Node | Step::Endpoints | Step::Simple(_)) {
                 self.gave_up(ieee);
@@ -1020,6 +1084,7 @@ impl Hub {
         // who has been silent too long
         let due: Vec<u64> = self.devices.iter().filter(|(_, d)| d.check().is_some_and(|t| now >= t)).map(|(&i, _)| i).collect();
         for ieee in due {
+            let free = self.paced.is_none_or(|t| now >= t);
             let sequence = self.next();
             let Some(d) = self.devices.get_mut(&ieee) else { continue };
             if !d.mains {
@@ -1030,32 +1095,66 @@ impl Hub {
                 d.heard = Some(now);
                 continue;
             };
-            let gone = d.offline || d.pings >= 3;
+            if !free {
+                continue;
+            }
+            let (nwk, gone) = (d.nwk, d.offline || d.pings >= 3);
+            let data = zcl_frame(false, sequence, zcl::READ, &[0, 0]);
+            let sent = radio.send(&frame(nwk, PROFILE, zcl::BASIC, endpoint, data), sequence)?;
+            self.paced = Some(now + SPACING);
+            if !sent {
+                d.ping = Some(now + PATIENCE);
+                continue;
+            }
             d.ping = Some(now + if gone { QUIET_MAINS } else { PATIENCE });
             d.pings = d.pings.saturating_add(1);
-            let nwk = d.nwk;
             if gone {
                 self.gone_quiet(ieee);
             }
-            let data = zcl_frame(false, sequence, zcl::READ, &[0, 0]);
-            radio.send(&frame(nwk, PROFILE, zcl::BASIC, endpoint, data), sequence)?;
         }
-        let unfinished: Vec<u64> = self.devices.iter().filter(|(_, d)| d.retry(now).is_some_and(|t| now >= t)).map(|(&i, _)| i).take(1).collect();
-        for ieee in unfinished {
-            self.interview(radio, ieee)?;
+        self.poll_plugs(radio, now)?;
+        if self.paced.is_some_and(|t| now < t) {
+            return Ok(());
         }
-        // one device that has questions left and none under way, per tick
-        let idle = self.devices.iter().find(|(_, d)| d.idle()).map(|(&i, _)| i);
-        idle.map_or(Ok(()), |ieee| self.advance(radio, ieee))
+        // one unfinished interview, or else one device that has questions left and none under way
+        let unfinished = self.devices.iter().find(|(_, d)| d.retry(now).is_some_and(|t| now >= t)).map(|(&i, _)| i);
+        if let Some(ieee) = unfinished {
+            self.paced = Some(now + SPACING);
+            return self.interview(radio, ieee, false);
+        }
+        let Some(ieee) = self.devices.iter().find(|(_, d)| d.idle()).map(|(&i, _)| i) else { return Ok(()) };
+        self.paced = Some(now + SPACING);
+        self.advance(radio, ieee)
+    }
+
+    fn poll_plugs(&mut self, radio: &mut dyn Radio, now: Instant) -> Result<(), Fail> {
+        if self.paced.is_some_and(|t| now < t) {
+            return Ok(());
+        }
+        let Some(ieee) = self.devices.iter().find(|(_, d)| d.poll_at().is_some_and(|t| now >= t)).map(|(&i, _)| i) else { return Ok(()) };
+        let sequence = self.next();
+        let Some(d) = self.devices.get_mut(&ieee) else { return Ok(()) };
+        (d.polled, self.paced) = (Some(now), Some(now + SPACING));
+        let (nwk, version) = (d.nwk, d.version);
+        let Some(endpoint) = d.endpoints.iter().find(|e| e.1.contains(&zcl::ELECTRICAL)).map(|e| e.0) else { return Ok(()) };
+        let read = |cluster, attributes: &[u16]| frame(nwk, PROFILE, cluster, endpoint, zcl_frame(false, sequence, zcl::READ, &attributes.iter().flat_map(|a| a.to_le_bytes()).collect::<Vec<_>>()));
+        radio.send(&read(zcl::ELECTRICAL, &[0x0505, 0x0508, 0x050B]), sequence)?;
+        // these do not report the energy either
+        if matches!(version, 100 | 160 | 192) {
+            radio.send(&read(zcl::METERING, &[0]), sequence)?;
+        }
+        Ok(())
     }
 
     /// When tick() next has something to do.
     pub fn due(&self, now: Instant) -> Option<Instant> {
         let orders = self.orders.iter().flat_map(|o| [Some(o.until), o.again]).flatten();
+        let free = self.paced.map_or(now, |t| t.max(now));
         let devices = self.devices.values().flat_map(|d| {
             let waiting = d.waiting.as_ref().map(|w| w.until);
             let ends = d.ends.iter().map(|e| e.1).min();
-            [waiting, d.idle().then_some(now), ends, d.check(), d.retry(now)].into_iter().flatten()
+            let check = d.check().map(|t| if d.mains { t.max(free) } else { t });
+            [waiting, d.idle().then_some(free), ends, check, d.poll_at().map(|t| t.max(free)), d.retry(now).map(|t| t.max(free))].into_iter().flatten()
         });
         orders.chain(self.leaving.iter().map(|l| l.3)).chain(devices).min()
     }
@@ -1069,7 +1168,7 @@ impl Hub {
             self.done(l.0, false, "the stick restarted");
         }
         for d in self.devices.values_mut() {
-            d.waiting = None;
+            (d.waiting, d.asking) = (None, false);
             d.steps.clear();
             (d.asked, d.pings, d.ping) = (None, 0, None); // an unfinished interview starts over now
             if d.done && d.mains {
@@ -1084,7 +1183,7 @@ impl Hub {
     pub fn save(&self) -> Json {
         let devices: Map<String, Json> = self.devices.iter().filter(|(_, d)| d.kept()).map(|(&ieee, d)| {
             let points: Vec<Json> = d.points.iter().map(|p| json!([p.id, p.measures])).collect();
-            (id(ieee), json!({"nwk": d.nwk, "model": d.model, "maker": d.maker, "mains": d.mains, "done": d.done, "zone": d.zone,
+            (id(ieee), json!({"nwk": d.nwk, "model": d.model, "maker": d.maker, "mains": d.mains, "done": d.done, "zone": d.zone, "version": d.version,
                 "percent": d.percent, "bound": id(d.bound), "endpoints": d.endpoints, "scales": d.scales, "points": points}))
         }).collect();
         json!({"devices": devices, "forgotten": self.forgotten.iter().map(|&i| id(i)).collect::<Vec<_>>()})
@@ -1103,6 +1202,7 @@ impl Hub {
                 mains: v["mains"] == true,
                 done: v["done"] == true,
                 percent: v["percent"] == true,
+                version: number(&v["version"]) as u8,
                 heard: Some(Instant::now()),
                 zone: number(&v["zone"]) as u16,
                 bound: v["bound"].as_str().and_then(parse_id).unwrap_or(0),
@@ -1127,14 +1227,15 @@ mod tests {
     use super::*;
     use crate::radio::{Network, Started};
 
+    /// The second: it takes nothing.
     #[derive(Default)]
-    struct Air(Vec<Message>);
+    struct Air(Vec<Message>, bool);
 
     impl Radio for Air {
         fn fd(&self) -> std::os::fd::RawFd {
             -1
         }
-        fn start(&mut self, _: Option<&Network>, _: bool) -> Result<Started, Fail> {
+        fn start(&mut self, _: Option<&Network>, _: bool, _: Option<&str>) -> Result<Started, Fail> {
             Err(Fail::Restarted)
         }
         fn permit(&mut self, _: u8, _: Option<(u64, [u8; 16])>) -> Result<(), Fail> {
@@ -1142,7 +1243,7 @@ mod tests {
         }
         fn send(&mut self, m: &Message, _: u8) -> Result<bool, Fail> {
             self.0.push(frame(m.nwk, m.profile, m.cluster, m.destination, m.data.clone()));
-            Ok(true)
+            Ok(!self.1)
         }
         fn poll(&mut self) -> Result<Vec<Event>, Fail> {
             Ok(Vec::new())
@@ -1253,5 +1354,101 @@ mod tests {
         }
         assert_eq!(hub.lines.iter().filter(|l| l["e"] == "full").count(), 1);
         assert_eq!(hub.devices.len(), MAX_DEVICES);
+    }
+
+    fn many(count: u64) -> Hub {
+        let mut hub = Hub { ieee: 1, ..Hub::default() };
+        let devices: Map<String, Json> = (0..count).map(|n| (id(n + 2), json!({"nwk": n + 2, "mains": true, "done": true, "bound": id(1), "endpoints": [[1, [0, 6]]], "points": [["1/onOff", "onOff"]]}))).collect();
+        hub.load(&json!({"devices": devices}));
+        hub
+    }
+
+    #[test]
+    fn many_devices_are_asked_a_few_at_a_time() {
+        let (mut hub, mut air) = (many(100), Air::default());
+        let start = Instant::now();
+        for _ in 0..5 {
+            hub.tick(&mut air, start + Duration::from_secs(601)).unwrap();
+        }
+        assert!(air.0.len() <= 1, "{} in one moment", air.0.len());
+        // and the same when the stick has started anew
+        hub.restarted();
+        air.0.clear();
+        for _ in 0..5 {
+            hub.tick(&mut air, start + Duration::from_secs(700)).unwrap();
+        }
+        assert!(air.0.len() <= 1, "{} in one moment after a restart", air.0.len());
+    }
+
+    #[test]
+    fn what_was_never_sent_is_not_unanswered() {
+        let (mut hub, mut air) = (many(3), Air(Vec::new(), true));
+        let start = Instant::now();
+        for tenth in 6000..9000 {
+            hub.tick(&mut air, start + Duration::from_millis(tenth * 100)).unwrap();
+        }
+        assert!(!said(&mut hub, |l| l["e"] == "online"), "told gone without ever being asked");
+    }
+
+    #[test]
+    fn a_reporting_answer_is_judged_by_each_record() {
+        let (mut hub, mut air) = (many(1), Air::default());
+        for (body, bad) in [(vec![0, 0, 0, 0, 0, 0, 0, 0], false), (vec![0], false), (vec![0x8C], true), (vec![0x86, 0, 0, 0, 0x86, 0, 0, 4], true), (vec![0, 0, 0, 0, 0x86, 0, 0, 4], false)] {
+            let d = hub.devices.get_mut(&2).unwrap();
+            d.steps = [Step::Report(1, zcl::METERING)].into();
+            d.waiting = Some(Waiting { sequence: 9, zdo: false, until: Instant::now() + PATIENCE, tries: 1 });
+            let data = [vec![0x18, 9, 0x07], body.clone()].concat();
+            hub.event(&mut air, Event::Message(frame(2, PROFILE, zcl::METERING, 1, data))).unwrap();
+            assert_eq!(said(&mut hub, |l| l["e"] == "problem"), bad, "{body:?}");
+        }
+    }
+
+    #[test]
+    fn asking_again_keeps_what_was_known() {
+        let (mut hub, mut air) = (with(false, "door"), Air::default());
+        hub.again(&mut air, 1, 2).unwrap();
+        assert_eq!(hub.save()["devices"][id(2)]["done"], true);
+    }
+
+    #[test]
+    fn no_time_is_told_by_a_clock_that_was_never_set() {
+        assert!(clock(1000).is_none());
+        assert_eq!(clock(1_800_000_000).map(|c| c.0), Some(1_800_000_000 - 946_684_800));
+    }
+
+    #[test]
+    fn tags_wrap_and_tuya_is_told_that_the_gateway_is_there() {
+        let (mut hub, mut air) = (with(true, "plug"), Air::default());
+        hub.tag = 255;
+        assert!(hub.next_tag() >= 128);
+        hub.event(&mut air, Event::Message(frame(2, PROFILE, zcl::TUYA, 1, vec![0x11, 7, 0x25, 0x34, 0x12]))).unwrap();
+        assert!(air.0.iter().any(|m| m.cluster == zcl::TUYA && m.data == [0x11, 7, 0x25, 0x34, 0x12, 1]), "not answered");
+    }
+
+    #[test]
+    fn an_alarm_of_a_kind_we_do_not_know_is_told_once() {
+        let (mut hub, mut air) = (with(false, "key fob"), Air::default());
+        hub.devices.get_mut(&2).unwrap().zone = 0x010F;
+        for _ in 0..3 {
+            hub.event(&mut air, Event::Message(frame(2, PROFILE, zcl::IAS_ZONE, 1, vec![0x19, 3, 0, 1, 0, 0, 1, 0, 0]))).unwrap();
+        }
+        assert_eq!(hub.lines.iter().filter(|l| l["e"] == "problem" && l["what"] == "zone").count(), 1);
+        assert!(hub.devices[&2].held.is_empty());
+    }
+
+    #[test]
+    fn a_plug_that_reports_no_power_is_polled_and_no_other() {
+        let plug = |maker: &str, version: u64| {
+            let mut hub = Hub { ieee: 1, ..Hub::default() };
+            hub.load(&json!({"devices": {id(2): {"nwk": 2, "mains": true, "done": true, "bound": id(1), "model": "TS011F", "maker": maker, "version": version, "endpoints": [[1, [0, 6, 0x702, 0x0B04]]]}}}));
+            let (mut air, start) = (Air::default(), Instant::now());
+            for second in 1..200 {
+                hub.tick(&mut air, start + Duration::from_secs(second)).unwrap();
+            }
+            air.0.iter().filter(|m| m.cluster == zcl::ELECTRICAL).count()
+        };
+        assert!((2..=4).contains(&plug("_TZ3000_g5xawfcq", 64)), "{}", plug("_TZ3000_g5xawfcq", 64));
+        assert_eq!(plug("_TZ3000_g5xawfcq", 70), 0);
+        assert_eq!(plug("_TZ3008_tary5dvv", 100), 0);
     }
 }

@@ -2,7 +2,7 @@
 //! flow 1 is RTS/CTS, 0 is XON/XOFF. The server starts it and speaks to it in lines of JSON.
 //!
 //! Out: {"e":"ready"}, "device", "value", "join", "left", "online", "permit", "done" (the answer to order n),
-//! "problem" (binding, reporting, counter), "full", "restarting", "fatal". In: {"n":1,"do":"permit","seconds":254,"install":{"id":"0x..","code":".."}},
+//! "problem" (binding, reporting, counter, zone), "full", "restarting", "fatal". In: {"n":1,"do":"permit","seconds":254,"install":{"id":"0x..","code":".."}},
 //! {"n":2,"do":"set","id":"0x..","point":"1/onOff","value":1}, {"n":3,"do":"remove","id":"0x..","force":false},
 //! {"n":4,"do":"again","id":"0x.."}, {"do":"list"}. It ends when stdin does. Exit: 2 usage, 3 the stick is gone, 4 the stick is not supported,
 //! 5 the state file.
@@ -77,7 +77,7 @@ impl Run {
 
     fn start(&mut self) -> Result<(), End> {
         let started = loop {
-            match self.radio.start(self.network.as_ref(), self.damaged.is_none()) {
+            match self.radio.start(self.network.as_ref(), self.damaged.is_none(), self.doc["buddy"]["counter_ignored"].as_str()) {
                 // a stick just plugged in may say twice that it started
                 Err(Fail::Restarted) => self.count_restart()?,
                 other => break other?,
@@ -128,6 +128,10 @@ impl Run {
         // to all routers; sequence 0 is nobody else's
         let routers = Message { nwk: 0xFFFC, profile: 0, cluster: 0x0036, source: 0, destination: 0, data: vec![0, seconds, 1], broadcast: true };
         if !self.radio.send(&routers, 0)? {
+            // open here though said not to be: closed before the answer, or else the stick starts anew
+            if seconds > 0 {
+                self.radio.permit(0, None).map_err(|_| Fail::Gone("the network could not be closed again".into()))?;
+            }
             return Err(Fail::Refused("the routers were not told".into()));
         }
         self.permit_until = (seconds > 0).then(|| Instant::now() + Duration::from_secs(seconds.into()));
@@ -297,6 +301,14 @@ fn main() -> ExitCode {
     match end {
         Ok(()) => ExitCode::SUCCESS,
         Err(End::State(why)) => fatal(5, &why),
+        Err(End::Radio(Fail::Counter(stick))) => {
+            // the network as the file has it stays; only which stick failed is added
+            run.doc["buddy"]["counter_ignored"] = stick.as_str().into();
+            if let Err(e) = state::save(&run.path, &run.doc) {
+                return fatal(5, &format!("the state file can't be written: {e}"));
+            }
+            fatal(4, &format!("the stick does not take over the network's frame counter (stick {stick}): update its firmware or use another stick"))
+        }
         Err(End::Radio(fail)) => {
             // keep what we know before going
             let _ = run.save();
@@ -304,6 +316,7 @@ fn main() -> ExitCode {
                 Fail::Refused(why) if run.damaged.is_some() => fatal(5, &format!("{}, and it can't be taken from the stick: {why}", run.damaged.unwrap_or_default())),
                 Fail::Unsupported(why) => fatal(4, &why),
                 Fail::Gone(why) | Fail::Refused(why) => fatal(3, &why),
+                Fail::Counter(_) => fatal(4, "the stick does not take over the frame counter"),
                 Fail::Restarted => fatal(3, "the stick restarted while it was being set up"),
             }
         }

@@ -167,6 +167,7 @@ pub struct Quirks {
     pub router: bool,
     pub ignores_the_counter: bool,
     pub will_not_close: bool,
+    pub refuses_broadcasts: bool,
     /// Restarts instead of carrying out the next on/off command.
     pub restart_on_switching: bool,
 }
@@ -464,8 +465,8 @@ impl World {
                     return self.restart();
                 }
                 self.sent.push(Sent { to: nwk, broadcast: id == 0x0036, profile, cluster, tag, data: data.clone() });
-                if id == 0x0036 && version14 && p[0..2] != [0xFF, 0xFF] {
-                    self.bad_alias += 1;
+                if id == 0x0036 && (self.quirks.refuses_broadcasts || version14 && p[0..2] != [0xFF, 0xFF]) {
+                    self.bad_alias += u32::from(!self.quirks.refuses_broadcasts);
                     let refused = [self.status(2), vec![0]].concat();
                     let reply = self.response(sequence, id, &refused);
                     return self.ezsp(reply);
