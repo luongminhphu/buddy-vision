@@ -163,9 +163,10 @@ pub fn reporting(cluster: u16) -> &'static [(u16, u8, u16, u16, &'static [u8])] 
     }
 }
 
-/// The attributes to read; what scales the others comes first, so that it is there when they are.
+/// The attributes to read; what scales or names the others comes first, so that it is there when they are.
 pub fn to_read(cluster: u16) -> Vec<u16> {
     let scales: &[u16] = match cluster {
+        COVER => &[0], // what kind of covering it is, see curtain
         METERING => &[0x0301, 0x0302],
         ELECTRICAL => &[0x0600, 0x0601, 0x0602, 0x0603, 0x0604, 0x0605],
         _ => &[],
@@ -175,6 +176,12 @@ pub fn to_read(cluster: u16) -> Vec<u16> {
 
 pub fn is_scale(cluster: u16, attribute: u16) -> bool {
     matches!((cluster, attribute), (METERING, 0x0301 | 0x0302) | (ELECTRICAL, 0x0600..=0x0605))
+}
+
+/// Whether a covering of this type (ZCL 7.4.2.1.1) is a curtain or blind. A shutter, an awning or a screen may close a
+/// way in, and so may one that names no type: those are only shown.
+pub fn curtain(kind: u8) -> bool {
+    matches!(kind, 0..=4 | 8)
 }
 
 /// Tuya's plugs name no scale or a wrong one; these are theirs. From zigbee-herdsman-converters (MIT),

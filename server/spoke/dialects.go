@@ -2,9 +2,11 @@ package spoke
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,8 +18,9 @@ import (
 type dialect interface {
 	// hear notes what a message says, and returns false when it isn't one of its own.
 	hear(b *book, topic string, payload []byte) bool
-	// order is the message that switches a point, or "" when the device isn't one of its own.
-	order(t *Thing, p *Point, on bool) (topic, payload string)
+	// order is the message that switches or sets a point, or "" when the device isn't one of its own. value is 0 or 1 for a
+	// switch and 0 to 100 for a level or a position.
+	order(t *Thing, p *Point, value float64, stop bool) (topic, payload string)
 }
 
 func allDialects(helper *zigbeeHelper) []dialect {
@@ -41,19 +44,52 @@ type expose struct {
 	On       json.RawMessage `json:"value_on"`
 	Off      json.RawMessage `json:"value_off"`
 	Features []expose        `json:"features"`
+	Max      float64         `json:"value_max"`
+	Values   []string        `json:"values"`
 }
 
 // zigbeeWords are its names for what is measured. Calibrations and other settings are left out.
 var zigbeeWords = map[string]string{"contact": Contact, "occupancy": Occupancy, "presence": Occupancy, "water_leak": Leak, "smoke": Smoke, "gas": Gas, "carbon_monoxide": Gas, "vibration": Vibration,
 	"temperature": Temperature, "humidity": Humidity, "pressure": Pressure, "illuminance": Illuminance, "illuminance_lux": Illuminance, "co2": CO2, "pm25": PM25, "power": Power, "energy": Energy, "battery": Battery}
 
-func (z *zigbee) points(t *Thing, list []expose) (ids []string) {
+// cover is the position of a cover. It may be set only where the model says that it is a curtain.
+func (z *zigbee) cover(t *Thing, list []expose, curtain bool) (ids []string) {
+	p := Point{Measures: Position, Unit: "%"}
+	for _, e := range list {
+		switch {
+		case e.Name == "position" && e.Type == "numeric" && e.Access&1 == 1:
+			p.ID, p.Set = e.Property, curtain && e.Access&2 == 2
+		case e.Name == "state" && e.Access&2 == 2:
+			p.raw, p.Stop = e.Property, slices.Contains(e.Values, "STOP")
+		}
+	}
+	p.Stop = p.Stop && p.Set
+	if p.ID != "" && t.has(p) != nil {
+		ids = append(ids, p.ID)
+	}
+	return ids
+}
+
+func (z *zigbee) points(t *Thing, list []expose, curtain bool) (ids []string) {
 	for _, e := range list {
 		p := Point{ID: e.Property, Unit: e.Unit, on: e.On, off: e.Off}
 		switch {
 		case e.Type == "switch" || e.Type == "light":
-			ids = append(ids, z.points(t, e.Features)...)
+			inside := z.points(t, e.Features, curtain)
+			// the brightness is that of the switch beside it
+			i := slices.IndexFunc(inside, func(id string) bool { return t.point(id).Switch })
+			for _, id := range inside {
+				if l := t.point(id); i >= 0 && l.Measures == Level {
+					l.Of = inside[i]
+				}
+			}
+			ids = append(ids, inside...)
 			continue
+		case e.Type == "cover":
+			ids = append(ids, z.cover(t, e.Features, curtain)...)
+			continue
+		case e.Type == "numeric" && e.Name == "brightness" && e.Access&3 == 3:
+			p.Measures, p.Unit, p.Set, p.max = Level, "%", true, cmp.Or(e.Max, 254)
 		case e.Type == "binary" && e.Access&3 == 3 && (e.Name == "state" || e.Name == "alarm"): // never a lock: that is a type of its own
 			p.Measures, p.Switch = OnOff, true
 		case (e.Type == "binary" || e.Type == "numeric") && e.Access&3 == 1 && (e.Type == "binary") == YesNo(zigbeeWords[e.Name]):
@@ -78,6 +114,7 @@ func (z *zigbee) hear(b *book, topic string, payload []byte) bool {
 			Definition *struct {
 				Model   string   `json:"model"`
 				Vendor  string   `json:"vendor"`
+				About   string   `json:"description"`
 				Exposes []expose `json:"exposes"`
 			} `json:"definition"`
 		}
@@ -97,7 +134,7 @@ func (z *zigbee) hear(b *book, topic string, payload []byte) bool {
 			if t.Paired = base == HelperTopic; d.Name == d.Address { // nobody gave it a name yet
 				t.Name = cut(model)
 			}
-			ids := z.points(t, d.Definition.Exposes)
+			ids := z.points(t, d.Definition.Exposes, curtainByName(d.Definition.About))
 			t.Points = slices.DeleteFunc(t.Points, func(p Point) bool { return !slices.Contains(ids, p.ID) })
 			names[d.Name] = t.ID
 			if t.Heard == 0 {
@@ -149,6 +186,9 @@ func (z *zigbee) hear(b *book, topic string, payload []byte) bool {
 			}
 			if !YesNo(p.Measures) {
 				if v, err := strconv.ParseFloat(string(raw), 64); err == nil {
+					if p.max != 0 {
+						v = math.Round(v * 100 / p.max)
+					}
 					b.tell(t, p, v)
 				}
 				continue
@@ -181,15 +221,22 @@ func offline(payload []byte) bool {
 	return x.State == "offline" || string(payload) == "offline"
 }
 
-func (z *zigbee) order(t *Thing, p *Point, on bool) (topic, payload string) {
+func (z *zigbee) order(t *Thing, p *Point, value float64, stop bool) (topic, payload string) {
 	if !strings.HasPrefix(t.ID, "zigbee/") {
 		return "", ""
 	}
-	value := p.off
-	if on {
-		value = p.on
+	key, said := p.ID, p.off
+	switch {
+	case stop:
+		key, said = p.raw, json.RawMessage(`"STOP"`)
+	case p.Measures == Level:
+		said, _ = json.Marshal(math.Round(value * p.max / 100))
+	case p.Measures == Position:
+		said, _ = json.Marshal(math.Round(value))
+	case value != 0:
+		said = p.on
 	}
-	raw, _ := json.Marshal(map[string]json.RawMessage{p.ID: value})
+	raw, _ := json.Marshal(map[string]json.RawMessage{key: said})
 	return t.address + "/set", string(raw)
 }
 
@@ -228,6 +275,7 @@ func (x *tasmota) hear(b *book, topic string, payload []byte) bool {
 			Parts   []string  `json:"tp"`
 			Relays  []int     `json:"rl"`
 			Battery int       `json:"bat"`
+			Light   int       `json:"lt_st"` // what kind of light, 0 for none
 		}
 		if what != "config" || json.Unmarshal(payload, &d) != nil || d.Topic == "" || len(d.Parts) != 3 || len(d.State) < 2 || !strings.Contains(d.Full, "%prefix%") {
 			return true
@@ -243,9 +291,28 @@ func (x *tasmota) hear(b *book, topic string, payload []byte) bool {
 		b.heard(t)
 		maps.DeleteFunc(x.bases, func(_ string, old *tasmotaDevice) bool { return old.id == id })
 		x.bases[dev.tele], x.bases[dev.stat] = dev, dev
+		name := func(i int) string {
+			if i < len(d.Names) && d.Names[i] != nil {
+				return *d.Names[i]
+			}
+			return d.Name
+		}
+		shutters, dimmer, second := 0, false, false
 		for i, kind := range d.Relays {
-			if kind == 1 || kind == 2 { // 3 is a shutter, whose two relays must not be switched apart
+			switch kind {
+			case 1, 2:
 				t.has(Point{ID: "POWER" + strconv.Itoa(i+1), Measures: OnOff, Switch: true})
+				if kind == 2 && d.Light > 0 && !dimmer {
+					dimmer = true
+					t.has(Point{ID: "Dimmer", Measures: Level, Unit: "%", Set: true, Of: "POWER" + strconv.Itoa(i+1)})
+				}
+			case 3: // a shutter has two relays, which must not be switched apart
+				if second = !second; !second {
+					continue
+				}
+				shutters++
+				curtain := curtainByName(name(i))
+				t.has(Point{ID: "Shutter" + strconv.Itoa(shutters), Measures: Position, Unit: "%", Set: curtain, Stop: curtain})
 			}
 		}
 		b.answers = append(b.answers, [2]string{dev.command + "STATE", ""}) // how it is now
@@ -287,11 +354,35 @@ func (x *tasmota) hear(b *book, topic string, payload []byte) bool {
 		said = inner
 	}
 	for k, v := range said {
-		if text, ok := v.(string); ok {
-			power(k, text)
+		switch v := v.(type) {
+		case string:
+			power(k, v)
+		case float64:
+			if k == "Dimmer" && t.point(k) != nil {
+				b.tell(t, t.point(k), v)
+			}
 		}
 	}
+	x.shutters(b, t, said)
 	return true
+}
+
+// shutters reads "Shutter1":{"Position":50,"Direction":0}, written in capitals in answers to an order.
+func (x *tasmota) shutters(b *book, t *Thing, all map[string]any) {
+	for k, v := range all {
+		n, ok := strings.CutPrefix(strings.ToUpper(k), "SHUTTER")
+		said, _ := v.(map[string]any)
+		p := t.point("Shutter" + n)
+		if !ok || p == nil {
+			continue
+		}
+		if way, ok := said["Direction"].(float64); ok {
+			p.moving = way != 0
+		}
+		if at, ok := said["Position"].(float64); ok {
+			b.tell(t, p, at)
+		}
+	}
 }
 
 func (x *tasmota) sensors(b *book, t *Thing, payload []byte) {
@@ -299,6 +390,7 @@ func (x *tasmota) sensors(b *book, t *Thing, payload []byte) {
 	if json.Unmarshal(payload, &all) != nil {
 		return
 	}
+	x.shutters(b, t, all)
 	degree := "°C"
 	if all["TempUnit"] == "F" {
 		degree = "°F"
@@ -325,11 +417,18 @@ func (x *tasmota) sensors(b *book, t *Thing, payload []byte) {
 	}
 }
 
-func (x *tasmota) order(t *Thing, p *Point, on bool) (topic, payload string) {
+func (x *tasmota) order(t *Thing, p *Point, value float64, stop bool) (topic, payload string) {
 	if !strings.HasPrefix(t.ID, "tasmota/") {
 		return "", ""
 	}
-	return t.address + p.ID, strconv.Itoa(int(number01(on)))
+	n, shutter := strings.CutPrefix(p.ID, "Shutter")
+	switch {
+	case shutter && stop:
+		return t.address + "ShutterStop" + n, ""
+	case shutter:
+		return t.address + "ShutterPosition" + n, strconv.Itoa(int(math.Round(value)))
+	}
+	return t.address + p.ID, strconv.Itoa(int(math.Round(value)))
 }
 
 /* ---------- Shelly, from the second generation on ---------- */
@@ -406,7 +505,7 @@ var shellyWords = []struct {
 	part, field, measures, unit string
 	switches                    bool
 }{
-	{"switch", "output", OnOff, "", true}, {"light", "output", OnOff, "", true}, {"switch", "apower", Power, "W", false}, {"switch", "aenergy/total", Energy, "Wh", false},
+	{"switch", "output", OnOff, "", true}, {"light", "output", OnOff, "", true}, {"light", "brightness", Level, "%", false}, {"cover", "current_pos", Position, "%", false}, {"switch", "apower", Power, "W", false}, {"switch", "aenergy/total", Energy, "Wh", false},
 	{"pm1", "apower", Power, "W", false}, {"pm1", "aenergy/total", Energy, "Wh", false}, {"temperature", "tC", Temperature, "°C", false}, {"humidity", "rh", Humidity, "%", false},
 	{"illuminance", "lux", Illuminance, "lx", false}, {"flood", "alarm", Leak, "", false}, {"smoke", "alarm", Smoke, "", false}, {"devicepower", "battery/percent", Battery, "%", false},
 }
@@ -416,6 +515,7 @@ func shellyStatus(b *book, t *Thing, payload []byte) {
 	if json.Unmarshal(payload, &all) != nil {
 		return
 	}
+	defer shellyMoves(t, all)
 	for _, part := range slices.Sorted(maps.Keys(all)) {
 		kind, _, _ := strings.Cut(part, ":")
 		for _, w := range shellyWords {
@@ -428,6 +528,16 @@ func shellyStatus(b *book, t *Thing, payload []byte) {
 				v = inner[step]
 			}
 			p := Point{ID: part + "/" + w.field, Measures: w.measures, Unit: w.unit, Switch: w.switches}
+			switch w.measures {
+			case Level:
+				p.Set, p.Of = true, part+"/output"
+			case Position:
+				p.Set = curtainByName(t.Name)
+				p.Stop = p.Set
+			}
+			if old := t.point(p.ID); old != nil {
+				p.moving = old.moving
+			}
 			switch v := v.(type) {
 			case bool:
 				b.tell(t, t.has(p), number01(v))
@@ -438,15 +548,38 @@ func shellyStatus(b *book, t *Thing, payload []byte) {
 	}
 }
 
-func (shelly) order(t *Thing, p *Point, on bool) (topic, payload string) {
+// shellyMoves notes that a cover is on its way, which it may say without where it is.
+func shellyMoves(t *Thing, all map[string]any) {
+	for part, v := range all {
+		said, _ := v.(map[string]any)
+		state, _ := said["state"].(string)
+		if p := t.point(part + "/current_pos"); p != nil && state != "" {
+			p.moving = state == "opening" || state == "closing"
+		}
+	}
+}
+
+func (shelly) order(t *Thing, p *Point, value float64, stop bool) (topic, payload string) {
 	if !strings.HasPrefix(t.ID, "shelly/") {
 		return "", ""
 	}
 	part, _, _ := strings.Cut(p.ID, "/")
 	kind, n, _ := strings.Cut(part, ":")
-	method := map[string]string{"switch": "Switch.Set", "light": "Light.Set"}[kind]
+	method := map[string]string{"switch": "Switch.Set", "light": "Light.Set", "cover": "Cover.GoToPosition"}[kind]
+	params := fmt.Sprintf(`"on":%t`, value != 0)
+	switch {
+	case p.Measures == Level:
+		params = fmt.Sprintf(`"on":true,"brightness":%.0f`, value)
+	case p.Measures == Position && stop:
+		method, params = "Cover.Stop", ""
+	case p.Measures == Position:
+		params = fmt.Sprintf(`"pos":%.0f`, value)
+	}
 	if _, err := strconv.Atoi(n); err != nil || method == "" {
 		return "", ""
 	}
-	return t.address + "/rpc", fmt.Sprintf(`{"id":1,"src":"%s/buddy","method":"%s","params":{"id":%s,"on":%t}}`, GatewayUser, method, n, on)
+	if params != "" {
+		params = "," + params
+	}
+	return t.address + "/rpc", fmt.Sprintf(`{"id":1,"src":"%s/buddy","method":"%s","params":{"id":%s%s}}`, GatewayUser, method, n, params)
 }

@@ -39,16 +39,18 @@ export function stickActions(z, until) {
 export default function gatewayOf({ h, button, iconButton, field, select, api, run, toast, section, confirm, dialog, state, helpLink, copyButton, figure, keepFocus }) {
   const placeName = id => (id === 0 ? tr('Nhà có máy chủ') : state.homes.homes.find(x => x.id === id)?.name ?? tr('Nhà khác'));
   const now = p => (p.value === null ? '' : p.measures in YES_NO ? YES_NO[p.measures][p.value ? 2 : 3] : [figure(p.value, 1), p.unit].join(p.unit === '%' ? '' : ' ').trim());
+  /** What is added as a gadget: a switch, or a curtain that may be moved. Everything else is only watched. */
+  const operated = p => p.switch || p.measures === 'position' && p.set;
   /** Worth ticking from the start: what people buy the device for. */
-  const usual = p => p.switch || (p.measures in YES_NO && p.measures !== 'vibration') || ['temperature', 'humidity', 'co2', 'pm25'].includes(p.measures);
+  const usual = p => operated(p) || (p.measures in YES_NO && p.measures !== 'vibration') || ['temperature', 'humidity', 'co2', 'pm25'].includes(p.measures);
   let sensors = [];
   const passwords = new Map(), founds = new Map(); // by place, while this page is open
-  const added = (g, t, p) => (p.switch ? state.gadgets.some(x => x.device === t.id && x.option === p.id && x.node === g.node) : sensors.some(x => x.kind === 'device' && x.node === g.node && x.address === t.id && x.field === p.id));
+  const added = (g, t, p) => p.set && !!p.of || (operated(p) ? state.gadgets.some(x => x.device === t.id && x.option === p.id && x.node === g.node) : sensors.some(x => x.kind === 'device' && x.node === g.node && x.address === t.id && x.field === p.id)); // a brightness comes with its light
 
   function add(g, t, done) {
     const left = t.points.filter(p => !added(g, t, p)), chosen = new Set(left.filter(usual)), kinds = new Map(), save = h('button', { className: 'primary' }, tr('Thêm'));
     const name = h('input', { type: 'text', value: t.name, required: true, maxLength: 40 });
-    const what = p => (p.switch ? tr('Bật tắt') : (YES_NO[p.measures] ?? NUMBERS[p.measures])[0]);
+    const what = p => (p.switch ? tr('Bật tắt') : operated(p) ? tr('Rèm') : (YES_NO[p.measures] ?? NUMBERS[p.measures])[0]);
     const twins = p => t.points.filter(q => q.measures === p.measures && !!q.switch === !!p.switch), many = p => twins(p).length > 1; // a switch with two buttons
     const label = p => (many(p) ? `${what(p)} ${twins(p).indexOf(p) + 1}` : what(p));
     const check = () => { save.disabled = !chosen.size; };
@@ -59,7 +61,7 @@ export default function gatewayOf({ h, button, iconButton, field, select, api, r
         try {
           for (const p of chosen) {
             const called = chosen.size > 1 ? `${name.value.trim()}, ${label(p).toLowerCase()}` : name.value;
-            if (p.switch) await api('POST', '/api/gadgets', { node: g.node, device: t.id, option: p.id, kind: kinds.get(p) ?? 'light', name: called });
+            if (operated(p)) await api('POST', '/api/gadgets', { node: g.node, device: t.id, option: p.id, kind: p.switch ? kinds.get(p) ?? 'light' : 'curtain', name: called });
             else await api('POST', '/api/sensors', { node: g.node, kind: 'device', address: t.id, field: p.id, measures: p.measures, unit: p.unit, name: called, low: null, high: null });
           }
         } finally { await done(); }

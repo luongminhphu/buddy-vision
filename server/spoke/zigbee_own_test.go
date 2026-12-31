@@ -271,3 +271,23 @@ func TestPortIsGivenBack(t *testing.T) {
 		chosen.Store(false)
 	}
 }
+
+// A level of our own driver belongs to the switch beside it, and a curtain carries whether it stops.
+func TestOwnLevels(t *testing.T) {
+	g := &gateway{things: map[string]*Thing{}, news: func(string) {}}
+	s := &Station{gateway: g}
+	var l driverLine
+	json.Unmarshal([]byte(`{"e":"device","id":"0x2","model":"m","online":true,"points":[{"id":"1/onOff","measures":"onOff","switch":true,"set":true},
+		{"id":"1/level","measures":"level","set":true,"value":40},{"id":"2/cover","measures":"cover","set":true,"stop":true,"value":10}]}`), &l)
+	s.zigbeeSays(&l)
+	x := g.things["zigbee/0x2"]
+	if x == nil || len(x.Points) != 3 {
+		t.Fatalf("%+v", x)
+	}
+	if d := x.Dimmer(x.Points[0].ID); d == nil || d.Measures != Level {
+		t.Errorf("%+v", x.Points)
+	}
+	if p := x.Points[2]; p.Measures != Position || !p.Set || !p.Stop {
+		t.Errorf("%+v", p)
+	}
+}

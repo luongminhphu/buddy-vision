@@ -96,6 +96,7 @@ type driverLine struct {
 		Unit     string   `json:"unit"`
 		Switch   bool     `json:"switch"`
 		Set      bool     `json:"set"`
+		Stop     bool     `json:"stop"`
 		Value    *float64 `json:"value"`
 	} `json:"points"`
 }
@@ -441,6 +442,25 @@ func pointNames(l *driverLine) map[string]string {
 	return names
 }
 
+// switchOf is the name of the switch that a level belongs to: that of the same endpoint, or else the only one.
+func switchOf(l *driverLine, names map[string]string, level string) string {
+	from, _, _ := strings.Cut(level, "/")
+	var all []string
+	for _, p := range l.Points {
+		if !p.Switch {
+			continue
+		}
+		if at, _, _ := strings.Cut(p.ID, "/"); at == from {
+			return names[p.ID]
+		}
+		all = append(all, names[p.ID])
+	}
+	if len(all) == 1 {
+		return all[0]
+	}
+	return ""
+}
+
 // zigbeeSays writes a line of the driver into the gateway's devices.
 func (s *Station) zigbeeSays(l *driverLine) {
 	g := s.entrance()
@@ -496,7 +516,13 @@ func (s *Station) zigbeeSays(l *driverLine) {
 			if !slices.Contains(Measures, measures) || l.Lock && measures == OnOff {
 				continue
 			}
-			point := t.has(Point{ID: names[p.ID], Measures: measures, Unit: p.Unit, Switch: p.Switch && !l.Lock, raw: p.ID})
+			// the driver says set of a cover only where it is a curtain
+			settable := p.Set && !l.Lock && (measures == Level || measures == Position)
+			of := ""
+			if measures == Level {
+				of = switchOf(l, names, p.ID)
+			}
+			point := t.has(Point{ID: names[p.ID], Measures: measures, Unit: p.Unit, Switch: p.Switch && !l.Lock, raw: p.ID, Set: settable, Of: of, Stop: settable && p.Stop})
 			if point == nil {
 				continue
 			}

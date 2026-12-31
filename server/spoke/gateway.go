@@ -11,6 +11,7 @@ import (
 	"math"
 	"net"
 	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -34,7 +35,13 @@ type Point struct {
 	Unit     string   `json:"unit"`
 	Value    *float64 `json:"value"` // nil until it said one; of a yes or no 1 is what people want to hear of
 	Switch   bool     `json:"switch"`
+	// A level or a position that can be set, 0 to 100. Only a curtain's position: not that of a gate, a window or a door.
+	Set  bool   `json:"set,omitempty"`
+	Of   string `json:"of,omitempty"`   // of a level: the switch of the same light
+	Stop bool   `json:"stop,omitempty"` // of a position: it can be stopped on the way
 
+	max     float64         // of a level as the device counts it, 0 for percent
+	moving  bool            // it says that it is on its way
 	on, off json.RawMessage // how the device says and wants them, where it chooses its own words
 	raw     string          // its name at our own Zigbee driver
 }
@@ -57,17 +64,45 @@ const (
 	Power       = "power"
 	Energy      = "energy"
 	Battery     = "battery"
-	// told, not yet set by any screen
-	Level    = "level"    // of a dimmer, in %
-	Position = "position" // of a cover: how far it is open, in %
-	Voltage  = "voltage"
-	Current  = "current"
+	Level       = "level"    // of a dimmer, in %
+	Position    = "position" // of a cover: how far it is open, in %
+	Voltage     = "voltage"
+	Current     = "current"
 )
 
 var (
 	yesNo    = []string{OnOff, Contact, Occupancy, Leak, Smoke, Gas, Vibration}
 	Measures = append(slices.Clone(yesNo), Temperature, Humidity, Pressure, Illuminance, CO2, PM25, Power, Energy, Battery, Level, Position, Voltage, Current)
 )
+
+// Order is what a device is asked to do.
+type Order struct {
+	Thing string `json:"thing"`
+	Point string `json:"point"` // a switch, or the position of a curtain
+	On    bool   `json:"on"`
+	// 0 to 100: how bright the light of that switch shall be, or how far that curtain open.
+	Value *float64 `json:"value,omitempty"`
+	Stop  bool     `json:"stop,omitempty"` // of a curtain that moves
+}
+
+// Dimmer is the level that belongs to a switch and can be set, or nil.
+func (t *Thing) Dimmer(point string) *Point {
+	if i := slices.IndexFunc(t.Points, func(p Point) bool { return p.Measures == Level && p.Set && p.Of == point }); i >= 0 {
+		return &t.Points[i]
+	}
+	return nil
+}
+
+var (
+	curtains    = regexp.MustCompile(`(?i)curtain|blind|shade|drape|rèm|mành`)
+	notCurtains = regexp.MustCompile(`(?i)garage|gate|opener|pusher|skylight|gara|cổng|cửa cuốn`)
+)
+
+// curtainByName says whether something names itself a curtain, where its make has no kind for that. When in doubt it is
+// none: a garage door must never pass for one.
+func curtainByName(text string) bool {
+	return curtains.MatchString(text) && !notCurtains.MatchString(text)
+}
 
 // YesNo says whether something is measured that is either so or not.
 func YesNo(measures string) bool { return slices.Contains(yesNo, measures) }
@@ -322,20 +357,32 @@ func (g *gateway) value(thing, point string, now time.Time) (value *float64, the
 	return &v, (g.broker != nil || t.node != 0 || t.own) && t.Online && (t.own || now.Unix()-t.Heard < int64(quietFor/time.Second)), true
 }
 
-// order switches something and waits until the device says that it did.
-func (g *gateway) order(ctx context.Context, thing, point string, on bool) error {
-	want := 0.0
-	if on {
-		want = 1
-	}
-	topic, payload := "", ""
+// order switches or sets something and waits until the device says that it did.
+func (g *gateway) order(ctx context.Context, o Order) error {
+	want := number01(o.On)
+	topic, payload, raw, measures, switched := "", "", "", "", ""
 	var node uint64
-	raw := "" // at our own driver
+	var start *float64
 	g.mu.Lock()
 	home, own := g.matter, g.own
-	if t := g.things[thing]; t != nil && t.Online {
-		if p := t.point(point); p != nil && p.Switch {
-			node = t.node
+	if t := g.things[o.Thing]; t != nil && t.Online {
+		p := t.point(o.Point)
+		switch {
+		case p == nil:
+		case p.Switch && o.On && o.Value != nil:
+			switched, want = p.ID, min(max(*o.Value, 1), 100)
+			p = t.Dimmer(p.ID)
+		case p.Switch:
+		case p.Measures == Position && p.Set && (!o.Stop || p.Stop):
+			want = 100 * want
+			if o.Value != nil {
+				want = min(max(*o.Value, 0), 100)
+			}
+		default:
+			p = nil
+		}
+		if p != nil {
+			node, measures, start = t.node, p.Measures, p.Value
 			if t.own {
 				raw = p.raw
 			}
@@ -343,7 +390,7 @@ func (g *gateway) order(ctx context.Context, thing, point string, on bool) error
 				if t.own {
 					break
 				}
-				if topic, payload = d.order(t, p, on); topic != "" {
+				if topic, payload = d.order(t, p, want, o.Stop); topic != "" {
 					break
 				}
 			}
@@ -352,10 +399,14 @@ func (g *gateway) order(ctx context.Context, thing, point string, on bool) error
 	g.mu.Unlock()
 	switch {
 	case raw != "" && own != nil:
+		value := want
+		if o.Stop {
+			value = -1
+		}
 		// it says "done" only once the device itself has confirmed
-		return own.ask(ctx, map[string]any{"do": "set", "id": strings.TrimPrefix(thing, "zigbee/"), "point": raw, "value": want})
-	case node != 0 && home != nil:
-		if err := home.order(ctx, node, point, on); err != nil {
+		return own.ask(ctx, map[string]any{"do": "set", "id": strings.TrimPrefix(o.Thing, "zigbee/"), "point": raw, "value": value})
+	case node != 0 && home != nil && measures != "":
+		if err := home.order(ctx, node, o.Point, measures, want, o.Stop); err != nil {
 			return err
 		}
 	case topic != "":
@@ -363,10 +414,21 @@ func (g *gateway) order(ctx context.Context, thing, point string, on bool) error
 			return err
 		}
 	default:
-		return errors.New("the device is not there")
+		return errors.New("the device is not there, or can not do that")
+	}
+	if o.Stop { // where it stands then is told by its position, whenever it comes
+		return nil
+	}
+	point := o.Point
+	if switched != "" {
+		g.mu.Lock()
+		if t := g.things[o.Thing]; t != nil && t.Dimmer(switched) != nil {
+			point = t.Dimmer(switched).ID
+		}
+		g.mu.Unlock()
 	}
 	for end := time.Now().Add(orderWait); time.Now().Before(end); {
-		if v, there, _ := g.value(thing, point, time.Now()); there && v != nil && *v == want {
+		if g.did(o.Thing, point, switched, want, start) {
 			return nil
 		}
 		select {
@@ -375,7 +437,27 @@ func (g *gateway) order(ctx context.Context, thing, point string, on bool) error
 			return ctx.Err()
 		}
 	}
-	return errors.New("the device did not say that it switched")
+	return errors.New("the device did not say that it did it")
+}
+
+// did says whether the device has told what was asked of it. switched is the switch of a light that was dimmed.
+func (g *gateway) did(thing, point, switched string, want float64, start *float64) bool {
+	v, there, _ := g.value(thing, point, time.Now())
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	t := g.things[thing]
+	if t == nil || t.point(point) == nil {
+		return false
+	}
+	switch p := t.point(point); p.Measures {
+	case Level: // devices count it in other steps, so it need not come back to the percent
+		on := t.point(switched)
+		return there && v != nil && math.Abs(*v-want) <= 2 && (on == nil || on.Value == nil || *on.Value == 1)
+	case Position: // a curtain takes its time: that it is on its way is enough
+		return p.moving || there && v != nil && (math.Abs(*v-want) <= 2 || start != nil && (want-*start)*(*v-*start) > 0)
+	default:
+		return there && v != nil && *v == want
+	}
 }
 
 /* ---------- what the dialects write in ---------- */
@@ -504,12 +586,12 @@ func (s *Station) Gateway() GatewayState {
 }
 
 // Order switches a device of the gateway.
-func (s *Station) Order(ctx context.Context, thing, point string, on bool) error {
+func (s *Station) Order(ctx context.Context, o Order) error {
 	g := s.entrance()
 	if g == nil {
 		return errors.New("the gateway is off")
 	}
-	return g.order(ctx, thing, point, on)
+	return g.order(ctx, o)
 }
 
 // ownAddress is this machine's own on the network that leads to the other one, or on the one that leads everywhere.

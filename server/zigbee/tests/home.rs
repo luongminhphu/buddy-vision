@@ -93,6 +93,39 @@ fn tuya_switches_and_covers_are_ordered_and_confirm_for_themselves() {
 }
 
 #[test]
+fn only_a_curtain_is_moved_and_stopped() {
+    let (stick, mut bv) = home("curtains");
+    // a roller shade, and an awning that may hide a way in
+    for (ieee, nwk, kind, curtain) in [(0x00124B0000000011_u64, 0x1011_u16, 0u8, true), (0x00124B0000000012, 0x1012, 7, false)] {
+        let mut d = Device::new(ieee, nwk, true, "Buddy", "cover", &[0, 0x102]);
+        d.set(0x102, 0, 0x30, &[kind]);
+        d.set(0x102, 8, 0x20, &[100]);
+        bv.joined(&stick, d);
+        let told = bv.until("described", |l| l["e"] == "device" && l["id"] == id(ieee) && l["interviewed"] == true);
+        let point = told["points"].as_array().unwrap().iter().find(|p| p["id"] == "1/cover").unwrap();
+        assert_eq!((&point["set"], &point["stop"]), (&json!(curtain), &json!(curtain)));
+        stick.lock().sent.clear();
+        let done = bv.order(json!({"do": "set", "id": id(ieee), "point": "1/cover", "value": 30}));
+        assert_eq!(done["ok"], curtain, "{done}");
+        if curtain {
+            assert_eq!(sent(&stick, 0x0102, |d| d[2] == 5)[3..], [70]);
+        }
+        let done = bv.order(json!({"do": "set", "id": id(ieee), "point": "1/cover", "value": -1}));
+        assert_eq!(done["ok"], curtain, "{done}");
+        assert_eq!(stick.lock().get(ieee).commands.iter().filter(|c| c.0 == 0x102).count(), if curtain { 2 } else { 0 });
+    }
+    // a Tuya curtain motor stops through its first data point
+    let ieee = 0xA4C1380000000013;
+    bv.joined(&stick, Device::new(ieee, 0x1013, true, "_TZE200_zuq5xxib", "TS0601", &[0, 0xEF00]));
+    tuya_report(&stick, 0x1013, 2, 2, &[0, 0, 0, 50]);
+    bv.until("the point", |l| l["e"] == "value" && l["id"] == id(ieee));
+    stick.lock().sent.clear();
+    let done = bv.order(json!({"do": "set", "id": id(ieee), "point": "tuya2/cover", "value": -1}));
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!(sent(&stick, 0xEF00, |d| d[2] == 0)[5..], [1, 4, 0, 1, 1]);
+}
+
+#[test]
 fn a_siren_is_a_switch_called_alarm() {
     let (stick, mut bv) = home("siren");
     let siren = Device::new(0x00124B000000000D, 0x100D, true, "Buddy", "siren", &[0, 0x502]);

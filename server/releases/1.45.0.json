@@ -1,0 +1,11 @@
+{
+  "version": "1.45.0",
+  "date": "2026-12-31T17:04:00+07:00",
+  "title": {"vi": "Chỉnh đèn sáng mờ, mở đóng rèm", "en": "Dim lights, move curtains"},
+  "new": [
+    {"vi": "Đèn chỉnh được độ sáng ở cổng thiết bị có thanh trượt ngay dưới công tắc.", "en": "A light at the device gateway that can be dimmed has a slider under its switch."},
+    {"vi": "Rèm có nút Mở, Đóng, Dừng và thanh Độ mở. Cửa gara, cổng và mái che thì app chỉ cho xem.", "en": "Curtains have Open, Close and Stop buttons and an Opening slider. Garage doors, gates and awnings are only shown."},
+    {"vi": "Tự động hoá bật đèn ở độ sáng bạn chọn, và mở, đóng rèm hoặc mở một phần.", "en": "Automations switch a light on at the brightness you choose, and open, close or partly open a curtain."},
+    {"vi": "Dùng được với Matter, Zigbee, Zigbee2MQTT, Tasmota và Shelly. Mới thử với thiết bị giả lập, chưa thử với đèn và rèm thật.", "en": "Works with Matter, Zigbee, Zigbee2MQTT, Tasmota and Shelly. It has only been tried with imitation devices, not yet with real lights and curtains."}
+  ]
+}

@@ -111,7 +111,7 @@ func TestMatter(t *testing.T) {
 	for _, on := range []bool{true, false} {
 		for _, name := range []string{"Ổ cắm máy giặt", "Thing 2"} {
 			x := find(name)
-			if err := s.Order(ctx, x.ID, x.Points[0].ID, on); err != nil {
+			if err := s.Order(ctx, Order{Thing: x.ID, Point: x.Points[0].ID, On: on}); err != nil {
 				t.Error(name, err)
 			}
 			if v := find(name).Points[0].Value; *v != number01(on) {

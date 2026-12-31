@@ -255,15 +255,15 @@ func TestZigbee(t *testing.T) {
 			d.say("zigbee2mqtt/Ổ cắm quạt", `{"state":"ON","power":31}`)
 		}
 	})
-	if err := s.Order(t.Context(), plug.ID, "state", true); err != nil {
+	if err := s.Order(t.Context(), Order{Thing: plug.ID, Point: "state", On: true}); err != nil {
 		t.Error(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
-	if err := s.Order(ctx, plug.ID, "state", false); err == nil {
+	if err := s.Order(ctx, Order{Thing: plug.ID, Point: "state", On: false}); err == nil {
 		t.Error("it says it is off, and nobody answered")
 	}
-	if err := s.Order(t.Context(), door.ID, "contact", true); err == nil {
+	if err := s.Order(t.Context(), Order{Thing: door.ID, Point: "contact", On: true}); err == nil {
 		t.Error("a door contact was switched")
 	}
 	d.say("zigbee2mqtt/bridge/state", `{"state":"offline"}`)
@@ -290,10 +290,10 @@ func TestTasmota(t *testing.T) {
 	d.say("tasmota/discovery/A0B1C2AB12CD/sensors", `{"sn":{"Time":"2026-12-29T10:00:00","AM2301":{"Temperature":25.1,"Humidity":70},"ENERGY":{"Total":1.5,"Power":60,"Voltage":220},"TempUnit":"C"},"ver":1}`)
 	until(t, "switched off", func() bool { return valueOf(thingNamed(s, "Đèn hiên"), "POWER1") == 0 })
 	x := thingNamed(s, "Đèn hiên")
-	if len(x.Points) != 5 || valueOf(x, "AM2301/Temperature") != 25.1 || valueOf(x, "ENERGY/Power") != 60 {
+	if len(x.Points) != 6 || valueOf(x, "AM2301/Temperature") != 25.1 || valueOf(x, "ENERGY/Power") != 60 {
 		t.Errorf("%+v", x)
 	}
-	if err := s.Order(t.Context(), x.ID, "POWER1", true); err != nil {
+	if err := s.Order(t.Context(), Order{Thing: x.ID, Point: "POWER1", On: true}); err != nil {
 		t.Error(err)
 	}
 	d.say("tele/tasmota_AB12CD/LWT", "Offline")
@@ -326,7 +326,7 @@ func TestShelly(t *testing.T) {
 	if x.Model != "Shelly Plus1PM" || len(x.Points) != 3 {
 		t.Errorf("%+v", x)
 	}
-	if err := s.Order(t.Context(), x.ID, "switch:0/output", true); err != nil {
+	if err := s.Order(t.Context(), Order{Thing: x.ID, Point: "switch:0/output", On: true}); err != nil {
 		t.Error(err)
 	}
 	d.conn.Close() // its last will

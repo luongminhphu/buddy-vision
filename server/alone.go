@@ -64,7 +64,7 @@ func (h flowHome) aloneFlow(x automation, home int64, cameras []string) (f spoke
 	}
 	for _, t := range x.Thens {
 		if t.Kind == "switch" {
-			f.Switches = h.aloneSwitch(f.Switches, t.Gadget, t.Seconds, home, cameras)
+			f.Switches = h.aloneSwitch(f.Switches, t.Gadget, t.Seconds, t.Level, home, cameras)
 		}
 	}
 	return f, len(f.Switches) > 0
@@ -75,9 +75,9 @@ func (g gadget) aloneIn(home int64, cameras []string) bool {
 	return g.Kind != "lock" && (g.Device != "" && g.Node == home || g.Device == "" && slices.Contains(cameras, g.CameraID))
 }
 
-func (h flowHome) aloneSwitch(list []spoke.Switch, id, seconds, home int64, cameras []string) []spoke.Switch {
+func (h flowHome) aloneSwitch(list []spoke.Switch, id, seconds int64, level *int, home int64, cameras []string) []spoke.Switch {
 	if slices.ContainsFunc(h.gadgets, func(g gadget) bool { return g.ID == id && g.aloneIn(home, cameras) }) {
-		list = append(list, spoke.Switch{Gadget: id, Seconds: seconds})
+		list = append(list, spoke.Switch{Gadget: id, Seconds: seconds, Level: level})
 	}
 	return list
 }
@@ -130,7 +130,7 @@ func (a *app) addAlone(id int64, setup *spoke.Setup) error {
 		}
 		f := spoke.Flow{ID: -w.ID, Cameras: []string{w.CameraID}, Sees: peopleKinds, Hours: []spoke.Hours{{From: w.From, To: w.To}}, Rest: int64(leastGap / time.Second)}
 		for _, x := range w.Switches {
-			f.Switches = h.aloneSwitch(f.Switches, x.Gadget, x.Seconds, id, ids)
+			f.Switches = h.aloneSwitch(f.Switches, x.Gadget, x.Seconds, nil, id, ids)
 		}
 		if len(f.Switches) > 0 {
 			setup.Flows = append(setup.Flows, f)
@@ -138,7 +138,7 @@ func (a *app) addAlone(id int64, setup *spoke.Setup) error {
 	}
 	for _, g := range h.gadgets {
 		if g.aloneIn(id, ids) {
-			setup.Gadgets = append(setup.Gadgets, spoke.Gadget{ID: g.ID, Camera: g.CameraID, Device: g.Device, Option: g.Option, On: g.On, Off: g.Off, IsOn: g.IsOn, OffAt: g.OffAt, At: g.SwitchedAt})
+			setup.Gadgets = append(setup.Gadgets, spoke.Gadget{ID: g.ID, Camera: g.CameraID, Device: g.Device, Option: g.Option, On: g.On, Off: g.Off, IsOn: g.IsOn, OffAt: g.OffAt, At: g.SwitchedAt, Curtain: g.Kind == "curtain"})
 		}
 	}
 	return nil

@@ -54,6 +54,7 @@ type Span struct {
 type Switch struct {
 	Gadget  int64 `json:"gadget"`
 	Seconds int64 `json:"seconds"`
+	Level   *int  `json:"level,omitempty"` // of a dimmed light, or how far a curtain opens
 }
 
 // Gadget is a light or a siren on a camera or at the gateway, and how the hub left it.
@@ -67,6 +68,8 @@ type Gadget struct {
 	IsOn   bool   `json:"isOn"`
 	OffAt  int64  `json:"offAt"` // 0: stays as it is
 	At     int64  `json:"at"`    // when the hub switched it
+	// A curtain is moved, never switched off after a while.
+	Curtain bool `json:"curtain,omitempty"`
 }
 
 // Run is a flow that the spoke ran alone.
@@ -456,13 +459,24 @@ func (s *Station) switchOn(ctx context.Context, x Switch) (offAt int64, err erro
 	if !ok {
 		return 0, errors.New("unknown gadget")
 	}
+	var value *float64
+	if x.Level != nil {
+		v := float64(*x.Level)
+		value = &v
+	}
+	if g.Curtain {
+		return 0, s.command(ctx, c, g, value == nil || *value > 0, value)
+	}
 	if g.IsOn && g.OffAt == 0 && l.At <= g.At { // somebody wants it on for longer
+		if value != nil { // only as bright as asked
+			return 0, s.command(ctx, c, g, true, value)
+		}
 		return 0, nil
 	}
 	now := time.Now().Unix()
 	offAt = now + x.Seconds
 	s.leave(g.ID, left{now, offAt, true})
-	if err = s.command(ctx, c, g, true); err != nil { // the command may have arrived and only the answer been lost
+	if err = s.command(ctx, c, g, true, value); err != nil { // the command may have arrived and only the answer been lost
 		slog.Warn("gadget not switched on", "gadget", g.ID, "err", err)
 		offAt = now + 10
 		s.leave(g.ID, left{now, offAt, true})
@@ -489,7 +503,7 @@ func (s *Station) switchOff(ctx context.Context, gadget int64) {
 	if l.OffAt == 0 || l.OffAt > now {
 		return
 	}
-	err := s.command(ctx, c, g, false)
+	err := s.command(ctx, c, g, false, nil)
 	switch {
 	case err == nil:
 		l.OffAt = 0
@@ -719,9 +733,9 @@ func (s *Station) picture(ctx context.Context, c Camera) ([]byte, error) {
 	return data, nil
 }
 
-func (s *Station) command(ctx context.Context, c Camera, g Gadget, on bool) error {
+func (s *Station) command(ctx context.Context, c Camera, g Gadget, on bool, level *float64) error {
 	if g.Device != "" {
-		return s.Order(ctx, g.Device, g.Option, on)
+		return s.Order(ctx, Order{Thing: g.Device, Point: g.Option, On: on, Value: level})
 	}
 	value := g.Off
 	if on {

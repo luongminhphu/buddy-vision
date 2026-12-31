@@ -77,9 +77,10 @@ type action struct {
 	Minutes int64  `json:"minutes"`
 	Gadget  int64  `json:"gadget"`
 	Seconds int64  `json:"seconds"`
-	URL     string `json:"url"`  // only on the way in
-	Host    string `json:"host"` // what may be shown of it
-	Keep    int    `json:"keep"` // 1 for the first saved action: keep the address of that one
+	Level   *int   `json:"level,omitempty"` // brightness of a light, or how far a curtain opens (none: fully)
+	URL     string `json:"url"`             // only on the way in
+	Host    string `json:"host"`            // what may be shown of it
+	Keep    int    `json:"keep"`            // 1 for the first saved action: keep the address of that one
 }
 
 type automation struct {
@@ -601,6 +602,14 @@ func (a *app) tellFlow(x automation, o occurrence, title string, test bool) {
 	})
 }
 
+func (t action) level() *float64 {
+	if t.Level == nil {
+		return nil
+	}
+	v := float64(*t.Level)
+	return &v
+}
+
 func (a *app) switchFor(t action, now time.Time) error {
 	g, err := a.store.gadget(t.Gadget)
 	if errors.Is(err, errNotFound) {
@@ -612,8 +621,12 @@ func (a *app) switchFor(t action, now time.Time) error {
 	if g.Kind == "lock" {
 		return badRequest(noLock)
 	}
+	g.set = t.level()
 	if g.IsOn && g.OffAt == 0 { // somebody wants it on for longer
-		return nil
+		if g.set == nil {
+			return nil
+		}
+		t.Seconds = 0 // only as bright as asked
 	}
 	if g.Kind == "siren" {
 		t.Seconds = min(t.Seconds, maxSiren)
@@ -842,7 +855,7 @@ func (x *automation) check() error {
 				}
 			}
 		case "switch":
-			*t = action{Kind: t.Kind, Gadget: was.Gadget, Seconds: was.Seconds}
+			*t = action{Kind: t.Kind, Gadget: was.Gadget, Seconds: was.Seconds, Level: was.Level}
 		case "webhook":
 			*t = action{Kind: t.Kind, URL: strings.TrimSpace(was.URL), Keep: was.Keep}
 		default:
@@ -850,6 +863,22 @@ func (x *automation) check() error {
 		}
 	}
 	return nil
+}
+
+// checkAction is checkSwitches for a flow, which may also carry a level and move a curtain.
+func (a *app) checkAction(t *action) error {
+	g, err := a.store.gadget(t.Gadget)
+	if err == nil && g.Kind == "curtain" {
+		t.Seconds = 0
+		if t.Level != nil && (*t.Level < 0 || *t.Level > 100) {
+			return badRequest("Rèm mở được từ 0 đến 100 phần trăm.")
+		}
+		return nil
+	}
+	if t.Level != nil && (err != nil || g.Kind != "light" || g.Device == "" || *t.Level < 1 || *t.Level > 100) {
+		return badRequest("Chỉ đèn ở cổng thiết bị chỉnh được độ sáng, từ 1 đến 100 phần trăm.")
+	}
+	return a.checkSwitches([]switching{{t.Gadget, t.Seconds}})
 }
 
 // home is what flows can use now.
@@ -1122,7 +1151,7 @@ func (a *app) saveAutomation(w http.ResponseWriter, r *request) error {
 		t := &in.Thens[i]
 		switch t.Kind {
 		case "switch":
-			if err := a.checkSwitches([]switching{{t.Gadget, t.Seconds}}); err != nil && in.Enabled { // one whose light is gone can still be turned off
+			if err := a.checkAction(t); err != nil && in.Enabled { // one whose light is gone can still be turned off
 				return err
 			}
 		case "webhook":
@@ -1595,7 +1624,7 @@ func (a *app) draftAutomation(w http.ResponseWriter, r *request) error {
 		add("subjects", s.ID, s.Name, s.Kind)
 	}
 	for _, g := range h.gadgets {
-		if g.Kind != "lock" {
+		if g.Kind != "lock" && g.Kind != "curtain" {
 			add("gadgets", g.ID, g.Name, g.Kind)
 		}
 	}
@@ -1715,7 +1744,7 @@ func (h flowHome) build(d drafted) automation {
 	if d.Screen != "" {
 		x.Thens = append(x.Thens, action{Kind: "screen", Text: cut(d.Screen, 200), Minutes: 10})
 	}
-	if i := slices.IndexFunc(h.gadgets, func(g gadget) bool { return g.ID == d.Gadget && g.Kind != "lock" }); i >= 0 {
+	if i := slices.IndexFunc(h.gadgets, func(g gadget) bool { return g.ID == d.Gadget && g.Kind != "lock" && g.Kind != "curtain" }); i >= 0 {
 		most := int64(maxLight)
 		if h.gadgets[i].Kind == "siren" {
 			most = maxSiren

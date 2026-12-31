@@ -221,7 +221,12 @@ func (a *app) addDeviceGadget(ctx context.Context, in gadget) error {
 		return err
 	}
 	if !slices.ContainsFunc(there.Things, func(t spoke.Thing) bool {
-		return t.ID == in.Device && slices.ContainsFunc(t.Points, func(p spoke.Point) bool { return p.ID == in.Option && p.Switch })
+		return t.ID == in.Device && slices.ContainsFunc(t.Points, func(p spoke.Point) bool {
+			if in.Kind == "curtain" {
+				return p.ID == in.Option && p.Measures == spoke.Position && p.Set
+			}
+			return p.ID == in.Option && p.Switch
+		})
 	}) {
 		return badRequest("Thiết bị này không còn ở cổng thiết bị. Hãy tải lại trang rồi thử lại.")
 	}

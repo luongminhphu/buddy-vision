@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -341,6 +342,17 @@ func (c *Controller) follow(ctx context.Context, node Node, f Follower) (connect
 	if err != nil {
 		return false, err
 	}
+	// What kind of covering it is is asked apart: a device need not answer more than nine questions at once.
+	for a, v := range parts {
+		if a.Cluster == 0x1d && a.ID == 1 && slices.Contains(Numbers(v), 0x102) {
+			kinds, err := s.read(soon, everywhere(Attribute{0, 0x102, 0})...)
+			if err != nil {
+				return false, err
+			}
+			maps.Copy(parts, kinds)
+			break
+		}
+	}
 	again := make(chan struct{}, 1)
 	tell := func(values map[Attribute]any) {
 		if f.Told(values) {
@@ -406,12 +418,17 @@ func everywhere(all ...Attribute) (wishes []wish) {
 }
 
 // Command tells a device to do something that needs no more words.
-func (c *Controller) Command(ctx context.Context, id uint64, endpoint uint16, cluster, command uint32) error {
+// The arguments are the command's fields, numbers all, in the order of the standard.
+func (c *Controller) Command(ctx context.Context, id uint64, endpoint uint16, cluster, command uint32, arguments ...uint64) error {
 	s := c.session(id)
 	if s == nil {
 		return ErrAway
 	}
-	_, err := s.invoke(ctx, endpoint, cluster, command, nil)
+	var fields structure
+	for i, v := range arguments {
+		fields = append(fields, field{i, v})
+	}
+	_, err := s.invoke(ctx, endpoint, cluster, command, fields)
 	if errors.Is(err, errSilent) {
 		s.close() // so that it is looked for again now
 	}
