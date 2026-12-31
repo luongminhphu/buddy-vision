@@ -42,7 +42,7 @@ ln -s /run/resolv.conf "$root/etc/resolv.conf"
 cp /etc/ssl/certs/ca-certificates.crt "$root/etc/ssl/certs/"
 # The models are numbers that do not pack.
 echo '0 .*\.onnx$' > "$work/hints"
-mkfs.erofs --compress-hints="$work/hints" -zlz4hc,12 -C65536 -T0 -U 00000000-0000-0000-0000-000000000000 --all-root "$new/system" "$root" > /dev/null
+mkfs.erofs --compress-hints="$work/hints" ${EROFS:--zlz4hc,12 -C65536} -T0 -U 00000000-0000-0000-0000-000000000000 --all-root "$new/system" "$root" > /dev/null
 
 # What a mini computer's loader and a Raspberry Pi's firmware tell the kernel. "quiet" keeps the slow serial port to what is grave.
 cp "$kernel/kernel" "$new/kernel"
