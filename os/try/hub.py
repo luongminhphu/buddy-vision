@@ -402,7 +402,64 @@ def second(m):
         subprocess.run(["rm", "-rf", "--one-file-system", lead.home])  # should one of the two still be there
 
 
-TRIALS = {t.__name__: t for t in [first_start, power, falls, shared, video, update, bad_update]}
+def onvif():
+    """As much of an ONVIF camera as the app asks before it shows one. Its video does not come."""
+    said = {
+        "GetCapabilities": f"<Capabilities><Media><XAddr>http://{house.HERE}:8899/media</XAddr></Media></Capabilities>",
+        "GetProfiles": '<Profiles token="main"><Name>main</Name><VideoEncoderConfiguration token="e"><Resolution><Width>1280</Width>'
+                       "<Height>720</Height></Resolution></VideoEncoderConfiguration></Profiles>",
+        "GetStreamUri": f"<MediaUri><Uri>rtsp://{house.HERE}:1/none</Uri></MediaUri>",
+    }
+
+    class Camera(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            asked = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            op = next((k for k in said if k in asked), "Nothing")
+            body = (f'<Envelope xmlns="http://www.w3.org/2003/05/soap-envelope"><Body><{op}Response>{said.get(op, "")}'
+                    f"</{op}Response></Body></Envelope>").encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.ThreadingHTTPServer((house.HERE, 8899), Camera)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def live(m):
+    """The connection that live video is asked on gets BBR, and one that only asks the API keeps cubic."""
+    m.on().well()
+    camera = onvif()
+    token, now = "trial" * 8, int(time.time())
+    signed_in = hashlib.sha256(token.encode()).hexdigest()  # the admin of the settings is there from the start
+    is_(m.ask("sql insert into sessions (token_hash, user_id, created_at, last_seen) "
+              f"select '{signed_in}', id, {now}, {now} from users where principal = 'someone@house.test'"), "ok")
+    phone, other = [http.client.HTTPSConnection(house.THERE, timeout=60 * base.SLOW, context=ANY) for _ in range(2)]
+
+    def ask(c, method, path, body=None):
+        c.request(method, path, None if body is None else json.dumps(body), {"Cookie": f"__Host-bv_session={token}", "Content-Type": "application/json"})
+        r = c.getresponse()
+        return r.status, r.read()
+
+    status, body = ask(other, "POST", "/api/cameras", {"name": "a", "url": f"http://{house.HERE}:8899/onvif/device_service"})
+    assert status == 201, (status, body)
+    status, body = ask(other, "POST", f"/api/cameras/{json.loads(body)['id']}/live", {})
+    assert status == 201, (status, body)
+    path = json.loads(body)["path"]
+    port = other.sock.getsockname()[1]
+    is_(m.ask(f"congestion {port}", 60), "cubic")
+    status, body = ask(phone, "GET", path)
+    assert status in (502, 504), (status, body)  # there is no video, but it was asked for
+    is_(m.ask(f"congestion {phone.sock.getsockname()[1]}", 60), "bbr")
+    is_(m.ask(f"congestion {port}", 60), "cubic")
+    camera.shutdown()
+
+
+TRIALS = {t.__name__: t for t in [first_start, power, falls, shared, video, live, update, bad_update]}
 if sys.argv[3:] != ["all"]:
     TRIALS["second"] = second
 
