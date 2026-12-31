@@ -198,7 +198,15 @@ func (z *OwnZigbee) once(ctx context.Context, s *Station, stick ZigbeeStick) Tro
 	z.mu.Unlock()
 	began := time.Now()
 	var heard atomic.Int64 // when the driver last said something, after began
-	watched := make(chan struct{})
+	watched, saved := make(chan struct{}), make(chan struct{})
+	go func() { // on its own: a database that is slow to answer must not hold up the pings
+		defer close(saved)
+		defer Caught()
+		for run.Err() == nil {
+			sleepOr(run, time.Second)
+			z.keep()
+		}
+	}()
 	go func() { // what the line reader does not notice
 		defer close(watched)
 		defer Caught()
@@ -217,7 +225,6 @@ func (z *OwnZigbee) once(ctx context.Context, s *Station, stick ZigbeeStick) Tro
 				return
 			}
 			z.write(map[string]any{"do": "ping"})
-			z.keep()
 			now, ok := z.Stick()
 			switch here := s.entrance(); {
 			case !ok || now != stick || here == nil:
@@ -250,6 +257,7 @@ func (z *OwnZigbee) once(ctx context.Context, s *Station, stick ZigbeeStick) Tro
 	stop() // one that only stopped talking is made to end
 	err = cmd.Wait()
 	<-watched
+	<-saved
 	z.keep()
 	z.mu.Lock()
 	z.in, z.ready, z.until, z.meeting, z.failed = nil, false, 0, "", false

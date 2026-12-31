@@ -162,7 +162,8 @@ func TestDriverIsNotWaitedForForever(t *testing.T) {
 		program := filepath.Join(dir, "driver")
 		os.WriteFile(program, []byte("#!/bin/sh\ncd "+dir+"\n"+script+"\n"), 0o755)
 		z := &OwnZigbee{Program: program, Dir: dir, Load: func() ([]byte, error) { return nil, nil },
-			Stick: func() (ZigbeeStick, bool) { return ZigbeeStick{}, true }}
+			Stick: func() (ZigbeeStick, bool) { return ZigbeeStick{}, true },
+			Store: func([32]byte, []byte) error { time.Sleep(5 * time.Second); return nil }}
 		ended := make(chan Trouble, 1)
 		go func() {
 			ended <- z.once(context.Background(), &Station{gateway: &gateway{things: map[string]*Thing{}}}, ZigbeeStick{})
@@ -193,6 +194,18 @@ func TestDriverIsNotWaitedForForever(t *testing.T) {
 		t.Fatal("one that answers pings was ended")
 	case <-time.After(5 * time.Second):
 	}
+	// A database that is slow to answer does not get a healthy driver ended.
+	saving, _, stillThere := run(ready + `echo '{"metadata":{"format":"zigpy/open-coordinator-backup"},"network_key":{"key":"k"}}' >zigbee.json
+while read l; do case "$l" in *ping*) echo '{"e":"pong"}';; esac; done`)
+	select {
+	case <-stillThere:
+		t.Fatal("ended while the database was slow")
+	case <-time.After(8 * time.Second):
+	}
+	saving.mu.Lock()
+	saving.in.(io.Closer).Close()
+	saving.mu.Unlock()
+	ends("after a slow database", stillThere)
 	// An answer that nobody took yet does not hold up the end.
 	full := make(chan orderDone, 1)
 	full <- orderDone{}

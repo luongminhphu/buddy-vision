@@ -480,6 +480,18 @@ func (s *Station) entrance() *gateway {
 	return s.gateway
 }
 
+// OwnThing says whether our own driver has that device.
+func (s *Station) OwnThing(id string) bool {
+	g := s.entrance()
+	if g == nil {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	t := g.things[id]
+	return t != nil && t.own
+}
+
 // Gateway tells what is connected.
 func (s *Station) Gateway() GatewayState {
 	g := s.entrance()

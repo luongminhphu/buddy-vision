@@ -183,6 +183,11 @@ fn unix() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs())
 }
 
+/// Reads the machine's time zone, with its rules for summer time, while its file can still be opened.
+pub fn load_zone() {
+    clock(BUILT);
+}
+
 /// Seconds since 2000, UTC, and what local time adds to it; None while the clock was never set.
 fn clock(unix: u64) -> Option<(u32, i32)> {
     if unix < BUILT {

@@ -44,6 +44,8 @@ fn devices_are_told_the_time_and_that_there_is_no_new_firmware() {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - 946_684_800;
     assert!(now.abs_diff(since_2000.into()) < 30);
     assert_eq!(answer[answer.len() - 3..], [0x09, 0x00, 0x86]);
+    // local time, asked long after the driver locked itself in: the sim starts it at UTC+7
+    assert_eq!(u32::from_le_bytes(answer[15..19].try_into().unwrap()) - since_2000, 7 * 3600);
     stick.lock().incoming(nwk, 0x0104, 0x0019, 1, &[0x01, 0x22, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     assert_eq!(sent(&stick, 0x0019, |d| d[1] == 0x22), [0x19, 0x22, 0x02, 0x98]);
     stick.lock().incoming(nwk, 0x0104, 0xEF00, 1, &[0x11, 0x23, 0x24, 0x08, 0x00]);

@@ -25,7 +25,8 @@ type atOnce struct {
 	mu      sync.Mutex
 	flows   []automation
 	gadgets map[int64]gadget
-	taken   map[edge]bool // the readings that went this way, so that the ordinary way leaves them
+	sensors map[int64]sensor // those of this machine
+	taken   map[edge]bool    // the readings that went this way, so that the ordinary way leaves them
 }
 
 // relearn takes the flows from the database. Whoever changes a flow, a gadget or a sensor calls it before answering that
@@ -34,7 +35,7 @@ func (a *app) relearn() {
 	q := &a.atOnce
 	q.reading.Lock()
 	defer q.reading.Unlock()
-	flows, gadgets, sensors := []automation(nil), map[int64]gadget{}, map[int64]bool{}
+	flows, gadgets, sensors := []automation(nil), map[int64]gadget{}, map[int64]sensor{}
 	err := func() error {
 		all, err := a.store.gadgets()
 		if err != nil {
@@ -48,7 +49,9 @@ func (a *app) relearn() {
 			return err
 		}
 		for _, x := range watched {
-			sensors[x.ID] = x.SpokeID == 0
+			if x.SpokeID == 0 {
+				sensors[x.ID] = x
+			}
 		}
 		flows, err = a.store.automations()
 		return err
@@ -59,26 +62,33 @@ func (a *app) relearn() {
 	}
 	flows = slices.DeleteFunc(flows, func(x automation) bool {
 		return !x.Enabled || x.When.Kind != "sensor" || len(x.Ifs) > 0 || len(x.Thens) == 0 ||
-			!slices.ContainsFunc(x.When.Sensors, func(id int64) bool { return sensors[id] }) ||
-			slices.ContainsFunc(x.Thens, func(t action) bool { g, ok := gadgets[t.Gadget]; return t.Kind != "switch" || !ok || !g.sentFirst() })
+			!slices.ContainsFunc(x.When.Sensors, func(id int64) bool { _, here := sensors[id]; return here }) ||
+			slices.ContainsFunc(x.Thens, func(t action) bool {
+				g, ok := gadgets[t.Gadget]
+				return t.Kind != "switch" || !ok || !g.sentFirst(a.nodes.station.OwnThing)
+			})
 	})
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.flows, q.gadgets = flows, gadgets
+	q.flows, q.gadgets, q.sensors = flows, gadgets, sensors
 }
 
-// sentFirst says whether this one may be switched on before that is written down. A siren on a plain plug may not: nothing
-// but off_at ends it. A real one ends by itself.
-func (g gadget) sentFirst() bool {
-	return g.Device != "" && g.Node == 0 && g.Kind != "lock" && (g.Kind != "siren" || strings.HasPrefix(g.Option, "alarm"))
+// sentFirst says whether this one may be switched on before that is written down. Of sirens only one that our own driver
+// sounds may: it ends by itself. Any other, such as a plain plug or one behind MQTT, has nothing but off_at to end it.
+func (g gadget) sentFirst(own func(string) bool) bool {
+	return g.Device != "" && g.Node == 0 && g.Kind != "lock" && (g.Kind != "siren" || strings.HasPrefix(g.Option, "alarm") && own(g.Device))
 }
 
 // atOnceFor is called by the station the moment a sensor of this machine gets into another state. It must not wait.
-func (a *app) atOnceFor(sensorID int64, state string, at int64) {
-	o := occurrence{kind: "sensor", sensorID: sensorID, becomes: state, at: time.Unix(at, 0)}
+func (a *app) atOnceFor(sensorID int64, state string, value *float64, at int64) {
 	q := &a.atOnce
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	x, here := q.sensors[sensorID]
+	if !here {
+		return
+	}
+	o := x.turned(state, value, time.Unix(at, 0))
 	for _, x := range q.flows {
 		key := edge{x.ID, sensorID, at}
 		if !x.fits(o, nil) { // the station tells each start once: a second reading of the same is none
@@ -115,31 +125,37 @@ func (a *app) switchAtOnce(x automation, o occurrence, targets []gadget) {
 	failures := make([]error, len(targets))
 	var wg spoke.Group
 	for i, g := range targets {
-		wg.Go(func() { failures[i] = a.send(ctx, g, g.On) })
-	}
-	wg.Wait()
-	// The orders are gone. What follows is written even where the database is away for a moment: off_at switches it off.
-	for i, t := range x.Thens {
-		g, offAt := targets[i], int64(0)
-		seconds := t.Seconds
+		seconds := x.Thens[i].Seconds
 		if g.Kind == "siren" {
 			seconds = min(seconds, maxSiren)
 		}
+		offAt := int64(0)
 		if seconds > 0 {
 			offAt = o.at.Unix() + seconds
 		}
-		stored(func() error {
-			// not over somebody who wants it on for longer, or switched it since
-			res, err := a.store.db.Exec(`UPDATE gadgets SET off_at = $1, is_on = TRUE, switched_at = $2 WHERE id = $3 AND switched_at <= $2 AND NOT (is_on AND off_at = 0)`, offAt, o.at.Unix(), g.ID)
-			if err != nil {
-				return err
+		wg.Go(func() {
+			// Written beside the order, not after its answer, so that only one commit is between "on" and its end.
+			// Where the database is away for a moment it is tried again: off_at switches it off.
+			var ours int64
+			var kept spoke.Group
+			kept.Go(func() {
+				stored(func() error {
+					// not over somebody who wants it on for longer, or switched it since
+					res, err := a.store.db.Exec(`UPDATE gadgets SET off_at = $1, is_on = TRUE, switched_at = $2 WHERE id = $3 AND switched_at <= $2 AND NOT (is_on AND off_at = 0)`, offAt, o.at.Unix(), g.ID)
+					if err == nil {
+						ours, _ = res.RowsAffected()
+					}
+					return err
+				})
+			})
+			failures[i] = a.send(ctx, g, g.On)
+			kept.Wait()
+			if ours != 0 {
+				stored(func() error { return a.switched(g, true, failures[i], o.at) })
 			}
-			if n, _ := res.RowsAffected(); n == 0 {
-				return nil
-			}
-			return a.switched(g, true, failures[i], o.at)
 		})
 	}
+	wg.Wait()
 	var run int64
 	stored(func() (err error) {
 		run, err = a.store.claimRun(x, o, "")

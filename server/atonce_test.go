@@ -105,7 +105,19 @@ func TestFlowAtOnce(t *testing.T) {
 	if !open() {
 		t.Fatal("the order waits for the database")
 	}
+	// The device has not said yet that it did it: a restart now must not leave the light on for good.
+	soon := func() bool { g, _ := a.store.gadget(gadgetID); return g.IsOn && g.OffAt > time.Now().Unix() }
+	for start := time.Now(); !soon(); time.Sleep(20 * time.Millisecond) {
+		if time.Since(start) > 2*time.Second {
+			t.Fatal("off_at waits for the device to confirm")
+		}
+	}
 	eventually(t, "the run", func() bool { return runs() == 1 })
+	var about string
+	one(&about, `SELECT about FROM automation_runs`)
+	if about != "Cửa" {
+		t.Errorf("the run does not name the sensor: %q", about)
+	}
 	eventually(t, "off_at", func() bool { g, _ := a.store.gadget(gadgetID); return g.IsOn && g.OffAt > time.Now().Unix() })
 	d.say(door, `{"contact":false}`) // a second reading of the same
 	if ordered(time.Second) || runs() != 1 {
@@ -142,6 +154,20 @@ func TestFlowAtOnce(t *testing.T) {
 		t.Fatal("never")
 	}
 	eventually(t, "its run", func() bool { return runs() == 3 })
+	// Only our own driver's siren ends by itself: one behind MQTT, whatever its point is called, keeps off_at first.
+	if _, err := a.store.db.Exec(`UPDATE gadgets SET option_id = 'alarm'`); err != nil {
+		t.Fatal(err)
+	}
+	a.relearn()
+	a.atOnce.mu.Lock()
+	sent := len(a.atOnce.flows)
+	a.atOnce.mu.Unlock()
+	if sent != 0 {
+		t.Error("a siren behind MQTT goes before off_at is kept")
+	}
+	if _, err := a.store.db.Exec(`UPDATE gadgets SET option_id = 'state'`); err != nil {
+		t.Fatal(err)
+	}
 	call("PUT", "/api/gadgets/"+jsonOf(gadgetID), map[string]any{"id": gadgetID, "name": "Đèn", "kind": "light"}, nil)
 
 	// After a start, what a sensor says first is a turn when the database holds something else, such as a door opened

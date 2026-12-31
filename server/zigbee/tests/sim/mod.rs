@@ -833,7 +833,7 @@ impl Bv {
     pub fn start(port: &str, state: &std::path::Path) -> Bv {
         // another build can be measured by naming it
         let program = std::env::var("BV_BIN").unwrap_or_else(|_| env!("CARGO_BIN_EXE_bv-zigbee").into());
-        let mut child = Command::new(program).args([port, "115200", "0"]).arg(state).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().unwrap();
+        let mut child = Command::new(program).env("TZ", "Asia/Ho_Chi_Minh").args([port, "115200", "0"]).arg(state).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().unwrap();
         let out = child.stdout.take().unwrap();
         let (tx, lines) = channel();
         std::thread::spawn(move || {

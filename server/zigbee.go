@@ -143,7 +143,8 @@ func theStick(set map[string][]string, sticks []stick) (found stick, ok, alike b
 		}
 		like = append(like, s)
 	}
-	if len(like) == 1 && !like[0].plain {
+	// settings from before the socket was kept: the only one of that name at the stored port is taken to be it
+	if len(like) == 1 && (!like[0].plain || fact(set, "at") == "" && like[0].Port == fact(set, "port")) {
 		return like[0], true, false
 	}
 	return stick{}, false, len(like) > 0
@@ -155,7 +156,7 @@ func followStick() {
 	if len(now) == 0 {
 		return
 	}
-	if s, ok, _ := theStick(now, findSticks()); ok && s.Port != fact(now, "port") {
+	if s, ok, _ := theStick(now, findSticks()); ok && (s.Port != fact(now, "port") || fact(now, "at") == "") {
 		s.Adapter = fact(now, "adapter") // an admin may have said it
 		if err := writeZigbee(s, fact(now, "key")); err != nil {
 			slog.Error("the Zigbee stick moved", "err", err)
@@ -419,10 +420,11 @@ func (a *app) putZigbee(w http.ResponseWriter, r *request) error {
 		return nil
 	}
 	if !in.On {
-		if err := os.Remove(filepath.Join(zigbeeDir, "settings")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		// the database first: with the settings gone and the network still in use there, the stick would be taken up again
+		if err := a.store.keepZigbeeUsed(false); err != nil {
 			return err
 		}
-		if err := a.store.keepZigbeeUsed(false); err != nil {
+		if err := os.Remove(filepath.Join(zigbeeDir, "settings")); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		w.WriteHeader(http.StatusNoContent)

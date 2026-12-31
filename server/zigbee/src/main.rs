@@ -33,6 +33,22 @@ const COUNTER_LOOK: Duration = Duration::from_secs(60);
 /// Details of devices are written at most this often; the network and its key at once.
 const SAVE_EVERY: Duration = Duration::from_secs(5);
 
+/// Does the work on a thread of its own, and calls `tick` for as long as it takes.
+fn meanwhile<T: Send>(every: Duration, mut tick: impl FnMut(), work: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        let working = scope.spawn(move || {
+            let result = work();
+            drop(done);
+            result
+        });
+        while wait.recv_timeout(every) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+            tick();
+        }
+        working.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
 struct Run {
     radio: Box<dyn Radio>,
     hub: hub::Hub,
@@ -74,7 +90,9 @@ impl Run {
         let Some(network) = &self.network else { return Ok(()) };
         state::update(&mut self.doc, network, self.hub.ieee, self.version, self.hub.save());
         (self.hub.changed, self.saved) = (false, Instant::now());
-        state::save(&self.path, &self.doc).map_err(|e| End::State(format!("the state file can't be written: {e}")))
+        // a busy memory card may take long: the server hears meanwhile that the driver is not stuck
+        let (path, doc) = (&self.path, &self.doc);
+        meanwhile(Duration::from_secs(1), || say(&json!({"e": "pong"})), || state::save(path, doc)).map_err(|e| End::State(format!("the state file can't be written: {e}")))
     }
 
     fn start(&mut self) -> Result<(), End> {
@@ -294,6 +312,7 @@ fn main() -> ExitCode {
         Ok(port) => port,
         Err(e) => return fatal(3, &format!("the stick can't be opened: {e}")),
     };
+    hub::load_zone();
     // the port and the folder are all it needs from here on, and the port is open already
     lock::lock(path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new(".")));
     let radio = Box::new(ember::Ember::new(port));
@@ -322,5 +341,22 @@ fn main() -> ExitCode {
                 Fail::Restarted => fatal(3, "the stick restarted while it was being set up"),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_work_is_spoken_over() {
+        let mut ticks = 0;
+        let slow = || {
+            std::thread::sleep(Duration::from_millis(300));
+            7
+        };
+        assert_eq!(meanwhile(Duration::from_millis(50), || ticks += 1, slow), 7);
+        assert!(ticks >= 3, "{ticks}");
+        assert_eq!(meanwhile(Duration::from_secs(9), || panic!("quick work needs no word"), || 1), 1);
     }
 }

@@ -470,6 +470,16 @@ def zigbee(m):
                 want = "10001" if mine and port == f"/dev/{name}" else "0"
                 m.until(f"owner /dev/{name}", lambda uid: uid == want, 30 * base.SLOW)
 
+    def locked_in():
+        """The driver can't gain rights, and the kernel filters what it may ask."""
+        for pid in m.ask("list /proc").split():
+            status = m.ask(f"read /proc/{pid}/status") if pid.isdigit() else ""
+            facts = dict(line.split(":", 1) for line in status.split("|") if ":" in line)
+            if facts.get("Name", "").strip() == "bv-zigbee":
+                is_((facts["NoNewPrivs"].strip(), facts["Seccomp"].strip()), ("1", "2"))
+                return
+        raise AssertionError("the driver does not run")
+
     def flow(what):
         """The door opens, and the flow's order reaches the stick."""
         m.until("sql select state from sensors", lambda s: s == "ok", 60 * base.SLOW)
@@ -491,6 +501,7 @@ def zigbee(m):
     api("PUT", "/api/zigbee", {"on": True, "port": g["zigbee"]["sticks"][0]["port"], "adapter": "ember"})
     g = phase("running")
     owners(g["zigbee"]["port"], True)
+    locked_in()
     api("PUT", "/api/zigbee/pairing", {"on": True})
     for name in "door", "plug":
         assert stick.do(f"join {name}"), name

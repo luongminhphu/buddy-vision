@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -126,6 +127,18 @@ func TestCablesAlike(t *testing.T) {
 	out("ttyUSB1")
 	mine("ttyUSB4")
 	want("ttyUSB4")
+
+	// Settings from before the socket was kept, on a generic cable: taken over, without a click.
+	out("ttyUSB4")
+	cable("ttyUSB1")
+	choose("ttyUSB1")
+	set, _ := os.ReadFile(filepath.Join(zigbeeDir, "settings"))
+	set = regexp.MustCompile(`(?m)^at=.*\n`).ReplaceAll(set, nil)
+	os.WriteFile(filepath.Join(zigbeeDir, "settings"), set, 0o600)
+	want("ttyUSB1")
+	if fact(zigbeeSettings(), "at") == "" {
+		t.Error("the socket was not kept")
+	}
 }
 
 func TestZigbeeFromTheApp(t *testing.T) {
@@ -221,6 +234,18 @@ func TestZigbeeFromTheApp(t *testing.T) {
 	call("PUT", "/api/zigbee/pairing", map[string]bool{"on": true}, 204)
 	call("POST", "/api/zigbee/remove", map[string]string{"device": "zigbee/0x1"}, 502)
 
+	// Where the database can't be told, the stick stays chosen: else it would be taken up again by itself.
+	if _, err := a.store.db.Exec(`CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE ''no''; END';
+		CREATE TRIGGER no BEFORE UPDATE ON gateways FOR EACH ROW EXECUTE FUNCTION no()`); err != nil {
+		t.Fatal(err)
+	}
+	call("PUT", "/api/zigbee", map[string]bool{"on": false}, 500)
+	if len(zigbeeSettings()) == 0 {
+		t.Error("off on this machine only")
+	}
+	if _, err := a.store.db.Exec(`DROP TRIGGER no ON gateways`); err != nil {
+		t.Fatal(err)
+	}
 	call("PUT", "/api/zigbee", map[string]bool{"on": false}, 204)
 	call("PUT", "/api/zigbee", map[string]bool{"on": false}, 204)
 	if len(zigbeeSettings()) != 0 {

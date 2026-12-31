@@ -1,0 +1,15 @@
+{
+  "version": "1.44.0",
+  "date": "2026-12-31T15:29:00+07:00",
+  "title": {"vi": "Zigbee ngay trên Buddy OS", "en": "Zigbee built into Buddy OS"},
+  "new": [
+    {"vi": "Buddy OS nhận USB Zigbee chip Silicon Labs và ghép thiết bị ngay trong app, không cần Zigbee2MQTT. Mới chỉ thử với thiết bị giả lập, chưa thử với USB và thiết bị thật.", "en": "Buddy OS takes a Silicon Labs Zigbee stick and pairs devices right in the app, without Zigbee2MQTT. It has only been tried with imitation devices, not yet with a real stick or devices."},
+    {"vi": "Với hai Hub, máy nào đang chạy app có thể tự bật Zigbee khi chỉ có đúng một USB Zigbee cắm vào máy đó, và báo cho quản trị viên.", "en": "With two hubs, the one that runs the app may start Zigbee by itself when exactly one Zigbee stick is plugged into it, and tells the admins."}
+  ],
+  "better": [
+    {"vi": "Luồng chỉ bật thiết bị và không có điều kiện gửi lệnh ngay khi cảm biến báo, kể cả khi chạy trên Docker.", "en": "Flows that only switch devices on and have no condition send their order as soon as the sensor reports, on Docker too."}
+  ],
+  "fixed": [
+    {"vi": "App không còn tự mở một cổng USB khác chỉ vì nó giống hệt USB Zigbee bạn đã chọn.", "en": "The app no longer opens another USB port just because it looks exactly like the Zigbee stick you chose."}
+  ]
+}

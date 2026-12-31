@@ -97,7 +97,7 @@ type Station struct {
 	Helper   func() string             // the password of Zigbee2MQTT on this machine; nil where there is none
 	Own      *OwnZigbee                // runs the Zigbee stick of this machine in the place of Zigbee2MQTT; nil where it can not
 	// Instant hears at once of a sensor that got into a state that may start a flow. It is called with mu held.
-	Instant func(sensor int64, state string, at int64)
+	Instant func(sensor int64, state string, value *float64, at int64)
 
 	mu    sync.Mutex
 	list  []*watched
@@ -388,7 +388,7 @@ func (s *Station) note(ctx context.Context, w *watched, value *float64, there bo
 			if cut {
 				s.sensed(ctx, w.ID, w.state, now)
 			} else if s.Instant != nil && !first {
-				s.Instant(w.ID, w.state, r.At)
+				s.Instant(w.ID, w.state, value, r.At)
 			}
 		}
 	}
