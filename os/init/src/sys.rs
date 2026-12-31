@@ -47,8 +47,13 @@ pub fn luck() -> u64 {
 /// Everything written to that file is on the disk, and will not be read from memory any more.
 pub fn settle(file: &fs::File) -> Result<()> {
     file.sync_all()?;
-    unsafe { libc::posix_fadvise(file.as_raw_fd(), 0, 0, libc::POSIX_FADV_DONTNEED) };
+    let_go(file, 0, 0);
     Ok(())
+}
+
+/// So much of a file, or with 0 all from there on, need not stay in memory. What is not yet on the disk stays.
+pub fn let_go(file: &fs::File, at: u64, length: u64) {
+    unsafe { libc::posix_fadvise(file.as_raw_fd(), at as _, length as _, libc::POSIX_FADV_DONTNEED) };
 }
 
 /// Goes on with a CRC32, which begins and ends turned round: `!crc(!0, all)`.
