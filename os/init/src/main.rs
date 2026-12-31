@@ -13,6 +13,7 @@ mod shared;
 mod stick;
 mod sys;
 mod time;
+mod verify;
 
 use boot::Boot;
 use std::fs::{self, File};
@@ -137,6 +138,7 @@ fn start() -> Result<()> {
         places: [on.parts[1].clone().into(), on.parts[2].clone().into()],
         ours: place,
         pi,
+        keys: verify::KEYS,
         seen: boot::Seen::default(),
     };
     sys::unmount("/boot")?; // from now on only those sectors are read and written, on the disk itself

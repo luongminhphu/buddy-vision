@@ -6,6 +6,7 @@ set -eu
 arch=$1 out=$(mkdir -p "$2" && cd "$2" && pwd)
 os=$(cd "$(dirname "$0")/.." && pwd)
 case $arch in arm64) chip=aarch64 ;; x86_64) chip=x86_64 ;; esac
+. "$os/try/keys.sh"
 [ -f "$out/kernel/kernel" ] || sh "$os/kernel/build.sh" "$arch" "$out/kernel"
 [ -f "$out/tools/mke2fs" ] || sh "$os/image/tools.sh" "$arch" "$out/tools"
 [ -d "$out/hub/bin" ] || sh "$os/hub/build.sh" "$arch" "$out/hub"

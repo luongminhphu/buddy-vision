@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tries Buddy OS on an emulated machine: unshare -rn python3 try.py <arch> <folder that prepare.sh made> <trial>...
 A program that stands in for the app does what the trial asks, see program/. Without the name of a trial it lists them."""
-import json, os, random, re, shutil, socket, subprocess, sys, tempfile, traceback, threading, time
+import json, os, random, re, shutil, socket, subprocess, sys, tempfile, traceback, threading, time, zlib
 
 import house
 from disk import Disk
@@ -15,6 +15,7 @@ SLOW = 1 if KVM else 5  # how much longer things take when each instruction is p
 
 PLACES = (4 + 64) << 20  # where the places for systems begin, and how large each is: ../image/disk.sh, prepare.sh
 PLACE = 48 << 20
+SIGN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../image/sign.sh")
 
 
 class Machine:
@@ -131,8 +132,8 @@ class Machine:
         return said
 
     def give(self, system):
-        """Hands a new system over, as the app would after a download."""
-        data = open(f"{MADE}/{system}", "rb").read()
+        """Hands a new system over, as the app would after a download. A name, or the bytes themselves."""
+        data = system if isinstance(system, bytes) else open(f"{MADE}/{system}", "rb").read()
         with socket.create_server((house.HERE, 0)) as s:
             def send():
                 c, _ = s.accept()
@@ -369,6 +370,74 @@ never_keeps = comes_back("s204")
 never_keeps.__doc__ = "A new system that runs, but never shows that it works: its time runs out, and the old one starts."
 
 
+def signed(m, raw, key):
+    """The same system, signed with one of the keys that keys.sh made."""
+    path = f"{m.home}/signed"
+    with open(path, "wb") as f:
+        f.write(raw)
+    subprocess.run(["sh", SIGN, f"{MADE}/{key}.pem", path], check=True)
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def headed(raw, id=None, body=None, line=None):
+    """The same header with another number or other bytes behind it, and the CRC that fits them, as a forger would make it."""
+    first, second = raw[:512].split(b"\n")[:2]
+    words = first.decode().split()
+    body = raw[512:] if body is None else body
+    words[2], words[3], words[4] = f"s{id}" if id else words[2], str(len(body)), str(zlib.crc32(body))
+    second = second if line is None else line
+    return (" ".join(words).encode() + b"\n" + second + b"\n").ljust(512, b"\0") + body
+
+
+def forged(m):
+    """What is not signed by one of our keys, whole and as it was signed, is not taken, and costs nothing that was there."""
+    m.on().ready("s100")
+    is_(m.install("s200"), "ok s200")
+    old, new = (open(f"{MADE}/{s}", "rb").read() for s in ("s200", "s300"))
+    turned = bytearray(new[512:])
+    turned[len(turned) // 2] ^= 1
+    for name, raw, why in [
+        ("signed by a stranger", signed(m, new, "stranger"), "not signed"),
+        ("not signed", headed(new, line=b""), "not signed"),
+        ("one bit changed", headed(new, body=bytes(turned)), "not signed"),
+        ("another number", headed(old, id=900), "not signed"),
+        ("the bytes of another", headed(new, body=old[512:]), "not signed"),
+        ("cut short", new[:len(new) // 2], "cut short"),
+        ("one bit changed, and not its CRC", new[:512] + bytes(turned), "damaged"),
+    ]:
+        said = m.install(raw)
+        assert said.startswith("error") and why in said, f"{name}: {said}"
+        assert "running=s100 " in (state := m.ask("init state")) and "waiting=s200" in state, f"{name}: {state}"
+    m.restart()
+    m.ready("s200")
+
+
+def years_off(m):
+    """A machine whose clock says nothing of use, long before or long after, still takes a new system."""
+    for year in "2000", "2060":
+        house.tells, m.more = False, ["-rtc", f"base={year}-01-01"]
+        m.on().ready()
+        is_(m.install("s200" if year == "2000" else "s300"), "ok " + ("s200" if year == "2000" else "s300"))
+        m.restart()
+        m.ready("s200" if year == "2000" else "s300")
+        is_(m.ask("init keep"), "ok")
+        m.cut()
+    house.tells = True
+
+
+def new_keys(m):
+    """A new system signed with the spare key is taken, and brings the keys that count from then on."""
+    m.on().ready("s100")
+    is_(m.install("s210"), "ok s210")  # signed with the spare, and built with the next key alone
+    m.restart()
+    m.ready("s210")
+    is_(m.ask("init keep"), "ok")
+    new = open(f"{MADE}/s300", "rb").read()
+    assert "not signed" in m.install(new), "the first key counts no more"
+    is_(m.install(signed(m, new, "next")), "ok s300")
+
+
 def cut_on_trial(m):
     """The power fails while a new system is on trial: the old one starts."""
     m.on().ready("s100")
@@ -535,10 +604,10 @@ def cable(m):
     m.until("alone", lambda s: s == "1", 40)
 
 
-TRIALS = [first_start, falls, greed, two_dogs, no_data, ill_disk, other_disk, fallback, power, cuts_at_first, update, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
+TRIALS = [first_start, falls, greed, two_dogs, no_data, ill_disk, other_disk, fallback, power, cuts_at_first, update, forged, years_off, new_keys, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
 # These count on what the disk has said to be written. They have it on USB, because the emulator's NVMe takes "write this through"
 # (FUA) and does not do it, up to QEMU 11.2 at the least.
-CUTS = {no_data, other_disk, fallback, power, cuts_at_first, update, cut_on_trial, cuts_in_update}
+CUTS = {no_data, other_disk, fallback, power, cuts_at_first, update, years_off, new_keys, cut_on_trial, cuts_in_update}
 NAMES = {next(k for k, v in list(globals().items()) if v is t): t for t in TRIALS}
 
 

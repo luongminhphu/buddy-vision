@@ -2,7 +2,7 @@
 # Packs one system: system.sh <arch> <id> <kernel folder> <tools folder> <folder with the rest> <folder for the result>
 # The rest is what goes into the system as it is: the programs in bin, and what they read.
 # The result is one file, "s<id>": a line that says what it is (../init/src/boot.rs reads it), then a FAT file system that is laid
-# down as it is, on a new disk or beside a running system. It needs Rust, erofs-utils, cpio, zstd, dosfstools and mtools.
+# down as it is, on a new disk or beside a running system. SIGN names the key to sign it with. It needs Rust, OpenSSL, erofs-utils, cpio, zstd, dosfstools and mtools.
 set -eu
 arch=$1 id=s$2 kernel=$3 tools=$4 more=$5 out=$(mkdir -p "$6" && cd "$6" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
@@ -14,7 +14,8 @@ mkdir "$new"
 
 # What starts from memory: only our init, and the names that it mounts things at.
 if [ -z "${INIT:-}" ]; then
-	(cd "$here/../init" && cargo build -q --release --locked --target $chip-unknown-linux-musl)
+	# The public keys for new systems come with BUDDY_KEYS, see ../README.md. Trials name their own, which only a trial init takes.
+	(cd "$here/../init" && cargo build -q --release --locked --target $chip-unknown-linux-musl ${BUDDY_TRIAL_KEY:+--features trial})
 	INIT=$here/../init/target/$chip-unknown-linux-musl/release/init
 fi
 mkdir -p "$work/first/dev" "$work/first/proc" "$work/first/sys" "$work/first/boot" "$work/first/ours" "$work/first/system"
@@ -89,4 +90,5 @@ find "$new" -exec touch -d @315532800 {} +
 mcopy -m -i "$work/fat" "$new"/* ::/
 { printf 'buddy-system %s %s %s %s\n' "$chip" "$id" "$((size << 20))" "$(gzip -1c "$work/fat" | tail -c 8 | od -An -tu4 | awk '{print $1}')"; head -c 512 /dev/zero; } | head -c 512 > "$out/$id"
 cat "$work/fat" >> "$out/$id"
+[ -z "${SIGN:-}" ] || sh "$here/sign.sh" "$SIGN" "$out/$id"
 du -k "$new"/* >&2

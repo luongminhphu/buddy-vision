@@ -24,7 +24,9 @@ to install Buddy Vision.
 | Partitions 2 and 3, 1 GB each | the places, each for one whole system: a FAT file system made when it was built, laid down as it is |
 | Partition 4, all the rest | the data, ext4. The first start makes it as large as the disk |
 
-A new system goes to the place that is not in use, and is read back before anything says that it is there. It is started once, on
+A new system goes to the place that is not in use, and only when it is signed with one of the keys that init was built with
+([`verify.rs`](init/src/verify.rs)). It is checked before anything is touched, and again as it is read back from the disk, before
+anything says that it is there. It is started once, on
 trial, and becomes the usual one only when the app says `keep`. After a crash, a hang, a power cut, or ten minutes without that word
 the old one starts again. What decides is always one sector, written over in one go; no file there is ever made, moved or grown. When
 the usual system is damaged, the other one starts: the loader looks at the kernel and init, and init, a minute after the start, at the
@@ -36,7 +38,7 @@ At the socket `/run/buddy/init`, one line each time, answered with `ok ...` or `
 
 - `state`: which system runs, whether it is on trial, which one waits for a restart, which one has not worked, and `damaged=true` when one
   was left for its damage: the disk is wearing out, and a new system should come soon
-- `install <file>`: lays a new system down
+- `install <file>`: lays a new system down, if it is signed by us and newer than the running one
 - `restart`: also what starts the new one
 - `keep`: this system works
 - `again <program>`: that one ends as it should and is started again. A second hub needs it: its database takes the leader's copy when it starts
@@ -84,6 +86,34 @@ Not there yet, and what then does not work:
 - **What the programs say** is only in the kernel's memory, and gone after a restart. The app shows nothing of it.
 - **Lost data** (`BUDDY_DATA_LOST`): the hub then starts nothing and is not to be reached, until the disk can be read again.
 - **New systems are not published anywhere.** The app looks at the address in `osImages`, where there is nothing yet.
+
+## Signatures
+
+The app faces the internet and may be taken over, so init checks itself who made a new system. Signed with Ed25519
+(`verify_strict`) is a text of five lines: `buddy-system-signature v1`, the chip, the system's number, its length and the SHA-256
+of all that is in it, which is the whole file system with init, kernel and the rest. The signature is the second line of the
+file's first sector ([`sign.sh`](image/sign.sh)). No clock is read and nothing expires: a machine that was off for years takes the
+update. Only newer numbers are taken. A start of what is installed, and the loader, check damage as before and no signature:
+only init writes the places.
+
+Two public keys are built into init, and either is enough. New ones come with a newer init, in a system signed with an old one,
+so a machine must pass through such a system before the old key is given up.
+
+What the job that publishes will need (there is none yet, and no real key has been made):
+
+- The private key as a secret of a GitHub environment that only `main` may use, with a person's approval. Whoever can change the
+  workflow on `main` and pass that approval can sign.
+- A spare key, made and kept somewhere else, never in GitHub. Its public half is pinned from the start.
+- `BUDDY_KEYS=<hex>,<hex>`, the two public halves (`sign.sh <key>` prints one), for every build that is published. Without it
+  init takes no new system at all, so the job must stop when it is empty. A trial build (`--features trial`, `BUDDY_TRIAL_KEY`)
+  cannot be built with it.
+- After signing, a check of the signature against the public half, and of the version being newer than the last one.
+
+**One lock, not two, today.** The app checks only the size and SHA-256 that the place of the images itself names, not GitHub's
+attestation. That check could be added with the publishing job, as spokes do it ([`server/spoke/release.go`](../server/spoke/release.go)):
+then a stolen signing key alone would not get an image past an honest app, and a taken-over app would still not get one past init.
+While only init's signature holds, whoever has the key and can make the app fetch from their place (or takes the app over) gets a
+system onto the machine.
 
 ## A sensor's way while video is decoded
 
@@ -134,8 +164,7 @@ and programs that only count stand for the busy database and API.
 
 ## Before the first real machine
 
-- **Signatures.** For now `install` believes the app, which has checked who made the system. The app faces the internet, so init has to
-  check that itself, before any image is given out.
+- **The real signing keys** and the job that publishes, see *Signatures*.
 - **Time zones and the authorities for HTTPS** come from the machine that builds, in whatever edition it has.
 - **A program that stands still.** One that ends is started again; one that hangs is not noticed yet.
 - **`repair` keeps the door shut** until it is done, which on a large disk may be hours. The app needs to hear how far it is.

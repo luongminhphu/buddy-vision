@@ -8,7 +8,8 @@
 //! written over on the disk itself, past the file system: nothing else there is touched, and it is the old one or the new one.
 //! A new system is started once, and becomes the one that starts only when it has
 //! shown that it works. Raspberry Pi calls this "tryboot_a_b"; every other machine has our loader.
-use crate::{grave, say, sys};
+use crate::{grave, say, sys, verify};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom, Write};
@@ -32,6 +33,7 @@ pub struct Boot {
     pub places: [PathBuf; 2],
     pub ours: usize, // 2 or 3
     pub pi: bool,
+    pub keys: verify::Keys, // whose new systems are taken
     pub seen: Seen,
 }
 
@@ -173,8 +175,7 @@ impl Boot {
     }
 
     /// Lays a new system down in the other place, so that the next start tries it. Nothing that ours needs is touched.
-    ///
-    /// shortcut: the program that asks has checked who made it; check a signature here before the first image is given out.
+    /// Only one that is signed with a key of ours, see verify.rs.
     pub fn install(&self, mut from: File) -> Result<String> {
         if self.on_trial() {
             return Err(Error::other("the running system has yet to show that it works"));
@@ -194,6 +195,18 @@ impl Boot {
         if new.size > last {
             return Err(Error::other("no room for the new system"));
         }
+        // Before anything is touched: a forged one must not cost us the system that we could go back to.
+        let fits = |f: &mut File| -> Result<(u32, bool)> {
+            let mut sum = Sha256::new();
+            let crc = copy(f, None, new.size, Some(&mut sum))?;
+            Ok((crc, verify::signed(&self.keys, &raw, &verify::said(new.id, new.size, &sum.finalize()))))
+        };
+        match fits(&mut from)? {
+            (crc, _) if crc != new.crc => return bad("the new system is damaged"),
+            (_, false) => return bad("the new system is not signed by Buddy Vision"),
+            _ => {}
+        }
+        from.seek(SeekFrom::Start(SECTOR))?;
         // From here on there is none in that place, until all of the new one is.
         if self.waiting() {
             self.say(self.next, "0\n")?;
@@ -202,11 +215,10 @@ impl Boot {
         to.sync_all()?;
         self.forget(&self.places[self.other() - 2]);
         to.seek(SeekFrom::Start(0))?;
-        if copy(&mut from, Some(&mut to), new.size)? != new.crc {
-            return bad("the new system is damaged");
-        }
+        copy(&mut from, Some(&mut to), new.size, None)?;
         to.seek(SeekFrom::Start(0))?;
-        if copy(&mut to, None, new.size)? != new.crc {
+        // What is on the disk now is what starts, so that is what must be signed: the app's file may have changed meanwhile.
+        if fits(&mut to)? != (new.crc, true) {
             return Err(Error::other("the disk did not keep the new system"));
         }
         to.seek(SeekFrom::Start(last))?;
@@ -231,19 +243,22 @@ impl Boot {
 /// Is a file still what was packed? `sum` is "<crc>:<size>".
 pub fn whole(file: &mut File, sum: &str) -> bool {
     let Some((crc, size)) = sum.split_once(':').and_then(|(c, s)| Some((c.parse::<u32>().ok()?, s.parse::<u64>().ok()?))) else { return false };
-    let good = |file: &mut File| file.rewind().and_then(|()| copy(file, None, size)).is_ok_and(|c| c == crc);
+    let good = |file: &mut File| file.rewind().and_then(|()| copy(file, None, size, None)).is_ok_and(|c| c == crc);
     // Once more from the disk itself: it may have been a passing fault.
     good(file) || (sys::settle(file).is_ok() && good(file))
 }
 
 /// Reads so much, writes it down for good if it has to go somewhere, and tells its CRC32. The memory stays small.
-fn copy(from: &mut File, mut to: Option<&mut File>, size: u64) -> Result<u32> {
+fn copy(from: &mut File, mut to: Option<&mut File>, size: u64, mut also: Option<&mut Sha256>) -> Result<u32> {
     let mut piece = vec![0; PIECE];
     let (mut crc, mut left) = (!0, size);
     while left > 0 {
         let now = left.min(PIECE as u64) as usize;
         from.read_exact(&mut piece[..now])?;
         crc = sys::crc(crc, &piece[..now]);
+        if let Some(sum) = &mut also {
+            sum.update(&piece[..now]);
+        }
         if to.is_none() {
             sys::let_go(from, size - left, now as u64); // the whole system would stay held, for one look
         }
@@ -261,6 +276,7 @@ fn copy(from: &mut File, mut to: Option<&mut File>, size: u64) -> Result<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ed25519_dalek::{Signer, SigningKey};
     use std::fs;
 
     const ROOM: usize = 3 << 20;
@@ -269,8 +285,20 @@ mod tests {
         !sys::crc(!0, b)
     }
 
+    /// The key with which the trials sign, and another one that the machine does not know.
+    fn key(n: u8) -> SigningKey {
+        SigningKey::from_bytes(&[n; 32])
+    }
+
     fn pack(id: u64, body: &[u8]) -> Vec<u8> {
-        let mut all = format!("buddy-system {} s{id} {} {}\n", std::env::consts::ARCH, body.len(), crc(body)).into_bytes();
+        sign(&key(1), id, id, body)
+    }
+
+    /// A header that says `id`, signed as if it said `as_id`.
+    fn sign(with: &SigningKey, id: u64, as_id: u64, body: &[u8]) -> Vec<u8> {
+        let signature = with.sign(verify::said(as_id, body.len() as u64, &Sha256::digest(body)).as_bytes()).to_bytes();
+        let hex: String = signature.iter().map(|b| format!("{b:02x}")).collect();
+        let mut all = format!("buddy-system {} s{id} {} {}\nsignature {hex}\n", std::env::consts::ARCH, body.len(), crc(body)).into_bytes();
         all.resize(512, 0);
         [&all, body].concat()
     }
@@ -285,7 +313,7 @@ mod tests {
         a[ROOM - 512..].copy_from_slice(&pack(5, b"old")[..512]);
         fs::write(p.join("a"), a).unwrap();
         fs::write(p.join("b"), vec![0; ROOM]).unwrap();
-        Boot { places: [p.join("a"), p.join("b")], first: p.join("first"), usual: 512, next: 1024, ours: 2, pi, seen: Seen::default() }
+        Boot { places: [p.join("a"), p.join("b")], first: p.join("first"), usual: 512, next: 1024, ours: 2, pi, keys: [Some(key(1).verifying_key().to_bytes()), Some(key(2).verifying_key().to_bytes())], seen: Seen::default() }
     }
 
     fn file(b: &Boot, raw: &[u8]) -> File {
@@ -355,7 +383,15 @@ mod tests {
             g[at] ^= 1;
             g
         };
-        let mut wrong = vec![pack(5, b"same"), pack(4, b"older"), pack(0, b"none"), pack(9, &vec![1; ROOM - 511]), pack(9, b""), [&good[..], b"x"].concat()];
+        let body = [7; 5000];
+        let unsigned = String::from_utf8_lossy(&good[..512]).replace("signature ", "signaturx ").into_bytes();
+        // Forged by another, a signature of another number or of other bytes (with the CRC that fits them), and none.
+        let header = String::from_utf8_lossy(&good[..512]).replace(&crc(&body).to_string(), &crc(&[8; 5000]).to_string());
+        let mut mixed = header.trim_end_matches('\0').as_bytes().to_vec();
+        mixed.resize(512, 0);
+        mixed.extend([8; 5000]);
+        let mut wrong = vec![sign(&key(3), 9, 9, &body), sign(&key(1), 90, 9, &body), mixed, [&unsigned[..], &body].concat()];
+        wrong.extend([pack(5, b"same"), pack(4, b"older"), pack(0, b"none"), pack(9, &vec![1; ROOM - 511]), pack(9, b""), [&good[..], b"x"].concat()]);
         wrong.extend([0, 1, 511, 512, 513, 5000].map(|cut| good[..cut].to_vec()));
         wrong.extend([0, 14, 20, 512, 5511].map(turned));
         wrong.push(String::from_utf8_lossy(&good).replace(std::env::consts::ARCH, "other").into_bytes());
@@ -364,8 +400,13 @@ mod tests {
             assert_eq!(b.state().unwrap(), "running=s5 trial=false waiting= failed=", "number {i}");
         }
         assert_eq!(b.install(file(&b, &good)).unwrap(), "s9");
-        assert!(b.install(file(&b, &turned(600)).try_clone().unwrap()).is_err());
-        assert_eq!(b.state().unwrap(), "running=s5 trial=false waiting= failed=", "the one that waited is gone, and nobody starts what is half there");
+        for w in [turned(600), sign(&key(3), 10, 10, &body)] {
+            assert!(b.install(file(&b, &w)).is_err());
+            assert_eq!(b.state().unwrap(), "running=s5 trial=false waiting=s9 failed=", "a bad one does not cost the one that waits");
+        }
+        assert_eq!(b.install(file(&b, &sign(&key(2), 10, 10, &body))).unwrap(), "s10", "the spare key is as good");
+        let without = Boot { keys: [None, None], ..b.clone() };
+        assert!(without.install(file(&without, &pack(11, &body))).is_err(), "a build without keys takes nothing");
         fs::remove_dir_all(b.first.parent().unwrap()).unwrap();
     }
 }
