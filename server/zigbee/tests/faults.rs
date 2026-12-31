@@ -388,4 +388,17 @@ fn a_network_that_was_said_not_to_open_is_closed() {
     let done = bv.order(json!({"do": "permit", "seconds": 254}));
     assert_eq!(done["ok"], false, "{done}");
     assert!(!stick.lock().join(lamp()), "a device got in after ok: false");
+    assert!(bv.seen.iter().any(|l| l["e"] == "permit" && l["until"] == 0), "not told as closed");
+}
+
+#[test]
+fn an_order_that_comes_too_late_is_not_carried_out() {
+    let (stick, mut bv, _) = home("late", 13);
+    let done = bv.order(json!({"do": "permit", "seconds": 254, "by": 1000}));
+    assert_eq!((done["ok"].as_bool(), done["why"].as_str()), (Some(false), Some("too late")), "{done}");
+    assert!(!stick.lock().join(lamp()), "the network was opened");
+    let done = bv.order(json!({"do": "permit", "seconds": 254, "by": 9_999_999_999_999u64}));
+    assert_eq!(done["ok"], true, "{done}");
+    bv.say(r#"{"do":"ping"}"#);
+    bv.event("pong");
 }

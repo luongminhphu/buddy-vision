@@ -6,9 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Which copy of a Zigbee network counts: the frame counter of a network must never go down.
@@ -144,5 +148,113 @@ func TestMQTTLeavesOwnDevices(t *testing.T) {
 	list(`[]`) // gone from Zigbee2MQTT, not from our network
 	if after, _ := json.Marshal(g.things["zigbee/0x1"]); string(after) != string(before) {
 		t.Fatalf("the list wrote over it: %s", after)
+	}
+}
+
+// A driver that hangs, or says too much at once, is ended; an order is told to one driver only.
+func TestDriverIsNotWaitedForForever(t *testing.T) {
+	old, oldStarting := zigbeeSilence, zigbeeStarting
+	zigbeeSilence, zigbeeStarting = 2*time.Second, 4*time.Second
+	t.Cleanup(func() { zigbeeSilence, zigbeeStarting = old, oldStarting })
+	const ready = `echo '{"e":"ready"}'` + "\n"
+	run := func(script string) (*OwnZigbee, string, chan Trouble) {
+		dir := t.TempDir()
+		program := filepath.Join(dir, "driver")
+		os.WriteFile(program, []byte("#!/bin/sh\ncd "+dir+"\n"+script+"\n"), 0o755)
+		z := &OwnZigbee{Program: program, Dir: dir, Load: func() ([]byte, error) { return nil, nil },
+			Stick: func() (ZigbeeStick, bool) { return ZigbeeStick{}, true }}
+		ended := make(chan Trouble, 1)
+		go func() {
+			ended <- z.once(context.Background(), &Station{gateway: &gateway{things: map[string]*Thing{}}}, ZigbeeStick{})
+		}()
+		return z, dir, ended
+	}
+	ends := func(what string, ended chan Trouble) {
+		t.Helper()
+		select {
+		case <-ended:
+		case <-time.After(14 * time.Second):
+			t.Fatal(what + ": still waited for")
+		}
+	}
+	_, _, ended := run(ready + "exec sleep 30")
+	ends("silent after it was ready", ended)
+	_, _, ended = run("exec sleep 30")
+	ends("never ready", ended)
+	_, _, ended = run(ready + "head -c 2000000 /dev/zero | tr '\\0' a; echo; exec sleep 30")
+	ends("a line of 2 MB", ended)
+	_, _, ended = run(ready + "exec >&-; exec sleep 30")
+	ends("stopped talking", ended)
+
+	// One that answers is left alone.
+	z, _, ended := run(ready + `while read l; do case "$l" in *ping*) echo '{"e":"pong"}';; esac; done`)
+	select {
+	case <-ended:
+		t.Fatal("one that answers pings was ended")
+	case <-time.After(5 * time.Second):
+	}
+	// An answer that nobody took yet does not hold up the end.
+	full := make(chan orderDone, 1)
+	full <- orderDone{}
+	z.mu.Lock()
+	z.waiting[99] = full
+	z.in.(io.Closer).Close()
+	z.mu.Unlock()
+	ends("an untaken answer", ended)
+
+	// The driver dies with an order under way: it is told once, with the time it holds until, and never again.
+	z, dir, ended := run(ready + `while read l; do echo "$l" >>got; case "$l" in *'"set"'*) exit 1;; *ping*) echo '{"e":"pong"}';; esac; done`)
+	for z.state().Online == false {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := z.ask(context.Background(), map[string]any{"do": "set", "id": "0x1"}); err == nil {
+		t.Error("an order to a driver that died is told as done")
+	}
+	ends("died", ended)
+	got, _ := os.ReadFile(filepath.Join(dir, "got"))
+	var told struct{ By int64 }
+	for line := range strings.Lines(string(got)) {
+		if strings.Contains(line, `"set"`) {
+			json.Unmarshal([]byte(line), &told)
+		}
+	}
+	if late := time.Until(time.UnixMilli(told.By)); late <= 0 || late > 10*time.Second {
+		t.Errorf("no time it holds until: %q", got)
+	}
+	os.WriteFile(z.Program, []byte("#!/bin/sh\ncd "+dir+"\n"+ready+"head -n 1 >got\n"), 0o755)
+	z.once(context.Background(), &Station{gateway: &gateway{things: map[string]*Thing{}}}, ZigbeeStick{})
+	if got, _ := os.ReadFile(filepath.Join(dir, "got")); strings.Contains(string(got), `"set"`) {
+		t.Errorf("the order was told again: %s", got)
+	}
+}
+
+// A stick that the admin stopped using is taken back from us.
+func TestPortIsGivenBack(t *testing.T) {
+	dir := t.TempDir()
+	program := filepath.Join(dir, "driver")
+	os.WriteFile(program, []byte("#!/bin/sh\nread l\n"), 0o755)
+	var chosen atomic.Bool
+	chosen.Store(true)
+	opened := make(chan string, 10)
+	z := &OwnZigbee{Program: program, Dir: dir, Load: func() ([]byte, error) { return nil, nil },
+		Open:  func(port string) error { opened <- port; return nil },
+		Stick: func() (ZigbeeStick, bool) { return ZigbeeStick{Port: "/dev/ttyUSB0"}, chosen.Load() }}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		z.Run(ctx, &Station{gateway: &gateway{things: map[string]*Thing{}}})
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	for _, want := range []string{"/dev/ttyUSB0", ""} {
+		select {
+		case got := <-opened:
+			if got != want {
+				t.Fatalf("asked for %q, want %q", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("never asked for %q", want)
+		}
+		chosen.Store(false)
 	}
 }

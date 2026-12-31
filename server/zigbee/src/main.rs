@@ -4,7 +4,8 @@
 //! Out: {"e":"ready"}, "device", "value", "join", "left", "online", "permit", "done" (the answer to order n),
 //! "problem" (binding, reporting, counter, zone), "full", "restarting", "fatal". In: {"n":1,"do":"permit","seconds":254,"install":{"id":"0x..","code":".."}},
 //! {"n":2,"do":"set","id":"0x..","point":"1/onOff","value":1}, {"n":3,"do":"remove","id":"0x..","force":false},
-//! {"n":4,"do":"again","id":"0x.."}, {"do":"list"}. It ends when stdin does. Exit: 2 usage, 3 the stick is gone, 4 the stick is not supported,
+//! {"n":4,"do":"again","id":"0x.."}, {"do":"list"}, {"do":"ping"} (answered "pong"). An order with "by" (Unix time in ms) is
+//! refused after it. It ends when stdin does. Exit: 2 usage, 3 the stick is gone, 4 the stick is not supported,
 //! 5 the state file.
 
 mod ash;
@@ -145,7 +146,13 @@ impl Run {
         let n = order["n"].as_u64().unwrap_or(0);
         let ieee = order["id"].as_str().and_then(hub::parse_id).unwrap_or(0);
         let no = |why: &str| say(&json!({"e": "done", "n": n, "ok": false, "why": why}));
+        // one that waited behind something slow is not carried out: a light must not come on long after it was asked
+        if order["by"].as_u64().is_some_and(|by| SystemTime::now().duration_since(UNIX_EPOCH).is_ok_and(|t| t.as_millis() > by.into())) {
+            no("too late");
+            return Ok(());
+        }
         match order["do"].as_str() {
+            Some("ping") => say(&json!({"e": "pong"})),
             Some("permit") => {
                 let seconds = order["seconds"].as_u64().unwrap_or(0).min(254) as u8;
                 let install = &order["install"];
@@ -159,7 +166,10 @@ impl Run {
                 };
                 match self.permit(seconds, only) {
                     Ok(()) => say(&json!({"e": "done", "n": n, "ok": true, "why": ""})),
-                    Err(Fail::Refused(why)) => no(&why),
+                    Err(Fail::Refused(why)) => {
+                        say(&json!({"e": "permit", "until": 0})); // it is closed, whatever was asked
+                        no(&why);
+                    }
                     Err(fail) => {
                         no("the stick failed, not confirmed");
                         return Err(fail.into());

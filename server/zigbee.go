@@ -170,7 +170,11 @@ func (a *app) startZigbee(ctx context.Context) <-chan struct{} {
 	own := &spoke.OwnZigbee{Program: program, Dir: zigbeeDir, Stick: chosenStick, Load: a.store.zigbeeNetwork, Store: a.store.keepZigbeeNetwork}
 	if onBuddyOS() {
 		own.Open = func(port string) error {
-			_, err := askInit("stick " + filepath.Base(port)) // init hands us this port, and only it
+			line := "stick" // init takes back what it handed us
+			if port != "" {
+				line += " " + filepath.Base(port) // it hands us this port, and only it
+			}
+			_, err := askInit(line)
 			return err
 		}
 	}

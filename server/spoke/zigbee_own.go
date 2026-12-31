@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -36,7 +37,7 @@ type OwnZigbee struct {
 	Program string
 	Dir     string                                 // of the driver's state file
 	Stick   func() (ZigbeeStick, bool)             // false: none is chosen, or it is not there
-	Open    func(port string) error                // makes the port ours to open, or nil
+	Open    func(port string) error                // makes the port ours to open, "" takes back what was; or nil
 	Load    func() ([]byte, error)                 // the copy in the database; nil: none yet
 	Store   func(was [32]byte, state []byte) error // keeps it there, if the database still has what it had
 
@@ -52,6 +53,7 @@ type OwnZigbee struct {
 	number   uint64
 	waiting  map[uint64]chan orderDone
 	kept     [32]byte // the sum of what the database has, as far as we know
+	opened   bool     // a port was made ours; only Run's goroutine
 }
 
 // Trouble is why the driver does not run; the server puts it into words.
@@ -100,12 +102,21 @@ type driverLine struct {
 
 const stateFile = "zigbee.json"
 
+// An order that the driver gets to later than this is not carried out: a light must not come on long after it was asked.
+const orderHolds = 5 * time.Second
+
+// How long the driver may say nothing: once it is ready it answers a ping, and before that it may be forming a network.
+var zigbeeSilence, zigbeeStarting = 10 * time.Second, 90 * time.Second
+
 // Run keeps the driver going for as long as a stick is chosen and the gateway of this place is on.
 func (z *OwnZigbee) Run(ctx context.Context, s *Station) {
 	pause := time.Second
 	for ctx.Err() == nil {
 		stick, ok := z.Stick()
 		if s.entrance() == nil || !ok {
+			if z.opened && z.Open("") == nil {
+				z.opened = false
+			}
 			z.mu.Lock()
 			z.trouble, pause = "", time.Second
 			z.mu.Unlock()
@@ -158,6 +169,7 @@ func (z *OwnZigbee) once(ctx context.Context, s *Station, stick ZigbeeStick) Tro
 			slog.Error("the Zigbee stick is not ours to open", "err", err)
 			return ZigbeeNoPort
 		}
+		z.opened = true
 	}
 	run, stop := context.WithCancel(ctx)
 	defer stop()
@@ -184,6 +196,8 @@ func (z *OwnZigbee) once(ctx context.Context, s *Station, stick ZigbeeStick) Tro
 	z.in, z.waiting = in, map[uint64]chan orderDone{}
 	z.warnings = map[string]bool{}
 	z.mu.Unlock()
+	began := time.Now()
+	var heard atomic.Int64 // when the driver last said something, after began
 	watched := make(chan struct{})
 	go func() { // what the line reader does not notice
 		defer close(watched)
@@ -191,6 +205,18 @@ func (z *OwnZigbee) once(ctx context.Context, s *Station, stick ZigbeeStick) Tro
 		g := s.entrance()
 		for run.Err() == nil {
 			sleepOr(run, time.Second)
+			z.mu.Lock()
+			limit := zigbeeStarting
+			if z.ready {
+				limit = zigbeeSilence
+			}
+			z.mu.Unlock()
+			if time.Since(began)-time.Duration(heard.Load()) > limit {
+				slog.Warn("the Zigbee driver says nothing, so it is ended")
+				cmd.Process.Kill()
+				return
+			}
+			z.write(map[string]any{"do": "ping"})
 			z.keep()
 			now, ok := z.Stick()
 			switch here := s.entrance(); {
@@ -206,6 +232,7 @@ func (z *OwnZigbee) once(ctx context.Context, s *Station, stick ZigbeeStick) Tro
 	lines.Buffer(nil, 1<<20)
 	why := ""
 	for lines.Scan() {
+		heard.Store(int64(time.Since(began)))
 		var l driverLine
 		if json.Unmarshal(lines.Bytes(), &l) != nil {
 			continue
@@ -216,14 +243,21 @@ func (z *OwnZigbee) once(ctx context.Context, s *Station, stick ZigbeeStick) Tro
 		}
 		z.hear(s, &l)
 	}
+	if err := lines.Err(); err != nil { // such as a line longer than a driver ever writes
+		slog.Warn("the Zigbee driver can't be read, so it is ended", "err", err)
+		cmd.Process.Kill()
+	}
+	stop() // one that only stopped talking is made to end
 	err = cmd.Wait()
-	stop()
 	<-watched
 	z.keep()
 	z.mu.Lock()
 	z.in, z.ready, z.until, z.meeting, z.failed = nil, false, 0, "", false
 	for _, c := range z.waiting {
-		c <- orderDone{false, "the driver ended"}
+		select {
+		case c <- orderDone{false, "the driver ended"}:
+		default: // it was answered and not taken up yet
+		}
 	}
 	z.waiting = nil
 	z.mu.Unlock()
@@ -267,7 +301,10 @@ func (z *OwnZigbee) writeLocked(order map[string]any) bool {
 	if err != nil {
 		return false
 	}
-	_, err = z.in.Write(append(raw, '\n')) // a line is far shorter than the pipe takes at once
+	if pipe, ok := z.in.(interface{ SetWriteDeadline(time.Time) error }); ok {
+		pipe.SetWriteDeadline(time.Now().Add(time.Second)) // a driver that reads nothing must not hold mu for ever
+	}
+	_, err = z.in.Write(append(raw, '\n'))
 	return err == nil
 }
 
@@ -281,6 +318,7 @@ func (z *OwnZigbee) ask(ctx context.Context, order map[string]any) error {
 	z.number++
 	n, c := z.number, make(chan orderDone, 1)
 	order["n"] = n
+	order["by"] = time.Now().Add(orderHolds).UnixMilli()
 	z.waiting[n] = c
 	sent := z.writeLocked(order)
 	z.mu.Unlock()
