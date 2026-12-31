@@ -69,6 +69,7 @@ shown that it is alive, so a long recovery or a copy of a database is left alone
 | `buddy-db` ([`hub/db`](hub/db/src/main.rs)) | lays down the empty database or takes the copy, and becomes `postgres` |
 | `bv-zigbee` | the driver of a Zigbee USB stick with a Silicon Labs chip ([`server/zigbee`](../server/zigbee)), in the place of Zigbee2MQTT. The app starts it when an admin takes a stick into use, and asks init for that one port. Once the port is open it can reach only the folder of its state file, and no socket or other program (landlock, seccomp). Tried only with the stand-in stick of [`try/stick`](try/stick) |
 | `ffmpeg`, `ffprobe` | only the kinds of video and sound that the server asks for |
+| `start4.elf`, `fixup4.dat` (ARM only) | a Raspberry Pi 4's firmware, from [raspberrypi/firmware](https://github.com/raspberrypi/firmware) at one commit, fetched when a system is packed and not in this repository. Broadcom's licence (`LICENCE.broadcom`, packed beside them) allows them as they are, for use with a Raspberry Pi |
 | time zones, authorities for HTTPS | [tz](https://github.com/eggert/tz) (public domain) and Mozilla's list as [certifi](https://github.com/certifi/python-certifi) packs it (MPL 2.0), each at one commit. They are as old as the system, so a new edition needs a new system |
 
 Init starts the app and the database together, and stops the app first. Each has its own user, its own part of the memory, and sees
@@ -181,8 +182,6 @@ and programs that only count stand for the busy database and API.
 - **Limits.** Disks with sectors of 512 bytes only. Secure Boot has to be off, and a mini computer has to be told in its firmware to
   start when the power comes back: once, by hand. A PC whose new kernel hangs in its first second, before the watchdog's driver, stays
   so until the plug is pulled; then the old system starts. A Raspberry Pi has no such gap.
-- **A Raspberry Pi 4 needs its maker's `start4.elf` and `fixup4.dat`** in each system (`PI_FIRMWARE` in `image/system.sh`), from one fixed
-  version. Nothing fetches them yet.
 - **Never tried on a real board.** The emulator has a Raspberry Pi 4 with its card, watchdog and network, and ours starts there. It has
   no Raspberry Pi 5, and in neither case the maker's firmware, which has to choose between the two places.
 

@@ -76,7 +76,22 @@ arm64)
 	;;
 x86_64) echo "$seal console=ttyS0,115200 $words" > "$new/cmdline" ;;
 esac
-[ -z "${PI_FIRMWARE:-}" ] || cp "$PI_FIRMWARE"/* "$new/" # a Raspberry Pi 4 reads these; a 5 has them in its own memory
+# A Raspberry Pi 4 reads its maker's firmware from each system; a 5 has it in its own memory. One version of it, with sums, and
+# the licence that has to go with it. Newer: change the commit and the sums.
+if [ "$arch" = arm64 ]; then
+	version=6f0881cba8bea8ec24956a5718714730e9936ec5 # raspberrypi/firmware 1.20260915
+	kept=${WORK:-$here/work}/pi-$version
+	mkdir -p "$kept"
+	while read -r name sum; do
+		[ -f "$kept/$name" ] || { curl -sSfL --retry 4 -o "$work/$name" "https://raw.githubusercontent.com/raspberrypi/firmware/$version/boot/$name" && mv "$work/$name" "$kept/$name"; }
+		echo "$sum  $kept/$name" | sha256sum -c >&2
+		cp "$kept/$name" "$new/"
+	done <<-FIRMWARE
+	start4.elf 560ead37044d849325755d3684ac1f74654b3ce6450604a42df6dd832cda9ede
+	fixup4.dat d181d5055daebac22513d6904fa9ce21d1e99b852cc391af095ade6f0b45c400
+	LICENCE.broadcom c7283ff51f863d93a275c66e3b4cb08021a5dd4d8c1e7acc47d872fbe52d3d6b
+	FIRMWARE
+fi
 
 # Room for the tables of FAT32, which has 65525 clusters at the least, and one more MB for each 50.
 size=$(du -sm --apparent-size "$new" | cut -f1)
