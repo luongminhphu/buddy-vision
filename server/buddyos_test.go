@@ -57,6 +57,11 @@ func TestBuddyOSUpdatesItself(t *testing.T) {
 				}
 				installed = string(raw)
 				asked = append(asked, what)
+			case "restart":
+				if _, err := os.Stat(filepath.Join(updateDir, "system")); err == nil {
+					t.Error("the download is still there at the restart")
+				}
+				asked = append(asked, what)
 			case "keep":
 				trial = false
 				fallthrough
@@ -71,11 +76,13 @@ func TestBuddyOSUpdatesItself(t *testing.T) {
 	image := strings.Repeat("a whole system ", 200_000)
 	sum := sha256.Sum256([]byte(image))
 	served := image
+	fetched := 0
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/about-") {
 			writeJSON(w, 200, newSystem{ID: 200, Commit: "abc", Size: int64(len(image)), Sum: hex.EncodeToString(sum[:]), Changes: []string{"one\nthing"}, Releases: []byte(`[]`)})
 			return
 		}
+		fetched++
 		w.Write([]byte(served))
 	}))
 	defer web.Close()
@@ -108,6 +115,36 @@ func TestBuddyOSUpdatesItself(t *testing.T) {
 		}
 	}
 	refuses = ""
+
+	// Too little room: nothing is fetched, and what an earlier try left is gone.
+	left := filepath.Join(updateDir, "system")
+	free, oldFree := int64(256<<20), osFree
+	defer func() { osFree = oldFree }()
+	osFree = func(string) (int64, bool) { return free, true }
+	before := fetched
+	os.WriteFile(left, []byte("part"), 0o600)
+	updateSystem(t.Context())
+	if s := readUpdate(time.Now()); s.Reason != updateFailures["room"] || s.detail != "Còn thiếu 6 MB." || fetched != before || len(asked) > 0 {
+		t.Errorf("%+v, %d fetched, init was asked for %v", s, fetched-before, asked)
+	}
+	if _, err := os.Stat(left); err == nil {
+		t.Error("the leftover stays")
+	}
+	// A second hub asking again says nothing new.
+	writeState("status", "phase=failed\nreason=room 6\nat=5\n")
+	os.WriteFile(filepath.Join(updateDir, "ask", "update"), []byte(askedByItself), 0o600)
+	updateSystem(t.Context())
+	if s := readUpdate(time.Now()); s.At != 5 || fetched != before {
+		t.Errorf("%+v, %d fetched", s, fetched-before)
+	}
+	free += 6 << 20
+	os.WriteFile(left, []byte("part"), 0o600)
+	gone, cancelled := context.WithCancel(t.Context())
+	cancelled()
+	watchSystem(gone)
+	if _, err := os.Stat(left); err == nil {
+		t.Error("the leftover stays after a start")
+	}
 	os.WriteFile(filepath.Join(updateDir, "ask", "update"), nil, 0o600)
 	updateSystem(t.Context())
 	if s := readUpdate(time.Now()); s.Phase != "restarting" || installed != image || strings.Join(asked, " ") != "install restart" {

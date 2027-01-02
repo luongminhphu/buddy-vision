@@ -25,6 +25,9 @@ func Restart(program string) error {
 	return nil
 }
 
+// Free is not known here, and nothing here asks.
+func Free(string) (int64, bool) { return 0, false }
+
 func diskUsed(string) *float64 { return nil }
 
 func lower(int) {} // bv-look is not built for Windows

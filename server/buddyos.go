@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/luongminhphu/buddy-vision/server/spoke"
 )
 
 // On Buddy OS there is no helper beside the app, as deploy/docker/updater.sh is: the app downloads the whole new system, and
@@ -34,6 +35,7 @@ var (
 	osImages = cmp.Or(os.Getenv("BV_OS_IMAGES"), "https://github.com/luongminhphu/buddy-vision/releases/download/buddy-os")
 	osWeb    = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSHandshakeTimeout: 20 * time.Second, ResponseHeaderTimeout: time.Minute}}
 	osSelf   = wellHere
+	osFree   = spoke.Free
 	osProof  = 2 * time.Minute // for so long without a break before a new system stays
 	osRest   = 3 * time.Second // so that open pages hear of the restart before the server is gone
 	osBeat   = 10 * time.Second
@@ -160,6 +162,15 @@ func getImage(ctx context.Context, name string) (*http.Response, error) {
 	return res, err
 }
 
+// shortOfRoom is how many MB are missing on the data for the download, init's copy of it and the database's log (os/init).
+func shortOfRoom(size int64) int64 {
+	free, known := osFree(updateDir)
+	if !known {
+		return 0 // init looks again before it copies
+	}
+	return max(2*size+256<<20-free+1<<20-1, 0) >> 20
+}
+
 // fetchSystem downloads an image whole, or leaves nothing.
 func fetchSystem(ctx context.Context, next newSystem, path string) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
@@ -213,9 +224,13 @@ const askedByItself = "by itself"
 
 // updateSystem ends with a restart of the machine, or with the word why not.
 func updateSystem(ctx context.Context) {
-	tellUpdate("fetching", "", 0)
 	ask := filepath.Join(updateDir, "ask", "update")
 	who, _ := os.ReadFile(ask)
+	// A second hub asks again every hour. While there is no room, what it was told stays as it is.
+	quiet := string(who) == askedByItself && strings.HasPrefix(fact(readFacts("status"), "reason"), "room ")
+	if !quiet {
+		tellUpdate("fetching", "", 0)
+	}
 	os.Remove(ask)
 	failed := func(reason string, err error) {
 		slog.Error("system not updated", "reason", reason, "err", err)
@@ -240,13 +255,23 @@ func updateSystem(ctx context.Context) {
 		return
 	}
 	path := filepath.Join(updateDir, "system")
+	os.Remove(path) // what a power cut left: no download goes on from it, and it would count against the room
+	if short := shortOfRoom(next.Size); short > 0 {
+		if !quiet {
+			failed(fmt.Sprintf("room %d", short), fmt.Errorf("%d MB more is needed", short))
+		}
+		return
+	}
 	defer os.Remove(path)
+	tellUpdate("fetching", "", 0)
 	if err := fetchSystem(ctx, next, path); err != nil {
 		failed("network", err)
 		return
 	}
 	tellUpdate("trying", "", 0)
-	if _, err := askInit("install " + path); err != nil {
+	_, err = askInit("install " + path)
+	os.Remove(path) // now: the restart may end this server before it gets to anything else
+	if err != nil {
 		var missing int
 		if _, e := fmt.Sscanf(err.Error(), "no room: %d MB", &missing); e == nil {
 			failed(fmt.Sprintf("room %d", missing), err)
@@ -366,6 +391,7 @@ func watchSystem(ctx context.Context) {
 	if !onBuddyOS() {
 		return
 	}
+	os.Remove(filepath.Join(updateDir, "system")) // left by an update that the power or a restart cut short
 	settleSystem(ctx)
 	ask := filepath.Join(updateDir, "ask")
 	for looked := (time.Time{}); ctx.Err() == nil; sleep(ctx, time.Second) {
