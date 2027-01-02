@@ -1304,6 +1304,81 @@ final class DemoTests: XCTestCase {
     }
 
     @MainActor
+    func testDimAndCurtain() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launchEnvironment["DIM"] = "1"
+        app.launch()
+        let strip = app.buttons["homes"]
+        XCTAssertTrue(strip.appears(within: 10))
+        strip.tap()
+
+        let light = app.sliders["Độ sáng Đèn phòng khách"]
+        dig(light, app)
+        light.adjust(toNormalizedSliderPosition: 0.8)
+        XCTAssertTrue(app.buttons["Tắt Đèn phòng khách"].appears(within: 5))
+        XCTAssertGreaterThan(Int((light.value as? String ?? "").dropLast()) ?? 0, 65) // it was 60
+        shot("217-dim")
+
+        let close = app.buttons["Đóng Rèm khách"], opening = app.sliders["Độ mở Rèm khách"]
+        dig(opening, app)
+        XCTAssertTrue(app.buttons["Mở Rèm khách"].exists && app.buttons["Dừng Rèm khách"].exists)
+        XCTAssertTrue(said("Đang để mở 40%", app).exists)
+        close.tap()
+        XCTAssertTrue(said("Đã đóng", app).appears(within: 5))
+        app.buttons["Dừng Rèm khách"].tap()
+        XCTAssertTrue(said("Đang để mở 50%", app).appears(within: 5)) // where the demo's motor stops
+        let thumb = opening.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        thumb.press(forDuration: 0.05, thenDragTo: thumb.withOffset(CGVector(dx: 0, dy: 120))) // a scroll that starts on the slider
+        XCTAssertFalse(said("Đang gửi", app).appears(within: 2))
+        XCTAssertTrue(said("Đang để mở 50%", app).exists)
+        dig(opening, app)
+        app.buttons["Mở Rèm khách"].tap()
+        XCTAssertTrue(said("Đã mở hết", app).appears(within: 5))
+        opening.adjust(toNormalizedSliderPosition: 0.3)
+        XCTAssertTrue(said("Đang để mở", app).appears(within: 5))
+        shot("218-curtain")
+
+        // A motor that doesn't say what it moves is added only once somebody says it is a curtain.
+        app.tabBars.buttons["Cài đặt"].tap()
+        setting("Thiết bị thông minh", app)
+        let add = app.buttons["Thêm Rèm phòng ngủ"]
+        dig(add, app)
+        add.tap()
+        let save = app.buttons["Thêm"] // exactly: the rows behind the sheet are "Thêm <name>"
+        let part = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Rèm")).firstMatch
+        XCTAssertTrue(part.appears(within: 5))
+        XCTAssertFalse(save.isEnabled)
+        part.switches.firstMatch.tap()
+        XCTAssertTrue(app.switches["Đây là rèm, không phải cửa hay cổng"].appears(within: 5))
+        XCTAssertFalse(save.isEnabled)
+        flip("Đây là rèm, không phải cửa hay cổng", app)
+        XCTAssertTrue(save.isEnabled)
+        shot("219-curtain-sure")
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+
+        app.navigationBars.buttons.firstMatch.tap()
+        setting("Tự động hoá", app)
+        app.buttons["Tuỳ chọn cho Bật đèn sân khi có người buổi tối"].tap()
+        app.buttons["Sửa"].tap()
+        let device = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND (label CONTAINS %@ OR value CONTAINS %@)", "Thiết bị", "Đèn sân", "Đèn sân")).firstMatch
+        dig(device, app)
+        device.tap()
+        app.buttons["Rèm khách"].firstMatch.tap()
+        let what = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Làm gì")).firstMatch
+        dig(what, app)
+        what.tap()
+        app.buttons["Đóng"].firstMatch.tap()
+        let save2 = app.buttons["Lưu"]
+        dig(save2, app)
+        save2.tap()
+        XCTAssertTrue(save2.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(said("đóng Rèm khách", app).appears(within: 5))
+        shot("220-curtain-flow")
+    }
+
+    @MainActor
     func testHomes() {
         let app = launch("-demo")
         let strip = app.buttons["homes"]

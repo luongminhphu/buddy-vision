@@ -79,11 +79,15 @@ nonisolated struct Gateway: Codable, Identifiable {
         var id, measures, unit: String
         var value: Double?
         var `switch`: Bool
+        var set, ask: Bool? // of a position: it can be set; a curtain only if whoever adds it says so
+        var of: String? // of a level: the switch of the same light
 
+        /// Added as a gadget: a switch, or a curtain that may be moved. Everything else is only watched.
+        var operated: Bool { self.switch || measures == "position" && (self.set == true || ask == true) }
         var name: String { self.switch ? tr("Bật tắt") : Measure.name(measures) }
         var now: String { value == nil ? "" : Measure.yesNo(measures).map { value == 0 ? $0.no : $0.yes } ?? Nodes.amount(value, unit) }
         /// Worth choosing from the start: what people buy the device for.
-        var usual: Bool { self.switch || Measure.yesNo(measures) != nil && measures != "vibration" || ["temperature", "humidity", "co2", "pm25"].contains(measures) }
+        var usual: Bool { operated && ask != true || Measure.yesNo(measures) != nil && measures != "vibration" || ["temperature", "humidity", "co2", "pm25"].contains(measures) }
     }
     nonisolated struct Thing: Codable, Identifiable {
         var id, name, model: String
@@ -103,7 +107,8 @@ nonisolated struct Gateway: Codable, Identifiable {
         /// Its name, with a number when the device has several alike, such as a switch with two buttons.
         func label(_ point: Point) -> String {
             let twins = points.filter { $0.measures == point.measures && $0.switch == point.switch }
-            return twins.count > 1 ? "\(point.name) \((twins.firstIndex { $0.id == point.id } ?? 0) + 1)" : point.name
+            let what = point.operated && !point.switch ? tr("Rèm") : point.name
+            return twins.count > 1 ? "\(what) \((twins.firstIndex { $0.id == point.id } ?? 0) + 1)" : what
         }
     }
     /// A device in the network that the app can set up by itself.
@@ -205,7 +210,8 @@ nonisolated struct Gateway: Codable, Identifiable {
     func name(_ node: Int) -> String { node == 0 ? tr("Nhà có máy chủ") : homes.homes.first { $0.id == node }?.name ?? tr("Nhà khác") }
 
     func has(_ node: Int, _ thing: Gateway.Thing, _ point: Gateway.Point) -> Bool {
-        point.switch ? gadgets?.contains { $0.device == thing.id && $0.option == point.id && $0.node == node } == true
+        if point.set == true, point.of?.isEmpty == false { return true } // a brightness comes with its light
+        return point.operated ? gadgets?.contains { $0.device == thing.id && $0.option == point.id && $0.node == node } == true
             : sensors.contains { $0.kind == "device" && $0.node == node && $0.address == thing.id && $0.field == point.id }
     }
 
@@ -474,6 +480,7 @@ private struct AddThing: View {
     @State private var name = ""
     @State private var chosen: Set<String> = []
     @State private var kinds: [String: String] = [:]
+    @State private var sure: Set<String> = [] // what may as well be a gate or a door is added only once somebody says it is a curtain
     @State private var ready = false
     @State private var busy = false
     @State private var error: Error?
@@ -494,9 +501,10 @@ private struct AddThing: View {
                                 Text("Còi, tự tắt sau nhiều nhất 5 phút").tag("siren")
                             }
                         }
+                        if point.ask == true, chosen.contains(point.id) { tick(point) }
                     }
                 }
-                Section { GoButton(title: "Thêm", busy: busy) { save(left.filter { chosen.contains($0.id) }) }.disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty || !left.contains { chosen.contains($0.id) }) }
+                Section { GoButton(title: "Thêm", busy: busy) { save(left.filter { chosen.contains($0.id) }) }.disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty || !left.contains { chosen.contains($0.id) } || unsure(left)) }
             }
             .navigationTitle("Thêm \(thing.name)").navigationBarTitleDisplayMode(.inline).tip("gateway")
             .cancels(ready && name != thing.name, busy: busy)
@@ -507,6 +515,13 @@ private struct AddThing: View {
             (name, chosen, ready) = (String(thing.name.prefix(40)), Set(left.filter(\.usual).map(\.id)), true)
         }
     }
+
+    private func tick(_ point: Gateway.Point) -> some View {
+        let words = tr("Đây là rèm, không phải cửa hay cổng"), many = thing.points.count { $0.measures == point.measures && $0.switch == point.switch } > 1
+        return Toggle(many ? "\(thing.label(point)): \(words)" : words, isOn: Binding(get: { sure.contains(point.id) }, set: { if $0 { sure.insert(point.id) } else { sure.remove(point.id) } }))
+    }
+
+    private func unsure(_ left: [Gateway.Point]) -> Bool { left.contains { $0.ask == true && chosen.contains($0.id) && !sure.contains($0.id) } }
 
     /// What a switch is taken for until the person says: an alarm's own switch sounds it.
     private func kind(_ point: Gateway.Point) -> String { kinds[point.id] ?? (point.id.hasPrefix("alarm") ? "siren" : "light") }
@@ -519,8 +534,8 @@ private struct AddThing: View {
             do {
                 for point in points {
                     let called = points.count > 1 ? "\(base), \(thing.label(point).lowercased())" : base
-                    if point.switch {
-                        try await api.perform("POST", "/api/gadgets", Gadget(id: 0, name: called, kind: kind(point), cameraId: "", option: point.id, on: "on", off: "off", isOn: false, offAt: 0, switchedAt: 0, problem: "", node: node, device: thing.id))
+                    if point.operated {
+                        try await api.perform("POST", "/api/gadgets", Gadget(id: 0, name: called, kind: point.switch ? kind(point) : "curtain", cameraId: "", option: point.id, on: "on", off: "off", isOn: false, offAt: 0, switchedAt: 0, problem: "", node: node, device: thing.id, sure: sure.contains(point.id)))
                     } else {
                         try await api.perform("POST", "/api/sensors", Nodes.Sensor(node: node, name: called, kind: "device", address: thing.id, field: point.id, measures: point.measures, unit: point.unit))
                     }
