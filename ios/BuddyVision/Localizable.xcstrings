@@ -101,6 +101,16 @@
     }
    }
   },
+  "%@ giây mỗi ảnh": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ s a picture"
+     }
+    }
+   }
+  },
   "%@ giờ": {
    "localizations": {
     "en": {
@@ -1631,12 +1641,12 @@
     }
    }
   },
-  "App nhận ra USB. Bấm Bật và dùng, chờ vài phút cho lần tải đầu tiên.": {
+  "App nhận ra USB. Bấm Bật và dùng, rồi chờ app chuẩn bị.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "The app finds the stick. Press Turn on and use, and allow a few minutes for the first download."
+      "value": "The app finds the stick. Press Turn on and use, then wait while the app gets it ready."
      }
     }
    }
@@ -2481,6 +2491,16 @@
     }
    }
   },
+  "Bản nhận ra người tải về không đúng chữ ký hoặc cũ hơn bản đã có.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The download for finding people isn't properly signed, or is older than the one it had."
+     }
+    }
+   }
+  },
   "Bản này chỉ thay đổi bên trong, cách dùng không đổi.": {
    "localizations": {
     "en": {
@@ -2727,6 +2747,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Press Connect next to the storage you want, then allow it on their page."
+     }
+    }
+   }
+  },
+  "Bấm Mở, Dừng, Đóng, hoặc kéo thanh Độ mở. Cửa gara, cổng, cửa ra vào, cửa sổ và mái che thì app chỉ cho xem.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Press Open, Stop or Close, or drag the Opening slider. Garage doors, gates, doors, windows and awnings are only shown."
      }
     }
    }
@@ -3201,16 +3231,6 @@
     }
    }
   },
-  "Bật đèn hoặc còi": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "Turn on a light or siren"
-     }
-    }
-   }
-  },
   "Bật đèn sân khi có người buổi tối": {
    "localizations": {
     "en": {
@@ -3617,6 +3637,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "The camera sent no picture for this event."
+     }
+    }
+   }
+  },
+  "Camera chỉ báo chuyển động thì Spoke tự xem ảnh. Thấy người là làm như camera báo người.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "When a camera only reports movement, the Spoke looks at the picture itself. If it sees somebody, it acts as if the camera had reported a person."
      }
     }
    }
@@ -5001,12 +5031,12 @@
     }
    }
   },
-  "Chưa có đèn hoặc còi nào nối với app.": {
+  "Chưa có đèn, còi hay rèm nào nối với app.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "No light or siren is connected to the app yet."
+      "value": "No light, siren or curtain is connected to the app yet."
      }
     }
    }
@@ -5027,6 +5057,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Not usable yet"
+     }
+    }
+   }
+  },
+  "Chưa dùng được loại USB này. Chỉ dùng được chip Silicon Labs.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This kind of stick can't be used yet. Only Silicon Labs chips work."
      }
     }
    }
@@ -5321,6 +5361,16 @@
     }
    }
   },
+  "Chưa rõ đang mở bao nhiêu": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "How far it is open isn't known"
+     }
+    }
+   }
+  },
   "Chưa theo dõi bé nào": {
    "localizations": {
     "en": {
@@ -5521,6 +5571,16 @@
     }
    }
   },
+  "Chưa tải được phần nhận ra người từ Hub.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The part that finds people couldn't be downloaded from the Hub."
+     }
+    }
+   }
+  },
   "Chưa tải được sự kiện": {
    "localizations": {
     "en": {
@@ -5627,6 +5687,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "No face registered yet."
+     }
+    }
+   }
+  },
+  "Chưa được": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Not working yet"
      }
     }
    }
@@ -5941,12 +6011,12 @@
     }
    }
   },
-  "Chỉ dùng được USB cắm vào máy chủ, chưa dùng được ở nhà có Spoke. Danh sách ghép nằm trong máy chủ này, không nằm trong bản sao lưu. Đổi máy chủ hoặc đổi USB thì phải ghép lại. Khoá cửa Zigbee chưa điều khiển được.": {
+  "Chỉ dùng được USB cắm vào máy chủ, chưa dùng được ở nhà có Spoke. Khoá cửa Zigbee chưa điều khiển được. Trên Buddy OS chỉ dùng được USB chip Silicon Labs, mới chỉ thử với thiết bị giả lập, và danh sách ghép nằm trong bản sao lưu. Trên Docker danh sách ghép không nằm trong bản sao lưu, đổi máy chủ hoặc đổi USB thì phải ghép lại. Nếu Hub chính và Hub phụ mất liên lạc mà mỗi máy đều có USB Zigbee thì cả hai có thể cùng chạy mạng Zigbee, cho tới khi Hub chính cũ thấy lại mạng nhà, tự thành Hub phụ và tắt Zigbee của nó.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Only a stick in the server works, not yet one in a home with a Spoke. Pairings are kept in this server, not in the backup. After changing the server or the stick, pair again. Zigbee door locks can't be controlled yet."
+      "value": "Only a stick plugged into the server works, not yet at a home with a Spoke. Zigbee door locks can't be operated yet. On Buddy OS only sticks with a Silicon Labs chip work, this has only been tried with imitation devices, and the list of paired devices is in the backup. On Docker the list is not in the backup: with another server or stick you pair again. If the main Hub and the second Hub lose each other and each has a Zigbee stick, both may run the Zigbee network at once, until the old main Hub sees the home network again, becomes the second Hub and stops its Zigbee."
      }
     }
    }
@@ -6051,12 +6121,32 @@
     }
    }
   },
+  "Chỉ đèn ở cổng thiết bị chỉnh được, đèn nối vào camera thì không. Lời nhắc bật đèn ở mức của lần trước. Số phần trăm là số đèn báo về, có thể chậm vài giây. Mới thử với thiết bị giả lập, chưa thử với đèn thật.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Only a light at the device gateway can be dimmed, not one wired to a camera. A reminder switches a light on as bright as last time. The percent is what the light reports and may lag a few seconds. Tried with imitated devices only, not with a real light."
+     }
+    }
+   }
+  },
   "Chỉ ở khu vực này": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
       "value": "Only in this area"
+     }
+    }
+   }
+  },
+  "Chỉnh đèn sáng hay mờ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Make a light brighter or dimmer"
      }
     }
    }
@@ -6581,6 +6671,16 @@
     }
    }
   },
+  "Chứng chỉ HTTPS": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "HTTPS certificate"
+     }
+    }
+   }
+  },
   "Claude Code trên máy tính của bạn đọc số liệu của app đang chạy để tìm lỗi và chỗ chậm, rồi giúp bạn sửa code. Claude chỉ đọc, không đổi được gì.": {
    "localizations": {
     "en": {
@@ -6867,6 +6967,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Siren"
+     }
+    }
+   }
+  },
+  "Còi báo động": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Alarm siren"
      }
     }
    }
@@ -7241,6 +7351,16 @@
     }
    }
   },
+  "Có thiết bị chưa chịu gửi số liệu. Hãy đánh thức thiết bị rồi bấm Thử lại.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A device has not agreed to send its readings. Wake the device, then press Try again."
+     }
+    }
+   }
+  },
   "Có thêm: %@": {
    "localizations": {
     "en": {
@@ -7277,6 +7397,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Possibly a Zigbee USB stick, plugged into the server"
+     }
+    }
+   }
+  },
+  "Có thể là USB Zigbee. Chỉ dùng được chip Silicon Labs.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Possibly a Zigbee stick. Only Silicon Labs chips work."
      }
     }
    }
@@ -8353,6 +8483,16 @@
     }
    }
   },
+  "Dùng tới %@, tự gia hạn": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Good until %@, renews by itself"
+     }
+    }
+   }
+  },
   "Dùng được": {
    "localizations": {
     "en": {
@@ -8469,6 +8609,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Stop"
+     }
+    }
+   }
+  },
+  "Dừng %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Stop %@"
      }
     }
    }
@@ -9433,6 +9583,16 @@
     }
    }
   },
+  "Hiện chỉ dùng được USB Zigbee chip Silicon Labs.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "For now only Zigbee sticks with a Silicon Labs chip work."
+     }
+    }
+   }
+  },
   "Hiện lên màn hình quầy": {
    "localizations": {
     "en": {
@@ -9799,6 +9959,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Try again later."
+     }
+    }
+   }
+  },
+  "Hãy xác nhận đây là rèm, không phải cửa hay cổng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Confirm that this is a curtain, not a door or a gate."
      }
     }
    }
@@ -12023,6 +12193,16 @@
     }
    }
   },
+  "Làm gì": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Do what"
+     }
+    }
+   }
+  },
   "Làm sáng người hoặc vật đứng trước nguồn sáng mạnh.": {
    "localizations": {
     "en": {
@@ -13089,6 +13269,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Other machines: enter the register from the manual and choose the number that matches the machine's display."
+     }
+    }
+   }
+  },
+  "Máy này không làm được": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This machine can't do it"
+     }
+    }
+   }
+  },
+  "Máy này quá chậm để nhận ra người: không trả lời trong một phút.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This machine is too slow to find people: no answer within a minute."
      }
     }
    }
@@ -14435,6 +14635,16 @@
     }
    }
   },
+  "Mở hết": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open fully"
+     }
+    }
+   }
+  },
   "Mở khoá Spoke": {
    "localizations": {
     "en": {
@@ -14621,6 +14831,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Open to turn on"
+     }
+    }
+   }
+  },
+  "Mở, đóng rèm": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Open and close a curtain"
      }
     }
    }
@@ -14961,6 +15181,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Operators can press it, and reminders can turn it on."
+     }
+    }
+   }
+  },
+  "Người vận hành mở đóng được, Tự động hoá cũng vậy.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Operators can open and close it, and so can Automations."
      }
     }
    }
@@ -15351,6 +15581,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Template group"
+     }
+    }
+   }
+  },
+  "Như lần trước": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "As last time"
      }
     }
    }
@@ -16375,6 +16615,16 @@
     }
    }
   },
+  "Phần nhận ra người không chạy được trên máy này.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "The part that finds people doesn't run on this machine."
+     }
+    }
+   }
+  },
   "Phần này chưa được thử trên chip thật. Mới dùng được Hailo-8. Trên Linux, app chỉ dùng được chip khi hệ điều hành giao chip cho app. Khuôn mặt vẫn do bộ xử lý nhận ra. Tệp của Hailo do máy chủ tải thẳng từ hãng, theo giấy phép của hãng.": {
    "localizations": {
     "en": {
@@ -16855,6 +17105,36 @@
     }
    }
   },
+  "Rèm": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Curtain"
+     }
+    }
+   }
+  },
+  "Rèm khách": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Living room curtain"
+     }
+    }
+   }
+  },
+  "Rèm phòng ngủ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Bedroom curtain"
+     }
+    }
+   }
+  },
   "Rò nước": {
    "localizations": {
     "en": {
@@ -17321,6 +17601,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Layout"
+     }
+    }
+   }
+  },
+  "Sẵn sàng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Ready"
      }
     }
    }
@@ -18035,6 +18325,16 @@
     }
    }
   },
+  "Thiết bị không nói rõ nó là gì thì đánh dấu đây là rèm, rồi bấm Thêm.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Where the device doesn't say what it is, tick that it is a curtain, then tap Add."
+     }
+    }
+   }
+  },
   "Thiết bị không trả lời nên chưa gỡ được.": {
    "localizations": {
     "en": {
@@ -18141,6 +18441,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Smart devices"
+     }
+    }
+   }
+  },
+  "Thiết bị tự nhận là rèm thì thêm được ngay. Thiết bị không nói rõ, như một số động cơ Tuya hoặc Shelly, Tasmota tên không có chữ rèm hay mành, chỉ thêm được sau khi bạn xác nhận. Bộ điều khiển cửa cuốn cũng có thể tự nhận là rèm, nên hãy xem đúng thiết bị trước khi thêm. Nút Dừng chỉ có khi thiết bị hỗ trợ. Lời nhắc không mở đóng rèm. Ứng dụng iPhone bản cũ chỉ mở được rèm. Mới thử với thiết bị giả lập, chưa thử với rèm thật.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A device that says it is a curtain can be added right away. One that doesn't say, like some Tuya motors, or a Shelly or Tasmota whose name has no word such as curtain or blind, can be added only after you confirm. A garage or shutter controller can also call itself a curtain, so check that it is the right device before adding it. Stop is there only where the device has it. Reminders don't move curtains. An older iPhone app can only open one. Tried with imitated devices only, not with a real curtain."
      }
     }
    }
@@ -19181,6 +19491,16 @@
     }
    }
   },
+  "Thử lấy lại chứng chỉ": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Get the certificate again"
+     }
+    }
+   }
+  },
   "Thử mọi tính năng với dữ liệu mẫu, không cần máy chủ.": {
    "localizations": {
     "en": {
@@ -19377,6 +19697,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "In Automations, choose A sensor reports under When. A door that opens at night turns on a light and sends you a message."
+     }
+    }
+   }
+  },
+  "Trong Tự động hoá, chọn rèm, rồi chọn mở hết, đóng hay mở một phần.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Automations, choose the curtain, then open fully, close or open partly."
+     }
+    }
+   }
+  },
+  "Trong Tự động hoá, chọn Điều khiển thiết bị, rồi chọn đèn và Độ sáng.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Automations, choose Operate a device, then the light and its Brightness."
      }
     }
    }
@@ -20951,6 +21291,16 @@
     }
    }
   },
+  "Tự nhận ra người": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Finds people by itself"
+     }
+    }
+   }
+  },
   "Tự nhận ra người đang tắt.": {
    "localizations": {
     "en": {
@@ -21241,16 +21591,6 @@
     }
    }
   },
-  "Camera chỉ báo chuyển động thì Spoke tự xem ảnh. Thấy người là làm như camera báo người.": {
-   "localizations": {
-    "en": {
-     "stringUnit": {
-      "state": "translated",
-      "value": "When a camera only reports movement, the Spoke looks at the picture itself. If it sees somebody, it acts as if the camera had reported a person."
-     }
-    }
-   }
-  },
   "Vào Quy tắc, bật Spoke tự làm việc rồi lưu.": {
    "localizations": {
     "en": {
@@ -21277,6 +21617,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "In the maker's app or page, check that the card is still healthy."
+     }
+    }
+   }
+  },
+  "Ví dụ cửa mở ban đêm: đèn chỉ sáng mờ rồi tự tắt.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "For example, a door opens at night: the light comes on dimly and goes off by itself."
      }
     }
    }
@@ -22361,6 +22711,16 @@
     }
    }
   },
+  "Zigbee trên Buddy OS mới chỉ thử với thiết bị giả lập, chưa thử với USB và thiết bị thật.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Zigbee on Buddy OS has only been tried with imitation devices, never with a real stick or device."
+     }
+    }
+   }
+  },
   "Zigbee đang chạy": {
    "localizations": {
     "en": {
@@ -22487,6 +22847,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "turn on %@"
+     }
+    }
+   }
+  },
+  "bật %@, độ sáng %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "turn on %1$@ at %2$@ brightness"
      }
     }
    }
@@ -22941,6 +23311,26 @@
     }
    }
   },
+  "mở %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "open %@"
+     }
+    }
+   }
+  },
+  "mở %@ %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "open %1$@ to %2$@"
+     }
+    }
+   }
+  },
   "mở ra": {
    "localizations": {
     "en": {
@@ -23301,6 +23691,16 @@
     }
    }
   },
+  "Đang chuẩn bị": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Getting ready"
+     }
+    }
+   }
+  },
   "Đang chuẩn bị mô hình. Bản quét lớn có thể mất khoảng một phút.": {
    "localizations": {
     "en": {
@@ -23621,6 +24021,16 @@
     }
    }
   },
+  "Đang gửi…": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Sending…"
+     }
+    }
+   }
+  },
   "Đang hoạt động": {
    "localizations": {
     "en": {
@@ -23911,6 +24321,16 @@
     }
    }
   },
+  "Đang thử lại. Mở lại mục này sau một phút để xem kết quả.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Trying again. Open this part again in a minute to see the result."
+     }
+    }
+   }
+  },
   "Đang thử với Claude": {
    "localizations": {
     "en": {
@@ -24141,6 +24561,16 @@
     }
    }
   },
+  "Đang để mở %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "%@ open"
+     }
+    }
+   }
+  },
   "Đang đọc camera %@": {
    "localizations": {
     "en": {
@@ -24197,6 +24627,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Control Tapo cameras"
+     }
+    }
+   }
+  },
+  "Điều khiển thiết bị": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Operate a device"
      }
     }
    }
@@ -24377,6 +24817,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "This is a sample answer. For your own home, answers come from real camera pictures."
+     }
+    }
+   }
+  },
+  "Đây là rèm, không phải cửa hay cổng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "This is a curtain, not a door or a gate"
      }
     }
    }
@@ -24633,6 +25083,16 @@
     }
    }
   },
+  "Đã mở hết": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Fully open"
+     }
+    }
+   }
+  },
   "Đã nhận %@": {
    "localizations": {
     "en": {
@@ -24793,6 +25253,16 @@
     }
    }
   },
+  "Đã đóng": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Closed"
+     }
+    }
+   }
+  },
   "Đã đọc tem. Đang tìm camera trong mạng.": {
    "localizations": {
     "en": {
@@ -24813,6 +25283,16 @@
     }
    }
   },
+  "Đèn chỉnh được độ sáng thì có thanh trượt ngay dưới công tắc. Thả tay thì app gửi lệnh.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "A light that can be dimmed has a slider under its switch. The app sends it when you let go."
+     }
+    }
+   }
+  },
   "Đèn hoặc ổ cắm": {
    "localizations": {
     "en": {
@@ -24829,6 +25309,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Hallway light"
+     }
+    }
+   }
+  },
+  "Đèn phòng khách": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Living room light"
      }
     }
    }
@@ -24883,12 +25373,12 @@
     }
    }
   },
-  "Đèn, còi, khoá nối vào camera, hoặc nối qua cổng thiết bị bên dưới. Lời nhắc và Tự động hoá bật được đèn và còi, kể cả khi camera thấy người ở nhà khác.": {
+  "Đèn, còi, khoá, rèm nối vào camera hoặc cổng thiết bị bên dưới. Lời nhắc và Tự động hoá bật được đèn và còi, kể cả khi camera thấy người ở nhà khác.": {
    "localizations": {
     "en": {
      "stringUnit": {
       "state": "translated",
-      "value": "Lights, sirens and locks wired to a camera, or connected through the device gateway below. Reminders and Automations can turn on lights and sirens, even when a camera in another home sees somebody."
+      "value": "Lights, sirens, locks and curtains on a camera or the device gateway below. Reminders and Automations switch lights and sirens, even when the camera that sees someone is in another home."
      }
     }
    }
@@ -24899,6 +25389,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "Close"
+     }
+    }
+   }
+  },
+  "Đóng %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Close %@"
      }
     }
    }
@@ -26093,6 +26593,16 @@
     }
    }
   },
+  "Độ mở": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "Opening"
+     }
+    }
+   }
+  },
   "Độ sáng": {
    "localizations": {
     "en": {
@@ -26189,6 +26699,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "face registered"
+     }
+    }
+   }
+  },
+  "đóng %@": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "close %@"
      }
     }
    }
@@ -26379,6 +26899,16 @@
      "stringUnit": {
       "state": "translated",
       "value": "In Device gateway, press Pair a Matter device."
+     }
+    }
+   }
+  },
+  "Ở Cổng thiết bị, bấm Thêm bên cạnh rèm.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Device gateway, press Add beside the curtain."
      }
     }
    }
@@ -26589,6 +27119,26 @@
      "stringUnit": {
       "state": "translated",
       "value": "Under What to watch choose a reading over Modbus, then press Read now."
+     }
+    }
+   }
+  },
+  "Ở Địa điểm, bấm Mở, Dừng hoặc Đóng, hoặc kéo thanh Độ mở.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Places, press Open, Stop or Close, or drag the Opening slider."
+     }
+    }
+   }
+  },
+  "Ở Địa điểm, kéo thanh Độ sáng rồi thả tay. Đèn đang tắt thì bật luôn.": {
+   "localizations": {
+    "en": {
+     "stringUnit": {
+      "state": "translated",
+      "value": "In Places, drag the Brightness slider and let go. A light that is off goes on."
      }
     }
    }

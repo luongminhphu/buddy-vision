@@ -73,13 +73,14 @@ pub struct Device {
     /// Refuses to be bound and to report.
     pub refuses: bool,
     pub commands: Vec<(u16, u8)>,
+    pub floor: u8, // the lowest its lamp goes
 }
 
 impl Device {
     pub fn new(ieee: u64, nwk: u16, mains: bool, maker: &str, model: &str, clusters: &[u16]) -> Device {
         let mut d = Device {
             ieee, nwk, mains, awake: true, joined: false, endpoints: vec![(1, clusters.to_vec())], attributes: BTreeMap::new(),
-            told_home: None, enrolled: false, bound: vec![], stubborn: false, refuses: false, commands: vec![],
+            told_home: None, enrolled: false, bound: vec![], stubborn: false, refuses: false, commands: vec![], floor: 0,
         };
         d.set(0, 4, 0x42, &[&[maker.len() as u8], maker.as_bytes()].concat());
         d.set(0, 5, 0x42, &[&[model.len() as u8], model.as_bytes()].concat());
@@ -604,7 +605,13 @@ impl World {
             if !d.stubborn {
                 match (cluster, command) {
                     (6, 0 | 1) => d.set(6, 0, 0x10, &[command]),
-                    (8, 4) => d.set(8, 0, 0x20, &[rest[0]]),
+                    // "with on/off": it comes on too
+                    (8, 4) => {
+                        d.set(8, 0, 0x20, &[rest[0].max(d.floor)]);
+                        if d.attributes.contains_key(&(6, 0)) {
+                            d.set(6, 0, 0x10, &[1]);
+                        }
+                    }
                     (0x300, 0x0A) => d.set(0x300, 7, 0x21, &rest[..2]),
                     (0x102, 5) => d.set(0x102, 8, 0x20, &[rest[0]]),
                     _ => {}

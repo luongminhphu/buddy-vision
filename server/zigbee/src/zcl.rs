@@ -163,9 +163,10 @@ pub fn reporting(cluster: u16) -> &'static [(u16, u8, u16, u16, &'static [u8])] 
     }
 }
 
-/// The attributes to read; what scales the others comes first, so that it is there when they are.
+/// The attributes to read; what scales or names the others comes first, so that it is there when they are.
 pub fn to_read(cluster: u16) -> Vec<u16> {
     let scales: &[u16] = match cluster {
+        COVER => &[0], // what kind of covering it is, see curtain
         METERING => &[0x0301, 0x0302],
         ELECTRICAL => &[0x0600, 0x0601, 0x0602, 0x0603, 0x0604, 0x0605],
         _ => &[],

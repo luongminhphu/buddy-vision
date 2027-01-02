@@ -1,7 +1,7 @@
 //! A Zigbee stick that is not there, with a few devices: it prints the name of its serial port, then does what a line on
 //! its input says, and tells of each order that reaches it. See server/zigbee/tests/sim.
 //!
-//! join|alarm|state <door|leak|plug|lamp> [0|1], pull
+//! join|alarm|state <door|leak|plug|lamp|shade> [0|1], pull
 
 #[allow(dead_code)]
 #[path = "../../../../server/zigbee/tests/sim/mod.rs"]
@@ -31,6 +31,12 @@ fn device(name: &str) -> Option<sim::Device> {
         "leak" => Some(sim::leak()),
         "plug" => Some(sim::plug()),
         "lamp" => Some(sim::lamp()),
+        "shade" => {
+            let mut d = sim::Device::new(0x0017880100000009, 0x1009, true, "Buddy", "cover", &[0, 0x102]);
+            d.set(0x102, 0, 0x30, &[0]); // a roller shade
+            d.set(0x102, 8, 0x20, &[100]); // closed
+            Some(d)
+        }
         _ => None,
     }
 }
@@ -43,8 +49,8 @@ fn main() {
             let mut seen = 0;
             loop {
                 let world = stick.lock();
-                // on or off of a socket or a lamp; reading and setting up are of no interest
-                let orders: Vec<_> = world.sent[seen.min(world.sent.len())..].iter().filter(|s| s.cluster == 6 && s.data.first().is_some_and(|c| c & 3 == 1)).map(|s| (s.to, s.data.clone(), s.at)).collect();
+                // what a socket, a lamp or a curtain is told; reading and setting up are of no interest
+                let orders: Vec<_> = world.sent[seen.min(world.sent.len())..].iter().filter(|s| [6, 8, 0x102].contains(&s.cluster) && s.data.first().is_some_and(|c| c & 3 == 1)).map(|s| (s.to, s.data.clone(), s.at)).collect();
                 seen = world.sent.len();
                 drop(world); // before saying: the other thread holds the output while it looks at the world
                 for (to, data, at) in orders {

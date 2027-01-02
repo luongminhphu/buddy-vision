@@ -146,6 +146,7 @@ struct OpensWanted: ViewModifier {
     @State private var beside: Camera?
     @State private var skipping: Skippable?
     @State private var managing = false
+    @State private var devices = false
     @Environment(\.openURL) private var openURL
     @State private var error: Error?
     @State private var taken: Error? // why the alert could not be taken, such as somebody else having done so
@@ -155,7 +156,18 @@ struct OpensWanted: ViewModifier {
             .task(id: session.wanted) {
                 guard let wanted = session.wanted else { return }
                 if let link = wanted.link {
-                    if link == "/#/manage" { await Session.closeEverything(); managing = true } else if let url = URL(string: link, relativeTo: api.base) { openURL(url) }
+                    if link == "/#/manage" || link == "/#/settings/gadgets" { // the admin's pages: a notification can outlive the role
+                        await session.refresh() // the role may have changed while the app was away
+                        while session.user == nil { // a cold start without network: until the server answers
+                            guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+                            await session.refresh()
+                        }
+                        if Task.isCancelled { return } // a newer tap took its place
+                        if session.role == .admin {
+                            await Session.closeEverything()
+                            if link == "/#/manage" { managing = true } else { devices = true }
+                        }
+                    } else if let url = URL(string: link, relativeTo: api.base) { openURL(url) }
                     return session.wanted = nil
                 }
                 do {
@@ -189,6 +201,9 @@ struct OpensWanted: ViewModifier {
             .sheet(item: $skipping) { SkipView(api: api, flow: $0) }
             .fullScreenCover(isPresented: $managing) {
                 NavigationStack { ManageView(api: api).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { managing = false } } } }
+            }
+            .fullScreenCover(isPresented: $devices) {
+                NavigationStack { SettingsPage(api: api, now: .gadgets).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { devices = false } } } }
             }
             .errorAlert($error)
     }

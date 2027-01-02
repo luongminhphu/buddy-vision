@@ -31,13 +31,6 @@ type Joinable struct {
 	Server  string `json:"server"`
 }
 
-// Order is the data of a switch call.
-type Order struct {
-	Thing string `json:"thing"`
-	Point string `json:"point"`
-	On    bool   `json:"on"`
-}
-
 // Devices answers what the hub asks about the gateway here.
 func (s *Station) Devices(ctx context.Context, call Call) (any, error) {
 	switch call.Do {
@@ -52,7 +45,7 @@ func (s *Station) Devices(ctx context.Context, call Call) (any, error) {
 		if err := json.Unmarshal(call.Data, &o); err != nil {
 			return nil, err
 		}
-		return nil, s.Order(ctx, o.Thing, o.Point, o.On)
+		return nil, s.Order(ctx, o)
 	case "pair", "unpair":
 		var id uint64
 		if err := json.Unmarshal(call.Data, &id); err != nil {

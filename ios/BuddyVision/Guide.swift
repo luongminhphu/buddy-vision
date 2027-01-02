@@ -23,7 +23,7 @@ enum Guide {
 
     /// Where a topic is done.
     enum Page {
-        case firmware, known, notifications, ai, aiChip, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, manage, rhythm, gadgets, rules, look, domain, diagnosis, child, children, automations, weather, counter, imou
+        case firmware, known, notifications, ai, aiChip, reminders, channels, users, activity, account, order, router, update, backup, signin, problems, manage, rhythm, homes, gadgets, rules, look, domain, diagnosis, child, children, automations, weather, counter, imou
 
         var name: LocalizedStringResource {
             switch self {
@@ -47,6 +47,7 @@ enum Guide {
             case .manage: "Quản trị"
             case .rhythm: "Hoạt động thường nhật"
             case .gadgets: "Thiết bị thông minh"
+            case .homes: .sites
             case .rules: "Quy tắc"
             case .look: "Giao diện"
             case .domain: "Tên miền"
@@ -58,7 +59,7 @@ enum Guide {
             }
         }
 
-        func opens(for role: Role) -> Bool { role == .admin || [.known, .notifications, .reminders, .account, .order, .rhythm, .look, .child, .weather].contains(self) || role == .operate && [.automations, .counter].contains(self) }
+        func opens(for role: Role) -> Bool { role == .admin || [.known, .notifications, .reminders, .account, .order, .rhythm, .look, .child, .weather].contains(self) || role == .operate && [.homes, .automations, .counter].contains(self) }
     }
 
     static func topic(_ id: String) -> Topic? { chapters.lazy.flatMap(\.topics).first { $0.id == id } }
@@ -301,6 +302,17 @@ enum Guide {
                 "Mở một lời nhắc, chọn thiết bị ở ô Bật thêm.",
                 "Camera thấy người, đèn bật rồi tự tắt.",
             ]),
+            Topic(id: "dim", name: "Độ sáng", question: "Chỉnh đèn sáng hay mờ", tip: "Đèn chỉnh được độ sáng thì có thanh trượt ngay dưới công tắc. Thả tay thì app gửi lệnh.", note: "Chỉ đèn ở cổng thiết bị chỉnh được, đèn nối vào camera thì không. Lời nhắc bật đèn ở mức của lần trước. Số phần trăm là số đèn báo về, có thể chậm vài giây. Mới thử với thiết bị giả lập, chưa thử với đèn thật.", also: "den mo dimmer dim brightness", page: .homes, shots: [
+                "Ở Địa điểm, kéo thanh Độ sáng rồi thả tay. Đèn đang tắt thì bật luôn.",
+                "Trong Tự động hoá, chọn Điều khiển thiết bị, rồi chọn đèn và Độ sáng.",
+                "Ví dụ cửa mở ban đêm: đèn chỉ sáng mờ rồi tự tắt.",
+            ]),
+            Topic(id: "curtain", name: "Rèm", question: "Mở, đóng rèm", tip: "Bấm Mở, Dừng, Đóng, hoặc kéo thanh Độ mở. Cửa gara, cổng, cửa ra vào, cửa sổ và mái che thì app chỉ cho xem.", note: "Thiết bị tự nhận là rèm thì thêm được ngay. Thiết bị không nói rõ, như một số động cơ Tuya hoặc Shelly, Tasmota tên không có chữ rèm hay mành, chỉ thêm được sau khi bạn xác nhận. Bộ điều khiển cửa cuốn cũng có thể tự nhận là rèm, nên hãy xem đúng thiết bị trước khi thêm. Nút Dừng chỉ có khi thiết bị hỗ trợ. Lời nhắc không mở đóng rèm. Ứng dụng iPhone bản cũ chỉ mở được rèm. Mới thử với thiết bị giả lập, chưa thử với rèm thật.", also: "rem man curtain blind shade cuon", page: .homes, shots: [
+                "Ở Cổng thiết bị, bấm Thêm bên cạnh rèm.",
+                "Thiết bị không nói rõ nó là gì thì đánh dấu đây là rèm, rồi bấm Thêm.",
+                "Ở Địa điểm, bấm Mở, Dừng hoặc Đóng, hoặc kéo thanh Độ mở.",
+                "Trong Tự động hoá, chọn rèm, rồi chọn mở hết, đóng hay mở một phần.",
+            ]),
             Topic(id: "gateway", name: "Cổng thiết bị", question: "Nối cảm biến cửa, rò nước, khói", tip: "Thiết bị của nhiều hãng nối vào một chỗ, ngay trong mạng nhà, rồi dùng chung trong Tự động hoá.", note: "Thiết bị Zigbee cần thêm một USB Zigbee, xem chủ đề Zigbee. Thiết bị Matter ghép bằng mã, xem chủ đề Matter. Đồng hồ điện và máy móc nói Modbus thì thêm ở Quản trị. Shelly đời đầu và khoá cửa thì chưa nối được. Đừng dùng cảm biến khói qua app để thay chuông báo cháy.", also: "gateway mqtt zigbee zigbee2mqtt shelly tasmota sonoff aqara cam bien cua ro nuoc khoi nhiet do o cam thong minh nha thong minh", cover: 1, page: .gadgets, shots: [
                 "Vào Thiết bị thông minh, gạt bật Cổng thiết bị cho nhà cần dùng.",
                 "Shelly và Tasmota: bấm Tìm trong mạng, rồi bấm Nối. App tự cài phần còn lại.",
@@ -316,9 +328,9 @@ enum Guide {
                 "Ghép một cầu nối, như Hue hay Aqara, thì mọi cảm biến và đèn phía sau cùng hiện ra.",
                 "Thiết bị vẫn dùng được trong app cũ. Gỡ ở đây không ảnh hưởng tới các app khác.",
             ]),
-            Topic(id: "zigbee", name: "Zigbee", question: "Ghép cảm biến Zigbee", tip: "Cắm một USB Zigbee vào máy chủ, app tự nhận ra. Cảm biến cửa, rò nước, ổ cắm của nhiều hãng ghép được ngay trong app.", note: "Chỉ dùng được USB cắm vào máy chủ, chưa dùng được ở nhà có Spoke. Danh sách ghép nằm trong máy chủ này, không nằm trong bản sao lưu. Đổi máy chủ hoặc đổi USB thì phải ghép lại. Khoá cửa Zigbee chưa điều khiển được.", also: "usb zigbee dongle sonoff aqara ikea tuya smlight conbee zigbee2mqtt cap doi pairing", page: .gadgets, shots: [
+            Topic(id: "zigbee", name: "Zigbee", question: "Ghép cảm biến Zigbee", tip: "Cắm một USB Zigbee vào máy chủ, app tự nhận ra. Cảm biến cửa, rò nước, ổ cắm của nhiều hãng ghép được ngay trong app.", note: "Chỉ dùng được USB cắm vào máy chủ, chưa dùng được ở nhà có Spoke. Khoá cửa Zigbee chưa điều khiển được. Trên Buddy OS chỉ dùng được USB chip Silicon Labs, mới chỉ thử với thiết bị giả lập, và danh sách ghép nằm trong bản sao lưu. Trên Docker danh sách ghép không nằm trong bản sao lưu, đổi máy chủ hoặc đổi USB thì phải ghép lại. Nếu Hub chính và Hub phụ mất liên lạc mà mỗi máy đều có USB Zigbee thì cả hai có thể cùng chạy mạng Zigbee, cho tới khi Hub chính cũ thấy lại mạng nhà, tự thành Hub phụ và tắt Zigbee của nó.", also: "usb zigbee dongle sonoff aqara ikea tuya smlight conbee zigbee2mqtt cap doi pairing", page: .gadgets, shots: [
                 "Cắm USB Zigbee vào máy chủ. Dùng dây nối dài thì sóng tốt hơn.",
-                "App nhận ra USB. Bấm Bật và dùng, chờ vài phút cho lần tải đầu tiên.",
+                "App nhận ra USB. Bấm Bật và dùng, rồi chờ app chuẩn bị.",
                 "Bấm Ghép thiết bị, rồi giữ nút ghép trên cảm biến tới khi đèn nháy.",
                 "Thiết bị mới hiện ra. Bấm Thêm và đặt tên để dùng trong Tự động hoá.",
                 "Thiết bị xa quá thì đặt một ổ cắm Zigbee ở giữa để chuyển tiếp sóng.",

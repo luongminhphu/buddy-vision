@@ -1255,6 +1255,129 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(use.appears(within: 5))
     }
 
+    /// The app's own Zigbee driver: one kind of chip, a warning with "try again", and an alarm added as a siren.
+    @MainActor
+    func testZigbeeOwn() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launchEnvironment["OWN"] = "1"
+        app.launch()
+        app.tabBars.buttons["Cài đặt"].tap()
+        setting("Thiết bị thông minh", app)
+        let use = app.buttons["Dùng USB Serial"]
+        XCTAssertTrue(use.appears(within: 5))
+        let untried = said("mới chỉ thử với thiết bị giả lập", app)
+        dig(untried, app)
+        XCTAssertTrue(untried.exists)
+        XCTAssertTrue(said("Chưa dùng được loại USB này", app).exists)
+        XCTAssertFalse(app.buttons["Dùng TI CC2652 USB"].exists)
+        shot("213-zigbee-own-found")
+        use.tap()
+        XCTAssertFalse(app.buttons["Texas Instruments (CC2652, CC1352)"].appears(within: 2))
+        let again = app.buttons["Thử lại"], pair = app.buttons["Ghép thiết bị"]
+        let warning = said("chưa chịu gửi số liệu", app)
+        dig(warning, app)
+        XCTAssertTrue(warning.exists)
+        XCTAssertTrue(again.exists && pair.exists)
+        shot("214-zigbee-own-warning")
+        again.tap()
+        XCTAssertTrue(again.waitForNonExistence(timeout: 10))
+        XCTAssertFalse(warning.exists)
+        dig(pair, app)
+        pair.tap()
+        let holding = said("Giữ nút ghép", app), done = app.buttons["Xong"].firstMatch
+        dig(holding, app)
+        XCTAssertTrue(holding.appears(within: 5))
+        dig(done, app)
+        done.tap()
+        let add = app.buttons["Thêm Còi báo động"]
+        dig(add, app)
+        add.tap()
+        XCTAssertTrue(said("Còi, tự tắt", app).appears(within: 5))
+        shot("215-zigbee-own-alarm")
+        let save = app.buttons["Thêm"] // exactly: the rows behind the sheet are "Thêm <name>"
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        let siren = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Còi, ")).firstMatch // the gadget's row
+        for _ in 0 ..< 6 where !siren.isHittable { app.swipeDown() }
+        XCTAssertTrue(siren.exists)
+    }
+
+    @MainActor
+    func testDimAndCurtain() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launchEnvironment["DIM"] = "1"
+        app.launch()
+        let strip = app.buttons["homes"]
+        XCTAssertTrue(strip.appears(within: 10))
+        strip.tap()
+
+        let light = app.sliders["Độ sáng Đèn phòng khách"]
+        dig(light, app)
+        light.adjust(toNormalizedSliderPosition: 0.8)
+        XCTAssertTrue(app.buttons["Tắt Đèn phòng khách"].appears(within: 5))
+        XCTAssertGreaterThan(Int((light.value as? String ?? "").dropLast()) ?? 0, 65) // it was 60
+        shot("217-dim")
+
+        let close = app.buttons["Đóng Rèm khách"], opening = app.sliders["Độ mở Rèm khách"]
+        dig(opening, app)
+        XCTAssertTrue(app.buttons["Mở Rèm khách"].exists && app.buttons["Dừng Rèm khách"].exists)
+        XCTAssertTrue(said("Đang để mở 40%", app).exists)
+        close.tap()
+        XCTAssertTrue(said("Đã đóng", app).appears(within: 5))
+        app.buttons["Dừng Rèm khách"].tap()
+        XCTAssertTrue(said("Đang để mở 50%", app).appears(within: 5)) // where the demo's motor stops
+        let thumb = opening.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        thumb.press(forDuration: 0.05, thenDragTo: thumb.withOffset(CGVector(dx: 0, dy: 120))) // a scroll that starts on the slider
+        XCTAssertFalse(said("Đang gửi", app).appears(within: 2))
+        XCTAssertTrue(said("Đang để mở 50%", app).exists)
+        dig(opening, app)
+        app.buttons["Mở Rèm khách"].tap()
+        XCTAssertTrue(said("Đã mở hết", app).appears(within: 5))
+        opening.adjust(toNormalizedSliderPosition: 0.3)
+        XCTAssertTrue(said("Đang để mở", app).appears(within: 5))
+        shot("218-curtain")
+
+        // A motor that doesn't say what it moves is added only once somebody says it is a curtain.
+        app.tabBars.buttons["Cài đặt"].tap()
+        setting("Thiết bị thông minh", app)
+        let add = app.buttons["Thêm Rèm phòng ngủ"]
+        dig(add, app)
+        add.tap()
+        let save = app.buttons["Thêm"] // exactly: the rows behind the sheet are "Thêm <name>"
+        let part = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Rèm")).firstMatch
+        XCTAssertTrue(part.appears(within: 5))
+        XCTAssertFalse(save.isEnabled)
+        part.switches.firstMatch.tap()
+        XCTAssertTrue(app.switches["Đây là rèm, không phải cửa hay cổng"].appears(within: 5))
+        XCTAssertFalse(save.isEnabled)
+        flip("Đây là rèm, không phải cửa hay cổng", app)
+        XCTAssertTrue(save.isEnabled)
+        shot("219-curtain-sure")
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+
+        app.navigationBars.buttons.firstMatch.tap()
+        setting("Tự động hoá", app)
+        app.buttons["Tuỳ chọn cho Bật đèn sân khi có người buổi tối"].tap()
+        app.buttons["Sửa"].tap()
+        let device = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND (label CONTAINS %@ OR value CONTAINS %@)", "Thiết bị", "Đèn sân", "Đèn sân")).firstMatch
+        dig(device, app)
+        device.tap()
+        app.buttons["Rèm khách"].firstMatch.tap()
+        let what = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Làm gì")).firstMatch
+        dig(what, app)
+        what.tap()
+        app.buttons["Đóng"].firstMatch.tap()
+        let save2 = app.buttons["Lưu"]
+        dig(save2, app)
+        save2.tap()
+        XCTAssertTrue(save2.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(said("đóng Rèm khách", app).appears(within: 5))
+        shot("220-curtain-flow")
+    }
+
     @MainActor
     func testHomes() {
         let app = launch("-demo")
@@ -1299,6 +1422,13 @@ final class DemoTests: XCTestCase {
         agree.tap()
         XCTAssertTrue(system.waitForNonExistence(timeout: 5))
         XCTAssertTrue(said("Chưa tự làm gì", app).exists)
+        let again = app.buttons["Thử lại"]
+        dig(again, app)
+        XCTAssertTrue(said("Máy này quá chậm", app).exists)
+        again.tap()
+        XCTAssertTrue(said("0,9 giây mỗi ảnh", app).appears(within: 5))
+        XCTAssertTrue(again.waitForNonExistence(timeout: 5))
+        shot("216-finder")
         for _ in 0 ..< 6 where !app.staticTexts["Thời gian trả lời"].exists { app.swipeUp() }
         shot("171-node-charts")
         for _ in 0 ..< 6 { app.swipeUp() }

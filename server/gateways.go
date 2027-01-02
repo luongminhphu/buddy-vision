@@ -9,7 +9,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -220,13 +219,22 @@ func (a *app) addDeviceGadget(ctx context.Context, in gadget) error {
 	if err := a.askGateway(ctx, in.Node, spoke.Call{Do: "things"}, &there); err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(there.Things, func(t spoke.Thing) bool {
-		return t.ID == in.Device && slices.ContainsFunc(t.Points, func(p spoke.Point) bool { return p.ID == in.Option && p.Switch })
-	}) {
+	var found *spoke.Point
+	for _, t := range there.Things {
+		for _, p := range t.Points {
+			if t.ID == in.Device && p.ID == in.Option && (in.Kind == "curtain" && p.Measures == spoke.Position && (p.Set || p.Ask) || in.Kind != "curtain" && p.Switch) {
+				found = &p
+			}
+		}
+	}
+	if found == nil {
 		return badRequest("Thiết bị này không còn ở cổng thiết bị. Hãy tải lại trang rồi thử lại.")
 	}
-	_, err := a.store.db.Exec(`INSERT INTO gadgets (name, kind, spoke_id, device, option_id, on_value, off_value) VALUES ($1, $2, NULLIF($3::BIGINT, 0), $4, $5, 'on', 'off') ON CONFLICT DO NOTHING`,
-		in.Name, in.Kind, in.Node, in.Device, in.Option)
+	if found.Ask && !in.Sure {
+		return badRequest("Hãy xác nhận đây là rèm, không phải cửa hay cổng.")
+	}
+	_, err := a.store.db.Exec(`INSERT INTO gadgets (name, kind, spoke_id, device, option_id, on_value, off_value, sure) VALUES ($1, $2, NULLIF($3::BIGINT, 0), $4, $5, 'on', 'off', $6) ON CONFLICT DO NOTHING`,
+		in.Name, in.Kind, in.Node, in.Device, in.Option, found.Ask)
 	if err == nil {
 		go a.giveSetupTo(in.Node)
 	}

@@ -71,6 +71,7 @@ struct Device {
     polled: Option<Instant>,
     told_zone: bool,
     endpoints: Vec<(u8, Vec<u16>)>, // with their server clusters
+    covering: Option<u8>,           // the type a window covering names
     zone: u16,
     scales: Vec<(u16, u16, f64)>,
     points: Vec<Point>,
@@ -143,6 +144,10 @@ struct Order {
     until: Instant,
     again: Option<Instant>, // ask once more how it is
     reads: u8,
+    reported: bool, // a Tuya dimmer told its level since the order
+    // of a level: what it was, and whether the light was off then
+    before: Option<f64>,
+    dark: bool,
 }
 
 #[derive(Default)]
@@ -232,7 +237,9 @@ impl Hub {
         let lock = d.lock();
         let points: Vec<Json> = d.points.iter().map(|p| {
             let unit = zcl::measure(p.measures).map_or("", |m| m.1);
-            json!({"id": p.id, "measures": p.measures, "unit": unit, "switch": p.measures == "onOff" && !lock, "set": settable(p.measures) && !lock, "value": p.value})
+            // whether a covering is a curtain is the app's to decide, from the type it names
+            let cover = p.measures == "cover";
+            json!({"id": p.id, "measures": p.measures, "unit": unit, "switch": p.measures == "onOff" && !lock, "set": settable(p.measures) && !lock, "stop": cover, "covering": d.covering.filter(|_| cover), "value": p.value})
         }).collect();
         let line = json!({"e": "device", "id": id(ieee), "model": d.model, "maker": d.maker, "mains": d.mains, "lock": lock, "interviewed": d.done, "online": !d.offline, "points": points});
         self.say(line);
@@ -529,7 +536,30 @@ impl Hub {
             self.describe(ieee);
         }
         self.say(json!({"e": "value", "id": id(ieee), "point": point, "value": value}));
-        let fits = |o: &Order| o.ieee == ieee && o.point == point && (o.want - value).abs() <= 1.0 && (measures != "onOff" || o.want == value);
+        for o in self.orders.iter_mut().filter(|o| o.ieee == ieee && o.point == point) {
+            o.reported = true;
+        }
+        let lit = self.devices.get(&ieee).is_some_and(|d| d.points.iter().any(|p| p.id == "tuya1/onOff" && p.value == Some(1.0)));
+        // A lamp may stop short of the level asked for: what it says once asked again is where it stands, if it was off
+        // or has moved. It has to be on. A Tuya dimmer has done it when it has told a level and that it is on, whichever
+        // comes last.
+        let d = self.devices.get(&ieee);
+        let read = |p: &str| d.and_then(|d| d.points.iter().find(|x| x.id == p)).and_then(|p| p.value);
+        let fits = |o: &Order| {
+            if o.ieee != ieee {
+                false
+            } else if o.cluster == zcl::TUYA && o.point.ends_with("/level") {
+                o.reported && lit
+            } else if o.cluster == zcl::LEVEL {
+                let switch = format!("{}/onOff", o.endpoint);
+                let level = read(&o.point);
+                (point == o.point || point == switch)
+                    && read(&switch) != Some(0.0)
+                    && (level.is_some_and(|v| (o.want - v).abs() <= 1.0) || o.reads >= 2 && (o.dark || level != o.before))
+            } else {
+                o.point == point && (o.want - value).abs() <= 1.0 && (measures != "onOff" || o.want == value)
+            }
+        };
         for o in self.orders.extract_if(.., |o| fits(o)).collect::<Vec<_>>() {
             self.done(o.n, true, "state");
         }
@@ -557,6 +587,14 @@ impl Hub {
                     self.zone_is(ieee, v as u16);
                 }
                 Value::Number(v) if cluster == zcl::IAS_ZONE && attribute == 2 => self.alarm(ieee, endpoint, v as u16),
+                Value::Number(v) if cluster == zcl::COVER && attribute == 0 => {
+                    let kind = Some(v as u8);
+                    if d.covering != kind {
+                        d.covering = kind;
+                        self.changed |= d.kept();
+                        self.describe(ieee);
+                    }
+                }
                 Value::Number(v) if zcl::is_scale(cluster, attribute) => self.scale(ieee, cluster, attribute, v),
                 // it has no such scale: its numbers are as they are
                 Value::Nothing if zcl::is_scale(cluster, attribute) => {
@@ -884,6 +922,9 @@ impl Hub {
                 if !ok {
                     let o = self.orders.remove(i);
                     self.done(o.n, false, "it did not reach the device");
+                } else if self.orders[i].cluster == zcl::TUYA && self.orders[i].want < 0.0 {
+                    let o = self.orders.remove(i); // a stop has nothing to report back
+                    self.done(o.n, true, "sent");
                 } else if !matches!(self.orders[i].cluster, zcl::COVER | zcl::TUYA | zcl::IAS_WD) {
                     self.ask_back(radio, i)?;
                 }
@@ -909,6 +950,11 @@ impl Hub {
         let sequence = self.next();
         let data = zcl_frame(false, sequence, zcl::READ, &attribute.to_le_bytes());
         radio.send(&frame(nwk, PROFILE, cluster, endpoint, data), sequence)?;
+        if cluster == zcl::LEVEL && self.devices[&ieee].endpoints.iter().any(|e| e.0 == endpoint && e.1.contains(&zcl::ON_OFF)) {
+            let sequence = self.next();
+            let data = zcl_frame(false, sequence, zcl::READ, &[0, 0]);
+            radio.send(&frame(nwk, PROFILE, zcl::ON_OFF, endpoint, data), sequence)?;
+        }
         Ok(())
     }
 
@@ -937,7 +983,9 @@ impl Hub {
         }
         let percent = value.clamp(0.0, 100.0);
         let mireds = value.clamp(100.0, 1000.0) as u16;
+        let stop = measures == "cover" && value == -1.0;
         let want = match measures {
+            _ if stop => -1.0,
             "onOff" => f64::from(value != 0.0),
             "colorTemp" => f64::from(mireds),
             _ => percent.round(),
@@ -946,10 +994,27 @@ impl Hub {
         for o in self.orders.extract_if(.., |o| o.ieee == ieee && o.point == point).collect::<Vec<_>>() {
             self.done(o.n, false, "another order came after it");
         }
+        // a Tuya dimmer keeps its light off when only the level is set
+        if tuya.is_some() && measures == "level" {
+            let (sequence, tag) = (self.next(), self.next_tag());
+            let mut data = vec![0x11, sequence, 0x00];
+            data.extend(zcl::tuya_order(sequence, 1, "onOff", 1.0));
+            if !radio.send(&frame(nwk, PROFILE, zcl::TUYA, endpoint, data), tag)? {
+                self.done(n, false, "the stick is too busy");
+                return Ok(());
+            }
+        }
+        let points = self.devices.get(&ieee).map_or(&[][..], |d| &d.points[..]);
+        let before = points.iter().find(|p| p.id == point).and_then(|p| p.value);
+        let dark = !points.iter().any(|p| p.id == format!("{endpoint}/onOff") && p.value == Some(1.0));
         let (sequence, tag) = (self.next(), self.next_tag());
         let (cluster, attribute, data) = if let Some(dp) = tuya {
             let mut data = vec![0x11, sequence, 0x00];
-            data.extend(zcl::tuya_order(sequence, dp, measures, want));
+            if stop {
+                data.extend([0, sequence, 1, 4, 0, 1, 1]); // a curtain motor's data point 1: stop
+            } else {
+                data.extend(zcl::tuya_order(sequence, dp, measures, want));
+            }
             (zcl::TUYA, 0, data)
         } else {
             let (cluster, attribute, command, rest) = match measures {
@@ -961,12 +1026,13 @@ impl Hub {
                 "onOff" => (zcl::ON_OFF, 0, u8::from(value != 0.0), vec![]),
                 "level" => (zcl::LEVEL, 0, 0x04, vec![(percent * 2.54).round() as u8, 3, 0]),
                 "colorTemp" => (zcl::COLOR, 7, 0x0A, [mireds.to_le_bytes(), [3, 0]].concat()),
+                _ if stop => (zcl::COVER, 8, 0x02, vec![]),
                 _ => (zcl::COVER, 8, 0x05, vec![100 - percent.round() as u8]),
             };
             (cluster, attribute, zcl_frame(true, sequence, command, &rest))
         };
         let until = Instant::now() + PATIENCE + Duration::from_secs(2);
-        self.orders.push(Order { n, ieee, point: point.to_string(), endpoint, cluster, attribute, want, sequence, tag, until, again: None, reads: 0 });
+        self.orders.push(Order { n, ieee, point: point.to_string(), endpoint, cluster, attribute, want, sequence, tag, until, again: None, reads: 0, reported: false, before, dark });
         if !radio.send(&frame(nwk, PROFILE, cluster, endpoint, data), tag)? {
             self.orders.pop();
             self.done(n, false, "the stick is too busy");
@@ -1189,7 +1255,7 @@ impl Hub {
         let devices: Map<String, Json> = self.devices.iter().filter(|(_, d)| d.kept()).map(|(&ieee, d)| {
             let points: Vec<Json> = d.points.iter().map(|p| json!([p.id, p.measures])).collect();
             (id(ieee), json!({"nwk": d.nwk, "model": d.model, "maker": d.maker, "mains": d.mains, "done": d.done, "zone": d.zone, "version": d.version,
-                "percent": d.percent, "bound": id(d.bound), "endpoints": d.endpoints, "scales": d.scales, "points": points}))
+                "percent": d.percent, "bound": id(d.bound), "covering": d.covering, "endpoints": d.endpoints, "scales": d.scales, "points": points}))
         }).collect();
         json!({"devices": devices, "forgotten": self.forgotten.iter().map(|&i| id(i)).collect::<Vec<_>>()})
     }
@@ -1200,13 +1266,14 @@ impl Hub {
         let list = |v: &Json| v.as_array().cloned().unwrap_or_default();
         for (key, v) in saved["devices"].as_object().into_iter().flatten().take(MAX_DEVICES) {
             let Some(ieee) = parse_id(key) else { continue };
-            let d = Device {
+            let mut d = Device {
                 nwk: u16::try_from(number(&v["nwk"])).ok().filter(|&n| unicast(n)).unwrap_or(NOWHERE),
                 model: text(&v["model"]),
                 maker: text(&v["maker"]),
                 mains: v["mains"] == true,
                 done: v["done"] == true,
                 percent: v["percent"] == true,
+                covering: v["covering"].as_u64().map(|k| k as u8),
                 version: number(&v["version"]) as u8,
                 heard: Some(Instant::now()),
                 zone: number(&v["zone"]) as u16,
@@ -1216,6 +1283,8 @@ impl Hub {
                 points: list(&v["points"]).iter().take(MAX_POINTS).filter_map(|p| Some(Point { id: p[0].as_str()?.to_string(), measures: zcl::measure(p[1].as_str()?)?.0, value: None })).collect(),
                 ..Device::default()
             };
+            // saved before the type of a covering was asked for: it is interviewed again
+            d.done &= v.get("covering").is_some() || !d.has(zcl::COVER);
             self.devices.insert(ieee, d);
         }
         self.forgotten = list(&saved["forgotten"]).iter().filter_map(|v| v.as_str().and_then(parse_id)).take(64).collect();

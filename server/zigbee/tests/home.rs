@@ -93,6 +93,95 @@ fn tuya_switches_and_covers_are_ordered_and_confirm_for_themselves() {
 }
 
 #[test]
+fn a_covering_tells_its_type_and_is_moved_and_stopped() {
+    let (stick, mut bv) = home("curtains");
+    // every type the app tells apart, and one that names none
+    for (i, kind) in [Some(0u8), Some(5), Some(6), Some(7), Some(9), None].into_iter().enumerate() {
+        let (ieee, nwk) = (0x00124B0000000020 + i as u64, 0x1020 + i as u16);
+        let mut d = Device::new(ieee, nwk, true, "Buddy", "cover", &[0, 0x102]);
+        if let Some(kind) = kind {
+            d.set(0x102, 0, 0x30, &[kind]);
+        }
+        d.set(0x102, 8, 0x20, &[100]);
+        bv.joined(&stick, d);
+        let told = bv.until("described", |l| l["e"] == "device" && l["id"] == id(ieee) && l["interviewed"] == true);
+        let point = told["points"].as_array().unwrap().iter().find(|p| p["id"] == "1/cover").unwrap();
+        assert_eq!((&point["set"], &point["stop"], &point["covering"]), (&json!(true), &json!(true), &json!(kind)));
+    }
+    let ieee = 0x00124B0000000020;
+    stick.lock().sent.clear();
+    assert_eq!(bv.order(json!({"do": "set", "id": id(ieee), "point": "1/cover", "value": 30}))["ok"], true);
+    assert_eq!(sent(&stick, 0x0102, |d| d[2] == 5)[3..], [70]);
+    assert_eq!(bv.order(json!({"do": "set", "id": id(ieee), "point": "1/cover", "value": -1}))["ok"], true);
+    assert_eq!(stick.lock().get(ieee).commands.iter().filter(|c| c.0 == 0x102).count(), 2);
+    // a Tuya curtain motor stops through its first data point
+    let ieee = 0xA4C1380000000013;
+    bv.joined(&stick, Device::new(ieee, 0x1013, true, "_TZE200_zuq5xxib", "TS0601", &[0, 0xEF00]));
+    tuya_report(&stick, 0x1013, 2, 2, &[0, 0, 0, 50]);
+    bv.until("the point", |l| l["e"] == "value" && l["id"] == id(ieee));
+    stick.lock().sent.clear();
+    let done = bv.order(json!({"do": "set", "id": id(ieee), "point": "tuya2/cover", "value": -1}));
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!(sent(&stick, 0xEF00, |d| d[2] == 0)[5..], [1, 4, 0, 1, 1]);
+}
+
+#[test]
+fn a_lamp_that_goes_no_lower_has_done_what_it_can() {
+    let (stick, mut bv) = home("floor");
+    let mut d = lamp();
+    d.floor = 77;
+    d.set(6, 0, 0x10, &[1]);
+    bv.joined(&stick, d);
+    let done = bv.order(json!({"do": "set", "id": id(lamp().ieee), "point": "1/level", "value": 1}));
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!(bv.last(lamp().ieee, "1/level"), Some(30.0));
+}
+
+#[test]
+fn a_lamp_has_taken_a_level_only_when_it_is_on() {
+    let order = |bv: &mut Bv, value: u32| bv.order(json!({"do": "set", "id": id(lamp().ieee), "point": "1/level", "value": value}));
+    // one that stays off, though its level already is the one asked for
+    let (stick, mut bv) = home("stayoff");
+    let mut d = lamp();
+    d.stubborn = true;
+    bv.joined(&stick, d);
+    assert_eq!(order(&mut bv, 100)["ok"], false);
+    // one that comes on and says no new level: fine from off, not from on
+    let (stick, mut bv) = home("onlyon");
+    let mut d = lamp();
+    d.floor = 254;
+    bv.joined(&stick, d);
+    let done = order(&mut bv, 1);
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!(bv.last(lamp().ieee, "1/onOff"), Some(1.0));
+    assert_eq!(order(&mut bv, 1)["ok"], false);
+}
+
+#[test]
+fn a_tuya_dimmer_is_switched_on_and_set() {
+    let (stick, mut bv) = home("tuyadim");
+    let (ieee, nwk) = (0xA4C1380000000014_u64, 0x1014);
+    bv.joined(&stick, Device::new(ieee, nwk, true, "_TZE200_3p5ydos3", "TS0601", &[0, 0xEF00]));
+    tuya_report(&stick, nwk, 1, 1, &[0]);
+    tuya_report(&stick, nwk, 2, 2, &[0, 0, 1, 0xF4]);
+    bv.until("the dimmer", |l| l["e"] == "value" && l["point"] == "tuya2/level");
+    stick.lock().sent.clear();
+    bv.say(&json!({"n": 90, "do": "set", "id": id(ieee), "point": "tuya2/level", "value": 40}).to_string());
+    assert_eq!(sent(&stick, 0xEF00, |d| d[2] == 0 && d[5] == 1)[5..], [1, 1, 0, 1, 1]);
+    assert_eq!(sent(&stick, 0xEF00, |d| d[2] == 0 && d[5] == 2)[5..], [2, 2, 0, 4, 0, 0, 1, 0x90]);
+    // the level alone is not enough: it must say that it is on
+    tuya_report(&stick, nwk, 2, 2, &[0, 0, 1, 0x90]);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(!bv.seen.iter().any(|l| l["e"] == "done" && l["n"] == 90));
+    while let Some((l, _)) = bv.next(std::time::Duration::ZERO) {
+        assert!(l["e"] != "done", "{l}");
+    }
+    tuya_report(&stick, nwk, 1, 1, &[1]);
+    let done = bv.until("done", |l| l["e"] == "done" && l["n"] == 90);
+    assert_eq!(done["ok"], true, "{done}");
+}
+
+#[test]
 fn a_siren_is_a_switch_called_alarm() {
     let (stick, mut bv) = home("siren");
     let siren = Device::new(0x00124B000000000D, 0x100D, true, "Buddy", "siren", &[0, 0x502]);

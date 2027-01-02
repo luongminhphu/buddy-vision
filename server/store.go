@@ -639,6 +639,8 @@ ALTER TABLE gadgets ALTER COLUMN camera_id DROP NOT NULL, ADD COLUMN IF NOT EXIS
   DROP CONSTRAINT IF EXISTS gadgets_on_one, ADD CONSTRAINT gadgets_on_one CHECK ((camera_id IS NULL) = (device <> ''));
 CREATE UNIQUE INDEX IF NOT EXISTS gadgets_device ON gadgets(COALESCE(spoke_id, 0), device, option_id) WHERE device <> '';
 CREATE INDEX IF NOT EXISTS gadgets_spoke ON gadgets(spoke_id);
+ALTER TABLE gadgets DROP CONSTRAINT IF EXISTS gadgets_kind_check, ADD CONSTRAINT gadgets_kind_check CHECK (kind IN ('light', 'siren', 'lock', 'curtain'));
+ALTER TABLE gadgets ADD COLUMN IF NOT EXISTS sure BOOLEAN NOT NULL DEFAULT FALSE; -- an admin said that it is a curtain
 `
 
 const (

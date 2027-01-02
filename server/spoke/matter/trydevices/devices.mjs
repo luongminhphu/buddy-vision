@@ -8,16 +8,22 @@ import { HumiditySensorDevice } from '@matter/main/devices/humidity-sensor';
 import { LightSensorDevice } from '@matter/main/devices/light-sensor';
 import { WaterLeakDetectorDevice } from '@matter/main/devices/water-leak-detector';
 import { DoorLockDevice } from '@matter/main/devices/door-lock';
+import { DimmableLightDevice } from '@matter/main/devices/dimmable-light';
+import { WindowCoveringDevice } from '@matter/main/devices/window-covering';
+import { WindowCoveringServer } from '@matter/main/behaviors/window-covering';
 import { AggregatorEndpoint } from '@matter/main/endpoints/aggregator';
 import { BridgedDeviceBasicInformationServer } from '@matter/main/behaviors/bridged-device-basic-information';
 import readline from 'node:readline';
 
 Logger.level = process.env.LOG || 'error';
-const all = { plug: [5610, 20202021, 3840], sensors: [5611, 20202022, 1000], lock: [5612, 20202023, 2000], bridge: [5613, 20202024, 300], shared: [5614, 20202025, 2500], hub: [5615, 20202026, 3100] };
+const all = { plug: [5610, 20202021, 3840], sensors: [5611, 20202022, 1000], lock: [5612, 20202023, 2000], bridge: [5613, 20202024, 300], shared: [5614, 20202025, 2500], hub: [5615, 20202026, 3100], levels: [5616, 20202027, 3200] };
 const nodes = {};
 const behind = i => [(i % 2 ? ContactSensorDevice : OnOffPlugInUnitDevice).with(BridgedDeviceBasicInformationServer),
   { bridgedDeviceBasicInformation: { nodeLabel: `Thing ${i}`, vendorName: 'Maker', productName: 'P', productLabel: 'p', serialNumber: `n${i}`, uniqueId: `b${i}`, reachable: true } }];
+// a roller shade and an awning, which is no curtain
+const covering = type => [WindowCoveringDevice.with(WindowCoveringServer.with('Lift', 'PositionAwareLift')), { windowCovering: { type, currentPositionLiftPercent100ths: 0, targetPositionLiftPercent100ths: 0 } }];
 const parts = {
+  levels: { lamp: [DimmableLightDevice, { levelControl: { currentLevel: 254 } }], shade: covering(0), awning: covering(5) },
   plug: { plug: [OnOffPlugInUnitDevice, {}] },
   shared: { plug: [OnOffPlugInUnitDevice, {}] },
   hub: { plug: [OnOffPlugInUnitDevice, {}] },
@@ -38,6 +44,9 @@ await Promise.all(process.argv.slice(2).map(async kind => {
   nodes[kind] = { home, parts: {} };
   for (const [id, [type, state]] of Object.entries(parts[kind])) await home.add(nodes[kind].parts[id] = new Endpoint(type, { id, ...state }));
   nodes[kind].parts.plug?.events.onOff.onOff$Changed.on(on => console.log(`${kind} ${on}`));
+  const { lamp, shade } = nodes[kind].parts;
+  lamp?.events.levelControl.currentLevel$Changed.on(level => console.log(`lamp ${level}`));
+  shade?.events.windowCovering.currentPositionLiftPercent100ths$Changed.on(at => console.log(`shade ${at}`));
   node.lifecycle.decommissioned.on(() => console.log(`${kind} free`));
   await node.start();
   console.log(`ready ${kind} ${node.state.commissioning.pairingCodes.manualPairingCode}`);

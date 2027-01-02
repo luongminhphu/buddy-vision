@@ -18,12 +18,12 @@ import (
 
 // Lights, sirens and locks: what one camera sees can switch something on in another home. Some are wired to a camera or
 // built into it, and its own commands reach them. A camera can't say what hangs on its output, so an admin does. The others
-// are lights, sockets and sirens at the device gateway of a place, see gateways.go. No lock is among those.
+// are lights, sockets, sirens and curtains at the device gateway of a place, see gateways.go. No lock is among those.
 
 type gadget struct {
 	ID         int64  `json:"id"`
 	Name       string `json:"name"`
-	Kind       string `json:"kind"` // light | siren | lock
+	Kind       string `json:"kind"` // light | siren | lock | curtain
 	CameraID   string `json:"cameraId"`
 	Node       int64  `json:"node"`   // the home where it is, 0 for this server's
 	Device     string `json:"device"` // at the gateway there, when CameraID is ""
@@ -34,6 +34,14 @@ type gadget struct {
 	OffAt      int64  `json:"offAt"` // 0: until somebody switches it off
 	SwitchedAt int64  `json:"switchedAt"`
 	Problem    string `json:"problem"` // of the last try
+
+	Level *float64 `json:"level"` // brightness of a light or how far a curtain is open, as the device says
+	Dims  bool     `json:"dims"`  // a light that can be set to a brightness
+	Stops bool     `json:"stops"` // a curtain that can be stopped on its way
+	Sure  bool     `json:"sure"`  // the admin said that it is a curtain, where the device doesn't
+
+	set  *float64 // the level that the next order carries
+	stop bool     // the next order stops a curtain
 }
 
 // switching is what a watch does besides telling the family.
@@ -49,7 +57,7 @@ const (
 	gadgetsEvery = 5 * time.Second
 )
 
-const gadgetColumns = `SELECT g.id, g.name, g.kind, COALESCE(g.camera_id, ''), COALESCE(g.spoke_id, c.spoke_id, 0), g.device, g.option_id, g.on_value, g.off_value, g.is_on, g.off_at, g.switched_at, g.problem
+const gadgetColumns = `SELECT g.id, g.name, g.kind, COALESCE(g.camera_id, ''), COALESCE(g.spoke_id, c.spoke_id, 0), g.device, g.option_id, g.on_value, g.off_value, g.is_on, g.off_at, g.switched_at, g.problem, g.sure
 	FROM gadgets g LEFT JOIN cameras c ON c.id = g.camera_id`
 
 func (s *store) gadgets() ([]gadget, error) {
@@ -70,7 +78,7 @@ func (s *store) gadgets() ([]gadget, error) {
 }
 
 func scanGadget(row interface{ Scan(...any) error }) (g gadget, err error) {
-	err = row.Scan(&g.ID, &g.Name, &g.Kind, &g.CameraID, &g.Node, &g.Device, &g.Option, &g.On, &g.Off, &g.IsOn, &g.OffAt, &g.SwitchedAt, &g.Problem)
+	err = row.Scan(&g.ID, &g.Name, &g.Kind, &g.CameraID, &g.Node, &g.Device, &g.Option, &g.On, &g.Off, &g.IsOn, &g.OffAt, &g.SwitchedAt, &g.Problem, &g.Sure)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNotFound
 	}
@@ -84,12 +92,30 @@ func (s *store) gadget(id int64) (gadget, error) {
 // seesGadget: a camera's gadget goes with the camera. One at a gateway is in no area, so it is for those who see everything.
 func (s scope) seesGadget(g gadget) bool { return s.all || g.CameraID != "" && s.sees(g.CameraID) }
 
+// What a gateway refuses, in words for the person. A spoke says it as text.
+var (
+	errNoLevel    = apiError{http.StatusBadRequest, "no_level", "Đèn đang bật nhưng không trả lời lệnh chỉnh độ sáng."}
+	errNotCurtain = apiError{http.StatusBadRequest, "not_curtain", "Cổng thiết bị không còn coi thiết bị này là rèm nên app không mở đóng nó. Gỡ rèm này rồi thêm lại. Nếu tên thiết bị có chữ cửa hay cổng thì đổi tên trước."}
+)
+
 // send gives the camera or the gateway one command. Only the part of its options that holds the command is asked for: a siren should not
 // wait for the picture settings.
 func (a *app) send(ctx context.Context, g gadget, value string) error {
 	if g.Device != "" {
-		order, _ := json.Marshal(spoke.Order{Thing: g.Device, Point: g.Option, On: value == g.On})
-		return a.askGateway(ctx, g.Node, spoke.Call{Do: "switch", Data: order}, nil)
+		o := spoke.Order{Thing: g.Device, Point: g.Option, On: value == g.On, Stop: g.stop, Sure: g.Sure}
+		if o.On {
+			o.Value = g.set
+		}
+		order, _ := json.Marshal(o)
+		err := a.askGateway(ctx, g.Node, spoke.Call{Do: "switch", Data: order}, nil)
+		switch {
+		case err == nil:
+		case err.Error() == spoke.ErrNoLevel.Error():
+			return errNoLevel
+		case err.Error() == spoke.ErrNotCurtain.Error():
+			return errNotCurtain
+		}
+		return err
 	}
 	conn, err := a.conn(ctx, g.CameraID)
 	if err != nil {
@@ -116,7 +142,15 @@ func (a *app) send(ctx context.Context, g gadget, value string) error {
 
 // turn switches a gadget. The time to switch it off is saved first, so that a restart in between leaves no siren on.
 func (a *app) turn(ctx context.Context, g gadget, on bool, seconds int64, now time.Time) error {
-	defer a.tellHome(g.Node) // it switches off what is still on when the connection breaks
+	defer a.tellHome(g.Node)        // it switches off what is still on when the connection breaks
+	if g.Kind == "curtain" && !on { // nothing to switch off: a curtain only goes where somebody sends it
+		_, err := a.store.db.Exec(`UPDATE gadgets SET is_on = FALSE, off_at = 0 WHERE id = $1`, g.ID)
+		return err
+	}
+	// A curtain moves, and a light that is on only gets brighter or darker: a failure must not end in a switch-off.
+	if g.Kind == "curtain" || on && g.set != nil && g.IsOn && seconds == 0 {
+		return a.adjust(ctx, g, now)
+	}
 	offAt, value := int64(0), g.Off
 	if on {
 		value = g.On
@@ -129,6 +163,21 @@ func (a *app) turn(ctx context.Context, g gadget, on bool, seconds int64, now ti
 	}
 	err := a.send(ctx, g, value)
 	return errors.Join(err, a.switched(g, on, err, now))
+}
+
+// adjust sends an order that neither starts nor ends a time limit, and keeps what came of it.
+func (a *app) adjust(ctx context.Context, g gadget, now time.Time) error {
+	err := a.send(ctx, g, g.On)
+	problem := ""
+	if err != nil {
+		slog.Warn("gadget not set", "gadget", g.ID, "err", err)
+		problem = "Lần bấm gần nhất không tới được thiết bị."
+		if known := (apiError{}); errors.As(err, &known) && (known == errNoLevel || known == errNotCurtain) {
+			problem = known.message
+		}
+	}
+	_, saved := a.store.db.Exec(`UPDATE gadgets SET switched_at = $1, problem = $2 WHERE id = $3`, now.Unix(), problem, g.ID)
+	return errors.Join(err, saved)
 }
 
 // switched keeps what came of a command that was sent: err is what sending it said.
@@ -146,6 +195,8 @@ func (a *app) switched(g gadget, on bool, err error, now time.Time) error {
 		_, saved = a.store.db.Exec(`UPDATE gadgets SET problem = '' WHERE id = $1`, g.ID)
 	case err == nil:
 		_, saved = a.store.db.Exec(`UPDATE gadgets SET is_on = FALSE, off_at = 0, switched_at = $1, problem = '' WHERE id = $2`, now.Unix(), g.ID)
+	case on && errors.Is(err, errNoLevel): // the lamp was on by itself: no reason to switch it off
+		_, saved = a.store.db.Exec(`UPDATE gadgets SET problem = $1 WHERE id = $2`, errNoLevel.message, g.ID)
 	case on: // the command may have arrived and only the answer been lost, so it is switched off soon in any case
 		_, saved = a.store.db.Exec(`UPDATE gadgets SET off_at = $1, problem = $2 WHERE id = $3`, now.Add(10*time.Second).Unix(), problem, g.ID)
 	default: // tried again until it is off, slowly when a wrong password could lock the account
@@ -217,6 +268,9 @@ func (a *app) checkSwitches(list []switching) error {
 		if g.Kind == "lock" {
 			return badRequest("Khoá cửa không tự mở được. Chỉ quản trị viên bấm bằng tay.")
 		}
+		if g.Kind == "curtain" {
+			return badRequest("Rèm không bật theo giờ được. Hãy dùng Tự động hoá.")
+		}
 		if x.Seconds < 5 || x.Seconds > maxLight || g.Kind == "siren" && x.Seconds > maxSiren {
 			return badRequest("Đèn bật được từ 5 giây đến 12 giờ, còi nhiều nhất 5 phút.")
 		}
@@ -230,11 +284,53 @@ func (a *app) listGadgets(w http.ResponseWriter, r *request) error {
 		return err
 	}
 	list = slices.DeleteFunc(list, func(g gadget) bool { return !r.scope.seesGadget(g) })
+	a.readLevels(r.Context(), list)
 	for i := range list {
 		list[i].Problem = said(w, list[i].Problem)
 	}
 	writeJSON(w, http.StatusOK, list)
 	return nil
+}
+
+// readLevels asks each gateway what its lights and curtains can be set to and how they are now. One that does not answer
+// in a moment leaves them as plain switches.
+func (a *app) readLevels(ctx context.Context, list []gadget) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	homes := map[int64][]*gadget{}
+	for i := range list {
+		if g := &list[i]; g.Device != "" && (g.Kind == "light" || g.Kind == "curtain") {
+			homes[g.Node] = append(homes[g.Node], g)
+		}
+	}
+	var wg spoke.Group
+	for node, gadgets := range homes {
+		wg.Go(func() {
+			var there spoke.GatewayState
+			if a.askGateway(ctx, node, spoke.Call{Do: "things"}, &there) != nil {
+				return
+			}
+			for _, g := range gadgets {
+				i := slices.IndexFunc(there.Things, func(t spoke.Thing) bool { return t.ID == g.Device && t.Online })
+				if i < 0 {
+					continue
+				}
+				t := &there.Things[i]
+				if d := t.Dimmer(g.Option); d != nil && g.Kind == "light" {
+					g.Dims, g.Level = true, d.Value
+				}
+				for _, p := range t.Points {
+					if g.Kind == "curtain" && p.ID == g.Option && p.Measures == spoke.Position {
+						g.Level, g.Stops = p.Value, p.Stop
+						if !p.Set && !(p.Ask && g.Sure) {
+							g.Stops, g.Problem = false, errNotCurtain.message
+						}
+					}
+				}
+			}
+		})
+	}
+	wg.Wait()
 }
 
 // switchable finds commands with an on and an off among a camera's options.
@@ -320,13 +416,18 @@ func (a *app) saveGadget(w http.ResponseWriter, r *request) error {
 	if in.Name == "" || len([]rune(in.Name)) > 60 {
 		return badRequest("Tên cần có từ 1 đến 60 ký tự.")
 	}
-	if !slices.Contains([]string{"light", "siren", "lock"}, in.Kind) {
+	if !slices.Contains([]string{"light", "siren", "lock", "curtain"}, in.Kind) || in.Kind == "curtain" && in.ID == 0 && in.Device == "" {
 		return badRequest("Hãy chọn đây là đèn, còi hay khoá cửa.")
 	}
 	if in.Kind == "lock" && (in.Device != "" || in.ID != 0 && a.atGateway(in.ID)) {
 		return badRequest("Khoá cửa qua cổng thiết bị chưa dùng được. Hãy chọn đèn hoặc còi.")
 	}
 	if in.ID != 0 { // which command it is never changes
+		if was, err := a.store.gadget(in.ID); err != nil {
+			return err
+		} else if (was.Kind == "curtain") != (in.Kind == "curtain") {
+			return badRequest("Rèm chỉ là rèm. Muốn đổi loại thì gỡ rồi thêm lại.")
+		}
 		tx, err := a.store.db.Begin()
 		if err != nil {
 			return err
@@ -399,7 +500,9 @@ func (a *app) removeGadget(w http.ResponseWriter, r *request) error {
 func (a *app) pressGadget(w http.ResponseWriter, r *request) error {
 	var in struct {
 		On      bool
-		Seconds int64 // 0: until switched off
+		Seconds int64    // 0: until switched off
+		Level   *float64 // brightness of a light, or how far a curtain is open
+		Stop    bool     // a curtain on its way
 	}
 	if !readJSON(w, r.Request, &in) {
 		return nil
@@ -418,7 +521,26 @@ func (a *app) pressGadget(w http.ResponseWriter, r *request) error {
 	if in.Seconds < 0 || in.Seconds > maxLight {
 		return badRequest("Dữ liệu gửi lên không hợp lệ.")
 	}
-	if in.On && g.Kind != "light" { // nobody forgets a siren, and no door stays open
+	if in.Level != nil && (*in.Level < 0 || *in.Level > 100) || in.Stop && g.Kind != "curtain" {
+		return badRequest("Dữ liệu gửi lên không hợp lệ.")
+	}
+	if g.Kind == "curtain" { // on opens and off closes, for those that only know switching
+		g.set, g.stop = in.Level, in.Stop
+		if g.set == nil {
+			level := 0.0
+			if in.On {
+				level = 100
+			}
+			g.set = &level
+		}
+		in.On, in.Seconds = true, 0
+	} else if in.Level != nil {
+		if !in.On || g.Kind != "light" || g.Device == "" || *in.Level < 1 {
+			return badRequest("Dữ liệu gửi lên không hợp lệ.")
+		}
+		g.set = in.Level
+	}
+	if in.On && g.Kind != "light" && g.Kind != "curtain" { // nobody forgets a siren, and no door stays open
 		most := int64(maxSiren)
 		if g.Kind == "lock" {
 			most = 10

@@ -912,6 +912,9 @@ dt:has(+ .copied) { align-self: center }
 .picks { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0 var(--near) }
 .picks legend { padding: 0; font-size: var(--small); font-weight: 500 }
 .switching button { min-width: 4.5rem }
+.people li.switching { flex-wrap: wrap }
+.switching .acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--near); flex: 1 1 100% }
+.people li.switching > .range { flex: 1 1 100% } /* beats .people li > div, which would leave it beside the buttons */
 
 /* An toàn cho bé */
 .whereabouts { display: flex; gap: 1rem; align-items: center; margin-bottom: .5rem }

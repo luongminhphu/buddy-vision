@@ -115,6 +115,7 @@ struct SettingsPage: View {
         case .manage: ManageView(api: api)
         case .rules: HomeRulesView(api: api)
         case .gadgets: GadgetsView(api: api)
+        case .homes: HomesView(api: api)
         case .router: RouterView(api: api)
         case .imou: ImouView(api: api)
         case .firmware: FirmwareView(api: api)

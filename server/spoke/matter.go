@@ -47,6 +47,7 @@ type matterNode struct {
 type spot struct {
 	thing, point string
 	read         func(n *matterNode, a matter.Attribute, v any) (float64, bool)
+	motion       bool // whether the cover moves, not a value
 }
 
 type matterWord struct {
@@ -88,6 +89,14 @@ func zero(v float64) bool     { return v == 0 }
 // matterWords says what of the standard's many clusters is used here. There is no lock among them, and there never is one.
 var matterWords = []matterWord{
 	{0x06, 0, OnOff, "", is(positive)},
+	{levelControl, 0, Level, "%", func(_ *matterNode, _ matter.Attribute, v any) (float64, bool) {
+		f, ok := matter.Number(v)
+		return math.Round(f * 100 / 254), ok
+	}},
+	{windowCovering, 0x0e, Position, "%", func(_ *matterNode, _ matter.Attribute, v any) (float64, bool) {
+		f, ok := matter.Number(v)
+		return math.Round(100 - f/100), ok // the standard counts how far it is closed, in hundredths
+	}},
 	{0x406, 0, Occupancy, "", is(func(v float64) bool { return int(v)&1 == 1 })},
 	{0x5c, 1, Smoke, "", is(positive)},
 	{0x5c, 2, Gas, "", is(positive)},
@@ -118,9 +127,10 @@ var matterKinds = map[uint32]matterWord{
 }
 
 const (
-	descriptor, bridged = 0x1d, 0x39
-	aggregator          = 0x0e
-	reachable           = 17
+	levelControl, windowCovering = 0x08, 0x102
+	descriptor, bridged          = 0x1d, 0x39
+	aggregator                   = 0x0e
+	reachable                    = 17
 )
 
 // MatterID is what a Matter device is called among the things.
@@ -209,8 +219,24 @@ func (n *matterNode) Plan(parts map[matter.Attribute]any) (watch []matter.Attrib
 			}
 			points[id] = append(points[id], p.ID)
 			a := matter.Attribute{Endpoint: e, Cluster: w.cluster, ID: w.attribute}
-			n.spots[a] = append(n.spots[a], spot{id, p.ID, w.read})
+			n.spots[a] = append(n.spots[a], spot{id, p.ID, w.read, false})
 			watch = append(watch, a)
+			switch w.measures {
+			case Level: // of the light or the plug at the same endpoint; else it is a fan or a pump
+				if slices.Contains(clusters, 0x06) {
+					p.Set, p.Of = true, fmt.Sprintf("%d/%s", e, OnOff)
+				}
+			case Position:
+				kind, ok := matter.Number(get(e, windowCovering, 0))
+				said := -1
+				if ok {
+					said = int(kind) // WindowCovering, Type
+				}
+				p.judge(covering(said, t.Model, t.Name), true)
+				moves := matter.Attribute{Endpoint: e, Cluster: windowCovering, ID: 0x0a}
+				n.spots[moves] = append(n.spots[moves], spot{id, p.ID, nil, true})
+				watch = append(watch, moves)
+			}
 			if w.measures == CO2 || w.measures == PM25 {
 				watch = append(watch, matter.Attribute{Cluster: w.cluster, ID: unitOfAir})
 			}
@@ -252,6 +278,13 @@ func (n *matterNode) Told(values map[matter.Attribute]any) (again bool) {
 		for _, s := range n.spots[a] {
 			t := b.things[s.thing]
 			if t == nil {
+				continue
+			}
+			if s.motion {
+				if p := t.point(s.point); p != nil {
+					f, _ := matter.Number(v)
+					p.moving = f != 0
+				}
 				continue
 			}
 			if s.read == nil {
@@ -389,8 +422,8 @@ func (s *Station) UnpairMatter(ctx context.Context, id uint64) error {
 	return h.c.Remove(ctx, id)
 }
 
-// order switches a point, whose name begins with its endpoint.
-func (h *matterHome) order(ctx context.Context, node uint64, point string, on bool) error {
+// order switches or sets a point, whose name begins with its endpoint.
+func (h *matterHome) order(ctx context.Context, node uint64, point, measures string, value float64, stop bool) error {
 	part, _, _ := strings.Cut(point, "/")
 	endpoint, err := strconv.ParseUint(part, 10, 16)
 	if err != nil {
@@ -398,5 +431,16 @@ func (h *matterHome) order(ctx context.Context, node uint64, point string, on bo
 	}
 	ctx, cancel := context.WithTimeout(ctx, orderWait)
 	defer cancel()
-	return h.c.Command(ctx, node, uint16(endpoint), 0x06, uint32(number01(on)))
+	cluster, command, arguments := uint32(0x06), uint32(value), []uint64(nil) // off is 0, on is 1
+	switch {
+	case measures == Level: // to that level and on with it: level, transition time, two options
+		cluster, command, arguments = levelControl, 4, []uint64{uint64(max(1, math.Round(value*254/100))), 0, 0, 0}
+	case stop && measures != Position:
+		return errors.New("only a curtain can be stopped")
+	case stop:
+		cluster, command = windowCovering, 2
+	case measures == Position:
+		cluster, command, arguments = windowCovering, 5, []uint64{uint64(math.Round((100 - value) * 100))}
+	}
+	return h.c.Command(ctx, node, uint16(endpoint), cluster, command, arguments...)
 }

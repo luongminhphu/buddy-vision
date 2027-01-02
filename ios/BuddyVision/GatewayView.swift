@@ -39,13 +39,18 @@ nonisolated enum Measure {
         case "power": tr("Công suất")
         case "energy": tr("Điện đã dùng")
         case "battery": tr("Pin")
+        case "level": tr("Độ sáng")
+        case "position": tr("Độ mở")
+        case "voltage": tr("Điện áp")
+        case "current": tr("Dòng điện")
         default: tr("Số đo")
         }
     }
 
     static func symbol(_ measures: String?) -> String {
         ["contact": "door.left.hand.open", "occupancy": "figure.stand", "leak": "drop", "smoke": "smoke", "gas": "carbon.monoxide.cloud", "vibration": "waveform.path", "onOff": "powerplug", "temperature": "thermometer.medium",
-         "humidity": "humidity", "pressure": "barometer", "illuminance": "sun.max", "co2": "carbon.dioxide.cloud", "pm25": "aqi.medium", "power": "bolt", "energy": "bolt", "battery": "battery.75percent"][measures ?? ""] ?? "waveform.path.ecg"
+         "humidity": "humidity", "pressure": "barometer", "illuminance": "sun.max", "co2": "carbon.dioxide.cloud", "pm25": "aqi.medium", "power": "bolt", "energy": "bolt", "battery": "battery.75percent",
+         "level": "sun.max", "position": "gauge.medium", "voltage": "bolt", "current": "bolt"][measures ?? ""] ?? "waveform.path.ecg"
     }
 }
 
@@ -74,11 +79,15 @@ nonisolated struct Gateway: Codable, Identifiable {
         var id, measures, unit: String
         var value: Double?
         var `switch`: Bool
+        var set, ask: Bool? // of a position: it can be set; a curtain only if whoever adds it says so
+        var of: String? // of a level: the switch of the same light
 
+        /// Added as a gadget: a switch, or a curtain that may be moved. Everything else is only watched.
+        var operated: Bool { self.switch || measures == "position" && (self.set == true || ask == true) }
         var name: String { self.switch ? tr("Bật tắt") : Measure.name(measures) }
         var now: String { value == nil ? "" : Measure.yesNo(measures).map { value == 0 ? $0.no : $0.yes } ?? Nodes.amount(value, unit) }
         /// Worth choosing from the start: what people buy the device for.
-        var usual: Bool { self.switch || Measure.yesNo(measures) != nil && measures != "vibration" || ["temperature", "humidity", "co2", "pm25"].contains(measures) }
+        var usual: Bool { operated && ask != true || Measure.yesNo(measures) != nil && measures != "vibration" || ["temperature", "humidity", "co2", "pm25"].contains(measures) }
     }
     nonisolated struct Thing: Codable, Identifiable {
         var id, name, model: String
@@ -98,7 +107,8 @@ nonisolated struct Gateway: Codable, Identifiable {
         /// Its name, with a number when the device has several alike, such as a switch with two buttons.
         func label(_ point: Point) -> String {
             let twins = points.filter { $0.measures == point.measures && $0.switch == point.switch }
-            return twins.count > 1 ? "\(point.name) \((twins.firstIndex { $0.id == point.id } ?? 0) + 1)" : point.name
+            let what = point.operated && !point.switch ? tr("Rèm") : point.name
+            return twins.count > 1 ? "\(what) \((twins.firstIndex { $0.id == point.id } ?? 0) + 1)" : what
         }
     }
     /// A device in the network that the app can set up by itself.
@@ -126,6 +136,8 @@ nonisolated struct Gateway: Codable, Identifiable {
         var port, adapter, phase, problem: String // phase: asked, fetching, starting, gone, failed or running
         var until: Double // new devices may join until then
         var meeting, failed: Bool // a new device is telling what it is; the last one could not
+        var own, full, counter: Bool? // the app's own driver (Buddy OS); no more devices fit; the stick kept its old frame counter
+        var warning: String?
 
         var live: Bool { on && phase == "running" }
         var end: Date? { until > Date.now.timeIntervalSince1970 ? Date(timeIntervalSince1970: until) : nil }
@@ -198,7 +210,8 @@ nonisolated struct Gateway: Codable, Identifiable {
     func name(_ node: Int) -> String { node == 0 ? tr("Nhà có máy chủ") : homes.homes.first { $0.id == node }?.name ?? tr("Nhà khác") }
 
     func has(_ node: Int, _ thing: Gateway.Thing, _ point: Gateway.Point) -> Bool {
-        point.switch ? gadgets?.contains { $0.device == thing.id && $0.option == point.id && $0.node == node } == true
+        if point.set == true, point.of?.isEmpty == false { return true } // a brightness comes with its light
+        return point.operated ? gadgets?.contains { $0.device == thing.id && $0.option == point.id && $0.node == node } == true
             : sensors.contains { $0.kind == "device" && $0.node == node && $0.address == thing.id && $0.field == point.id }
     }
 
@@ -300,24 +313,37 @@ struct GatewaySections: View {
     private func stick(_ gate: Gateway, _ zigbee: Gateway.Zigbee) -> some View {
         let busy = gates.working.contains("zigbee")
         if !zigbee.on {
+            let own = zigbee.own == true
             ForEach(zigbee.sticks) { one in
+                let other = own && !one.adapter.isEmpty && one.adapter != "ember" // our driver speaks with one kind of chip
+                let words: String = !zigbee.ready ? tr("Cần bộ cập nhật để tải phần mềm Zigbee.") : other ? tr("Chưa dùng được loại USB này. Chỉ dùng được chip Silicon Labs.") : !one.adapter.isEmpty ? tr("USB Zigbee, đang cắm vào máy chủ") : own ? tr("Có thể là USB Zigbee. Chỉ dùng được chip Silicon Labs.") : tr("Có thể là USB Zigbee, đang cắm vào máy chủ")
                 HStack {
-                    usb(one.name, !zigbee.ready ? tr("Cần bộ cập nhật để tải phần mềm Zigbee.") : one.adapter.isEmpty ? tr("Có thể là USB Zigbee, đang cắm vào máy chủ") : tr("USB Zigbee, đang cắm vào máy chủ"))
+                    usb(one.name, words)
                     Spacer()
-                    if busy { ProgressView() } else if zigbee.ready {
+                    if busy { ProgressView() } else if zigbee.ready, !other {
                         let title = gate.on ? tr("Dùng") : tr("Bật và dùng")
-                        Button(title) { if one.adapter.isEmpty { gates.choosing = one } else { run { try await gates.use(api, one) } } }.buttonStyle(.bordered).frame(minHeight: 44).accessibilityLabel("\(title) \(one.name)")
+                        Button(title) { if one.adapter.isEmpty, !own { gates.choosing = one } else { run { try await gates.use(api, one, chip: one.adapter.isEmpty ? "ember" : nil) } } }.buttonStyle(.bordered).frame(minHeight: 44).accessibilityLabel("\(title) \(one.name)")
                     }
                 }
-                if !zigbee.ready { NavigationLink("Mở Cập nhật") { SettingsPage(api: api, now: .update) } }
+                if !zigbee.ready, !other { NavigationLink("Mở Cập nhật") { SettingsPage(api: api, now: .update) } }
             }
+            if own, !zigbee.sticks.isEmpty { untried }
         } else if gate.on {
             HStack {
                 usb(zigbee.sticks.first { $0.port == zigbee.port }?.name ?? tr("USB Zigbee"), zigbee.words, bad: ["gone", "failed"].contains(zigbee.phase))
                 Spacer()
                 Button { if gate.things.contains(where: { $0.paired == true && !$0.matter }) { gates.stopping = true } else { run { try await gates.stop(api) } } } label: { Label("Ngừng dùng USB Zigbee", systemImage: "xmark").labelStyle(.iconOnly).frame(width: 44, height: 44) }.buttonStyle(.borderless).disabled(busy)
             }
-            if zigbee.phase == "failed" { Button("Thử lại") { run { try await gates.use(api, .init(port: zigbee.port, name: "", adapter: zigbee.adapter)) } }.disabled(busy) }
+            // Trying again frees no room. The counter's warning goes before that one, see server/zigbee.go.
+            let warning = zigbee.warning ?? ""
+            let retry = zigbee.phase == "failed" || !warning.isEmpty && !(zigbee.full == true && zigbee.counter != true)
+            if retry { Button("Thử lại") { run { try await gates.use(api, .init(port: zigbee.port, name: "", adapter: zigbee.adapter)) } }.disabled(busy) }
+            if zigbee.live, zigbee.end == nil {
+                let pair = Button { run { try await gates.pair(api, true) } } label: { if busy { ProgressView() } else { Label("Ghép thiết bị", systemImage: "plus") } }.disabled(busy)
+                if retry { pair.prominent() } else { pair }
+            }
+            if !warning.isEmpty { Label(warning, systemImage: "exclamationmark.triangle") }
+            if zigbee.own == true { untried }
             if zigbee.live {
                 if let end = zigbee.end {
                     Text(zigbee.meeting ? "Đã thấy một thiết bị mới, đang hỏi thông tin. Để thiết bị gần máy chủ thêm một lát." : "Giữ nút ghép trên thiết bị khoảng 5 giây, tới khi đèn nháy. Thiết bị mới tự hiện trong danh sách bên dưới.")
@@ -325,13 +351,13 @@ struct GatewaySections: View {
                         LabeledContent("Còn nhận thiết bị mới") { Text(timerInterval: Date.now ... max(end, .now), countsDown: true).monospacedDigit() }
                         Button("Xong") { run { try await gates.pair(api, false) } }.buttonStyle(.bordered).frame(minHeight: 44).disabled(busy)
                     }
-                } else {
-                    Button { run { try await gates.pair(api, true) } } label: { if busy { ProgressView() } else { Label("Ghép thiết bị", systemImage: "plus") } }.disabled(busy)
                 }
                 if zigbee.failed { Label("Thiết bị vừa rồi chưa ghép xong. Đưa lại gần máy chủ, giữ nút ghép rồi thử lại.", systemImage: "exclamationmark.triangle") }
             }
         }
     }
+
+    private var untried: some View { Text("Zigbee trên Buddy OS mới chỉ thử với thiết bị giả lập, chưa thử với USB và thiết bị thật.").foregroundStyle(Color.muted) }
 
     private func usb(_ name: String, _ words: String, bad: Bool = false) -> some View {
         HStack {
@@ -454,6 +480,7 @@ private struct AddThing: View {
     @State private var name = ""
     @State private var chosen: Set<String> = []
     @State private var kinds: [String: String] = [:]
+    @State private var sure: Set<String> = [] // what may as well be a gate or a door is added only once somebody says it is a curtain
     @State private var ready = false
     @State private var busy = false
     @State private var error: Error?
@@ -469,14 +496,15 @@ private struct AddThing: View {
                             Label { VStack(alignment: .leading) { Text(thing.label(point)); if !point.now.isEmpty { Text(point.now).font(.subheadline).foregroundStyle(Color.muted) } } } icon: { Image(systemName: Measure.symbol(point.measures)) }
                         }
                         if point.switch, chosen.contains(point.id) {
-                            Picker("Đây là", selection: Binding(get: { kinds[point.id] ?? "light" }, set: { kinds[point.id] = $0 })) {
+                            Picker("Đây là", selection: Binding(get: { kind(point) }, set: { kinds[point.id] = $0 })) {
                                 Text("Đèn hoặc ổ cắm").tag("light")
                                 Text("Còi, tự tắt sau nhiều nhất 5 phút").tag("siren")
                             }
                         }
+                        if point.ask == true, chosen.contains(point.id) { tick(point) }
                     }
                 }
-                Section { GoButton(title: "Thêm", busy: busy) { save(left.filter { chosen.contains($0.id) }) }.disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty || !left.contains { chosen.contains($0.id) }) }
+                Section { GoButton(title: "Thêm", busy: busy) { save(left.filter { chosen.contains($0.id) }) }.disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty || !left.contains { chosen.contains($0.id) } || unsure(left)) }
             }
             .navigationTitle("Thêm \(thing.name)").navigationBarTitleDisplayMode(.inline).tip("gateway")
             .cancels(ready && name != thing.name, busy: busy)
@@ -488,6 +516,16 @@ private struct AddThing: View {
         }
     }
 
+    private func tick(_ point: Gateway.Point) -> some View {
+        let words = tr("Đây là rèm, không phải cửa hay cổng"), many = thing.points.count { $0.measures == point.measures && $0.switch == point.switch } > 1
+        return Toggle(many ? "\(thing.label(point)): \(words)" : words, isOn: Binding(get: { sure.contains(point.id) }, set: { if $0 { sure.insert(point.id) } else { sure.remove(point.id) } }))
+    }
+
+    private func unsure(_ left: [Gateway.Point]) -> Bool { left.contains { $0.ask == true && chosen.contains($0.id) && !sure.contains($0.id) } }
+
+    /// What a switch is taken for until the person says: an alarm's own switch sounds it.
+    private func kind(_ point: Gateway.Point) -> String { kinds[point.id] ?? (point.id.hasPrefix("alarm") ? "siren" : "light") }
+
     private func save(_ points: [Gateway.Point]) {
         let base = name.trimmingCharacters(in: .whitespaces)
         busy = true
@@ -496,8 +534,8 @@ private struct AddThing: View {
             do {
                 for point in points {
                     let called = points.count > 1 ? "\(base), \(thing.label(point).lowercased())" : base
-                    if point.switch {
-                        try await api.perform("POST", "/api/gadgets", Gadget(id: 0, name: called, kind: kinds[point.id] ?? "light", cameraId: "", option: point.id, on: "on", off: "off", isOn: false, offAt: 0, switchedAt: 0, problem: "", node: node, device: thing.id))
+                    if point.operated {
+                        try await api.perform("POST", "/api/gadgets", Gadget(id: 0, name: called, kind: point.switch ? kind(point) : "curtain", cameraId: "", option: point.id, on: "on", off: "off", isOn: false, offAt: 0, switchedAt: 0, problem: "", node: node, device: thing.id, sure: sure.contains(point.id)))
                     } else {
                         try await api.perform("POST", "/api/sensors", Nodes.Sensor(node: node, name: called, kind: "device", address: thing.id, field: point.id, measures: point.measures, unit: point.unit))
                     }

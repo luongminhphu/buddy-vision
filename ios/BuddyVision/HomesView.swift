@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Several homes under one server: how each is doing, the rules they follow, lights and sirens, and Hoạt động thường nhật.
+// Several homes under one server: how each is doing, the rules they follow, lights, sirens and curtains, and Hoạt động thường nhật.
 
 nonisolated struct Homes: Codable {
     nonisolated struct Rules: Codable, Equatable {
@@ -33,14 +33,31 @@ nonisolated struct Gadget: Codable, Identifiable {
     var problem: String
     var node: Int? // the home it is in; an older server says nothing
     var device: String? // at the gateway there, when there is no camera
+    var level: Double? // brightness of a light or how far a curtain is open, as the device says
+    var dims, stops: Bool? // a light that can be set to a brightness; a curtain that can be stopped on its way
+    var sure: Bool? // only when adding: the admin says that it is a curtain, where the device doesn't
     var key: String { cameraId + (device ?? "") + option + on } // one that isn't added yet has no number
 
-    static let kinds = ["light", "siren", "lock"]
-    static func label(_ kind: String) -> String { kind == "light" ? tr("Đèn") : kind == "siren" ? tr("Còi") : tr("Khoá cửa") }
-    static func symbol(_ kind: String) -> String { ["light": "lightbulb", "siren": "light.beacon.max"][kind] ?? "lock" }
+    static let kinds = ["light", "siren", "lock", "curtain"]
+    /// A later server's kind is shown by its name, with nothing to press.
+    var known: Bool { Self.kinds.contains(kind) }
+    static func label(_ kind: String) -> String {
+        switch kind {
+        case "light": tr("Đèn")
+        case "siren": tr("Còi")
+        case "lock": tr("Khoá cửa")
+        case "curtain": tr("Rèm")
+        default: tr("Thiết bị")
+        }
+    }
+    static func symbol(_ kind: String) -> String { ["light": "lightbulb", "siren": "light.beacon.max", "lock": "lock", "curtain": "blinds.vertical.closed"][kind] ?? "powerplug" }
 
     var state: String {
         if !problem.isEmpty { return problem }
+        if kind == "curtain" {
+            guard let level else { return tr("Chưa rõ đang mở bao nhiêu") }
+            return level <= 0 ? tr("Đã đóng") : level >= 100 ? tr("Đã mở hết") : tr("Đang để mở \("\(Int(level.rounded()))%")")
+        }
         if isOn { return offAt > 0 ? tr("Đang bật, tự tắt lúc \(clock(offAt))") : tr("Đang bật") }
         if switchedAt == 0 { return tr("Chưa bấm lần nào") }
         return kind == "lock" ? tr("Mở gần nhất \(when(switchedAt))") : tr("Đã tắt \(when(switchedAt))")
@@ -220,47 +237,124 @@ struct HomesView: View {
     }
 }
 
-/// Switches a light, a siren or a lock. The camera does not say back whether it worked, so the row tells the last command.
+/// Switches a light, a siren or a lock, and moves a curtain. The camera does not say back whether it worked, so the row tells the last command.
 struct GadgetRow: View {
+    nonisolated struct Order: Encodable {
+        var on: Bool?
+        var level: Int?
+        var stop: Bool?
+    }
+
     let api: API
     var gadget: Gadget
     var changed: () async -> Void
     @Environment(Session.self) private var session
     @State private var asking = false
-    @State private var busy = false
+    @State private var sending = 0 // orders on their way: they can overlap, since "Dừng" stays pressable
+    @State private var newest = 0
+    @State private var unsent = false // the slider was moved since the last order
     @State private var error: Error?
+    @State private var dragged: Double? // where the slider is until the device has been asked again, so that a reload doesn't move it
+    @State private var held = false
+    @State private var waiting: Task<Void, Never>?
 
     var body: some View {
-        HStack {
-            Image(systemName: Gadget.symbol(gadget.kind)).foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
-            VStack(alignment: .leading) {
-                Text(gadget.name)
-                Text(gadget.state).font(.subheadline).foregroundStyle(gadget.problem.isEmpty ? AnyShapeStyle(Color.muted) : AnyShapeStyle(.primary))
-            }
-            Spacer()
-            if busy { ProgressView() } else if session.role == .admin || session.role == .operate && gadget.kind != "lock" {
-                if gadget.kind == "lock" { button("Mở", "Mở \(gadget.name)") { asking = true } } else {
-                    if !gadget.isOn { button("Bật", "Bật \(gadget.name)") { if gadget.kind == "siren" { asking = true } else { press(true) } } }
-                    if gadget.isOn || !gadget.problem.isEmpty { button("Tắt", "Tắt \(gadget.name)") { press(false) } }
+        let may = session.role == .admin || session.role == .operate && gadget.kind != "lock"
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: Gadget.symbol(gadget.kind)).foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
+                VStack(alignment: .leading) {
+                    Text(gadget.name)
+                    if gadget.known { Text(sending > 0 ? tr("Đang gửi…") : gadget.state).font(.subheadline).foregroundStyle(gadget.problem.isEmpty ? AnyShapeStyle(Color.muted) : AnyShapeStyle(.primary)) }
+                }
+                Spacer()
+                if sending > 0 { ProgressView() } else if may {
+                    if gadget.kind == "lock" { button("Mở", "Mở \(gadget.name)") { asking = true } } else if gadget.kind == "light" || gadget.kind == "siren" {
+                        if !gadget.isOn { button("Bật", "Bật \(gadget.name)") { if gadget.kind == "siren" { asking = true } else { press(Order(on: true)) } } }
+                        if gadget.isOn || !gadget.problem.isEmpty { button("Tắt", "Tắt \(gadget.name)") { press(Order(on: false)) } }
+                    }
                 }
             }
+            if may, gadget.kind == "curtain" {
+                HStack(spacing: 12) {
+                    button("Mở", "Mở \(gadget.name)") { press(Order(on: true)) }.disabled(sending > 0)
+                    if gadget.stops == true { button("Dừng", "Dừng \(gadget.name)") { press(Order(stop: true)) } }
+                    button("Đóng", "Đóng \(gadget.name)") { press(Order(on: false)) }.disabled(sending > 0)
+                }
+                slider(tr("Độ mở"), "curtain", from: 0) { Order(level: $0) }
+            }
+            if may, gadget.kind == "light", gadget.dims == true { slider(tr("Độ sáng"), "dim", from: 1) { Order(on: true, level: $0) } }
         }
         .confirmationDialog(gadget.kind == "lock" ? "Mở \(gadget.name)?" : "Bật \(gadget.name)?", isPresented: $asking, titleVisibility: .visible) {
-            Button(gadget.kind == "lock" ? "Mở" : "Bật") { press(true) }
+            Button(gadget.kind == "lock" ? "Mở" : "Bật") { press(Order(on: true)) }
         } message: { Text(gadget.kind == "lock" ? "Khoá tự đóng lại sau 10 giây." : "Còi tự tắt sau 1 phút.") }
         .errorAlert($error)
     }
 
     private func button(_ title: LocalizedStringKey, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(.bordered).frame(minHeight: 44).accessibilityLabel(label)
+        Button(action: action) { Text(title).frame(minWidth: 30, minHeight: 30) }.buttonStyle(.bordered).accessibilityLabel(label)
     }
 
-    private func press(_ on: Bool) {
-        busy = true
+    private func slider(_ name: String, _ help: String, from: Double, _ order: @escaping (Int) -> Order) -> some View {
+        let at = shown(from)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(name).font(.subheadline)
+                Tip(help)
+                Spacer()
+                if let at { Text(verbatim: "\(Int(at))%").font(.subheadline).foregroundStyle(Color.muted) }
+            }
+            Slider(value: Binding(get: { at ?? from }, set: { move($0.rounded(), from, order) }), in: from ... 100) { editing in
+                held = editing
+                if editing { dragged = dragged ?? shown(from); wait(order) } else { waiting?.cancel(); waiting = nil; release(order) }
+            }
+            .frame(minHeight: 44)
+            .accessibilityLabel(Text(verbatim: "\(name) \(gadget.name)"))
+            .accessibilityValue(Text(verbatim: at.map { "\(Int($0))%" } ?? ""))
+        }
+    }
+
+    /// The order goes when the slider is let go. VoiceOver never lets go, and SwiftUI sometimes never reports the release
+    /// of a drag (2 of 8 first drags on the simulator), so a slider that stays unchanged for a while counts as let go.
+    private func move(_ value: Double, _ from: Double, _ order: @escaping (Int) -> Order) {
+        guard value != (shown(from) ?? from) else { return } // a touch that only scrolls past changes nothing
+        (dragged, unsent) = (value, true)
+        wait(order)
+    }
+
+    private func wait(_ order: @escaping (Int) -> Order) {
+        waiting?.cancel()
+        waiting = Task {
+            try? await Task.sleep(for: .seconds(held ? 1.5 : 0.6)) // longer under a finger that may only be resting
+            guard !Task.isCancelled else { return }
+            waiting = nil
+            release(order)
+        }
+    }
+
+    private func release(_ order: (Int) -> Order) {
+        if unsent, let dragged { press(order(Int(dragged))) } else if sending == 0 { dragged = nil }
+    }
+
+    private func shown(_ from: Double) -> Double? { (dragged ?? gadget.level).map { min(100, max(from, $0.rounded())) } }
+
+    /// Whatever is pressed replaces a slider order that still waits.
+    private func press(_ order: Order) {
+        waiting?.cancel()
+        waiting = nil
+        unsent = false
+        sending += 1
+        newest += 1
+        let mine = newest
         Task {
-            do { try await api.perform("POST", "/api/gadgets/\(gadget.id)/switch", ["on": on]) } catch { self.error = error }
+            do { try await api.perform("POST", "/api/gadgets/\(gadget.id)/switch", order) } catch { self.error = error }
             await changed()
-            busy = false
+            sending -= 1
+            if sending == 0, waiting == nil { dragged = nil }
+            guard mine == newest else { return }
+            guard gadget.kind == "curtain" else { return }
+            try? await Task.sleep(for: .seconds(8)) // it is on its way for a while
+            if mine == newest { await changed() }
         }
     }
 }
@@ -370,7 +464,7 @@ private struct RhythmForm: View {
     }
 }
 
-// MARK: - Lights, sirens and locks
+// MARK: - Lights, sirens, curtains and locks
 
 struct GadgetsView: View {
     nonisolated struct Search: Codable { var found: [Gadget]; var silent: [String] }
@@ -399,14 +493,14 @@ struct GadgetsView: View {
                             }
                             Spacer()
                             Menu {
-                                Button("Sửa", systemImage: "pencil") { editing = Editing(gadget: gadget) }
+                                if gadget.known { Button("Sửa", systemImage: "pencil") { editing = Editing(gadget: gadget) } }
                                 Button("Gỡ", systemImage: "trash", role: .destructive) { removing = gadget }
                             } label: { Label("Tuỳ chọn cho \(gadget.name)", systemImage: "ellipsis").labelStyle(.iconOnly).frame(width: 44, height: 44) }
                         }
                     }
                     if gadgets.isEmpty { Text("Chưa có thiết bị nào.") }
                     GoButton(title: "Tìm trên camera", busy: searching, action: search).disabled(searching)
-                } footer: { Text("Đèn, còi, khoá nối vào camera, hoặc nối qua cổng thiết bị bên dưới. Lời nhắc và Tự động hoá bật được đèn và còi, kể cả khi camera thấy người ở nhà khác.") }
+                } footer: { Text("Đèn, còi, khoá, rèm nối vào camera hoặc cổng thiết bị bên dưới. Lời nhắc và Tự động hoá bật được đèn và còi, kể cả khi camera thấy người ở nhà khác.") }
                 if let offer {
                     Section("Tìm thấy") {
                         ForEach(offer.found, id: \.key) { gadget in
@@ -480,12 +574,12 @@ private struct GadgetForm: View {
         NavigationStack {
             SoftForm {
                 Section {
-                    Picker("Đây là", selection: $gadget.kind) { ForEach(Gadget.kinds.filter { $0 != "lock" || !gadget.cameraId.isEmpty }, id: \.self) { Label(Gadget.label($0), systemImage: Gadget.symbol($0)).tag($0) } }
+                    Picker("Đây là", selection: $gadget.kind) { ForEach(Gadget.kinds.filter { ($0 == "curtain") == (gadget.kind == "curtain") && ($0 != "lock" || !gadget.cameraId.isEmpty) }, id: \.self) { Label(Gadget.label($0), systemImage: Gadget.symbol($0)).tag($0) } }
                     LabeledContent("Tên gọi") { TextField("Đèn sân", text: $name).multilineTextAlignment(.trailing) }
                 } header: {
                     if !gadget.cameraId.isEmpty { Text("Nối với camera \(camera). Camera không cho biết dây này nối tới gì, nên bạn hãy chọn.").textCase(nil) }
                 } footer: {
-                    Text(gadget.kind == "light" ? "Người vận hành bấm được, lời nhắc tự bật được." : gadget.kind == "siren" ? "Tự tắt sau nhiều nhất 5 phút." : "Chỉ quản trị viên bấm được. Lời nhắc không bao giờ tự mở khoá.")
+                    Text(hint)
                 }
             }
             .navigationTitle(gadget.id == 0 ? "Thêm thiết bị" : "Sửa thiết bị").navigationBarTitleDisplayMode(.inline)
@@ -497,6 +591,15 @@ private struct GadgetForm: View {
             if gadget.id != 0, !typed { name = gadget.name }
             if gadget.kind.isEmpty { gadget.kind = "light" }
             typed = true
+        }
+    }
+
+    private var hint: LocalizedStringKey {
+        switch gadget.kind {
+        case "curtain": "Người vận hành mở đóng được, Tự động hoá cũng vậy."
+        case "siren": "Tự tắt sau nhiều nhất 5 phút."
+        case "lock": "Chỉ quản trị viên bấm được. Lời nhắc không bao giờ tự mở khoá."
+        default: "Người vận hành bấm được, lời nhắc tự bật được."
         }
     }
 
@@ -521,7 +624,7 @@ struct SwitchingRows: View {
     var gadgets: [Gadget]
 
     var body: some View {
-        let usable = gadgets.filter { $0.kind != "lock" }
+        let usable = gadgets.filter { $0.kind == "light" || $0.kind == "siren" }
         if !usable.isEmpty {
             let first = watch.switches?.first, gadget = usable.first { $0.id == first?.gadget }
             Section {

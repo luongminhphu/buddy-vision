@@ -15,7 +15,7 @@ const BLOCKS = {
   when: { seen: [tr('Camera thấy'), 'cctv', { sees: ['person'], cameras: [], places: [] }], recognised: [tr('Nhận ra ai, cái gì'), 'user-check', { subjects: [], cameras: [], places: [], sure: false }], stranger: [tr('Thấy người chưa quen'), 'user-x', { cameras: [], places: [], sure: true, around: '', stays: 0 }], child: [tr('An toàn cho bé báo'), 'baby', { child: 0, alerts: [] }], arrival: [tr('Bé đi học về'), 'house', { child: 0, cameras: [], subjects: [], alerts: [], from: '15:30', to: '17:30', days: [1, 2, 3, 4, 5] }],
     sensor: [tr('Cảm biến báo'), 'activity', { sensors: [], becomes: 'high' }], weather: [tr('Nắng mưa'), 'cloud-rain', { becomes: 'rain', spots: [] }], checkin: [tr('Khách quen tới quầy'), 'coffee', { cameras: [] }], time: [tr('Tới giờ'), 'calendar-clock', { at: '08:00', days: [] }] },
   ifs: { hours: [tr('Trong khung giờ'), 'clock', { from: '22:00', to: '06:00', days: [] }], gap: [tr('Không lặp lại'), 'timer', { minutes: 10 }], who: [tr('Ai vừa được thấy'), 'users', { subjects: [], minutes: 30, not: false, here: false }], ask: [tr('AI nhìn và trả lời có'), 'sparkles', { text: '' }] },
-  thens: { notify: [tr('Gửi cảnh báo'), 'bell', { text: '' }], screen: [tr('Hiện lên màn hình quầy'), 'monitor', { text: '', minutes: 10 }], switch: [tr('Bật đèn hoặc còi'), 'lightbulb', { gadget: 0, seconds: 300 }], webhook: [tr('Gửi sang phần mềm khác'), 'webhook', { url: '' }] },
+  thens: { notify: [tr('Gửi cảnh báo'), 'bell', { text: '' }], screen: [tr('Hiện lên màn hình quầy'), 'monitor', { text: '', minutes: 10 }], switch: [tr('Điều khiển thiết bị'), 'lightbulb', { gadget: 0, seconds: 300 }], webhook: [tr('Gửi sang phần mềm khác'), 'webhook', { url: '' }] },
 };
 /** What the weather does at a place. Rain is only looked for while washing hangs there. */
 const WEATHER = { rain: tr('Có vẻ mưa mà đồ còn phơi'), sun: tr('Bắt đầu có nắng'), shade: tr('Hết nắng') };
@@ -33,6 +33,12 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
   const withMe = s => (s.adminId === state.user.id ? tr`${s.name} (Tôi)` : s.name);
   const subjectName = id => { const s = state.subjects.find(s => s.id === id); return s ? withMe(s) : tr('tên đã xoá'); };
 
+  const switchWords = x => {
+    const g = state.gadgets.find(g => g.id === x.gadget), name = g?.name ?? '...';
+    if (g?.kind === 'curtain') return x.level === 0 ? tr`đóng ${name}` : (x.level ?? 100) === 100 ? tr`mở ${name}` : tr`mở ${name} ${x.level}%`;
+    return x.level ? tr`bật ${name}, độ sáng ${x.level}%` : tr`bật ${name}`;
+  };
+
   /** One block in words. */
   const says = {
     when: w => ({ seen: () => tr`Camera thấy ${(w.sees ?? []).map(s => SEES[s].toLowerCase()).join(', ')} ở ${where(w) || '...'}${w.me === 'run' ? tr(', kể cả khi chỉ có Tôi') : ''}`,
@@ -44,7 +50,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
       weather: () => tr`${WEATHER[w.becomes]} ở ${list(w.spots.map(id => spots.find(s => s.id === id)?.name ?? tr('chỗ đã xoá'))) || '...'}`,
       sensor: () => { const chosen = sensors.filter(s => w.sensors.includes(s.id)); return `${list(chosen.map(s => s.name)) || '...'} ${chosen.length ? turns(...chosen).find(([k]) => k === w.becomes)?.[1] ?? '...' : ''}`.trim(); } })[w.kind](),
     ifs: x => ({ hours: () => tr`từ ${x.from} đến ${x.to}${onDays(x.days)}`, gap: () => tr`cách nhau ít nhất ${length(x.minutes * 60)}`, who: () => { const names = x.subjects?.length ? x.subjects.map(subjectName).join(', ') : tr('ai trong nhà'), time = length(x.minutes * 60); return x.not ? tr`${time} qua không thấy ${names}` : x.here ? tr`${time} qua có thấy ${names} ở cùng camera` : tr`${time} qua có thấy ${names}`; }, ask: () => tr`AI thấy đúng: ${x.text}` })[x.kind](),
-    thens: x => ({ notify: () => tr('gửi cảnh báo'), screen: () => tr('hiện lên màn hình quầy'), switch: () => tr`bật ${state.gadgets.find(g => g.id === x.gadget)?.name ?? '...'}`, webhook: () => tr`gửi tới ${x.host || tr('phần mềm khác')}` })[x.kind](),
+    thens: x => ({ notify: () => tr('gửi cảnh báo'), screen: () => tr('hiện lên màn hình quầy'), switch: () => switchWords(x), webhook: () => tr`gửi tới ${x.host || tr('phần mềm khác')}` })[x.kind](),
   };
   const sentence = a => `${[says.when(a.when), ...a.ifs.map(says.ifs)].join(', ')}. ${tr`Thì ${a.thens.map(says.thens).join(', ')}.`}`;
 
@@ -143,7 +149,7 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
     const put = (lane, kind) => {
       const block = { kind, ...structuredClone(BLOCKS[lane][kind][2]) };
       if (block.cameras && kind !== 'checkin' && state.cameras.length === 1) block.cameras = [state.cameras[0].id];
-      if (kind === 'switch') block.gadget = state.gadgets.find(g => g.kind !== 'lock')?.id ?? 0;
+      if (kind === 'switch') block.gadget = (state.gadgets.find(g => g.kind === 'light') ?? state.gadgets.find(g => g.kind !== 'lock'))?.id ?? 0;
       if (kind === 'notify' && next.when?.kind === 'arrival') block.text = '{note}';
       if (lane === 'when') { next.when = block; if (kind === 'arrival') next.ifs = []; else if (NO_AI.includes(kind)) next.ifs = next.ifs.filter(x => x.kind !== 'ask'); } else next[lane].push(block);
       changed();
@@ -262,11 +268,20 @@ export default function automationsOf({ h, main, button, iconButton, field, sele
         notify: () => [message(x, tr('Có người ở {camera} lúc {giờ}'))],
         screen: () => [message(x, tr('{tên}: {ghi chú}')), field(tr('Giữ trên màn hình'), pick(x, 'minutes', [2, 5, 10, 30, 60], v => length(v * 60)))],
         switch: () => {
-          const usable = state.gadgets.filter(g => g.kind !== 'lock'), g = usable.find(y => y.id === x.gadget) ?? usable[0];
-          if (!g) return [h('p', { className: 'info' }, tr('Chưa có đèn hoặc còi nào nối với app.'), ' ', h('a', { href: '#/settings/gadgets' }, tr('Tìm thiết bị')))];
+          const usable = state.gadgets.filter(g => ['light', 'siren', 'curtain'].includes(g.kind)), g = usable.find(y => y.id === x.gadget) ?? usable[0];
+          if (!g) return [h('p', { className: 'info' }, tr('Chưa có đèn, còi hay rèm nào nối với app.'), ' ', h('a', { href: '#/settings/gadgets' }, tr('Tìm thiết bị')))];
           x.gadget = g.id;
+          const device = field(tr('Thiết bị', 1), select(usable.map(y => [String(y.id), y.name]), String(g.id), v => { x.gadget = +v; x.level = null; x.seconds ||= 300; changed(); draw(); }));
+          if (g.kind === 'curtain') {
+            x.level ??= 100;
+            return [h('div', { className: 'pair' }, device, field(tr('Làm gì'), pick(x, 'level', [100, 75, 50, 25, 0], v => (v === 100 ? tr('Mở hết') : v === 0 ? tr('Đóng') : tr`Mở ${v}%`))))];
+          }
+          x.seconds ||= 300;
+          x.level ??= null; // sent as null: left out, the server keeps the level the action had
           if (g.kind === 'siren' && x.seconds > 300) x.seconds = 60;
-          return [h('div', { className: 'pair' }, field(tr('Thiết bị', 1), select(usable.map(y => [String(y.id), y.name]), String(g.id), v => { x.gadget = +v; changed(); draw(); })), field(tr('Rồi tắt sau'), pick(x, 'seconds', [30, 60, 300, 900, 3600].filter(s => g.kind !== 'siren' || s <= 300), length)))];
+          const levels = [...new Set([25, 50, 75, 100, x.level].filter(Boolean))].sort((a, b) => a - b);
+          return [h('div', { className: 'pair' }, device, field(tr('Rồi tắt sau'), pick(x, 'seconds', [30, 60, 300, 900, 3600].filter(s => g.kind !== 'siren' || s <= 300), length))),
+            g.kind === 'light' && (g.dims || x.level) && field(tr('Độ sáng'), select([['', tr('Như lần trước')], ...levels.map(v => [String(v), `${v}%`])], String(x.level ?? ''), v => { if (v) x.level = +v; else x.level = null; changed(); }))].filter(Boolean);
         },
         webhook: () => { const url = h('input', { type: 'url', value: x.url ?? '', required: !x.host, maxLength: 500, autocomplete: 'off', spellcheck: false, placeholder: x.host ? tr`Đang dùng ${x.host}. Dán vào đây để đổi` : 'https://', oninput: () => { x.url = url.value; changed(); } }); return [field(tr('Địa chỉ webhook'), url, tr('Dán địa chỉ https của phần mềm nhận, như máy bán hàng, Zapier hay Make. Địa chỉ được mã hoá và không hiện lại.'))]; },
       })[x.kind](),

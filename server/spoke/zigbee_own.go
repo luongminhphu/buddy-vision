@@ -96,7 +96,9 @@ type driverLine struct {
 		Unit     string   `json:"unit"`
 		Switch   bool     `json:"switch"`
 		Set      bool     `json:"set"`
+		Stop     bool     `json:"stop"`
 		Value    *float64 `json:"value"`
+		Covering *int     `json:"covering"` // the type a covering names, if it does
 	} `json:"points"`
 }
 
@@ -441,6 +443,25 @@ func pointNames(l *driverLine) map[string]string {
 	return names
 }
 
+// switchOf is the name of the switch that a level belongs to: that of the same endpoint, or else the only one.
+func switchOf(l *driverLine, names map[string]string, level string) string {
+	from, _, _ := strings.Cut(level, "/")
+	var all []string
+	for _, p := range l.Points {
+		if !p.Switch {
+			continue
+		}
+		if at, _, _ := strings.Cut(p.ID, "/"); at == from {
+			return names[p.ID]
+		}
+		all = append(all, names[p.ID])
+	}
+	if len(all) == 1 {
+		return all[0]
+	}
+	return ""
+}
+
 // zigbeeSays writes a line of the driver into the gateway's devices.
 func (s *Station) zigbeeSays(l *driverLine) {
 	g := s.entrance()
@@ -496,7 +517,24 @@ func (s *Station) zigbeeSays(l *driverLine) {
 			if !slices.Contains(Measures, measures) || l.Lock && measures == OnOff {
 				continue
 			}
-			point := t.has(Point{ID: names[p.ID], Measures: measures, Unit: p.Unit, Switch: p.Switch && !l.Lock, raw: p.ID})
+			settable := p.Set && !l.Lock && (measures == Level || measures == Position)
+			of := ""
+			if measures == Level {
+				of = switchOf(l, names, p.ID)
+			}
+			next := Point{ID: names[p.ID], Measures: measures, Unit: p.Unit, Switch: p.Switch && !l.Lock, raw: p.ID, Set: settable, Of: of}
+			if settable && measures == Position {
+				kind := -1
+				if p.Covering != nil {
+					kind = *p.Covering
+				}
+				curtain := covering(kind, l.Maker+" "+l.Model, t.Name)
+				if strings.HasPrefix(p.ID, "tuya") { // Tuya's motors of this kind also move gates
+					curtain = min(curtain, coverAsk)
+				}
+				next.judge(curtain, p.Stop)
+			}
+			point := t.has(next)
 			if point == nil {
 				continue
 			}

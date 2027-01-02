@@ -3,10 +3,14 @@
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
 
-const GADGETS = { light: [tr('Đèn'), 'lightbulb'], siren: [tr('Còi'), 'siren'], lock: [tr('Khoá cửa'), 'lock'] };
+const GADGETS = { light: [tr('Đèn'), 'lightbulb'], siren: [tr('Còi'), 'siren'], lock: [tr('Khoá cửa'), 'lock'], curtain: [tr('Rèm'), 'blinds'] };
+// A later version's kind is shown by its name, with nothing to press.
+const kindOf = g => GADGETS[g.kind] ?? [tr('Thiết bị'), 'plug'];
+// The slider order that still waits, by gadget: whatever is pressed next replaces it.
+const waiting = new Map();
 const KINDS = { person: tr('Người'), vehicle: tr('Xe'), pet: tr('Vật nuôi'), motion: tr('Chuyển động') };
 
-export default function homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone }) {
+export default function homesOf({ h, button, iconButton, field, select, empty, api, run, section, confirm, dialog, when, fit, state, can, helpLink, cameraHref, cameraName, sortedCameras, condition, heading, clock, phone, keepFocus }) {
   const nameOf = home => home.id === 0 ? tr('Nhà có máy chủ') : home.name;
   const far = () => state.homes.homes.some(x => x.id !== 0);
   const length = s => (s < 60 ? tr`${s} giây` : s < 3600 ? tr`${s / 60} phút` : s === 3600 ? tr('1 giờ') : tr`${s / 3600} giờ`);
@@ -57,34 +61,58 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
         : [h('dl', {}, condition('off', tr('Đang tắt'))), state.cameras.length ? h('div', { className: 'row end' }, button('sun', tr('Bật hoạt động thường nhật'), () => chooseRhythm(reload))) : h('p', { className: 'muted' }, tr('Bạn chưa được xem camera nào.'))]].flat());
   });
 
-  /* ---------- lights, sirens and locks ---------- */
+  /* ---------- lights, sirens, curtains and locks ---------- */
 
   const homeName = id => nameOf(state.homes.homes.find(x => x.id === id) ?? { id });
   const beside = g => (g.cameraId ? cameraName(g.cameraId) : far() ? homeName(g.node) : tr('Cổng thiết bị'));
 
   const gadgetState = g => g.problem || (g.isOn ? g.offAt ? tr`Đang bật, tự tắt lúc ${clock(g.offAt)}` : tr('Đang bật') : g.switchedAt ? g.kind === 'lock' ? tr`Mở gần nhất ${when(g.switchedAt)}` : tr`Đã tắt ${when(g.switchedAt)}` : tr('Chưa bấm lần nào'));
+  const curtainState = g => g.problem || (g.level === null ? tr('Chưa rõ đang mở bao nhiêu') : g.level <= 0 ? tr('Đã đóng') : g.level >= 100 ? tr('Đã mở hết') : tr`Đang để mở ${Math.round(g.level)}%`);
+
   function gadgetRow(g, reload) {
-    const press = (on, ask) => async e => {
+    const curtain = g.kind === 'curtain', state_ = h('small', { className: g.problem ? 'failed' : '', role: 'status' }, curtain ? curtainState(g) : gadgetState(g));
+    const send = (control, body, done) => {
+      state_.textContent = tr('Đang gửi…');
+      return run(control, async () => {
+        try { await api('POST', `/api/gadgets/${g.id}/switch`, body); } finally { await reload(); }
+        if (curtain) setTimeout(() => reload().catch(() => {}), 8000); // it is on its way for a while
+      }, done);
+    };
+    const press = (body, done, ask) => async e => {
       const b = e.currentTarget;
       if (ask && !await confirm(ask, tr('Bật'))) return;
-      await run(b, async () => { try { await api('POST', `/api/gadgets/${g.id}/switch`, { on }); } finally { await reload(); } }, on ? tr`Đã bật ${g.name}` : tr`Đã tắt ${g.name}`);
+      clearTimeout(waiting.get(g.id));
+      await send(b, body, done);
+    };
+    // The order goes when the slider is let go; the arrow keys tell each step, so it waits for the last one.
+    const slide = (name, help, min, body) => {
+      const at = g.level === null ? null : Math.max(min, Math.round(g.level)), out = h('output', {}, at === null ? '' : `${at}%`);
+      const input = h('input', { type: 'range', min, max: 100, step: 1, 'aria-label': `${name} ${g.name}`, oninput: () => { out.textContent = `${input.value}%`; },
+        onchange: () => { clearTimeout(waiting.get(g.id)); waiting.set(g.id, setTimeout(() => send(input, body(+input.value), curtain ? tr`${g.name} đang chạy` : tr`Đã chỉnh ${g.name}`), 600)); } });
+      input.value = at ?? min;
+      return h('div', { className: 'range' }, h('span', {}, name, helpLink(help)), out, input); // a label would pass a tap on its words to the "?"
     };
     const may = can(g.kind === 'lock' ? 'admin' : 'operator');
-    return h('li', { className: 'switching' }, icon(GADGETS[g.kind][1]), h('div', {}, h('strong', {}, g.name), h('small', { className: g.problem ? 'failed' : '' }, gadgetState(g))),
-      may && (g.kind === 'lock' ? button('', tr('Mở'), press(true, tr`Mở ${g.name}? Khoá tự đóng lại sau 10 giây.`), { 'aria-label': tr`Mở ${g.name}` })
-        : [!g.isOn && button('', tr('Bật'), press(true, g.kind === 'siren' && tr`Bật ${g.name}? Còi tự tắt sau 1 phút.`), { 'aria-label': tr`Bật ${g.name}` }), (g.isOn || g.problem) && button('', tr('Tắt'), press(false), { 'aria-label': tr`Tắt ${g.name}` })]));
+    const act = (text, body, done, ask) => button('', text, press(body, done, ask), { 'aria-label': `${text} ${g.name}` });
+    if (!GADGETS[g.kind]) return h('li', {}, icon(kindOf(g)[1]), h('div', {}, h('strong', {}, g.name)));
+    return h('li', { className: 'switching' }, icon(kindOf(g)[1]), h('div', {}, h('strong', {}, g.name), state_),
+      may && (g.kind === 'lock' ? act(tr('Mở'), { on: true }, tr`Đã bật ${g.name}`, tr`Mở ${g.name}? Khoá tự đóng lại sau 10 giây.`)
+        : curtain ? [h('span', { className: 'acts' }, act(tr('Mở'), { on: true }, tr`Đang mở ${g.name}`), g.stops && act(tr('Dừng'), { stop: true }, tr`Đã dừng ${g.name}`), act(tr('Đóng'), { on: false }, tr`Đang đóng ${g.name}`)),
+          slide(tr('Độ mở'), 'curtain', 0, level => ({ level }))]
+        : [!g.isOn && act(tr('Bật'), { on: true }, tr`Đã bật ${g.name}`, g.kind === 'siren' && tr`Bật ${g.name}? Còi tự tắt sau 1 phút.`), (g.isOn || g.problem) && act(tr('Tắt'), { on: false }, tr`Đã tắt ${g.name}`),
+          g.dims && slide(tr('Độ sáng'), 'dim', 1, level => ({ on: true, level }))]));
   }
 
   function editGadget(g, done) {
     const next = { ...g, kind: g.kind || 'light', name: g.id ? g.name : '' }, save = h('button', { className: 'primary' }, tr('Lưu'));
     const name = h('input', { type: 'text', value: next.name, required: true, maxLength: 60, placeholder: tr('Đèn sân') });
-    const hint = h('small', {}), say = () => { hint.textContent = { light: tr('Người vận hành bấm được, lời nhắc tự bật được.'), siren: tr('Tự tắt sau nhiều nhất 5 phút.'), lock: tr('Chỉ quản trị viên bấm được. Lời nhắc không bao giờ tự mở khoá.') }[next.kind]; };
+    const hint = h('small', {}), say = () => { hint.textContent = { curtain: tr('Người vận hành mở đóng được, Tự động hoá cũng vậy.'), light: tr('Người vận hành bấm được, lời nhắc tự bật được.'), siren: tr('Tự tắt sau nhiều nhất 5 phút.'), lock: tr('Chỉ quản trị viên bấm được. Lời nhắc không bao giờ tự mở khoá.') }[next.kind]; };
     say();
     const el = dialog(g.id ? tr('Sửa thiết bị') : tr('Thêm thiết bị'), h('form', { onsubmit: e => {
       e.preventDefault();
       run(save, async () => { await api(g.id ? 'PUT' : 'POST', g.id ? `/api/gadgets/${g.id}` : '/api/gadgets', { ...next, name: name.value }); el.close(); await done(); }, tr('Đã lưu thiết bị'));
     } }, h('div', { className: 'stack' }, g.cameraId && h('p', { className: 'muted' }, tr`Nối với camera ${cameraName(g.cameraId)}. Camera không cho biết dây này nối tới gì, nên bạn hãy chọn.`),
-      h('div', { className: 'pair' }, field(tr('Đây là'), select(Object.entries(GADGETS).filter(([k]) => k !== 'lock' || g.cameraId).map(([k, [text]]) => [k, text]), next.kind, v => { next.kind = v; say(); })), field(tr('Tên gọi'), name)), hint, h('div', { className: 'row end' }, save))), undefined, { guarded: true });
+      h('div', { className: 'pair' }, field(tr('Đây là'), select(Object.entries(GADGETS).filter(([k]) => (k === 'curtain') === (g.kind === 'curtain') && (k !== 'lock' || g.cameraId)).map(([k, [text]]) => [k, text]), next.kind, v => { next.kind = v; say(); })), field(tr('Tên gọi'), name)), hint, h('div', { className: 'row end' }, save))), undefined, { guarded: true });
     name.focus();
   }
 
@@ -95,15 +123,15 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
       offer.replaceChildren(...[found.length ? h('ul', { className: 'people' }, found.map(g => h('li', {}, icon('plug'), h('div', {}, h('strong', {}, cameraName(g.cameraId)), h('small', {}, g.option.startsWith('relay/') ? tr`Ngõ ra ${g.name}` : tr`Lệnh ${g.name}`)), button('plus', tr('Thêm'), () => editGadget(g, reload), { 'aria-label': tr`Thêm ${g.name} của ${cameraName(g.cameraId)}` }))))
         : h('p', { className: 'info' }, tr('Không camera nào có thêm ngõ ra hoặc lệnh bật tắt.')), silent.length > 0 && h('p', { className: 'told failed' }, icon('triangle-alert'), h('span', {}, tr`Chưa hỏi được: ${silent.map(cameraName).join(', ')}`))].filter(Boolean));
     }));
-    box.replaceChildren(...[h('h2', {}, icon('lightbulb'), tr('Thiết bị thông minh'), helpLink('gadgets')), h('p', { className: 'muted' }, tr('Đèn, còi, khoá nối vào camera, hoặc nối qua cổng thiết bị bên dưới. Lời nhắc và Tự động hoá bật được đèn và còi, kể cả khi camera thấy người ở nhà khác.')),
-      h('ul', { className: 'people' }, list.map(g => h('li', {}, icon(GADGETS[g.kind][1]), h('div', {}, h('strong', {}, g.name), h('small', {}, `${GADGETS[g.kind][0]}, ${beside(g)}`)), iconButton('pencil', tr`Sửa ${g.name}`, () => editGadget(g, reload)),
+    box.replaceChildren(...[h('h2', {}, icon('lightbulb'), tr('Thiết bị thông minh'), helpLink('gadgets')), h('p', { className: 'muted' }, tr('Đèn, còi, khoá, rèm nối vào camera hoặc cổng thiết bị bên dưới. Lời nhắc và Tự động hoá bật được đèn và còi, kể cả khi camera thấy người ở nhà khác.')),
+      h('ul', { className: 'people' }, list.map(g => h('li', {}, icon(kindOf(g)[1]), h('div', {}, h('strong', {}, g.name), h('small', {}, `${kindOf(g)[0]}, ${beside(g)}`)), GADGETS[g.kind] && iconButton('pencil', tr`Sửa ${g.name}`, () => editGadget(g, reload)),
         iconButton('trash-2', tr`Gỡ ${g.name}`, async e => { const c = e.currentTarget; if (await confirm(tr`Gỡ ${g.name}? Lời nhắc sẽ không bật thiết bị này nữa.`, tr('Gỡ'))) { await run(c, () => api('DELETE', `/api/gadgets/${g.id}`), tr('Đã gỡ thiết bị')); reload(); } })))),
       !list.length && h('p', {}, tr('Chưa có thiết bị nào.')), h('div', { className: 'row end' }, find), offer].filter(Boolean));
   });
 
   /** In a reminder: what it switches on besides telling the family. */
   function switching(watch) {
-    const usable = state.gadgets.filter(g => g.kind !== 'lock');
+    const usable = state.gadgets.filter(g => g.kind === 'light' || g.kind === 'siren');
     if (!usable.length) return undefined;
     watch.switches ??= [];
     const box = h('div', { className: 'pair' }), draw = () => {
@@ -165,12 +193,12 @@ export default function homesOf({ h, button, iconButton, field, select, empty, a
     const body = h('div', { className: 'stack' });
     const draw = () => {
       const { shared: theirs, now } = state.rhythm, shared = now ? [{ ...now, name: '' }, ...theirs] : theirs, homes = state.homes.homes.filter(x => can('admin') || x.cameras.length > 0);
-      body.replaceChildren(...[h('section', { className: 'card' }, h('h2', {}, icon('sun'), tr('Hoạt động thường nhật'), helpLink('rhythm'), h('a', { href: '#/settings/rhythm' }, state.rhythm.mine ? tr('Của tôi') : tr('Bật cho nhà tôi'))),
+      keepFocus(body, () => body.replaceChildren(...[h('section', { className: 'card' }, h('h2', {}, icon('sun'), tr('Hoạt động thường nhật'), helpLink('rhythm'), h('a', { href: '#/settings/rhythm' }, state.rhythm.mine ? tr('Của tôi') : tr('Bật cho nhà tôi'))),
         shared.length ? h('ul', { className: 'people' }, shared.map(rhythmRow)) : h('p', { className: 'muted' }, tr('Chưa ai chia sẻ hoạt động thường nhật với bạn. Người sống ở đó tự bật trong Cài đặt của họ.'))),
       homes.length ? fit(h('div', {}, homes.map(x => homeCard(x, reload))), 340) : empty('house', tr('Chưa có nhà nào'), tr('Bạn chưa được xem camera ở nhà nào.')),
-      can('admin') && !far() && h('p', { className: 'info' }, tr('Nối thêm nhà khác bằng một thiết bị nhỏ luôn bật ở đó, như Raspberry Pi 4.'), ' ', h('a', { href: '#/manage' }, tr('Thêm nhà')))].filter(Boolean));
+      can('admin') && !far() && h('p', { className: 'info' }, tr('Nối thêm nhà khác bằng một thiết bị nhỏ luôn bật ở đó, như Raspberry Pi 4.'), ' ', h('a', { href: '#/manage' }, tr('Thêm nhà')))].filter(Boolean)));
     };
-    const reload = async () => { await load(); draw(); };
+    const reload = async () => { await load(); if (!body.querySelector('input[type=range]:active')) draw(); };
     draw();
     reload().catch(() => {}); // what is shown stays; the bar on top tells about a lost connection
     main.replaceChildren(heading(tr('Địa điểm'), can('admin') && phone.matches && h('a', { className: 'button', href: '#/manage' }, icon('network'), tr('Quản trị')), can('admin') && h('a', { className: 'button', href: '#/settings/rules' }, icon('settings'), tr('Quy tắc'))), body);

@@ -76,7 +76,7 @@ func (a *app) relearn() {
 // sentFirst says whether this one may be switched on before that is written down. Of sirens only one that our own driver
 // sounds may: it ends by itself. Any other, such as a plain plug or one behind MQTT, has nothing but off_at to end it.
 func (g gadget) sentFirst(own func(string) bool) bool {
-	return g.Device != "" && g.Node == 0 && g.Kind != "lock" && (g.Kind != "siren" || strings.HasPrefix(g.Option, "alarm") && own(g.Device))
+	return g.Device != "" && g.Node == 0 && g.Kind != "lock" && g.Kind != "curtain" && (g.Kind != "siren" || strings.HasPrefix(g.Option, "alarm") && own(g.Device))
 }
 
 // atOnceFor is called by the station the moment a sensor of this machine gets into another state. It must not wait.
@@ -106,6 +106,7 @@ func (a *app) atOnceFor(sensorID int64, state string, value *float64, at int64) 
 		targets := make([]gadget, len(x.Thens))
 		for i, t := range x.Thens {
 			targets[i] = q.gadgets[t.Gadget]
+			targets[i].set = t.level()
 		}
 		go a.switchAtOnce(x, o, targets)
 	}
