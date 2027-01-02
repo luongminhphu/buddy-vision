@@ -1,8 +1,9 @@
-//! Looks closer than the whole picture allows, and adds up faint sightings over the pictures of one event.
+//! Looks closer than the whole picture allows, and asks for a second opinion.
 //!
-//! The whole picture, shrunk to 416 px, loses who is far away or in the dark. So each picture gets one more look, at a
-//! window cut out at its own sharpness, where something moved or the whole look was faintly suspicious. A faint sighting
-//! counts as log-odds, and sightings in about the same place add up.
+//! The whole picture, shrunk to 416 px, loses who is far away or in the dark. So the pictures of an event get one more look,
+//! at a window cut out at its own sharpness, where something moved or the whole look was faintly suspicious. Whoever either
+//! look may have seen is looked at once more, mirrored and at another size, and told only if the two looks together say
+//! more likely than not. A person keeps the score; a branch, an animal's leg or a hydrant mostly does not.
 
 use image::{RgbImage, imageops};
 use tract_onnx::prelude::*;
@@ -10,19 +11,10 @@ use tract_onnx::prelude::*;
 use crate::people::{self, FAINT, Finder, LEAST, MOST, Person, SIDE, overlap};
 
 const SUSPICIOUS: f32 = 0.1; // worth a closer look
-// Of the picture's height, for who only the window or added evidence finds: passers-by far away are nobody's business.
+// Of the picture's height, for who the whole look is not sure of: passers-by far away are nobody's business.
 const SMALLEST: f32 = 1.0 / 20.0;
-const MISSED: f32 = 0.7; // taken back for a look that saw nothing there
 const GREY: u32 = 160; // wide, to see what moved
-const ENOUGH: f32 = 0.6; // as sure as added sightings have to make it
-const LARGE: f32 = 64.0; // pixels high in the whole look: whoever is, that look sees
 const EVENTS: usize = 8; // remembered at once, as many as the server looks at
-
-struct Spot {
-    frame: [f32; 4],
-    evidence: f32,
-    moved: bool,
-}
 
 struct Grey {
     width: usize,
@@ -56,18 +48,15 @@ impl Watches {
     }
 }
 
-/// The pictures of one event, one after the other. Each is looked at whole and once more close up. A faint sighting counts
-/// as log-odds, and sightings in about the same place add up.
+/// What is remembered of one event: the picture before, and where was looked closely.
 #[derive(Default)]
 struct Watch {
     last: Option<Grey>,
     looked: Vec<[f32; 4]>,
-    spots: Vec<Spot>,
 }
 
 impl Watch {
-    /// The people in the next picture: all that the whole look is sure of, as without any of this, and those not large
-    /// that moved and that the window or the added sightings tell of.
+    /// The people in the next picture.
     fn see(&mut self, finder: &mut dyn Finder, picture: &RgbImage) -> TractResult<Vec<Person>> {
         let (w, h) = (picture.width() as f32, picture.height() as f32);
         if w < 16.0 || h < 16.0 {
@@ -77,8 +66,7 @@ impl Watch {
         let moving = self.last.as_ref().and_then(|last| moving(last, &grey));
         let mut sightings = people::all(finder, picture, SUSPICIOUS)?;
         let sure = sightings.iter().filter(|p| p.score >= LEAST).count(); // they come first
-        let window = self.window(picture, &sightings, moving.as_deref().map(|m| (&grey, m)));
-        if let Some([x, y, side, _]) = window {
+        if let Some([x, y, side, _]) = self.window(picture, &sightings, moving.as_deref().map(|m| (&grey, m))) {
             let cut = imageops::crop_imm(picture, x as u32, y as u32, side as u32, side as u32).to_image();
             for mut p in people::all(finder, &cut, FAINT)? {
                 p.frame[0] += x;
@@ -87,49 +75,21 @@ impl Watch {
             }
             self.looked.push([x, y, side, side]);
         }
-
-        let whole = SIDE as f32 / w.max(h); // how much the whole look shrinks
         self.last = Some(grey);
-        let grey = self.last.as_ref().unwrap();
-        let enough = logit(ENOUGH) - logit(FAINT) - 1e-4;
+
         let mut order: Vec<(bool, Person)> = sightings.into_iter().enumerate().map(|(i, p)| (i < sure, p)).collect();
-        // A deer's head or legs close up are easily taken for a person, and who is that large the whole look must be sure of.
-        order.retain(|(today, p)| *today || p.score >= FAINT && p.frame[3] >= h * SMALLEST && p.frame[3] * whole < LARGE);
-        order.sort_by(|a, b| b.1.score.total_cmp(&a.1.score)); // the surest takes its place first
-        let mut fresh: Vec<Spot> = vec![];
-        let mut seen = vec![];
-        for (today, person) in order {
-            let moved = moving.as_deref().is_some_and(|m| share(grey, m, person.frame) > 0.08);
-            let mut spot = match self.spots.iter().position(|s| near(&s.frame, &person.frame)) {
-                Some(i) => self.spots.swap_remove(i),
-                None => Spot { frame: person.frame, evidence: 0.0, moved: false },
-            };
-            spot.evidence = (spot.evidence + logit(person.score.min(0.97)) - logit(FAINT)).min(4.0);
-            spot.frame = person.frame;
-            spot.moved |= moved;
-            // What stands still is neither added up nor taken from the window alone: a fire hydrant scores 0.4 in the
-            // whole look of every picture, and 0.7 close up.
-            if today || spot.moved && (person.score >= LEAST || spot.evidence >= enough) {
-                seen.push((today, person));
-            }
-            fresh.push(spot);
-        }
-        // What was not seen again loses, if this picture could have shown it.
-        for mut s in self.spots.drain(..) {
-            let [x, y, sw, sh] = s.frame;
-            let inside = |[wx, wy, side, _]: [f32; 4]| (wx..wx + side).contains(&(x + sw / 2.0)) && (wy..wy + side).contains(&(y + sh / 2.0));
-            if sh * whole >= 40.0 || window.is_some_and(inside) {
-                s.evidence -= MISSED;
-            }
-            if s.evidence > 0.0 {
-                fresh.push(s);
-            }
-        }
-        self.spots = fresh;
+        order.retain(|(whole, p)| *whole || p.score >= FAINT && p.frame[3] >= h * SMALLEST);
         let size = |p: &Person| p.frame[2] * p.frame[3];
-        seen.sort_by(|a, b| b.0.cmp(&a.0).then(size(&b.1).total_cmp(&size(&a.1)))); // the whole look's are never crowded out
-        seen.truncate(MOST);
-        let mut seen: Vec<Person> = seen.into_iter().map(|s| s.1).collect();
+        order.sort_by(|a, b| b.0.cmp(&a.0).then(size(&b.1).total_cmp(&size(&a.1)))); // the whole look's first
+        let mut seen = vec![];
+        for (_, person) in order {
+            if seen.len() == MOST {
+                break;
+            }
+            if again(finder, picture, &person)? {
+                seen.push(person);
+            }
+        }
         seen.sort_by(|a, b| size(b).total_cmp(&size(a)));
         Ok(seen)
     }
@@ -178,6 +138,19 @@ impl Watch {
     }
 }
 
+/// The second opinion: a cut around who was seen, mirrored, in which the find is a quarter as high (or wide) as the cut,
+/// as far as there is picture. True if the two scores add up to 1, that is, their log-odds to nothing or more.
+fn again(finder: &mut dyn Finder, picture: &RgbImage, person: &Person) -> TractResult<bool> {
+    let [x, y, w, h] = person.frame;
+    let (pw, ph) = (picture.width() as f32, picture.height() as f32);
+    let side = (4.0 * w.max(h)).floor().max(16.0);
+    let (cw, ch) = (side.min(pw), side.min(ph));
+    let (left, top) = ((x + w / 2.0 - cw / 2.0).clamp(0.0, pw - cw).floor(), (y + h / 2.0 - ch / 2.0).clamp(0.0, ph - ch).floor());
+    let cut = imageops::flip_horizontal(&imageops::crop_imm(picture, left as u32, top as u32, cw as u32, ch as u32).to_image());
+    let there = [cw - (x - left) - w, y - top, w, h];
+    Ok(people::all(finder, &cut, 1.0 - person.score)?.iter().any(|p| overlap(&p.frame, &there) > 0.3))
+}
+
 /// Adds what the window showed: the same person is kept once, as sure as the surer look. The first `sure` ones are what
 /// the whole look is sure of, and stay as they are.
 fn join(sightings: &mut Vec<Person>, sure: usize, new: Person) {
@@ -191,18 +164,6 @@ fn join(sightings: &mut Vec<Person>, sure: usize, new: Person) {
         Some(i) if i >= sure && sightings[i].score < new.score => sightings[i] = new,
         Some(_) => {}
     }
-}
-
-/// About the same place for somebody who may have walked on for a picture or two.
-fn near(a: &[f32; 4], b: &[f32; 4]) -> bool {
-    let tall = a[3].max(b[3]);
-    tall < 1.7 * a[3].min(b[3])
-        && ((a[0] + a[2] / 2.0) - (b[0] + b[2] / 2.0)).abs() < tall
-        && ((a[1] + a[3] / 2.0) - (b[1] + b[3] / 2.0)).abs() < tall / 2.0
-}
-
-fn logit(p: f32) -> f32 {
-    (p / (1.0 - p)).ln()
 }
 
 fn grey(picture: &RgbImage) -> Grey {
@@ -229,14 +190,6 @@ fn moving(last: &Grey, now: &Grey) -> Option<Vec<bool>> {
     let least = (4 * middle(own.clone())).clamp(14, 48); // above the noise of a dark picture
     let moving: Vec<bool> = own.iter().map(|&c| c > least).collect();
     (moving.iter().filter(|&&m| m).count() * 2 < moving.len()).then_some(moving)
-}
-
-/// How much of a frame moved.
-fn share(grey: &Grey, moving: &[bool], [x, y, w, h]: [f32; 4]) -> f32 {
-    let cell = |v: f32, most: usize| ((v / grey.of) as usize).min(most - 1);
-    let (left, right, top, bottom) = (cell(x, grey.width), cell(x + w, grey.width), cell(y, grey.height), cell(y + h, grey.height));
-    let count = (top..=bottom).flat_map(|r| (left..=right).map(move |c| (r, c))).filter(|&(r, c)| moving[r * grey.width + c]).count();
-    count as f32 / ((bottom - top + 1) * (right - left + 1)) as f32
 }
 
 #[cfg(test)]
@@ -299,85 +252,61 @@ mod tests {
         }
     }
 
-    #[test]
-    fn who_is_large_in_the_whole_look_is_not_added_up() {
-        for (tall, told) in [(110, 1), (400, 0)] {
-            // 24 and 87 pixels high in the whole look
-            let (mut watch, mut finder) = (Watch::default(), White { sharp: usize::MAX, ..white() });
-            let mut see = |x| watch.see(&mut finder, &figure(Some([x, 500]), tall, 0.35)).unwrap().len();
-            assert_eq!((see(900), see(920), see(940)), (0, 0, told), "{tall}");
-        }
-    }
+    /// Sure as `first` in the whole look, and as `second` in the square cuts.
+    struct Twice(f32, f32);
 
-    #[test]
-    fn who_only_the_window_is_sure_of_must_have_moved() {
-        let still = picture(Some([900, 500]), 0.35); // faint in the whole look, sure close up
-        let (mut watch, mut finder) = (Watch::default(), white());
-        let mut see = |p: &RgbImage| watch.see(&mut finder, p).unwrap().len();
-        assert_eq!((see(&still), see(&still), see(&still)), (0, 0, 0));
-        let gone = picture(None, 0.0);
-        assert_eq!((see(&gone), see(&still), see(&still)), (0, 1, 1)); // once seen to move, standing still is enough
-    }
-
-    #[test]
-    fn faint_sightings_add_up_and_a_miss_takes_back() {
-        let (mut watch, mut finder) = (Watch::default(), White { sharp: usize::MAX, ..white() });
-        let faint = picture(Some([900, 500]), 0.35);
-        assert!(watch.see(&mut finder, &faint).unwrap().is_empty());
-        watch.see(&mut finder, &picture(Some([920, 505]), 0.35)).unwrap();
-        let seen = watch.see(&mut finder, &picture(Some([940, 505]), 0.35)).unwrap(); // walked two steps
-        assert!(seen.len() == 1 && seen[0].score < LEAST);
-
-        let (mut watch, mut finder) = (Watch::default(), White { sharp: usize::MAX, ..white() });
-        watch.see(&mut finder, &picture(Some([900, 500]), 0.3)).unwrap();
-        watch.spots[0].frame[3] = 300.0; // large enough for the whole look to have seen it
-        watch.see(&mut finder, &picture(None, 0.0)).unwrap();
-        assert!(watch.spots.is_empty()); // 0.54 - 0.7: forgotten
-    }
-
-    #[test]
-    fn what_stands_still_and_faint_is_nobody_and_so_is_what_only_the_window_sees_large() {
-        let (mut watch, mut finder) = (Watch::default(), White { sharp: usize::MAX, ..white() });
-        let hydrant = picture(Some([900, 500]), 0.35);
-        for _ in 0..6 {
-            assert!(watch.see(&mut finder, &hydrant).unwrap().is_empty());
-        }
-
-        /// Sees somebody large in the window, and nobody in the whole look.
-        struct Close;
-        impl Finder for Close {
-            fn find(&mut self, small: &RgbImage, _: f32, tell: &mut dyn FnMut(Cell)) -> TractResult<()> {
-                if small.width() == small.height() {
-                    tell(Cell { stride: 8, column: 0, row: 0, frame: [26.0, 26.0, 30f32.ln(), 40f32.ln()], score: 0.9 });
+    impl Finder for Twice {
+        fn find(&mut self, small: &RgbImage, least: f32, tell: &mut dyn FnMut(Cell)) -> TractResult<()> {
+            let sure = if small.width() == small.height() { self.1 } else { self.0 };
+            White { sharp: usize::MAX, ..white() }.find(small, 0.0, &mut |c| {
+                if sure >= least {
+                    tell(Cell { score: sure, ..c });
                 }
-                Ok(())
-            }
+            })
         }
-        let mut watch = Watch::default();
-        watch.see(&mut Close, &picture(None, 0.0)).unwrap();
-        assert!(watch.see(&mut Close, &picture(Some([900, 500]), 0.0)).unwrap().is_empty());
     }
 
-    /// Sure of somebody tiny in the whole look, and of eight larger ones only faintly.
+    #[test]
+    fn who_is_told_the_two_looks_must_find_more_likely_than_not() {
+        for (first, second, told) in [(0.9, 0.9, 1), (0.9, 0.05, 0), (0.6, 0.3, 0), (0.6, 0.45, 1), (0.3, 0.8, 1), (0.3, 0.4, 0)] {
+            let seen = Watch::default().see(&mut Twice(first, second), &picture(Some([900, 500]), 0.5)).unwrap();
+            assert_eq!(seen.len(), told, "{first} {second}");
+        }
+    }
+
+    #[test]
+    fn who_is_tiny_and_only_the_window_sees_is_nobody() {
+        for (tall, told) in [(48, 0), (60, 1)] {
+            // under and over a twentieth of 1080
+            let (mut watch, mut finder) = (Watch::default(), white());
+            watch.see(&mut finder, &picture(None, 0.0)).unwrap();
+            assert_eq!(watch.see(&mut finder, &figure(Some([900, 500]), tall, 0.0)).unwrap().len(), told, "{tall}");
+        }
+    }
+
+    /// Sure of somebody tiny in the whole look, and of nine larger ones only faintly.
     #[test]
     fn who_the_whole_look_is_sure_of_is_never_lost() {
         struct Crowd;
         impl Finder for Crowd {
             fn find(&mut self, small: &RgbImage, least: f32, tell: &mut dyn FnMut(Cell)) -> TractResult<()> {
-                if small.width() != small.height() {
-                    let mut at = |column, w: f32, h: f32, score: f32| {
+                if small.width() == small.height() {
+                    // the second look: in the middle, a quarter of the cut high
+                    tell(Cell { stride: 8, column: 26, row: 26, frame: [0.0, 0.0, 6.5f32.ln(), 13f32.ln()], score: 0.9 });
+                } else {
+                    let mut at = |column, row, w: f32, h: f32, score: f32| {
                         if score >= least {
-                            tell(Cell { stride: 32, column, row: 1, frame: [0.5, 0.5, (w / 32.0).ln(), (h / 32.0).ln()], score });
+                            tell(Cell { stride: 32, column, row, frame: [0.5, 0.5, (w / 32.0).ln(), (h / 32.0).ln()], score });
                         }
                     };
-                    at(0, 3.0, 6.0, 0.6); // 28 pixels high of 1080: under a twentieth
-                    (1..10).for_each(|c| at(c, 20.0, 60.0, 0.15));
+                    at(0, 1, 3.0, 6.0, 0.6); // 28 pixels high of 1080: under a twentieth
+                    (2..11).for_each(|c| at(c, 3, 10.0, 40.0, 0.3));
                 }
                 Ok(())
             }
         }
         let found = Watches::default().see(&mut Crowd, &picture(None, 0.0), 0x81, false).unwrap();
-        assert!(found.len() == 1 && found[0].frame[3] < 1080.0 / 20.0, "{}", found.len());
+        assert!(found.len() == MOST && found.iter().any(|p| p.frame[3] < 1080.0 / 20.0), "{}", found.len());
     }
 
     #[test]
@@ -405,23 +334,5 @@ mod tests {
         let moved = moving(&grey(vec![90; 100]), &grey(after)).unwrap();
         assert_eq!(moved.iter().filter(|&&m| m).count(), 1);
         assert!(moving(&grey((0..100).collect()), &grey((0..100).rev().collect())).is_none()); // day turned to night
-    }
-
-    #[test]
-    fn who_is_tiny_and_only_the_window_sees_is_nobody() {
-        struct Small(f32);
-        impl Finder for Small {
-            fn find(&mut self, small: &RgbImage, _: f32, tell: &mut dyn FnMut(Cell)) -> TractResult<()> {
-                if small.width() == small.height() {
-                    tell(Cell { stride: 8, column: 0, row: 0, frame: [26.0, 26.0, 2f32.ln(), (self.0 / 8.0).ln()], score: 0.9 });
-                }
-                Ok(())
-            }
-        }
-        for (tall, told) in [(40.0, 0), (60.0, 1)] {
-            let mut watch = Watch::default();
-            watch.see(&mut Small(tall), &picture(None, 0.0)).unwrap();
-            assert_eq!(watch.see(&mut Small(tall), &picture(Some([900, 500]), 0.0)).unwrap().len(), told, "{tall}");
-        }
     }
 }

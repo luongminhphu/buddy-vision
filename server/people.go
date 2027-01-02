@@ -82,7 +82,7 @@ const (
 )
 
 // sceneReader looks at one picture. tag is 0 for a picture for itself, else the event that it belongs to, with firstOfEvent
-// on its first: bv-face then looks closer where something moved and adds up faint sightings (face/src/closer.rs).
+// on its first: bv-face then looks closer where something moved and takes a second look at whom it found (face/src/closer.rs).
 type sceneReader = func(jpeg []byte, want, tag byte) (sceneSeen, error)
 
 const firstOfEvent byte = 0x80
