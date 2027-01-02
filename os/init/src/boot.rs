@@ -285,7 +285,6 @@ pub fn whole(file: &mut File, sum: &str) -> bool {
     good(file) || (sys::settle(file).is_ok() && good(file))
 }
 
-/// Reads so much, writes it down for good if it has to go somewhere, and shows each piece. The memory stays small.
 /// What is left free for the database's log while the copy is there: sixteen pieces of it, far more than the app writes
 /// in the minutes that an update takes.
 const LOG_ROOM: u64 = 256 << 20;
@@ -295,6 +294,7 @@ fn short_of(free: u64, size: u64) -> u64 {
     (size + LOG_ROOM).saturating_sub(free).div_ceil(1 << 20)
 }
 
+/// Reads so much, writes it down for good if it has to go somewhere, and shows each piece. The memory stays small.
 fn copy(from: &mut File, mut to: Option<&mut File>, size: u64, see: &mut dyn FnMut(&[u8])) -> Result<()> {
     let mut piece = vec![0; PIECE];
     let mut left = size;

@@ -186,8 +186,11 @@ and programs that only count stand for the busy database and API.
   start when the power comes back: once, by hand. A PC whose new kernel hangs in its first second, before the watchdog's driver, stays
   so until the plug is pulled; then the old system starts. A Raspberry Pi has no such gap.
 - **A Raspberry Pi 4 with an old boot loader in its EEPROM**, older than `tryboot_a_b`, does not try a new system: the update
-  is reported as failed and the old one stays. Its loader is brought up to date once with Raspberry Pi Imager. From which date
-  on it knows that has not been tried here.
+  is reported as failed and the old one stays. One that is older
+  still and knows no `autoboot.txt` may not start at all. Its loader is brought up to date once with Raspberry Pi Imager. From
+  which dates on it knows both has not been tried here.
+- **A USB stick that fails to read one sector** may answer nothing more until it is started anew (seen in the emulator only). Then
+  the loader cannot start the other system either, and tries again.
 - **Never tried on a real board.** The emulator has a Raspberry Pi 4 with its card, watchdog and network, and ours starts there. It has
   no Raspberry Pi 5, and in neither case the maker's firmware, which has to choose between the two places.
 

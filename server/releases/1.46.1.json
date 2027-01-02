@@ -1,8 +1,8 @@
 {
   "version": "1.46.1",
-  "date": "2027-01-02T19:18:00+07:00",
-  "title": {"vi": "Cập nhật báo khi ổ đĩa thiếu chỗ", "en": "Updates say when the disk is short of room"},
-  "better": [
-    {"vi": "Trên Buddy OS, khi ổ đĩa không đủ chỗ cho bản mới thì app nói còn thiếu bao nhiêu và giữ bản đang chạy.", "en": "On Buddy OS, when the disk has too little room for a new version, the app says how much is missing and keeps the current one."}
+  "date": "2027-01-02T21:20:00+07:00",
+  "title": {"vi": "Nhận diện tự chạy lại khi bị treo", "en": "Recognition starts again when it gets stuck"},
+  "fixed": [
+    {"vi": "Nếu phần nhận ra người và khuôn mặt đứng yên ở một ảnh quá một phút, app tự khởi động lại phần đó.", "en": "When the part that finds people and faces stays on one picture for more than a minute, the app starts it again by itself."}
   ]
 }
