@@ -35,7 +35,7 @@ func TestBuddyOSUpdatesItself(t *testing.T) {
 	}
 	defer door.Close()
 	var mu sync.Mutex
-	running, failed, trial, asked, installed := "s100", "", false, []string{}, ""
+	running, failed, trial, asked, installed, refuses := "s100", "", false, []string{}, "", ""
 	go func() {
 		for {
 			c, err := door.Accept()
@@ -51,6 +51,10 @@ func TestBuddyOSUpdatesItself(t *testing.T) {
 				said = fmt.Sprintf("ok running=%s trial=%v waiting= failed=%s", running, trial, failed)
 			case "install":
 				raw, _ := os.ReadFile(more)
+				if refuses != "" {
+					said = "error " + refuses
+					break
+				}
 				installed = string(raw)
 				asked = append(asked, what)
 			case "keep":
@@ -94,6 +98,16 @@ func TestBuddyOSUpdatesItself(t *testing.T) {
 		}
 	}
 	served = image
+	for why, want := range map[string]string{"no room: 37 MB more is needed": "room", "the disk did not keep the new system": "build"} {
+		refuses = why
+		updateSystem(t.Context())
+		s := readUpdate(time.Now())
+		detail := map[string]string{"room": "Còn thiếu 37 MB."}[want]
+		if s.Phase != "failed" || s.Reason != updateFailures[want] || s.detail != detail || english(s.Reason) == s.Reason || detail != "" && english(detail) != "37 MB more is needed." {
+			t.Errorf("%s: %+v", why, s)
+		}
+	}
+	refuses = ""
 	os.WriteFile(filepath.Join(updateDir, "ask", "update"), nil, 0o600)
 	updateSystem(t.Context())
 	if s := readUpdate(time.Now()); s.Phase != "restarting" || installed != image || strings.Join(asked, " ") != "install restart" {

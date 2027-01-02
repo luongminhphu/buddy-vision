@@ -56,6 +56,14 @@ pub fn let_go(file: &fs::File, at: u64, length: u64) {
     unsafe { libc::posix_fadvise(file.as_raw_fd(), at as _, length as _, libc::POSIX_FADV_DONTNEED) };
 }
 
+/// So many bytes can still be written there without the disk's reserve for root.
+pub fn free(path: &std::path::Path) -> Result<u64> {
+    let path = CString::new(path.as_os_str().as_encoded_bytes())?;
+    let mut s = unsafe { std::mem::zeroed::<libc::statvfs>() };
+    done(unsafe { libc::statvfs(path.as_ptr(), &mut s) })?;
+    Ok(s.f_bavail as u64 * s.f_frsize as u64)
+}
+
 /// Goes on with a CRC32, which begins and ends turned round: `!crc(!0, all)`.
 pub fn crc(so_far: u32, b: &[u8]) -> u32 {
     b.iter().fold(so_far, |c, b| CRC[(c as u8 ^ b) as usize] ^ (c >> 8))

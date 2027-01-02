@@ -26,7 +26,8 @@ to install Buddy Vision.
 
 A new system goes to the place that is not in use, and only when it is signed with one of the keys that init was built with
 ([`verify.rs`](init/src/verify.rs)). init works from a copy of its own, which the app cannot change, checks that before anything
-is touched, and reads it back from the disk before anything says that it is there. What the disk did not keep is wiped. It is started once, on
+is touched, and reads it back from the disk before anything says that it is there: what the disk did not keep gets no label. The
+copy needs the system's size and 256 MB for the database's log free on the data, or nothing is done. A new system is started once, on
 trial, and becomes the usual one only when the app says `keep`. After a crash, a hang, a power cut, or ten minutes without that word
 the old one starts again. What decides is always one sector, written over in one go; no file there is ever made, moved or grown. When
 the usual system is damaged, the other one starts: the loader looks at the kernel and init, and init, a minute after the start, at the
@@ -107,7 +108,7 @@ of all that is in it, which is the whole file system with init, kernel and the r
 file's first sector ([`sign.sh`](image/sign.sh)). No clock is read and nothing expires: a machine that was off for years takes the
 update. Only newer numbers are taken: the running system's own number is on its label and in the kernel's line. A label that
 the disk loses is written again from that line, once the whole system has been found good. Our loader falls back to the other
-place only when that has its label. A start of what is installed, and the loader, check damage as before and no signature:
+place only when that has its label, or a label that cannot be read. A start of what is installed, and the loader, check damage as before and no signature:
 only init writes the places.
 
 Two public keys are built into init, and either is enough. New ones come with a newer init, in a system signed with an old one,

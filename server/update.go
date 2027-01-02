@@ -50,6 +50,7 @@ var updateFailures = map[string]string{
 	"network": "Máy chủ chưa tải được bản mới. Hãy kiểm tra Internet rồi thử lại. Bản hiện tại vẫn chạy.",
 	"changed": "Code trên máy chủ đã bị sửa tay nên không ghép được bản mới. Bản hiện tại vẫn chạy.",
 	"build":   "Chưa dựng được bản mới. Bản hiện tại vẫn chạy.",
+	"room":    "Ổ đĩa của máy chủ không đủ chỗ trống cho bản mới. Bản hiện tại vẫn chạy.",
 	"back":    "Bản mới không chạy được, nên máy chủ đã tự quay lại bản cũ.",
 	"down":    "Bản mới không chạy được, và chưa quay lại được bản cũ.",
 	"stopped": "Việc cập nhật dừng giữa chừng. Hãy thử lại.",
@@ -105,7 +106,11 @@ func readUpdate(now time.Time) updateState {
 		s.Phase, reason = "failed", "stopped"
 	}
 	if s.Phase == "failed" {
+		reason, missing, _ := strings.Cut(reason, " ")
 		s.Reason = updateFailures[firstNonEmpty(reason, "stopped")]
+		if reason == "room" {
+			s.detail = "Còn thiếu " + missing + " MB."
+		}
 	}
 	s.Silent = s.Installed && !s.running() && now.Sub(time.Unix(s.CheckedAt, 0)) > helperSilence
 	return s

@@ -636,7 +636,7 @@ def labels(m):
 
 
 def lying_disk(m):
-    """A disk that does not keep what was written: nothing is laid down, and what was written is wiped."""
+    """A disk that does not keep what was written: what was written gets no label, so nothing starts it."""
     m.on().ready("s100")
     m.disk.rot = {PLACES + PLACE + (3 << 20)}
     said = m.install("s200")
@@ -644,8 +644,8 @@ def lying_disk(m):
     is_(m.ask("init state"), "ok running=s100 trial=false waiting= failed=")
     m.cut()
     with open(m.image, "rb") as f:
-        f.seek(PLACES + PLACE)
-        assert not f.read(os.path.getsize(f"{MADE}/s200") - 512).strip(b"\0"), "something of it stayed"
+        f.seek(PLACES + 2 * PLACE - 512)
+        assert not f.read(512).strip(b"\0"), "it has a label"
     m.on().ready("s100")
     is_(m.install("s200"), "ok s200")
 
@@ -663,6 +663,24 @@ def ill_disk(m):
         assert ("BUDDY_DATA_LOST" in m.ask("env")) == lost
         assert m.words.count("BdsDxe: starting") == turn + 2, "it started again"
         m.cut()
+
+
+def ill_label(m):
+    """The label of the place to fall back to cannot be read: it is started all the same. Not on the USB stick: after one
+    failed read the emulator's stick gives the firmware nothing more."""
+    m.on().ready("s100")
+    m.cut()
+    with open(m.image, "r+b") as f:
+        os.pwrite(f.fileno(), os.pread(f.fileno(), PLACE, PLACES), PLACES + PLACE)  # the same system in the other place
+    subprocess.run(["mcopy", "-n", "-o", "-i", f"{m.image}@@{PLACES}", "::/kernel", f"{m.home}/part"], check=True)
+    with open(f"{m.home}/part", "rb") as part, open(m.image, "rb") as whole:
+        whole.seek(PLACES)
+        kernel = PLACES + whole.read(PLACE).index(part.read()[1 << 20:][:4096])
+    hurt(m, (kernel, 4096))  # the usual one cannot be started
+    m.on()
+    m.disk.ill = {(PLACES + 2 * PLACE - 512) // 512}
+    m.ready("s100", wait=120 + 60 * SLOW)
+    assert "a kernel is missing or damaged" in m.words and "place=3" in m.ask("read /proc/cmdline"), "it did not come from the other place"
 
 
 def pi4(m):
@@ -719,7 +737,7 @@ def cable(m):
     m.until("alone", lambda s: s == "1", 40)
 
 
-TRIALS = [first_start, falls, stands, greed, two_dogs, no_data, long_repair, labels, lying_disk, ill_disk, other_disk, fallback, power, cuts_at_first, update, forged, years_off, new_keys, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
+TRIALS = [first_start, falls, stands, greed, two_dogs, no_data, long_repair, labels, lying_disk, ill_disk, ill_label, other_disk, fallback, power, cuts_at_first, update, forged, years_off, new_keys, bad_kernel, bad_init, hangs, never_keeps, cut_on_trial, cuts_in_update, cable, pi4]
 # These count on what the disk has said to be written. They have it on USB, because the emulator's NVMe takes "write this through"
 # (FUA) and does not do it, up to QEMU 11.2 at the least.
 CUTS = {no_data, long_repair, labels, lying_disk, other_disk, fallback, power, cuts_at_first, update, years_off, new_keys, cut_on_trial, cuts_in_update}

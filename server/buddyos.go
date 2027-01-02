@@ -247,7 +247,12 @@ func updateSystem(ctx context.Context) {
 	}
 	tellUpdate("trying", "", 0)
 	if _, err := askInit("install " + path); err != nil {
-		failed("build", err)
+		var missing int
+		if _, e := fmt.Sscanf(err.Error(), "no room: %d MB", &missing); e == nil {
+			failed(fmt.Sprintf("room %d", missing), err)
+		} else {
+			failed("build", err)
+		}
 		return
 	}
 	tellUpdate("restarting", "", 0)

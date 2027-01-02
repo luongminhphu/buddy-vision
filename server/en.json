@@ -533,6 +533,8 @@
 "Bộ cập nhật trên máy chủ không trả lời.": "The updater on the server doesn't answer.",
 "Chưa có token Cloudflare. Hãy nhập trong Cài đặt, mục Tên miền.": "There is no Cloudflare token yet. Enter one in Settings, under Domain.",
 "Chưa dựng được bản mới. Bản hiện tại vẫn chạy.": "The new version couldn't be built. The current one keeps running.",
+"Ổ đĩa của máy chủ không đủ chỗ trống cho bản mới. Bản hiện tại vẫn chạy.": "The server's disk doesn't have enough free space for the new version. The current one keeps running.",
+"Còn thiếu {0} MB.": "{0} MB more is needed.",
 "Chưa gửi được yêu cầu tới bộ cập nhật trên máy chủ. Hãy cài lại bộ cập nhật.": "The updater on the server couldn't be asked. Install it again.",
 "Chưa khôi phục được, dữ liệu hiện tại vẫn giữ nguyên. Hãy thử lại hoặc chọn bản khác.": "Restoring failed, and the current data is unchanged. Try again or choose another backup.",
 "Chưa lấy được hình từ camera này. Hãy kiểm tra camera đang bật, xem được trong app Xiaomi Home và ở cùng mạng với máy chủ. Một số mẫu chưa được hỗ trợ.": "No picture came from this camera. Check that it is on, works in the Xiaomi Home app and is on the same network as the server. Some models aren't supported yet.",

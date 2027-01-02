@@ -222,6 +222,11 @@ impl Boot {
         if new.size > last {
             return Err(Error::other("no room for the new system"));
         }
+        // The copy below lands beside the database, which stops the app for good when it cannot write its log.
+        let short = short_of(sys::free(&self.scratch)?, new.size);
+        if short > 0 {
+            return bad(format!("no room: {short} MB more is needed"));
+        }
         // The app owns its file and may change it at any moment, also through memory that it has mapped, after closing it
         // (so a lease would not hold it either). What is checked and laid down is a copy that nobody else can reach.
         let mut own = File::options().read(true).write(true).mode(0o600).custom_flags(libc::O_TMPFILE).open(&self.scratch)?;
@@ -241,22 +246,14 @@ impl Boot {
         to.sync_all()?;
         self.forget(&self.places[self.other() - 2]);
         to.seek(SeekFrom::Start(0))?;
-        let laid = copy(&mut own, Some(&mut to), new.size, &mut |_| {}).and_then(|()| {
-            to.rewind()?;
-            let mut back = Sha256::new();
-            copy(&mut to, None, new.size, &mut |piece| back.update(piece))?;
-            if back.finalize() != sum {
-                return Err(Error::other("the disk did not keep the new system"));
-            }
-            Ok(())
-        });
-        if let Err(e) = laid {
-            // Nothing of it stays for whoever looks for a kernel there without asking for the label.
-            let wiped = to.rewind().and_then(|()| std::io::copy(&mut std::io::repeat(0).take(new.size), &mut to)).and_then(|_| to.sync_all());
-            if let Err(e) = wiped {
-                grave!("what was laid down could not be wiped: {e}");
-            }
-            return Err(e);
+        copy(&mut own, Some(&mut to), new.size, &mut |_| {})?;
+        drop(own); // the read-back needs only the sum, and the database may need the room
+        // One that fails this gets no label, so nothing starts it.
+        to.rewind()?;
+        let mut back = Sha256::new();
+        copy(&mut to, None, new.size, &mut |piece| back.update(piece))?;
+        if back.finalize() != sum {
+            return Err(Error::other("the disk did not keep the new system"));
         }
         to.seek(SeekFrom::Start(last))?;
         to.write_all(&raw)?;
@@ -289,6 +286,15 @@ pub fn whole(file: &mut File, sum: &str) -> bool {
 }
 
 /// Reads so much, writes it down for good if it has to go somewhere, and shows each piece. The memory stays small.
+/// What is left free for the database's log while the copy is there: sixteen pieces of it, far more than the app writes
+/// in the minutes that an update takes.
+const LOG_ROOM: u64 = 256 << 20;
+
+/// How many MB are missing for a copy of `size`.
+fn short_of(free: u64, size: u64) -> u64 {
+    (size + LOG_ROOM).saturating_sub(free).div_ceil(1 << 20)
+}
+
 fn copy(from: &mut File, mut to: Option<&mut File>, size: u64, see: &mut dyn FnMut(&[u8])) -> Result<()> {
     let mut piece = vec![0; PIECE];
     let mut left = size;
@@ -445,6 +451,13 @@ mod tests {
         let without = Boot { keys: [None, None], ..b.clone() };
         assert!(without.install(file(&without, &pack(11, &body))).is_err(), "a build without keys takes nothing");
         fs::remove_dir_all(b.first.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_full_disk_is_said_with_what_is_missing() {
+        assert_eq!(short_of(LOG_ROOM + 100, 100), 0);
+        assert_eq!(short_of(LOG_ROOM + 100, 101), 1);
+        assert_eq!(short_of(0, 44 << 20), 300);
     }
 
     #[test]

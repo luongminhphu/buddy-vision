@@ -256,17 +256,18 @@ impl Loader {
         all.iter().find(|h| self.protocol(**h, &PATH).is_some_and(|p| same(p.cast()))).map(|h| (*h, way))
     }
 
-    /// Has init finished laying a system down there?
+    /// Has init finished laying a system down there? Only a sector that reads and is no label says that it has not: one
+    /// that the disk cannot read shuts out nothing, and the seal still guards what is there.
     fn labelled(&self, device: Handle) -> bool {
         #[repr(align(4096))]
         struct Aligned([u8; 4096]);
         let mut raw = Aligned([0; 4096]);
-        let Some(of) = self.protocol(device, &BLOCKS).map(|b| b.cast::<Blocks>()) else { return false };
+        let Some(of) = self.protocol(device, &BLOCKS).map(|b| b.cast::<Blocks>()) else { return true };
         let media = unsafe { &*(*of).media };
         let size = media.block as usize;
-        (SECTOR..=raw.0.len()).contains(&size)
-            && unsafe { ((*of).read)(of, media.id, media.last, size, raw.0.as_mut_ptr()) } == 0
-            && raw.0[size - SECTOR..].starts_with(LABEL)
+        let read = (SECTOR..=raw.0.len()).contains(&size)
+            && unsafe { ((*of).read)(of, media.id, media.last, size, raw.0.as_mut_ptr()) } == 0;
+        !read || raw.0[size - SECTOR..].starts_with(LABEL)
     }
 
     /// Comes back only when the system did not start.

@@ -1,0 +1,8 @@
+{
+  "version": "1.46.1",
+  "date": "2027-01-02T19:18:00+07:00",
+  "title": {"vi": "Cập nhật báo khi ổ đĩa thiếu chỗ", "en": "Updates say when the disk is short of room"},
+  "better": [
+    {"vi": "Trên Buddy OS, khi ổ đĩa không đủ chỗ cho bản mới thì app nói còn thiếu bao nhiêu và giữ bản đang chạy.", "en": "On Buddy OS, when the disk has too little room for a new version, the app says how much is missing and keeps the current one."}
+  ]
+}
