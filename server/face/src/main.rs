@@ -1,7 +1,7 @@
 //! Finds the faces in pictures and turns each into 128 numbers that are alike for the same person.
 //! Nothing is kept, and nothing leaves the machine: the server decides whom to compare with.
 //!
-//! Arguments: the folder with the models. Input: JPEG pictures, each after its length (u32, big-endian).
+//! Arguments: the folder with the models. Input: JPEG pictures, each after its length (see frame.rs).
 //! Output: one line of JSON for each picture, a list of faces from large to small.
 //!
 //! With "people" as the second argument it finds people instead (see people.rs). Each length then follows a byte: 1 to
@@ -18,8 +18,9 @@ use image::{RgbImage, imageops};
 use tract_onnx::prelude::*;
 
 mod chip;
-#[cfg(test)]
-mod frame; // of bv-look (look.rs), tested here so that the tests need no model
+mod closer;
+#[allow(dead_code)] // the lines are bv-look's
+mod frame;
 mod people;
 
 use people::{Model, decode, load, overlap, unit};
@@ -28,6 +29,7 @@ const SIDE: usize = 640; // what YuNet looks at
 const HEAD: usize = 320; // of that for the upper part of one person, so that it sees four at once
 const FACE: usize = 112; // what SFace looks at
 const MOST: usize = 10; // faces in one picture
+const TOLD_APART: f32 = 80.0; // personLeast in ../people.go: pixels high, below that nobody can be told apart
 
 /// Where SFace expects the eyes, the nose and the corners of the mouth.
 const STANDARD: [[f32; 2]; 5] =
@@ -50,14 +52,20 @@ fn main() -> TractResult<()> {
         let looker = at("person.onnx", people::LOOK.0, people::LOOK.1)?;
         let mut readers = None; // most homes start without a face to compare with
         let mut wants = [0];
+        let mut events = closer::Watches::default();
         while input.read_exact(&mut wants).is_ok() {
-            let Some(picture) = next(&mut input)? else { break };
+            let Some((tag, picture)) = next(&mut input)? else { break };
             let mut list = Vec::new();
             let mut heads = Vec::new();
-            for p in people::find(&mut finder, &picture, wants[0] & 2 != 0)? {
-                heads.push(head(p.frame));
-                let look = people::look(&looker, &picture, p.frame)?;
+            for p in events.see(&mut finder, &picture, tag, wants[0] & 2 != 0)? {
                 let [x, y, w, h] = p.frame;
+                // Who is too small to be told apart is only counted: the server reads neither a look nor a face of them.
+                let look = if h >= TOLD_APART {
+                    heads.push(head(p.frame));
+                    people::look(&looker, &picture, p.frame)?
+                } else {
+                    vec![]
+                };
                 list.push(format!(r#"{{"x":{x},"y":{y},"width":{w},"height":{h},"score":{},"look":{look:?}}}"#, p.score));
             }
             let mut seen = String::new();
@@ -76,7 +84,7 @@ fn main() -> TractResult<()> {
         return Ok(());
     }
     let (finder, reader) = faces()?;
-    while let Some(picture) = next(&mut input)? {
+    while let Some((_, picture)) = next(&mut input)? {
         let whole = [0.0, 0.0, picture.width() as f32, picture.height() as f32];
         writeln!(output, "[{}]", numbers_of(&reader, &picture, find(&finder, SIDE, &picture, &[whole])?)?)?;
         output.flush()?;
@@ -84,15 +92,9 @@ fn main() -> TractResult<()> {
     Ok(())
 }
 
-/// The next picture, or None when there are no more. One that can't be read is empty, so nobody is in it.
-fn next(input: &mut impl Read) -> TractResult<Option<RgbImage>> {
-    let mut length = [0; 4];
-    if input.read_exact(&mut length).is_err() {
-        return Ok(None);
-    }
-    let mut jpeg = vec![0; u32::from_be_bytes(length) as usize];
-    input.read_exact(&mut jpeg)?;
-    Ok(Some(decode(jpeg).unwrap_or_default()))
+/// The top byte and the next picture, or None when there are no more. One that can't be read is empty, so nobody is in it.
+fn next(input: &mut impl Read) -> TractResult<Option<(u8, RgbImage)>> {
+    Ok(frame::next(input)?.map(|(tag, jpeg)| (tag, decode(jpeg).unwrap_or_default())))
 }
 
 /// Where the head of somebody is, with room for a bow and for a frame that is a little off.

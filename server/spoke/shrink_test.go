@@ -1,4 +1,4 @@
-package main
+package spoke
 
 import (
 	"bytes"
@@ -50,7 +50,7 @@ func TestShrinkHere(t *testing.T) {
 		}
 		var in bytes.Buffer
 		jpeg.Encode(&in, img, nil)
-		out, err := jpeg.Decode(bytes.NewReader(shrinkHere(in.Bytes(), x.width, 4)))
+		out, err := jpeg.Decode(bytes.NewReader(ShrinkHere(in.Bytes(), x.width, 4)))
 		if err != nil || out.Bounds() != image.Rect(0, 0, x.wantW, x.wantH) {
 			t.Fatalf("%v: %v %v", x, out, err)
 		}
@@ -66,7 +66,7 @@ func TestShrinkHere(t *testing.T) {
 	var in bytes.Buffer
 	png.Encode(&in, image.NewGray(image.Rect(0, 0, 8, 8)))
 	for name, other := range map[string][]byte{"PNG": in.Bytes(), "broken": []byte("\xff\xd8\xff\xe0 picture"), "nothing": nil} {
-		if shrinkHere(other, 960, 4) != nil {
+		if ShrinkHere(other, 960, 4) != nil {
 			t.Errorf("%s was not left to ffmpeg", name)
 		}
 	}

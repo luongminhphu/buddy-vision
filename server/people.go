@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/luongminhphu/buddy-vision/server/spoke"
@@ -80,7 +81,11 @@ const (
 	wantFaint byte = 2 // people it is hardly sure of
 )
 
-type sceneReader = func(jpeg []byte, want byte) (sceneSeen, error)
+// sceneReader looks at one picture. tag is 0 for a picture for itself, else the event that it belongs to, with firstOfEvent
+// on its first: bv-face then looks closer where something moved and adds up faint sightings (face/src/closer.rs).
+type sceneReader = func(jpeg []byte, want, tag byte) (sceneSeen, error)
+
+const firstOfEvent byte = 0x80
 
 // peopleWatch is what the server remembers between two pictures.
 type peopleWatch struct {
@@ -92,6 +97,7 @@ type peopleWatch struct {
 	cameras   sync.Map      // those that are being looked at
 	lingering sync.Map      // those looked at again and again, see keepLooking
 	waiting   chan struct{} // as many as may wait
+	events    atomic.Uint32 // looked at so far
 
 	count         sync.Mutex
 	took          time.Duration // for one picture, lately
@@ -116,13 +122,13 @@ func openScenes(ctx context.Context) (sceneReader, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return func(jpeg []byte, want byte) (got sceneSeen, err error) {
-		return got, send([]byte{want}, jpeg, &got)
+	return func(jpeg []byte, want, tag byte) (got sceneSeen, err error) {
+		return got, send([]byte{want}, tag, jpeg, &got)
 	}, stop, nil
 }
 
 // see looks at one picture, and leaves bv-face running for the next.
-func (p *peopleWatch) see(jpeg []byte, want byte) (sceneSeen, error) {
+func (p *peopleWatch) see(jpeg []byte, want, tag byte) (sceneSeen, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.look == nil {
@@ -143,7 +149,7 @@ func (p *peopleWatch) see(jpeg []byte, want byte) (sceneSeen, error) {
 	}
 	started := time.Now()
 	stuck := time.AfterFunc(time.Minute, p.stop) // ends the read below
-	got, err := p.look(jpeg, want)
+	got, err := p.look(jpeg, want, tag)
 	stuck.Stop()
 	if len(jpeg) > 0 || err != nil { // else it was only asked how the chip does
 		p.note(time.Since(started), err)
@@ -616,6 +622,8 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 	certain, doubt, broken := map[int64]bool{}, false, false
 	started := time.Now()
 	picture := first
+	slot := byte(a.people.events.Add(1)%127 + 1) // no two of those that may run at once share one
+	tag := slot | firstOfEvent
 	most, waited := peopleLooks, a.waitedAt(e.CameraID, time.Unix(e.At, 0))
 	if len(waited) > 0 && len(known) > 0 {
 		most = childLooks
@@ -636,7 +644,8 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 				break
 			}
 		}
-		got, err := a.people.see(picture, want)
+		got, err := a.people.see(picture, want, tag)
+		tag = slot
 		if err != nil {
 			broken = true
 			break
@@ -651,13 +660,13 @@ func (a *app) seekPeople(ctx context.Context, e event, first []byte) (named, onl
 			break
 		}
 		somebody = somebody || len(got.People) > 0
+		if len(got.People) > 0 && e.Kind == "motion" { // also who is too far away to be told apart
+			a.foundPerson(ctx, &e, len(mes) > 0)
+		}
 		list := tellApart(got, known, looks, old)
 		doubt = doubt || len(list) < len(got.People) // somebody too far away to tell
 		if len(list) == 0 {
 			continue
-		}
-		if e.Kind == "motion" {
-			a.foundPerson(ctx, &e, len(mes) > 0)
 		}
 		whole, err := jpeg.Decode(bytes.NewReader(picture))
 		if err != nil {

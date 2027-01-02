@@ -135,7 +135,7 @@ func (a *app) keepLooking(ctx context.Context, cameraID string, every time.Durat
 		if err != nil {
 			continue
 		}
-		got, err := a.people.see(picture, 0)
+		got, err := a.people.see(picture, 0, 0)
 		if err == nil && slices.ContainsFunc(got.People, func(p personSeen) bool { return p.Height >= personLeast }) {
 			a.noticed(ctx, cameraID, "person")
 		}

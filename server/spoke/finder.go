@@ -85,6 +85,7 @@ type finder struct {
 	live      *os.Process     // the helper last started, so that StopFinder needn't wait for a look to end
 	ending    bool            // this program is on its way out: nothing is started any more
 	searching map[string]bool // by camera
+	events    int             // searched so far
 
 	run      sync.Mutex // one picture at a time; guards the helper
 	proc     *helper
@@ -93,10 +94,29 @@ type finder struct {
 }
 
 type helper struct {
-	cmd  *exec.Cmd
-	in   io.WriteCloser
-	out  *bufio.Reader
-	idle *time.Timer
+	cmd   *exec.Cmd
+	in    io.WriteCloser
+	out   *bufio.Reader
+	idle  *time.Timer
+	slots bool // it knows events apart, see face/src/frame.rs
+}
+
+type seen struct {
+	People []json.RawMessage `json:"people"`
+	Slots  bool              `json:"slots"`
+}
+
+// ask gives it one picture. tag says which event it belongs to, 0 none, with 0x80 on the first of an event.
+func (p *helper) ask(tag byte, picture []byte) (got seen, err error) {
+	_, err = p.in.Write(append(binary.BigEndian.AppendUint32(nil, uint32(tag)<<24|uint32(len(picture))), picture...))
+	var line []byte
+	if err == nil {
+		line, err = p.out.ReadSlice('\n') // a line longer than the buffer is an error, too
+	}
+	if err == nil {
+		err = json.Unmarshal(line, &got)
+	}
+	return got, err
 }
 
 func (s *Station) finderPath() string { return filepath.Join(filepath.Dir(s.Path), finderFile) }
@@ -338,7 +358,7 @@ func (s *Station) installFinder(ctx context.Context) (why string, err error) {
 	}
 	var took time.Duration
 	for range 2 {
-		if _, took, err = s.look(picture.Bytes); err != nil {
+		if _, took, err = s.look(0, picture.Bytes); err != nil {
 			return whyNot(err), err
 		}
 	}
@@ -382,7 +402,7 @@ func (s *Station) dropFinder() {
 // look waits for its turn, asks for a picture only then, so that it is a fresh one, and gives it to bv-look, which it
 // starts when needed and leaves running for the next. No picture, nothing to do. took is 0 when bv-look had to start: that
 // says nothing about how long a picture takes.
-func (s *Station) look(take func() []byte) (people int, took time.Duration, err error) {
+func (s *Station) look(tag byte, take func() []byte) (people int, took time.Duration, err error) {
 	k := &s.finder
 	k.run.Lock()
 	defer k.run.Unlock()
@@ -409,17 +429,17 @@ func (s *Station) look(take func() []byte) (people int, took time.Duration, err 
 		k.proc.idle.Stop()
 	}
 	p, started := k.proc, time.Now()
-	stuck := time.AfterFunc(lookTimeout, func() { p.cmd.Process.Kill() }) // ends the read below
-	var got struct {
-		People []json.RawMessage `json:"people"`
+	stuck := time.AfterFunc(lookTimeout, func() { p.cmd.Process.Kill() }) // ends the reads below
+	var got seen
+	if fresh { // an empty picture costs no look, and the answer says whether an older one is here
+		got, err = p.ask(0, nil)
+		p.slots = got.Slots
 	}
-	_, err = p.in.Write(append(binary.BigEndian.AppendUint32(nil, uint32(len(picture))), picture...))
-	var line []byte
-	if err == nil {
-		line, err = p.out.ReadSlice('\n') // a line longer than the buffer is an error, too
+	if !p.slots {
+		tag = 0
 	}
 	if err == nil {
-		err = json.Unmarshal(line, &got)
+		got, err = p.ask(tag, picture)
 	}
 	if !stuck.Stop() {
 		err = errSlow
@@ -544,7 +564,8 @@ func (s *Station) stillLooking(ctx context.Context, c Camera) bool {
 	return ctx.Err() == nil && s.finder.ready && s.cut(now) && slices.Contains(s.cameras, c) && !s.sawPerson(c.ID, now)
 }
 
-// search looks at a few pictures and, at the first with a person, acts as if the camera had said "person".
+// search looks at a few pictures and, at the first with a person, acts as if the camera had said "person". The helper
+// is told that they are of one event, so that it looks closer where something moved.
 func (s *Station) search(ctx context.Context, c Camera) {
 	defer Caught()
 	defer func() {
@@ -552,8 +573,12 @@ func (s *Station) search(ctx context.Context, c Camera) {
 		defer s.mu.Unlock()
 		delete(s.finder.searching, c.ID)
 	}()
+	s.mu.Lock()
+	s.finder.events++
+	slot := byte(s.finder.events%127 + 1) // no two of those that run at once share one
+	s.mu.Unlock()
 	opening, cancel := context.WithTimeout(ctx, 20*time.Second)
-	take, err := s.snapshots(opening, c)
+	take, err := s.closeUps(opening, c)
 	cancel()
 	var next <-chan time.Time
 	for i := 0; err == nil && i < lookTries; i++ {
@@ -568,7 +593,11 @@ func (s *Station) search(ctx context.Context, c Camera) {
 			return
 		}
 		var picture []byte
-		people, took, lookErr := s.look(func() []byte {
+		tag := slot
+		if i == 0 {
+			tag |= 0x80
+		}
+		people, took, lookErr := s.look(tag, func() []byte {
 			if !s.stillLooking(ctx, c) { // the wait for the turn may have been long
 				return nil
 			}
@@ -596,7 +625,7 @@ func (s *Station) search(ctx context.Context, c Camera) {
 		s.mu.Unlock()
 		if err = lookErr; err == nil && people > 0 {
 			if s.stillLooking(ctx, c) {
-				s.noticed(ctx, c, "person", picture)
+				s.noticed(ctx, c, "person", kept(picture))
 			}
 			return
 		}
@@ -604,4 +633,14 @@ func (s *Station) search(ctx context.Context, c Camera) {
 	if err != nil {
 		slog.Info("not looked for a person", "camera", c.ID, "err", err)
 	}
+}
+
+// kept is the picture for the event: one from the camera's largest profile is made as small as the hub keeps its own. Nil
+// where that fails, and then the camera is asked for its usual one.
+func kept(picture []byte) []byte {
+	size, err := jpeg.DecodeConfig(bytes.NewReader(picture))
+	if err != nil || size.Width <= 960 {
+		return picture
+	}
+	return ShrinkHere(picture, 960, 8)
 }

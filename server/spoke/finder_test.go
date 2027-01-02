@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,7 +23,8 @@ import (
 	"time"
 )
 
-// bv-look in the tests is this program again. What is in a "picture" says what it does with it.
+// bv-look in the tests is this program again. What is in a "picture" says what it does with it. With $BV_FAKE_OLD it is
+// one from before events were told apart, and $BV_FAKE_TAGS is where it notes what it was told of each picture.
 func TestFakeLook(t *testing.T) {
 	if os.Getenv("BV_FAKE_LOOK") == "" {
 		t.Skip("only as bv-look of another test")
@@ -31,9 +34,23 @@ func TestFakeLook(t *testing.T) {
 		if _, err := io.ReadFull(os.Stdin, length[:]); err != nil {
 			os.Exit(0)
 		}
-		picture := make([]byte, binary.BigEndian.Uint32(length[:]))
+		n, old := binary.BigEndian.Uint32(length[:]), os.Getenv("BV_FAKE_OLD") != ""
+		if !old {
+			n &= 0xffffff
+		}
+		if n > 8<<20 {
+			os.Exit(2) // "the picture is too large"
+		}
+		picture := make([]byte, n)
 		io.ReadFull(os.Stdin, picture)
+		if notes := os.Getenv("BV_FAKE_TAGS"); notes != "" && n > 0 {
+			f, _ := os.OpenFile(notes, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+			fmt.Fprintln(f, length[0])
+			f.Close()
+		}
 		switch {
+		case n == 0 && !old:
+			fmt.Println(`{"people":[],"slots":true}`)
 		case bytes.Contains(picture, []byte("crash")):
 			os.Exit(2)
 		case bytes.Contains(picture, []byte("slow")):
@@ -108,11 +125,21 @@ type eyes struct {
 	shows []string
 	taken int
 	on    func(n int)
+	large string // what a large profile shows, where there is one
 }
 
 func newEyes(t *testing.T) *eyes {
 	e := &eyes{}
 	e.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/large" {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			if e.large == "404" {
+				w.WriteHeader(http.StatusNotFound)
+			}
+			io.WriteString(w, e.large)
+			return
+		}
 		if r.URL.Path == "/picture" {
 			e.mu.Lock()
 			show := e.shows[min(e.taken, len(e.shows)-1)]
@@ -138,9 +165,18 @@ func newEyes(t *testing.T) *eyes {
 		case bytes.Contains(body, []byte("GetProfiles")):
 			asked = "GetProfiles"
 			answer = `<Profiles token="a"><VideoEncoderConfiguration><Resolution><Width>1920</Width></Resolution></VideoEncoderConfiguration></Profiles>`
+			e.mu.Lock()
+			if e.large != "" { // a small one besides, which is the usual one then
+				answer = strings.Replace(answer, "1920", "640", 1) + `<Profiles token="big"><VideoEncoderConfiguration><Resolution><Width>1920</Width></Resolution></VideoEncoderConfiguration></Profiles>`
+			}
+			e.mu.Unlock()
 		case bytes.Contains(body, []byte("GetSnapshotUri")):
 			asked = "GetSnapshotUri"
-			answer = `<MediaUri><Uri>` + e.URL + `/picture</Uri></MediaUri>`
+			path := "/picture"
+			if bytes.Contains(body, []byte(">big<")) {
+				path = "/large"
+			}
+			answer = `<MediaUri><Uri>` + e.URL + path + `</Uri></MediaUri>`
 		}
 		fmt.Fprintf(w, `<Envelope><Body><%sResponse>%s</%[1]sResponse></Body></Envelope>`, asked, answer)
 	}))
@@ -302,7 +338,7 @@ func TestHelperThatFails(t *testing.T) {
 			t.Error("still running")
 		}
 		// Not again at once.
-		if _, _, err := s.look(func() []byte { return []byte("a person") }); err == nil {
+		if _, _, err := s.look(0, func() []byte { return []byte("a person") }); err == nil {
 			t.Error("started again without a pause")
 		}
 	}
@@ -508,14 +544,14 @@ func TestWordFromTheHub(t *testing.T) {
 	}
 
 	// A failure stays as it was told while searches are held back.
-	if _, _, err := s.look(func() []byte { return []byte("crash") }); err == nil {
+	if _, _, err := s.look(0, func() []byte { return []byte("crash") }); err == nil {
 		t.Fatal("no failure")
 	}
 	s.mu.Lock()
 	s.finder.why, s.finder.err = "run", "the real one"
 	s.mu.Unlock()
 	took := false
-	if _, _, err := s.look(func() []byte { took = true; return []byte("a person") }); !errors.Is(err, errResting) || took {
+	if _, _, err := s.look(0, func() []byte { took = true; return []byte("a person") }); !errors.Is(err, errResting) || took {
 		t.Error("asked for a picture while resting", err)
 	}
 	s.mu.Lock()
@@ -530,7 +566,7 @@ func TestWordFromTheHub(t *testing.T) {
 	s.stopHelper()
 	s.finder.after = time.Time{}
 	held := make(chan struct{})
-	go s.look(func() []byte { close(held); return []byte("hang") })
+	go s.look(0, func() []byte { close(held); return []byte("hang") })
 	<-held
 	start := time.Now()
 	again()
@@ -547,10 +583,10 @@ func TestStartIsNotTimed(t *testing.T) {
 	s, _, _ := watching(t)
 	s.stopHelper()
 	picture := func() []byte { return []byte("slow person") }
-	if _, took, err := s.look(picture); err != nil || took != 0 {
+	if _, took, err := s.look(0, picture); err != nil || took != 0 {
 		t.Error("timed with the start", took, err)
 	}
-	if _, took, err := s.look(picture); err != nil || took < 300*time.Millisecond {
+	if _, took, err := s.look(0, picture); err != nil || took < 300*time.Millisecond {
 		t.Error("not timed", took, err)
 	}
 }
@@ -705,11 +741,11 @@ func TestHelperEnds(t *testing.T) {
 	waitFor(t, "the idle end", func() bool { return !running(s) })
 
 	lookIdle = time.Minute
-	if _, _, err := s.look(func() []byte { return []byte("a tree") }); err != nil || !running(s) {
+	if _, _, err := s.look(0, func() []byte { return []byte("a tree") }); err != nil || !running(s) {
 		t.Fatal(err)
 	}
 	s.StopFinder() // before the program replaces itself
-	if _, _, err := s.look(func() []byte { return []byte("a tree") }); err == nil || running(s) {
+	if _, _, err := s.look(0, func() []byte { return []byte("a tree") }); err == nil || running(s) {
 		t.Error("started again")
 	}
 
@@ -795,7 +831,7 @@ func TestStopDoesNotWait(t *testing.T) {
 	held, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
-		s.look(func() []byte { close(held); return []byte("hang") })
+		s.look(0, func() []byte { close(held); return []byte("hang") })
 	}()
 	<-held
 	time.Sleep(200 * time.Millisecond) // it is started, and reads
@@ -810,7 +846,71 @@ func TestStopDoesNotWait(t *testing.T) {
 		t.Error("waited", d)
 	}
 	s.finder.after = time.Time{}
-	if _, _, err := s.look(func() []byte { return []byte("a tree") }); err == nil || running(s) {
+	if _, _, err := s.look(0, func() []byte { return []byte("a tree") }); err == nil || running(s) {
 		t.Error("another one was started")
+	}
+}
+
+// The pictures of one search are told to be of one event, unless an older helper is there, which would end at that.
+func TestHelperIsToldOfEvents(t *testing.T) {
+	for _, old := range []bool{false, true} {
+		notes := filepath.Join(t.TempDir(), "tags")
+		t.Setenv("BV_FAKE_TAGS", notes)
+		if old {
+			t.Setenv("BV_FAKE_OLD", "1")
+		}
+		s, c, e := watching(t)
+		s.rules.Kinds = []string{"person"}
+		told := func() string {
+			os.Remove(notes)
+			e.show("a tree")
+			moves(t, s, c)
+			raw, _ := os.ReadFile(notes)
+			return strings.Join(strings.Fields(string(raw)), " ")
+		}
+		want := []string{"130 2 2", "131 3 3"} // the event, with 128 on its first picture
+		if old {
+			want = []string{"0 0 0", "0 0 0"}
+		}
+		for _, w := range want {
+			if got := told(); got != w {
+				t.Error(old, got, w)
+			}
+		}
+		if f := s.Finding(); f.State != "ready" {
+			t.Error(old, f)
+		}
+		s.stopHelper()
+	}
+}
+
+// A camera with a large profile is searched in that one, and in its usual one where that fails.
+func TestSearchLooksAtTheLargestPicture(t *testing.T) {
+	s, c, e := watching(t)
+	s.rules.Kinds = []string{"person"}
+	var big bytes.Buffer
+	jpeg.Encode(&big, image.NewRGBA(image.Rect(0, 0, 1920, 1080)), nil)
+	full := append(big.Bytes(), "a person"...)
+	for what, x := range map[string]struct {
+		large string
+		width int // of the picture kept, 0 where it is the usual one
+	}{
+		"it is good":         {string(full), 960},
+		"it is too large":    {string(full) + strings.Repeat(" ", MaxPicture), 0},
+		"the camera refuses": {"404", 0},
+	} {
+		s.box().clear()
+		e.large = x.large
+		e.show("a person")
+		moves(t, s, c)
+		kept := events(s)["person"]
+		if len(kept) != 1 {
+			t.Fatal(what, kept)
+		}
+		size, err := jpeg.DecodeConfig(bytes.NewReader(kept[0].Picture))
+		if x.width == 0 && !strings.Contains(string(kept[0].Picture), "a person") || x.width != 0 && (err != nil || size.Width != x.width) {
+			t.Error(what, size, err, len(kept[0].Picture))
+		}
+		clear(s.alone.memory.Ran)
 	}
 }

@@ -15,9 +15,9 @@ pub type Model = Arc<TypedRunnableModel<TypedModel>>;
 
 pub const SIDE: usize = 416; // what YOLOX looks at
 pub const LOOK: (usize, usize) = (128, 256); // what the ReID model looks at
-const MOST: usize = 8; // people in one picture
-const LEAST: f32 = 0.5; // how sure it has to be
-const FAINT: f32 = 0.2; // when somebody said that a person is there
+pub const MOST: usize = 8; // people in one picture
+pub const LEAST: f32 = 0.5; // how sure it has to be
+pub const FAINT: f32 = 0.2; // when somebody said that a person is there
 
 pub struct Person {
     pub frame: [f32; 4], // left, top, width, height
@@ -42,6 +42,11 @@ pub struct Cell {
 
 /// The people in a picture, from large to small.
 pub fn find(finder: &mut dyn Finder, picture: &RgbImage, faint: bool) -> TractResult<Vec<Person>> {
+    Ok(largest(all(finder, picture, if faint { FAINT } else { LEAST })?))
+}
+
+/// Everybody of whom the model is as sure as `least`, the surest first.
+pub fn all(finder: &mut dyn Finder, picture: &RgbImage, least: f32) -> TractResult<Vec<Person>> {
     let (w, h) = picture.dimensions();
     if w < 16 || h < 16 {
         return Ok(vec![]);
@@ -50,7 +55,7 @@ pub fn find(finder: &mut dyn Finder, picture: &RgbImage, faint: bool) -> TractRe
     let (sw, sh) = (((w as f32 * scale) as u32).max(1), ((h as f32 * scale) as u32).max(1));
     let small = if scale < 1.0 { imageops::thumbnail(picture, sw, sh) } else { imageops::resize(picture, sw, sh, imageops::FilterType::Triangle) };
     let mut people = vec![];
-    finder.find(&small, if faint { FAINT } else { LEAST }, &mut |c| {
+    finder.find(&small, least, &mut |c| {
         let (x, y, s, r) = (c.column as f32, c.row as f32, c.stride as f32, c.frame);
         let (pw, ph) = (r[2].exp() * s, r[3].exp() * s);
         let (left, top) = (((r[0] + x) * s - pw / 2.0) / scale, ((r[1] + y) * s - ph / 2.0) / scale);
@@ -60,7 +65,7 @@ pub fn find(finder: &mut dyn Finder, picture: &RgbImage, faint: bool) -> TractRe
             people.push(Person { frame: [left, top, right - left, bottom - top], score: c.score });
         }
     })?;
-    Ok(largest(people))
+    Ok(apart(people))
 }
 
 /// The processor finds them.
@@ -84,8 +89,8 @@ impl Finder for Model {
     }
 }
 
-/// Leaves one frame for each person, the largest people first.
-fn largest(mut people: Vec<Person>) -> Vec<Person> {
+/// Leaves one frame for each person, the surest first.
+fn apart(mut people: Vec<Person>) -> Vec<Person> {
     people.sort_by(|a, b| b.score.total_cmp(&a.score));
     let mut kept: Vec<Person> = vec![];
     for p in people {
@@ -93,6 +98,11 @@ fn largest(mut people: Vec<Person>) -> Vec<Person> {
             kept.push(p);
         }
     }
+    kept
+}
+
+/// The largest people first, no more than MOST.
+fn largest(mut kept: Vec<Person>) -> Vec<Person> {
     kept.sort_by(|a, b| (b.frame[2] * b.frame[3]).total_cmp(&(a.frame[2] * a.frame[3])));
     kept.truncate(MOST);
     kept
@@ -144,7 +154,7 @@ mod tests {
     #[test]
     fn one_frame_for_each_person() {
         let p = |x: f32, w: f32, score: f32| Person { frame: [x, 0.0, w, 100.0], score };
-        let kept = largest(vec![p(0.0, 40.0, 0.6), p(4.0, 40.0, 0.9), p(200.0, 60.0, 0.7)]);
+        let kept = largest(apart(vec![p(0.0, 40.0, 0.6), p(4.0, 40.0, 0.9), p(200.0, 60.0, 0.7)]));
         assert_eq!(kept.iter().map(|p| p.frame[0]).collect::<Vec<_>>(), [200.0, 4.0]);
     }
 }

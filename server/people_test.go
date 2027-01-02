@@ -130,7 +130,7 @@ func TestLongMemory(t *testing.T) {
 	scene := sceneSeen{People: []personSeen{{X: 10, Y: 10, Width: 80, Height: 200, Look: []float32{1, 0}}}, Faces: []face{{X: 20, Y: 12, Width: 62, Height: 70, Numbers: []float64{1, 0}}}}
 	a.people.prepare()
 	a.people.open = func(context.Context) (sceneReader, func(), error) {
-		return func([]byte, byte) (sceneSeen, error) { return sceneSeen{People: scene.People}, nil }, func() {}, nil
+		return func([]byte, byte, byte) (sceneSeen, error) { return sceneSeen{People: scene.People}, nil }, func() {}, nil
 	}
 	a.openFaces = func(context.Context) (func([]byte) ([]face, error), func(), error) {
 		return func([]byte) ([]face, error) { return scene.Faces, nil }, func() {}, nil
@@ -316,9 +316,11 @@ func TestPeople(t *testing.T) {
 	f.snapshot = picture.Bytes()
 	var scene sceneSeen
 	asked := []bool{}
+	var tags []byte
 	a.people.prepare()
 	a.people.open = func(context.Context) (sceneReader, func(), error) {
-		return func(_ []byte, want byte) (sceneSeen, error) {
+		return func(_ []byte, want, tag byte) (sceneSeen, error) {
+			tags = append(tags, tag)
 			faces := want&wantFaces != 0
 			asked = append(asked, faces)
 			got := sceneSeen{People: scene.People}
@@ -377,12 +379,24 @@ func TestPeople(t *testing.T) {
 	if e := seen("motion"); e.Kind != "motion" || len(people(viewer).Groups) != 0 {
 		t.Error("an empty picture has somebody in it:", e)
 	}
+	// The pictures of one event are told to belong together, and the next event is another.
+	seen("motion")
+	if len(tags) != 2*peopleLooks || tags[0]&firstOfEvent == 0 || tags[0] == firstOfEvent || tags[1] != tags[0]&^firstOfEvent || tags[2] != tags[1] || tags[3] != tags[0]+1 {
+		t.Error("tags", tags)
+	}
 	flow("người", trigger{Kind: "seen", Sees: []string{"person"}, Cameras: []string{"cam"}})
 	flow("chuyển động khi vắng", trigger{Kind: "seen", Sees: []string{"motion"}, Cameras: []string{"cam"}}, condition{Kind: "who", Minutes: 5, Not: true})
 	scene = sceneSeen{People: []personSeen{{X: 10, Y: 10, Width: 80, Height: 200, Look: []float32{1, 0}}}, Faces: []face{{X: 20, Y: 12, Width: 62, Height: 70, Numbers: []float64{1, 0}}}}
 	if e := seen("motion"); e.Kind != "person" || runs("người") != 1 || runs("chuyển động khi vắng") != 1 {
 		t.Error("a person was not made of a movement:", e, runs("người"), runs("chuyển động khi vắng"))
 	}
+	// Too far away to be told apart: a person all the same, whom nobody is asked to name.
+	close := scene
+	scene = sceneSeen{People: []personSeen{{X: 10, Y: 10, Width: 20, Height: personLeast - 1}}}
+	if e := seen("motion"); e.Kind != "person" || len(people(viewer).Groups) != 1 || people(viewer).Groups[0].Count != 1 {
+		t.Error("somebody far away is no person:", e, people(viewer).Groups)
+	}
+	scene = close
 	seen("person")
 	if slices.Contains(asked, true) {
 		t.Error("faces were read though nobody agreed to it")

@@ -156,7 +156,7 @@ func (a *app) lookAgain(ctx context.Context, e event, id int64) {
 	if len(known) > 0 {
 		want |= wantFaces
 	}
-	got, err := a.people.see(picture, want)
+	got, err := a.people.see(picture, want, 0)
 	if err != nil || len(got.People) == 0 {
 		return
 	}

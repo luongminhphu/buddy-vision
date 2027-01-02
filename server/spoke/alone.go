@@ -681,13 +681,15 @@ func (s *Station) again(ctx context.Context, c Camera, listen func() error) {
 }
 
 // profile names the first one that can move the camera, or else the one with the smallest good picture: the card and the
-// line to the hub have to take many of them.
-func profile(ctx context.Context, client *onvif.Client, media string, moves bool) (string, error) {
+// line to the hub have to take many of them. large is the one of the same lens with the largest picture, where that is
+// another one.
+func profile(ctx context.Context, client *onvif.Client, media string, moves bool) (token, large string, err error) {
 	r, err := client.Call(ctx, media, onvif.Media, "GetProfiles", "")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	token, best := "", 0
+	best, lens := 0, ""
+	named := func(token string) string { return `<ProfileToken>` + onvif.Esc(token) + `</ProfileToken>` }
 	for _, p := range r.All("Profiles") {
 		video := p.Get("VideoEncoderConfiguration")
 		if video == nil || moves && (token != "" || p.Get("PTZConfiguration") == nil) {
@@ -695,13 +697,20 @@ func profile(ctx context.Context, client *onvif.Client, media string, moves bool
 		}
 		width, _ := strconv.Atoi(video.Text("Resolution", "Width"))
 		if token == "" || width >= 640 && width < best {
-			token, best = `<ProfileToken>`+onvif.Esc(p.Attr("token"))+`</ProfileToken>`, width
+			token, best, lens = named(p.Attr("token")), width, p.Text("VideoSourceConfiguration", "SourceToken")
 		}
 	}
 	if token == "" {
-		return "", onvif.ErrUnsupported
+		return "", "", onvif.ErrUnsupported
 	}
-	return token, nil
+	most := best
+	for _, p := range r.All("Profiles") {
+		width, _ := strconv.Atoi(p.Text("VideoEncoderConfiguration", "Resolution", "Width"))
+		if width > most && p.Text("VideoSourceConfiguration", "SourceToken") == lens {
+			large, most = named(p.Attr("token")), width
+		}
+	}
+	return token, large, nil
 }
 
 func (s *Station) picture(ctx context.Context, c Camera) ([]byte, error) {
@@ -718,11 +727,48 @@ func (s *Station) snapshots(ctx context.Context, c Camera) (func(context.Context
 	if err != nil {
 		return nil, err
 	}
-	token, err := profile(ctx, client, at.media, false)
+	token, _, err := profile(ctx, client, at.media, false)
 	if err != nil {
 		return nil, err
 	}
-	r, err := client.Call(ctx, at.media, onvif.Media, "GetSnapshotUri", token)
+	return snapshotsOf(ctx, client, at.media, token)
+}
+
+// closeUps is snapshots for looking for a person: the camera's largest picture shows who is far away. Where that one
+// fails or is too large, the usual one.
+func (s *Station) closeUps(ctx context.Context, c Camera) (func(context.Context) ([]byte, error), error) {
+	client, at, err := s.open(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	token, large, err := profile(ctx, client, at.media, false)
+	if err != nil {
+		return nil, err
+	}
+	usual, err := snapshotsOf(ctx, client, at.media, token)
+	if err != nil || large == "" {
+		return usual, err
+	}
+	full, err := snapshotsOf(ctx, client, at.media, large)
+	if err != nil {
+		return usual, nil
+	}
+	return func(ctx context.Context) ([]byte, error) {
+		if full != nil {
+			trying, cancel := context.WithTimeout(ctx, lookTake/2) // time is left for the usual one
+			data, err := full(trying)
+			cancel()
+			if err == nil {
+				return data, nil
+			}
+			full = nil // not tried again for this event
+		}
+		return usual(ctx)
+	}, nil
+}
+
+func snapshotsOf(ctx context.Context, client *onvif.Client, media, token string) (func(context.Context) ([]byte, error), error) {
+	r, err := client.Call(ctx, media, onvif.Media, "GetSnapshotUri", token)
 	if err != nil {
 		return nil, err
 	}
@@ -760,7 +806,7 @@ func (s *Station) order(ctx context.Context, c Camera, option, value string) err
 	}
 	token := ""
 	if option == "ptz/aux" {
-		if token, err = profile(ctx, client, at.media, true); err != nil {
+		if token, _, err = profile(ctx, client, at.media, true); err != nil {
 			return err
 		}
 	}

@@ -51,7 +51,11 @@ func TestChip(t *testing.T) {
 	say := func(x chipSeen) { mu.Lock(); says = x; mu.Unlock() }
 	a.people.prepare()
 	a.people.open = func(context.Context) (sceneReader, func(), error) {
-		return func([]byte, byte) (sceneSeen, error) { mu.Lock(); defer mu.Unlock(); return sceneSeen{Chip: says}, nil }, func() {}, nil
+		return func([]byte, byte, byte) (sceneSeen, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			return sceneSeen{Chip: says}, nil
+		}, func() {}, nil
 	}
 	tokens := map[role]string{}
 	for _, m := range []role{admin, operator} {

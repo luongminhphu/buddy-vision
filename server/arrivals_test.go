@@ -190,7 +190,7 @@ func TestChildFlowsWithoutChildSafety(t *testing.T) {
 	late := 0 // looks in which the child, who is the first, isn't there yet
 	a.people.prepare()
 	a.people.open = func(context.Context) (sceneReader, func(), error) {
-		return func([]byte, byte) (sceneSeen, error) {
+		return func([]byte, byte, byte) (sceneSeen, error) {
 			if late--; late >= 0 {
 				return sceneSeen{People: scene.People[1:], Faces: scene.Faces[1:]}, nil
 			}

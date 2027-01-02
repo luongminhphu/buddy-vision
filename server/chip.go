@@ -222,7 +222,7 @@ func (p *peopleWatch) tryChip(ctx context.Context) {
 	p.chip.seen = chipSeen{}
 	p.chip.mu.Unlock()
 	for range 60 {
-		got, err := p.see(nil, 0)
+		got, err := p.see(nil, 0, 0)
 		if err != nil { // not the chip's fault, but nothing uses it now
 			p.chip.heard(chipSeen{"failed", "the program for people failed"})
 			return

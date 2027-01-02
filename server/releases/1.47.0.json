@@ -1,0 +1,11 @@
+{
+  "version": "1.47.0",
+  "date": "2026-12-31T21:58:00+07:00",
+  "title": {"vi": "Thấy người ở xa tốt hơn", "en": "Better at seeing people far away"},
+  "better": [
+    {"vi": "Có chuyển động thì máy chủ nhìn gần thêm chỗ đó và cộng những lần thấy còn lờ mờ, nên dễ thấy người ở xa hoặc trong tối hơn. Không phải cài đặt gì, chỉ tốn thời gian xem hơn.", "en": "When something moves, the server also looks closely at that spot and adds up faint sightings, so people far away or in the dark are seen more often. Nothing to set up; looking just takes longer."},
+    {"vi": "Người ở xa tới mức chưa rõ là ai nay vẫn được tính là có người, nên sự kiện và thông báo Có người có thể nhiều hơn.", "en": "Someone too far away to be told apart now counts as a person too, so you may get more person events and alerts."},
+    {"vi": "Khi mất mạng, Spoke tìm người trong ảnh lớn nhất của camera.", "en": "While offline, the Spoke looks for people in the camera's largest picture."},
+    {"vi": "Đã thử trên video công khai, chưa thử trên camera trong nhà. Người rất xa, bị che hoặc quá tối vẫn có thể bị sót, con vật đôi khi bị nhận nhầm là người.", "en": "Tried on public videos, not yet on cameras in homes. Someone very far away, covered or in too little light can still be missed, and an animal is sometimes taken for a person."}
+  ]
+}

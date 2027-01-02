@@ -18,7 +18,7 @@ func TestMe(t *testing.T) {
 	var scene sceneSeen
 	a.people.prepare()
 	a.people.open = func(context.Context) (sceneReader, func(), error) {
-		return func([]byte, byte) (sceneSeen, error) { return scene, nil }, func() {}, nil
+		return func([]byte, byte, byte) (sceneSeen, error) { return scene, nil }, func() {}, nil
 	}
 	gap := peopleGap
 	peopleGap = 0
@@ -94,6 +94,7 @@ func TestMe(t *testing.T) {
 		{"with a named person", 0, func() { who(10, 200, mine, 1, 0, 0); who(300, 200, []float32{0, 0, 1}, 0, 1, 0) }, false},
 		{"with somebody far away", 0, func() { who(10, 200, mine, 1, 0, 0); who(300, 40, other) }, false},
 		{"a clear face that is not known", 0, func() { who(10, 200, mine, .4, .4, .4) }, false},
+		{"only somebody far away", 0, func() { who(300, 40, other) }, false},
 		{"nobody", 0, func() {}, false},
 	} {
 		scene = sceneSeen{}

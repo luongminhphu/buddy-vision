@@ -61,8 +61,9 @@ func likeness(a, b []float64) (sum float64) {
 	return sum
 }
 
-// startReader starts bv-face. send may be called until stop.
-func startReader(ctx context.Context, args ...string) (send func(head, jpeg []byte, into any) error, stop func(), err error) {
+// startReader starts bv-face. send may be called until stop. tag goes into the top byte of the picture's length, see
+// face/src/frame.rs.
+func startReader(ctx context.Context, args ...string) (send func(head []byte, tag byte, jpeg []byte, into any) error, stop func(), err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	in, err := cmd.StdinPipe()
@@ -76,8 +77,8 @@ func startReader(ctx context.Context, args ...string) (send func(head, jpeg []by
 		return nil, nil, err
 	}
 	lines := bufio.NewReader(out)
-	return func(head, jpeg []byte, into any) error {
-			if _, err := in.Write(append(binary.BigEndian.AppendUint32(slices.Clone(head), uint32(len(jpeg))), jpeg...)); err != nil {
+	return func(head []byte, tag byte, jpeg []byte, into any) error {
+			if _, err := in.Write(append(binary.BigEndian.AppendUint32(slices.Clone(head), uint32(tag)<<24|uint32(len(jpeg))), jpeg...)); err != nil {
 				return err
 			}
 			line, err := lines.ReadBytes('\n')
@@ -106,7 +107,7 @@ func openFaces(ctx context.Context) (look func(jpeg []byte) ([]face, error), sto
 		<-faceRuns
 		return nil, nil, err
 	}
-	return func(jpeg []byte) (list []face, err error) { return list, send(nil, jpeg, &list) }, func() { end(); <-faceRuns }, nil
+	return func(jpeg []byte) (list []face, err error) { return list, send(nil, 0, jpeg, &list) }, func() { end(); <-faceRuns }, nil
 }
 
 /* ---------- what is kept ---------- */

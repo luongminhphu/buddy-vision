@@ -7,6 +7,7 @@ use std::io::Write;
 
 use tract_onnx::prelude::*;
 
+mod closer;
 mod frame;
 #[allow(dead_code)] // the looks of people are for bv-face only
 mod people;
@@ -17,9 +18,10 @@ const MODEL: &[u8] = include_bytes!(env!("BV_YOLOX"));
 fn main() -> TractResult<()> {
     let mut finder = people::ready(tract_onnx::onnx().model_for_read(&mut &MODEL[..])?, people::SIDE, people::SIDE)?;
     let (mut input, mut output) = (std::io::stdin().lock(), std::io::stdout().lock());
-    while let Some(jpeg) = frame::next(&mut input)? {
+    let mut events = closer::Watches::default();
+    while let Some((tag, jpeg)) = frame::next(&mut input)? {
         let picture = people::decode(jpeg).unwrap_or_default();
-        writeln!(output, "{}", frame::line(&people::find(&mut finder, &picture, false)?))?;
+        writeln!(output, "{}", frame::line(&events.see(&mut finder, &picture, tag, false)?))?;
         output.flush()?;
     }
     Ok(())
